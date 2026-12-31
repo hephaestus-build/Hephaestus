@@ -11,6 +11,8 @@ import type {
 	AccountAiChoiceRequest,
 	Contributor,
 	EmailStatus,
+	EmergencyStop,
+	FeedbackPlan,
 	OffsetPageDtoFeedbackItem,
 	PasskeyStatus,
 	PersonalAiReadiness,
@@ -19,7 +21,7 @@ import type {
 	ReviewCalls,
 	ReviewTrace,
 	WorkspacePasskeyPolicy,
-	WorkspaceProviders,
+	InstanceTools,
 	WorkspaceSetup,
 	WorkCounts,
 	WorkDurations,
@@ -84,6 +86,12 @@ export const handlers = [
 	http.get("*/admin/email/status", () =>
 		HttpResponse.json({ configured: true, waitingForRetry: 0 } satisfies EmailStatus),
 	),
+	http.get("*/admin/settings/emergency-stop", () =>
+		HttpResponse.json({ engaged: false, etag: '"none"' } satisfies EmergencyStop),
+	),
+	http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/feedback-plan", () =>
+		HttpResponse.json({ n: 0, entries: [], canDecide: false } satisfies FeedbackPlan),
+	),
 	http.get("*/admin/failed-events", () => HttpResponse.json({ content: [] })),
 	http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 	http.get("*/workspaces/:workspaceSlug/failed-events", () => HttpResponse.json({ content: [] })),
@@ -108,9 +116,6 @@ export const handlers = [
 			measure: new URL(request.url).searchParams.get("measure") ?? "merge",
 			groups: [],
 		} satisfies Wire<WorkDurations>),
-	),
-	http.get("*/workspaces/:workspaceSlug/sync/progress", () =>
-		HttpResponse.json({ syncing: false }),
 	),
 	http.get("*/user/passkeys", () =>
 		HttpResponse.json({
@@ -179,9 +184,7 @@ export const handlers = [
 			totalPages: 0,
 		} satisfies OffsetPageDtoFeedbackItem),
 	),
-	http.get("*/workspaces/providers", () =>
-		HttpResponse.json({ available: [] } satisfies WorkspaceProviders),
-	),
+	http.get("*/api/tools", () => HttpResponse.json({ available: [] } satisfies InstanceTools)),
 	http.get("*/contributors", () => HttpResponse.json([] satisfies Contributor[])),
 	// No public repository: the composer asks nothing, and settings shows no product feedback section.
 	http.get("*/product-feedback/sharing", () =>

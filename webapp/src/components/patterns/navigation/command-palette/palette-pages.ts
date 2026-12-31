@@ -12,6 +12,8 @@ import type { Command } from "@/lib/commands/command-list";
 export const DATA_PAGE_GROUPS = [
 	"My reviews",
 	"Practices",
+	"Repositories",
+	"Projects",
 	"Practice settings",
 	"Members",
 ] as const;
@@ -42,6 +44,17 @@ interface PracticeDestination {
 	level: DetailStackEntry;
 }
 
+/** A repository or a project whose work the reader can see. */
+export interface PlaceDestination {
+	id: string;
+	/** Its full path, because two can have one name. */
+	name: string;
+	/** The tool's key in the address of Work. */
+	tool: string;
+	/** The filter of Work that narrows to it, by the tool's own noun. */
+	filter: "repository" | "project";
+}
+
 export interface DataPageInputs {
 	workspaceSlug: string;
 	/** At least an admin of the workspace. */
@@ -51,7 +64,13 @@ export interface DataPageInputs {
 	practices?: readonly PracticeDestination[];
 	/** Every practice of the workspace, as Practice setup reads it. Only an admin can read it. */
 	practiceSettings?: readonly PracticeDestination[];
+	places?: readonly PlaceDestination[];
 }
+
+const PLACE_GROUPS = {
+	repository: "Repositories",
+	project: "Projects",
+} satisfies Record<PlaceDestination["filter"], (typeof DATA_PAGE_GROUPS)[number]>;
 
 /**
  * The pages that the workspace's data names, for one person. Like the command list, it offers what
@@ -64,6 +83,7 @@ export function dataPages({
 	practicesEnabled,
 	practices = [],
 	practiceSettings = [],
+	places = [],
 }: DataPageInputs): DataPage[] {
 	const params = { workspaceSlug };
 	const pages: DataPage[] = [];
@@ -82,6 +102,24 @@ export function dataPages({
 				}),
 			});
 		}
+	}
+	for (const { id, name, tool, filter } of places) {
+		pages.push({
+			kind: "data-page",
+			id: `${filter}:${workspaceSlug}:${id}`,
+			label: name,
+			group: PLACE_GROUPS[filter],
+			keywords: [filter, "work"],
+			link: linkOptions({
+				to: "/w/$workspaceSlug/work",
+				params,
+				search: {
+					view: "workspace",
+					tool: [tool],
+					...(filter === "repository" ? { repository: [id] } : { project: [id] }),
+				},
+			}),
+		});
 	}
 	if (!isAdmin) {
 		return pages;

@@ -51,6 +51,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     private static final String CONNECTIONS_FINAL_NAMES = "1797973201000-1";
     private static final String WORKSPACE_RESUMED_EVENT = "1798511286000-1";
     private static final String INTEGRATIONS_FOLDERS = "1798657524000-1";
+    private static final String MODULE_NAMES = "1798761540000-1";
     /** Every move after the upgrade floor, in the order in which a database runs them. A later move can rename a class again. */
     private static final List<String> MOVES = List.of(
             "all",
@@ -59,7 +60,8 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
             "connections-final-names",
             "reviewed-item",
             "workspace-resumed-event",
-            "integrations-folders");
+            "integrations-folders",
+            "module-names");
 
     private static final Identity READBACK_LISTENER = Identity.of(
             "mentor.job" + ".FeedbackRepairWake.observed", "delivery.spi" + ".FeedbackReadbackObservedEvent");
@@ -67,6 +69,8 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     /** The last names of listeners that a later release removed. Their moves stay in the fixtures, their handlers do not. */
     private static final Set<String> REMOVED = Set.of(
             READBACK_LISTENER.listener(),
+            Identity.of("mentoring.feedback.CommandAnswers.on", "mentoring.feedback.CommentedReviewDecided")
+                    .listener(),
             Identity.of("reviews.job.ReviewJobCompletionService.cancel", "reviews.spi.ReviewCancellationRequested")
                     .listener(),
             // No release had this listener or its event.
@@ -245,6 +249,11 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldResolveEveryPublicationWhenTheModulesGetTheirNames() throws Exception {
+        verifyMove("module-names", MODULE_NAMES, 17, 14, "moved", UnaryOperator.identity());
+    }
+
+    @Test
     void shouldDeliverAWaitingCredentialEventToItsNewListener() throws Exception {
         verifyListener(
                 "refactor-removal-connection-id",
@@ -280,7 +289,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldDeliverAWaitingAnswerToACommentToTheMentor(boolean later) throws Exception {
+    void shouldMoveAWaitingAnswerToACommentToTheMentor(boolean later) throws Exception {
         var database = TestDatabaseCleanup.createDatabase(
                 later ? "publication_command_answer_later" : "publication_command_answer");
         PracticeMigrationFixture.upgradeBefore(database, "prod", "-refactor-one-inbox-for-questions.xml");
@@ -342,7 +351,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
             migration.execute(log, liquibase.getDatabase());
 
             assertThat(waiting.read(jdbc)).isEqualTo(change.after());
-            assertRegistered(waiting.read(jdbc), registeredHandlers());
+            assertCurrent(today(waiting.read(jdbc), "integrations-folders"), registeredHandlers());
             assertThat(untouched.read(jdbc)).isEqualTo(other);
 
             if (change.after().equals(COMMAND_ANSWER.after())) {
@@ -452,11 +461,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                     var stored = row.read(jdbc);
                     assertThat(stored).isEqualTo(row.change().after());
                     var current = today(stored, move);
-                    if (REMOVED.contains(current.listener())) {
-                        assertThat(handlers).doesNotContainKey(current.listener());
-                    } else {
-                        assertRegistered(current, handlers);
-                    }
+                    assertCurrent(current, handlers);
                 }
                 for (var row : controls) {
                     assertThat(row.read(jdbc)).isEqualTo(row.change().after());
@@ -504,9 +509,14 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
             }
         }
         for (var moved : List.of(CREDENTIAL_LISTENER, ACTIVATION_LISTENER, COMMAND_ANSWER)) {
-            if (moved.before().equals(current)) return moved.after();
+            if (moved.before().equals(current)) return today(moved.after(), "integrations-folders");
         }
         return current;
+    }
+
+    private void assertCurrent(Identity stored, Map<String, Method> handlers) {
+        if (REMOVED.contains(stored.listener())) assertThat(handlers).doesNotContainKey(stored.listener());
+        else assertRegistered(stored, handlers);
     }
 
     private void assertRegistered(Identity stored, Map<String, Method> handlers) {

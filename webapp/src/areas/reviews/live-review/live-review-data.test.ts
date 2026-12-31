@@ -15,6 +15,7 @@ import {
 	selectedEvents,
 	selectionAddress,
 	selectionAt,
+	workComments,
 	type RunFeed,
 } from "./live-review-data";
 
@@ -197,8 +198,6 @@ it("gives a check its outcome, and its problems with their place", () => {
 		},
 		{ id: "run/other", practice: "2", state: "running", problems: [] },
 	]);
-	// The page has no list of parts yet, so a problem opens none.
-	expect(checks[0]?.problems[0]?.part).toBeUndefined();
 	expect(checks[1]?.outcome).toBeUndefined();
 });
 
@@ -281,7 +280,6 @@ it("keeps the open check, step or run in the address", () => {
 		expect(selectionAt(data, selectionAddress(selected))).toStrictEqual(selected);
 	}
 	expect(selectionAt(data, { step: "gone/1" })).toBeUndefined();
-	expect(selectionAt(data, { part: "src/overnight.ts" })).toBeUndefined();
 	expect(selectionAddress(undefined)).toStrictEqual({});
 
 	expect(recordsOf(built, { kind: "check", id: "run/mine" })).toStrictEqual(["answer"]);
@@ -290,4 +288,60 @@ it("keeps the open check, step or run in the address", () => {
 	]);
 	expect(recordsOf(built, { kind: "step", run: "run", id: "source" })).toStrictEqual(["read"]);
 	expect(recordsOf(built, { kind: "run", id: "run" })).toBeUndefined();
+});
+
+it.each([
+	[
+		`scm.pull_request:v1:${"a".repeat(40)}:${"b".repeat(40)}:${"c".repeat(64)}`,
+		"Reviewed version bbbbbbb",
+	],
+	["d".repeat(40), "Reviewed version ddddddd"],
+	["4", "Reviewed version 4"],
+	[`scm.content:v1:${"e".repeat(64)}`, undefined],
+	["f".repeat(64), undefined],
+])(
+	"names the reviewed version of %s by its short commit, and no key of the server",
+	(key, shown) => {
+		const { data } = liveReview({
+			review: { ...reviewDetail(), itemVersion: key },
+			feeds: [],
+			results: new Map(),
+			costs: true,
+		});
+		expect(data.version).toBe(shown);
+	},
+);
+
+it("puts the problems of one unconfirmed comment together, and leaves out a state it does not know", () => {
+	const entry = { state: "SAYING", unsure: true, sendKey: "w-1" } as const;
+	const checks = [
+		{
+			problems: [
+				{ id: "p1", summary: "First." },
+				{ id: "p2", summary: "Second." },
+			],
+		},
+	];
+	const decidedAt = at(1);
+	expect(
+		workComments(
+			{
+				n: 4,
+				canDecide: true,
+				entries: [
+					{ ...entry, problemId: "p1", person: 7 },
+					{ ...entry, problemId: "p2", person: 7 },
+					{ problemId: "p3", state: "SAID", unsure: false, decidedBy: "Lena", decidedAt },
+					{ problemId: "p1", person: 8, state: "PLANNED", unsure: false },
+					// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- A later server can send a new state.
+					{ problemId: "p4", state: "LATER" as "SAID", unsure: false },
+				],
+			},
+			checks,
+		),
+	).toStrictEqual([
+		{ id: "w-1", state: "unconfirmed", problems: ["First.", "Second."], answered: undefined },
+		{ id: "p3/", state: "sent", problems: [], answered: { by: "Lena", at: decidedAt } },
+		{ id: "p1/8", state: "waiting", problems: ["First."], answered: undefined },
+	]);
 });

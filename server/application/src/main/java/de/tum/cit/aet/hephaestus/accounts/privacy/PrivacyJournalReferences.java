@@ -95,11 +95,15 @@ final class PrivacyJournalReferences {
             "policy",
             "collectionId",
             "channelId",
+            "conversation",
+            "message",
             "rowKey",
             "value",
             "slackTeamId",
             "slackUserId",
             "endedBy");
+
+    private static final Set<String> SLACK_PLACE = Set.of("slackTeamId", "channelId", "message", "through");
 
     private PrivacyJournalReferences() {}
 
@@ -127,7 +131,7 @@ final class PrivacyJournalReferences {
         return switch (name) {
             case "rowKeys", "replyDigests", "slackUserIds" ->
                 elements(value).stream().map(PrivacyJournalReferences::text).toList();
-            case "entryIds" ->
+            case "entryIds", "joinedIds" ->
                 elements(value).stream().map(id -> UUID.fromString(text(id))).toList();
             case "connectionIds" ->
                 elements(value).stream().map(PrivacyJournalReferences::integral).toList();
@@ -173,6 +177,7 @@ final class PrivacyJournalReferences {
                 || (kind == PrivacyJournalKind.RESEARCH_DATASET_RELEASED && !validResearchWindow(refs))
                 || (kind == PrivacyJournalKind.SESSION_REVOKED && !validRevocation(refs))
                 || (kind == PrivacyJournalKind.REPOSITORY_REMOVED && !validRepositoryRemoval(refs))
+                || (kind == PrivacyJournalKind.SLACK_MESSAGE_CHANGED && !validSlackMessage(refs))
                 || (kind == PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN
                         && refs.containsKey("slackUserIds") == refs.containsKey("slackUserId"))
                 || refs.entrySet().stream()
@@ -218,7 +223,9 @@ final class PrivacyJournalReferences {
     static Map<String, Object> logTargetIds(Map<String, Object> validated) {
         Map<String, Object> ids = new HashMap<>();
         validated.forEach((name, value) -> {
-            if (LOG_TARGET_IDS.contains(name) && (value instanceof UUID || positiveLong(value))) {
+            // One deletion names every record that it took, so the log event alone can repeat it.
+            if (name.equals("joinedIds")
+                    || (LOG_TARGET_IDS.contains(name) && (value instanceof UUID || positiveLong(value)))) {
                 ids.put(name, value);
             }
         });
@@ -244,9 +251,12 @@ final class PrivacyJournalReferences {
             case SLACK_REPLIES_SETTLED -> Set.of("accountId");
             // A withdrawal names the member. An edit names the author and the first revision to keep.
             case ENTRY_DELETED -> Set.of("accountId", "beforeRevision");
-            // An operator who writes the fact from the log events has no ids.
-            case CONVERSATION_DELETED -> Set.of("entryIds");
+            // A fact of an earlier release names entries, and has no conversation.
+            case CONVERSATION_DELETED -> Set.of("entryIds", "conversation", "message");
+            // The records that the deleted one took in when two accounts of the person became one.
+            case RECORD_DELETED -> Set.of("joinedIds");
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
+            case SLACK_MESSAGE_CHANGED -> Set.of("messageId", "slackTeamId", "channelId", "message", "through");
             case SESSION_REVOKED ->
                 Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
             // A fact that an earlier release recorded has no nativeId or no connectionId; recovery then stops only a
@@ -273,6 +283,13 @@ final class PrivacyJournalReferences {
                 && from.isBefore(to)
                 && from.equals(from.truncatedTo(ChronoUnit.DAYS))
                 && to.equals(to.truncatedTo(ChronoUnit.DAYS));
+    }
+
+    /** A stored message has an ID. A message that only a session holds has its whole place in Slack instead. */
+    private static boolean validSlackMessage(Map<String, Object> refs) {
+        return refs.containsKey("messageId")
+                ? SLACK_PLACE.stream().noneMatch(refs::containsKey)
+                : refs.keySet().containsAll(SLACK_PLACE);
     }
 
     private static boolean validRepositoryRemoval(Map<String, Object> refs) {
@@ -318,6 +335,8 @@ final class PrivacyJournalReferences {
                 value instanceof String digest && SHA256.matcher(digest).matches();
             // Empty when the delete only hid what was erased before it.
             case "entryIds" -> value instanceof List<?> ids && ids.stream().allMatch(UUID.class::isInstance);
+            case "joinedIds" ->
+                value instanceof List<?> ids && !ids.isEmpty() && ids.stream().allMatch(UUID.class::isInstance);
             // Empty when only the workspace carried the login.
             case "connectionIds" ->
                 value instanceof List<?> ids && ids.stream().allMatch(PrivacyJournalReferences::positiveLong);
@@ -354,7 +373,14 @@ final class PrivacyJournalReferences {
             case "endedBy" -> "PERSON".equals(value) || "ADMIN".equals(value) || "PROVIDER".equals(value);
             case "endScope" -> "WORKSPACE".equals(value) || "TEAM_PROJECT".equals(value);
             case "policy" -> "export".equals(value) || "inbound".equals(value);
-            case "collectionId", "channelId", "rowKey", "value", "slackTeamId", "slackUserId" ->
+            case "collectionId",
+                    "channelId",
+                    "conversation",
+                    "message",
+                    "rowKey",
+                    "value",
+                    "slackTeamId",
+                    "slackUserId" ->
                 value instanceof String id && NATIVE_ID.matcher(id).matches();
             case "workspaceId",
                     "accountId",

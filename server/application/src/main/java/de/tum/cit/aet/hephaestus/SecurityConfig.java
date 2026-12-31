@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientRegi
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.PublicUsageReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectableTool;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationScopeEpoch;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.spi.ConversationScopeEpoch;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.security.HostAddresses;
 import de.tum.cit.aet.hephaestus.platform.security.ProblemSecurityResponses;
@@ -357,9 +357,8 @@ public class SecurityConfig {
             // The MCP authorization endpoint redirects a signed-out browser to sign in, and the token endpoint
             // authenticates by the code or refresh secret in its body (ADR 0110). Exact matchers again.
             requests.requestMatchers(MCP_AUTHORIZE_MATCHER, MCP_TOKEN_MATCHER).permitAll();
-            // Public workspace provider discovery (workspace creation UI)
-            requests.requestMatchers(api.matcher(HttpMethod.GET, "/workspaces/providers"))
-                    .permitAll();
+            // The page for a new workspace reads it before a person signs in
+            requests.requestMatchers(api.matcher(HttpMethod.GET, "/tools")).permitAll();
             requests.requestMatchers(PublicUsageReadRequestMatcher.MATCHER).permitAll();
             // The web app's page and files (ADR 0100). permitAll, not ignoring, so they carry the security headers.
             requests.requestMatchers(WebAppRequests.MATCHER).permitAll();

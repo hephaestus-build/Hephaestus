@@ -128,6 +128,8 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .flatExtracting(SourceOperations.Section::entries)
                 .extracting(SourceOperations.Entry::text)
                 .contains(Objects.requireNonNull(pull.getBody()));
+        var admin = new SourceOperations.Access(space, allowed.accountId(), "calibration", "case", 1, "OPERATIONAL");
+        var saved = operations.captureCase(admin, work, revision).orElseThrow();
         var paths = snapshot.sections().stream()
                 .flatMap(section -> section.entries().stream())
                 .map(SourceOperations.Entry::path)
@@ -176,6 +178,28 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(operations.permits(allowed, work, revision, snapshot.dependencies()))
                 .isFalse();
         assertThat(operations.capture(allowed, work, revision)).isEmpty();
+        assertThat(operations.permitsCase(admin, work, saved.accounts(), saved.dependencies()))
+                .isFalse();
+
+        // A saved case keeps its version while the work goes on. Access that ended ends the use of the case.
+        list(monitor, Set.of(author.getNativeId()));
+        later = pulls.findById(pull.getId()).orElseThrow();
+        later.setBody("The description says more now.");
+        pulls.saveAndFlush(later);
+        assertThat(items.currentVersion(item).orElseThrow().value()).isNotEqualTo(revision);
+        assertThat(operations.permits(allowed, work, revision, snapshot.dependencies()))
+                .isFalse();
+        assertThat(operations.permitsCase(admin, work, saved.accounts(), saved.dependencies()))
+                .isTrue();
+        assertThat(operations.permitsCase(
+                        new SourceOperations.Access(space, denied.accountId(), "calibration", "case", 1, "OPERATIONAL"),
+                        work,
+                        saved.accounts(),
+                        saved.dependencies()))
+                .isFalse();
+        list(monitor, Set.of());
+        assertThat(operations.permitsCase(admin, work, saved.accounts(), saved.dependencies()))
+                .isFalse();
     }
 
     private User person(IdentityProvider provider, long id, String login) {

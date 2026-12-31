@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.WorkDoor;
 import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
 import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
@@ -60,7 +60,6 @@ import tools.jackson.databind.ObjectMapper;
     ReviewAdmissionData.class,
     MonitoredPullRequestData.class,
     BoardStorageData.class,
-    ConversationTurnClaims.class,
     PracticeModelTestFixtures.class,
     DisconnectErasureCheck.class,
     WaitingConnectionReads.class,
@@ -69,8 +68,9 @@ import tools.jackson.databind.ObjectMapper;
     StampIntegration.class,
 })
 // Webhook tests observe the handoff from HTTP to the inbox. Tests of a trial say whether the admin can open the work.
+// Tests of the declared actions propose without a work session, so they answer for its owner.
 // Spring resets the spies after each test.
-@MockitoSpyBean(types = {ProviderEventReceiver.class, OpenWork.class})
+@MockitoSpyBean(types = {ProviderEventReceiver.class, OpenWork.class, WorkDoor.class})
 @Tag("integration")
 @TestPropertySource(
         properties = {

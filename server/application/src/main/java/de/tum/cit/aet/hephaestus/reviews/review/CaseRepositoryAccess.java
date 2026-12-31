@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,18 +33,16 @@ class CaseRepositoryAccess {
     // The case transaction belongs to a person. A private repository's reader list belongs to the workspace.
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public boolean confirms(ItemRef item, long accountId, Set<Long> sources, Set<DiscussionEntries.Entry> discussion) {
-        var connection = item.connectionId();
-        if (connection == null || sources.isEmpty()) return false;
+        if (item.connectionId() == null || sources.isEmpty()) return false;
         var grants = repositories.features(item.workspaceId(), accountId);
         // Saved cases record the linked issues and the source repositories separately.
         boolean includesIssues =
                 discussion.stream().anyMatch(entry -> entry.kind() == DiscussionEntries.Kind.LINKED_ISSUE);
         if (!(descriptors.require(item.kind()) instanceof ItemDescriptor.RepositoryWork work)) return false;
         var required = work.repositoryFeatures();
-        return !required.isEmpty()
-                && sources.stream().allMatch(id -> {
-                    var features = grants.getOrDefault(new Source(connection, id), Set.of());
-                    return features.containsAll(required) && (!includesIssues || features.contains(Feature.ISSUES));
-                });
+        if (required.isEmpty()) return false;
+        var all = new HashSet<>(required);
+        if (includesIssues) all.add(Feature.ISSUES);
+        return sources.stream().allMatch(id -> RepositoryReadAccess.permits(grants, id, all));
     }
 }

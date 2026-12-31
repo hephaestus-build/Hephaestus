@@ -64,6 +64,7 @@ await test("durable state in a bucket", { concurrency: 4 }, async (t) => {
 			["session-absorption"],
 			["session-workerd"],
 			["session-retention"],
+			["session-stop"],
 			["calibration-session"],
 			...[
 				"wait",
@@ -84,6 +85,7 @@ await test("durable state in a bucket", { concurrency: 4 }, async (t) => {
 					env: {
 						...env,
 						WORKERD_CLUSTER_BUCKET: "s3://state",
+						...(file === "session-stop" && { WORKERD_CLUSTER_STOP_TIMEOUT_MS: "60000" }),
 						AWS_ENDPOINT_URL_S3: endpoint,
 						AWS_REGION: "us-east-1",
 						AWS_ACCESS_KEY_ID: user,

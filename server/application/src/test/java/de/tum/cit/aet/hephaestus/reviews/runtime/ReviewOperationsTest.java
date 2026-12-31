@@ -6,12 +6,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
@@ -40,12 +41,13 @@ class ReviewOperationsTest {
     private final PinnedEvidence evidence = mock(PinnedEvidence.class);
     private final StepDetails details = mock(StepDetails.class);
     private final RunHistory history = mock(RunHistory.class);
+    private final RunOutcomes outcomes = mock(RunOutcomes.class);
     private final ReviewOperations operations = new ReviewOperations(
             authority,
             mock(RuntimePackages.class),
             evidence,
             details,
-            mock(RunOutcomes.class),
+            outcomes,
             mock(RuntimePayments.class),
             mock(ReviewMemberAiPolicy.class),
             mock(ReviewMethodVerifier.class),
@@ -80,7 +82,7 @@ class ReviewOperationsTest {
     }
 
     private JsonNode invoke(boolean permitted, String op, JsonNode body) {
-        var locked = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of());
+        var locked = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of(), Set.of());
         when(authority.held(eq(5L), eq(run.getRunId()), any()))
                 .thenAnswer(i ->
                         i.<Function<RunAuthority.Locked, Object>>getArgument(2).apply(locked));
@@ -95,7 +97,7 @@ class ReviewOperationsTest {
 
     @Test
     void shouldReturnTheNamedStepInPartsWithoutSplittingACharacter() {
-        when(history.step(any(), eq(source), eq(STEP))).thenReturn(new RunDetailDTO("available", text));
+        when(history.stepForRun(any(), eq(source), eq(STEP))).thenReturn(new RunDetailDTO("available", text));
         var first = invoke(true, "context", step(STEP)).required("value");
         assertThat(first.path("text").asString()).hasSize(524_287);
         var next = invoke(
@@ -112,7 +114,7 @@ class ReviewOperationsTest {
         assertThatThrownBy(() -> invoke(true, "context", step("a".repeat(64)))).hasMessage("denied");
         assertThatThrownBy(() -> invoke(false, "context", step(STEP))).hasMessage("denied");
         verifyNoInteractions(history);
-        when(history.step(any(), eq(source), eq(STEP))).thenReturn(new RunDetailDTO("expired", null));
+        when(history.stepForRun(any(), eq(source), eq(STEP))).thenReturn(new RunDetailDTO("expired", null));
         assertThat(invoke(true, "context", step(STEP)))
                 .isEqualTo(RuntimeProtocol.object().put("state", "expired"));
     }
@@ -214,5 +216,32 @@ class ReviewOperationsTest {
                         eq(List.of()));
         review.requestCancel();
         assertThatThrownBy(() -> invoke(true, "detail", body)).hasMessage("stale");
+    }
+
+    /** A paused channel, a consent that ended and an erasure each end the permission of the source. */
+    @Test
+    void shouldStoreNoAnswerWhenThePermissionOfItsSourceEndsWhileTheAnswerIsChecked() {
+        var target = new ReviewTarget(run, 3, 4, 6, null, null);
+        var locked = new RunAuthority.Locked(review, run, List.of(target), Map.of(), Set.of(), Set.of());
+        when(authority.held(eq(5L), eq(run.getRunId()), any()))
+                .thenAnswer(i ->
+                        i.<Function<RunAuthority.Locked, Object>>getArgument(2).apply(locked));
+        var body = RuntimeProtocol.object()
+                .put("review", review.getId().toString())
+                .put("run", run.getRunId().toString())
+                .put("target", target.getId().toString())
+                .put("kind", "unchecked")
+                .put("reason", "STOPPED");
+        body.set("version", run.getVersion());
+        body.set("pin", pin);
+        var coverage = body.putArray("coverage").addObject().put("step", "end");
+        for (var key : List.of("receipts", "read", "presented", "omitted")) coverage.putArray(key);
+
+        when(evidence.permits(locked.access(), review.getId(), run.getRunId(), pin))
+                .thenReturn(true, false);
+        assertThatThrownBy(() -> operations.invoke(locked.binding(), "close", body))
+                .hasMessage("denied");
+        verify(evidence, times(2)).permits(locked.access(), review.getId(), run.getRunId(), pin);
+        verifyNoInteractions(outcomes);
     }
 }

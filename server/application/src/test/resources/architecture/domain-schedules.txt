@@ -1,13 +1,9 @@
 # debt: shrink-only
 # Domain methods with @Scheduled. Remove the entry when the method no longer schedules work.
-de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService.runRetention | The retention pass removes stale job data independently of job execution.
-de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sampleDeadlineMargin | The retention alert needs a deadline sample between deletion passes.
-de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sweep | Expired conversation entries need removal even for inactive accounts.
-de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sweepCopies | Stored copies have a separate deletion pass and time budget.
-de.tum.cit.aet.hephaestus.mentor.together.QuietClock.endWhatIsOver | A quiet time ends by the clock, also when nothing else happens on the item.
+de.tum.cit.aet.hephaestus.mentoring.together.QuietClock.endWhatIsOver | A quiet time ends by the clock, also when nothing else happens on the item.
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper.sweep | Results for ended versions need cleanup without another review.
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDeliveryFreshness.sample | The delivery alert needs the age of the oldest waiting item.
-de.tum.cit.aet.hephaestus.mentor.feedback.delivery.ConversationFeedbackTtlSweeper.sweep | Conversation feedback expires even when the conversation stays idle.
+de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackDeliveryFreshness.sample | The delivery alert needs the age of the oldest waiting item.
+de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.ConversationFeedbackTtlSweeper.sweep | Conversation feedback expires even when the conversation stays idle.
 de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService.purge | Review and trial results must expire under their retention policies.
 de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchDriver.tick | Running batches need a periodic check for completed reviews.
 de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewScheduler.tick | The scheduler starts reviews when their cadence falls due.
@@ -20,3 +16,4 @@ de.tum.cit.aet.hephaestus.operations.productfeedback.IssueRemoval.announceDue | 
 de.tum.cit.aet.hephaestus.operations.productfeedback.RoutingService.routeAnswered | Answered routing requests need processing even without another submission.
 de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass.tick | A waiting occasion needs a start when its quiet window ends or a publication was lost.
 de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeStarts.dispatch | A stored run needs a start after a refusal or an outage of the runtime.
+de.tum.cit.aet.hephaestus.reviews.runtime.EmergencyStopReviews.endRunning | The emergency stop must end running reviews in seconds, also after a restart.

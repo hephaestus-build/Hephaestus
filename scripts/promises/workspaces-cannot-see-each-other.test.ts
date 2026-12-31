@@ -28,6 +28,7 @@ const REFUSED_BY_THE_THING = [
 	"PATCH /workspaces/{workspaceSlug}/practices/{practiceSlug} body expectedVersionId",
 	"PATCH /workspaces/{workspaceSlug}/admin/review-settings body generatedPaths",
 	"PATCH /workspaces/{workspaceSlug}/admin/review-settings body reviewScope",
+	"POST /workspaces/{workspaceSlug}/calibration/test-cases body itemUrl",
 	"POST /workspaces/{workspaceSlug}/practice-trials body itemUrl",
 	"POST /workspaces/{workspaceSlug}/practice-trials/cases body trial.itemUrl",
 	"POST /workspaces/{workspaceSlug}/host/reviews body practiceIds",

@@ -21,16 +21,16 @@ Active Connections and Event Handling appear twice: at the border for the other 
 
 | Interface | Offered by | Used by |
 | --- | --- | --- |
-| Provider Calls | Provider Adapter | Work, Delivery, Mentor, Instance |
+| Provider Calls | Provider Adapter | Work, Actions, Mentoring, Operations |
 | Workspace of Account | Workspaces | Connection |
 | Connected Provider | Connection | Workspaces |
 | Connections API | Connection | The web app |
-| Connection Events | Connection | Work, Delivery, Mentor, Reviews |
-| Active Connections | Connection | Work, Delivery, Mentor, Reviews, Event Inbox |
+| Connection Events | Connection | Work, Actions, Mentoring, Reviews |
+| Active Connections | Connection | Work, Actions, Mentoring, Reviews, Event Inbox |
 | Followed Repositories | Work | Connection |
-| Data Erasure | Work, Reviews, Mentor | Connection |
-| Provider Write Guard | Delivery | Connection |
-| Event Handling | Work, Mentor, Provider Adapter | Event Inbox |
+| Data Erasure | Work, Reviews, Mentoring | Connection |
+| Provider Write Guard | Actions | Connection |
+| Event Handling | Work, Mentoring, Provider Adapter | Event Inbox |
 | Stored Events | Event Inbox | Work |
 | Provider API | The provider | Provider Adapter |
 | Provider Webhooks | Webhook Receiver | The provider |

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.quillroom;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
@@ -12,7 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO;
+import de.tum.cit.aet.hephaestus.work.api.WorkCountDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomController.QuillroomInsightsDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomController.QuillroomRowDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomController.QuillroomShelfCountDTO;
@@ -20,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomController
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomStore.Entry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
-import de.tum.cit.aet.hephaestus.work.spi.UnlinkedToolReader;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
@@ -36,7 +34,7 @@ import org.springframework.boot.test.context.TestComponent;
 /** Everything the core asks a tool for its work, for a tool that the core has never heard of. */
 @TestComponent
 @ConditionalOnServerRole
-public class QuillroomPages implements ItemReferenceSource.Local, UnlinkedToolReader {
+public class QuillroomPages implements ItemReferenceSource.Local {
     static final String TYPE = "document";
     private final QuillroomStore store;
     private final SyncConnections connections;
@@ -91,19 +89,6 @@ public class QuillroomPages implements ItemReferenceSource.Local, UnlinkedToolRe
                         && source.kind().equals(QuillroomWork.KIND))
                 .map(Source::origin)
                 .map(server -> Origin.connection(connectionId, QuillroomWork.KIND, server));
-    }
-
-    @Override
-    public IntegrationKind kind() {
-        return QuillroomWork.KIND;
-    }
-
-    @Override
-    public List<Origin> connections(long workspaceId, long accountId) {
-        return readable(workspaceId, accountId).stream()
-                .map(Shown::origin)
-                .distinct()
-                .toList();
     }
 
     /** Rows come newest first, so the first of a shelf says when the shelf last changed. */

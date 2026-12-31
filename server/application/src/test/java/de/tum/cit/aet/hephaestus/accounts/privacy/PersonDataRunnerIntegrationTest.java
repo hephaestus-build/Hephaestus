@@ -218,12 +218,8 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         var late = new Step("late_step");
         late.live = true;
         late.afterFirstErase = () -> grown.rows.add(row("b"));
-        var copies = new Step(ErasureOrder.COPIES);
-        copies.reapply = TestDataOwner.contributors(catalogs).stream()
-                .filter(store -> store.store().equals(ErasureOrder.COPIES))
-                .findFirst()
-                .orElseThrow()
-                .reapplyOnRetry();
+        var copies = new Step("copy_step");
+        copies.reapply = true;
         var erasure =
                 service(new SimpleMeterRegistry(), new Step(SlackReplyDeletion.STORE), early, grown, late, copies);
         UUID id = admit(erasure);
@@ -238,13 +234,13 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                         "early_step",
                         "grown_step",
                         "late_step",
-                        ErasureOrder.COPIES,
+                        "copy_step",
                         "fence free",
                         "fence taken",
                         SlackReplyDeletion.STORE,
                         "grown_step",
                         "late_step",
-                        ErasureOrder.COPIES,
+                        "copy_step",
                         "fence free");
         var request = requests.findById(id).orElseThrow();
         assertThat(request.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);

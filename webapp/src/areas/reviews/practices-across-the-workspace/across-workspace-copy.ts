@@ -4,7 +4,7 @@ import type { PracticesAcrossWorkspaceTiles, WorkspaceSplit } from "@/api/types.
 import {
 	REVIEW_TIMEFRAME_DEFS,
 	type ReviewTimeframe,
-} from "@/areas/reviews/practice-profile/practice-profile-search";
+} from "@/areas/reviews/standing/practice-profile-search";
 import {
 	UNKNOWN_STANDING_DEF,
 	isSettledStanding,

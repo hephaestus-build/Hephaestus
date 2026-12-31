@@ -2,8 +2,7 @@ import { createContext, lazy, Suspense, type ComponentProps, type ReactNode } fr
 import type { ProviderReference, VisibleReference } from "@/api/types.gen";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import { refKey } from "@/integrations/items/ladder";
-import { isAvailableReference } from "@/lib/item-reference";
+import { isAvailableReference, refKey } from "@/lib/item-reference";
 
 export const PartOnly = createContext(false);
 export const ReviewedItem = createContext<VisibleReference | undefined>(undefined);

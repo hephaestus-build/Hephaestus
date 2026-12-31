@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.actions.integrations.scm.RepositoryActions;
+import de.tum.cit.aet.hephaestus.actions.integrations.scm.WorkCommentsFixture;
 import de.tum.cit.aet.hephaestus.actions.spi.FollowedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
@@ -82,10 +83,12 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
                 .thenReturn(
                         Optional.of(ActiveConnectionFixtures.token(IntegrationKind.GITLAB, 9L, "https://gitlab.com")));
         lenient().when(repositories.path(1L, 10L, 77L)).thenReturn(Optional.of("owner/repo"));
-        actions = new GitHubActions(new GitHubReviewThreadCalls(
-                GitHubCallsFixture.over((request, _) -> gitHub.answer(request), "token"),
-                new RepositoryActions(connections, repositories, Clock.systemUTC()),
-                guard));
+        actions = new GitHubActions(
+                new GitHubReviewThreadCalls(
+                        GitHubCallsFixture.over((request, _) -> gitHub.answer(request), "token"),
+                        new RepositoryActions(connections, repositories, Clock.systemUTC()),
+                        guard),
+                WorkCommentsFixture.withoutWriters());
         gitHub.comment(FIRST, "Why this lock?", null, "User");
         gitHub.thread("PRRT_1", FIRST, true);
     }
@@ -98,8 +101,19 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
         return ((ActionDeclaration.Asked.BySession) declaration.asked()).performer();
     }
 
+    /** The signed record that the outbox stored with the text of the action with this key. */
+    private static String record(String key) {
+        return "<!-- hephaestus-provenance:1 record." + key.charAt(7) + ".x -->";
+    }
+
     private static Call call(String key, Map<String, String> inputs) {
-        return new Call(PULL_REQUEST, key, Account.APP, null, inputs);
+        return new Call(
+                PULL_REQUEST,
+                key,
+                Account.APP,
+                null,
+                inputs,
+                inputs.containsKey("text") ? Map.of("text", "record." + key.charAt(7) + ".x") : Map.of());
     }
 
     private static Call reply() {
@@ -116,7 +130,7 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
 
         String id = replied();
 
-        assertThat(gitHub.body(id)).isEqualTo("It protects the counter.\n\n" + DISCLOSED + MARKER);
+        assertThat(gitHub.body(id)).isEqualTo("It protects the counter.\n\n" + DISCLOSED + record(KEY) + "\n" + MARKER);
         assertThat(gitHub.inReplyTo(id)).isEqualTo(FIRST);
         assertThat(performer("REPLY").find(reply())).isEqualTo(new Found.Present(id));
     }
@@ -182,8 +196,8 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
         assertThat(performer("EDIT_OWN").perform(edit)).isEqualTo(new Performed.Done(id));
 
         assertThat(gitHub.body(id))
-                .isEqualTo("It protects the counter of the queue.\n\n" + DISCLOSED + MARKER + "\n"
-                        + MARKER.replace("a".repeat(40), "b".repeat(40)));
+                .isEqualTo("It protects the counter of the queue.\n\n" + DISCLOSED + record(LATER_KEY) + "\n" + MARKER
+                        + "\n" + MARKER.replace("a".repeat(40), "b".repeat(40)));
         assertThat(performer("EDIT_OWN").find(edit)).isEqualTo(new Found.Present(id));
         assertThat(performer("REPLY").find(reply())).isEqualTo(new Found.Present(id));
     }

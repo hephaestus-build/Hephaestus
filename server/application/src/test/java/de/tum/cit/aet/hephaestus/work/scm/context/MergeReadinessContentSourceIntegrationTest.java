@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -561,10 +561,9 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
                         });
         AtomicInteger lookups = new AtomicInteger();
         ProxyFactory transactional = new ProxyFactory(new MergeReadinessContentSource(
-                reopenBeforeSecondPage,
                 work,
-                reviewRepository,
-                commentRepository,
+                new OwnWork(List.of(new SharedToolOwnWork(
+                        reopenBeforeSecondPage, issueRepository, commentRepository, reviewRepository))),
                 objectMapper,
                 manifests,
                 (workspaceId, pullRequestId, kind) -> {

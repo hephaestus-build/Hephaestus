@@ -3,12 +3,12 @@ import { fn, expect, within, screen, waitFor, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectSettledVisible } from "@/stories/overlay";
+import { expectNoPageOverflow } from "@/stories/reflow";
 import { findPerson, storyWorld } from "@/stories/world/world-api";
 import { selectPeople } from "@/stories/world/world-people-api";
-import { atlas, DirectoryExample, pageSize, rosterFor } from "./people-examples";
+import { atlas, DirectoryExample, longDirectory, pageSize, rosterFor } from "./people-examples";
 import { directoryOf } from "./people-fixtures";
 import { PeopleDirectory } from "./PeopleDirectory";
-import { researchGroup } from "./research-group";
 
 const meta = preview.meta({
 	component: PeopleDirectory,
@@ -19,7 +19,7 @@ const meta = preview.meta({
 		view: {},
 		workspaceSlug: "atlas",
 		onChange: fn(),
-		placeRoster: rosterFor(atlas),
+		structureRoster: rosterFor(atlas),
 	},
 	render: (props) => <DirectoryExample {...props} />,
 });
@@ -74,7 +74,7 @@ function TidewaterDirectory(props: ComponentProps<typeof PeopleDirectory>) {
 			data={data}
 			workspaceName="Tidewater"
 			workspaceSlug="tidewater"
-			placeRoster={rosterFor(data)}
+			structureRoster={rosterFor(data)}
 
 			account={{ name: reader.name ?? "", username: reader.handles.GITHUB ?? "" }}
 		/>
@@ -111,7 +111,7 @@ export const SearchByHandle = meta.story({
 });
 export const DirectAndInvitedMembers = meta.story({
 	...tidewater,
-	args: { view: { place: "gitlab.group.gl:course/ws26/teams" } },
+	args: { view: { structure: "gitlab.group.gl:course/ws26/teams" } },
 	play: async ({ canvas }) => {
 		const table = within(canvas.getByRole("table", { name: "People" }));
 		await expect(table.getByRole("row", { name: /Developer Invited/u })).toBeVisible();
@@ -134,7 +134,7 @@ export const LinkedAccounts = meta.story({
 
 export const AdminDirectory = meta.story({
 	args: {
-		memberAccess: () => null,
+		adminControls: () => null,
 		data: {
 			...atlas,
 			people: atlas.people.map((person) => ({
@@ -182,7 +182,7 @@ export const MoreFailed = meta.story({
 	},
 });
 export const GitHubOrganization = meta.story({
-	args: { view: { place: "github.organization.11" } },
+	args: { view: { structure: "github.organization.11" } },
 	play: async ({ canvas }) => {
 		const main = within(canvas.getByRole("main"));
 		await expect(main.queryByRole("link", { name: "Work" })).not.toBeInTheDocument();
@@ -192,7 +192,7 @@ export const GitHubOrganization = meta.story({
 	},
 });
 export const GitLabGroup = meta.story({
-	args: { view: { place: "gitlab.group.21-1" } },
+	args: { view: { structure: "gitlab.group.21-1" } },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("link", { name: /^Amara Okafor/u }));
 		const drawer = within(await screen.findByRole("dialog", { name: "Amara Okafor" }));
@@ -201,17 +201,17 @@ export const GitLabGroup = meta.story({
 		await userEvent.click(drawer.getByRole("button", { name: "Close" }));
 	},
 });
-export const GitHubTeam = meta.story({ args: { view: { place: "github.team.11-2" } } });
+export const GitHubTeam = meta.story({ args: { view: { structure: "github.team.11-2" } } });
 export const RestrictedParent = meta.story({
 	args: {
-		view: { place: "github.organization.11" },
+		view: { structure: "github.organization.11" },
 		data: {
 			...atlas,
-			places: atlas.places
-				.filter((place) => place.key === "github.organization.11")
-				.map((place) => ({
-					...place,
-					children: place.children
+			structures: atlas.structures
+				.filter((structure) => structure.key === "github.organization.11")
+				.map((structure) => ({
+					...structure,
+					children: structure.children
 						.filter((child) => child.key === "github.team.11-2")
 						.map((child) => ({ ...child, membersVisible: false, members: [] })),
 				})),
@@ -219,7 +219,7 @@ export const RestrictedParent = meta.story({
 				...person,
 				accounts: person.accounts.map((account) => ({
 					...account,
-					places: account.places.filter((key) => key !== "github.team.11-2"),
+					structures: account.structures.filter((key) => key !== "github.team.11-2"),
 				})),
 			})),
 		},
@@ -233,13 +233,13 @@ export const RestrictedParent = meta.story({
 });
 export const MembersNotVisible = meta.story({
 	args: {
-		view: { place: "gitlab.group.21-1" },
+		view: { structure: "gitlab.group.21-1" },
 		data: {
 			...atlas,
-			places: atlas.places.map((place) =>
-				place.key === "gitlab.group.21-1"
-					? { ...place, membersVisible: false, children: [], members: [] }
-					: place,
+			structures: atlas.structures.map((structure) =>
+				structure.key === "gitlab.group.21-1"
+					? { ...structure, membersVisible: false, children: [], members: [] }
+					: structure,
 			),
 		},
 	},
@@ -249,7 +249,7 @@ export const MembersNotVisible = meta.story({
 	},
 });
 export const GroupWithoutExpiry = meta.story({
-	args: { view: { place: "gitlab.group.22-1" } },
+	args: { view: { structure: "gitlab.group.22-1" } },
 	play: async () => {
 		const drawer = await openPerson("member-1");
 		await expect(drawer.queryByText(/^Expires/u)).not.toBeInTheDocument();
@@ -280,22 +280,49 @@ export const RefreshFailed = meta.story({
 		view: { q: "no such person" },
 	},
 });
-function longDirectory() {
-	const data = researchGroup();
-	const [first] = data.people;
-	const [root] = data.places;
-	if (first && root) {
-		first.name = "Alexandra María Rodríguez de la Cruz y Castellanos";
-		root.name = "OpenResearchInfrastructureAndSharedScientificComputing";
-	}
-	return data;
-}
 export const LongNames = meta.story({
 	args: { data: longDirectory() },
 	globals: { viewport: { value: "reflow" } },
 });
+/** A short name beside long accounts: the line under it takes the width of the cell. */
+export const PhoneAccountNames = meta.story({
+	args: {
+		data: directoryOf({}, [
+			{
+				key: "member-7",
+				name: "Li",
+				member: { id: "7" },
+				accounts: (
+					[
+						["GITHUB", "li-wei-research-software"],
+						["GITLAB", "li.wei.distributed-systems-lab"],
+						["SLACK", "Li Wei (Distributed Systems)"],
+					] as const
+				).map(([provider, login]) => ({
+					key: provider,
+					automated: false,
+					reference: exampleReference({
+						provider,
+						kind: "USER",
+						id: "7",
+						title: "Li",
+						nativeLabel: login,
+					}),
+				})),
+			},
+		]),
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		const login = canvas
+			.getAllByText("li-wei-research-software")
+			.find((line) => line.checkVisibility());
+		await expect(login?.clientWidth).toBeGreaterThan(100);
+		await expectNoPageOverflow();
+	},
+});
 export const Empty = meta.story({
-	args: { data: { places: [], people: [] } },
+	args: { data: { structures: [], people: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("navigation", { name: "Filters" })).not.toBeInTheDocument();
 		await expect(canvas.getByText("No people")).toBeVisible();
@@ -314,7 +341,7 @@ export const UnnamedMember = meta.story({
 	},
 });
 export const NoMatches = meta.story({ args: { view: { q: "nonexistent" } } });
-export const UnavailablePlace = meta.story({ args: { view: { place: "missing" } } });
+export const UnavailableStructure = meta.story({ args: { view: { structure: "missing" } } });
 export const Drawer = meta.story({
 	play: async ({ canvas }) => {
 		const ada = canvas.getByRole("row", { name: /Ada Lindqvist/u });
@@ -365,7 +392,7 @@ async function openChild(parent: string, name: string) {
 	await expectSettledVisible(child);
 	return within(child);
 }
-export const PlaceStack = meta.story({
+export const StructureStack = meta.story({
 	args: { view: { q: "Ada" } },
 	play: async ({ canvas }) => {
 		await openPerson("member-1");
@@ -387,9 +414,9 @@ export const PlaceStack = meta.story({
 		await expect(canvas.getByLabelText("Search people")).toHaveValue("Ada");
 	},
 });
-export const PlaceMember = meta.story({
+export const StructureMember = meta.story({
 	parameters: { router: { initialUrl: "/w/atlas/people?detail=github.team:11-2" } },
-	args: { view: { place: "gitlab.group.21-1" } },
+	args: { view: { structure: "gitlab.group.21-1" } },
 	play: async () => {
 		const panel = await screen.findByRole("dialog", { name: "Platform" });
 		await expectSettledVisible(panel);
@@ -402,7 +429,7 @@ export const PlaceMember = meta.story({
 		);
 	},
 });
-export const MissingPlace = meta.story({
+export const MissingStructure = meta.story({
 	parameters: {
 		router: { initialUrl: "/w/atlas/people?detail=github.team:gone" },
 	},
@@ -424,8 +451,8 @@ export const SharedAddress = meta.story({
 		await expect(panel).toHaveAttribute("data-detail-depth", "1");
 	},
 });
-export const FromPlace = meta.story({
-	args: { view: { place: "gitlab.group.21-1" } },
+export const FromStructure = meta.story({
+	args: { view: { structure: "gitlab.group.21-1" } },
 	play: async () => {
 		const drawer = await openPerson("member-1");
 		await expect(
@@ -441,7 +468,7 @@ export const FromPlace = meta.story({
 	},
 });
 export const ExpandPerson = meta.story({
-	args: { view: { place: "gitlab.group.21-1" } },
+	args: { view: { structure: "gitlab.group.21-1" } },
 	play: async ({ canvas }) => {
 		const drawer = await openPerson("member-1");
 		await userEvent.click(drawer.getByRole("link", { name: "Open as page" }));
@@ -454,7 +481,7 @@ export const ExpandPerson = meta.story({
 });
 export const Phone = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	args: { view: { place: "github.organization.11" } },
+	args: { view: { structure: "github.organization.11" } },
 	play: async ({ canvas }) => {
 		const main = within(canvas.getByRole("main"));
 		await userEvent.click(main.getByRole("link", { name: "Atlas Lab" }));
@@ -465,7 +492,7 @@ export const Phone = meta.story({
 });
 export const SubgroupOnly = meta.story({
 	args: {
-		view: { place: "gitlab.group.22" },
+		view: { structure: "gitlab.group.22" },
 		data: directoryOf(
 			{
 				gitlab: {

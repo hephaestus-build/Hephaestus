@@ -166,6 +166,20 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     List<Long> unfinishedReviewWorkspaces();
 
+    interface Running {
+        UUID getId();
+
+        long getWorkspaceId();
+    }
+
+    @WorkspaceAgnostic("An emergency stop ends the running reviews of every workspace; each one ends in its own")
+    @Query(value = """
+        SELECT r.id AS id, r.workspace_id AS "workspaceId" FROM review r
+        WHERE r.status = 'RUNNING' AND COALESCE(CAST(r.checks ->> 'startedAt' AS timestamptz), r.created_at) <= :at
+        ORDER BY r.workspace_id, r.id
+        """, nativeQuery = true)
+    List<Running> runningSince(@Param("at") Instant at);
+
     @WorkspaceAgnostic("Selects workspaces with expired proof; each workspace is erased in its own scoped transaction")
     @Query(value = """
         SELECT DISTINCT workspace_id
@@ -216,15 +230,19 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """)
     List<TrialReviews.TrialState> findTrialStates(long workspaceId, Collection<Long> practiceIds);
 
-    @Modifying
     @Query(value = """
-        DELETE FROM review WHERE workspace_id = :workspaceId AND origin = 'TRIAL' AND id IN (
-            SELECT r.id FROM review r
-            JOIN review_practice p ON p.workspace_id=r.workspace_id AND p.review_id=r.id
-            WHERE r.workspace_id=:workspaceId AND r.origin='TRIAL' AND p.practice_id=:practiceId
-            ORDER BY r.id FOR UPDATE OF r)
+        SELECT r.id FROM review r
+        JOIN review_practice p ON p.workspace_id=r.workspace_id AND p.review_id=r.id
+        WHERE r.workspace_id=:workspaceId AND r.origin='TRIAL' AND p.practice_id=:practiceId
+        ORDER BY r.id FOR UPDATE OF r
         """, nativeQuery = true)
-    void deleteTrialsOf(long workspaceId, long practiceId);
+    List<UUID> lockTrialsOf(long workspaceId, long practiceId);
+
+    @Modifying
+    @Query(
+            value = "DELETE FROM review WHERE workspace_id = :workspaceId AND origin = 'TRIAL' AND id IN (:trials)",
+            nativeQuery = true)
+    void deleteTrials(long workspaceId, Collection<UUID> trials);
 
     /**
      * The reviews of this kind of item that completed since {@code since} and whose cost shows what a review costs. A
@@ -243,13 +261,14 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     long countByWorkspaceIdAndRequestedByIdAndOriginAndCreatedAtGreaterThanEqual(
             long workspaceId, long accountId, ReviewOrigin origin, Instant since);
 
-    /** Whether a person asked for a review of the item since then. One that ended because practices went off does not count. */
+    /** Whether a person asked for a review of the item since then. One that ended because practices went off,
+     * or because an admin stopped the instance, does not count. */
     @Query("""
         SELECT count(r) > 0 FROM Review r
         WHERE r.workspaceId = :workspaceId AND r.itemId = :itemId AND r.origin = 'REQUEST'
           AND r.createdAt >= :since
           AND (r.causeSource IS NULL OR r.causeSource <> 'SESSION')
-          AND (r.stopReason IS NULL OR r.stopReason <> 'PRACTICES_DISABLED')
+          AND (r.stopReason IS NULL OR r.stopReason NOT IN ('PRACTICES_DISABLED', 'EMERGENCY_STOP'))
         """)
     boolean existsRequestSince(
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("since") Instant since);
@@ -303,6 +322,12 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
                     + " OR (v.question IS NOT NULL AND v.cause_source IS DISTINCT FROM 'SESSION'))",
             nativeQuery = true)
     Optional<BoardRequest> findBoardRequest(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
+    @Query(
+            value = "SELECT v.id FROM review v WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId"
+                    + " AND v.kind = 'ITEM' AND " + BoardReviews.REVIEW_V + " ORDER BY v.created_at DESC, v.id",
+            nativeQuery = true)
+    List<UUID> findOfBoard(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
     /** See {@link #findBoardRequest}. */
     interface BoardRequest {

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceSections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /** Which sections of the work a run has to read for a practice. */
@@ -15,21 +16,32 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 class RunSections {
     private final Map<SourceKind, String> sections;
+    private final Map<SourceKind, String> rest;
 
     RunSections(List<SourceSections> declared) {
         this.sections = declared.stream()
                 .flatMap(owner -> owner.sections().entrySet().stream())
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
+        this.rest = declared.stream()
+                .flatMap(owner -> owner.rest().entrySet().stream())
+                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
-    String of(SourceKind source) {
+    private String of(SourceKind source) {
         return sections.getOrDefault(source, "record");
     }
 
+    boolean holds(SourceKind source, String section) {
+        return of(source).equals(section) || section.equals(rest.get(source));
+    }
+
+    /** The sections that a run has to read whole before {@link RunOutcomes#close} accepts what it says about the practice. */
     List<String> required(PinnedPractice practice) {
         return practice.reads().stream()
                 .filter(read -> read.need() != ReadNeed.OPTIONAL)
-                .map(read -> of(read.source()))
+                .flatMap(read -> Stream.concat(
+                        Stream.of(of(read.source())),
+                        read.need() == ReadNeed.COMPLETE ? Stream.ofNullable(rest.get(read.source())) : Stream.empty()))
                 .distinct()
                 .toList();
     }

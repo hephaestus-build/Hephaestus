@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkDurationsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkOverviewDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -17,6 +18,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -31,6 +33,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 @RequiredArgsConstructor
 public class WorkItemController {
     private final WorkReads reads;
+    private final WorkOverview overview;
 
     /**
      * The keys of a question, for the API description. Each read takes the question from all parameters of the request
@@ -63,14 +66,44 @@ public class WorkItemController {
                                             "Each item has exactly one. `open` is open work that waits for nothing known"))
             List<String> status,
 
+            @Nullable
+            @Schema(
+                    description =
+                            "Ids of GitHub repositories, as the list of repositories gives them. One that you cannot read has no work here, the same as one that does not exist")
+            List<String> repository,
+
+            @Nullable
+            @Schema(
+                    description =
+                            "Ids of GitLab projects, as the list of projects gives them. With `repository` too, the work of both")
+            List<String> project,
+
+            @Nullable
+            @Schema(
+                    description =
+                            "Ids of GitHub teams, as the list of teams gives them: work of a member, in a repository that the team has access to. The teams inside a team count too. One that you cannot see has no work here, the same as one that does not exist")
+            List<String> team,
+
+            @Nullable
+            @Schema(
+                    description =
+                            "Ids of GitLab groups, as the list of teams gives them: the work in the projects of the group and of its subgroups. With `team` too, the work of both")
+            List<String> group,
+
             @Nullable @Schema(description = "Keys of people, or `me`")
             List<String> person,
 
             @Nullable
             @Schema(
-                    allowableValues = {"author", "reviewer", "reviewed", "assignee"},
                     description =
-                            "What the person is to the work. With `status=review`, `reviewer` is somebody whose review is still requested")
+                            "Words in the title, in the name of the repository with the number, or in the name of a person of the work. Only pull requests, merge requests and issues can be searched")
+            String q,
+
+            @Nullable
+            @Schema(
+                    allowableValues = {"author", "reviewer", "team-reviewer", "reviewed", "assignee"},
+                    description =
+                            "What the person is to the work. With `status=review`, `reviewer` is somebody whose review is still requested. `team-reviewer` takes only `person=me`: open GitHub pull requests that ask one of your teams for a review and not you by name, without your own, drafts, and those that you approved or requested changes on")
             String role,
 
             @Nullable @Schema(description = "First UTC day of the period")
@@ -86,7 +119,27 @@ public class WorkItemController {
             @Schema(
                     allowableValues = {"first-review", "merge"},
                     description = "Only items that have this step")
-            String measure) {}
+            String measure,
+
+            @Nullable
+            @Schema(
+                    description =
+                            "With `of=activity`: only this activity, by the measure that the list of tools gives, such as `PULL_REQUEST_MERGED`")
+            String event) {}
+
+    /** The question of the overview. Each tool answers it for itself. */
+    public record WorkOverviewQueryParams(
+            @Nullable @Schema(description = "Only these tools, such as `github`")
+            List<String> tool,
+
+            @Nullable @Schema(description = "Keys of people, or `me`")
+            List<String> person,
+
+            @NonNull @Schema(description = "First UTC day of the period")
+            String from,
+
+            @NonNull @Schema(description = "The UTC day after the last day of the period")
+            String to) {}
 
     /** The question of a duration. It has no person and no role: ADR 0202 rule 3 allows no time of one person's work. */
     public record WorkDurationQueryParams(
@@ -120,14 +173,31 @@ public class WorkItemController {
                     description = "The step to measure. The request must name one")
             String measure) {}
 
+    @GetMapping("/overview")
+    @RateLimited(RateLimit.WORK_READ)
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+    @Operation(
+            operationId = "getWorkOverview",
+            summary =
+                    "Show the work of a period: the numbers and the open work of each tool, and the latest items of all tools",
+            description = "A tool in which you can read nothing is not in the answer.")
+    public WorkOverviewDTO getWorkOverview(
+            WorkspaceContext workspace,
+            @ParameterObject WorkOverviewQueryParams keys,
+            @RequestParam(defaultValue = "10") @Parameter(description = "Items in the one list of all tools, 1 to 50")
+                    int size,
+            @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> parameters) {
+        return overview.read(workspace.id(), PersonAct.fromPrincipal(), parameters, size);
+    }
+
     @GetMapping("/items")
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(
             operationId = "listWorkItems",
             summary = "List the work that a query selects and that you can open in its tool",
             description =
-                    "It needs a tool, a type, a status or a person. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.")
+                    "It needs a tool, a type, a repository or project, a team or group, a status, a person or words to search for. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.")
     public CursorPageDTO<WorkItemRowDTO> listWorkItems(
             WorkspaceContext workspace,
             @ParameterObject WorkItemQueryParams keys,
@@ -150,7 +220,7 @@ public class WorkItemController {
     }
 
     @GetMapping("/counts")
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(
             operationId = "getWorkCounts",
@@ -162,7 +232,7 @@ public class WorkItemController {
                     @Nullable
                     @Parameter(
                             description =
-                                    "One or two of type, status, person, stage, day, week. Activity has no status and no stage")
+                                    "One or two of type, status, person, stage, event, day, week. Activity has no status and no stage, and only activity has an event")
                     List<String> by,
             @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> parameters) {
         return reads.counts(
@@ -173,7 +243,7 @@ public class WorkItemController {
     }
 
     @GetMapping("/durations")
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(
             operationId = "getWorkDurations",

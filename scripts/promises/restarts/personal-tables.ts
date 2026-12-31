@@ -36,11 +36,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"thread_message",
 		"llm_usage_event",
 		"mentor_board_owner",
-		"person_evidence_copy",
-		"review_attempt_input",
 		"review_item_copied_identity",
-		"review_job",
-		"review_step",
 		"work_copy_generation",
 	],
 	"The runtime writes it when a review or a session of an item ends, and this run has neither.": [
@@ -56,12 +52,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"session_item_read",
 		"session_person",
 	],
-	"Only a server without the runtime writes it.": [
-		"calibration_file",
-		"conversation",
-		"conversation_entry",
-		"conversation_turn",
-	],
+	"Only a server without the runtime writes it.": ["calibration_file"],
 	"It needs a complete sync, and the stand-in for GitLab sends single events only.": [
 		"activity_event",
 		"commit_contributor",
@@ -83,6 +74,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"outline_collection",
 		"outline_document",
 		"slack_channel_consent_event",
+		"slack_channel_member",
 		"slack_message",
 		"slack_monitored_channel",
 		"slack_participant_consent",
@@ -130,7 +122,6 @@ export const SHORT_LIVED = ["event_publication", "host_pairing"];
 /** The columns of bytes in which the search finds nothing of the two people, below the reason. */
 export const UNREADABLE: Reasons = {
 	"It is a count, not a text.": ["auth_rate_limit_bucket.state"],
-	"An agent fills it, and none runs on this server.": ["review_attempt_input.content"],
 	"The server empties it when it has handled the event.": ["provider_event.payload"],
 };
 

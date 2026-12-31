@@ -1,5 +1,6 @@
 import type { LibraryAdapter } from "@/integrations/define-integration";
-import type { PeoplePlace, PlaceMembership } from "@/integrations/places/people";
+import type { Structure, StructureMembership } from "@/integrations/people/structure";
+import { structureView } from "@/integrations/people/structure-tree";
 import { byProvider } from "@/integrations/registry";
 import { storyAvatar } from "@/stories/people-story-data";
 import type { DirectoryData, DirectoryEntry } from "./PeopleDirectory";
@@ -58,14 +59,14 @@ const gitlab = tool("GITLAB");
 const slack = tool("SLACK");
 const outline = tool("OUTLINE");
 
-function place(
+function structure(
 	adapter: LibraryAdapter,
 	key: string,
 	name: string,
 	kind: string,
-	children: PeoplePlace[] = [],
-): PeoplePlace {
-	const info = adapter.people?.places.get(kind);
+	children: Structure[] = [],
+): Structure {
+	const info = structureView({ tool: adapter, kind });
 	return {
 		key,
 		name,
@@ -99,8 +100,8 @@ function picture(index: number) {
 	return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
-function membership(root: PeoplePlace, index: number, person: string): PlaceMembership {
-	const member: PlaceMembership = { person, roleName: index % 13 === 0 ? "Owner" : "Member" };
+function membership(root: Structure, index: number, person: string): StructureMembership {
+	const member: StructureMembership = { person, roleName: index % 13 === 0 ? "Owner" : "Member" };
 	if (root.tool === gitlab) {
 		member.roleName = ["Maintainer", "Developer", "Reporter", "Guest", "Planner", "Owner"][
 			index % 6
@@ -129,7 +130,8 @@ function accountOf(adapter: LibraryAdapter, index: number, person: DirectoryEntr
 			key,
 			tool: adapter,
 			login,
-			places: [],
+			automated: false,
+			structures: [],
 			href: `https://${adapter.provider.toLowerCase()}.example.org/u/${index}`,
 		};
 		person.accounts.push(account);
@@ -137,12 +139,12 @@ function accountOf(adapter: LibraryAdapter, index: number, person: DirectoryEntr
 	return account;
 }
 
-function join(root: PeoplePlace, index: number, person: DirectoryEntry) {
+function join(root: Structure, index: number, person: DirectoryEntry) {
 	const adapter = root.tool;
 	const account = accountOf(adapter, index, person);
 	const member = membership(root, index, person.id);
 	root.members.push(member);
-	account.places.push(root.key);
+	account.structures.push(root.key);
 	for (const [j, child] of root.children.entries()) {
 		if (j !== index % root.children.length && !(index % 7 === 0 && j === 1)) {
 			continue;
@@ -156,11 +158,11 @@ function join(root: PeoplePlace, index: number, person: DirectoryEntry) {
 			sub.from = root.name;
 		}
 		child.members.push(sub);
-		account.places.push(child.key);
+		account.structures.push(child.key);
 		if (index % 2 === 0) {
 			for (const leaf of child.children) {
 				leaf.members.push(sub);
-				account.places.push(leaf.key);
+				account.structures.push(leaf.key);
 			}
 		}
 	}
@@ -179,38 +181,38 @@ function held(adapter: LibraryAdapter, noun: string, ...titles: string[]) {
 }
 
 export function researchGroup(): DirectoryData {
-	const places = [
-		place(github, "github.organization.11", "Atlas Lab", "ORGANIZATION", [
-			place(github, "github.team.11-2", "Platform", "TEAM", [
-				place(github, "github.team.11-3", "API", "TEAM"),
+	const structures = [
+		structure(github, "github.organization.11", "Atlas Lab", "ORGANIZATION", [
+			structure(github, "github.team.11-2", "Platform", "TEAM", [
+				structure(github, "github.team.11-3", "API", "TEAM"),
 			]),
-			place(github, "github.team.11-4", "Research software", "TEAM"),
-			place(github, "github.team.11-5", "Lab operations", "TEAM"),
+			structure(github, "github.team.11-4", "Research software", "TEAM"),
+			structure(github, "github.team.11-5", "Lab operations", "TEAM"),
 		]),
-		place(github, "github.organization.12", "Open Robotics", "ORGANIZATION", [
-			place(github, "github.team.12-2", "Navigation", "TEAM"),
-			place(github, "github.team.12-3", "Simulation", "TEAM"),
+		structure(github, "github.organization.12", "Open Robotics", "ORGANIZATION", [
+			structure(github, "github.team.12-2", "Navigation", "TEAM"),
+			structure(github, "github.team.12-3", "Simulation", "TEAM"),
 		]),
-		place(github, "github.organization.13", "Field Studies", "ORGANIZATION", [
-			place(github, "github.team.13-2", "Sensors", "TEAM"),
-			place(github, "github.team.13-3", "Data collection", "TEAM"),
+		structure(github, "github.organization.13", "Field Studies", "ORGANIZATION", [
+			structure(github, "github.team.13-2", "Sensors", "TEAM"),
+			structure(github, "github.team.13-3", "Data collection", "TEAM"),
 		]),
-		place(gitlab, "gitlab.group.21-1", "Research Cloud", "GROUP", [
-			place(gitlab, "gitlab.group.21-2", "Experiments", "SUBGROUP"),
-			place(gitlab, "gitlab.group.21-3", "Compute", "SUBGROUP"),
+		structure(gitlab, "gitlab.group.21-1", "Research Cloud", "GROUP", [
+			structure(gitlab, "gitlab.group.21-2", "Experiments", "SUBGROUP"),
+			structure(gitlab, "gitlab.group.21-3", "Compute", "SUBGROUP"),
 		]),
-		place(gitlab, "gitlab.group.22-1", "Data Commons", "GROUP", [
-			place(gitlab, "gitlab.group.22-2", "Archives", "SUBGROUP"),
-			place(gitlab, "gitlab.group.22-3", "Publication", "SUBGROUP"),
+		structure(gitlab, "gitlab.group.22-1", "Data Commons", "GROUP", [
+			structure(gitlab, "gitlab.group.22-2", "Archives", "SUBGROUP"),
+			structure(gitlab, "gitlab.group.22-3", "Publication", "SUBGROUP"),
 		]),
 	];
-	for (const [index, root] of places.entries()) {
+	for (const [index, root] of structures.entries()) {
 		root.mark = root.tool.mark;
 		root.avatarUrl = picture(index);
 	}
-	places[0]?.holds.push(...held(github, "repository", "atlas", "atlas-docs", "field-kit"));
-	places[0]?.children[0]?.holds.push(...held(github, "repository", "atlas", "atlas-docs"));
-	places[3]?.holds.push(...held(gitlab, "project", "cluster", "notebooks"));
+	structures[0]?.holds.push(...held(github, "repository", "atlas", "atlas-docs", "field-kit"));
+	structures[0]?.children[0]?.holds.push(...held(github, "repository", "atlas", "atlas-docs"));
+	structures[3]?.holds.push(...held(gitlab, "project", "cluster", "notebooks"));
 	const people: DirectoryEntry[] = [];
 	for (const [index, name] of names.entries()) {
 		const entry: DirectoryEntry = {
@@ -227,7 +229,7 @@ export function researchGroup(): DirectoryData {
 			avatarUrl: entry.avatarUrl,
 			accounts: [],
 		};
-		for (const [i, root] of places.entries()) {
+		for (const [i, root] of structures.entries()) {
 			if (index === 5 ? i === 0 : included(i, index)) {
 				join(root, index, root.tool === gitlab && index % 9 === 1 ? separate : entry);
 			}
@@ -243,5 +245,5 @@ export function researchGroup(): DirectoryData {
 			people.push(separate);
 		}
 	}
-	return { people, places };
+	return { people, structures };
 }

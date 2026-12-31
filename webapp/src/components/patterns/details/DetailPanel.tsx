@@ -14,7 +14,7 @@ import {
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import type { DetailAddress, DetailView } from "./DetailBoundary";
+import type { DetailAddress, DetailView } from "./detail-destination";
 import { useArrived } from "./drawer/use-arrived";
 
 export interface DetailPanelProps {

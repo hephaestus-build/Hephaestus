@@ -1,0 +1,888 @@
+package de.tum.cit.aet.hephaestus.mentoring.feedback;
+
+import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.facts;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCompositionTrace;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackHistoryEntry;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackRefDTO;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import tools.jackson.databind.JsonNode;
+
+class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTest {
+    @MockitoBean
+    MirroredThreadStateQuery mirroredThreads;
+
+    @Autowired
+    FeedbackHistoryQueryService history;
+
+    @MockitoBean(extraInterfaces = ReviewContextResults.class)
+    ResultHistoryQuery permission;
+
+    @MockitoBean
+    ResultSourceAuthorization publicPermission;
+
+    @MockitoBean
+    FeedbackVisibilityService visibility;
+
+    @Autowired
+    ResultPresentation presentation;
+
+    /**
+     * The history reads a page of pieces at once. Each batched read answers, for each row, what this test stubs for that
+     * row alone, so the answers stay those of the single reads.
+     */
+    @BeforeEach
+    void answerBatchedReadsByRow() {
+        when(permission.findAll(anyLong(), any(), anyLong(), any())).thenAnswer(call -> {
+            long workspaceId = call.getArgument(0);
+            Collection<UUID> ids = call.getArgument(1);
+            long viewerId = call.getArgument(2);
+            SourceUsePurpose purpose = call.getArgument(3);
+            Map<UUID, ResultHistoryEntry> found = new HashMap<>();
+            if (ids != null)
+                ids.forEach(id ->
+                        permission.find(workspaceId, id, viewerId, purpose).ifPresent(entry -> found.put(id, entry)));
+            return found;
+        });
+        when(publicPermission.checkAll(anyLong(), any(), any())).thenAnswer(call -> {
+            Collection<ResultFacts> rows = call.getArgument(1);
+            SourceUsePurpose purpose = call.getArgument(2);
+            Map<UUID, ResultSourceAuthorization.Check> checks = new HashMap<>();
+            if (rows != null)
+                for (var row : rows) {
+                    @Nullable HistoryCustody custody = publicPermission.custody(row);
+                    checks.put(
+                            row.id(),
+                            custody == null
+                                    ? new ResultSourceAuthorization.Check(
+                                            new HistoryCustody(false, false, List.of(), List.of(), List.of()), false)
+                                    : new ResultSourceAuthorization.Check(
+                                            custody, publicPermission.authorized(row, custody, purpose)));
+                }
+            return checks;
+        });
+        when(visibility.withdrawnAt(anyLong(), any())).thenAnswer(call -> {
+            long workspaceId = call.getArgument(0);
+            Collection<UUID> ids = call.getArgument(1);
+            Map<UUID, Instant> withdrawn = new HashMap<>();
+            if (ids != null)
+                ids.stream().filter(id -> visibility.withdrawn(workspaceId, id)).forEach(id -> withdrawn.put(id, AT));
+            return withdrawn;
+        });
+    }
+
+    /**
+     * The history lists the newest pieces first, a tie by ID, and stops at the limit. It reads on when a withdrawn piece
+     * leaves its page short.
+     */
+    @Test
+    void shouldListTheNewestPiecesInOrderAcrossThePageBoundary() {
+        var proof = negativeResult();
+        authorize(proof);
+        var rows = new ArrayList<Feedback>();
+        for (var offset : List.of(3, 2, 2, 1)) {
+            var at = AT.plusSeconds(offset);
+            var row = feedback.saveAndFlush(Feedback.builder()
+                    .id(UUID.randomUUID())
+                    .workspaceId(workspace.getId())
+                    .reviewId(reviewId)
+                    .itemKind("scm.pull_request")
+                    .itemId(itemId)
+                    .developerId(developerId)
+                    .destination(
+                            rows.size() % 2 == 0 ? FeedbackDestination.PRACTICE_PAGE : FeedbackDestination.CONVERSATION)
+                    .state(FeedbackState.DELIVERED)
+                    .body("Advice " + offset)
+                    .createdAt(at)
+                    .deliveredAt(at)
+                    .build());
+            bind(row, proof);
+            rows.add(row);
+        }
+        // PostgreSQL orders UUIDs as unsigned bytes, which is the order of their lowercase text.
+        var newestFirst = rows.stream()
+                .sorted(Comparator.comparing(Feedback::getCreatedAt)
+                        .thenComparing(row -> row.getId().toString())
+                        .reversed())
+                .map(Feedback::getId)
+                .toList();
+
+        when(visibility.withdrawn(workspace.getId(), newestFirst.get(1))).thenReturn(true);
+        assertThat(history.forDeveloper(workspace.getId(), developerId, AT, 2))
+                .extracting(FeedbackHistoryEntry::feedbackId)
+                .containsExactly(newestFirst.get(0), newestFirst.get(2));
+    }
+
+    /** The developer's feedback on the work, as they read it. */
+    private List<FeedbackHistoryEntry> onWork(int limit) {
+        return history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), limit).stream()
+                .filter(entry -> entry.destination() == FeedbackDestination.ON_WORK)
+                .toList();
+    }
+
+    /**
+     * A card that waited unread for months counts from the day that the person read it. One that was prepared and read
+     * before the start does not count, and neither does an old card that is still unread.
+     */
+    @Test
+    void shouldReadAnOldPrivatePieceThatWasDeliveredSinceTheStart() {
+        var since = AT.plus(Duration.ofDays(90));
+        var readLately = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, since);
+        piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, since.minusSeconds(1));
+        piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, since);
+
+        assertThat(history.privateForDeveloper(workspace.getId(), developerId, since, 10))
+                .extracting(FeedbackHistoryEntry::feedbackId)
+                .containsExactly(readLately.getId());
+    }
+
+    @Test
+    void shouldKeepPrivateHistoryWithItsDeveloperAndWorkspace() {
+        var privatePiece = piece(FeedbackDestination.CONVERSATION, FeedbackState.READY, null);
+        var publicPiece = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        long otherId =
+                Objects.requireNonNull(persistAccount("Another history viewer").getId());
+        jdbc.update(
+                "INSERT INTO"
+                        + " membership(workspace_id,account_id,role,joined_at,review_selected,hidden)"
+                        + " VALUES (?,?,'MEMBER',now(),false,false)",
+                workspace.getId(),
+                otherId);
+        assertThat(history.privateForDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1))
+                .extracting(FeedbackHistoryEntry::feedbackId)
+                .containsExactly(privatePiece.getId());
+        assertThat(history.privateForDeveloper(workspace.getId(), otherId, AT.minusSeconds(1), 10))
+                .isEmpty();
+        assertThat(history.forDeveloper(workspace.getId(), otherId, AT.minusSeconds(1), 10))
+                .isEmpty();
+        assertThat(history.forDeveloper(workspace.getId() + 1, developerId, AT.minusSeconds(1), 10))
+                .isEmpty();
+        assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10))
+                .extracting(entry -> entry.feedbackId())
+                .containsExactlyInAnyOrder(privatePiece.getId(), publicPiece.getId());
+    }
+
+    @Test
+    void shouldExcludeHiddenSuspendedAndDepartedMembersFromHistory() {
+        var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.READY, null);
+        var onWork = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10))
+                .extracting(entry -> entry.feedbackId())
+                .containsExactlyInAnyOrder(row.getId(), onWork.getId());
+        assertThat(onWork(10)).extracting(entry -> entry.feedbackId()).containsExactly(onWork.getId());
+        jdbc.update(
+                "UPDATE membership SET hidden=true WHERE workspace_id=? AND account_id=?",
+                workspace.getId(),
+                developerId);
+        assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10))
+                .isEmpty();
+        assertThat(onWork(10)).isEmpty();
+        jdbc.update(
+                "UPDATE membership SET hidden=false WHERE workspace_id=? AND account_id=?",
+                workspace.getId(),
+                developerId);
+        try {
+            jdbc.update("UPDATE account SET status='BLOCKED' WHERE id=?", developerId);
+            assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10))
+                    .isEmpty();
+            assertThat(onWork(10)).isEmpty();
+        } finally {
+            jdbc.update("UPDATE account SET status='ACTIVE' WHERE id=?", developerId);
+        }
+        assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10))
+                .extracting(entry -> entry.feedbackId())
+                .containsExactlyInAnyOrder(row.getId(), onWork.getId());
+        jdbc.update(
+                "UPDATE membership SET left_at=now() WHERE workspace_id=? AND account_id=?",
+                workspace.getId(),
+                developerId);
+        assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10))
+                .isEmpty();
+        assertThat(onWork(10)).isEmpty();
+    }
+
+    @Test
+    void shouldRedactUnavailableEvidenceWhileRetainingTheRecordedDeliveryState() {
+        var row = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
+        var proof = result();
+        bind(row, proof);
+        when(permission.find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .thenReturn(Optional.empty());
+        var unavailable = history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1)
+                .getFirst();
+        assertThat(unavailable.body()).isNull();
+        assertThat(unavailable.state()).isEqualTo(FeedbackState.DELIVERED);
+        assertThat(unavailable.deliveredAt()).isEqualTo(AT);
+        var retained = readable(proof, "regression-tests");
+        when(permission.find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .thenReturn(Optional.of(retained));
+        assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1)
+                        .getFirst()
+                        .body())
+                .isEqualTo(row.getBody());
+    }
+
+    /**
+     * Hephaestus's context and the developer's own pages read the same states: never a proposal awaiting approval, a
+     * rejection, a withholding or a replacement, whose state alone would tell the developer about it.
+     */
+    @Test
+    void shouldShowHephaestusAndTheProfileOnlyTheFeedbackStatesTheDeveloperMayLearnOf() {
+        var proof = result();
+        authorize(proof);
+        var visible = new ArrayList<UUID>();
+        var hidden = new ArrayList<UUID>();
+        for (var state : FeedbackState.values()) {
+            var row = state == FeedbackState.WITHHELD
+                    ? withheld(FeedbackDestination.ON_WORK)
+                    : piece(
+                            FeedbackDestination.ON_WORK,
+                            state,
+                            state == FeedbackState.DELIVERED || state == FeedbackState.REPLACED ? AT : null);
+            bind(row, proof);
+            (List.of(FeedbackState.READY, FeedbackState.DELIVERED, FeedbackState.UNCONFIRMED, FeedbackState.FAILED)
+                                    .contains(state)
+                            ? visible
+                            : hidden)
+                    .add(row.getId());
+        }
+        for (var destination : List.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION)) {
+            var ready = piece(destination, FeedbackState.READY, null);
+            bind(ready, proof);
+            visible.add(ready.getId());
+            var withheld = withheld(destination);
+            bind(withheld, proof);
+            hidden.add(withheld.getId());
+        }
+
+        assertThat(presentation
+                        .ownFeedback(workspace.getId(), facts(List.of(proof)))
+                        .get(proof.getId()))
+                .extracting(OwnFeedbackRefDTO::id)
+                .containsExactlyInAnyOrderElementsOf(visible);
+        for (var id : visible)
+            assertThat(history.find(workspace.getId(), id, developerId)).isPresent();
+        for (var id : hidden)
+            assertThat(history.find(workspace.getId(), id, developerId)).isEmpty();
+    }
+
+    /** A withdrawn piece is gone for the developer: Hephaestus reads it as their Practice profile does. */
+    @Test
+    void shouldLeaveOutAWithdrawnPieceAsTheProfileDoes() {
+        var proof = result();
+        authorize(proof);
+        var shown = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
+        var withdrawn = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
+        bind(shown, proof);
+        bind(withdrawn, proof);
+        // The withdrawn piece is the newest, so a read with a limit of 1 must page past it.
+        jdbc.update(
+                "UPDATE feedback SET created_at=? WHERE id=?", Timestamp.from(AT.plusSeconds(60)), withdrawn.getId());
+        when(visibility.withdrawn(workspace.getId(), withdrawn.getId())).thenReturn(true);
+        when(visibility.withdrawnAt(eq(workspace.getId()), argThat(ids -> ids.contains(withdrawn.getId()))))
+                .thenReturn(Map.of(withdrawn.getId(), AT));
+
+        assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10))
+                .extracting(FeedbackHistoryEntry::feedbackId)
+                .contains(shown.getId())
+                .doesNotContain(withdrawn.getId());
+        assertThat(history.find(workspace.getId(), withdrawn.getId(), developerId))
+                .isEmpty();
+        // A withdrawn piece does not use up the limit.
+        assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1))
+                .extracting(FeedbackHistoryEntry::feedbackId)
+                .containsExactly(shown.getId());
+        // A caller that lists one piece asks for two: behind the withdrawn piece, both kept pieces show that more
+        // exist.
+        var also = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        bind(also, proof);
+        assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 2))
+                .extracting(FeedbackHistoryEntry::feedbackId)
+                .containsExactlyInAnyOrder(shown.getId(), also.getId());
+    }
+
+    @Test
+    void shouldExposeAnAuthorizedReadyBriefWithoutInventingADelivery() {
+        var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.READY, null);
+        var proof = result();
+        bind(row, proof);
+        authorize(proof);
+        var entry = history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1)
+                .getFirst();
+        assertThat(entry.body()).isEqualTo(row.getBody());
+        assertThat(entry.deliveredAt()).isNull();
+        assertThat(entry.copyAuthorityComplete()).isTrue();
+        assertThat(entry.practiceSlugs()).containsExactly("regression-tests");
+    }
+
+    /** A conversation finds the developer's answer to a point by these IDs, so an empty list raises the point again. */
+    @ParameterizedTest
+    @EnumSource(names = {"ON_WORK", "CONVERSATION"})
+    void shouldNameEveryProblemOfAResultThatThePieceNamesAsAWhole(FeedbackDestination destination) {
+        var proof = negativeResult();
+        var row = destination == FeedbackDestination.ON_WORK
+                ? piece(destination, FeedbackState.DELIVERED, AT)
+                : piece(destination, FeedbackState.READY, null);
+        bind(row, proof);
+        authorize(proof);
+
+        assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1))
+                .singleElement()
+                .extracting(FeedbackHistoryEntry::problemIds)
+                .isEqualTo(List.of(problemOf(proof)));
+    }
+
+    @Test
+    void shouldReturnOnlyConfirmedWordsWhenASiblingRemainsUnknown() {
+        var row = piece(FeedbackDestination.ON_WORK, FeedbackState.UNCONFIRMED, AT);
+        var proof = result();
+        bind(row, proof);
+        authorize(proof);
+        summary(row, FeedbackCopyState.WRITE_STARTED);
+        var copyId = FeedbackIds.copy(row.getId(), FeedbackCopyKind.FILE_NOTE, 1);
+        copies.saveAndFlush(FeedbackCopy.builder()
+                .id(copyId)
+                .workspaceId(workspace.getId())
+                .feedbackId(row.getId())
+                .kind(FeedbackCopyKind.FILE_NOTE)
+                .position(1)
+                .state(FeedbackCopyState.POSTED)
+                .body("Cover the failure case.")
+                .path("src/A.java")
+                .writeKey(copyId.toString())
+                .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
+                .writeStartedAt(AT)
+                .postedAt(AT)
+                .externalRef("confirmed-note")
+                .createdAt(AT)
+                .build());
+        var entry = onWork(1).getFirst();
+        assertThat(entry.state()).isEqualTo(FeedbackState.UNCONFIRMED);
+        assertThat(entry.body()).isEqualTo("Cover the failure case.");
+        var publicHistory = Objects.requireNonNull(entry.publicHistory());
+        assertThat(publicHistory.path("body").isNull()).isTrue();
+        assertThat(publicHistory.path("copies").size()).isEqualTo(1);
+        assertThat(publicHistory.path("copies").get(0).path("externalRef").asString())
+                .isEqualTo("confirmed-note");
+    }
+
+    @Test
+    void shouldCloseAPracticeInThePublicHistoryOnlyWhenEveryNoteOnItIsClosedAsFixed() {
+        var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var closed = result();
+        var summarized = result();
+        var mixed = result();
+        var proofs = List.of(closed, summarized, mixed);
+        for (int ordinal = 0; ordinal < proofs.size(); ordinal++) {
+            var proof = proofs.get(ordinal);
+            basis.saveAndFlush(TextSource.builder()
+                    .id(FeedbackIds.basis(row.getId(), proof.getId(), null))
+                    .workspaceId(workspace.getId())
+                    .feedbackId(row.getId())
+                    .resultId(proof.getId())
+                    .developerId(developerId)
+                    .ordinal(ordinal)
+                    .build());
+            authorize(proof);
+        }
+        summary(row, FeedbackCopyState.POSTED);
+        // The summary rests on all three practices; the notes on one each, and the mixed practice has two notes.
+        var support = new ArrayList<FeedbackCompositionTrace.CopySupport>();
+        support.add(new FeedbackCompositionTrace.CopySupport(
+                FeedbackCopyKind.SUMMARY,
+                0,
+                proofs.stream()
+                        .map(proof -> new FeedbackCompositionTrace.Support(proof.getId(), null))
+                        .toList()));
+        var notes = List.of(closed, mixed, mixed);
+        for (int index = 0; index < notes.size(); index++) {
+            int position = index + 1;
+            var copyId = FeedbackIds.copy(row.getId(), FeedbackCopyKind.LINE_NOTE, position);
+            String thread = "gid://gitlab/Discussion/" + copyId;
+            copies.saveAndFlush(FeedbackCopy.builder()
+                    .id(copyId)
+                    .workspaceId(workspace.getId())
+                    .feedbackId(row.getId())
+                    .kind(FeedbackCopyKind.LINE_NOTE)
+                    .position(position)
+                    .state(FeedbackCopyState.POSTED)
+                    .body("Cover the failure case here.")
+                    .path("src/A.java")
+                    .startLine(position)
+                    .endLine(position)
+                    .side(CitationSide.NEW)
+                    .writeKey(copyId.toString())
+                    .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
+                    .writeStartedAt(AT)
+                    .postedAt(AT)
+                    .externalRef("note-" + position)
+                    .threadRef(thread)
+                    .createdAt(AT)
+                    .build());
+            support.add(new FeedbackCompositionTrace.CopySupport(
+                    FeedbackCopyKind.LINE_NOTE,
+                    position,
+                    List.of(new FeedbackCompositionTrace.Support(
+                            notes.get(index).getId(), null))));
+            // Hephaestus resolved the first two notes' threads on GitLab.
+            if (position < 3) jdbc.update("""
+                        WITH decision AS (
+                          INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,changed_at)
+                          VALUES (?,?,?,?,?,now()) RETURNING workspace_id,id)
+                        INSERT INTO thread_message(workspace_id,id,generation,wanted,seen,resolve_written,provider)
+                        SELECT workspace_id,id,1,true,true,true,'GITLAB' FROM decision
+                        """, UUID.randomUUID(), workspace.getId(), itemId, thread, copyId);
+        }
+        jdbc.update(
+                """
+                UPDATE review SET checks = jsonb_set(COALESCE(checks, '{}'::jsonb), '{feedbackComposition}',
+                  COALESCE(checks->'feedbackComposition', '{}'::jsonb) || jsonb_build_object(?::text, ?::jsonb))
+                WHERE id = ?
+                """,
+                row.getId().toString(),
+                mapper.writeValueAsString(new FeedbackCompositionTrace(support, List.of(), null, null)),
+                reviewId);
+
+        var publicHistory = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
+
+        // Only the practice whose every note is closed: not the one that only the summary carries, nor the mixed one.
+        assertThat(publicHistory.path("closedPractices").valueStream().map(JsonNode::asString))
+                .containsExactly(slug(closed));
+    }
+
+    @Test
+    void shouldWarnTheNextReviewAboutRepeatingADeletedNoteWithoutASummary() {
+        var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var proof = negativeResult();
+        authorize(proof);
+        var note = postedNote(row, proof, "https://github.com/acme/app/pull/7#discussion_r1", AT);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET seen='GONE' WHERE copy_id=?", note.getId());
+
+        var prior = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
+        assertThat(prior.path("body").isNull()).isTrue();
+        assertThat(prior.path("copies").get(0).path("externalUrl").isNull()).isTrue();
+        assertThat(prior.path("copies").get(0).path("cites").values())
+                .singleElement()
+                .satisfies(cite -> assertThat(cite.path("identity").asString()).isEqualTo("key:problem-0"));
+    }
+
+    @Test
+    void shouldGiveEachNoteThePracticeAndIdentityOfTheProblemsItCites() {
+        var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var first = negativeResult();
+        var second = negativeResult();
+        var proofs = List.of(first, second);
+        for (int ordinal = 0; ordinal < proofs.size(); ordinal++) {
+            var proof = proofs.get(ordinal);
+            // The basis of a piece on the work is the support of its copies, problems included.
+            basis.saveAndFlush(TextSource.builder()
+                    .id(FeedbackIds.basis(row.getId(), proof.getId(), problemOf(proof)))
+                    .workspaceId(workspace.getId())
+                    .feedbackId(row.getId())
+                    .resultId(proof.getId())
+                    .problemId(problemOf(proof))
+                    .developerId(developerId)
+                    .ordinal(ordinal)
+                    .build());
+            authorize(proof);
+        }
+        summary(row, FeedbackCopyState.POSTED);
+        var support = new ArrayList<FeedbackCompositionTrace.CopySupport>();
+        support.add(new FeedbackCompositionTrace.CopySupport(
+                FeedbackCopyKind.SUMMARY,
+                0,
+                List.of(new FeedbackCompositionTrace.Support(first.getId(), problemOf(first)))));
+        // Each note cites the problem of its own result.
+        for (int position = 1; position <= proofs.size(); position++) {
+            var proof = proofs.get(position - 1);
+            var copyId = FeedbackIds.copy(row.getId(), FeedbackCopyKind.LINE_NOTE, position);
+            copies.saveAndFlush(FeedbackCopy.builder()
+                    .id(copyId)
+                    .workspaceId(workspace.getId())
+                    .feedbackId(row.getId())
+                    .kind(FeedbackCopyKind.LINE_NOTE)
+                    .position(position)
+                    .state(FeedbackCopyState.POSTED)
+                    .body("Cover the failure case here.")
+                    .path("src/A.java")
+                    .startLine(position)
+                    .endLine(position)
+                    .side(CitationSide.NEW)
+                    .writeKey(copyId.toString())
+                    .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
+                    .writeStartedAt(AT)
+                    .postedAt(AT)
+                    .externalRef("note-" + position)
+                    .createdAt(AT)
+                    .build());
+            support.add(new FeedbackCompositionTrace.CopySupport(
+                    FeedbackCopyKind.LINE_NOTE,
+                    position,
+                    List.of(new FeedbackCompositionTrace.Support(proof.getId(), problemOf(proof)))));
+        }
+        jdbc.update(
+                """
+                UPDATE review SET checks = jsonb_set(COALESCE(checks, '{}'::jsonb), '{feedbackComposition}',
+                  COALESCE(checks->'feedbackComposition', '{}'::jsonb) || jsonb_build_object(?::text, ?::jsonb))
+                WHERE id = ?
+                """,
+                row.getId().toString(),
+                mapper.writeValueAsString(new FeedbackCompositionTrace(support, List.of(), null, null)),
+                reviewId);
+
+        var publicHistory = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
+
+        var cites = new HashMap<String, JsonNode>();
+        publicHistory
+                .path("copies")
+                .forEach(copy -> cites.put(
+                        copy.path("kind").asString() + copy.path("externalRef").asString(""), copy.path("cites")));
+        assertThat(cites.get("LINE_NOTEnote-1"))
+                .isEqualTo(mapper.createArrayNode()
+                        .add(mapper.createObjectNode()
+                                .put("practiceSlug", slug(first))
+                                .put("identity", "key:problem-0")));
+        assertThat(cites.get("LINE_NOTEnote-2"))
+                .isEqualTo(mapper.createArrayNode()
+                        .add(mapper.createObjectNode()
+                                .put("practiceSlug", slug(second))
+                                .put("identity", "key:problem-0")));
+        assertThat(cites.get("SUMMARY" + "copy-" + FeedbackIds.copy(row.getId(), FeedbackCopyKind.SUMMARY, 0)))
+                .as("a summary may point to its notes, so it cites nothing")
+                .isEqualTo(mapper.createArrayNode());
+    }
+
+    /**
+     * The history reads the mirrored state of every note thread of a page in one read; the mirror's own query is
+     * {@code ScmMirroredThreadStateQueryIntegrationTest}'s.
+     */
+    @Test
+    void shouldGiveEachNoteTheStateOfItsThreadAsTheMirrorOfTheProviderHoldsIt() {
+        var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var proof = result();
+        basis.saveAndFlush(TextSource.builder()
+                .id(FeedbackIds.basis(row.getId(), proof.getId(), null))
+                .workspaceId(workspace.getId())
+                .feedbackId(row.getId())
+                .resultId(proof.getId())
+                .developerId(developerId)
+                .ordinal(0)
+                .build());
+        authorize(proof);
+        summary(row, FeedbackCopyState.POSTED);
+        var threads = new ArrayList<String>();
+        for (int position = 1; position <= 3; position++) {
+            var copyId = FeedbackIds.copy(row.getId(), FeedbackCopyKind.LINE_NOTE, position);
+            threads.add("PRRT_" + copyId);
+            copies.saveAndFlush(FeedbackCopy.builder()
+                    .id(copyId)
+                    .workspaceId(workspace.getId())
+                    .feedbackId(row.getId())
+                    .kind(FeedbackCopyKind.LINE_NOTE)
+                    .position(position)
+                    .state(FeedbackCopyState.POSTED)
+                    .body("Cover the failure case here.")
+                    .path("src/A.java")
+                    .startLine(position)
+                    .endLine(position)
+                    .side(CitationSide.NEW)
+                    .writeKey(copyId.toString())
+                    .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
+                    .writeStartedAt(AT)
+                    .postedAt(AT)
+                    .externalRef("note-" + position)
+                    .threadRef(threads.getLast())
+                    .createdAt(AT)
+                    .build());
+        }
+        // A person resolved the first thread, the second is open, and the mirror holds no thread for the third.
+        when(mirroredThreads.resolved(
+                        eq(workspace.getId()),
+                        eq(List.of(itemId)),
+                        argThat(refs -> refs.containsAll(threads) && refs.size() == threads.size())))
+                .thenReturn(Map.of(threads.get(0), true, threads.get(1), false));
+
+        var publicHistory = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
+
+        var threadStates = new HashMap<String, JsonNode>();
+        publicHistory
+                .path("copies")
+                .forEach(copy -> threadStates.put(copy.path("externalRef").asString(""), copy.path("threadState")));
+        assertThat(Objects.requireNonNull(threadStates.get("note-1")).asString())
+                .isEqualTo("RESOLVED");
+        assertThat(Objects.requireNonNull(threadStates.get("note-2")).asString())
+                .isEqualTo("OPEN");
+        assertThat(Objects.requireNonNull(threadStates.get("note-3")).asString())
+                .isEqualTo("UNKNOWN");
+        assertThat(Objects.requireNonNull(
+                                threadStates.get("copy-" + FeedbackIds.copy(row.getId(), FeedbackCopyKind.SUMMARY, 0)))
+                        .isNull())
+                .as("a summary has no thread")
+                .isTrue();
+    }
+
+    /** A posted line note at position 1 of the piece, resting on the result's problem, with its composition support. */
+    private FeedbackCopy postedNote(Feedback row, Result proof, String url, Instant postedAt) {
+        var problem = problemOf(proof);
+        basis.saveAndFlush(TextSource.builder()
+                .id(FeedbackIds.basis(row.getId(), proof.getId(), problem))
+                .workspaceId(workspace.getId())
+                .feedbackId(row.getId())
+                .resultId(proof.getId())
+                .problemId(problem)
+                .developerId(developerId)
+                .ordinal(0)
+                .build());
+        var copyId = FeedbackIds.copy(row.getId(), FeedbackCopyKind.LINE_NOTE, 1);
+        var note = copies.saveAndFlush(FeedbackCopy.builder()
+                .id(copyId)
+                .workspaceId(workspace.getId())
+                .feedbackId(row.getId())
+                .kind(FeedbackCopyKind.LINE_NOTE)
+                .position(1)
+                .state(FeedbackCopyState.POSTED)
+                .body("Cover the failure case here.")
+                .path("src/A.java")
+                .startLine(1)
+                .endLine(1)
+                .side(CitationSide.NEW)
+                .writeKey(copyId.toString())
+                .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
+                .writeStartedAt(postedAt)
+                .postedAt(postedAt)
+                .externalRef("note-" + copyId)
+                .externalUrl(url)
+                .createdAt(AT)
+                .build());
+        var support = List.of(new FeedbackCompositionTrace.CopySupport(
+                FeedbackCopyKind.LINE_NOTE, 1, List.of(new FeedbackCompositionTrace.Support(proof.getId(), problem))));
+        jdbc.update(
+                """
+                UPDATE review SET checks = jsonb_set(COALESCE(checks, '{}'::jsonb), '{feedbackComposition}',
+                  COALESCE(checks->'feedbackComposition', '{}'::jsonb) || jsonb_build_object(?::text, ?::jsonb))
+                WHERE id = ?
+                """,
+                row.getId().toString(),
+                mapper.writeValueAsString(new FeedbackCompositionTrace(support, List.of(), null, null)),
+                reviewId);
+        return note;
+    }
+
+    private UUID problemOf(Result proof) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT problem_id FROM sighting WHERE workspace_id = ? AND result_id = ?",
+                UUID.class,
+                workspace.getId(),
+                proof.getId()));
+    }
+
+    private String slug(Result proof) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT slug FROM practice WHERE id = ?", String.class, proof.getPracticeId()));
+    }
+
+    @Test
+    void shouldShowTheStoredWordsOfAReceiptThatThe10UpgradeBroughtFrom0x() {
+        var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT);
+        var proof = result();
+        bind(row, proof);
+        authorize(proof);
+        ChatReceipts.insert(jdbc, row, "Words that the upgrade kept on the receipt.", null);
+
+        var migrated = ownHistory(row);
+        assertThat(migrated.body())
+                .as("the copy is the only home of a migrated receipt's words")
+                .isEqualTo("Words that the upgrade kept on the receipt.");
+    }
+
+    @Test
+    void shouldShowNoWordsOfAReceiptOfThisReleaseWhoseAnswerWasDeleted() {
+        var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT);
+        var proof = result();
+        bind(row, proof);
+        authorize(proof);
+        ChatReceipts.insert(jdbc, row, null, AT.minusSeconds(5));
+
+        assertThat(ownHistory(row).body())
+                .as("a receipt with a write fence reads its words from the answer only")
+                .isNull();
+    }
+
+    private FeedbackHistoryEntry ownHistory(Feedback row) {
+        return history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10).stream()
+                .filter(entry -> entry.feedbackId().equals(row.getId()))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Test
+    void shouldExposeConfirmedPublicCopyWordsWithoutReadingPrivateResultWords() {
+        var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var proof = result();
+        bind(row, proof);
+        summary(row, FeedbackCopyState.POSTED);
+        authorize(proof);
+        var entry = onWork(1).getFirst();
+        assertThat(entry.body()).isEqualTo(row.getBody());
+        assertThat(entry.copyAuthorityComplete()).isTrue();
+        assertThat(Objects.requireNonNull(entry.publicHistory())
+                        .path("copies")
+                        .get(0)
+                        .path("body")
+                        .asString())
+                .isEqualTo(row.getBody());
+
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET seen='GONE' WHERE owner_id=?", row.getId());
+        var removed = Objects.requireNonNull(onWork(1).getFirst().publicHistory())
+                .path("copies")
+                .get(0);
+        assertThat(removed.path("body").asString()).isEqualTo(row.getBody());
+        assertThat(removed.path("state").asString()).isEqualTo("POSTED");
+        verify(permission, never())
+                .find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING);
+        when(publicPermission.authorized(any(), any(), eq(SourceUsePurpose.CONVERSATIONAL_MENTORING)))
+                .thenReturn(false);
+        assertThat(onWork(1).getFirst().body()).isNull();
+    }
+
+    @Test
+    void shouldUseConversationPermissionForPrivateFeedbackHistory() {
+        var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.READY, null);
+        var proof = result();
+        bind(row, proof);
+        authorize(proof);
+        when(permission.find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .thenReturn(Optional.empty());
+        var entry = history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1)
+                .getFirst();
+        assertThat(entry.body()).isNull();
+        assertThat(entry.state()).isEqualTo(FeedbackState.READY);
+        assertThat(entry.practiceSlugs())
+                .as("an unauthorized result names no practice")
+                .isEmpty();
+        verify(permission, never())
+                .find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
+    }
+
+    private Feedback withheld(FeedbackDestination destination) {
+        return feedback.saveAndFlush(Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .reviewId(reviewId)
+                .itemKind("scm.pull_request")
+                .itemId(itemId)
+                .developerId(developerId)
+                .destination(destination)
+                .state(FeedbackState.WITHHELD)
+                .stopReason(FeedbackStopReason.COMPOSER_WITHHELD)
+                .body("Add a focused regression test.")
+                .createdAt(AT)
+                .build());
+    }
+
+    private void authorize(Result proof, UUID... sourceJobs) {
+        var custody = new HistoryCustody(true, false, List.of(), List.of(), List.of());
+        when(publicPermission.custody(argThat(row -> row != null && row.id().equals(proof.getId()))))
+                .thenReturn(custody);
+        for (var purpose :
+                List.of(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+            when(publicPermission.authorized(
+                            argThat(row -> row != null && row.id().equals(proof.getId())), eq(custody), eq(purpose)))
+                    .thenReturn(true);
+        var retained = readable(proof, "regression-tests", sourceJobs);
+        when(permission.find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .thenReturn(Optional.of(retained));
+        when(permission.find(
+                        workspace.getId(), proof.getId(), developerId, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .thenReturn(Optional.of(retained));
+    }
+
+    /** {@code proof} as the developer may read it, from {@code sourceJobs}. */
+    private ResultHistoryEntry readable(Result proof, String practiceSlug, UUID... sourceJobs) {
+        return new ResultHistoryEntry(
+                proof.getId(),
+                proof.getReviewId(),
+                proof.getPracticeId(),
+                practiceSlug,
+                null,
+                1,
+                itemId,
+                "scm.pull_request",
+                Objects.requireNonNull(proof.getRevision()),
+                developerId,
+                proof.getOutcome(),
+                null,
+                null,
+                AT,
+                null,
+                null,
+                ResultHistoryEntry.StoredWorkVersion.UNKNOWN,
+                List.of(),
+                List.of(),
+                List.of(),
+                null,
+                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null, "GITHUB"),
+                ReviewOrigin.REQUEST,
+                null,
+                null,
+                null,
+                null,
+                null,
+                (short) 1,
+                List.of(sourceJobs),
+                List.of(),
+                List.of(),
+                true);
+    }
+}

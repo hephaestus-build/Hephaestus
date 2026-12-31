@@ -1,9 +1,11 @@
 // What a session reads of the others, as text for its model. Everything that is unread
 // goes into one input, so the model reads it together and decides once.
 
-import type { Inbox, PersonPicture, Picture, Together } from "./contract.ts";
+import type { Java } from "#src/contract/boundary.ts";
+
+import type { Finding, Inbox, PersonPicture, Picture, Together } from "./contract.ts";
 import type { Address, Briefing, Delivery, Message, Ref, Task } from "./forms.ts";
-import type { News } from "./protocol.ts";
+import type { News, Problem } from "./protocol.ts";
 
 /** How to use the tools of `tools.ts`. One section of the prompt, the same for each kind of session. */
 export const guide = `You work with other sessions of Hephaestus. Each has one subject: a Mentor has one person, a work session has one item.
@@ -161,6 +163,63 @@ export const readOf = (session: Address, inbox: Inbox): Together["read"]["reques
 	items: inbox.news.map(({ item, n }) => ({ item, n })),
 });
 
+function findingText({ practice, severity, statement, why, nextStep, quotes }: Finding) {
+	return [
+		`${severity}, practice ${quote(practice)}: ${quote(statement)}`,
+		...(why === undefined ? [] : [`  Why: ${quote(why)}`]),
+		...(nextStep === undefined ? [] : [`  Next step: ${quote(nextStep)}`]),
+		...quotes.map(
+			({ path, line, text }) =>
+				`  The work says${path === undefined ? "" : ` in ${path}${line === undefined ? "" : `:${String(line)}`}`}: ${quote(text)}`,
+		),
+	].join("\n");
+}
+/** What a work session can do on its item now. */
+export const offersText = (offers: Java["offers"]["response"]["offers"]) =>
+	offers.length === 0
+		? "No action on the item is possible now. What you decide to say has to wait."
+		: `What you can do on the item with act\n${offers
+				.map(({ name, words, inputs, own }) =>
+					[
+						`- ${name}: ${words}`,
+						...inputs.map(
+							(input) => `  ${input.name}${input.required ? "" : " (optional)"}: ${input.words}`,
+						),
+						...own.map((one) => `  Earlier: ${one.key}, a ${one.name} of ${one.at}`),
+					].join("\n"),
+				)
+				.join("\n")}`;
+function placeText(problem: Problem | undefined) {
+	const about = [
+		...(problem?.where ?? []).map(
+			({ path, line }) => `${path}${line === undefined ? "" : `:${String(line)}`}`,
+		),
+		...(problem?.names ?? []),
+	];
+	return about.length === 0 ? "" : `it is about ${about.join(", ")}`;
+}
+type PlanOf = NonNullable<Picture["item"]>;
+function entryText(entry: PlanOf["entries"][number], problems: PlanOf["problems"]) {
+	const problem = problems.find((one) => one.id === entry.problem);
+	const place = entry.place === "work" ? "on the work" : "in private";
+	const about = placeText(problem);
+	const notes = [
+		about,
+		problem?.personal === true ? "for this person only" : "",
+		problem?.serious === true && entry.place === "work" && entry.state === "planned"
+			? "serious: a talk in private does not close it here and quiet does not delay it; leave it out only if it is fixed, saidThere (on this work already) or wrong (after a look at the code), and say why; what a person prefers decides how and when you say it, never whether"
+			: "",
+		problem !== undefined && problem.state !== "open" ? `the result is ${problem.state}` : "",
+		entry.owes === true ? "the result changed after it was said: a correction is owed" : "",
+		entry.unsure === true
+			? "nobody could prove that it was sent: do not write it again, a person decides"
+			: "",
+		entry.blocked === undefined ? "" : `it cannot be said here now: ${entry.blocked}`,
+		entry.because === undefined ? "" : `left out: ${entry.because}`,
+		entry.reason ?? "",
+	].filter((note) => note !== "");
+	return `- ${entry.key}: for ${entry.person} ${place}, ${entry.state}${notes.length === 0 ? "" : ` (${notes.join("; ")})`}`;
+}
 /** What runs, what is open and what was said on a matter. */
 export function pictureText(picture: Picture, session?: Address) {
 	const open = picture.open.map(
@@ -177,38 +236,16 @@ export function pictureText(picture: Picture, session?: Address) {
 	];
 	if (picture.item !== undefined) {
 		const { item } = picture;
+		const findings = item.problems.flatMap(({ id, finding }) =>
+			finding === undefined ? [] : [`- ${id}: ${findingText(finding)}`],
+		);
 		parts.push(
 			`The item is at number ${String(item.n)}, revision ${item.revision}.`,
 			...section(
 				"Feedback plan",
-				item.entries.map((entry) => {
-					const problem = item.problems.find((one) => one.id === entry.problem);
-					const place = entry.place === "work" ? "on the work" : "in private";
-					const about = [
-						...(problem?.where ?? []).map(
-							({ path, line }) => `${path}${line === undefined ? "" : `:${String(line)}`}`,
-						),
-						...(problem?.names ?? []),
-					];
-					const notes = [
-						about.length === 0 ? "" : `it is about ${about.join(", ")}`,
-						problem?.personal === true ? "for this person only" : "",
-						problem?.serious === true && entry.place === "work" && entry.state === "planned"
-							? "serious: a talk in private does not close it here and quiet does not delay it; leave it out only if it is fixed, saidThere (on this work already) or wrong (after a look at the code), and say why; what a person prefers decides how and when you say it, never whether"
-							: "",
-						problem !== undefined && problem.state !== "open"
-							? `the result is ${problem.state}`
-							: "",
-						entry.owes === true ? "the result changed after it was said: a correction is owed" : "",
-						entry.unsure === true
-							? "nobody could prove that it was sent: do not write it again, a person decides"
-							: "",
-						entry.because === undefined ? "" : `left out: ${entry.because}`,
-						entry.reason ?? "",
-					].filter((note) => note !== "");
-					return `- ${entry.key}: for ${entry.person} ${place}, ${entry.state}${notes.length === 0 ? "" : ` (${notes.join("; ")})`}`;
-				}),
+				item.entries.map((entry) => entryText(entry, item.problems)),
 			),
+			...section("Findings that you can write about", findings),
 			...section(
 				"What a Mentor added",
 				item.advice.map(

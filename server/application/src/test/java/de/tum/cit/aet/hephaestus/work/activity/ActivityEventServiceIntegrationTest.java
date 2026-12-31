@@ -671,11 +671,6 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         void shouldKeepTheFinishedExportOfAnotherPersonInAWorkspaceOfTheRequest() throws Exception {
             long person = Objects.requireNonNull(schemaOwner.queryForObject(
                     "INSERT INTO account(display_name) VALUES ('Another person') RETURNING id", Long.class));
-            schemaOwner.update(
-                    "INSERT INTO conversation(id,workspace_id,account_id,created_at,last_activity_at) VALUES (?,?,?,now(),now())",
-                    UUID.randomUUID(),
-                    testWorkspace.getId(),
-                    person);
             request(
                     "FAILED",
                     "{\"activity_publication\":{},\"conversation_entry_tool_result_copy\":{\"rows\":[{\"columns\":{\"workspace_id\":"

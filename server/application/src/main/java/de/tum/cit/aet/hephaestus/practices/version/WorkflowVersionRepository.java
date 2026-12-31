@@ -79,6 +79,14 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
         """, nativeQuery = true)
     List<PracticeLink> practicesOf(@Param("workspaceId") long workspaceId, @Param("workflowKey") String workflowKey);
 
+    /** Whether the current version of a practice, also of a draft practice, has this package. */
+    @Query(value = """
+        SELECT EXISTS (SELECT FROM practice p JOIN practice_version v
+          ON v.workspace_id=p.workspace_id AND v.id=p.current_version_id
+        WHERE p.workspace_id=:workspaceId AND v.workflow_version_id=:id)
+        """, nativeQuery = true)
+    boolean isCurrentInPractice(@Param("workspaceId") long workspaceId, @Param("id") long id);
+
     Optional<WorkflowVersion> findByWorkspaceIdAndWorkflowKeyAndId(long workspaceId, String workflowKey, long id);
 
     Optional<WorkflowVersion> findByWorkspaceIdAndWorkflowKeyAndDigest(
@@ -102,6 +110,8 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
     List<RuntimePackages.Published> publishedIn(long workspaceId, Collection<Long> ids);
 
     interface Selection {
+        long getPracticeVersionId();
+
         @Nullable
         Long getVersionId();
 
@@ -113,7 +123,7 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
     }
 
     @Query(value = """
-        SELECT h.active_version_id AS "versionId",h.workflow_key AS "workflowKey",
+        SELECT p.id AS "practiceVersionId",h.active_version_id AS "versionId",h.workflow_key AS "workflowKey",
           CASE WHEN p.definition->>'script' IS NOT NULL THEN 'LEGACY_SCRIPT'
             WHEN h.active_blocked_reason='READ_ONLY'
               THEN COALESCE(h.conversion_refusals->>CAST(authored.id AS text), h.active_blocked_reason)
@@ -128,9 +138,9 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
         LEFT JOIN workflow_version authored ON authored.workspace_id=p.workspace_id AND authored.id=p.workflow_version_id
         LEFT JOIN workflow_head h ON h.workspace_id=p.workspace_id
           AND h.workflow_key=CASE WHEN p.workflow_version_id IS NULL THEN 'default' ELSE authored.workflow_key END
-        WHERE p.workspace_id=:workspaceId AND p.id=:practiceVersionId
+        WHERE p.workspace_id=:workspaceId AND p.id IN (:practiceVersionIds)
         """, nativeQuery = true)
-    Optional<Selection> active(long workspaceId, long practiceVersionId);
+    List<Selection> active(long workspaceId, Collection<Long> practiceVersionIds);
 
     interface Stored {
         long getId();

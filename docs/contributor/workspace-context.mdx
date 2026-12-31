@@ -109,6 +109,11 @@ A person-data request keeps its account binding across workspaces.
 For another person's feedback it returns only the keys.
 When erasure deletes either the page or the copy, the foreign key deletes the command.
 
+`slack_channel_member` has the workspace policy and two policies for a person.
+`OwnerScope.ofPerson` binds the Slack users of one person for an export, an erasure, an opt-out or an unlink.
+The request can then read and delete the rows of these users in every workspace. It cannot write a row.
+A transaction never holds this binding together with a workspace or a board.
+
 The two global rows of `llm_budget` have no workspace. Other rows require the bound workspace.
 A workspace creation, a budget edit and a team workspace purge bind the workspace before they write.
 The foreign key removes the budgets of a personal space when its account goes.
@@ -198,18 +203,6 @@ Thus they read and clear `practice_version_publication` through `person_practice
 The account can read its own workflow decisions.
 When erasure clears the account ID, the row becomes invisible to that account.
 The owner function `erase_person_workflow_decisions` clears the ID only for the bound account.
-
-For `review_step`, the routes of the runner and the reads of a review bind the workspace of the job.
-These owner functions serve the transactions that span workspaces or keep another binding.
-
-- `review_steps_of_jobs` returns only the job and the workspace. The personal data catalog finds these jobs by the receipts of their copies.
-- `erase_review_steps` deletes the steps of the jobs of one workspace.
-- `clear_earlier_result_calls` clears the contents of the private calls in one workspace that read an erased earlier result.
-- `clear_review_steps` deletes the contents of the steps of the jobs of one workspace. The caller selects the jobs, and can name one copy of the work whose contents stay.
-- `expire_review_steps` is the retention pass. It reaches the contents of each job that ended or has final results. In an open job, it waits for the retention time of the step and the expiry of its copy.
-
-The functions that take a workspace change nothing while another workspace is bound.
-A purge needs no function, because the foreign key deletes the steps with their job.
 
 For the 11 tables of a feedback plan, each step binds the workspace of the item.
 `PlanLock` and `Together` keep the binding of their caller and refuse the step while an account is bound.
@@ -553,7 +546,7 @@ Integration tests must create a workspace and grant membership before hitting sc
 
 ```java
 @Test
-@WithConversationUser
+@WithMentorUser
 void canListTeams() {
     User user = persistUser("conversation");
     Workspace ws = createWorkspace("test-ws", "Test", "org", AccountType.ORG, user);

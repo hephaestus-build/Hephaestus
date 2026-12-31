@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.actions.action.thread.ThreadMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.adapter.ReviewCommandReplyAdapter;
 import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelJoinActions;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.FeedbackSendAdapter;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -98,6 +98,16 @@ public final class ActionTestSupport {
                 context.getBean(ObjectMapper.class),
                 context.getBean(Workspaces.class),
                 adapters(context, replacement),
+                new SimpleMeterRegistry());
+    }
+
+    /** The executor of a server that started again: it knows only what the database holds. */
+    public static ActionExecutor restarted(ApplicationContext context) {
+        return new ActionExecutor(
+                context.getBean(ActionStore.class),
+                context.getBean(ObjectMapper.class),
+                context.getBean(Workspaces.class),
+                context.getBean(ActionKinds.class),
                 new SimpleMeterRegistry());
     }
 

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWriteAccess;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
@@ -60,7 +61,7 @@ class ReviewToolsContentStateTest {
     void shouldContinueALargeRunEventPageAtTheSamePosition() {
         var access = mock(RunToolAccess.class);
         var history = mock(RunHistory.class);
-        var reader = new RunHistory.Reader(WORKSPACE, ACCOUNT, null, () -> false);
+        var reader = RunHistory.Reader.of(WORKSPACE, PersonActFixture.self(ACCOUNT), null, () -> false);
         when(access.reader()).thenReturn(reader);
         var run = UUID.randomUUID();
         var event = new RunEventDTO(
@@ -179,7 +180,7 @@ class ReviewToolsContentStateTest {
                 s.progress(),
                 s.versionKind(),
                 s.audience(),
-                new ReviewLiveDTO(s.status(), false, s.stopReason(), List.of(), null),
+                new ReviewLiveDTO(s.status(), false, s.stopReason(), List.of()),
                 List.of(),
                 List.of());
     }

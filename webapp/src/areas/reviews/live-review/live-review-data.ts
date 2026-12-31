@@ -1,4 +1,5 @@
 import type {
+	FeedbackPlan,
 	FollowedItemTrace,
 	Problem as RecordedProblem,
 	ReviewDetail,
@@ -21,6 +22,7 @@ import {
 	isOpen,
 	reviewCost,
 	type Check,
+	type CommentState,
 	type LiveReviewData,
 	type Problem,
 	type ReviewState,
@@ -28,6 +30,7 @@ import {
 	type Selection,
 	type Span,
 	type StepKind,
+	type WorkComment,
 	type StepState,
 	type WorkflowRun,
 } from "./live-review";
@@ -262,7 +265,12 @@ function shortVersion(version: string | null | undefined) {
 	if (version == null || version === "") {
 		return;
 	}
-	return /^[0-9a-f]{40}$/u.test(version) ? version.slice(0, 7) : version;
+	// The server's key of a change is `scm.pull_request:v1:<base>:<head>:<digest>`. Its head is the
+	// commit that was reviewed. Every other key with colons, and the digest of a document, means
+	// nothing to a reader.
+	const commit = /^(?:scm\.pull_request:v1:[^:]*:)?(?<commit>[0-9a-f]{40})(?::|$)/u.exec(version)
+		?.groups?.commit;
+	return commit?.slice(0, 7) ?? (/:|^[0-9a-f]{64}$/u.test(version) ? undefined : version);
 }
 
 export interface LiveReviewInput {
@@ -354,8 +362,6 @@ export function liveReview({ review, feeds, results, costs }: LiveReviewInput) {
 		tokens: runs.reduce((sum, run) => sum + (run.tokens ?? 0), 0),
 		runs,
 		checks,
-		partsLabel: "Parts of the work",
-		parts: [],
 	};
 	return { data, histories };
 }
@@ -394,9 +400,6 @@ export function selectionAddress(selected: Selection | undefined) {
 		case "step": {
 			return { step: `${selected.run}/${selected.id}` };
 		}
-		case "part": {
-			return { part: selected.id };
-		}
 		case undefined: {
 			return {};
 		}
@@ -404,10 +407,9 @@ export function selectionAddress(selected: Selection | undefined) {
 }
 
 export function selectionAt(
-	review: Pick<LiveReviewData, "runs" | "checks" | "parts">,
-	address: { step?: string; part?: string },
+	review: Pick<LiveReviewData, "runs" | "checks">,
+	{ step: value }: { step?: string },
 ): Selection | undefined {
-	const { step: value, part } = address;
 	if (value !== undefined) {
 		if (review.checks.some((check) => check.id === value)) {
 			return { kind: "check", id: value };
@@ -419,7 +421,45 @@ export function selectionAt(
 				: { kind: "step", run: run.id, id: value.slice(run.id.length + 1) };
 		}
 	}
-	return part !== undefined && review.parts.some((item) => item.id === part)
-		? { kind: "part", id: part }
-		: undefined;
+	return undefined;
+}
+
+const COMMENT_STATES = new Map<string, CommentState>([
+	["PLANNED", "waiting"],
+	["SAYING", "sending"],
+	["SAID", "sent"],
+	["CLOSED", "leftOut"],
+]);
+
+/**
+ * The comments of the feedback plan. One comment can tell several problems: its entries share a key
+ * until somebody confirms it. A state that this build does not know is left out.
+ */
+export function workComments(
+	plan: FeedbackPlan,
+	checks: readonly Pick<Check, "problems">[],
+): WorkComment[] {
+	const summaries = new Map(
+		checks.flatMap((check) => check.problems.map(({ id, summary }) => [id, summary] as const)),
+	);
+	const comments = new Map<string, WorkComment>();
+	for (const entry of plan.entries) {
+		const state = entry.unsure ? "unconfirmed" : COMMENT_STATES.get(entry.state);
+		if (state === undefined) {
+			continue;
+		}
+		const id = entry.sendKey ?? `${entry.problemId}/${entry.person ?? ""}`;
+		const summary = summaries.get(entry.problemId);
+		const problems = comments.get(id)?.problems ?? [];
+		comments.set(id, {
+			id,
+			state,
+			problems: summary === undefined ? problems : [...new Set([...problems, summary])],
+			answered:
+				entry.decidedAt === undefined && entry.decidedBy === undefined
+					? undefined
+					: { by: entry.decidedBy, at: entry.decidedAt },
+		});
+	}
+	return [...comments.values()];
 }

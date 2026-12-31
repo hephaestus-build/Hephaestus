@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Performed;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.actions.integrations.scm.RepositoryActions;
+import de.tum.cit.aet.hephaestus.actions.integrations.scm.WorkCommentsFixture;
 import de.tum.cit.aet.hephaestus.actions.spi.FollowedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
@@ -68,10 +69,12 @@ class GitLabThreadCallsTest extends BaseUnitTest {
                 .when(connections.findActive(1L, 5L))
                 .thenReturn(Optional.of(ActiveConnectionFixtures.gitLab(5L, 41L, SERVER)));
         lenient().when(repositories.path(1L, 5L, 77L)).thenReturn(Optional.of("group/sub/project"));
-        actions = new GitLabActions(new GitLabThreadCalls(
-                GitLabCallsFixture.answeredBy(1L, SERVER, "token", gitLab::answer),
-                new RepositoryActions(connections, repositories, Clock.systemUTC()),
-                EgressGuards.open()));
+        actions = new GitLabActions(
+                new GitLabThreadCalls(
+                        GitLabCallsFixture.answeredBy(1L, SERVER, "token", gitLab::answer),
+                        new RepositoryActions(connections, repositories, Clock.systemUTC()),
+                        EgressGuards.open()),
+                WorkCommentsFixture.withoutWriters());
         gitLab.note(100, OURS, APP, "Why this lock?");
         gitLab.note(200, THEIRS, PERSON, "Please look here.");
     }
@@ -84,8 +87,19 @@ class GitLabThreadCallsTest extends BaseUnitTest {
         return ((ActionDeclaration.Asked.BySession) declaration.asked()).performer();
     }
 
+    /** The signed record that the outbox stored with the text of the action with this key. */
+    private static String record(String key) {
+        return "<!-- hephaestus-provenance:1 record." + key.charAt(7) + ".x -->";
+    }
+
     private static Call call(String key, Map<String, String> inputs) {
-        return new Call(MERGE_REQUEST, key, Account.APP, null, inputs);
+        return new Call(
+                MERGE_REQUEST,
+                key,
+                Account.APP,
+                null,
+                inputs,
+                inputs.containsKey("text") ? Map.of("text", "record." + key.charAt(7) + ".x") : Map.of());
     }
 
     private static Call reply(String text) {
@@ -119,11 +133,15 @@ class GitLabThreadCallsTest extends BaseUnitTest {
     @Test
     void shouldEditAndThenRemoveOnlyItsOwnNote() {
         String id = replied();
+        assertThat(gitLab.body(id)).containsOnlyOnce(record(KEY));
         Call edit = call(LATER_KEY, Map.of("reply", id, "text", "It protects the queue."));
 
         assertThat(performer("EDIT_OWN").perform(edit)).isEqualTo(new Performed.Done(id));
 
-        assertThat(gitLab.body(id)).startsWith("It protects the queue.");
+        assertThat(gitLab.body(id))
+                .startsWith("It protects the queue.")
+                .containsOnlyOnce(record(LATER_KEY))
+                .doesNotContain(record(KEY));
         assertThat(performer("EDIT_OWN").find(edit)).isEqualTo(new Found.Present(id));
         assertThat(performer("REPLY").find(reply("any"))).isEqualTo(new Found.Present(id));
 

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelAdminController;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.ConnectionChannelController;
 import de.tum.cit.aet.hephaestus.testconfig.ApplicationClasses;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -37,7 +37,7 @@ class WorkspaceScopedControllerComplianceTest {
     private static final Set<String> WORKSPACE_INDEPENDENT_ANSWERS = Set.of(
             // The instance-wide "may a workspace connect its own AI provider" switch. There is no per-workspace
             // form of it to consult: WorkspaceLlmConnectionService gates on the instance value alone.
-            "de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmSettingsController#get");
+            "de.tum.cit.aet.hephaestus.ai.catalog.WorkspaceLlmSettingsController#get");
 
     @Test
     void workspaceScopedHandlersDeclareWorkspaceContextParameter() {
@@ -59,7 +59,7 @@ class WorkspaceScopedControllerComplianceTest {
         List<Class<?>> types = ApplicationClasses.annotatedWith(WorkspaceScopedController.class);
         assertThat(types)
                 .as("workspace scoped controllers found on the classpath, also one that a property turns off")
-                .contains(SlackChannelAdminController.class);
+                .contains(ConnectionChannelController.class);
         return types;
     }
 

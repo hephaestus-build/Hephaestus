@@ -64,6 +64,7 @@ function workspaceReads() {
 			HttpResponse.json({ ...currentUser, appRole: "APP_USER", roles: ["ROLE_USER"] }),
 		),
 		http.get("*/workspaces/acme", () => HttpResponse.json(workspaceListItem("acme"))),
+		http.get("*/workspaces/acme/connections", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/members/join-link", () => HttpResponse.json({})),

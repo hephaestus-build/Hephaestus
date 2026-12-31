@@ -35,6 +35,19 @@ export interface Env {
 export const sha = async (text: string) =>
 	new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).toHex();
 export const ownerKey = async (b: Binding) => sha(JSON.stringify([b.workspace, b.run]));
+// Ends the work after this time. `AbortSignal.timeout` cannot be cleared, and workerd waits for each
+// pending timer when it stops, also when the work ended long ago.
+export async function within<T>(ms: number, work: (signal: AbortSignal) => Promise<T>) {
+	const limit = new AbortController();
+	const timer = setTimeout(() => {
+		limit.abort();
+	}, ms);
+	try {
+		return await work(limit.signal);
+	} finally {
+		clearTimeout(timer);
+	}
+}
 export async function boundedText(message: Request | Response, max = 1_048_576) {
 	const stream = message.body;
 	if (!stream) {
@@ -200,6 +213,7 @@ export class Host {
 				if (!r.ok) {
 					const reasons = new Map<string, Reason>([
 						["budget", "BUDGET_REACHED"],
+						["paused", "STOPPED"],
 						["unbound", "MODEL_UNBOUND"],
 						["denied", "WITHHELD"],
 						["conflict", "WORKFLOW_FAILED"],

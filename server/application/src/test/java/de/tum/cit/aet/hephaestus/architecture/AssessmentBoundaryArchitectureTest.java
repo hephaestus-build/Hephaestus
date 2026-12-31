@@ -24,16 +24,16 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.mentor.AssessmentReadFixture;
-import de.tum.cit.aet.hephaestus.mentor.SealedRowsOutsideBoardFixture;
-import de.tum.cit.aet.hephaestus.mentor.conversation.AssessmentSqlFixture;
-import de.tum.cit.aet.hephaestus.mentor.review.board.HistoryRowsFixture;
-import de.tum.cit.aet.hephaestus.mentor.review.board.SealedRowsFixture;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.mentoring.AssessmentReadFixture;
+import de.tum.cit.aet.hephaestus.mentoring.SealedRowsOutsideBoardFixture;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.AssessmentSqlFixture;
+import de.tum.cit.aet.hephaestus.mentoring.review.board.HistoryRowsFixture;
+import de.tum.cit.aet.hephaestus.mentoring.review.board.SealedRowsFixture;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAssignmentQueryService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
@@ -89,9 +89,10 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                                                     .anyMatch(method -> readsRawQuery(method, type))
                                             || callsRawQuery(type))))));
     // SealedReviewReads exists for the board seal alone. It returns only the rows of a board review, which name no
-    // person. Its one caller asks the model and stores the answer.
-    private static final DescribedPredicate<JavaClass> BOARD_SEAL_CALLER = named(".mentor.runtime.BoardFeedbackRuns");
-    private static final DescribedPredicate<JavaClass> BOARD_SEAL = resideInAnyPackage("..mentor.review.board..");
+    // person. Its one caller gives them to the work session of the board and stores what the session writes.
+    private static final DescribedPredicate<JavaClass> BOARD_SEAL_CALLER =
+            named(".mentoring.runtime.BoardFeedbackDesk");
+    private static final DescribedPredicate<JavaClass> BOARD_SEAL = resideInAnyPackage("..mentoring.review.board..");
     private static final DescribedPredicate<JavaClass> SEALED_BOARD_ROWS = equivalentTo(SealedReviewReads.class)
             .or(equivalentTo(SealedReviewReads.SealedBoardResult.class))
             .or(equivalentTo(SealedReviewReads.PreviousBoardReview.class))
@@ -148,11 +149,11 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             .dependOnClassesThat(resideInAnyPackage(
                     BASE_PACKAGE + ".accounts..",
                     BASE_PACKAGE + ".work..",
-                    BASE_PACKAGE + ".mentor.conversation..",
-                    BASE_PACKAGE + ".mentor.memory..",
-                    BASE_PACKAGE + ".mentor.plan..",
-                    BASE_PACKAGE + ".mentor.relationship..",
-                    BASE_PACKAGE + ".mentor.integrations.slack.."));
+                    BASE_PACKAGE + ".mentoring.conversation..",
+                    BASE_PACKAGE + ".mentoring.memory..",
+                    BASE_PACKAGE + ".mentoring.plan..",
+                    BASE_PACKAGE + ".mentoring.relationship..",
+                    BASE_PACKAGE + ".mentoring.integrations.slack.."));
 
     @Test
     void shouldGiveBoardFeedbackNothingAboutItsRequester() {
@@ -192,26 +193,26 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldRejectDirectJavaReadersAndAnExternalSqlReader() {
-        var rawTypes = List.of(
-                ResultHistoryQuery.class, ResultEvidenceQuery.class, ReviewJobRepository.class, ReviewJob.class);
+        var rawTypes =
+                List.of(ResultHistoryQuery.class, ResultEvidenceQuery.class, ReviewRepository.class, Review.class);
         var fixture = new ClassFileImporter()
                 .importClasses(
                         AssessmentReadFixture.class,
                         DirectContentSource.class,
                         JdbcReader.class,
                         DeclaredReader.class,
-                        DirectJobRepository.class,
+                        DirectReviewRepository.class,
                         ResultHistoryQuery.class,
                         ResultEvidenceQuery.class,
-                        ReviewJobRepository.class,
-                        ReviewJob.class);
+                        ReviewRepository.class,
+                        Review.class);
         var failures = DIRECT_BOUNDARY.evaluate(fixture).getFailureReport().getDetails();
         for (var rawType : rawTypes) {
             assertReader(failures, AssessmentReadFixture.class, rawType);
         }
         assertReader(failures, DirectContentSource.class, JdbcReader.class);
         assertReader(failures, DirectContentSource.class, DeclaredReader.class);
-        assertReader(failures, DirectContentSource.class, DirectJobRepository.class);
+        assertReader(failures, DirectContentSource.class, DirectReviewRepository.class);
     }
 
     @Test
@@ -306,9 +307,9 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                         JdbcHistory.class,
                         JdbcFacade.class,
                         DerivedHistory.class,
-                        DerivedOutput.class,
-                        JobRows.class,
-                        JobCount.class,
+                        DerivedReport.class,
+                        ReviewRows.class,
+                        ReviewCount.class,
                         RawStatus.class,
                         ResultText.class,
                         DigestText.class,
@@ -316,9 +317,9 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                         WrappedHistory.class,
                         HistoryBundle.class,
                         ResultHistoryEntry.class,
-                        ReviewJobRepository.class,
+                        ReviewRepository.class,
                         ReviewAssignmentQuery.class,
-                        ReviewJob.class);
+                        Review.class);
         var failures = ASSESSMENT_BOUNDARY.evaluate(fixture).getFailureReport().getDetails();
         for (var reader : List.of(
                 History.class,
@@ -328,13 +329,13 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                 MetadataReader.class,
                 JdbcHistory.class,
                 JdbcFacade.class,
-                DerivedOutput.class,
+                DerivedReport.class,
                 DerivedHistory.class,
-                JobRows.class,
-                JobCount.class,
+                ReviewRows.class,
+                ReviewCount.class,
                 RawStatus.class,
                 DigestText.class,
-                ReviewJob.class)) {
+                Review.class)) {
             String target = "<" + reader.getName();
             assertThat(failures)
                     .anySatisfy(failure -> assertThat(failure)
@@ -495,28 +496,28 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     }
 
     private interface NativeHistory {
-        @Query(value = "SELECT j.output FROM review_job j WHERE j.workspace_id = :workspaceId", nativeQuery = true)
+        @Query(value = "SELECT j.report FROM review j WHERE j.workspace_id = :workspaceId", nativeQuery = true)
         List<String> text(long workspaceId);
     }
 
-    private interface DerivedHistory extends Repository<ReviewJob, UUID>, DerivedOutput {}
+    private interface DerivedHistory extends Repository<Review, UUID>, DerivedReport {}
 
-    private interface JobRows extends CrudRepository<ReviewJob, UUID> {}
+    private interface ReviewRows extends CrudRepository<Review, UUID> {}
 
     @RequiredArgsConstructor
-    private static final class JobCount {
-        private final JobRows rows;
+    private static final class ReviewCount {
+        private final ReviewRows rows;
 
         long count() {
             return rows.count();
         }
     }
 
-    private interface DerivedOutput {
-        List<Output> findByWorkspaceId(long workspaceId);
+    private interface DerivedReport {
+        List<Report> findByWorkspaceId(long workspaceId);
 
-        interface Output {
-            JsonNode getOutput();
+        interface Report {
+            JsonNode getReport();
         }
     }
 
@@ -529,7 +530,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     private record JdbcHistory(NamedParameterJdbcOperations jdbc) {
         void text(long workspaceId) {
             jdbc.queryForList(
-                    "SELECT output::text FROM review_job WHERE workspace_id = :workspaceId",
+                    "SELECT report::text FROM review WHERE workspace_id = :workspaceId",
                     Map.of("workspaceId", workspaceId),
                     String.class);
         }
@@ -586,13 +587,13 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             MetadataReader metadata,
             JdbcHistory jdbc,
             JdbcFacade jdbcFacade,
-            DerivedOutput derived,
+            DerivedReport derived,
             DerivedHistory repository,
-            JobRows jobRows,
-            JobCount jobCount,
+            ReviewRows reviewRows,
+            ReviewCount reviewCount,
             DigestText digest,
             RawStatus rawStatus,
-            ReviewJobRepository jobs)
+            ReviewRepository reviews)
             implements ContentSource {
         @Override
         public boolean supports(ConversationContextRequest request) {
@@ -609,33 +610,34 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             jdbc.text(request.workspaceId());
             jdbcFacade.text(request.workspaceId());
             derived.findByWorkspaceId(request.workspaceId())
-                    .forEach(attempt -> files.put(
-                            "derived.json", attempt.getOutput().toString().getBytes(StandardCharsets.UTF_8)));
+                    .forEach(found -> files.put(
+                            "derived.json", found.getReport().toString().getBytes(StandardCharsets.UTF_8)));
             repository.findByWorkspaceId(request.workspaceId());
-            jobRows.count();
-            jobCount.count();
+            reviewRows.count();
+            reviewCount.count();
             digest.render();
             rawStatus.count(request.workspaceId(), request.developerId(), request.threadId());
-            jobs.findByIdAndWorkspaceId(request.threadId(), request.workspaceId())
-                    .map(ReviewJob::getOutput)
-                    .ifPresent(output -> files.put("job.json", output.toString().getBytes(StandardCharsets.UTF_8)));
+            reviews.findByIdAndWorkspaceId(request.threadId(), request.workspaceId())
+                    .map(Review::getReport)
+                    .ifPresent(
+                            report -> files.put("review.json", report.toString().getBytes(StandardCharsets.UTF_8)));
         }
     }
 
     private record JdbcReader(JdbcOperations jdbc) {
         void read() {
-            jdbc.queryForList("SELECT j.output FROM review_job j", String.class);
+            jdbc.queryForList("SELECT j.report FROM review j", String.class);
         }
     }
 
-    private interface DirectJobRepository extends Repository<ReviewJob, UUID> {}
+    private interface DirectReviewRepository extends Repository<Review, UUID> {}
 
     private interface DeclaredReader {
-        @NativeQuery("SELECT j.output FROM review_job j")
+        @NativeQuery("SELECT j.report FROM review j")
         List<String> read();
     }
 
-    private record DirectContentSource(JdbcReader reader, DeclaredReader declared, DirectJobRepository jobs)
+    private record DirectContentSource(JdbcReader reader, DeclaredReader declared, DirectReviewRepository reviews)
             implements ContentSource {
         @Override
         public boolean supports(ConversationContextRequest request) {
@@ -657,7 +659,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
 
         @Override
         public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
-            jdbc.queryForList("SELECT j.%s FROM %s j".formatted("output", "review_job"), String.class);
+            jdbc.queryForList("SELECT j.%s FROM %s j".formatted("report", "review"), String.class);
         }
     }
 }

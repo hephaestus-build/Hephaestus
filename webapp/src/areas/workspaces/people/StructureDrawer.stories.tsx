@@ -1,22 +1,22 @@
 import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { structureLevel } from "@/integrations/levels/level-kinds";
-import { allPlaces } from "@/integrations/places/people";
+import { allStructures } from "@/integrations/people/structure";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
-import { atlas, withDirectory, rosterFor } from "./people-examples";
+import { atlas, longDirectory, withDirectory, rosterFor } from "./people-examples";
 import { PeopleTable } from "./PeopleDirectory";
 import { StructureDrawer } from "./StructureDrawer";
 
-const places = allPlaces(atlas.places);
+const structures = allStructures(atlas.structures);
 function group(key: string) {
-	const place = places.find((entry) => entry.key === key);
-	if (!place) {
+	const structure = structures.find((entry) => entry.key === key);
+	if (!structure) {
 		throw new Error(key);
 	}
 	return {
-		structure: place,
-		places,
+		structure,
+		structures,
 		roster: rosterFor(atlas)(key),
 	};
 }
@@ -110,3 +110,14 @@ export const Unavailable = meta.story({
 	args: { structure: undefined, roster: undefined },
 });
 export const Phone = meta.story({ globals: { viewport: { value: "reflow" } } });
+const long = longDirectory();
+const longStructures = allStructures(long.structures);
+/** The organization has the most members of the example, and every name is long. */
+export const LongNamesPhone = meta.story({
+	args: {
+		structure: longStructures.find((entry) => entry.key === "github.organization.11"),
+		structures: longStructures,
+		roster: rosterFor(long)("github.organization.11"),
+	},
+	globals: { viewport: { value: "reflow" } },
+});

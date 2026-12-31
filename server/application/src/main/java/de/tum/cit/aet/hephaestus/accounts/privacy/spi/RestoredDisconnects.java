@@ -28,9 +28,11 @@ public interface RestoredDisconnects {
      * Erases the connection's local data, releases its credential and disconnects it. The removal at a provider that it
      * records is tried after commit and retried until provider egress is open again; the erasure never waits for it.
      *
+     * @param erasedAt when the data was erased. A store outside the database, such as the sessions, can come from an older
+     *     backup, so it hears of this erasure again also when the data in the database is erased already
      * @return whether it erased: false when the restore has no such connection in the workspace or it is disconnected
      *     already and its data is erased
      * @throws IllegalStateException if an owner of its stored data is missing
      */
-    boolean disconnectAgain(long workspaceId, long connectionId);
+    boolean disconnectAgain(long workspaceId, long connectionId, Instant erasedAt);
 }

@@ -62,12 +62,9 @@ class DeadStoreArchTest extends HephaestusArchitectureTest {
         // Only an earlier release wrote the withdrawals and restorations of feedback. The rows stay (ADR 0121):
         // they keep withdrawn feedback hidden, and staff and the person's export still read them.
         inserted.add("feedback_decision");
-        // Earlier releases wrote check-ins. A data access request reads them. Forget goal and erasure delete them.
-        inserted.add("mentor_check_in");
-        // Earlier releases wrote the jobs and the steps of a review. Exports, erasures and the pages of old
-        // reviews read them until the tables go.
-        inserted.add("review_job");
-        inserted.add("review_step");
+        // A review of an earlier release wrote these. Removal, erasure and the person's export still read them.
+        inserted.add("feedback_copy");
+        inserted.add("feedback_thread_resolution");
         LegacyBoundaryBaseline.assertMatches(
                 "dead-stores",
                 deadStores(classes, inserted, HephaestusArchitectureTest::inProduction, Entity.class),

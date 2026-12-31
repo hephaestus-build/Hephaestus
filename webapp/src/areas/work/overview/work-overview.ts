@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 
-import type { TimeBucketSize } from "@/api/types.gen";
+import type { TimeBucketSize, WorkOverviewCount } from "@/api/types.gen";
 import type { CalendarDay } from "@/components/patterns/metrics/ActivityCalendar";
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 import type { WaitingLane } from "@/components/patterns/metrics/WaitingLanes";
@@ -33,6 +33,8 @@ export interface OverviewOpenWork {
 	key: string;
 	/** The type as its tool names it: "Pull requests", "Merge requests". */
 	title: string;
+	/** The same type in a sentence, for one and for many. */
+	noun: Noun;
 	provider: string;
 	/**
 	 * One lane per status that has open work: Review requested, No review requested, Changes
@@ -71,21 +73,31 @@ export interface OverviewFlow {
 	steps: readonly OverviewFlowStep[];
 }
 
-/** One measure of one tool over the period, in that tool's own words. Never a sum across tools. */
+/** One count of one tool over the period, in that tool's own words. Never a sum across tools. */
 export interface OverviewMeasure {
 	key: string;
 	provider: string;
-	/** "Issues closed", "Messages", "Documents revised". */
+	/** What it counts, for one and for many: "merged pull request", "merged pull requests". */
+	noun: Noun;
+	/** The same as a heading: "Merged pull requests". */
 	label: string;
 	kind: string;
 	total: number;
 	/** The same count in the previous period. */
 	previous?: number;
 	bucket: TimeBucketSize;
-	/** Oldest first, by start in milliseconds. `null` is a bucket the server withholds. */
-	buckets: readonly { start: number; count: number | null }[];
-	/** The work that the count counts. Left out where no list takes the count as a filter. */
-	query?: string;
+	/** Oldest first, by start in milliseconds. A piece of work counts in each bucket in which it was active, so they do not add up. */
+	buckets: readonly { start: number; count: number }[];
+	/** The work that the count counts, as the server lists it. */
+	query: string;
+}
+
+/** Why some counts of one tool have no number. Each reason has its own words, and none is a zero. */
+export interface OverviewGap {
+	provider: string;
+	reason: NonNullable<WorkOverviewCount["missing"]>;
+	/** The types without a number, as the tool names many of them: "pull requests". */
+	types: readonly string[];
 }
 
 /** The code reviews of one type of request as a fact about the team. It names no reviewer. */
@@ -132,8 +144,12 @@ export interface WorkOverviewData {
 	openWork?: readonly OverviewOpenWork[];
 	/** Time to merge, one entry per kind of one tool. */
 	flows?: readonly OverviewFlow[];
-	/** What else was counted in the period and is not in a flow: issues closed, messages, documents. */
+	/** What each tool counted in the period. */
 	measures?: readonly OverviewMeasure[];
+	/** What a tool could not count, and why. */
+	gaps?: readonly OverviewGap[];
+	/** The tools with an incomplete history: their counts can be low. */
+	incompleteHistory?: readonly string[];
 	/** Code reviews, one entry per type of request. Two types never add up. */
 	reviewing?: readonly OverviewReviewing[];
 	/** The last year, one calendar per type of one tool. */

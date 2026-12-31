@@ -35,7 +35,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
             "connections-folders",
             "connections-final-names",
             "workspace-resumed-event",
-            "integrations-folders");
+            "integrations-folders",
+            "module-names");
 
     /** The moves that also give a class a new simple name. Every other move changes the package alone. */
     private static final Set<String> RENAMES = Set.of("connections-final-names");
@@ -45,9 +46,15 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
             ROOT + "work.scm.gitlab.workspace." + "GitLabConnectionStateListener",
             ROOT + "connections.api" + ".ConnectionLifecycleEvent$Deactivated",
             ROOT + "reviews.review.CommentRequestedReviewEnded",
-            ROOT + "mentor.conversation.turn.ConversationTurnCompletion",
-            ROOT + "mentor.conversation.turn.ConversationReceiptsDue",
-            ROOT + "mentor.job.CompositionInputsRelease",
+            ROOT + "mentoring.conversation.turn.ConversationTurnCompletion",
+            ROOT + "mentoring.conversation.ConversationSlackReplies",
+            ROOT + "mentoring.conversation.ConversationLedgerEvents$AttemptTakenBack",
+            ROOT + "mentoring.conversation.ConversationLedgerEvents$EntryChanged",
+            ROOT + "mentoring.feedback.thread.FeedbackThreadResolver",
+            ROOT + "mentoring.feedback.CommandAnswers",
+            ROOT + "mentoring.feedback.CommentedReviewDecided",
+            ROOT + "mentor" + ".conversation.turn.ConversationReceiptsDue",
+            ROOT + "mentor" + ".job.CompositionInputsRelease",
             ROOT + "reviews.job.CompositionAttemptEnded",
             ROOT + "reviews.job" + ".ReviewJobCompletionService",
             ROOT + "mentor.job" + ".FeedbackRepairWake",
@@ -71,7 +78,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
                 "connections-folders",
                 "connections-final-names",
                 "workspace-resumed-event",
-                "integrations-folders"
+                "integrations-folders",
+                "module-names"
             })
     void shouldNameTheClassOfTodayWhenEveryMoveRan(String move) throws IOException {
         var forward = pairs(sections(move)[0]);
@@ -104,7 +112,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
                 "connections-folders",
                 "connections-final-names",
                 "workspace-resumed-event",
-                "integrations-folders"
+                "integrations-folders",
+                "module-names"
             })
     void shouldRestoreTheOldNamesWhenTheChangelogRollsBack(String move) throws IOException {
         var sections = sections(move);
@@ -132,7 +141,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
                 "connections-folders",
                 "connections-final-names",
                 "workspace-resumed-event",
-                "integrations-folders"
+                "integrations-folders",
+                "module-names"
             })
     void shouldJoinTheTokensOfEachListenerIdInTheirOriginalOrderInBothDirections(String move) throws IOException {
         for (String section : sections(move)) {
@@ -148,7 +158,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
                 "connections-folders",
                 "connections-final-names",
                 "workspace-resumed-event",
-                "integrations-folders"
+                "integrations-folders",
+                "module-names"
             })
     void shouldRejectAChangelogThatJoinsTheTokensWithoutTheirOrder(String move) throws IOException {
         for (String section : sections(move)) {
@@ -181,7 +192,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
                 "connections-folders",
                 "connections-final-names",
                 "workspace-resumed-event",
-                "integrations-folders"
+                "integrations-folders",
+                "module-names"
             })
     void shouldRunEveryRenamedClassThroughTheFixtureThatExecutesTheChangelog(String move) throws IOException {
         var forward = pairs(sections(move)[0]);

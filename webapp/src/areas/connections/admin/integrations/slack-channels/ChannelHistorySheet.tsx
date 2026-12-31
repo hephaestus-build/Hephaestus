@@ -1,9 +1,8 @@
 import { format } from "date-fns";
 import { ArrowRightIcon, HistoryIcon } from "lucide-react";
-import { ItemReference } from "@/integrations/items/ItemReference";
 import type { PanelState } from "@/lib/panel-state";
 
-import type { SlackChannelConsentEvent, SlackMonitoredChannel } from "@/api/types.gen";
+import type { ConnectionChannel, SlackChannelConsentEvent } from "@/api/types.gen";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
@@ -25,14 +24,13 @@ import { ConsentStateBadge } from "./consent-terms";
 export type ChannelHistory = PanelState<{ events: readonly SlackChannelConsentEvent[] }>;
 
 export interface ChannelHistorySheetProps {
-	channel: SlackMonitoredChannel | null;
+	channel: ConnectionChannel | null;
 	history: ChannelHistory;
 	onOpenChange: (open: boolean) => void;
 }
 
 export function ChannelHistorySheet({ channel, history, onOpenChange }: ChannelHistorySheetProps) {
 	const open = channel != null;
-	const reference = channel && <ItemReference to={channel.reference} level="short" />;
 
 	return (
 		<Sheet open={open} onOpenChange={onOpenChange}>
@@ -40,7 +38,7 @@ export function ChannelHistorySheet({ channel, history, onOpenChange }: ChannelH
 				<SheetHeader>
 					<SheetTitle>Consent history</SheetTitle>
 					<SheetDescription>
-						Every recorded consent change for {reference}, newest first.
+						Every recorded consent change for #{channel?.name}, newest first.
 					</SheetDescription>
 				</SheetHeader>
 

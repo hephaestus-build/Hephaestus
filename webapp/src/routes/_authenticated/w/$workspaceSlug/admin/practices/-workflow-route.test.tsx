@@ -50,6 +50,14 @@ const draftPath = "*/workspaces/acme/practice-drafts/explain-the-change";
 const usePath = "*/workspaces/acme/practices/explain-the-change/use";
 const pin = { practiceSlug: slug, expectedVersionId: "501", versionId: "502" };
 
+const workflowDraft = {
+	workflow: slug,
+	state: "current",
+	history: [],
+	versions: [],
+	setting: { mode: "manual", cases: [], revision: 0 },
+};
+
 function preview(candidate?: typeof current) {
 	return {
 		practiceSlug: slug,
@@ -354,11 +362,22 @@ it("replaces a stopped script with the existing instructions", async () => {
 	screen.getByRole("button", { name: "Publish without testing" });
 });
 
-it("replaces a stopped script with a workflow folder", async () => {
+it("replaces a stopped script with a workflow", async () => {
 	const writes = await openStoppedPractice();
+	const base = { draftRevision: 3, practices: { [slug]: "501" } };
+	server.use(
+		http.post("*/workspaces/acme/calibration/workflow", () =>
+			HttpResponse.json({
+				...workflowDraft,
+				...base,
+				draft: "61",
+				files: { "workflow.ts": "export default 1;" },
+			}),
+		),
+	);
 	const files = {
 		"practice.md": "# Explain the change",
-		"workflow/check.ts": "export default 1;",
+		"workflow.ts": "export default 1;",
 	};
 	fireEvent.change(screen.getByLabelText("Practice folder"), {
 		target: { files: Object.entries(files).map(([path, text]) => folderFile(path, text)) },
@@ -369,6 +388,77 @@ it("replaces a stopped script with a workflow folder", async () => {
 	);
 	await screen.findByRole("button", { name: "Test workflow" });
 	screen.getByRole("button", { name: "Publish without testing" });
+	// The admin replaces their own draft, so the next save names it and nobody asks again.
+	// The panel shows the saved version with "Change" closed.
+	fireEvent.click(screen.getByRole("button", { name: "Change" }));
+	fireEvent.change(screen.getByLabelText("Practice folder"), {
+		target: { files: Object.entries(files).map(([path, text]) => folderFile(path, text)) },
+	});
+	const again = await screen.findByRole("button", { name: "Save draft from files" });
+	await waitFor(() => expect(again.hasAttribute("disabled")).toBe(false));
+	fireEvent.click(again);
+	await waitFor(() => expect(writes).toHaveLength(2));
+	expect(writes[1]).toMatchObject({ workflowBase: { ...base, expectedVersion: "61" } });
+});
+
+it("tells the admin about a newer workflow draft before a folder replaces it", async () => {
+	const writes: unknown[] = [];
+	const files = {
+		"practice.md": "# Explain the change",
+		"workflow.ts": "export default 2;",
+	};
+	const base = { draftRevision: 4, practices: { [slug]: "501" } };
+	let reads = 0;
+	server.use(
+		http.get(workflowPath, () => HttpResponse.json(preview())),
+		http.post("*/workspaces/acme/calibration/workflow", () => {
+			reads += 1;
+			return HttpResponse.json({
+				...workflowDraft,
+				...base,
+				draft: "62",
+				files: { "workflow.ts": "export default 1;" },
+			});
+		}),
+		http.put(
+			draftPath,
+			async ({ request }) => {
+				writes.push(await request.json());
+				return HttpResponse.json(
+					{ status: 409, detail: "This workflow has a newer draft." },
+					{ status: 409 },
+				);
+			},
+			{ once: true },
+		),
+		http.put(draftPath, async ({ request }) => {
+			writes.push(await request.json());
+			return HttpResponse.json([{ slug, versionId: draft.id, warnings: [] }]);
+		}),
+	);
+	renderRouteAt(at);
+	const input = await screen.findByLabelText("Practice folder", {}, ROUTE_RENDER_WAIT);
+	fireEvent.change(input, {
+		target: { files: Object.entries(files).map(([path, text]) => folderFile(path, text)) },
+	});
+	fireEvent.click(await screen.findByRole("button", { name: "Save draft from files" }));
+	await screen.findByText(/This workflow has a newer draft/u);
+	expect(reads).toBe(0);
+	fireEvent.click(screen.getByRole("button", { name: "Refresh preview" }));
+	await waitFor(() => expect(screen.queryByText(/This workflow has a newer draft/u)).toBeNull());
+	expect(writes).toHaveLength(1);
+	fireEvent.click(await screen.findByRole("button", { name: "Save draft from files" }));
+	await waitFor(() =>
+		expect(writes).toStrictEqual([
+			{ expectedVersionId: "501", shared: [], files },
+			{
+				expectedVersionId: "501",
+				shared: [],
+				files,
+				workflowBase: { ...base, expectedVersion: "62" },
+			},
+		]),
+	);
 });
 
 it("sends a folder to the open practice with the version in use and retains it on refusal", async () => {
@@ -658,7 +748,7 @@ it("follows an empty page, repeats a failed start with the same key, then cancel
 	await press("Start test");
 	await press("View review calls");
 	await press(/Call details for Check the answer/u);
-	await screen.findByText(/A stored answer/u);
+	await screen.findByText(/A stored answer/u, undefined, ROUTE_RENDER_WAIT);
 	expect(screen.queryByRole("button", { name: /Call details for Read linked work/u })).toBeNull();
 	await press(/Cancel test/u);
 	await screen.findByText("You cancelled this test.");

@@ -4,20 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
-import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleRangeParams;
-import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityService;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityTeamAccess;
-import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.SourceActivityDTO;
 import de.tum.cit.aet.hephaestus.work.api.SourceActivitySummaryDTO.SourceActivityCountDTO;
 import de.tum.cit.aet.hephaestus.work.api.SourceActivitySummaryDTO.SourceActivityPeriodDTO;
 import de.tum.cit.aet.hephaestus.work.api.WorkAdmission.Admitted;
-import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
-import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes.ActivityOutcomeDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Entry;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Position;
@@ -50,16 +42,11 @@ class SourceActivityService {
             .thenComparingLong(Position::itemId)
             .reversed();
     private final ActivityTeamAccess teams;
-    private final ActivityService scm;
-    private final ScmWorkDetail code;
     private final List<SourceActivityReader> readers;
     private final List<WorkSources> sources;
-    private final List<WorkRelations> links;
     private final WorkDirectoryIndex index;
     private final AdmittedWorkService work;
     private final WorkAdmission admission;
-    private final ActivityOutcomes outcomes;
-    private final SystemSecrets secrets;
     private final Clock clock;
 
     public List<ProviderReference> sources(long workspaceId, PersonAct act) {
@@ -79,72 +66,6 @@ class SourceActivityService {
         Filters(ActivityPeopleRangeParams range, boolean own, @Nullable String source) {
             this(range, own, source, null);
         }
-    }
-
-    public CursorPageDTO<SourceActivityDTO> page(
-            long workspaceId, PersonAct act, Filters filters, @Nullable String cursor, int size) {
-        if (size < 1 || size > 50) throw new InvalidInputException("Choose a page size from 1 to 50.");
-        var source = filters.source();
-        var params = filters.range();
-        if (source != null && !validSource(source)) throw new InvalidInputException("Select a work source.");
-        long accountId = act.requireSelf();
-        var scope = new SourceActivityCursor.Scope(workspaceId, accountId, filters);
-        var position = cursor == null ? null : scope.decode(secrets, cursor);
-        var pinned = position == null
-                ? params
-                : new ActivityPeopleRangeParams(params.range(), params.from(), position.end());
-        var range = resolve(pinned);
-        var rows = new ArrayList<Row>();
-        var query = new SourceActivityReader.Query(
-                workspaceId,
-                accountId,
-                range,
-                filters.own(),
-                source,
-                position == null ? null : position.before(),
-                size + 1,
-                false,
-                teams.resolve(workspaceId, filters.team()));
-        for (var reader : readers) rows.addAll(collect(reader, act, query));
-        rows.addAll(repositoryRows(act, query));
-        // Two readers claiming the same item cannot establish which account of its history to use.
-        var frequency = rows.stream().collect(Collectors.groupingBy(Row::id, Collectors.counting()));
-        rows.removeIf(row -> frequency.getOrDefault(row.id(), 0L) != 1L);
-        rows.sort(Comparator.comparing(Row::position, ORDER));
-        var selected = rows.stream().limit(size + 1L).toList();
-        if (selected.isEmpty()) return CursorPageDTO.empty();
-        var ids = selected.stream().map(Row::id).toList();
-        var roots = selected.stream()
-                .filter(row -> row.scm() != null)
-                .collect(Collectors.toMap(
-                        row -> row.root().ref(),
-                        row -> Objects.requireNonNull(
-                                Objects.requireNonNull(row.scm()).work())));
-        var details =
-                roots.isEmpty() ? Map.<Long, ScmWorkDetail.Summary>of() : code.summaries(workspaceId, accountId, roots);
-        var admitted = outcomes.forReader(workspaceId, accountId, ids);
-        var relations = relations(workspaceId, accountId, selected);
-        var current = work.recheck(
-                workspaceId,
-                act,
-                selected.stream().map(Row::root).toList(),
-                relations.values().stream().flatMap(List::stream).toList());
-        var visible =
-                selected.stream().filter(row -> current.containsKey(row.id())).toList();
-        var content = visible.stream()
-                .limit(size)
-                .map(row -> row.dto(
-                        relations.getOrDefault(row.id(), List.of()).stream()
-                                .anyMatch(peer -> current.containsKey(Long.valueOf(peer.id()))),
-                        admitted.get(row.id()),
-                        details.get(row.id())))
-                .toList();
-        return new CursorPageDTO<>(
-                content,
-                visible.size() > size
-                        ? scope.encode(
-                                secrets, range.to(), visible.get(size - 1).position())
-                        : null);
     }
 
     private TimeRange resolve(ActivityPeopleRangeParams pinned) {
@@ -239,25 +160,6 @@ class SourceActivityService {
         }
     }
 
-    private List<Row> repositoryRows(PersonAct act, SourceActivityReader.Query query) {
-        var page = scm.sourceWork(query);
-        if (page.isEmpty()) return List.of();
-        var byId = page.stream()
-                .collect(Collectors.toMap(row -> Long.valueOf(Objects.requireNonNull(row.itemId())), row -> row));
-        var current = index.current(query.workspaceId(), act, List.copyOf(byId.keySet()));
-        var result = new ArrayList<Row>();
-        for (var root : admission.admit(query.workspaceId(), query.accountId(), List.copyOf(current.values()))) {
-            var row = byId.get(root.ref().itemId());
-            if (row == null
-                    || row.work() == null
-                    || !root.ref().kind().isRepositoryWork()
-                    || !root.item().reference().equals(row.work().reference())) continue;
-            var entry = row.entry(root.ref());
-            if (inRange(entry, query.range())) result.add(new Row(root, entry, row));
-        }
-        return result;
-    }
-
     private static boolean validSource(String source) {
         if (source.matches("submission:[A-Z][A-Z0-9_]{0,15}")) return true;
         if (!source.matches("[1-9][0-9]{0,18}")) return false;
@@ -266,32 +168,6 @@ class SourceActivityService {
         } catch (NumberFormatException ignored) {
             return false;
         }
-    }
-
-    private Map<Long, List<AdmittedWorkItemDTO>> relations(long workspaceId, long accountId, List<Row> rows) {
-        var roots = rows.stream()
-                .filter(row -> row.scm() == null)
-                .map(Row::root)
-                .filter(root -> root.ref().connectionId() != null)
-                .map(root -> new WorkRelations.Root(root.ref(), root.item().reference(), root.revision()))
-                .toList();
-        var result = new HashMap<Long, List<AdmittedWorkItemDTO>>();
-        if (!roots.isEmpty()) {
-            for (var source : links) {
-                var related = source.related(workspaceId, accountId, roots);
-                for (var root : roots) {
-                    var id = root.item().itemId();
-                    for (var relation : related.getOrDefault(id, List.of())) {
-                        var reference = relation.item().reference();
-                        if ("AVAILABLE".equals(reference.availability())
-                                && reference.origin().equals(root.reference().origin()))
-                            result.computeIfAbsent(id, ignored -> new ArrayList<>())
-                                    .add(relation.item());
-                    }
-                }
-            }
-        }
-        return result;
     }
 
     // Seek past rows withdrawn between the provider read and the item read. A hidden row cannot prove a next page.
@@ -320,13 +196,15 @@ class SourceActivityService {
                     .toList();
             for (var root : admission.admit(query.workspaceId(), query.accountId(), candidates)) {
                 var entry = entries.get(root.ref().itemId());
+                var stored = current.get(root.ref().itemId());
                 if (entry != null
-                        && entry.item().equals(root.ref())
+                        && stored != null
+                        && entry.item().equals(stored.ref())
                         && (entry.expectedRevision() == null
                                 || entry.expectedRevision().equals(root.revision()))
                         && (query.source() == null
                                 || root.item().reference().origin().sourceKey().equals(query.source())))
-                    result.add(new Row(root, entry, null));
+                    result.add(new Row(root, entry));
             }
             if (batch.size() < query.limit()) break;
         }
@@ -355,19 +233,13 @@ class SourceActivityService {
                 entry.occurrences().getFirst().occurredAt(), entry.item().itemId());
     }
 
-    private record Row(Admitted root, Entry entry, @Nullable ActivityWorkDTO scm) {
+    private record Row(Admitted root, Entry entry) {
         long id() {
             return entry.item().itemId();
         }
 
         Position position() {
             return SourceActivityService.position(entry);
-        }
-
-        SourceActivityDTO dto(
-                boolean linked, @Nullable ActivityOutcomeDTO outcome, ScmWorkDetail.@Nullable Summary details) {
-            return SourceActivityDTO.from(
-                    root.item().id(), root.item().reference(), entry, linked, outcome, scm, details);
         }
     }
 }

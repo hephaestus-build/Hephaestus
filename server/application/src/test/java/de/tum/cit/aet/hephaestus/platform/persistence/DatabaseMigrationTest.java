@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;
 import java.sql.Connection;
-import java.sql.SQLException;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -26,7 +25,6 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.liquibase.autoconfigure.LiquibaseProperties;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.core.env.Environment;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -104,32 +102,12 @@ class DatabaseMigrationTest {
     void shouldApplyTheChangelogAndExitWhenTheMigrateProfileRuns() throws Exception {
         TestDatabase database = PostgreSQLTestContainer.createDatabase("hephaestus_migrate_fresh");
 
-        assertThat(DatabaseMigration.run(arguments(database), TransferProbe.class))
-                .isZero();
-        assertThat(jdbc(database).queryForObject("SELECT count(*) FROM transfer_probe", Integer.class))
-                .isEqualTo(1);
+        assertThat(DatabaseMigration.run(arguments(database))).isZero();
 
         // A process that does not migrate now starts without waiting.
         CompletableFuture.runAsync(() -> awaitSchema(database, Duration.ofSeconds(1)))
                 .get(1, TimeUnit.MINUTES);
         assertThat(DatabaseMigration.run(arguments(database))).isZero();
-    }
-
-    static final class TransferProbe implements DatabaseMigration.Transfer {
-        @Override
-        public void run(Connection session, Environment environment) throws SQLException {
-            assertThat(session.getAutoCommit()).isTrue();
-            try (var statement = session.createStatement()) {
-                statement.execute("""
-                        CREATE TABLE transfer_probe AS
-                        SELECT pid FROM pg_catalog.pg_locks
-                        WHERE pid = pg_backend_pid() AND locktype = 'advisory'
-                          AND mode = 'ExclusiveLock' AND granted AND objsubid = 2
-                          AND (classid::int, objid::int) = (%s)
-                          AND to_regclass('public.review_assignment') IS NOT NULL
-                        """.formatted(MaintenanceBarrier.MIGRATION_LOCK));
-            }
-        }
     }
 
     @Test

@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -228,11 +228,12 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         var ended = derive(removed);
         var elsewhere = derive(data.onOtherWork(data.scenario(), THREAD, source));
         long ws = scenario.workspace().getId();
-        assertThat(jdbc.sql("UPDATE item SET removed_at=now() WHERE workspace_id=:ws AND id=:id")
+        assertThat(jdbc.sql("SELECT item_end(:ws,:id,now())")
                         .param("ws", ws)
                         .param("id", removed.item().getId())
-                        .update())
-                .isOne();
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
 
         eraseThreads(ws, List.of(source), ItemErasure.Reason.REMOVED_HERE);
 
@@ -252,12 +253,12 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(exists("feedback", thread.feedback())).isTrue();
     }
 
-    /** Reviews takes the reviews and the results, which come before the Mentor's conversation rows in the lock order. */
+    /** Reviews takes the reviews and the results, which come before the stored dependencies in the lock order. */
     @Test
-    void shouldAskReviewsBeforeTheMentor() {
+    void shouldAskReviewsBeforeTheStoredDependencies() {
         assertThat(modules)
                 .extracting(module -> AopUtils.getTargetClass(module).getSimpleName())
-                .containsExactly("ItemResultErasure", "ConversationSourceErasure", "SourceDependencyErasure");
+                .containsExactly("ItemResultErasure", "SourceDependencyErasure");
     }
 
     /**

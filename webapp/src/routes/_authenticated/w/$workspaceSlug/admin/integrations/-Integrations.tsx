@@ -1,18 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ComponentType, lazy, Suspense, useState } from "react";
 
-import { getIntegrationCatalogOptions, listOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	getIntegrationCatalogOptions,
+	listConnectionsOptions,
+} from "@/api/@tanstack/react-query.gen";
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import {
 	WorkspaceConnectionList,
 	type WorkspaceConnectionTool,
 } from "@/areas/connections/admin/integrations/WorkspaceConnectionList";
-import {
-	connectionScope,
-	scmOffer,
-	scmSettings,
-	setupSource,
-} from "@/areas/connections/lib/settings";
+import { connectionScope, scmOffer, scmSettings } from "@/areas/connections/lib/settings";
 import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
@@ -26,6 +24,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { LevelLoading } from "@/integrations/levels/LevelStates";
 import { setupByProvider } from "@/integrations/setup";
+import { toolSource } from "@/integrations/tools";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { useSearchState } from "@/lib/search-params";
 import { retainedRead, retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
@@ -105,7 +104,7 @@ export interface IntegrationsProps {
 export function Integrations({ workspaceSlug, search, draft, headingId }: IntegrationsProps) {
 	const path = { workspaceSlug };
 	// Each connection is a row of this read, with its problem, its next step and how far its sync is.
-	const connectionsOptions = listOptions({ path });
+	const connectionsOptions = listConnectionsOptions({ path });
 	const connectionsQuery = useQuery({
 		...connectionsOptions,
 		// The provider's answer says only that one came. This read says what is connected.
@@ -154,7 +153,7 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 	}
 	const stackControls = useDetailStack();
 	const setSearch = useSearchState();
-	const answered = search.tool === undefined ? undefined : setupSource(search.tool).name;
+	const answered = search.tool === undefined ? undefined : toolSource(search.tool).name;
 	useConnectResult(
 		answered ?? "the tool",
 		search,
@@ -169,7 +168,7 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 	const tools = kinds.flatMap((kind): WorkspaceConnectionTool[] => {
 		const entries = catalog.filter((entry) => entry.kind === kind);
 		const words = setupByProvider.get(kind)?.add;
-		const { name, mark } = setupSource(kind);
+		const { name, mark } = toolSource(kind);
 		const rows = levelOf(kind)
 			? connections
 					.filter((connection) => connection.kind === kind)
@@ -250,7 +249,7 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 					}
 					const scm = scmSettings(kind);
 					const Level = kind === undefined ? undefined : levelOf(kind);
-					const name = kind === undefined ? current : setupSource(kind).name;
+					const name = kind === undefined ? current : toolSource(kind).name;
 					let body = (
 						<MissingConnection
 							workspaceSlug={workspaceSlug}
@@ -284,6 +283,18 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 								search={search}
 								header={header}
 								draft={levelDraft}
+								onConnected={(id) => {
+									// An answer that comes after the admin left the level opens nothing.
+									void setSearch(
+										(previous) => {
+											const detail: unknown = previous.detail;
+											return Array.isArray(detail) && detail.includes(`add:${entry.id}`)
+												? { ...previous, detail: [`connection:${id}`] }
+												: previous;
+										},
+										{ replace: true },
+									);
+								}}
 							/>
 						);
 					}

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
+import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -11,9 +11,6 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -25,13 +22,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
@@ -39,7 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
-import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
@@ -70,7 +64,8 @@ public class PracticeModelTestFixtures {
     @PersistenceContext
     private @Nullable EntityManager entities;
 
-    public record Work(Practice practice, Item item, Review review, ReviewJob job) {}
+    /** @param job what an earlier release left on the review item for the job that worked on it */
+    public record Work(Practice practice, Item item, Review review, UUID job) {}
 
     @Transactional
     public Work work(Workspace workspace, String slug, String kind, long sourceId) {
@@ -106,7 +101,9 @@ public class PracticeModelTestFixtures {
         item.setKind(itemKind);
         item.setSourceId(sourceId);
         item.setConnectionId(connectionId);
-        if (connectionId != null) {
+        if (connectionId == null) {
+            item.setSourceTool(WorkspaceTestFixtures.toolOf(kind));
+        } else {
             item.setSourceTool(jdbc.queryForObject(
                     "SELECT kind FROM connection WHERE workspace_id = ? AND id = ?",
                     String.class,
@@ -116,6 +113,10 @@ public class PracticeModelTestFixtures {
         item.setCreatedAt(Instant.now());
         manager.persist(item);
         manager.flush();
+        if (connectionId != null) {
+            jdbc.queryForObject(
+                    "SELECT item_connect(?, ?, ?)", Boolean.class, workspace.getId(), item.getId(), connectionId);
+        }
         var now = Instant.now();
         var review = Review.builder()
                 .id(UUID.randomUUID())
@@ -143,31 +144,8 @@ public class PracticeModelTestFixtures {
                 .status(ReviewPracticeStatus.READY)
                 .method(new ReviewMethod(1, digest, models))
                 .build());
-        var job = new ReviewJob();
-        job.setId(UUID.randomUUID());
-        job.setWorkspaceId(workspace.getId());
-        job.setReviewId(review.getId());
-        job.setInput(new ReviewJobInput(
-                Objects.requireNonNull(item.getId()),
-                List.of(new ReviewAssignmentId(
-                        review.getId(), practice.getId(), Objects.requireNonNull(item.getId())))));
-        job.setConfigSnapshot(mapper.valueToTree(Map.of("model", "fixture")));
-        job.setTraceId(job.getId().toString().replace("-", ""));
-        manager.persist(RuntimeJobTestData.persistRun(jdbc, job));
         manager.flush();
-        return new Work(practice, item, review, job);
-    }
-
-    @Transactional(readOnly = true)
-    public Work forJob(ReviewJob job) {
-        var manager = Objects.requireNonNull(entities);
-        var input = Objects.requireNonNull(job.getInput());
-        var assignment = input.assignments().getFirst();
-        return new Work(
-                Objects.requireNonNull(manager.find(Practice.class, assignment.practiceId())),
-                Objects.requireNonNull(manager.find(Item.class, assignment.itemId())),
-                Objects.requireNonNull(manager.find(Review.class, assignment.reviewId())),
-                job);
+        return new Work(practice, item, review, UUID.randomUUID());
     }
 
     @Transactional
@@ -199,21 +177,8 @@ public class PracticeModelTestFixtures {
                 .status(ReviewPracticeStatus.READY)
                 .method(original.getMethod())
                 .build());
-        var job = new ReviewJob();
-        job.setId(UUID.randomUUID());
-        job.setWorkspaceId(review.getWorkspaceId());
-        job.setReviewId(review.getId());
-        job.setInput(new ReviewJobInput(
-                Objects.requireNonNull(work.item().getId()),
-                List.of(new ReviewAssignmentId(
-                        review.getId(),
-                        work.practice().getId(),
-                        Objects.requireNonNull(work.item().getId())))));
-        job.setConfigSnapshot(work.job().getConfigSnapshot());
-        job.setTraceId(job.getId().toString().replace("-", ""));
-        manager.persist(RuntimeJobTestData.persistRun(jdbc, job));
         manager.flush();
-        return new Work(work.practice(), work.item(), review, job);
+        return new Work(work.practice(), work.item(), review, UUID.randomUUID());
     }
 
     @Transactional
@@ -262,7 +227,6 @@ public class PracticeModelTestFixtures {
                     .itemKind(work.item().getKind().value())
                     .itemVersion(work.review().getItemVersion())
                     .state(ReviewItemState.LISTED)
-                    .jobId(work.job().getId())
                     .build();
             manager.persist(frozen);
         }
@@ -300,11 +264,6 @@ public class PracticeModelTestFixtures {
         frozen.judge();
         frozen.setAttemptedAt(Instant.now());
         assignment.finish();
-        ReviewJobFixtures.withStatus(work.job(), ReviewJobStatus.COMPLETED);
-        work.job().setProcessingStatus(ProcessingStatus.DONE);
-        work.job().setCompletedAt(Instant.now());
-        manager.merge(work.job());
-        RuntimeJobTestData.persistRun(jdbc, work.job());
         work.review().end(ReviewStatus.COMPLETE, null, Instant.now());
         work.review().setAdmittedAt(result.getRecordedAt());
         manager.merge(work.review());
@@ -313,7 +272,7 @@ public class PracticeModelTestFixtures {
     }
 
     /**
-     * A person whose words the result's capture copied, as admission records them from the receipt of the result's job.
+     * A person whose words the result's capture copied, as admission records them.
      */
     public void copied(Result result, PersonCopyIdentity person) {
         jdbc.update(

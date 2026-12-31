@@ -1,23 +1,20 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
-import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 
-import {
-	getOwnItemTraceOptions,
-	listMyReviewsOptions,
-	listMyReviewCallsOptions,
-} from "@/api/@tanstack/react-query.gen";
+import { getOwnItemTraceOptions, listMyReviewsOptions } from "@/api/@tanstack/react-query.gen";
 import type { CursorPageDtoMyReview, FollowedItemTrace } from "@/api/types.gen";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
-import { useMyReviewCallDetail } from "@/areas/reviews/hooks/use-review-call-detail";
 import { MyReviewsPage } from "@/areas/reviews/my-reviews/MyReviewsPage";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
+import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { useInvalidateOnSettle } from "@/hooks/use-invalidate-on-settle";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { pageHead } from "@/lib/page-title";
-import { lastReadState, panelState } from "@/lib/panel-state";
+import { panelState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useSearchPatch } from "@/lib/search-params";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -79,60 +76,44 @@ function MyReviewsRoute() {
 	});
 	useQueryReadRefusal(options.queryKey, detail.isError, detail.error);
 	const active = detail.data !== undefined && isActiveReview(detail.data.live.status);
-	const callsOptions = listMyReviewCallsOptions({
-		path: { workspaceSlug, reviewId: reviewId ?? "" },
-		query: { itemId: itemId ?? "" },
-	});
-	const calls = useQuery({
-		...callsOptions,
-		enabled: detail.data !== undefined && !refused(detail) && !refused(list),
-		staleTime: 0,
-		gcTime: 0,
-		refetchInterval: reviewRefetchInterval(() => active),
-	});
-	useQueryReadRefusal(callsOptions.queryKey, calls.isError, calls.error);
-	const callDetail = useMyReviewCallDetail(
-		{ workspaceSlug, reviewId: reviewId ?? "", itemId: itemId ?? "" },
-		calls.data?.reviewId === reviewId && !refused(calls) && !refused(detail) && !refused(list)
-			? calls.data?.calls
-			: undefined,
-	);
-	useInvalidateOnSettle(reviewId, active, [listOptions.queryKey, callsOptions.queryKey]);
+	useInvalidateOnSettle(reviewId, active, [listOptions.queryKey]);
 	const trace = detail.data;
 	return (
-		<MyReviewsPage
-			reviews={lastRead(list)}
-			earlierPage={after !== undefined}
-			stale={
-				(detail.isError && detail.data !== undefined && !refused(detail)) ||
-				(list.isError && list.data !== undefined && !refused(list))
-			}
-			selected={review}
-			onSelect={(key) => patch({ review: key })}
-			onPage={(next) => patch({ after: next, review: undefined })}
-			detail={lastRead(detail)}
-			callDetail={callDetail}
-			calls={lastReadState(calls, (journal) =>
-				journal.reviewId === reviewId
-					? { status: "ready" as const, journal }
-					: { status: "loading" as const },
-			)}
-			runs={trace?.runs.map((run, index) => (
-				<Link
-					key={run.run}
-					to="/w/$workspaceSlug/my-reviews/$review/runs/$run"
-					params={{ workspaceSlug, review: trace.review.id, run: run.run }}
-				>
-					{trace.runs.length === 1 ? "Open Run" : `Open Run ${index + 1}`}
-				</Link>
-			))}
-			profile={
-				reviewId !== undefined && practicesEnabled === true ? (
-					<ReviewLink workspaceSlug={workspaceSlug} reviewId={reviewId}>
-						Open observations and evidence
-					</ReviewLink>
-				) : undefined
-			}
-		/>
+		// Work links here from its head, so this page has its own title and none of the tabs of Work.
+		<PageSectionContext value={undefined}>
+			<MyReviewsPage
+				back={
+					<PageBackLink render={<Link to="/w/$workspaceSlug/work" params={{ workspaceSlug }} />}>
+						Back to Work
+					</PageBackLink>
+				}
+				reviews={lastRead(list)}
+				earlierPage={after !== undefined}
+				stale={
+					(detail.isError && detail.data !== undefined && !refused(detail)) ||
+					(list.isError && list.data !== undefined && !refused(list))
+				}
+				selected={review}
+				onSelect={(key) => patch({ review: key })}
+				onPage={(next) => patch({ after: next, review: undefined })}
+				detail={lastRead(detail)}
+				runs={trace?.runs.map((run, index) => (
+					<Link
+						key={run.run}
+						to="/w/$workspaceSlug/my-reviews/$review/runs/$run"
+						params={{ workspaceSlug, review: trace.review.id, run: run.run }}
+					>
+						{trace.runs.length === 1 ? "Open Run" : `Open Run ${index + 1}`}
+					</Link>
+				))}
+				profile={
+					reviewId !== undefined && practicesEnabled === true ? (
+						<ReviewLink workspaceSlug={workspaceSlug} reviewId={reviewId}>
+							Open observations and evidence
+						</ReviewLink>
+					) : undefined
+				}
+			/>
+		</PageSectionContext>
 	);
 }

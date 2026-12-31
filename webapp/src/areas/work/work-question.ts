@@ -31,12 +31,17 @@ const filters = z.strictObject({
 	tool: texts,
 	type: texts,
 	status: z.array(z.enum(WORK_STATUSES)).optional(),
+	repository: texts,
+	project: texts,
+	team: texts,
+	group: texts,
 	person: texts,
-	role: z.enum(["author", "reviewer", "reviewed", "assignee"]).optional(),
+	role: z.enum(["author", "reviewer", "team-reviewer", "reviewed", "assignee"]).optional(),
 	from: z.string().optional(),
 	to: z.string().optional(),
 	stage: z.enum(["opened", "review", "merged"]).optional(),
 	measure: z.enum(["first-review", "merge"]).optional(),
+	event: z.string().optional(),
 }) satisfies z.ZodType<WorkFilters>;
 
 /** Facts that only stored work has. A question with one of them is not about a period of activity. */
@@ -75,9 +80,26 @@ export function workQuestion(
 		};
 	}
 	const days = periodUtcDays(period, today);
-	return days === undefined
-		? { filters: asked }
-		: { filters: { ...asked, ...days, of: "activity" }, period };
+	return { filters: { ...asked, ...days, of: "activity" }, period };
+}
+
+/** The filters of which a list needs one. The server refuses a list of the work of all tools and people. */
+const NARROWING = [
+	"tool",
+	"type",
+	"person",
+	"status",
+	"stage",
+	"measure",
+	"repository",
+	"project",
+	"team",
+	"group",
+] as const satisfies readonly (keyof WorkFilters)[];
+
+/** Whether the server lists the work of a question. It counts the work of every question. */
+export function isListed(question: WorkQuestion): boolean {
+	return NARROWING.some((key) => question.filters[key] !== undefined);
 }
 
 /** The statuses of work that is finished. Every other status is one of work that is open now. */

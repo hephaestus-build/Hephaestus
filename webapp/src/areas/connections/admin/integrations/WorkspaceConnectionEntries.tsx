@@ -34,6 +34,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { formatDate } from "@/lib/dates";
 import { capitalise } from "@/lib/text";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
@@ -101,7 +102,11 @@ export interface ConnectionEntry {
 	state: string;
 	/** One sentence from the server, for a entry that waits, failed or is gone. */
 	reason?: string;
+	/** A second fact about the entry, beside what its state says. */
+	note?: { text: string; destructive?: boolean };
 	updatedAt?: Date;
+	/** The date of the oldest issue or pull request that is stored. Absent where the server does not know it. */
+	historySince?: Date;
 	/** Percent of the older work, while it is imported. */
 	progress?: number;
 	can: readonly string[];
@@ -138,6 +143,10 @@ export interface WorkspaceConnectionEntriesProps {
 	pendingId?: string;
 	onPause?: (entry: ConnectionEntry) => void;
 	onResume?: (entry: ConnectionEntry) => void;
+	/** Opens the step that starts an entry which waits for it. */
+	onActivate?: (entry: ConnectionEntry) => void;
+	/** Present where an entry has a history of its changes. */
+	onViewHistory?: (entry: ConnectionEntry) => void;
 	/** Lets this connection, and no other that reads the entry, write the reviews of its work. */
 	onAct?: (entry: ConnectionEntry) => void;
 	/** The entry that the removal dialog is open for, and what the server says about its removal. */
@@ -153,6 +162,8 @@ function EntryRow({
 	pending,
 	onPause,
 	onResume,
+	onActivate,
+	onViewHistory,
 	onAct,
 	onRemove,
 }: {
@@ -162,12 +173,15 @@ function EntryRow({
 	pending: boolean;
 	onPause: () => void;
 	onResume: () => void;
+	onActivate: () => void;
+	onViewHistory?: () => void;
 	onAct: () => void;
 	onRemove: () => void;
 }) {
-	const { name, path, url, state, reason, updatedAt, progress, can } = entry;
+	const { name, path, url, state, reason, note, updatedAt, progress, historySince, can } = entry;
 	const label = path ?? name;
 	const of = <span className="sr-only">{label}</span>;
+	const synced = state === "importing" ? undefined : updatedAt;
 	return (
 		<Item size="sm" role="listitem">
 			<ItemContent>
@@ -176,19 +190,35 @@ function EntryRow({
 					<StatusBadge def={stateDef(state, tool, kind)} />
 				</ItemTitle>
 				{reason !== undefined && <ItemDescription>{reason}</ItemDescription>}
+				{note !== undefined && (
+					<ItemDescription className={note.destructive === true ? "text-destructive" : undefined}>
+						{note.text}
+					</ItemDescription>
+				)}
 				{state === "importing" && progress !== undefined && (
 					<div className="flex items-center gap-2">
 						<Progress value={progress} className="h-1 w-24" aria-label={`Import of ${label}`} />
 						<span className="text-xs text-muted-foreground tabular-nums">{progress}%</span>
 					</div>
 				)}
-				{updatedAt !== undefined && state !== "importing" && (
+				{(synced !== undefined || historySince !== undefined) && (
 					<ItemDescription>
-						Last synced <RelativeTime value={updatedAt} />
+						{synced !== undefined && (
+							<>
+								Last synced <RelativeTime value={synced} />
+							</>
+						)}
+						{synced !== undefined && historySince !== undefined && " · "}
+						{historySince !== undefined && `History since ${formatDate(historySince)}`}
 					</ItemDescription>
 				)}
 			</ItemContent>
 			<ItemActions>
+				{can.includes("activate") && (
+					<Button variant="outline" size="sm" pending={pending} onClick={onActivate}>
+						Activate… {of}
+					</Button>
+				)}
 				{can.includes("pause") && (
 					<Button variant="outline" size="sm" pending={pending} onClick={onPause}>
 						Pause {of}
@@ -202,6 +232,11 @@ function EntryRow({
 				{can.includes("act") && (
 					<Button variant="outline" size="sm" pending={pending} onClick={onAct}>
 						Review from this connection {of}
+					</Button>
+				)}
+				{onViewHistory !== undefined && (
+					<Button variant="ghost" size="sm" onClick={onViewHistory}>
+						History {of}
 					</Button>
 				)}
 				{can.includes("end") && (
@@ -256,6 +291,8 @@ export function WorkspaceConnectionEntries({
 	pendingId,
 	onPause,
 	onResume,
+	onActivate,
+	onViewHistory,
 	onAct,
 	ending,
 	onEndingChange,
@@ -316,6 +353,8 @@ export function WorkspaceConnectionEntries({
 									pending={pendingId === entry.nativeId}
 									onPause={() => onPause?.(entry)}
 									onResume={() => onResume?.(entry)}
+									onActivate={() => onActivate?.(entry)}
+									onViewHistory={onViewHistory && (() => onViewHistory(entry))}
 									onAct={() => onAct?.(entry)}
 									onRemove={() => onEndingChange(entry)}
 								/>

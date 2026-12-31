@@ -381,8 +381,7 @@ class ReviewsContractTest {
                                 p.reason(),
                                 counted ? 1 : null,
                                 counted ? 1 : null))
-                        .toList(),
-                null);
+                        .toList());
     }
 
     private static ReviewPracticeDTO practice(String slug, @Nullable ReviewResultCountsDTO results) {

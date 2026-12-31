@@ -21,12 +21,14 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Standing;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,19 +51,24 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
         return admitted(access, item, revision).map(Admission::proof);
     }
 
+    @Override
+    public Optional<Standing> standing(Access access, ItemRef item) {
+        return admitted(access, item, null).map(Admission::standing);
+    }
+
     private record Admission(
             Proof proof,
+            Standing standing,
             Outline.Server source,
             OutlineReaders.Reader reader,
             long mirrorId,
             List<PersonIdentity> writers) {}
 
-    private Optional<Admission> admitted(Access access, ItemRef item, String revision) {
+    private Optional<Admission> admitted(Access access, ItemRef item, @Nullable String revision) {
         long workspace = access.workspaceId();
         Long mirrorId = item.sourceId();
         Long connection = item.connectionId();
-        if (!"PERSONAL".equals(access.audience())
-                || access.accountId() <= 0
+        if (!access.isForItsPerson()
                 || item.workspaceId() != workspace
                 || !DocumentEvents.DOCUMENT.equals(item.kind())
                 || !IntegrationKind.OUTLINE.name().equals(item.sourceTool())
@@ -109,21 +116,26 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
                 || !Long.valueOf(epoch.credential()).equals(selected.getReaderCredential())) return Optional.empty();
         var dependencies = new ArrayList<String>();
         writers.stream().map(SourceDependencies::writer).distinct().forEach(dependencies::add);
+        var selection = key("selection", selected.getId(), selected.selection().generation(), access.accountId());
         dependencies.add(key("outline", workspace, connection, epoch.lifecycle(), epoch.credential()));
-        dependencies.add(key("selection", selected.getId(), selected.selection().generation(), access.accountId()));
-        dependencies.add(key("document", item.itemId(), mirrorId, revision, String.valueOf(doc.version())));
-        var proof = new Proof(checked.plus(OutlineReaders.MAX_AGE), dependencies, List.copyOf(accounts));
-        return Optional.of(new Admission(proof, source.get(), viewer.get(), mirrorId, writers));
+        dependencies.add(selection);
+        dependencies.add(
+                key("document", item.itemId(), mirrorId, String.valueOf(revision), String.valueOf(doc.version())));
+        var expiresAt = checked.plus(OutlineReaders.MAX_AGE);
+        var proof = new Proof(expiresAt, dependencies, List.copyOf(accounts));
+        var standing = new Standing(expiresAt, key("standing", connection, epoch.lifecycle(), selection));
+        return Optional.of(new Admission(proof, standing, source.get(), viewer.get(), mirrorId, writers));
     }
 
-    private static boolean matches(OutlineDocumentSnapshot doc, String revision) {
+    /** Without a revision, any published version matches. */
+    private static boolean matches(OutlineDocumentSnapshot doc, @Nullable String revision) {
         String hash = doc.contentHash();
         return hash != null
                 && doc.hasBody()
                 && !doc.isDeleted()
                 && doc.publishedAt() != null
                 && doc.outlineRevision() != null
-                && doc.itemVersion(hash).value().equals(revision);
+                && (revision == null || doc.itemVersion(hash).value().equals(revision));
     }
 
     @Override

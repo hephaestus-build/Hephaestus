@@ -4,12 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
@@ -39,10 +37,8 @@ import de.tum.cit.aet.hephaestus.work.contract.ReviewedMonitors;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
-import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -61,7 +57,6 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
                             ReviewSnapshotQueryService.class,
                             ReviewStartService.class,
                             ReviewClosure.class,
-                            ReviewReaderOutcomes.class,
                             ReviewFollowUp.class,
                             OffPracticeMilestones.class,
                             OwedPractices.class,
@@ -82,11 +77,9 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             ReviewScopeRepositoryRepository.class,
             ActiveConnections.class,
             MonitoredRepositoryQuery.class,
-            RepositoryMonitorCommands.class,
-            RepositoryMonitorQuery.class,
+            RepositoryMonitors.class,
             MembershipReviewSelection.class,
             ReviewSettingsRepository.class,
-            HistoryCustodyQuery.class,
             SharedWorkAiCheck.class,
             ReviewPracticeQueries.class,
             ResultRepository.class,
@@ -108,7 +101,6 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             NotReadLines.class,
             ReviewEnded.class,
             ReviewRepository.class,
-            ReviewJobRepository.class,
             ReviewItemRepository.class,
             ReviewPracticeRepository.class,
             PracticeVersionRepository.class,
@@ -120,8 +112,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             SavedTrialInputs.class,
             ItemEventService.class,
             ItemIndexService.class,
-            FeedbackModeQuery.class,
-            ActingItems.class);
+            FeedbackModeQuery.class);
 
     // One withBean call per statement: NullAway infers a generic call chain through every receiver, so a long
     // chain of generic calls with lambdas grows its inference work exponentially.

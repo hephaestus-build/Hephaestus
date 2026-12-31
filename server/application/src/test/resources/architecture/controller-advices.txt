@@ -3,14 +3,17 @@
 every controller <- ReviewScopeControllerAdvice -2147483648, WebhookReceiverBusyAdvice -2147483648, WorkspaceControllerAdvice -2147483647, CredentialUnreadableProblemAdvice 2147483646, ItemCaptureProblemAdvice 2147483646, GlobalControllerAdvice 2147483647, ProblemRequestIdAdvice 2147483647
 CatalogAdminController <- PracticesControllerAdvice -2147483648
 CatalogAdoptionController <- PracticesControllerAdvice -2147483648
+ConnectionChannelController <- SlackChannelControllerAdvice -2147483648
 ConnectionCollectionController <- OutlineCollectionControllerAdvice -2147483648
+ConnectionOptOutController <- SlackChannelControllerAdvice -2147483648
+ConnectionReadersNoticeController <- SlackChannelControllerAdvice -2147483648
 InstanceLlmSettingsController <- ModelControllerAdvice -2147483648
 LlmCallPoolAdminController <- ModelControllerAdvice -2147483648
 LlmConnectionAdminController <- ModelControllerAdvice -2147483648
 LlmModelAdminController <- ModelControllerAdvice -2147483648
 LlmUsageAdminController <- ModelControllerAdvice -2147483648
 LlmUsageController <- ModelControllerAdvice -2147483648
-MentorMessagesController <- ConversationConcurrentWriteAdvice -2147483648, ConversationControllerAdvice -2147483648
+MentorMessagesController <- ConversationControllerAdvice -2147483648
 ModelAssignmentController <- ModelControllerAdvice -2147483648
 NotificationPreferencesController <- NotificationPreferencesControllerAdvice -2147483648
 OutlineDocumentController <- OutlineCollectionControllerAdvice -2147483648
@@ -30,12 +33,11 @@ PracticeSettingsController <- PracticesControllerAdvice -2147483648
 PracticeWorkflowController <- PracticesControllerAdvice -2147483648
 ReviewBatchController <- ReviewScheduleControllerAdvice -2147483648
 ReviewScheduleController <- ReviewScheduleControllerAdvice -2147483648
-SlackChannelAdminController <- SlackChannelControllerAdvice -2147483648
-SlackOptOutController <- SlackChannelControllerAdvice -2147483648
+SlackChannelController <- SlackChannelControllerAdvice -2147483648
 SlackPersonalContextController <- SlackChannelControllerAdvice -2147483648
+SlackThreadController <- SlackChannelControllerAdvice -2147483648
 SlackUserPreferencesUserController <- SlackChannelControllerAdvice -2147483648
 SyncController <- SyncControllerAdvice -2147483648
-SyncProgressController <- SyncControllerAdvice -2147483648
 WorkspaceLlmBudgetController <- ModelControllerAdvice -2147483648
 WorkspaceLlmConnectionController <- ModelControllerAdvice -2147483648
 WorkspaceLlmModelController <- ModelControllerAdvice -2147483648

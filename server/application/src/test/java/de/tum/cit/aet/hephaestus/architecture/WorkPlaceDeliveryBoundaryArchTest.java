@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -13,21 +14,25 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.contract.Messages;
+import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentBatch;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyWriteResult;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.actions.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.actions.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryReceipt;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.feedback.WorkflowFeedbackStore;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackNotice;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackNoticeActions;
+import de.tum.cit.aet.hephaestus.mentoring.board.BoardFeedbackStore;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.BoardFeedbackDoor;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackSendQueue;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNotice;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
@@ -60,48 +65,46 @@ import org.junit.jupiter.api.Test;
  * Only the owners in {@link #LEARNER_ACTIONS} name an outbox action that posts learner-visible text on Slack.
  */
 class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
-    private static final String MENTOR = BASE_PACKAGE + ".mentor.";
+    private static final String MENTOR = BASE_PACKAGE + ".mentoring.";
 
-    private static final String CONVERSATION = BASE_PACKAGE + ".mentor.conversation.";
-    private static final String CONVERSATION_SPI = BASE_PACKAGE + ".mentor.conversation.spi.";
     private static final String CORE_ACTION = BASE_PACKAGE + ".actions.action.";
-    private static final String DELIVERY = BASE_PACKAGE + ".mentor.feedback.";
+    private static final String DELIVERY = BASE_PACKAGE + ".mentoring.feedback.";
     private static final String DELIVERY_ADAPTER = BASE_PACKAGE + ".actions.adapter.";
 
-    private static final String SLACK = BASE_PACKAGE + ".mentor.integrations.slack.";
+    private static final String SLACK = BASE_PACKAGE + ".mentoring.integrations.slack.";
     private static final String WORK_ITEMS = BASE_PACKAGE + ".work.scm.domain.item.";
 
     /**
-     * A method that composes learner feedback or sends it, and the packages that may call it. A subtype's method of the
-     * same name is the same door.
+     * A method that composes learner feedback or sends it, and the packages or the classes that may call it. A subtype's
+     * method of the same name is the same door.
      */
     record Door(String owner, Set<String> methods, Set<String> callers) {}
 
     static final List<Door> DOORS = List.of(
-            new Door(BoardFeedbackPort.class.getName(), Set.of("delivered"), Set.of(MENTOR)),
-            new Door(CONVERSATION_SPI + "TeamPlacePosts", Set.of("post", "tryPost"), Set.of(MENTOR)),
-            new Door(CONVERSATION + "ConversationEntryService", Set.of("append", "appendOnce"), Set.of(MENTOR)),
+            // The feedback of a board: its work session decides, and nothing else reaches the store. So the end of a
+            // review alone can write none.
+            new Door(BoardFeedbackDoor.class.getName(), Set.of("write", "leave"), Set.of(DELIVERY + "WorkDoor")),
+            new Door(BoardFeedbackStore.class.getName(), Set.of("write"), Set.of(MENTOR + "runtime.BoardFeedbackDesk")),
             new Door(
-                    DELIVERY + "WorkflowFeedbackStore",
-                    Set.of("write"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
-            new Door(
-                    DELIVERY + "delivery.WorkflowFeedbackPreparation",
-                    Set.of("prepare"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.", MENTOR)),
+                    BoardFeedbackPort.class.getName(),
+                    Set.of("delivered"),
+                    Set.of(MENTOR + "runtime.BoardFeedbackDesk")),
             new Door(
                     DELIVERY + "FeedbackSendQueue",
-                    Set.of("queue", "queueBySeal", "follow"),
+                    Set.of("queue", "follow"),
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.", MENTOR)),
             new Door(
                     InlineCommentWriter.class.getName(),
                     Set.of("postPackage", "restore", "editOwn"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
+                    // The last one posts only a comment that a session proposed, through the outbox.
+                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.", BASE_PACKAGE + ".actions.integrations.scm.")),
             new Door(
                     SummaryCommentWriter.class.getName(),
                     Set.of("updateSummary"),
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
             new Door(Messages.class.getName(), Set.of("want"), Set.of()),
+            // A work session decides, and this is its one way to the tool.
+            new Door(DeclaredActions.class.getName(), Set.of("propose"), Set.of(DELIVERY + "WorkDoor")),
             new Door(ScmCommentReplySink.class.getName(), Set.of("reply"), Set.of()),
             new Door(
                     SLACK + "conversation.SlackNoticeActions",
@@ -145,11 +148,11 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     SLACK + "retention.SlackDataEraser"),
             "SLACK_POST",
             Set.of(
-                    CONVERSATION + "ConversationSlackReplies",
                     CORE_ACTION + "SlackMessageAdapter",
                     PROVIDER_ACTIONS + "slack.SlackActions",
                     SLACK + "conversation.SlackMessageContent",
-                    SLACK + "conversation.SlackMessageConfiguration"));
+                    SLACK + "conversation.SlackMessageConfiguration",
+                    SLACK + "conversation.SlackReplyRemovals"));
 
     /** A legacy path that may call a door until its checkpoint removes it. Nested classes of the caller count too. */
     record Exemption(String caller, String path, String checkpoint) {}
@@ -166,10 +169,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     record StatusText(String caller, Set<String> doors, String text) {}
 
     static final List<StatusText> STATUS_TEXT = List.of(
-            new StatusText(
-                    DELIVERY + "CommandAnswers",
-                    Set.of("Messages.want"),
-                    "the answer to a review command that no feedback answers"),
             new StatusText(
                     DELIVERY_ADAPTER + "ReviewCommandReplyAdapter",
                     Set.of("ScmCommentReplySink.reply"),
@@ -259,7 +258,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                 new StatusText(StatusTextBeyondItsDoor.class.getName(), Set.of("SlackNoticeActions.reply"), "fixed"));
         assertThat(withoutStatusText(doorCallers(FIXTURES), statusText))
                 .doesNotContainKey(StatusTextWithinItsDoor.class.getName())
-                .containsEntry(StatusTextBeyondItsDoor.class.getName(), Set.of("ConversationEntryService.append"));
+                .containsEntry(StatusTextBeyondItsDoor.class.getName(), Set.of("ScmCommentReplySink.reply"));
     }
 
     @Test
@@ -543,11 +542,12 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         var origin = access.getOriginOwner();
         return origin.equals(access.getTargetOwner())
                 || door.callers().stream()
-                        .anyMatch(prefix -> (origin.getPackageName() + ".").startsWith(prefix)
-                                && (!prefix.equals(MENTOR)
-                                        || (MentoringModules.holds(origin.getName())
-                                                && !(origin.getPackageName() + ".")
-                                                        .startsWith(MENTOR + "relationship."))));
+                        .anyMatch(prefix -> origin.getName().equals(prefix)
+                                || ((origin.getPackageName() + ".").startsWith(prefix)
+                                        && (!prefix.equals(MENTOR)
+                                                || (MentoringModules.holds(origin.getName())
+                                                        && !(origin.getPackageName() + ".")
+                                                                .startsWith(MENTOR + "relationship.")))));
     }
 
     private static boolean covers(Set<String> listed, String caller) {
@@ -626,12 +626,12 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         }
     }
 
-    /** Sends fixed text through its door, and also appends to a conversation, which its entry does not name. */
+    /** Sends fixed text through its door, and also answers on the work, which its entry does not name. */
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class StatusTextBeyondItsDoor {
-        void notice(SlackNoticeActions notices, ConversationEntryService entries, ConversationEntryDraft draft) {
+        void notice(SlackNoticeActions notices, ScmCommentReplySink work, ScmCommentReplySink.Target comment) {
             notices.reply(1L, "team", "learner", null, new SlackNotice("direct", null, "1", "fixed text", false));
-            entries.append(1L, UUID.randomUUID(), draft);
+            work.reply(1L, 1L, comment, "fixed text");
         }
     }
 
@@ -652,35 +652,35 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class UnlistedSender {
-        void send(WorkflowFeedbackStore store) {
-            store.write(1L, UUID.randomUUID(), List.of());
+        void send(FeedbackSendQueue queue) {
+            queue.queue(mock(Feedback.class), FeedbackSendAction.POST, FeedbackSendState.PENDING);
         }
     }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class LegacyRelay {
-        public void publish(WorkflowFeedbackStore store) {
-            apply(store);
+        public void publish(FeedbackSendQueue queue) {
+            apply(queue);
         }
 
-        public void publishLater(WorkflowFeedbackStore store) {
-            Runnable later = () -> apply(store);
+        public void publishLater(FeedbackSendQueue queue) {
+            Runnable later = () -> apply(queue);
             later.run();
         }
 
-        private void apply(WorkflowFeedbackStore store) {
-            store.write(1L, UUID.randomUUID(), List.of());
+        private void apply(FeedbackSendQueue queue) {
+            queue.queue(mock(Feedback.class), FeedbackSendAction.POST, FeedbackSendState.PENDING);
         }
     }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class WorkPlaceShortcut {
-        void throughTheRelay(LegacyRelay relay, WorkflowFeedbackStore store) {
-            relay.publish(store);
+        void throughTheRelay(LegacyRelay relay, FeedbackSendQueue queue) {
+            relay.publish(queue);
         }
 
-        void laterThroughTheRelay(LegacyRelay relay, WorkflowFeedbackStore store) {
-            relay.publishLater(store);
+        void laterThroughTheRelay(LegacyRelay relay, FeedbackSendQueue queue) {
+            relay.publishLater(queue);
         }
 
         CopyWriteResult onTheWork(

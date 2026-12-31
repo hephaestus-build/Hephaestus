@@ -116,18 +116,18 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * Every way to start a workspace asks the check of its tool in this one place. A second first source could connect a
+     * Every way to add an account by its token asks the check of its tool in this one place. A second way could connect a
      * token that nobody checked.
      */
     @Test
-    void shouldStartAWorkspaceFromATokenInOnePlace() {
+    void shouldAddAnAccountByItsTokenInOnePlace() {
         ArchRule rule = noClasses()
                 .that()
                 .doNotHaveFullyQualifiedName(
                         ConnectionProvisioning.class.getPackageName() + ".WorkspaceTokens$ConfirmedToken")
                 .should()
                 .callMethodWhere(target(owner(assignableTo(ConnectionProvisioning.class)))
-                        .and(target(name("withToken"))))
+                        .and(target(name("addSource"))))
                 .because("the token is confirmed before the connection becomes active.");
         rule.check(classes);
     }
@@ -311,17 +311,15 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
         rule.check(classes);
     }
 
-    /** The twelve owners and the platform are the whole top level. */
+    /** The ten owners and the platform are the whole top level. */
     @Test
     void shouldHoldOnlyTheOwnersAndThePlatformAtTheTopLevel() {
         var owners = Set.of(
                 "accounts",
-                "agentruns",
-                "aimodels",
-                "calibration",
+                "ai",
                 "connections",
                 "actions",
-                "mentor",
+                "mentoring",
                 "operations",
                 "practices",
                 "reviews",
@@ -351,8 +349,6 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                         "OpenAPIConfiguration",
                         "OpenApiResponseSchemas",
                         "SecurityConfig",
-                        // The migrate mode starts it, and it wires three modules, so none of them can own it.
-                        "StoppedReviewTransfer",
                         "WebAppConfig",
                         "WebAppConfiguration",
                         "WebAppDiscoveryController",

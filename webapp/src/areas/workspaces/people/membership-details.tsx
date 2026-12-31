@@ -1,9 +1,10 @@
-import type { PeoplePlace, PlaceMembership } from "@/integrations/places/people";
+import type { Structure, StructureMembership } from "@/integrations/people/structure";
+import { structureView } from "@/integrations/people/structure-tree";
 
-export function membershipDetails(place: PeoplePlace, member: PlaceMembership) {
-	const columns = place.tool.people?.places.get(place.kind)?.columns ?? [];
+export function membershipDetails(structure: Structure, member: StructureMembership) {
+	const columns = structureView(structure)?.columns ?? [];
 	return columns.map((column) => {
-		const value = column.text(member, place);
+		const value = column.text(member, structure);
 		return (
 			value !== undefined && (
 				<span className="text-sm text-muted-foreground" key={column.title}>

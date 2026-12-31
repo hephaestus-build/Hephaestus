@@ -10,9 +10,6 @@ export default (async (kit) => {
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
-		if (scope !== "record" && parse(evidence[0]?.pages[0]?.text ?? "")?.state !== "MERGED") {
-			break;
-		}
 		let cursor: string | undefined;
 		const seen = new Set<string>();
 		for (;;) {
@@ -61,21 +58,22 @@ export default (async (kit) => {
 			};
 		}
 		const pages = evidence.filter((r) => r.receipt.scope === "decisions").flatMap((r) => r.pages);
-		const reviews = pages[0];
-		const history = parse(reviews?.text ?? "");
-		if (
-			!reviews ||
-			pages.length !== 1 ||
-			!history ||
-			history.truncated === true ||
-			!Array.isArray(history.decisions) ||
-			!history.decisions.every(validDecision)
-		) {
+		const [history, ...more] = pages.filter(({ path }) => path.startsWith("item/decisions"));
+		const lists = [history, ...more].map((page) => parse(page?.text ?? ""));
+		const rows = lists.flatMap((list) =>
+			Array.isArray(list?.decisions) ? (list.decisions as unknown[]) : [undefined],
+		);
+		if (!history || !rows.every(validDecision)) {
 			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
 		}
-		const quotes = [cite(record), cite(reviews)] as const;
+		const quotes = [cite(record), cite(history), ...more.map(cite)] as const;
 
-		return decide(change, history.decisions, history.decisionHistoryComplete === true, quotes);
+		return decide(
+			change,
+			rows,
+			lists.every((list) => list?.decisionHistoryComplete === true),
+			quotes,
+		);
 	});
 }) satisfies Workflow;
 function cite({ source, revision, from, to, text }: Page): Quote {
@@ -97,6 +95,7 @@ interface Decision {
 	state: string;
 	author?: string;
 	authorId?: number;
+	byAuthor?: boolean;
 	bot: boolean;
 	submittedAt?: string;
 	dismissed?: boolean;
@@ -111,12 +110,14 @@ function validDecision(d: unknown): d is Decision {
 		typeof d.bot === "boolean" &&
 		(d.dismissed === undefined || typeof d.dismissed === "boolean") &&
 		(d.authorId === undefined || typeof d.authorId === "number") &&
+		(d.byAuthor === undefined || typeof d.byAuthor === "boolean") &&
 		[d.author, d.submittedAt, d.observedAt, d.body].every(
 			(item) => item === undefined || typeof item === "string",
 		)
 	);
 }
-function undecided(quotes: readonly [Quote, Quote]): Answer {
+type Quotes = readonly [Quote, ...Quote[]];
+function undecided(quotes: Quotes): Answer {
 	const summary = "The captured decisions do not settle the review state at the merge.";
 	return {
 		kind: "result",
@@ -190,22 +191,17 @@ function decide(
 	change: Record<string, unknown>,
 	rows: Decision[],
 	complete: boolean,
-	quotes: readonly [Quote, Quote],
+	quotes: Quotes,
 ): Answer {
-	const { mergedAt, merged_by, author, author_id } = change;
+	const { mergedAt, mergedByAuthor } = change;
 	const mergeTime = typeof mergedAt === "string" ? Date.parse(mergedAt) : Number.NaN;
-	if (
-		typeof author !== "string" ||
-		!author ||
-		typeof merged_by !== "string" ||
-		!merged_by ||
-		!Number.isFinite(mergeTime)
-	) {
+	if (!Number.isFinite(mergeTime)) {
 		return undecided(quotes);
 	}
-	const decisions = rows.filter(
-		(d) => !d.bot && d.author !== author && (author_id === undefined || d.authorId !== author_id),
-	);
+	const decisions = rows.filter((d) => !d.bot && d.byAuthor !== true);
+	if (decisions.some((d) => d.byAuthor === undefined && decisive.has(d.state))) {
+		return undecided(quotes);
+	}
 	const people = Map.groupBy(
 		decisions.filter((d) => d.author !== undefined && d.author !== ""),
 		(d) => d.author,
@@ -237,13 +233,15 @@ function decide(
 	if (mayBlock || !complete || unassigned.length > 0 || states.some((s) => s.unknown)) {
 		return undecided(quotes);
 	}
-	return problem("The change merged without another person’s approval.", "MINOR", quotes);
+	return problem(
+		mergedByAuthor === true
+			? "The author merged the change without another person’s approval."
+			: "The change merged without another person’s approval.",
+		"MINOR",
+		quotes,
+	);
 }
-function problem(
-	summary: string,
-	severity: "MINOR" | "MAJOR",
-	quotes: readonly [Quote, Quote],
-): Answer {
+function problem(summary: string, severity: "MINOR" | "MAJOR", quotes: Quotes): Answer {
 	return {
 		kind: "result",
 		judgment: {

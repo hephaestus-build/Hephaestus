@@ -11,8 +11,11 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Asked;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Change;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Input;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Allowed;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Call;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.declared.ToolActionRows.Stored;
+import de.tum.cit.aet.hephaestus.actions.silentmode.SilentModeService;
+import de.tum.cit.aet.hephaestus.actions.spi.ActionTargets;
 import de.tum.cit.aet.hephaestus.actions.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import java.time.Duration;
@@ -26,6 +29,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,14 +47,20 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class DeclaredActions {
     public static final int MAX_KEY_LENGTH = 200;
+    private static final String TAKE_BACK = "takeback:";
     public static final int MAX_ITEM_LENGTH = 200;
 
     /** No tool takes a longer text in one write, so a longer one is a mistake of the caller. */
     static final int MAX_TEXT_LENGTH = 60_000;
 
+    /** The texts of the notes and what JSON adds to them. */
+    private static final int MAX_NOTES_LENGTH = 400_000;
+
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9._:-]{1," + MAX_KEY_LENGTH + "}");
     private static final int MAX_ATTEMPTS = 5;
     private static final String NOT_CONNECTED = "The workspace has no such active connection.";
+    static final String HELD_BACK =
+            "Silent mode is on, or it was on after a cause of this text. What it held back is not sent later.";
     /** An action that could not start within this time answers a moment that has passed. */
     private static final Duration TIMELY = Duration.ofMinutes(30);
 
@@ -59,6 +69,8 @@ public class DeclaredActions {
     private final ToolActionRows rows;
     private final ConnectionLocks connections;
     private final AgentActions outbox;
+    private final SilentModeService silentMode;
+    private final ObjectProvider<ActionTargets> targets;
     private final ObjectMapper mapper;
 
     /**
@@ -68,6 +80,9 @@ public class DeclaredActions {
      */
     public record Offer(
             ActionName name, String nativeName, String words, List<Input> inputs, Change change, List<Own> own) {}
+
+    /** The work of an item, as {@link Proposal} names it. */
+    public record Address(IntegrationKind tool, Target target) {}
 
     /** An earlier action of Hephaestus that a later one can edit, remove or undo. */
     public record Own(String key, ActionName name, Instant at) {}
@@ -81,7 +96,8 @@ public class DeclaredActions {
      * @param inputs the declared inputs by name. The value of an input that addresses an earlier action is its key
      * @param quotes the verified quotes of the work that the text rests on. A text may hold only links that they hold
      * @param causeAt the time of what caused the action. After a restore, the outbox reads the tool first for an action
-     *     whose cause is older than the restore point
+     *     whose cause is older than the restore point. While silent mode is on, and for a cause from
+     *     before its end, the proposal is refused
      */
     public record Proposal(
             Target target,
@@ -91,6 +107,7 @@ public class DeclaredActions {
             @Nullable Long personAccountId,
             Map<String, String> inputs,
             List<String> quotes,
+            Provenance provenance,
             String key,
             Instant causeAt) {
         public Proposal {
@@ -99,12 +116,36 @@ public class DeclaredActions {
         }
     }
 
+    /** Signs the words of a text. The tool gets the record beside the text, where it can hold one. */
+    @FunctionalInterface
+    public interface Provenance {
+        /** The signed record of exactly these words. */
+        String sign(String text);
+    }
+
     public sealed interface Proposed {
         /** The intent is saved. The outcome follows through {@link ActionReceipts}. */
         record Accepted(String key, ActionOutcome outcome) implements Proposed {}
 
         /** Nothing was saved. */
         record Refused(String reason) implements Proposed {}
+    }
+
+    /**
+     * Where a session acts on an item of Hephaestus. It reads the database only. Empty when the item is removed, when
+     * the workspace no longer follows its repository, and when no action of a session is for such work.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Address> address(long workspaceId, long itemId) {
+        return targets.stream()
+                .flatMap(work -> work.address(workspaceId, itemId).stream())
+                .filter(work -> catalog.of(work.tool()).stream()
+                        .map(DeclaredActionCatalog.Declared::declaration)
+                        .anyMatch(action -> action.asked() instanceof Asked.BySession
+                                && action.on().kinds().contains(work.kind())))
+                .findFirst()
+                .map(work -> new Address(
+                        work.tool(), new Target(workspaceId, work.connectionId(), work.kind(), work.item())));
     }
 
     /**
@@ -132,6 +173,12 @@ public class DeclaredActions {
                     own));
         }
         return offers;
+    }
+
+    /** Whether {@link #propose} refuses each action for this cause now, because silent mode is on or was on after it. */
+    @Transactional(readOnly = true)
+    public boolean heldBack(Instant causeAt) {
+        return !silentMode.allowsSendFor(causeAt);
     }
 
     /**
@@ -162,10 +209,17 @@ public class DeclaredActions {
                     ? new Proposed.Accepted(proposal.key(), existing.outcome)
                     : new Proposed.Refused("The key names another action.");
         }
+        // The outbox keeps the key of a forgotten action and would send nothing for it, so the new row would never end.
+        String outboxKey = DeclaredActionAdapter.idempotencyKey(target.workspaceId(), proposal.key());
+        if (outbox.byKeys(target.workspaceId(), List.of(outboxKey)).containsKey(outboxKey))
+            return new Proposed.Refused("The key names an action that was forgotten. A new action needs a new key.");
         if (!connections.shareActive(target.workspaceId(), target.connectionId()))
             return new Proposed.Refused(NOT_CONNECTED);
+        if (!silentMode.allowsSendFor(proposal.causeAt())) return new Proposed.Refused(HELD_BACK);
         var policy = FeedbackTextPolicy.suppliedBy(proposal.quotes());
         Map<String, String> inputs = new LinkedHashMap<>();
+        // The words of each text that goes to the tool, by the name of its record.
+        Map<String, String> words = new LinkedHashMap<>();
         @Nullable String targetKey = null;
         for (String given : proposal.inputs().keySet()) {
             if (declaration.inputs().stream().noneMatch(input -> input.name().equals(given)))
@@ -177,11 +231,26 @@ public class DeclaredActions {
                 if (input.required()) return new Proposed.Refused("The input " + input.name() + " is missing.");
                 continue;
             }
-            if (value.length() > MAX_TEXT_LENGTH)
+            if (value.length() > (input.type() == Input.Type.NOTES ? MAX_NOTES_LENGTH : MAX_TEXT_LENGTH))
                 return new Proposed.Refused("The input " + input.name() + " is too long.");
             switch (input.type()) {
                 case TEXT -> {
                     var refusal = policy.refusal(Map.of("the input " + input.name(), value));
+                    if (refusal != null) return new Proposed.Refused(refusal.repair());
+                    inputs.put(input.name(), value);
+                    words.put(input.name(), value);
+                }
+                case NOTES -> {
+                    Map<String, String> texts = new LinkedHashMap<>();
+                    try {
+                        for (ActionNote note : ActionNote.read(mapper, value)) {
+                            words.put(Call.note(input.name(), texts.size()), note.text());
+                            texts.put("note " + (texts.size() + 1) + " of the input " + input.name(), note.text());
+                        }
+                    } catch (ActionNote.Malformed malformed) {
+                        return new Proposed.Refused(malformed.reason());
+                    }
+                    var refusal = policy.refusal(texts);
                     if (refusal != null) return new Proposed.Refused(refusal.repair());
                     inputs.put(input.name(), value);
                 }
@@ -222,6 +291,8 @@ public class DeclaredActions {
                 target.item(),
                 targetKey,
                 now));
+        Map<String, String> records = new LinkedHashMap<>();
+        words.forEach((of, text) -> records.put(of, proposal.provenance().sign(text)));
         var payload = new DeclaredActionAdapter.Payload(
                 proposal.key(),
                 tool,
@@ -231,12 +302,13 @@ public class DeclaredActions {
                 proposal.as(),
                 proposal.personAccountId(),
                 mapper.valueToTree(inputs),
+                records,
                 false);
         outbox.enqueue(ActionRequest.keyedByIdempotency(
                 kind,
                 target.workspaceId(),
                 lane(target),
-                DeclaredActionAdapter.idempotencyKey(target.workspaceId(), proposal.key()),
+                outboxKey,
                 mapper.valueToTree(payload),
                 new ActionRequest.Options(
                         proposal.personAccountId(),
@@ -280,6 +352,11 @@ public class DeclaredActions {
             Instant createdAt,
             @Nullable Instant endedAt) {}
 
+    /** Whether the key is one that {@link #takeBack} made. Only the server proposes such an action. */
+    public static boolean takesBack(String key) {
+        return key.startsWith(TAKE_BACK);
+    }
+
     /**
      * Takes back what one confirmed action wrote, through the action that its declaration names for the removal. The
      * server asks for this, for example for an erasure, so the setting of the workspace does not stop it.
@@ -301,7 +378,7 @@ public class DeclaredActions {
         ActionKind kind = catalog.kinds().get(remove);
         if (removal == null || kind == null)
             return new Proposed.Refused("This release declares no removal for the action.");
-        String removalKey = "takeback:" + key;
+        String removalKey = TAKE_BACK + key;
         if (removalKey.length() > MAX_KEY_LENGTH) return new Proposed.Refused("The key of the action is too long.");
         var existing = rows.find(workspaceId, removalKey).orElse(null);
         if (existing != null) return new Proposed.Accepted(removalKey, existing.outcome());
@@ -333,6 +410,7 @@ public class DeclaredActions {
                 Account.APP,
                 null,
                 mapper.valueToTree(Map.of(own.name(), stored.nativeId())),
+                Map.of(),
                 true);
         outbox.enqueue(ActionRequest.keyedByIdempotency(
                 kind,
@@ -354,6 +432,7 @@ public class DeclaredActions {
     /**
      * Removes the rows of these actions, in the caller's transaction. An action that still waits is then withdrawn
      * before it writes. It does not change the tool: {@link #takeBack} does.
+     * A later proposal under one of the keys is refused.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int forget(long workspaceId, Collection<String> keys) {

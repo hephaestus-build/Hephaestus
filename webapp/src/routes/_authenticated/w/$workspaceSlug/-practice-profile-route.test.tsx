@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { type DefaultBodyType, HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getOwnResultQueryKey } from "@/api/@tanstack/react-query.gen";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 import { articleRef } from "@/integrations/items/token-examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 
@@ -24,9 +24,9 @@ import {
 	clearDrafts,
 	mainConversationDraftKey,
 	readDraft,
-} from "@/areas/mentor/lib/composer-drafts";
-import { subjectOf } from "@/areas/mentor/lib/question-subject";
-import { reviewRangeStart } from "@/areas/reviews/practice-profile/practice-profile-search";
+} from "@/areas/mentoring/lib/composer-drafts";
+import { subjectOf } from "@/areas/mentoring/lib/question-subject";
+import { reviewRangeStart } from "@/areas/reviews/standing/practice-profile-search";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { formatDayTime } from "@/lib/dates";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";

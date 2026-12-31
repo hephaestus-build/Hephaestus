@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
@@ -497,5 +497,11 @@ public final class WorkspaceTestFixtures {
         public Workspace build() {
             return workspace;
         }
+    }
+
+    /** The tool that an item of this kind names in a test, or null for a kind that needs none, such as a submission. */
+    public static @Nullable String toolOf(String kind) {
+        if (kind.startsWith("scm.")) return "GITHUB";
+        return kind.equals("docs.document") ? "OUTLINE" : null;
     }
 }

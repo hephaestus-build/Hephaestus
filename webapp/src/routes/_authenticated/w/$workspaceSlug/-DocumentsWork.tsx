@@ -29,12 +29,13 @@ import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import type { ToolWorkProps } from "./-ToolWork";
+import { useImportingTools } from "./-use-importing-tools";
 import { useWorkConnections } from "./-use-work-connections";
 
 const SIZE = 20;
 
 /** The same page with these filters of Outline in place of its own. */
-function filterLink(next: OutlineFilter, allTime = false) {
+function filterLink(next: OutlineFilter) {
 	return (
 		<Link
 			to="."
@@ -42,7 +43,6 @@ function filterLink(next: OutlineFilter, allTime = false) {
 				...previous,
 				...NO_OUTLINE_FILTER,
 				...next,
-				...(allTime && { range: "all" as const, from: undefined, to: undefined }),
 			})}
 			resetScroll={false}
 		/>
@@ -53,6 +53,7 @@ function filterLink(next: OutlineFilter, allTime = false) {
 export default function DocumentsWork({ workspaceSlug, search, frame }: ToolWorkProps) {
 	const setSearch = useSearchPatch<WorkSearch>();
 	const today = new Date(useNow());
+	const importing = useImportingTools();
 	const connections = useWorkConnections(workspaceSlug) ?? [];
 	const queryKeyHashFn = readPerConnection(connections.map(({ sourceKey }) => sourceKey));
 	const path = { workspaceSlug };
@@ -63,7 +64,8 @@ export default function DocumentsWork({ workspaceSlug, search, frame }: ToolWork
 	const days = periodUtcDays(period, today);
 	const person = search.view === "yours" ? ["me"] : search.person;
 	const scope = { collection: filter.collection, person };
-	const listed = { ...scope, ...(current ? filter : days) };
+	const { anytime: _everyDocument, ...facts } = filter;
+	const listed = { ...scope, ...(current ? facts : days) };
 
 	const documentsOptions = {
 		...listOutlineDocumentsInfiniteOptions({ path, query: { ...listed, size: SIZE } }),
@@ -105,12 +107,8 @@ export default function DocumentsWork({ workspaceSlug, search, frame }: ToolWork
 		insights: (
 			<DocumentNumbers
 				state={numbers}
-				span={days && { from: new Date(days.from), to: new Date(days.to) }}
-				listLink={(query) => {
-					const next = outlineFilterOf(query);
-					// A count of all documents names no day, so its list has none either.
-					return filterLink(next, !isCurrent(next));
-				}}
+				span={{ from: new Date(days.from), to: new Date(days.to) }}
+				listLink={(query) => filterLink(outlineFilterOf(query))}
 			/>
 		),
 		list: (
@@ -123,7 +121,8 @@ export default function DocumentsWork({ workspaceSlug, search, frame }: ToolWork
 					}),
 					paused,
 				)}
-				current={current || days === undefined}
+				current={current}
+				importing={importing}
 				itemLink={(id, type) => <WorkLevelLink level={itemLevel(id, type)} />}
 				collectionLink={(id) => filterLink({ ...filter, collection: [id] })}
 			/>

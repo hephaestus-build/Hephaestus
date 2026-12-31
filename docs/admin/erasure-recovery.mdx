@@ -5,7 +5,7 @@ page_type: how-to
 ---
 
 A database restore brings back the data that Hephaestus erased after the recovery point.
-That is removed and disconnected connections, purged workspaces, erased Outline collections, deleted conversation messages, forgotten personal goals and erased people.
+That is removed and disconnected connections, purged workspaces, erased Outline collections, deleted conversation messages, removed profile records and erased people.
 It is also erased Slack channels, and the old words of Slack messages that their authors edited or deleted in Slack.
 
 It also brings back the words of a Slack participant who opted out and a repository that an admin removed.
@@ -103,11 +103,11 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `WORKSPACE_DELETION_REQUESTED` | `workspaceId` | the journal event |
 | `COLLECTION_ERASED` | `workspaceId`, `connectionId`, `collectionId` | `outline.collection_erased` |
 | `ENTRY_DELETED` | `workspaceId`, `entryId` for a conversation message. An edit in a Slack direct message has both `accountId` and `beforeRevision` | `conversation.message_deleted` for a deletion, `privacy.journal.recorded` for an edit |
-| `CONVERSATION_DELETED` | `workspaceId`, `accountId`, `through`, and `entryIds` when you have the fact's object: a developer's whole conversation in a workspace. With `entryIds`, recovery erases those entries. Without them, it erases every entry of the conversation created at or before `through` | the fact's object in the journal bucket, or `conversation.deleted`: it gives `through` as `conversation.deleted_through`, and does not carry `entryIds` |
-| `RECORD_DELETED` | `recordId` | the fact's object in the journal bucket |
+| `CONVERSATION_DELETED` | `workspaceId`, `accountId`, `through`, `conversation`, and `message` when the person deleted one message: recovery deletes that message in the session of the person. Without `message`, it deletes everything in the conversation up to `through`. Both withdraw the ready exports of that account. A fact of an earlier release has no `conversation`, and recovery does nothing for it, because the upgrade deleted those conversations | the fact's object in the journal bucket: the event does not carry `conversation` or `message` |
+| `RECORD_DELETED` | `recordId`, and `joinedIds` when the record took in others: recovery deletes each of them | the fact's object in the journal bucket, or the journal event |
 | `MEMBERSHIP_ENDED` | `workspaceId`, `accountId`, and optionally `endedBy`, `identities` | the journal event: it does not carry `identities` |
 | `SLACK_CHANNEL_ERASED` | `workspaceId`, `channelId`, and optionally `erasedAt`, `copiesErasedThrough`, `collected` | `slack.channel_erased` |
-| `SLACK_MESSAGE_CHANGED` | `workspaceId`, `messageId`, `change` | `slack.message_changed` |
+| `SLACK_MESSAGE_CHANGED` | `workspaceId`, `change`, and `messageId` for a message in a channel. For a direct message to Hephaestus: `slackTeamId`, `channelId`, `message` and `through` instead of `messageId` | `slack.message_changed` for a channel. For a direct message, the fact's object in the journal bucket: the event does not carry the place |
 | `SLACK_PARTICIPANT_WITHDRAWN` | `workspaceId`, `slackTeamId`, `slackUserIds`, `scope`, `decidedAt` | the journal event |
 | `REPOSITORY_REMOVED` | `workspaceId` and one of `monitorId`, `repositoryId`, or `repositoryId` with `itemId` and optionally `nativeId`, `connectionId` | the journal event |
 | `PERSON_ERASED` | `identities`, `externalCopiesRemoved`, and optionally `accountId`, `externalCopiesUnconfirmed` | `account.deleted` for a self-deletion |
@@ -148,16 +148,11 @@ Rules for these kinds:
 - `WORKSPACE_DELETION_REQUESTED`: an owner deleted the workspace. Recovery erases the workspace at once, as for `WORKSPACE_PURGED`.
   What Hephaestus installed at a provider can remain there. See **Provider resource cleanup** after the recovery.
   A `WORKSPACE_PURGED` fact of the same workspace also covers this fact.
-- `CONVERSATION_DELETED`: for a fact without `entryIds`, recovery erases messages by time, up to `through`.
-  A fact that you build from the log events has no `entryIds`.
-  A replay by time can leave two kinds of message in place:
-
-  - messages of another account that the developer claimed between the recovery point and the delete
-  - messages that a server with its clock ahead of the database stamped after `through`.
-
-  Each ID in `entryIds` takes about 39 bytes, and recovery reads a manifest of 16 MiB at most.
-  If your manifest is larger, remove `entryIds` from the largest of these facts.
-- `RECORD_DELETED`: each personal goal that its owner forgot. Cross-check the `recordId` with `privacy.journal.target.ids`.
+- `CONVERSATION_DELETED`: recovery deletes a conversation by the time of its messages, up to `through`.
+  It also ends the notes that rest on the conversation.
+  If the conversation has later messages, a note that names one of them stays.
+- `RECORD_DELETED`: each goal, feedback preference or note that a person removed from their profile.
+  When two accounts became one, a record can name others in `joinedIds`. Copy both fields from `privacy.journal.target.ids`.
 - `SLACK_CHANNEL_ERASED`: a channel that an admin revoked, or that Slack deleted.
   `erasedAt` is the original erasure time, and `copiesErasedThrough` is the copy cutoff.
   `collected` says whether the erasure also erased the answers that used the channel's messages.
@@ -181,7 +176,12 @@ Rules for these kinds:
   Include any later deletion of the question in the same manifest.
   If you discover the deletion after replaying the edit, restore the backup again and apply the complete manifest.
   A second replay on the same database can skip answers once the edit has erased the question.
-- `SLACK_MESSAGE_CHANGED`: a stored message that its author edited or deleted in a monitored Slack channel. `change` is `EDITED` or `DELETED`.
+- `SLACK_MESSAGE_CHANGED`: a message that its author edited or deleted in Slack. `change` is `EDITED` or `DELETED`.
+  In a monitored channel, it is a stored message, and `messageId` names it.
+  In a direct message to Hephaestus, `message` is the ID that Slack gave the message in `channelId`.
+  `through` is the time of the change.
+  Recovery then removes the message from the conversation of its author, with the answers and notes that rest on it.
+  This applies to an edit too: the fact does not contain the new words.
 - `SESSION_REVOKED`: `target` is `ACCOUNT`, `SESSION`, `BROWSER_SESSION`, `TOKEN` or `MCP_GRANT`.
   For `SESSION`, `BROWSER_SESSION`, `TOKEN` and `MCP_GRANT`, give `sessionId`, `browserSessionId`, `tokenId` or `grantId`.
   `BROWSER_SESSION` is one signed-in browser. Recovery revokes every token of it in the restored database that has not expired.

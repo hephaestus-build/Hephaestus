@@ -325,15 +325,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     }
 
     /**
-     * The newest action of a lane; its owner reads it under the lock of the lane's domain row. An action that waits for
-     * its next readback has its next attempt after its last update ({@link #pause}); a running claim does not.
+     * The newest action of one owner. An action that waits for its next readback has its next attempt after its last
+     * update ({@link #pause}); a running claim does not.
      */
-    @Query(value = LANE + """
-              FROM agent_action WHERE workspace_id = :workspaceId AND lane_key = :lane
-             ORDER BY created_at DESC, id DESC LIMIT 1
-            """, nativeQuery = true)
-    Optional<LaneRow> newestInLane(@Param("workspaceId") long workspaceId, @Param("lane") String laneKey);
-
     @Query(value = LANE + """
               FROM agent_action WHERE workspace_id = :workspaceId AND starts_with(idempotency_key, :prefix)
              ORDER BY created_at DESC, id DESC LIMIT 1
@@ -375,6 +369,11 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             value = "SELECT delivery_key FROM agent_action WHERE workspace_id = :workspaceId AND id = :id",
             nativeQuery = true)
     Optional<String> deliveryKey(long workspaceId, UUID id);
+
+    @Query(
+            value = "SELECT payload::text FROM agent_action WHERE workspace_id = :workspaceId AND id = :id",
+            nativeQuery = true)
+    Optional<String> payload(long workspaceId, UUID id);
 
     interface BlockedWorkLanes {
         long getLanes();
@@ -437,6 +436,14 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             ORDER BY created_at DESC, id DESC LIMIT 1
             """, nativeQuery = true)
     Optional<Long> newestSubjectInLane(@Param("workspaceId") long workspaceId, @Param("lane") String laneKey);
+
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM agent_action
+            WHERE workspace_id = :workspaceId AND lane_key = :lane AND state = 'DONE'
+              AND position(:part IN idempotency_key) > 0)
+            """, nativeQuery = true)
+    boolean existsDoneInLane(
+            @Param("workspaceId") long workspaceId, @Param("lane") String laneKey, @Param("part") String keyPart);
 
     /** The lease epoch of one action of a workspace: each claim raises it. */
     @Query(
@@ -1026,4 +1033,15 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
            AND (workspace_id IN (:workspaceIds) OR workspace_id IS NULL)
         """, nativeQuery = true)
     List<EvaluationWork.Row> findEvaluationWork(@Param("workspaceIds") List<Long> workspaceIds);
+
+    /**
+     * Whether silent mode was on at any time since the action was queued, and is off now. It goes off only after it was
+     * on. Both times are from the clock of the database.
+     */
+    @WorkspaceAgnostic("Compares one claimed action by its id with silent mode, which is for the whole instance")
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM agent_action a JOIN silent_mode s ON s.changed_at >= a.created_at
+                WHERE a.id = :id AND s.id = 1 AND NOT s.engaged)
+            """, nativeQuery = true)
+    boolean silencedSinceQueued(@Param("id") UUID id);
 }

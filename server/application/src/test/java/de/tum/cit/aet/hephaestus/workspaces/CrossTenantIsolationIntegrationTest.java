@@ -1,25 +1,23 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySourcePeopleDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -29,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -46,8 +45,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -62,6 +63,9 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     private WebTestClient webTestClient;
 
     @Autowired
+    private OpenWork openWork;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -69,12 +73,6 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private ActivityEventRepository activityEventRepository;
-
-    @Autowired
-    private ConversationService conversations;
-
-    @Autowired
-    private ConversationTurnService conversationTurns;
 
     @Autowired
     private TeamRepository teamRepository;
@@ -137,18 +135,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         var result = modelFixtures.result(work, accountId(overlapUser), "Result in " + ws.getWorkspaceSlug());
         var feedback = modelFixtures.feedback(
                 result, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Advice in " + ws.getWorkspaceSlug());
-        Conversation main = conversations.findOrCreateMain(ws.getId(), accountId(overlapUser));
-        ConversationTurnService.Submission question = conversationTurns.submit(
-                ws.getId(),
-                main.getId(),
-                new ConversationTurnService.Question(
-                        ConversationTurn.Surface.APP,
-                        "Question in " + ws.getWorkspaceSlug(),
-                        UUID.randomUUID().toString(),
-                        null,
-                        null));
-        return new TenantData(
-                slug, result.getId(), feedback.getId(), question.turn().getId());
+        return new TenantData(slug, result.getId(), feedback.getId(), UUID.randomUUID());
     }
 
     private Organization linkSyncedOrg(Workspace ws, IdentityProvider provider) {
@@ -219,27 +206,32 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @Test
         @WithMentorUser
         void shouldNotKnowTheReviewOrTheStepOfTheOtherWorkspace() {
+            // The tool lets the person open all work, so only the workspace check can refuse.
+            doReturn(true)
+                    .when(AopTestUtils.<OpenWork>getUltimateTargetObject(openWork))
+                    .opens(anyLong(), any(), anyLong());
             // The steps of a personal review show to nobody, so these reviews are for staff.
-            var workA = modelFixtures.work(workspaceA, "steps-a", "scm.pull_request", 2L, ReviewAudience.OPERATIONAL);
-            var workB = modelFixtures.work(workspaceB, "steps-b", "scm.pull_request", 2L, ReviewAudience.OPERATIONAL);
+            // A thread has no repository that could refuse the reader first.
+            var workA = modelFixtures.work(workspaceA, "steps-a", "chat.thread", 2L, ReviewAudience.OPERATIONAL);
+            var workB = modelFixtures.work(workspaceB, "steps-b", "chat.thread", 2L, ReviewAudience.OPERATIONAL);
             UUID reviewA = workA.review().getId();
             UUID reviewB = workB.review().getId();
-            UUID stepA = step(workA);
-            UUID stepB = step(workB);
-            String steps = "/practices/reviews/{key}/calls";
+            UUID callA = call(workA);
+            UUID callB = call(workB);
+            String calls = "/practices/reviews/{key}/calls";
             String foreign = "/practices/reviews/" + reviewB + "/calls/{key}";
             String own = "/practices/reviews/" + reviewA + "/calls/{key}";
 
-            expectDetailStatus(steps, reviewA).isOk().expectBody(Void.class);
-            expectDetailStatus(own, stepA).isOk().expectBody(Void.class);
-            expectDetailStatus(steps, reviewB).isNotFound().expectBody(Void.class);
-            expectDetailStatus(foreign, stepB).isNotFound().expectBody(Void.class);
-            expectDetailStatus(own, stepB).isNotFound().expectBody(Void.class);
+            expectDetailStatus(calls, reviewA).isOk().expectBody(Void.class);
+            expectDetailStatus(own, callA).isOk().expectBody(Void.class);
+            expectDetailStatus(calls, reviewB).isNotFound().expectBody(Void.class);
+            expectDetailStatus(foreign, callB).isNotFound().expectBody(Void.class);
+            expectDetailStatus(own, callB).isNotFound().expectBody(Void.class);
         }
 
-        private UUID step(PracticeModelTestFixtures.Work work) {
-            return ReviewStepFixtures.store(
-                    work.job().getWorkspaceId(), work.job().getId(), "read", ReviewStepView.State.SUCCEEDED, null);
+        private UUID call(PracticeModelTestFixtures.Work work) {
+            return RunCallFixtures.answered(
+                    work.review().getWorkspaceId(), work.review().getId(), "judge");
         }
     }
 
@@ -251,6 +243,10 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @Test
         @WithMentorUser
         void shouldListOnlyThisWorkspacesRunsAndRefuseForeignReferences() {
+            // The tool lets the person open all work, so only the workspace check can refuse.
+            doReturn(true)
+                    .when(AopTestUtils.<OpenWork>getUltimateTargetObject(openWork))
+                    .opens(anyLong(), any(), anyLong());
             var a = recordRun(workspaceA, tenantA);
             var b = recordRun(workspaceB, tenantB);
             webTestClient
@@ -477,7 +473,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
             String token = "mock-jwt-member-" + accountId(bobOnlyB);
             webTestClient
                     .get()
-                    .uri("/workspaces/{slug}/activity/me/open-work", workspaceB.getWorkspaceSlug())
+                    .uri("/workspaces/{slug}/activity/me/by-source", workspaceB.getWorkspaceSlug())
                     .headers(headers -> headers.setBearerAuth(token))
                     .exchange()
                     .expectStatus()
@@ -485,21 +481,10 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .expectBody(Void.class);
             webTestClient
                     .get()
-                    .uri("/workspaces/{slug}/activity/me/open-work", workspaceA.getWorkspaceSlug())
+                    .uri("/workspaces/{slug}/activity/me/by-source", workspaceA.getWorkspaceSlug())
                     .headers(headers -> headers.setBearerAuth(token))
                     .exchange()
                     .expectStatus()
-                    .isNotFound()
-                    .expectBody(Void.class);
-        }
-
-        @Test
-        @WithMentorUser
-        void shouldReturnNotFoundWhenWorkMemberOnlyBelongsToAnotherWorkspace() {
-            seedActivity(workspaceA, overlapUser, 1);
-            WorkspaceTestFixtures.everyMemberReads(jdbc, workspaceA.getId(), Set.of());
-            expectDetailStatus("/activity/work?login={key}", "mentor").isOk().expectBody(Void.class);
-            expectDetailStatus("/activity/work?login={key}", bobOnlyB.getLogin())
                     .isNotFound()
                     .expectBody(Void.class);
         }
@@ -569,7 +554,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         @Test
         @WithMentorUser
-        void memberRosterExposesOnlyOwnWorkspaceTeams() {
+        void shouldNameOnlyTheTeamsOfTheWorkspaceAmongTheMembershipsOfAPerson() {
             Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
             Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
             Team ownTeam = seedTeam("own-team", 900_400L, own);
@@ -579,18 +564,14 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
             webTestClient
                     .get()
-                    .uri("/workspaces/{slug}/users", workspaceA.getWorkspaceSlug())
+                    .uri("/workspaces/{slug}/work/github/memberships?person=me", workspaceA.getWorkspaceSlug())
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()
                     .isOk()
                     .expectBody()
-                    .jsonPath("$[?(@.login=='mentor')].teams[?(@.id == %d && @.reference.title=='own-team')]"
-                            .formatted(ownTeam.getId()))
-                    .exists()
-                    .jsonPath("$..teams[?(@.id == %d || @.reference.title=='foreign-team')]"
-                            .formatted(foreignTeam.getId()))
-                    .doesNotExist();
+                    .jsonPath("$[*].teams[*].id")
+                    .isEqualTo(ownTeam.getId().toString());
         }
 
         @Test
@@ -697,14 +678,16 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         WorkspaceTestFixtures.everyMemberReads(jdbc, Objects.requireNonNull(workspace.getId()), Set.of());
         var response = webTestClient
                 .get()
-                .uri("/workspaces/{slug}/activity/people", workspace.getWorkspaceSlug())
+                .uri("/workspaces/{slug}/activity/by-source", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(ActivityPeopleDTO.class)
+                .expectBody(new ParameterizedTypeReference<List<ActivitySourcePeopleDTO>>() {})
                 .returnResult()
                 .getResponseBody();
-        return Objects.requireNonNull(response).people();
+        return Objects.requireNonNull(response).stream()
+                .flatMap(source -> source.people().people().stream())
+                .toList();
     }
 }

@@ -31,6 +31,16 @@ public interface RepositoryReadAccess {
     /** The kinds that the account may read on each import. An absent import permits nothing. */
     Map<Source, Set<Feature>> features(long workspaceId, long accountId);
 
+    /**
+     * Whether the account may read all of {@code required} in the repository. Several connections of a workspace can read
+     * one repository, and one of them that gives the account all of it is enough.
+     */
+    static boolean permits(Map<Source, Set<Feature>> features, long repositoryId, Set<Feature> required) {
+        return features.entrySet().stream()
+                .anyMatch(row -> row.getKey().repositoryId() == repositoryId
+                        && row.getValue().containsAll(required));
+    }
+
     Optional<Grant> proof(
             long workspaceId, long connectionId, long repositoryId, long accountId, Set<Feature> required);
 

@@ -37,7 +37,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Reapplies the privacy facts that a database restore undid, from the operator-held manifest (version 6). Facts replay
  * in {@link RecoveryOrder}: disconnects, then workspace purges, then erased documentation collections, deleted
- * conversation messages and records, erased Slack channels and Slack messages changed in Slack, Slack participants who opted out, removed repositories and
+ * records, erased Slack channels and Slack messages changed in Slack, Slack participants who opted out, removed repositories and
  * ended memberships, then people, then erased workspace namespaces, then account blocks, session revocations, deleted
  * login providers and consent withdrawals, and last the research disclosure facts. It runs only in a server with
  * background work off, so no scheduled task, claimer or inbox subscriber writes while it skips the purge's quiescence
@@ -105,20 +105,6 @@ final class PersonDataRecovery implements SmartLifecycle {
         this.repairs = List.copyOf(repairs);
         this.manifestPath = properties.recoveryManifest();
     }
-
-    /** A whole message, or the revisions before a Slack edit. */
-    record MessageDeletion(
-            long workspaceId, UUID entryId, @Nullable Long beforeRevision) {}
-
-    /**
-     * A developer's whole conversation in a workspace that they deleted: the entries {@code entryIds} that the delete
-     * erased, or without them every entry created at or before {@code through}.
-     */
-    record ConversationDeletion(
-            long workspaceId,
-            long accountId,
-            Instant through,
-            @Nullable List<UUID> entryIds) {}
 
     /**
      * @param linkedAt when the identity was linked, so that a later holder of a reused user ID is not taken for the

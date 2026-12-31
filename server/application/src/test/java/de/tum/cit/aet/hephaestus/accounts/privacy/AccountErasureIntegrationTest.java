@@ -2,7 +2,16 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.endsWith;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -33,16 +42,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
-import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
-import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceJson;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
-import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -58,35 +58,20 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.Gi
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
-import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessage;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThread;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationRefusal;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopy;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessage;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -97,10 +82,9 @@ import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
-import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -118,7 +102,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceReservation;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -135,7 +118,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -158,13 +140,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     @Autowired
     private ExportRunner exportRunner;
 
+    @Autowired
+    private RuntimeClient runtime;
+
     private static final String ADMIN_BROWSER = "admin-browser-agent";
 
     @Autowired
     private PersonDataReplyDeletions replyDeletions;
-
-    @Autowired
-    private ConversationTurnClaims claims;
 
     @Autowired
     private PracticeModelTestFixtures modelFixtures;
@@ -266,24 +248,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     private SlackThreadRepository slackThreads;
 
     @Autowired
-    private ConversationService conversations;
-
-    @Autowired
-    private ConversationTimeline conversationTimeline;
-
-    @Autowired
-    private ConversationEntryService conversationEntries;
-
-    @Autowired
-    private ConversationEntryRepository conversationEntryRepository;
-
-    @Autowired
-    private ConversationTurnService conversationTurns;
-
-    @Autowired
-    private ReviewJobRepository agentJobRepository;
-
-    @Autowired
     private ResultRepository practiceResultRepository;
 
     @Autowired
@@ -293,20 +257,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     private FeedbackCopyRepository feedbackCopyRepository;
 
     @Autowired
-    private LlmUsageRecorder usageRecorder;
-
-    @Autowired
     private TransactionTemplate transactions;
 
     /** The stores that the personal-data map keeps rows in after an erasure. */
-    static final Set<String> RETAINED_AFTER_ERASURE = Set.of(
-            "account",
-            "user",
-            "identity_restriction",
-            "privacy_journal",
-            "slack_thread",
-            // The frozen selection names workspaces, not entries.
-            ConversationEntryRepository.COPIES_PERSON_DATA_STORE);
+    static final Set<String> RETAINED_AFTER_ERASURE =
+            Set.of("account", "user", "identity_restriction", "privacy_journal", "slack_thread");
 
     private @Nullable PersonErasureAllStoresFixture allStoresFixture;
 
@@ -375,17 +330,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 FeedbackDestination.PRACTICE_PAGE,
                 FeedbackState.DELIVERED,
                 keptWords);
-        jdbc.update(
-                """
-                INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
-                VALUES (?,?,?,'ERASED',CAST(? AS jsonb))
-                """,
-                UUID.randomUUID(),
-                workspace.getId(),
-                affected.job().getId(),
-                mapper.writeValueAsString(Map.of(
-                        "identities", List.of(new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "42", null)),
-                        "repositories", List.of())));
         assertThat(freshAccountExport(developer)).contains(withdrawnWords, keptWords);
 
         jdbc.update("""
@@ -1324,69 +1268,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
-    @Test
-    void shouldRedactAnAnswerThatReadAResultThatWasAlreadyDeleted() {
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("deleted-result"));
-        long workspaceId = Objects.requireNonNull(workspace.getId());
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://answer-erasure.example.test"));
-        var reader = users.saveAndFlush(TestUserFactory.createUser(42L, "reader", provider));
-        var member = users.saveAndFlush(TestUserFactory.createUser(84L, "member", provider));
-        membership(workspace, reader);
-        membership(workspace, member);
-        long readerId = Objects.requireNonNull(accountFor(reader).getId());
-        erasedAccount = Objects.requireNonNull(accountFor(member).getId());
-        var conversation = conversations.findOrCreateMain(workspaceId, readerId);
-        var turn = conversationTurns.submit(
-                workspaceId,
-                conversation.getId(),
-                new ConversationTurnService.Question(
-                        ConversationTurn.Surface.APP,
-                        "What should I check?",
-                        UUID.randomUUID().toString(),
-                        null,
-                        null));
-        UUID basisId = UUID.randomUUID();
-        UUID missingResult = UUID.randomUUID();
-        String words = "Check the title.";
-        var copied = conversationEntries.append(
-                workspaceId,
-                conversation.getId(),
-                new ConversationEntryDraft(
-                                ConversationEntry.Kind.ANSWER,
-                                ConversationEntry.Surface.APP,
-                                words,
-                                piAnswer(words),
-                                turn.turn().getId(),
-                                null,
-                                null)
-                        .withBasis(basisId));
-        var unrelated = conversationEntries.append(
-                workspaceId,
-                conversation.getId(),
-                entry(ConversationEntry.Kind.ANSWER, "Check the date.", piAnswer("Check the date."))
-                        .withBasis(UUID.randomUUID()));
-        jdbc.update("""
-                INSERT INTO text_source (workspace_id, basis_id, turn_id, source_kind, read_id, via, file)
-                VALUES (?, ?, ?, 'RESULT', ?, 'LOAD', '')
-                """, workspaceId, basisId, turn.turn().getId(), missingResult.toString());
-
-        assertThat(conversationTimeline.entries(workspaceId, readerId, null, 20).content())
-                .filteredOn(message -> message.id().equals(copied.getId()))
-                .extracting(ConversationEntryDTO::text)
-                .containsExactly(words);
-
-        eraseAndComplete(previewErasure());
-
-        assertThat(conversationEntryRepository.findById(copied.getId()).orElseThrow())
-                .satisfies(answer -> {
-                    assertThat(answer.isRedacted()).isTrue();
-                    assertThat(answer.getText()).doesNotContain(words);
-                });
-        assertThat(conversationEntryRepository.isShown(workspaceId, unrelated.getId()))
-                .isTrue();
-    }
-
     private Map<String, @Nullable Object> namespace(long connection) {
         return jdbc.queryForMap(
                 "SELECT w.id, w.slug, w.account_login, w.display_name, w.namespace_erased_at IS NOT NULL AS erased,"
@@ -2314,7 +2195,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     }
 
     @Test
-    void shouldSuppressSelectedJobsAndRevokeCredentialsWhenErasureFinishes() {
+    void shouldHoldTheSelectedFeedbackAndRevokeCredentialsWhenErasureFinishes() {
         var fixture = externalInspectionFixture("https://privacy-gitlab.example.com/team/repo/-/merge_requests/19");
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
@@ -2324,181 +2205,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var preview = personData.preview(
                 fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
         personData.requestErasure(preview.request().getId(), fixture.administratorId(), true, false);
-        assertThat(removals.held(Removals.Held.REVIEW_JOB, Set.of(fixture.jobId())))
-                .containsExactly(fixture.jobId());
+        assertThat(removals.held(Removals.Held.FEEDBACK, Set.of(fixture.feedbackId())))
+                .containsExactly(fixture.feedbackId());
         personData.run(preview.request().getId());
         assertThat(personData.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(removals.held(Removals.Held.REVIEW_JOB, Set.of(fixture.jobId())))
+        assertThat(removals.held(Removals.Held.FEEDBACK, Set.of(fixture.feedbackId())))
                 .isEmpty();
-        assertThat(agentJobRepository.findById(fixture.jobId())).isEmpty();
-    }
-
-    @Test
-    void shouldDetachTheLedgerRowThatCancellingARunningSelectedJobSettlesWhenErasureRuns() throws Exception {
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://running-usage.example.test"));
-        var target = users.saveAndFlush(TestUserFactory.createUser(42L, "running-usage", provider));
-        var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
-        administrator = accounts.saveAndFlush(administrator);
-        long administratorId = Objects.requireNonNull(administrator.getId());
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("running-usage"));
-        long workspaceId = Objects.requireNonNull(workspace.getId());
-        var work = modelFixtures.work(workspace, "running-usage-" + workspaceId, "scm.pull_request", 42L);
-        modelFixtures.result(work, Objects.requireNonNull(accountFor(target).getId()), "Running result");
-        UUID jobId = work.job().getId();
-        LlmPriceSnapshot price = new LlmPriceSnapshot(
-                UsageFundingSource.INSTANCE,
-                UsagePricingState.PRICED,
-                11L,
-                null,
-                new BigDecimal("1.00"),
-                new BigDecimal("2.00"),
-                BigDecimal.ZERO,
-                BigDecimal.ZERO);
-        ConfigSnapshot snapshot = new ConfigSnapshot(
-                ConfigSnapshot.SCHEMA_VERSION,
-                new FrozenModel(
-                        LlmApiProtocol.OPENAI_COMPLETIONS,
-                        "https://api.openai.com/v1",
-                        "gpt-5",
-                        UsageFundingSource.INSTANCE,
-                        1L,
-                        2L,
-                        workspaceId,
-                        null,
-                        null,
-                        price,
-                        false),
-                null,
-                null,
-                600);
-        // The fixture ends the job; this run is still executing on its worker when the erasure starts.
-        RuntimeJobTestData.updateJobs(
-                jdbc,
-                "UPDATE review_job SET status='RUNNING', processing_status='NONE', completed_at=NULL,"
-                        + " started_at=CURRENT_TIMESTAMP, execution_started_at=CURRENT_TIMESTAMP,"
-                        + " config_snapshot=CAST(? AS jsonb) WHERE id=?",
-                mapper.writeValueAsString(snapshot.toJson(mapper)),
-                jobId);
-        UUID runId = agentJobRepository.findById(jobId).orElseThrow().getRunId();
-
-        // Another workspace's financial row, which the erasure must leave exactly as it is.
-        var otherWorkspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("running-usage-other"));
-        long otherWorkspaceId = Objects.requireNonNull(otherWorkspace.getId());
-        var otherWork = modelFixtures.work(otherWorkspace, "running-usage-other", "scm.pull_request", 77L);
-        UUID otherJobId = otherWork.job().getId();
-        UUID otherRun = Objects.requireNonNull(otherWork.job().getRunId());
-        UUID otherCall = openCall(
-                otherWorkspaceId,
-                otherRun,
-                UsageSourceType.REVIEW_JOB,
-                otherJobId,
-                otherWork.review().getId(),
-                price);
-        completeCall(otherWorkspaceId, otherCall, 77, 7);
-        String otherRowQuery = "SELECT * FROM llm_usage_event WHERE workspace_id=? AND source_id=?";
-        var otherRow = jdbc.queryForMap(otherRowQuery, otherWorkspaceId, otherJobId);
-
-        // One call of the running attempt ended with reported usage, and one more is still at its provider.
-        UUID ended = openCall(
-                workspaceId,
-                runId,
-                UsageSourceType.REVIEW_JOB,
-                jobId,
-                work.review().getId(),
-                price);
-        completeCall(workspaceId, ended, 1000, 100);
-        UUID stillOut = openCall(
-                workspaceId,
-                runId,
-                UsageSourceType.REVIEW_JOB,
-                jobId,
-                work.review().getId(),
-                price);
-
-        long providerId = Objects.requireNonNull(provider.getId());
-        var preview = personData.preview(administratorId, null, List.of(new PersonIdentity(providerId, "42", null)));
-        UUID requestId = preview.request().getId();
-        personData.requestErasure(requestId, administratorId, false, false);
-        personData.run(requestId);
-        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-
-        // The cancellation settled the call still out; both rows keep their spend, not the job.
-        String workspaceRows = "SELECT id, source_id, review_id, source_type, input_tokens, output_tokens,"
-                + " total_calls, cost_usd, pricing_state, measurement_verification, funding_source FROM"
-                + " llm_usage_event WHERE workspace_id=? ORDER BY input_tokens DESC";
-        var settled = jdbc.queryForList(workspaceRows, workspaceId);
-        assertThat(settled).hasSize(2);
-        var measured = settled.getFirst();
-        var unverifiable = settled.get(1);
-        assertThat(measured.get("id")).isEqualTo(ended);
-        assertThat(measured.get("source_id")).isNotNull().isNotEqualTo(jobId);
-        assertThat(unverifiable.get("source_id"))
-                .as("the calls of one attempt stay together")
-                .isEqualTo(measured.get("source_id"));
-        assertThat(measured.get("review_id")).isNull();
-        assertThat(unverifiable.get("review_id")).isNull();
-        assertThat(measured.get("source_type")).isEqualTo(UsageSourceType.REVIEW_JOB.name());
-        assertThat(measured.get("input_tokens")).isEqualTo(1000L);
-        assertThat(measured.get("output_tokens")).isEqualTo(100L);
-        assertThat(measured.get("total_calls")).isEqualTo(1);
-        assertThat(measured.get("cost_usd")).isEqualTo(new BigDecimal("0.001200"));
-        assertThat(measured.get("pricing_state")).isEqualTo(UsagePricingState.PRICED.name());
-        assertThat(measured.get("funding_source")).isEqualTo(UsageFundingSource.INSTANCE.name());
-        assertThat(unverifiable.get("id")).isEqualTo(stillOut);
-        assertThat(unverifiable.get("measurement_verification")).isEqualTo("UNVERIFIABLE");
-        assertThat(unverifiable.get("pricing_state")).isEqualTo(UsagePricingState.UNPRICED.name());
-        assertThat(unverifiable.get("cost_usd")).isNull();
-
-        // The call still out returns only now: it measures its detached row and never names the job again.
-        completeCall(workspaceId, stillOut, 500, 50);
-        assertThat(jdbc.queryForMap(
-                        "SELECT source_id, input_tokens, measurement_verification FROM llm_usage_event WHERE id=?",
-                        stillOut))
-                .containsEntry("source_id", measured.get("source_id"))
-                .containsEntry("input_tokens", 500L)
-                .containsEntry("measurement_verification", "VERIFIED");
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM llm_usage_event WHERE source_id=? OR review_id=?",
-                        Long.class,
-                        jobId,
-                        work.review().getId()))
-                .isZero();
-        assertThat(jdbc.queryForMap(otherRowQuery, otherWorkspaceId, otherJobId))
-                .isEqualTo(otherRow);
-    }
-
-    /** Opens one call row under the run's current claim, as the proxy does before the call leaves. */
-    private UUID openCall(
-            long workspaceId,
-            UUID runId,
-            UsageSourceType sourceType,
-            UUID sourceId,
-            @Nullable UUID reviewId,
-            LlmPriceSnapshot price) {
-        int epoch = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT lease_epoch FROM agent_run WHERE id=?", Integer.class, runId));
-        return Objects.requireNonNull(transactions.execute(tx -> usageRecorder.open(new LlmUsageRecorder.OpenCall(
-                workspaceId,
-                runId,
-                Math.max(1, epoch),
-                sourceType == UsageSourceType.CONVERSATION_TURN ? "CONVERSATION_TURN" : "PRACTICE_REVIEW",
-                sourceType,
-                sourceId,
-                Math.max(0, sourceType == UsageSourceType.CONVERSATION_TURN ? epoch : epoch - 1),
-                reviewId,
-                ModelKind.CHAT,
-                null,
-                "gpt-5",
-                price,
-                null))));
-    }
-
-    private void completeCall(long workspaceId, UUID call, long input, long output) {
-        transactions.executeWithoutResult(tx ->
-                usageRecorder.complete(call, workspaceId, new LlmUsageRecorder.CallUsage(input, output, 0, 0, 0, 0)));
     }
 
     private ExternalInspectionFixture externalInspectionFixture(@Nullable String reviewedWorkUrl) {
@@ -2524,7 +2237,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 work, Objects.requireNonNull(accountFor(target).getId()), "Inspection result");
         var feedback =
                 modelFixtures.feedback(result, FeedbackDestination.ON_WORK, FeedbackState.READY, "Prepared feedback");
-        var job = work.job();
         jdbc.update("""
             INSERT INTO agent_action(id,workspace_id,kind,operation,lane_key,idempotency_key,delivery_key,state,payload,subject_account_id,
               max_attempts,next_attempt_at,created_at,updated_at, wanted, seen)
@@ -2559,12 +2271,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 Objects.requireNonNull(administrator.getId()),
                 Objects.requireNonNull(provider.getId()),
                 Objects.requireNonNull(workspace.getId()),
-                job.getId(),
                 feedback.getId());
     }
 
     private record ExternalInspectionFixture(
-            long administratorId, long providerId, long workspaceId, UUID jobId, UUID feedbackId) {}
+            long administratorId, long providerId, long workspaceId, UUID feedbackId) {}
 
     /** An erasure admitted by the release before repository readers existed froze no selection for their store. */
     @Test
@@ -2667,7 +2378,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         List<DerivedConversation> targetDerived = new ArrayList<>();
         List<DerivedConversation> otherDerived = new ArrayList<>();
         List<Long> sharedThreads = new ArrayList<>();
-        List<ConversationFeedbackCopy> copiedFeedback = new ArrayList<>();
         for (int index = 1; index <= 2; index++) {
             String team = "T" + index;
             Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("privacy-" + index));
@@ -2714,9 +2424,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             message(workspace, team, "300.1", "300.1", "UOTHER", other, "Unrelated conversation");
             targetDerived.add(seedDerivedConversation(workspace, shared.getId(), target, index == 1));
             otherDerived.add(seedDerivedConversation(workspace, unrelated.getId(), other));
-            copiedFeedback.add(seedFeedbackCopy(targetDerived.getLast(), otherDerived.getLast()));
-            evidenceReceipt(targetDerived.getLast(), target);
-            evidenceReceipt(otherDerived.getLast(), other);
         }
         Stream.concat(targetDerived.stream(), otherDerived.stream()).forEach(derived -> {});
 
@@ -2737,7 +2444,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         allStoresFixture = allStores;
         var firstDerived = targetDerived.getFirst();
         long firstWorkspace = firstDerived.workspaceId();
-        recordMixedContext(otherDerived.getFirst());
         var firstResult = practiceResultRepository
                 .findById(firstDerived.practiceResultIds().getFirst())
                 .orElseThrow();
@@ -2834,38 +2540,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 firstWorkspace, Objects.requireNonNull(outlineConnection.getId()), otherOutlineSubject, 999100L);
         var preservedSourceRows = otherSourceRows.snapshot();
         authoredVersion(workspaces.findById(firstWorkspace).orElseThrow(), "all-stores-authored", subject.account());
-        var ownConversation = conversations.findOrCreateMain(firstWorkspace, subject.account());
-        UUID ownOutlineCopy = conversationEntries
-                .append(
-                        firstWorkspace,
-                        ownConversation.getId(),
-                        entry(
-                                ConversationEntry.Kind.TOOL_RESULT,
-                                "",
-                                ConversationLedgerFixtures.toolResult(
-                                        ConversationLedgerFixtures.piId(),
-                                        "outline",
-                                        "read",
-                                        PersonErasureAllStoresFixture.CANARY,
-                                        false)))
-                .getId();
-        conversationTurns.submit(
-                firstWorkspace,
-                ownConversation.getId(),
-                new ConversationTurnService.Question(
-                        ConversationTurn.Surface.APP,
-                        "Retained question",
-                        UUID.randomUUID().toString(),
-                        null,
-                        null));
-        var ownedTurn = claims.claimNext().orElseThrow();
-        var model = LlmCatalogTestFixtures.admittedConversationConfig();
-        transactions.executeWithoutResult(tx -> conversationTurns.admit(
-                firstWorkspace,
-                ownedTurn.getId(),
-                ownedTurn.getAttempt(),
-                Objects.requireNonNull(ownedTurn.getRunId()),
-                ConversationTurnClaims.admission(model)));
 
         // A pending email to each person: the outbox holds it until it is sent or erased.
         for (Account addressed : List.of(targetAccount, otherAccount)) {
@@ -2981,23 +2655,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         UUID requestId = preview.request().getId();
         PersonScope frozen =
                 mapper.readValue(Objects.requireNonNull(preview.request().getScopeJson()), PersonScope.class);
-        var journal = TestDataOwner.contributors(catalogs).stream()
-                .filter(store -> store.store().equals("review_step"))
-                .findFirst()
-                .orElseThrow();
-        var jobWithOnlyPrivateCalls = targetDerived.getFirst().jobId().toString();
-        transactions.executeWithoutResult(status -> {
-            ownerScope.ofJob(targetId);
-            var selected = journal.select(frozen).rows().stream()
-                    .filter(row -> jobWithOnlyPrivateCalls.equals(row.columns().get("job_id")))
-                    .toList();
-            assertThat(selected).hasSize(1);
-            assertThat(journal.erase(new PersonDataSelection(selected), frozen)).isOne();
-            assertThat(journal.select(frozen).rows())
-                    .noneMatch(
-                            row -> jobWithOnlyPrivateCalls.equals(row.columns().get("job_id")));
-            status.setRollbackOnly();
-        });
+        // The runtime holds what the person typed into their calibration session.
+        var held = mapper.createObjectNode().put("ok", true);
+        held.putObject("value").putArray("inputs").add("The input of the calibration session");
+        doReturn(held)
+                .when(runtime)
+                .post(eq("control"), anyLong(), startsWith("calibration:"), anyString(), endsWith("/export"), any());
+        doReturn(SharedTestDoubles.runtimeState("canceled"))
+                .when(runtime)
+                .post(eq("control"), anyLong(), startsWith("calibration:"), anyString(), endsWith("/erase"), any());
         var export = PersonDataBundles.of(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         Map<String, Long> counts = mapper.readValue(preview.request().getCountsJson(), new TypeReference<>() {});
@@ -3052,6 +2718,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         .isEqualTo(mapper.writeValueAsString(expected));
             }
         });
+        var calibration = export.path("stores").path("calibration_session");
+        assertThat(calibration)
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("inputs"))
+                        .extracting(JsonNode::asString)
+                        .containsExactly("The input of the calibration session"));
         assertThat(export.path("stores").path("review_target")).singleElement().satisfies(row -> {
             assertThat(row.path("person_account_id").asLong()).isEqualTo(targetId);
             assertThat(row.path("result_id").asString())
@@ -3089,22 +2761,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     assertThat(row.path("app_version").asString()).isEqualTo("test-release");
                 });
 
-        assertThat(counts.get("person_evidence_copy")).isEqualTo(2L);
-        assertThat(export.path("stores").path("review_job"))
-                .extracting(row -> row.path("id").asString())
-                .containsExactlyInAnyOrderElementsOf(targetDerived.stream()
-                        .flatMap(derived -> practiceResultRepository.findAllById(derived.practiceResultIds()).stream())
-                        .flatMap(result ->
-                                RuntimeJobTestData.jobsOf(jdbc, result.getWorkspaceId(), result.getReviewId()).stream())
-                        .map(UUID::toString)
-                        .toList());
-        for (var row : export.path("stores").path("review_job")) {
-            assertThat(row.has("capture")).isFalse();
-        }
         assertThat(export.toString()).doesNotContain("credential-canary", "unrelated-profile-canary");
         assertThat(counts.get("feedback")).isEqualTo(6L);
         assertThat(preview.externalDeliveries()).isEmpty();
-        // Each delivered feedback has its own conversation copy and the copy in another person's conversation.
+        // Each delivered feedback has its own conversation copy.
         // The feedback on the work has the copy that the fixture's thread resolution goes with.
         assertThat(export.path("stores").path("feedback_copy"))
                 .filteredOn(row ->
@@ -3117,8 +2777,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(export.path("stores").path("feedback_copy"))
                 .extracting(row -> row.path("feedback_id").asString())
                 .containsExactlyInAnyOrderElementsOf(Stream.concat(
-                                targetDerived.stream()
-                                        .flatMap(derived -> Stream.of(derived.deliveredId(), derived.deliveredId())),
+                                targetDerived.stream().map(DerivedConversation::deliveredId),
                                 Stream.of(onWork.getId(), secondWork.getId()))
                         .map(UUID::toString)
                         .toList());
@@ -3149,12 +2808,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .allSatisfy(row -> assertThat(row.path("reason").asString())
                         .isIn("Correction before access request", PersonErasureAllStoresFixture.CANARY));
         assertThat(counts.get("config_audit_event_membership_subject")).isEqualTo(5L);
-        assertThat(counts.get("conversation")).isEqualTo(2L);
-        assertThat(counts.get("conversation_entry")).isEqualTo(3L);
-        // The two team workspaces, and the personal space, whose sandboxes hold the person's own copies.
-        assertThat(counts.get(ConversationEntryRepository.COPIES_PERSON_DATA_STORE))
-                .isEqualTo(3L);
-        assertThat(counts.get("conversation_entry_feedback_copy")).isEqualTo(2L);
         // A person export holds only the person's own data.
         assertThat(export.path("stores").path("review"))
                 .filteredOn(row -> row.path("id").asString().equals(trial.toString()))
@@ -3192,31 +2845,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(export.path("stores").toString()).doesNotContain(ADMIN_BROWSER);
         assertThreadResolutionOfAnotherDevelopersFeedbackShowsOnlyItsKeys(export, frozen, administratorId);
         assertCardCommandOfAnotherDevelopersFeedbackShowsOnlyItsKeys(export, frozen, administratorId);
-        // The copies are in another person's conversation: the export names them without their words.
-        assertThat(export.path("stores").path("conversation_entry_feedback_copy"))
-                .hasSize(2)
-                .allSatisfy(row -> assertThat(row.propertyNames())
-                        .containsExactlyInAnyOrder("id", "conversation_id", "kind", "created_at"));
-        assertThat(export.path("stores")
-                        .path("conversation_entry_feedback_copy")
-                        .toString())
-                .doesNotContain(
-                        "Target guidance copied into another conversation",
-                        "Other reply to erased feedback",
-                        "account_id",
-                        "credential-canary");
         assertThat(counts.get("slack_message")).isEqualTo(2L);
-        // A result copied into another member's conversation is redacted there and omitted from export.
-        var erasedNotExported = Set.of(ConversationEntryRepository.COPIES_PERSON_DATA_STORE);
         counts.forEach((store, count) -> assertThat(
                         (long) export.path("stores").path(store).size())
                 .as("Frozen preview/export parity for %s", store)
-                .isEqualTo(erasedNotExported.contains(store) ? 0L : count));
-        assertThat(export.path("stores").path("conversation_entry"))
-                .allSatisfy(
-                        row -> assertThat(row.path("text").asString()).isIn("Delivered guidance", "Retained question"));
-        assertThat(export.path("stores").path("conversation_entry").toString())
-                .doesNotContain("payload", "runtime-credential-canary");
+                .isEqualTo(count));
         assertThat(export.toString())
                 .doesNotContain(
                         "Unrelated conversation",
@@ -3250,52 +2883,26 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     .isTrue();
             assertThat(sources.isSuppressed(-1L, "chat.thread", threadId)).isFalse();
         }
-        var mixed = otherDerived.getFirst();
         var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
-        ownerJdbc.execute("""
-                CREATE FUNCTION test_hold_provider_answer() RETURNS trigger LANGUAGE plpgsql AS $$
-                BEGIN RETURN NULL; END $$;
-                CREATE TRIGGER test_hold_provider_answer BEFORE UPDATE OF redacted_at ON conversation_entry
-                   FOR EACH ROW WHEN (NEW.id='%s'::uuid AND NEW.redacted_at IS NOT NULL)
-                   EXECUTE FUNCTION test_hold_provider_answer();
-                """.formatted(mixed.messageId()));
-        try {
-            personData.run(requestId);
-            assertThat(conversationEntryRepository.findById(ownOutlineCopy)).isEmpty();
-            assertThat(conversationEntryRepository
-                            .findById(mixed.messageId())
-                            .orElseThrow()
-                            .isRedacted())
-                    .isFalse();
-            assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        } finally {
-            ownerJdbc.execute("DROP TRIGGER test_hold_provider_answer ON conversation_entry;"
-                    + " DROP FUNCTION test_hold_provider_answer();");
-        }
-
-        personData.requestErasure(requestId, administratorId, false, false);
         // The erasure waits for no server; the server that holds the folders removes them in its next pass.
         personData.run(requestId);
-        assertThat(conversationEntryRepository
-                        .findById(mixed.toolResultId())
-                        .orElseThrow()
-                        .isRedacted())
-                .isTrue();
-        assertThat(conversationEntryRepository
-                        .findById(mixed.messageId())
-                        .orElseThrow()
-                        .isRedacted())
-                .isTrue();
         assertThat(jdbc.queryForObject(
                         "SELECT requested_by_id IS NULL AND report IS NULL FROM review WHERE id=?",
                         Boolean.class,
                         trial))
                 .isTrue();
-        for (var derived : targetDerived) {
-            assertThat(agentJobRepository.findById(derived.jobId())).isEmpty();
-        }
 
-        allStores.assertNoPersonalContentOrReferences(subject, mapper);
+        String session = calibration.get(0).path("id").asString();
+        verify(runtime, timeout(10_000).atLeastOnce())
+                .post(
+                        eq("control"),
+                        eq(firstWorkspace),
+                        eq("calibration:" + session),
+                        eq("system"),
+                        eq(session + "/erase"),
+                        any());
+
+        allStores.assertNoPersonalContentOrReferences(subject.account(), mapper);
         assertThat(ownerJdbc.queryForList("""
                 SELECT reason FROM review_target WHERE workspace_id=? AND review_id=? AND person_account_id=?
                     AND closure IS NULL AND closure_digest IS NULL AND closed_at IS NOT NULL
@@ -3326,9 +2933,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(receipt.getSelectionsJson()).isNull();
         Map<String, Long> completed = PersonDataReceiptCounts.of(mapper, receipt.getCompletedJson());
         Map<String, Long> expectedReceipts = new TreeMap<>(counts);
-        // Retained controls report no removal. Earlier owner steps already cleared the decision and resolver, and the
-        // copies' erasure already deleted the recorded attempt inputs. A copied identity goes last, and the erasure
-        // of its review item or feedback already removed it. The mentor request step's cascade already removed the
+        // Retained controls report no removal. Earlier owner steps already cleared the decision and resolver. A copied
+        // identity goes last, and the erasure of its review item or feedback already removed it. The mentor request
+        // step's cascade already removed the
         // reply coverage. The decision about an event names no person: the stores of Work erase the links from the
         // event to its actor and requester. The fixture asks the same person to review, so deleting the reviewer
         // row also removes the requester before the requester step runs.
@@ -3342,9 +2949,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 "git_repository_history",
                 "installation_account",
                 "feedback_decision_actor",
-                "product_feedback_resolver",
-                "review_attempt_input",
-                "review_step")) {
+                "product_feedback_resolver")) {
             expectedReceipts.put(store, 0L);
         }
         assertThat(completed)
@@ -3413,14 +3018,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 FROM "user" WHERE id=?
                 """, Boolean.class, userId)).isTrue();
         }
-        for (var derived : targetDerived) {
-            assertThat(jdbc.queryForList(
-                            "SELECT payload::text FROM person_evidence_copy WHERE job_id=? AND workspace_id=?",
-                            String.class,
-                            derived.jobId(),
-                            derived.workspaceId()))
-                    .allSatisfy(payload -> assertThat(payload).isEqualTo("{}"));
-        }
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM identity_restriction WHERE active_request_id=?", Long.class, requestId))
                 .isZero();
@@ -3463,40 +3060,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                             threadId))
                     .isEqualTo(1);
         }
-        for (var copy : copiedFeedback) {
-            ConversationEntry erased =
-                    conversationEntryRepository.findById(copy.messageId()).orElseThrow();
-            assertThat(erased.isRedacted()).isTrue();
-            assertThat(erased.getText()).isEmpty();
-            assertThat(String.valueOf(erased.getPayload())).doesNotContain("Target guidance");
-            assertThat(conversationEntryRepository
-                            .findById(copy.replyId())
-                            .orElseThrow()
-                            .getText())
-                    .isEqualTo("Other reply to erased feedback");
-        }
         for (var contributor : TestDataOwner.contributors(catalogs)) {
-            // Only the Hephaestus messages that copied the erased person's feedback change in another conversation.
-            assertThat(withoutErasedCopies(
-                            contributor.store(),
-                            asJob(
-                                    otherId,
-                                    () -> PersonDataBundles.records(
-                                            contributor,
-                                            Objects.requireNonNull(otherSelection.get(contributor.store())),
-                                            otherPrimaryScope)),
-                            copiedFeedback,
-                            otherDerived.stream()
-                                    .map(DerivedConversation::messageId)
-                                    .toList()))
+            assertThat(asJob(
+                            otherId,
+                            () -> PersonDataBundles.records(
+                                    contributor,
+                                    Objects.requireNonNull(otherSelection.get(contributor.store())),
+                                    otherPrimaryScope)))
                     .as("Another person's %s rows", contributor.store())
-                    .isEqualTo(withoutErasedCopies(
-                            contributor.store(),
-                            otherRows.get(contributor.store()),
-                            copiedFeedback,
-                            otherDerived.stream()
-                                    .map(DerivedConversation::messageId)
-                                    .toList()));
+                    .isEqualTo(otherRows.get(contributor.store()));
         }
         personData.requestErasure(requestId, administratorId, false, false);
         personData.run(requestId);
@@ -3603,21 +3175,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     .reason("OTHER-REVIEW-MARK-CANARY")
                     .createdAt(Instant.now())
                     .build());
-
-            // A removed folder must not hide the job that copied this person's data.
-            jdbc.update(
-                    """
-                    INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
-                    VALUES (?,?,?,'ERASED',CAST(? AS jsonb))
-                    """,
-                    UUID.randomUUID(),
-                    workspace.getId(),
-                    derived.jobId(),
-                    mapper.writeValueAsString(Map.of(
-                            "identities",
-                            List.of(new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "42", null)),
-                            "repositories",
-                            List.of())));
         }
         var unrelatedWorkspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("secondary-keep"));
         var unrelated = seedDerivedConversation(unrelatedWorkspace, 2000L, other);
@@ -3635,11 +3192,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var export = PersonDataBundles.of(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         assertThat(export.toString())
-                .doesNotContain(
-                        "Result title",
-                        "Practice guidance for developer",
-                        "Delivered guidance",
-                        "OTHER-REVIEW-MARK-CANARY");
+                .doesNotContain("Result title", "Practice guidance for developer", "OTHER-REVIEW-MARK-CANARY");
         assertThat(export.path("stores").path("result"))
                 .extracting(row -> row.path("id").asString())
                 .containsExactlyInAnyOrderElementsOf(affected.stream()
@@ -3651,41 +3204,16 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         .map(derived -> derived.preparedId().toString())
                         .toList());
         assertThat(export.path("stores").path("result_mark")).hasSize(2);
-        assertThat(export.path("stores").path("person_evidence_copy"))
-                .extracting(row -> row.path("jobId").asString())
-                .containsExactlyInAnyOrderElementsOf(
-                        copiedJobs.stream().map(UUID::toString).toList());
         Map<String, Long> counts = mapper.readValue(preview.request().getCountsJson(), new TypeReference<>() {});
-        assertThat(counts.get("person_evidence_copy")).isEqualTo(2L);
-
         assertThat(counts.get("result")).isEqualTo(2L);
         assertThat(counts.get("feedback")).isEqualTo(2L);
 
-        assertThat(export.path("stores").path("review_job"))
-                .extracting(row -> row.path("id").asString())
-                .containsExactlyInAnyOrderElementsOf(
-                        copiedJobs.stream().map(UUID::toString).toList());
-        assertThat(export.path("stores").path("review_job"))
-                .allSatisfy(row -> assertThat(row.has("capture")).isFalse());
-        assertThat(export.path("stores").path(ConversationEntryRepository.COPIES_PERSON_DATA_STORE))
-                .isEmpty();
         assertThat(export.toString())
                 .doesNotContain(
                         "OTHER-PROFILE-CANARY",
                         "credential-canary",
                         "Practice guidance for developer",
                         "context/conversation.json");
-        // The frozen selection names workspaces, so a tool result written after the preview is redacted too.
-        Workspace firstAffected =
-                workspaces.findById(affected.getFirst().workspaceId()).orElseThrow();
-        UUID laterToolResult = seedToolResult(firstAffected, other);
-        // The context folder's tools copy data as fetch_context did.
-        List<UUID> folderResults = List.of(
-                seedToolResult(firstAffected, other, "read"),
-                seedToolResult(firstAffected, other, "bash"),
-                seedToolResult(firstAffected, other, "load_context"));
-        UUID linkedAnswer =
-                seedFeedbackAnswer(firstAffected, other, affected.getFirst().deliveredId());
         personData.requestErasure(requestId, administratorId, true, false);
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -3699,136 +3227,16 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     .isPresent();
             assertThat(feedbackRepository.findById(derived.preparedId())).isEmpty();
             assertThat(feedbackRepository.findById(derived.deliveredId())).isPresent();
-            var answer =
-                    conversationEntryRepository.findById(derived.messageId()).orElseThrow();
-            assertThat(answer.isRedacted()).isTrue();
-            assertThat(answer.getText()).isEmpty();
-            assertThat(agentJobRepository.findById(derived.jobId())).isEmpty();
-            assertThat(conversationEntryRepository
-                            .findById(derived.toolResultId())
-                            .orElseThrow()
-                            .isRedacted())
-                    .isTrue();
         }
-        assertThat(conversationEntryRepository
-                        .findById(laterToolResult)
-                        .orElseThrow()
-                        .isRedacted())
-                .isTrue();
-        assertThat(folderResults)
-                .allSatisfy(result -> assertThat(conversationEntryRepository
-                                .findById(result)
-                                .orElseThrow()
-                                .isRedacted())
-                        .as("a context folder result is erased with the person")
-                        .isTrue());
-        // A safe tool result stays; its answer could still have used the earlier copied context.
-        var answer = conversationEntryRepository.findById(linkedAnswer).orElseThrow();
-        assertThat(answer.isRedacted()).isTrue();
-        assertThat(jdbc.queryForList(
-                        "SELECT id FROM conversation_entry WHERE workspace_id=? AND turn_id=? AND kind='TOOL_RESULT'"
-                                + " AND payload->'message'->>'toolName'='show_feedback' AND redacted_at IS NULL",
-                        UUID.class,
-                        firstAffected.getId(),
-                        answer.getTurnId()))
-                .hasSize(1);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM person_evidence_copy WHERE" + " payload<>'{}'::jsonb", Long.class))
-                .isZero();
-        assertThat(agentJobRepository.findById(unrelated.jobId()).orElseThrow().getCapture())
-                .isNotNull();
-
-        assertThat(conversationEntryRepository
-                        .findById(unrelated.toolResultId())
-                        .orElseThrow()
-                        .isRedacted())
-                .isFalse();
+        assertThat(practiceResultRepository.findById(
+                        unrelated.practiceResultIds().getFirst()))
+                .isPresent();
         assertThat(users.findById(other.getId()).orElseThrow().getLogin()).isEqualTo("OTHER-PROFILE-CANARY");
         assertThat(removals.isRemoved(
                         target.getProviderId(), target.getNativeId().toString(), null))
                 .isTrue();
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-    }
-
-    @Test
-    void shouldDetachTheCallsOfATurnThatOpenedAfterThePreviewWhenTheErasureRuns() {
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://heph-usage-erasure.example.test"));
-        var target = users.saveAndFlush(TestUserFactory.createUser(42L, "ask-usage-erasure", provider));
-        long accountId = Objects.requireNonNull(accountFor(target).getId());
-        var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
-        administrator = accounts.saveAndFlush(administrator);
-        long administratorId = Objects.requireNonNull(administrator.getId());
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("ask-usage-erasure"));
-        long workspaceId = Objects.requireNonNull(workspace.getId());
-        membership(workspace, target);
-        var conversation = conversations.findOrCreateMain(workspaceId, accountId);
-        conversationTurns.submit(
-                workspaceId,
-                conversation.getId(),
-                new ConversationTurnService.Question(
-                        ConversationTurn.Surface.APP,
-                        "How did my review go?",
-                        UUID.randomUUID().toString(),
-                        null,
-                        null));
-        ConversationTurn turn = claims.claimNext().orElseThrow();
-        var llm = LlmCatalogTestFixtures.admittedConversationConfig();
-        var price = LlmPriceJson.read(llm.price()).orElseThrow();
-        var admitted = ConversationTurnClaims.admission(llm);
-
-        // The preview freezes the claimed turn before any call of it has a row.
-        long providerId = Objects.requireNonNull(provider.getId());
-        var preview = personData.preview(administratorId, null, List.of(new PersonIdentity(providerId, "42", null)));
-        UUID requestId = preview.request().getId();
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM llm_usage_event WHERE source_id=?", Long.class, turn.getId()))
-                .isZero();
-
-        // The admission commits before the erasure suppresses the account; one call ends and one is still out.
-        transactions.executeWithoutResult(tx -> conversationTurns.admit(
-                turn.getWorkspaceId(),
-                turn.getId(),
-                turn.getAttempt(),
-                Objects.requireNonNull(turn.getRunId()),
-                admitted));
-        UUID ended =
-                openCall(workspaceId, turn.getRunId(), UsageSourceType.CONVERSATION_TURN, turn.getId(), null, price);
-        completeCall(workspaceId, ended, 100_000, 0);
-        UUID stillOut =
-                openCall(workspaceId, turn.getRunId(), UsageSourceType.CONVERSATION_TURN, turn.getId(), null, price);
-
-        personData.requestErasure(requestId, administratorId, false, false);
-        personData.run(requestId);
-        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-
-        // The turn's deletion settled the call still out; both rows keep their spend, detached together.
-        String financial = "SELECT id, source_id, review_id, run_id, input_tokens, cost_usd, measurement_verification"
-                + " FROM llm_usage_event WHERE workspace_id=? AND source_type='CONVERSATION_TURN' ORDER BY input_tokens"
-                + " DESC";
-        var kept = jdbc.queryForList(financial, workspaceId);
-        assertThat(kept).hasSize(2);
-        assertThat(kept.getFirst().get("id")).isEqualTo(ended);
-        assertThat(kept.getFirst().get("source_id")).isNotNull().isNotEqualTo(turn.getId());
-        assertThat(kept.get(1).get("source_id")).isEqualTo(kept.getFirst().get("source_id"));
-        assertThat(kept.getFirst().get("review_id")).isNull();
-        assertThat(kept.getFirst().get("run_id"))
-                .as("a deleted turn's run is gone")
-                .isNull();
-        assertThat(kept.getFirst().get("input_tokens")).isEqualTo(100_000L);
-        assertThat((BigDecimal) kept.getFirst().get("cost_usd")).isEqualByComparingTo("1.00");
-        assertThat(kept.get(1).get("id")).isEqualTo(stillOut);
-        assertThat(kept.get(1).get("measurement_verification")).isEqualTo("UNVERIFIABLE");
-
-        // The call still out returns after the erasure; it measures its detached row and names no turn.
-        completeCall(workspaceId, stillOut, 50_000, 0);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM llm_usage_event WHERE source_id=?", Long.class, turn.getId()))
-                .isZero();
-        assertThat(jdbc.queryForObject("SELECT input_tokens FROM llm_usage_event WHERE id=?", Long.class, stillOut))
-                .isEqualTo(50_000L);
     }
 
     private void link(Account account, IdentityProvider provider, String subject, @Nullable String team) {
@@ -3893,226 +3301,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         slackMessages.saveAndFlush(message);
     }
 
-    /** The folder, the receipt and the open call that an earlier release left of a job that captured the owner's work. */
-    private void evidenceReceipt(DerivedConversation derived, User owner) {
-        var job = agentJobRepository.findById(derived.jobId()).orElseThrow();
-        var provider = providers.findById(owner.getProviderId()).orElseThrow();
-        var receipt = mapper.createObjectNode().put("attempt", job.getAttempt()).put("dependencies", "COMPLETE");
-        receipt.putArray("repositories");
-        receipt.putArray("identities")
-                .add(mapper.valueToTree(new PersonCopyIdentity(
-                        provider.getType().name(),
-                        provider.getServerUrl(),
-                        owner.getNativeId().toString(),
-                        null)));
-        var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
-        var copy = UUID.randomUUID();
-        ownerJdbc.update(
-                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
-                        + " VALUES (?,?,?,'READY',CAST(? AS jsonb))",
-                copy,
-                job.getWorkspaceId(),
-                job.getId(),
-                receipt.toString());
-        CapturedCopies.storeFile(ownerJdbc, job.getWorkspaceId(), job.getId(), copy);
-        ownerJdbc.update("""
-                INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,model,evidence_copy_id,
-                  job_attempt,run_id,lease_epoch,status,asked_at,content,content_bytes)
-                SELECT gen_random_uuid(),c.workspace_id,c.job_id,repeat('a',64),'AGENT','STRONG',
-                  c.id,0,gen_random_uuid(),1,'RUNNING',now(),'{"answer":"STEP-PROFILE-CANARY"}',32
-                FROM person_evidence_copy c WHERE c.job_id=?
-                """, job.getId());
-    }
-
     private record DerivedConversation(
-            List<UUID> practiceResultIds,
-            UUID preparedId,
-            UUID deliveredId,
-            UUID messageId,
-            UUID toolResultId,
-            UUID jobId,
-            long workspaceId) {}
-
-    private record ConversationFeedbackCopy(UUID messageId, UUID replyId) {}
-
-    /** The export of another person's rows without the Hephaestus messages that the erasure redacts. */
-    private static @Nullable Object withoutErasedCopies(
-            String store, @Nullable Object rows, List<ConversationFeedbackCopy> copies, List<UUID> derivedAnswers) {
-        if (!store.equals("conversation_entry") || !(rows instanceof List<?> list)) return rows;
-        var copiedIds = Stream.concat(copies.stream().map(ConversationFeedbackCopy::messageId), derivedAnswers.stream())
-                .map(UUID::toString)
-                .collect(Collectors.toSet());
-        return list.stream()
-                .filter(row -> !(row instanceof JsonNode node
-                        && copiedIds.contains(node.path("id").asString())))
-                .toList();
-    }
-
-    /**
-     * A Hephaestus message in another person's conversation that carries the target's delivered feedback through a
-     * conversation copy, and that person's reply to it. The claim path cannot write such a copy; the store still
-     * redacts it, because the feedback ledger names the message.
-     */
-    private ConversationFeedbackCopy seedFeedbackCopy(DerivedConversation target, DerivedConversation other) {
-        ConversationEntry otherAnswer =
-                conversationEntryRepository.findById(other.messageId()).orElseThrow();
-        ConversationEntry copied = conversationEntries.append(
-                otherAnswer.getWorkspaceId(),
-                otherAnswer.getConversationId(),
-                entry(
-                        ConversationEntry.Kind.ANSWER,
-                        "Target guidance copied into another conversation",
-                        piAnswer("Target guidance copied into another conversation")));
-        ConversationEntry reply = conversationEntries.append(
-                otherAnswer.getWorkspaceId(),
-                otherAnswer.getConversationId(),
-                entry(ConversationEntry.Kind.USER, "Other reply to erased feedback", null));
-        UUID copyId = FeedbackIds.copy(target.deliveredId(), FeedbackCopyKind.CHAT_TURN, 1);
-        feedbackCopyRepository.saveAndFlush(FeedbackCopy.builder()
-                .id(copyId)
-                .writeKey(copyId.toString())
-                .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
-                .workspaceId(target.workspaceId())
-                .feedbackId(target.deliveredId())
-                .kind(FeedbackCopyKind.CHAT_TURN)
-                .position(1)
-                .state(FeedbackCopyState.POSTED)
-                .writeStartedAt(Instant.now())
-                .conversationEntryId(copied.getId())
-                .postedAt(Instant.now())
-                .createdAt(Instant.now())
-                .build());
-        return new ConversationFeedbackCopy(copied.getId(), reply.getId());
-    }
-
-    private static ConversationEntryDraft entry(ConversationEntry.Kind kind, String text, @Nullable JsonNode payload) {
-        return new ConversationEntryDraft(kind, ConversationEntry.Surface.APP, text, payload, null, null, null);
-    }
-
-    /** Hephaestus's answer as the end of its turn stores it, with a tool call whose arguments hold a credential. */
-    private JsonNode piAnswer(String text) {
-        return ConversationLedgerFixtures.toolCall(
-                ConversationLedgerFixtures.piId(),
-                "context-call",
-                "fetch_context",
-                mapper.createObjectNode().put("authorization", "credential-canary " + text));
-    }
-
-    private void recordMixedContext(DerivedConversation derived) {
-        long workspaceId = derived.workspaceId();
-        var answer = conversationEntryRepository.findById(derived.messageId()).orElseThrow();
-        var submitted = conversationTurns.submit(
-                workspaceId,
-                answer.getConversationId(),
-                new ConversationTurnService.Question(
-                        ConversationTurn.Surface.APP,
-                        "Load context",
-                        UUID.randomUUID().toString(),
-                        null,
-                        null));
-        var turn = claims.claimNext().orElseThrow();
-        assertThat(turn.getId()).isEqualTo(submitted.turn().getId());
-        UUID runId = Objects.requireNonNull(turn.getRunId());
-        // A turn from before documents were bound to their basis: it names only the instance and team it could read.
-        jdbc.update(
-                "UPDATE conversation_turn SET outline_context = CAST(? AS jsonb) WHERE id = ?",
-                "[{\"origin\":\"https://unrelated-outline.example.test\",\"team\":\"other-team\"}]",
-                turn.getId());
-        conversationTurns.end(
-                workspaceId,
-                turn.getId(),
-                turn.getAttempt(),
-                runId,
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null));
-        assertThat(jdbc.update(
-                        "UPDATE conversation_entry SET turn_id=? WHERE workspace_id=? AND id IN (?,?)",
-                        turn.getId(),
-                        workspaceId,
-                        derived.toolResultId(),
-                        derived.messageId()))
-                .isEqualTo(2);
-    }
-
-    private Conversation conversationOf(Workspace workspace, User owner) {
-        return conversations.findOrCreateMain(
-                workspace.getId(), Objects.requireNonNull(accountFor(owner).getId()));
-    }
-
-    /** A tool result in the owner's conversation that read data without recording whose. */
-    private UUID seedToolResult(Workspace workspace, User owner) {
-        return seedToolResult(workspace, owner, "fetch_context");
-    }
-
-    private UUID seedToolResult(Workspace workspace, User owner, String tool) {
-        return conversationEntries
-                .append(
-                        workspace.getId(),
-                        conversationOf(workspace, owner).getId(),
-                        entry(
-                                ConversationEntry.Kind.TOOL_RESULT,
-                                "runtime-credential-canary unrelated-profile-canary",
-                                ConversationLedgerFixtures.toolResult(
-                                        ConversationLedgerFixtures.piId(),
-                                        "context-call",
-                                        tool,
-                                        "runtime-credential-canary unrelated-profile-canary",
-                                        false)))
-                .getId();
-    }
-
-    /**
-     * A Hephaestus message in the owner's conversation that showed prepared feedback, with its successful
-     * {@code show_feedback} result, which copies no one's data.
-     */
-    private UUID seedFeedbackAnswer(Workspace workspace, User owner, UUID feedbackId) {
-        Conversation conversation = conversationOf(workspace, owner);
-        UUID turnId = conversationTurns
-                .submit(
-                        workspace.getId(),
-                        conversation.getId(),
-                        new ConversationTurnService.Question(
-                                ConversationTurn.Surface.APP,
-                                "What did my review say?",
-                                UUID.randomUUID().toString(),
-                                null,
-                                null))
-                .turn()
-                .getId();
-        ConversationEntry answer = conversationEntries.append(
-                workspace.getId(),
-                conversation.getId(),
-                new ConversationEntryDraft(
-                        ConversationEntry.Kind.ANSWER,
-                        ConversationEntry.Surface.APP,
-                        "",
-                        ConversationLedgerFixtures.toolCall(
-                                ConversationLedgerFixtures.piId(),
-                                "show-call",
-                                "show_feedback",
-                                mapper.createObjectNode()
-                                        .put("feedbackId", feedbackId.toString())
-                                        .put("text", "Shown guidance")),
-                        turnId,
-                        null,
-                        null));
-        conversationEntries.append(
-                workspace.getId(),
-                conversation.getId(),
-                new ConversationEntryDraft(
-                        ConversationEntry.Kind.TOOL_RESULT,
-                        ConversationEntry.Surface.APP,
-                        "",
-                        ConversationLedgerFixtures.toolResult(
-                                ConversationLedgerFixtures.piId(),
-                                "show-call",
-                                "show_feedback",
-                                "Shown to the developer: feedback " + feedbackId,
-                                false),
-                        turnId,
-                        null,
-                        null));
-        return answer.getId();
-    }
+            List<UUID> practiceResultIds, UUID preparedId, UUID deliveredId, UUID jobId, long workspaceId) {}
 
     private DerivedConversation seedDerivedConversation(Workspace workspace, long threadId, User owner) {
         return seedDerivedConversation(workspace, threadId, owner, false);
@@ -4120,26 +3310,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
     private DerivedConversation seedDerivedConversation(
             Workspace workspace, long threadId, User owner, boolean withProblem) {
-        UUID toolResult = seedToolResult(workspace, owner);
-        ConversationEntry message = conversationEntries.append(
-                workspace.getId(),
-                conversationOf(workspace, owner).getId(),
-                entry(ConversationEntry.Kind.ANSWER, "Delivered guidance", piAnswer("Delivered guidance")));
-
         var work = modelFixtures.work(
                 workspace, "conv-practice-" + workspace.getId() + "-" + owner.getId(), "chat.thread", threadId);
-        var job = work.job();
-        job.setCapture(mapper.valueToTree(Map.of(
-                "sourcePath",
-                "context/conversation.json",
-                "author",
-                owner.getNativeId().toString(),
-                "privateCredential",
-                "credential-canary",
-                "sourceText",
-                "unrelated-profile-canary")));
-        ReviewJobFixtures.storedReport(job, mapper.valueToTree(Map.of("sourceText", "unrelated-profile-canary")));
-        agentJobRepository.save(job);
         var first = withProblem
                 ? modelFixtures.resultWithProblem(
                         work,
@@ -4171,18 +3343,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .kind(FeedbackCopyKind.CHAT_TURN)
                 .state(FeedbackCopyState.POSTED)
                 .writeStartedAt(Instant.now())
-                .conversationEntryId(message.getId())
                 .postedAt(Instant.now())
                 .createdAt(Instant.now())
                 .build());
         return new DerivedConversation(
-                practiceResultIds,
-                prepared.getId(),
-                delivered.getId(),
-                message.getId(),
-                toolResult,
-                job.getId(),
-                workspace.getId());
+                practiceResultIds, prepared.getId(), delivered.getId(), work.job(), workspace.getId());
     }
 
     /** The person's own command exports whole; a command on another developer's feedback names only its keys. */

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentFormatter;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentTargetResolver;
@@ -119,6 +120,60 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
                 .allMatch(update -> update.kind() == CopyUpdateKind.GONE);
         assertThat(provider.threads().on(parent)).isEmpty();
         assertThat(provider.bulkPublications()).isOne();
+    }
+
+    @Test
+    void shouldFindEditAndRemoveTheTextsOfADeclaredAction() {
+        String key = "act:v1:" + "a".repeat(40);
+        String edit = DeliveryKeys.actionMarker("act:v1:" + "b".repeat(40));
+        var texts = declared(key);
+        writer.postPackage(TARGET, texts, (ids, done) -> true);
+        assertThat(writer.findPosted(TARGET, declared("act:v1:" + "c".repeat(40))))
+                .isEmpty();
+        var posted = Objects.requireNonNull(writer.findPosted(TARGET, texts));
+        assertThat(posted).hasSize(3).allMatch(CopyReceipt::acknowledged);
+        var footer = ScmFeedbackFixtures.formatter().footer(TARGET.item());
+
+        for (var copy : posted)
+            assertThat(writer.words(TARGET, copy).orElseThrow())
+                    .containsOnlyOnce(ScmCommentFormatter.provenanceLine("a.b.c"));
+        assertThat(writer.changeWords(
+                        TARGET, posted, body -> footer.edited(body, "Other words.", false, edit, "d.e.f")))
+                .hasSize(3)
+                .allMatch(update -> update.kind() == CopyUpdateKind.EDITED);
+
+        for (var copy : posted)
+            assertThat(writer.words(TARGET, copy).orElseThrow())
+                    .contains("Other words.", "key=" + key, edit, ScmCommentFormatter.provenanceLine("d.e.f"))
+                    .doesNotContain("Close the stream.", "Two remarks.", "a.b.c");
+        assertThat(writer.findPosted(TARGET, texts)).hasSize(3).allMatch(CopyReceipt::acknowledged);
+        assertThat(writer.delete(TARGET, posted)).allMatch(update -> update.kind() == CopyUpdateKind.GONE);
+        assertThat(writer.words(TARGET, posted.getFirst())).isEmpty();
+        assertThat(provider.bulkPublications()).isOne();
+    }
+
+    private static CommentBatch declared(String key) {
+        return new CommentBatch(
+                new SummaryComment(
+                        ScmFeedbackFixtures.copyId("summary"),
+                        "Two remarks.",
+                        key + ":summary",
+                        DeliveryKeys.actionMarker(key, "summary"),
+                        null,
+                        "a.b.c"),
+                List.of(
+                        declared(key, "n0", new CommentAnchor("new.java", null, 21, CommentAnchor.Side.NEW)),
+                        declared(key, "n1", new CommentAnchor("new.java", null, null, null))));
+    }
+
+    private static InlineComment declared(String key, String part, CommentAnchor anchor) {
+        return new InlineComment(
+                ScmFeedbackFixtures.copyId(part),
+                anchor,
+                "Close the stream.",
+                key + ":" + part,
+                DeliveryKeys.actionMarker(key, part),
+                "a.b.c");
     }
 
     @Test

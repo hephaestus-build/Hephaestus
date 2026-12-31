@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 import { TimelineTitle } from "@/components/ui/timeline";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 import { formatShortDay, formatTime } from "@/lib/dates";
 
 import { ReviewResultRow } from "./ReviewResultRow";

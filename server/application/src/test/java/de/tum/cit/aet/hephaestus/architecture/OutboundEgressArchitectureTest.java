@@ -33,7 +33,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubUs
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookClient;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
 import jakarta.mail.Transport;
 import java.time.Duration;

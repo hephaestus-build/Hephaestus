@@ -1,13 +1,14 @@
-import type { AccountRef, Person, VisibleReference } from "@/api/types.gen";
+import type { AccountRef, Person, PersonAccount } from "@/api/types.gen";
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import {
-	allPlaces,
-	placesOf,
+	allStructures,
 	type MembershipFact,
-	type PeoplePlace,
+	type Structure,
 	type StructurePart,
-} from "@/integrations/places/people";
-import { byProvider, displayHost } from "@/integrations/registry";
+} from "@/integrations/people/structure";
+import { structuresOf } from "@/integrations/people/structure-tree";
+import { byProvider } from "@/integrations/registry";
+import { displayHost } from "@/integrations/tools";
 import { asDate, formatDate } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";
@@ -20,15 +21,15 @@ export interface ToolStructure {
 	tool: LibraryAdapter;
 	parts: readonly StructurePart[];
 }
-interface PersonRow extends Pick<Person, "key" | "name" | "avatarUrl"> {
+interface PersonRow extends Pick<Person, "key" | "name" | "avatarUrl" | "hidden"> {
 	/** Only workspace admins get it. */
 	membership?: { role: WorkspaceRole } | null;
 	member?: Pick<AccountRef, "id">;
-	accounts: readonly { key: string; reference: VisibleReference; automated: boolean }[];
+	accounts: readonly Pick<PersonAccount, "key" | "reference" | "automated" | "automatedBy">[];
 }
 
-export function structureTrees(structures: readonly ToolStructure[]): PeoplePlace[] {
-	return structures.flatMap(({ tool, parts }) => placesOf(tool, parts));
+export function structureTrees(structures: readonly ToolStructure[]): Structure[] {
+	return structures.flatMap(({ tool, parts }) => structuresOf(tool, parts));
 }
 
 /**
@@ -41,9 +42,11 @@ export function directoryData(
 	rows: readonly PersonRow[],
 	memberships: readonly MembershipFact[] = [],
 	readerId?: string,
+	/** A workspace admin reads an automated account too, to count it as a person again. */
+	admin = false,
 ): DirectoryData {
 	const roots = structureTrees(structures);
-	const nodes = new Map(allPlaces(roots).map((node) => [node.key, node]));
+	const nodes = new Map(allStructures(roots).map((node) => [node.key, node]));
 	const facts = new Map<string, MembershipFact[]>();
 	const seen = new Set<string>();
 	for (const fact of memberships) {
@@ -54,9 +57,9 @@ export function directoryData(
 		}
 	}
 	const people: DirectoryEntry[] = [];
-	for (const { key, member, accounts, name, avatarUrl, membership } of rows) {
+	for (const { key, member, accounts, name, avatarUrl, membership, hidden } of rows) {
 		// A direct link reads one person without the directory filters.
-		if (accounts.some((account) => account.automated)) {
+		if (!admin && accounts.some((account) => account.automated)) {
 			continue;
 		}
 		const available = accounts.filter(({ reference }) => isAvailableReference(reference));
@@ -69,6 +72,7 @@ export function directoryData(
 			workspaceRole: member && membership?.role,
 			isYou: readerId !== undefined && member?.id === readerId,
 			avatarUrl,
+			hidden,
 			name: firstNonBlank(name.trim()) ?? (member ? "Unnamed member" : "Unnamed account"),
 			accounts: [],
 		};
@@ -80,20 +84,20 @@ export function directoryData(
 			}
 			const keys: string[] = [];
 			for (const fact of facts.get(account.key) ?? []) {
-				const place = nodes.get(fact.in);
-				if (place?.membersVisible !== true || place.tool !== tool) {
+				const structure = nodes.get(fact.in);
+				if (structure?.membersVisible !== true || structure.tool !== tool) {
 					continue;
 				}
 				const from = fact.from === undefined ? undefined : nodes.get(fact.from);
 				const expiry = asDate(fact.expiresAt);
-				place.members.push({
+				structure.members.push({
 					person: key,
 					roleName: fact.roleName,
 					origin: fact.origin,
 					from: from?.membersVisible === true && from.tool === tool ? from.name : undefined,
 					expiresAt: expiry && formatDate(expiry),
 				});
-				keys.push(place.key);
+				keys.push(structure.key);
 			}
 			entry.accounts.push({
 				key: account.key,
@@ -101,10 +105,12 @@ export function directoryData(
 				login: firstNonBlank(reference.nativeLabel, reference.title) ?? tool.name,
 				host: displayHost(tool.provider, reference.origin.host),
 				href: address(reference.url)?.href,
-				places: keys,
+				structures: keys,
+				automated: account.automated,
+				automatedBy: account.automatedBy,
 			});
 		}
 		people.push(entry);
 	}
-	return { places: roots, people };
+	return { structures: roots, people };
 }

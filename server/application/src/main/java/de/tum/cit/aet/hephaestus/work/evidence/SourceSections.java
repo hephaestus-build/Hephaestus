@@ -9,4 +9,12 @@ import java.util.Map;
  */
 public interface SourceSections {
     Map<SourceKind, String> sections();
+
+    /**
+     * The section beside {@link #sections()} that holds the rest of a source. A practice that needs the complete source
+     * needs it too. A practice that needs only the source can do without it.
+     */
+    default Map<SourceKind, String> rest() {
+        return Map.of();
+    }
 }

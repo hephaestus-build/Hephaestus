@@ -37,8 +37,6 @@ const steps = [
 const selections = {
 	GH: ["GH-10", "GH-11"],
 	GL: ["GL-38", "GL-210"],
-	SL: ["SL-82", "SL-08"],
-	FG: ["FG-08", "FG-09", "FG-26"],
 } satisfies Record<Prefix, PieceId[]>;
 
 const key = "provider-library.visited";
@@ -150,8 +148,8 @@ function Overview() {
 			<header className="grid gap-3">
 				<h1 className="text-3xl type-display sm:text-4xl">Providers</h1>
 				<p className="max-w-prose text-base">
-					Explore {ready && `${formatNumber(pieces.length)} `}examples in four tools. Open a board
-					to compare light and dark, try a phone width or find an example by ID.
+					Explore {ready && `${formatNumber(pieces.length)} `}examples in GitHub and GitLab. Open a
+					board to compare light and dark, try a phone width or find an example by ID.
 				</p>
 				<p className="max-w-3xl text-sm text-muted-foreground">
 					<strong>Available now</strong> means the app can read these details.{" "}
@@ -166,7 +164,7 @@ function Overview() {
 					</p>
 				)}
 			</header>
-			<div className="grid min-w-0 grid-cols-1 gap-x-7 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+			<div className="grid min-w-0 grid-cols-1 gap-x-7 sm:grid-cols-2">
 				{collections.map(({ prefix, name, board }) =>
 					board ? (
 						<Shelf key={prefix} board={board} previous={previous} />

@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ToolPersonRows;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -126,6 +127,9 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScmRestrictedIdentitySweep sweep;
+
+    @Autowired
+    private List<ToolPersonRows> tools;
 
     @Autowired
     private ErasureRequestRows requestRows;
@@ -805,6 +809,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 catalog,
                 new ItemEventPersonDataCatalog(itemEventReads, mapper),
+                tools,
                 requestRows,
                 transactionManager,
                 new SimpleMeterRegistry(),
@@ -963,7 +968,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 "kind",
                                 "GITHUB",
                                 "state",
-                                "PENDING",
+                                "ACTIVE",
                                 "server_url",
                                 "https://github.com",
                                 "origin",
@@ -981,8 +986,6 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 "scm.repository",
                                 "source_id",
                                 source,
-                                "connection_id",
-                                item,
                                 "source_tool",
                                 "GITHUB"));
                 rows.insert(
@@ -996,12 +999,21 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 "scm.pull_request",
                                 "source_id",
                                 pullRequest,
-                                "connection_id",
-                                item,
                                 "source_tool",
                                 "GITHUB",
                                 "parent_id",
                                 item + 1));
+                rows.insert(
+                        "item_connection",
+                        Map.of(
+                                "workspace_id",
+                                item,
+                                "item_id",
+                                item + 1,
+                                "connection_id",
+                                item,
+                                "source_tool",
+                                "GITHUB"));
                 refreshItems(List.of(item + 1));
             }
         });

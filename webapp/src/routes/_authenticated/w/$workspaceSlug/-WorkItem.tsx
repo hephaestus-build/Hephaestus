@@ -4,7 +4,7 @@ import { Suspense, useEffect } from "react";
 
 import { getOwnResultOptions, getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
 import type { GetWorkItemResponse, WorkResult, VisibleReference } from "@/api/types.gen";
-import { chooseSubject, openSubject, subjectAt } from "@/areas/mentor/lib/question-subject";
+import { chooseSubject, openSubject, subjectAt } from "@/areas/mentoring/lib/question-subject";
 import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
 import { WorkHistory } from "@/areas/work/activity/WorkHistory";
 import { WorkItemDetails, type WorkItemState } from "@/areas/work/items/WorkItemDetails";
@@ -15,14 +15,15 @@ import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-cur
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { useArtwork } from "@/integrations/artwork";
 import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import type { Artwork, OwnItem } from "@/integrations/define-integration";
 import { type Arrival, AskAboutPart } from "@/integrations/items/ArrivalTarget";
 import { partLabel } from "@/integrations/items/item-part";
-import { refKey, refText } from "@/integrations/items/ladder";
+import { refText } from "@/integrations/items/ladder";
 import { LevelLoading } from "@/integrations/levels/LevelStates";
-import { typeOfReference, useArtwork } from "@/integrations/registry";
-import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
+import { typeOfReference } from "@/integrations/registry";
+import { isAvailableReference, isVisibleReference, refKey } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
@@ -157,8 +158,7 @@ export function WorkItem({
 		if (!query.isFetchedAfterMount) {
 			return { status: "loading" };
 		}
-		const { item, asOf, revision, relations, outcome, history, omitted, results } = opened;
-		const discussion = isOwnItem(opened) ? undefined : opened.discussion;
+		const { item, asOf, revision, relations, outcome, history, earlier, results } = opened;
 		const native = isAvailableReference(item.reference)
 			? contentOf(opened, artwork, panel ? 3 : 2)
 			: undefined;
@@ -177,7 +177,7 @@ export function WorkItem({
 						events={history}
 						discussions={matches ? native?.discussions : undefined}
 						historyDetails={native?.historyDetails}
-						omitted={omitted}
+						earlier={earlier}
 					/>
 				) : undefined,
 			status: "ready",
@@ -218,18 +218,7 @@ export function WorkItem({
 				) : undefined,
 			reference: item.reference,
 			asOf,
-			discussionActors: discussion
-				? history.flatMap(({ actor }) =>
-						isAvailableReference(actor) &&
-						actor.kind === "person" &&
-						actor.origin.provider === item.reference.origin.provider &&
-						actor.origin.sourceKey === item.reference.origin.sourceKey
-							? [actor]
-							: [],
-					)
-				: undefined,
 			revision: matches && native?.shownCommit === revision ? undefined : (revision ?? undefined),
-			discussion,
 			review: outcome
 				? {
 						recordedAt: outcome.recordedAt,

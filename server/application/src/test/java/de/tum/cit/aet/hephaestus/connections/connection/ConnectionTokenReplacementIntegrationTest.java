@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRows;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -15,7 +16,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -59,7 +60,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
     private ScriptedGitHub gitHub;
 
     @Autowired
-    private RepositoryMonitorCommands monitors;
+    private RepositoryMonitors monitors;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -334,10 +335,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
 
     private Workspace patWorkspace(String slug, String token) {
         User owner = persistUser(slug + "-owner");
-        Workspace workspace = createPatWorkspace(
-                new CreateWorkspaceRequestDTO(
-                        slug, slug, slug + "-org", null, IntegrationKind.GITHUB, token, null, null, null),
-                owner);
+        Workspace workspace = createTokenWorkspace(slug, slug, slug + "-org", new GitHubPatConfig(null), token, owner);
         ensureAdminMembership(workspace);
         return workspace;
     }

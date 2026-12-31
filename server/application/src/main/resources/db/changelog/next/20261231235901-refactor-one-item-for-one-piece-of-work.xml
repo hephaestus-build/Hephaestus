@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798677600000-1" author="hephaestus">
+        <comment>One item for one piece of work in a workspace, and beside it the connections that read it.</comment>
+        <sql splitStatements="false"><![CDATA[
+-- One item for one piece of work in a workspace, and beside it the connections that read it.
+-- Until now each connection had its own item of the same work, so two connections on one repository made two items, two reviews and two feedbacks.
+-- Runs after the item part and before the move of a tool.
+SET LOCAL lock_timeout = '5s';
+-- Only a server of an unreleased version could store two items of one piece of work, one for each connection. No rule says which of their reviews and results
+-- is the true one, so this change does not merge them. It counts them and stops before its first change. A retired item does not count, see below.
+DO $$ DECLARE twice bigint; BEGIN
+    SELECT count(*) INTO twice FROM (SELECT FROM public.item i WHERE i.source_id IS NOT NULL AND (i.source_tool IS NOT NULL OR (i.kind NOT LIKE 'scm.%' AND i.kind <> 'docs.document'))
+        GROUP BY i.workspace_id, i.kind, i.source_id HAVING count(*) > 1) t;
+    IF twice > 0 THEN RAISE EXCEPTION '% pieces of work have more than one item in a workspace. Only an unreleased version of Hephaestus stores that, and no upgrade leads on from it. This change set stopped.', twice; END IF; END $$;
+CREATE TABLE public.item_connection (
+    item_id bigint NOT NULL,
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    source_tool character varying(48) NOT NULL,
+    ended_at timestamp with time zone,  -- empty while the connection reads the item
+    CONSTRAINT item_connection_pkey PRIMARY KEY (item_id, connection_id),
+    -- A connection reads only the work of its own tool.
+    CONSTRAINT sfk_item_connection_connection FOREIGN KEY (connection_id, workspace_id, source_tool) REFERENCES public.connection (id, workspace_id, kind)
+);
+ALTER TABLE public.item ADD CONSTRAINT uk_item_tool UNIQUE (id, workspace_id, source_tool);
+ALTER TABLE public.item_connection ADD CONSTRAINT sfk_item_connection_item FOREIGN KEY (item_id, workspace_id, source_tool)
+    REFERENCES public.item (id, workspace_id, source_tool) ON DELETE CASCADE;
+CREATE INDEX idx_item_connection_connection ON public.item_connection (connection_id, workspace_id);
+ALTER TABLE public.item_connection ENABLE ROW LEVEL SECURITY;
+CREATE POLICY item_connection_owner ON public.item_connection TO hephaestus_app
+    USING (workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))
+    WITH CHECK (workspace_id = COALESCE(public.current_owner_workspace(), workspace_id));
+-- Only the functions below say which connection reads an item.
+REVOKE ALL ON public.item_connection FROM hephaestus_app;
+GRANT SELECT ON public.item_connection TO hephaestus_app;
+
+-- Only an import has connections: an item without a parent. The work under it is read through it. An ended import keeps the connections that read it,
+-- with the time of the end: a later withdrawal and the erasure of a connection find its history through them.
+INSERT INTO public.item_connection (item_id, workspace_id, connection_id, source_tool, ended_at)
+SELECT i.id, i.workspace_id, i.connection_id, i.source_tool, i.removed_at FROM public.item i WHERE i.connection_id IS NOT NULL AND i.parent_id IS NULL;
+
+DROP INDEX public.uk_item_source;
+DROP INDEX public.idx_item_connection;
+ALTER TABLE public.item DROP CONSTRAINT ck_item_import, DROP CONSTRAINT sfk_item_connection, DROP COLUMN connection_id;
+-- The change before this one retired each repository and document that it could bind to no connection, with the work under it: ended, and without a tool.
+-- A retired item stays as it is, with its history, and nothing brings it back: no connection proved that the workspace may read it. So it does not hold the
+-- key of its work, and a connection that reads the same work later makes a new item.
+CREATE UNIQUE INDEX uk_item_source ON public.item (workspace_id, kind, source_id)
+    WHERE source_id IS NOT NULL AND (source_tool IS NOT NULL OR (kind NOT LIKE 'scm.%' AND kind <> 'docs.document'));
+ALTER TABLE public.item ADD CONSTRAINT ck_item_retired CHECK (source_tool IS NOT NULL OR removed_at IS NOT NULL OR (kind NOT LIKE 'scm.%' AND kind <> 'docs.document'));
+
+-- What an item is never changes: tool, place and source. Which connections read it does, and what its tool says of it.
+CREATE OR REPLACE FUNCTION public.guard_item_identity() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+ facts CONSTANT text[] := '{removed_at,listed,listed_parent_id,title,reference,url,status,checks,opened_at,ended_at,last_event_at}';
+BEGIN
+ IF TG_OP='UPDATE' AND (to_jsonb(NEW)-facts) IS DISTINCT FROM (to_jsonb(OLD)-facts)
+   AND (OLD.source_provider_id IS NOT NULL OR OLD.source_native_id IS NOT NULL
+     OR (to_jsonb(NEW)-facts-'{source_provider_id,source_native_id}'::text[])
+       IS DISTINCT FROM (to_jsonb(OLD)-facts-'{source_provider_id,source_native_id}'::text[])) THEN
+  RAISE EXCEPTION 'item identity is immutable' USING ERRCODE='55000'; END IF;
+ IF TG_OP='INSERT' AND NEW.parent_id IS NOT NULL AND NOT EXISTS
+   (SELECT 1 FROM public.item p WHERE p.id=NEW.parent_id AND p.workspace_id=NEW.workspace_id) THEN
+  RAISE EXCEPTION 'item parent must already exist in its workspace' USING ERRCODE='23503'; END IF;
+ RETURN NEW;
+END $$;
+
+-- Work that GitLab stored in doubt is listed only where an active connection reads its repository again: any one of them.
+CREATE OR REPLACE FUNCTION public.item_refresh(items bigint[]) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+DECLARE
+    shown bigint[];
+BEGIN
+    PERFORM public.item_lock(items);
+    PERFORM public.item_unlist(ARRAY(SELECT i.id FROM public.item i WHERE i.id = ANY (items) AND i.kind = 'scm.repository' AND i.listed
+        AND NOT EXISTS (SELECT FROM public.item_roots r WHERE r.source_id = i.source_id)));
+    UPDATE public.item i SET listed = true, title = r.title, url = r.url FROM public.item_roots r
+    WHERE i.id = ANY (items) AND i.kind = 'scm.repository' AND i.source_id = r.source_id AND i.removed_at IS NULL
+      AND (i.title, i.url) IS DISTINCT FROM (r.title, r.url);
+
+    shown := ARRAY(SELECT i.id FROM public.item i JOIN public.item p ON p.id = i.parent_id AND p.kind = 'scm.repository' AND p.listed
+            JOIN public.item_facts f ON f.source_id = i.source_id AND f.kind = i.kind
+        WHERE i.id = ANY (items) AND i.removed_at IS NULL AND f.repository_id = p.source_id AND f.visible AND (NOT f.doubtful OR EXISTS (SELECT FROM public.item_connection x JOIN public.connection c ON c.id = x.connection_id
+              WHERE x.item_id = p.id AND x.ended_at IS NULL AND c.state = 'ACTIVE')));
+    PERFORM public.item_unlist(ARRAY(SELECT i.id FROM public.item i WHERE i.id = ANY (items) AND i.kind <> 'scm.repository' AND i.listed EXCEPT SELECT unnest(shown)));
+
+    UPDATE public.item i SET listed = true, title = f.title, reference = f.reference, url = f.url, status = f.status, checks = f.checks,
+        opened_at = f.opened_at, ended_at = f.ended_at, last_event_at = f.last_event_at
+    FROM public.item s JOIN public.item_facts f ON f.source_id = s.source_id
+    WHERE s.id = ANY (shown) AND i.id = s.id AND (i.title, i.reference, i.url, i.status, i.checks, i.opened_at, i.ended_at, i.last_event_at)
+        IS DISTINCT FROM (f.title, f.reference::varchar, f.url::text, f.status, f.checks, f.opened_at, f.ended_at, f.last_event_at);
+
+    -- OFFSET 0 keeps PostgreSQL from turning this into a join that reads the people of all work at each commit.
+    WITH people AS (
+        SELECT i.id AS item_id, i.workspace_id, who.user_id, who.role, who.since FROM public.item i
+            CROSS JOIN LATERAL (SELECT * FROM public.item_people n WHERE n.source_id = i.source_id OFFSET 0) who
+        WHERE i.id = ANY (shown)
+    ), gone AS (
+        DELETE FROM public.item_person p WHERE p.item_id = ANY (shown) AND NOT EXISTS (SELECT FROM people n
+            WHERE (n.item_id, n.user_id, n.role) = (p.item_id, p.user_id, p.role) AND n.since IS NOT DISTINCT FROM p.since)
+    )
+    INSERT INTO public.item_person (item_id, workspace_id, user_id, role, since) SELECT item_id, workspace_id, user_id, role, since FROM people ON CONFLICT DO NOTHING;
+END $$;
+-- So such work is looked at again when a connection of its repository changes its state, comes or goes.
+CREATE OR REPLACE FUNCTION public.item_stale_connection() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    INSERT INTO public.item_stale SELECT pg_current_xact_id(), false, i.source_id FROM public.item i JOIN public.item_facts f ON f.source_id = i.source_id AND f.kind = i.kind
+    JOIN public.item_connection x ON x.item_id = i.parent_id AND x.ended_at IS NULL
+    WHERE x.connection_id = NEW.id AND i.removed_at IS NULL AND f.doubtful ON CONFLICT DO NOTHING;
+    RETURN NULL;
+END $$;
+CREATE FUNCTION public.item_stale_import() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    INSERT INTO public.item_stale SELECT pg_current_xact_id(), false, i.source_id FROM public.item i JOIN public.item_facts f ON f.source_id = i.source_id AND f.kind = i.kind
+    WHERE i.parent_id = CASE WHEN TG_OP = 'DELETE' THEN OLD.item_id ELSE NEW.item_id END AND i.removed_at IS NULL AND f.doubtful ON CONFLICT DO NOTHING;
+    RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION public.item_stale_import() FROM PUBLIC, hephaestus_app;
+CREATE TRIGGER item_watch_import AFTER INSERT OR DELETE OR UPDATE OF ended_at ON public.item_connection FOR EACH ROW EXECUTE FUNCTION public.item_stale_import();
+ALTER TABLE public.item_connection ENABLE ALWAYS TRIGGER item_watch_import;
+
+-- An import ends for every connection: a purge, a deletion in the tool, or its last connection went. Its connections stay, with the time.
+-- A transaction that is bound to one workspace ends and brings back only the items of it.
+CREATE OR REPLACE FUNCTION public.item_end(workspace bigint, item bigint, at timestamp with time zone) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF coalesce(public.current_owner_workspace(), $1) <> $1 THEN RAISE EXCEPTION 'a transaction of one workspace ends only its own items' USING ERRCODE = '42501'; END IF;
+    IF $3 IS NULL THEN RAISE EXCEPTION 'an item ends at a time' USING ERRCODE = '22004'; END IF;
+    IF NOT EXISTS (SELECT FROM public.item i WHERE i.id = $2 AND i.workspace_id = $1) THEN RETURN false; END IF;
+    PERFORM FROM public.item p WHERE p.id = (SELECT i.parent_id FROM public.item i WHERE i.id = $2) FOR SHARE;
+    PERFORM public.item_unlist(ARRAY[$2]);
+    UPDATE public.item_connection c SET ended_at = $3 WHERE c.item_id = $2 AND c.ended_at IS NULL;
+    UPDATE public.item i SET removed_at = $3 WHERE i.id = $2 AND i.removed_at IS NULL;
+    RETURN FOUND;
+END $$;
+-- An ended item is back, and with it the work under it that did not end by itself. It comes back only if a connection reads its import. So nothing brings
+-- back an item that no connection can read: a retired repository, or a Slack thread that was deleted.
+CREATE OR REPLACE FUNCTION public.item_restore(workspace bigint, item bigint) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF coalesce(public.current_owner_workspace(), $1) <> $1 THEN RAISE EXCEPTION 'a transaction of one workspace ends only its own items' USING ERRCODE = '42501'; END IF;
+    -- Each recorded event asks this for its repository. A live item takes no lock, so the events of one repository do not wait for each other.
+    IF NOT EXISTS (SELECT FROM public.item i WHERE i.id = $2 AND i.workspace_id = $1 AND i.removed_at IS NOT NULL) THEN RETURN false; END IF;
+    PERFORM public.item_lock(ARRAY(SELECT i.id FROM public.item i WHERE i.workspace_id = $1 AND (i.id = $2 OR (i.parent_id = $2 AND i.removed_at IS NULL))));
+    UPDATE public.item i SET removed_at = NULL WHERE i.id = $2 AND i.workspace_id = $1 AND i.removed_at IS NOT NULL
+        AND EXISTS (
+            WITH RECURSIVE up AS (SELECT i.id, i.parent_id UNION ALL SELECT p.id, p.parent_id FROM up JOIN public.item p ON p.id = up.parent_id)
+            SELECT FROM up JOIN public.item_connection c ON c.item_id = up.id AND c.source_tool = i.source_tool AND c.ended_at IS NULL WHERE up.parent_id IS NULL);
+    IF NOT FOUND THEN RETURN false; END IF;
+    PERFORM public.item_refresh(ARRAY(SELECT i.id FROM public.item i WHERE i.workspace_id = $1 AND i.removed_at IS NULL AND (i.id = $2 OR i.parent_id = $2)));
+    RETURN true;
+END $$;
+-- A connection reads an import, from now on or again. An ended import comes back with the work under it. True if the connection did not read it before.
+-- Locks: an ended import takes the locks of its return first, in the order of every refresh. A live one shares its row (FOR SHARE). That holds the item against
+-- an end, and it waits for a refresh of this import that still runs. It locks no source. So the server claims the row of the source before it comes here: then a
+-- change of that source, which holds its row and wants this item, cannot wait for this transaction while this transaction waits for it.
+CREATE FUNCTION public.item_connect(workspace bigint, item bigint, connection bigint) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+DECLARE
+    ended boolean;
+    added boolean;
+BEGIN
+    IF coalesce(public.current_owner_workspace(), $1) <> $1 THEN RAISE EXCEPTION 'a transaction of one workspace connects only its own items' USING ERRCODE = '42501'; END IF;
+    SELECT i.removed_at IS NOT NULL INTO ended FROM public.item i WHERE i.id = $2 AND i.workspace_id = $1 AND i.parent_id IS NULL AND i.source_tool IS NOT NULL;
+    IF NOT FOUND THEN RAISE EXCEPTION 'only an import of a tool has connections' USING ERRCODE = '23514'; END IF;
+    IF ended THEN
+        PERFORM public.item_lock(ARRAY(SELECT i.id FROM public.item i WHERE i.workspace_id = $1 AND (i.id = $2 OR (i.parent_id = $2 AND i.removed_at IS NULL))));
+    ELSE
+        PERFORM FROM public.item i WHERE i.id = $2 FOR SHARE;
+    END IF;
+    INSERT INTO public.item_connection AS x (item_id, workspace_id, connection_id, source_tool)
+    SELECT i.id, i.workspace_id, $3, i.source_tool FROM public.item i WHERE i.id = $2 AND i.workspace_id = $1
+    ON CONFLICT (item_id, connection_id) DO UPDATE SET ended_at = NULL WHERE x.ended_at IS NOT NULL;
+    added := FOUND;
+    IF (SELECT i.removed_at IS NOT NULL FROM public.item i WHERE i.id = $2) THEN
+        -- It ended between the first look and the lock. Its return needs locks that must come before the one that is held now.
+        IF NOT ended THEN RAISE EXCEPTION 'the import ended meanwhile, connect it again' USING ERRCODE = '40001'; END IF;
+        PERFORM public.item_restore($1, $2);
+    END IF;
+    RETURN added;
+END $$;
+-- A connection reads an import no more: a stop, a withdrawal, a disconnected or erased connection. The import ends with its last connection.
+-- True if the connection read it until now.
+CREATE FUNCTION public.item_disconnect(workspace bigint, item bigint, connection bigint, at timestamp with time zone) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF coalesce(public.current_owner_workspace(), $1) <> $1 THEN RAISE EXCEPTION 'a transaction of one workspace connects only its own items' USING ERRCODE = '42501'; END IF;
+    IF $4 IS NULL THEN RAISE EXCEPTION 'a connection ends at a time' USING ERRCODE = '22004'; END IF;
+    PERFORM FROM public.item i WHERE i.id = $2 AND i.workspace_id = $1 FOR UPDATE;
+    UPDATE public.item_connection c SET ended_at = $4 WHERE c.item_id = $2 AND c.workspace_id = $1 AND c.connection_id = $3 AND c.ended_at IS NULL;
+    IF NOT FOUND THEN RETURN false; END IF;
+    IF NOT EXISTS (SELECT FROM public.item_connection c WHERE c.item_id = $2 AND c.ended_at IS NULL) THEN PERFORM public.item_end($1, $2, $4); END IF;
+    RETURN true;
+END $$;
+-- An item ends and comes back only through the functions above.
+REVOKE UPDATE (removed_at) ON public.item FROM hephaestus_app;
+REVOKE ALL ON public.item_stale, public.item_roots, public.item_facts, public.item_people FROM hephaestus_app;
+REVOKE ALL ON FUNCTION public.item_connect(bigint, bigint, bigint), public.item_disconnect(bigint, bigint, bigint, timestamp with time zone) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.item_connect(bigint, bigint, bigint), public.item_disconnect(bigint, bigint, bigint, timestamp with time zone) TO hephaestus_app;
+
+-- The connections of an item: those of its import, also for the work under it, and also the ones that read it before. Work lies at most two levels
+-- under its import: a review under a pull request under a repository. A retired item has no tool, so it has no connection, also under a live import.
+-- The views run with the rights of the reader, so a transaction of one workspace sees only its own connections.
+CREATE VIEW public.item_reader WITH (security_invoker = true) AS
+    SELECT i.id AS item_id, i.workspace_id, x.connection_id, x.ended_at
+    FROM public.item i LEFT JOIN public.item p ON p.id = i.parent_id LEFT JOIN public.item g ON g.id = p.parent_id
+        JOIN public.item_connection x ON x.item_id = coalesce(g.id, p.id, i.id) AND x.source_tool = i.source_tool;
+-- The connections that read a repository now, and the one that an admin chose to act on it. Each tool answers it after its move.
+CREATE VIEW public.item_actor WITH (security_invoker = true) AS
+    SELECT m.workspace_id, r.id AS source_id, m.connection_id, m.chosen_to_act FROM public.repository_to_monitor m
+        JOIN public.repository r ON r.provider_id = m.provider_id AND r.native_id = m.native_id
+    WHERE m.workspace_id = coalesce(public.current_owner_workspace(), m.workspace_id);
+-- The connection through which Hephaestus reads an item and acts on it: one of its connections. A connection that reads comes before one that read,
+-- an active one before another, then the one that an admin chose to act, then one that still reads this repository, then the oldest.
+-- An ended import names the connection that read it last.
+-- Who may open an item is another question: any active connection that reads its import can give that.
+CREATE VIEW public.item_source WITH (security_invoker = true) AS
+    SELECT DISTINCT ON (i.id) i.id AS item_id, i.workspace_id, x.connection_id
+    FROM public.item i LEFT JOIN public.item p ON p.id = i.parent_id LEFT JOIN public.item g ON g.id = p.parent_id
+        JOIN public.item_connection x ON x.item_id = coalesce(g.id, p.id, i.id) AND x.source_tool = i.source_tool JOIN public.connection c ON c.id = x.connection_id
+    ORDER BY i.id, x.ended_at DESC NULLS FIRST, c.state = 'ACTIVE' DESC, (SELECT max(CASE WHEN a.chosen_to_act THEN 2 ELSE 1 END) FROM public.item_actor a
+        WHERE coalesce(g.kind, p.kind, i.kind) = 'scm.repository' AND a.workspace_id = i.workspace_id AND a.connection_id = x.connection_id
+          AND a.source_id = CASE WHEN g.id IS NOT NULL THEN g.source_id WHEN p.id IS NOT NULL THEN p.source_id ELSE i.source_id END) DESC NULLS LAST, x.connection_id;
+REVOKE ALL ON public.item_reader, public.item_actor, public.item_source FROM PUBLIC, hephaestus_app;
+GRANT SELECT ON public.item_reader, public.item_actor, public.item_source TO hephaestus_app;
+
+-- What the upgrade found. A Slack thread that was deleted left its item live: by retention, a disconnect or a removed channel. Its messages are gone, so
+-- the item ends now and its events keep no evidence. A thread that is stored but that no single connection reads stays as it is.
+DO $$ DECLARE gone record; deleted bigint := 0; unread bigint; retired bigint; BEGIN
+    FOR gone IN SELECT i.workspace_id, i.id FROM public.item i WHERE i.kind = 'chat.thread' AND i.removed_at IS NULL
+        AND NOT EXISTS (SELECT FROM public.slack_thread t WHERE t.id = i.source_id AND t.workspace_id = i.workspace_id) ORDER BY i.id
+    LOOP
+        PERFORM public.item_end(gone.workspace_id, gone.id, now());
+        UPDATE public.item_event e SET evidence = NULL, evidence_expires_at = NULL, pin_due_at = NULL,
+            stop_reason = CASE WHEN e.pin_due_at IS NULL THEN e.stop_reason ELSE 'REMOVED' END
+        WHERE e.workspace_id = gone.workspace_id AND e.item_id = gone.id AND (e.evidence IS NOT NULL OR e.pin_due_at IS NOT NULL);
+        deleted := deleted + 1;
+    END LOOP;
+    SELECT count(*) INTO unread FROM public.item i WHERE i.kind = 'chat.thread' AND i.removed_at IS NULL AND i.source_tool IS NULL;
+    SELECT count(*) INTO retired FROM public.item i WHERE i.kind IN ('scm.repository', 'docs.document') AND i.source_tool IS NULL;
+    RAISE NOTICE '% repositories and documents have no connection that reads them. They stay ended with their history. One that is connected again starts new: its open pull requests can get a second review and a second comment.', retired;
+    RAISE NOTICE '% Slack threads were deleted earlier. Their items end now.', deleted;
+    RAISE NOTICE '% Slack threads have no connection that reads them. They stay as they are.', unread;
+END $$;
+]]></sql>
+        <rollback><stop>Restore the verified database backup from before this change.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

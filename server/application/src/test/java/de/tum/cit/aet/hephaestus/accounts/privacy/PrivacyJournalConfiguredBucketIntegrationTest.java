@@ -71,22 +71,22 @@ class PrivacyJournalConfiguredBucketIntegrationTest extends AbstractWorkspaceInt
         long account =
                 Objects.requireNonNull(persistAccount("Journal with a bucket").getId());
         String token = "mock-jwt-member-" + account;
-        client.put()
-                .uri("/user/personal-goal")
+        client.post()
+                .uri("/user/mentor-profile/goals")
                 .headers(headers -> headers.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
-                        {"revision":0,"words":"Delete this goal"}
+                        {"words":"Delete this goal"}
                         """)
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
         var goal = Objects.requireNonNull(
-                owner.queryForObject("SELECT goal_id FROM personal_goal WHERE account_id = ?", UUID.class, account));
+                owner.queryForObject("SELECT id FROM learning_goal WHERE account_id = ?", UUID.class, account));
 
         CompletableFuture<HttpStatusCode> reply = CompletableFuture.supplyAsync(() -> client.delete()
-                .uri("/user/personal-goal?revision=1")
+                .uri("/user/mentor-profile/goals/{id}?revision=1", goal)
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange()
                 .returnResult(Void.class)
@@ -98,8 +98,8 @@ class PrivacyJournalConfiguredBucketIntegrationTest extends AbstractWorkspaceInt
             // The deletion and its fact are committed, and the reply waits for the copy.
             assertThatThrownBy(() -> reply.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
             assertThat(owner.queryForList(
-                            "SELECT words FROM personal_goal WHERE account_id = ?", String.class, account))
-                    .containsOnlyNulls();
+                            "SELECT words FROM learning_goal WHERE account_id = ?", String.class, account))
+                    .isEmpty();
             assertThat(shipped(goal)).isFalse();
 
             GATE.release();

@@ -13,17 +13,21 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.ErasedOfItem;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.LockedReview;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
-import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -38,14 +42,14 @@ class DerivedResultEraserOrderTest {
 
     private final PracticesPrivacyRepository rows = mock(PracticesPrivacyRepository.class);
     private final FeedbackErasure erasure = mock(FeedbackErasure.class);
-    private final PrivateFeedbackCalls calls = mock(PrivateFeedbackCalls.class);
     private final ResultRepository results = mock(ResultRepository.class);
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
     private final ReviewTermination termination = mock(ReviewTermination.class);
-    private final ReviewCopies copies = mock(ReviewCopies.class);
+    private final EndedVersionRepository reviews = mock(EndedVersionRepository.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
+    private final List<Object> events = new ArrayList<>();
     private final DerivedResultEraser eraser = new DerivedResultEraser(
-            rows, Optional.empty(), calls, termination, copies, erasure, results, context, items);
+            rows, Optional.empty(), termination, reviews, erasure, results, context, items, events::add);
 
     @Test
     void shouldNeverExpandAnEmptyImportToAllSavedTrialsOrReviews() {
@@ -78,10 +82,9 @@ class DerivedResultEraserOrderTest {
 
         assertThat(eraser.erase(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL)).isEqualTo(5);
 
-        var order = inOrder(context, results, calls, erasure, rows);
+        var order = inOrder(context, results, erasure, rows);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(results).lockInIdOrder(WORKSPACE, selected);
-        order.verify(calls).clearEarlierResults(WORKSPACE, ids);
         order.verify(erasure).eraseBasedOn(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL);
         order.verify(results).keepReplaced(WORKSPACE, selected);
         order.verify(rows).deleteResults(WORKSPACE, selected);
@@ -98,12 +101,12 @@ class DerivedResultEraserOrderTest {
 
         eraser.erase(WORKSPACE, work);
 
-        var order = inOrder(context, rows, termination, copies);
+        var order = inOrder(context, rows, termination, reviews);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(rows).lockReviews(WORKSPACE, "docs.%", true, new Long[0], null, null);
         order.verify(termination).cancel(WORKSPACE, open.getId());
         order.verify(rows).resultIds(WORKSPACE, "docs.%", true, new Long[0], null);
-        order.verify(copies).clear(WORKSPACE, List.of(open.getId(), ended.getId()));
+        order.verify(reviews).clearTrialReports(WORKSPACE, new UUID[] {open.getId(), ended.getId()});
         verifyNoMoreInteractions(termination, items);
     }
 
@@ -137,6 +140,29 @@ class DerivedResultEraserOrderTest {
                 return status;
             }
         };
+    }
+
+    /** A Mentor and the session of the item can repeat what they read, and no row shows that. */
+    @Test
+    void shouldTellTheSessionsOfTheErasedResultsUnlessRetentionErases() {
+        var ids = List.of(UUID.randomUUID());
+        var since = Instant.parse("2026-01-02T00:00:00Z");
+        var item = mock(ErasedOfItem.class);
+        when(item.getItemId()).thenReturn(41L);
+        when(item.getSince()).thenReturn(since);
+        when(item.getPeople()).thenReturn(new Long[] {15L});
+        when(rows.itemsOf(WORKSPACE, ids.toArray(UUID[]::new))).thenReturn(List.of(item));
+
+        eraser.erase(WORKSPACE, ids, ResultErasureCause.RETENTION);
+        assertThat(events).isEmpty();
+
+        eraser.erase(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL);
+        assertThat(events).singleElement().isInstanceOfSatisfying(ResultsErased.class, event -> {
+            assertThat(event.workspaceId()).isEqualTo(WORKSPACE);
+            assertThat(event.itemId()).isEqualTo(41L);
+            assertThat(event.people()).isEqualTo(Set.of(15L));
+            assertThat(event.since()).isEqualTo(since);
+        });
     }
 
     @Test

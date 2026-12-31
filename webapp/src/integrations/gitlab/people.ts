@@ -5,11 +5,12 @@ import {
 	type MembershipFact,
 	type PeopleAdapter,
 	type PeopleColumn,
-	type PeoplePlaceView,
+	type StructureView,
 	type StructurePart,
-} from "@/integrations/places/people";
+} from "@/integrations/people/structure";
 import { Mark } from "./components/Mark";
 import { ProjectIcon } from "./scope";
+import { tool } from "./tool";
 
 const sources = new Map([
 	["DIRECT", "Direct"],
@@ -40,7 +41,8 @@ const group = {
 };
 
 export const people: PeopleAdapter = {
-	places: new Map<string, PeoplePlaceView>([
+	provider: tool.provider,
+	structures: new Map<string, StructureView>([
 		["GROUP", { name: "Group", icon: Mark, ...group }],
 		["SUBGROUP", { name: "Subgroup", icon: FolderIcon, ...group }],
 	]),
@@ -64,7 +66,7 @@ export const groupKey = (id: string) => structureKey("gitlab", "group", id);
 
 export function groupPlaces(list: GitLabStructure["groups"]): StructurePart {
 	return {
-		places: list.map(
+		structures: list.map(
 			({ id, name, parentGroupId, url, avatarUrl, server, membersVisible, hidden }) => ({
 				key: groupKey(id),
 				kind: parentGroupId === undefined ? "GROUP" : "SUBGROUP",

@@ -13,7 +13,6 @@ import {
 	type StepKind,
 	type StepState,
 	type WorkflowRun,
-	type WorkPart,
 } from "./live-review";
 
 // Stories only: one invented review of one invented pull request, cut at a moment of its run.
@@ -24,7 +23,6 @@ const TOOLS = {
 		label: "#93",
 		url: "https://git.harbor.example/harbor/timetable/pull/93",
 		place: "harbor/timetable",
-		partsLabel: "Files changed",
 		version: "Commit c86e439",
 		history: "First found in commit 4c1d9e0 · Still present in c86e439",
 		continued: "Continues its run on commit 4c1d9e0 · 1 step reused",
@@ -34,7 +32,6 @@ const TOOLS = {
 		label: "!28",
 		url: "https://forge.harbor.example/harbor/timetable/-/merge_requests/28",
 		place: "harbor/timetable",
-		partsLabel: "Changes",
 		version: "Version 4",
 		history: "First found in version 2 · Still present in version 4",
 		continued: "Continues its run on version 3 · 1 step reused",
@@ -43,7 +40,6 @@ const TOOLS = {
 export type ExampleTool = keyof typeof TOOLS;
 
 const SOURCE = "packages/timetable/src/overnight.ts";
-const TEST = "packages/timetable/src/overnight.test.ts";
 
 interface Plan {
 	id: string;
@@ -188,8 +184,6 @@ export interface ExampleOptions {
 	partial?: boolean;
 	/** The reader sees no cost. */
 	member?: boolean;
-	/** The tool did not confirm the comment of the review. */
-	unconfirmed?: boolean;
 }
 
 function evidence(tool: ExampleTool): EvidencePiece {
@@ -228,7 +222,6 @@ export function exampleReview({
 	failed,
 	partial = false,
 	member = false,
-	unconfirmed = false,
 }: ExampleOptions = {}): LiveReviewData {
 	const words = TOOLS[tool];
 	const length = 176;
@@ -333,7 +326,7 @@ export function exampleReview({
 		return {
 			id: plan.id,
 			name: plan.name,
-			version: plan.version,
+			version: member ? undefined : plan.version,
 			state: state === "queued" ? "queued" : runState,
 			reason: runState === "failed" ? "The time limit was reached." : undefined,
 			span:
@@ -353,7 +346,6 @@ export function exampleReview({
 				id: "p1",
 				summary: "A trip with no arrival time counts as an overnight trip.",
 				nextStep: "Return false when the arrival is missing, and add that case to the tests.",
-				part: SOURCE,
 				place: "overnight.ts · Line 43",
 				evidence: evidence(tool),
 				history: words.history,
@@ -364,7 +356,6 @@ export function exampleReview({
 				id: "p2",
 				summary: "No test covers a departure after the arrival on the same day.",
 				nextStep: "Add a case where the train leaves at 23:10 and the stored arrival is 22:50.",
-				part: TEST,
 				place: "overnight.test.ts · Line 18",
 				evidence: {
 					kind: "QUOTE",
@@ -417,54 +408,6 @@ export function exampleReview({
 					}),
 				);
 
-	const parts: WorkPart[] = [
-		{ id: "description", label: "Description", coverage: "read" },
-		{ id: "discussion", label: "Conversation · 6 comments", coverage: "read" },
-		{ id: SOURCE, label: SOURCE, added: 18, removed: 4, coverage: "read" },
-		{ id: TEST, label: TEST, added: 41, removed: 2, coverage: "read" },
-		{
-			id: "board",
-			label: "packages/timetable/src/board/ArrivalBoard.tsx",
-			added: 12,
-			removed: 7,
-			coverage: "read",
-		},
-		{
-			id: "format",
-			label: "packages/timetable/src/board/format-date.ts",
-			added: 9,
-			removed: 0,
-			coverage: "read",
-		},
-		{ id: "readme", label: "packages/timetable/README.md", added: 6, removed: 1, coverage: "read" },
-		{
-			id: "lines",
-			label: "packages/timetable/fixtures/night-lines.json",
-			added: 1280,
-			removed: 0,
-			coverage: "partial",
-			reason: "Lines 1–400 of 1,280",
-		},
-		{
-			id: "lock",
-			label: "pnpm-lock.yaml",
-			added: 212,
-			removed: 180,
-			coverage: "notRead",
-			reason: "Generated file",
-		},
-	];
-	if (partial) {
-		parts.splice(7, 0, {
-			id: "seed",
-			label: "packages/timetable/fixtures/seed-passengers.sql",
-			added: 96,
-			removed: 0,
-			coverage: "unavailable",
-			reason: `${tool === "github" ? "GitHub" : "GitLab"} did not return this file`,
-		});
-	}
-
 	const repository = exampleReference({
 		...words.origin,
 		kind: "scm.repository",
@@ -496,14 +439,6 @@ export function exampleReview({
 		},
 		state: state ?? (at === undefined ? "finished" : "running"),
 		reason: state === "queued" ? "2 reviews are ahead of this one." : undefined,
-		unconfirmed: unconfirmed
-			? [
-					{
-						id: "w-3f",
-						problems: checks.flatMap((item) => item.problems.map((problem) => problem.summary)),
-					},
-				]
-			: undefined,
 		queuedAt: new Date(started - 21_000),
 		startedAt: state === "queued" ? undefined : new Date(started),
 		endedAt: ended && state !== "queued" ? new Date(time(Math.min(cut, length))) : undefined,
@@ -511,8 +446,6 @@ export function exampleReview({
 		tokens: runs.reduce((sum, run) => sum + (run.tokens ?? 0), 0),
 		runs,
 		checks,
-		partsLabel: words.partsLabel,
-		parts: state === "queued" ? [] : parts,
 	};
 }
 

@@ -25,7 +25,7 @@ export interface ListLevelHeaderProps {
 	 * The place that the list is narrowed to, or the person whose work it holds, with a link to its
 	 * level. The other of the two is in the path.
 	 */
-	narrowedTo?: { kind: "place" | "person"; name: string; link?: ReactElement };
+	narrowedTo?: { kind: "structure" | "person"; name: string; link?: ReactElement };
 	/** The time that the list covers, in words: "This week", "23 to 29 December". */
 	period?: string;
 	/** Previous and next mark of the picture under the stack. */
@@ -73,8 +73,8 @@ export function ListLevelHeader({
 							narrowedTo === undefined
 								? undefined
 								: {
-										label: narrowedTo.kind === "place" ? "In" : "By",
-										icon: narrowedTo.kind === "place" ? MapPinIcon : UserRoundIcon,
+										label: narrowedTo.kind === "structure" ? "In" : "By",
+										icon: narrowedTo.kind === "structure" ? MapPinIcon : UserRoundIcon,
 										value: (
 											<InlineLink tone="muted" render={narrowedTo.link}>
 												<bdi>{narrowedTo.name}</bdi>

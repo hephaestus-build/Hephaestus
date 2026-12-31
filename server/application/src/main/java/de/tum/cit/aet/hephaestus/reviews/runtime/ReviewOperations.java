@@ -6,7 +6,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
@@ -288,8 +288,8 @@ class ReviewOperations {
         String id = hash(body, "id");
         int from = from(body);
         var source = source(binding, id);
-        var step = history.step(
-                new RunHistory.Reader(binding.workspace(), source.account(), null, () -> true), source.run(), id);
+        var step = history.stepForRun(
+                new RunHistory.Reader(binding.workspace(), source.account(), null, null, () -> true), source.run(), id);
         var text = step.value();
         if (text == null) return object().put("state", step.state());
         require(CanonicalDigest.sha256Hex(text).equals(source.digest()), "invalid");

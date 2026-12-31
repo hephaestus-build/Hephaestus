@@ -1,15 +1,19 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -24,20 +28,28 @@ import org.jspecify.annotations.Nullable;
  */
 record WorkItemQuery(SortedMap<String, List<String>> values) {
     static final String ACTIVITY = "activity";
+    /** Asked through a team of the reader, and not by name. */
+    static final String TEAM_REVIEWER = "team-reviewer";
+
     private static final int MAX_CHOICES = 50;
     private static final int MAX_DAYS = 400;
 
-    private static final Set<String> SEVERAL = Set.of("tool", "type", "status", "person");
-    private static final Set<String> ONE = Set.of("of", "role", "stage", "from", "to", "measure");
-    /** Agreed names that no read can answer yet. */
-    private static final Set<String> UNANSWERED = Set.of("team", "q");
+    private static final Set<String> SEVERAL =
+            Set.of("tool", "type", "status", "person", "repository", "project", "team", "group");
+    private static final Set<String> ONE = Set.of("of", "role", "stage", "from", "to", "measure", "event", "q");
+    /** The keys that name a place. */
+    private static final Set<String> PLACES = Set.of("repository", "project", "team", "group");
+    /** The word of a tool for its teams, and the tool. {@link WorkTypes#places} knows the words for a repository. */
+    private static final Map<String, IntegrationKind> TEAMS =
+            Map.of("team", IntegrationKind.GITHUB, "group", IntegrationKind.GITLAB);
     /** What a tool can say about its activity. The other keys are facts that only stored work has. */
-    private static final Set<String> OF_ACTIVITY = Set.of("of", "tool", "type", "person", "from", "to");
+    private static final Set<String> OF_ACTIVITY =
+            Set.of("of", "tool", "type", "person", "repository", "project", "team", "group", "from", "to", "event");
 
     private static final Set<String> OF_CHANGES = Set.of("draft", "changes", "failed", "review", "merge", "merged");
     private static final Map<String, Set<String>> VALUES = Map.of(
             "of", Set.of("items", ACTIVITY),
-            "role", Set.of("author", "reviewer", "reviewed", "assignee"),
+            "role", Set.of("author", "reviewer", TEAM_REVIEWER, "reviewed", "assignee"),
             "stage", Set.of("opened", "review", "merged"),
             "status", Set.of("draft", "changes", "failed", "review", "merge", "open", "merged", "closed"),
             "measure", Set.of("first-review", "merge"));
@@ -51,8 +63,6 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
         var values = new TreeMap<String, List<String>>();
         parameters.forEach((key, given) -> {
             if (beside.contains(key)) return;
-            if (UNANSWERED.contains(key))
-                throw new InvalidInputException("Work cannot be filtered by " + key + " yet.");
             boolean several = SEVERAL.contains(key);
             if (!several && !ONE.contains(key))
                 throw new InvalidInputException("Work has no such filter. Check the address.");
@@ -86,6 +96,7 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
         });
         if (has("from") != has("to")) throw new InvalidInputException("Give from and to together.");
         if (has("from") && !day("to").isAfter(day("from"))) throw new InvalidInputException("Choose a to after from.");
+        if (has("event") && !ofActivity()) throw new InvalidInputException("Give event only with of=activity.");
         if (ofActivity()) {
             if (!OF_ACTIVITY.containsAll(values.keySet()))
                 throw new InvalidInputException("Activity takes only the filters "
@@ -115,12 +126,37 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
         return has("of");
     }
 
+    /** Whether the question names a place, so that only work in a repository or project answers it. */
+    boolean placed() {
+        return PLACES.stream().anyMatch(this::has);
+    }
+
+    /** The teams or groups that the query names, each as its tool and its number. */
+    List<String> teams(String key) {
+        var tool = Objects.requireNonNull(TEAMS.get(key));
+        return all(key).stream().map(id -> tool.name() + ":" + id).toList();
+    }
+
+    boolean ofTeamRequests() {
+        return TEAM_REVIEWER.equals(get("role"));
+    }
+
     /** Whether every answer is a pull request or a merge request. */
     boolean changesOnly() {
         return has("stage")
                 || has("measure")
-                || Set.of("reviewer", "reviewed").contains(String.valueOf(get("role")))
+                || Set.of("reviewer", TEAM_REVIEWER, "reviewed").contains(String.valueOf(get("role")))
                 || (has("status") && OF_CHANGES.containsAll(all("status")));
+    }
+
+    /** The first moment of the period. */
+    Instant start() {
+        return day("from").atStartOfDay(ZoneOffset.UTC).toInstant();
+    }
+
+    /** The first moment after the period. */
+    Instant end() {
+        return day("to").atStartOfDay(ZoneOffset.UTC).toInstant();
     }
 
     LocalDate day(String key) {
@@ -137,10 +173,55 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
         return ChronoUnit.DAYS.between(day("from"), day("to"));
     }
 
+    WorkItemQuery onlyPlaces() {
+        var places = new TreeMap<>(values);
+        places.keySet().retainAll(PLACES);
+        return new WorkItemQuery(places);
+    }
+
     WorkItemQuery with(String key, String value) {
         var changed = new TreeMap<>(values);
         changed.put(key, List.of(value));
         return new WorkItemQuery(changed);
+    }
+
+    /** The question of one group: the list takes it and gives exactly the counted items. */
+    WorkItemQuery narrowed(Map<String, String> by) {
+        var result = this;
+        for (var entry : by.entrySet()) {
+            switch (entry.getKey()) {
+                case "day" -> {
+                    var day = LocalDate.parse(entry.getValue());
+                    result = result.with("from", day.toString())
+                            .with("to", day.plusDays(1).toString());
+                }
+                case "week" -> {
+                    // The period can begin or end inside the week.
+                    var monday = LocalDate.parse(entry.getValue());
+                    var from = day("from");
+                    var to = day("to");
+                    result = result.with("from", (monday.isBefore(from) ? from : monday).toString())
+                            .with("to", (monday.plusDays(7).isAfter(to) ? to : monday.plusDays(7)).toString());
+                }
+                case "person" -> {
+                    result = result.with("person", entry.getValue());
+                    if (!ofActivity()) result = result.with("role", Objects.requireNonNullElse(get("role"), "author"));
+                }
+                default -> result = result.with(entry.getKey(), entry.getValue());
+            }
+        }
+        return result;
+    }
+
+    /**
+     * The period of equal length before the asked one. Null without a period, and for the latest recorded change of
+     * stored work: a later change moved it, so what changed in an earlier period is not known.
+     */
+    @Nullable
+    WorkItemQuery previous(boolean staged) {
+        if (!has("from") || (!ofActivity() && !has("stage") && !staged)) return null;
+        var from = day("from");
+        return with("from", from.minusDays(days()).toString()).with("to", from.toString());
     }
 
     /** The one text of this question: keys in order, values percent-encoded. A client passes it on unchanged. */

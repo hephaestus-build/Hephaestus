@@ -647,7 +647,7 @@ jobs:
               - 'server/application/src/main/java/**/github/**'
               # ci-path-selection.test.ts names files of these packages, so a move of one runs that test.
               - 'server/application/src/main/java/**/reviews/step/**'
-              - 'server/application/src/main/java/**/aimodels/runtime/**'
+              - 'server/application/src/main/java/**/ai/runtime/**'
               - 'server/application/src/main/java/**/operations/release/kubernetes/**'
               - 'server/application/src/main/java/**/{Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,Release,Slack}Properties.java'
               # ci-server-image.test.ts checks that each path of `server-image-platform` names a file.
@@ -1089,14 +1089,14 @@ jobs:
               - 'scripts/resolve-release-images.ts'
               - 'scripts/lib/built-images.ts'
               - 'server/application/src/main/java/**/reviews/step/**'
-              - 'server/application/src/main/java/**/aimodels/runtime/**'
+              - 'server/application/src/main/java/**/ai/runtime/**'
               # The release history drill proves which revision each restart and rollback records.
               - 'server/application/src/main/java/**/operations/release/kubernetes/**'
               # The removal drill proves on a cluster that a deleted question stops the reply that runs on it,
               # and that no later model request holds the removed text.
-              - 'server/application/src/main/java/**/mentor/conversation/**'
-              - 'server/application/src/main/java/**/mentor/runtime/**'
-              - 'server/application/src/main/java/**/agentruns/run/{AgentRuns,AgentRunRepository}.java'
+              - 'server/application/src/main/java/**/mentoring/conversation/**'
+              - 'server/application/src/main/java/**/mentoring/runtime/**'
+              - 'server/application/src/main/java/**/ai/run/{AgentRuns,AgentRunRepository}.java'
               - 'server/application/src/main/resources/application*.yml'
               - 'docker/postgres/**'
               - '.github/workflows/ci-kubernetes.yml'

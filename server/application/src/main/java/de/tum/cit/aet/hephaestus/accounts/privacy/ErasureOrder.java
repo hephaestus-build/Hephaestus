@@ -21,9 +21,6 @@ import java.util.List;
  * a check of what it reads. The server does not start if this list and the stores of the modules differ.
  */
 final class ErasureOrder {
-    /** The last step. It redacts what other people's conversations read of rows that every other step erases. */
-    static final String COPIES = "conversation_entry_tool_result_copy";
-
     private ErasureOrder() {}
 
     record Step(Owner owner, String store) {}
@@ -41,23 +38,17 @@ final class ErasureOrder {
             new Step(REVIEWS, "calibration_session"),
             // Remove captures while the reviews still identify the copies of the person.
             new Step(REVIEWS, "calibration_capture"),
-            new Step(REVIEWS, "person_evidence_copy"),
-            // After person_evidence_copy, whose step cancels the jobs and deletes the inputs of most attempts.
-            new Step(REVIEWS, "review_attempt_input"),
-            // After cancellation of the jobs, while the evidence receipts still identify their steps.
-            new Step(REVIEWS, "review_step"),
             // Delete personal targets before Work retires a capture and its shared traces.
             new Step(REVIEWS, "review_target"),
             new Step(WORK, "artifact"),
             new Step(ACCOUNTS, "event_publication"),
-            new Step(MENTOR, "conversation_entry_feedback_copy"),
             // Before the reviews and the results: a review that still runs finds its version gone and writes no result.
             new Step(WORK, "captured_version"),
             new Step(MENTOR, "feedback_response"),
             // Clear the actor before the thread messages that name the actor are removed.
             new Step(DELIVERY, "feedback_thread_resolution_actor"),
             new Step(MENTOR, "feedback_thread_resolution"),
-            // Before feedback_copy and conversation_entry, whose rows name the replies.
+            // Before feedback_copy, whose rows name the replies.
             new Step(MENTOR, "slack_reply_deletion"),
             new Step(MENTOR, "work_copy_generation"),
             new Step(MENTOR, "feedback_copy"),
@@ -93,11 +84,7 @@ final class ErasureOrder {
             new Step(WORKSPACES, "host_pairing"),
             new Step(Owner.INSTANCE, "research_disclosure"),
             new Step(Owner.INSTANCE, "research_disclosure_subject"),
-            new Step(MENTOR, "conversation_entry"),
-            new Step(MENTOR, "conversation_turn"),
-            new Step(MENTOR, "conversation"),
             new Step(AI, "llm_usage_event"),
-            new Step(AI, "review_job"),
             new Step(WORK, "activity_automation"),
             new Step(MENTOR, "slack_message"),
             new Step(WORK, "activity_event"),
@@ -105,6 +92,7 @@ final class ErasureOrder {
             new Step(MENTOR, "slack_personal_context_grant"),
             new Step(MENTOR, "slack_channel_consent_event"),
             new Step(MENTOR, "slack_participant_consent"),
+            new Step(MENTOR, "slack_channel_member"),
             new Step(ACCOUNTS, "identity_restriction"),
             new Step(WORK, "organization"),
             new Step(WORK, "outline_collection"),
@@ -148,7 +136,6 @@ final class ErasureOrder {
             new Step(WORK, "outline_comment"),
             new Step(WORK, "outline_revision"),
             new Step(WORK, "outline_document"),
-            new Step(MENTOR, "mentor_check_in"),
             new Step(MENTOR, "mentor_contact_settings"),
             new Step(MENTOR, "mentoring_plan_person"),
             new Step(MENTOR, "mentoring_plan_person_milestone"),
@@ -214,9 +201,7 @@ final class ErasureOrder {
             // After every step whose rows these copies find.
             new Step(MENTOR, "review_item_copied_identity"),
             new Step(ACCOUNTS, "person_data_request"),
-            // After the steps that erase what these events would write, and before the last step.
+            // After the steps that erase what these events would write.
             new Step(CONNECTIONS, "provider_event"),
-            new Step(CONNECTIONS, "provider_event_replay"),
-            // Always last, for the reason that its name gives.
-            new Step(MENTOR, COPIES));
+            new Step(CONNECTIONS, "provider_event_replay"));
 }

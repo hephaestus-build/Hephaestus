@@ -20,6 +20,7 @@ class GitLabConnectConfiguration {
                 Set.of("/webhooks/gitlab/connections/**"),
                 new ConnectableTool.ScopeWordsDTO("project", "projects"),
                 false,
+                true,
                 true);
     }
 

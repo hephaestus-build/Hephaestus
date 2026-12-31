@@ -6,13 +6,20 @@ import {
 	type Dispatch,
 	type SetStateAction,
 } from "react";
-import type { EvidencePiece, FigJamSection, VisibleReference } from "@/api/types.gen";
+import type { EvidencePiece, VisibleReference } from "@/api/types.gen";
 import { isAvailableReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
 
+/** One section of a board, with the elements that a review can cite. */
+interface CitedSection {
+	id?: string;
+	title?: string;
+	elements: readonly { id: string; kind: string; text: string }[];
+}
+
 type Target =
 	| { messageTs: string; text: string }
-	| { section: FigJamSection }
+	| { section: CitedSection }
 	| { passage: string; heading?: string; documentText?: string };
 
 interface Destination {

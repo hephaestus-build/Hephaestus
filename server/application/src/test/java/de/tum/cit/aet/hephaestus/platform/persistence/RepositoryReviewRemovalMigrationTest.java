@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.practices.version.RepositoryPracticeRemovalCounts;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureFixtures;
@@ -29,6 +30,8 @@ class RepositoryReviewRemovalMigrationTest {
         var owner = PostgreSQLTestContainer.asOwner(database);
         PracticeMigrationFixture.upgradeBefore(owner, "prod", "-feat-runtime.xml");
         execute(owner, seed("seed"));
+        // No connection reads this repository, so an earlier change set of the upgrade ended its items.
+        execute(owner, "UPDATE item SET removed_at=now() WHERE workspace_id=974450");
         execute(owner, """
             WITH pin AS (
                 SELECT '[{"slot":"review","kind":"CHAT","model":{"options":{"practiceModelCalls":36,"practiceOutputTokens":48000}}}]'::jsonb AS models
@@ -177,6 +180,68 @@ class RepositoryReviewRemovalMigrationTest {
             """)).hasStackTraceContaining("ck_review_kind");
         assertThatThrownBy(() -> execute(owner, "UPDATE review_batch SET from_at=NULL WHERE workspace_id=974450"))
                 .hasStackTraceContaining("null value in column \"from_at\"");
+    }
+
+    /** Each row belongs to work that stays and points at a row that goes, so the deletion would lose or orphan it. */
+    @Test
+    void shouldNameEachKindOfRowThatStillNeedsARepositoryReview() throws Exception {
+        String name = "repository_review_needs_" + UUID.randomUUID().toString().replace("-", "");
+        var database = TestDatabaseCleanup.createDatabase(name);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", "-feat-runtime.xml");
+        execute(owner, seed("seed"));
+        // The replica role leaves out the foreign keys, so a row needs only the columns that the check reads.
+        execute(database, """
+            SET session_replication_role = replica;
+            INSERT INTO text_source(workspace_id,source_kind,feedback_id,result_id,person_account_id,ordinal,practice_id,review_id,review_audience)
+            VALUES(974450,'RESULT',gen_random_uuid(),'00000000-0000-4000-8000-000000974467',974450,0,974453,
+                   '00000000-0000-4000-8000-000000974464','OPERATIONAL');
+            INSERT INTO board_feedback(id,workspace_id,board_id,review_id,request_id,body,created_at)
+            VALUES(gen_random_uuid(),974450,1,'00000000-0000-4000-8000-000000974464',gen_random_uuid(),'Invented',now());
+            INSERT INTO conversation_turn(id,conversation_id,created_at,request_id,status,surface,workspace_id,run_id,account_id)
+            VALUES(gen_random_uuid(),gen_random_uuid(),now(),'invented','DONE','APP',974450,'00000000-0000-4000-8000-000000974466',974450);
+            INSERT INTO item(id,workspace_id,kind,source_id,parent_id) VALUES(974480,974450,'scm.issue',974480,974457);
+            INSERT INTO review_batch(id,workspace_id,kind,from_at,to_at,status,pause_reason,origin,schedule_id)
+            VALUES(gen_random_uuid(),974450,'scm.pull_request',now()-interval '1 day',now(),'PAUSED','BUDGET_EXHAUSTED','SCHEDULE',
+                   '00000000-0000-4000-8000-000000974458');
+            INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience,batch_id)
+            VALUES('00000000-0000-4000-8000-000000974481',974450,974452,'scm.pull_request','ITEM','v2','BACKFILL',now(),
+                   'ITEM_REVISION','PERSONAL','00000000-0000-4000-8000-000000974459');
+            INSERT INTO review_job(id,review_id,workspace_id,status,processing_status,input,config_snapshot,trace_id,submitted_at,run_id,completed_at)
+            VALUES(gen_random_uuid(),'00000000-0000-4000-8000-000000974481',974450,'COMPLETED','DONE','{}','{}',repeat('d',32),now(),
+                   '00000000-0000-4000-8000-000000974466',now());
+            INSERT INTO review_practice(review_id,workspace_id,practice_id,status,level)
+            VALUES('00000000-0000-4000-8000-000000974481',974450,974455,'DONE','ITEM');
+            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,state)
+            VALUES('00000000-0000-4000-8000-000000974481',974450,974455,974452,'scm.pull_request','v2','JUDGED');
+            INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,outcome,summary,facts,recorded_at)
+            VALUES('00000000-0000-4000-8000-000000974482',974450,'00000000-0000-4000-8000-000000974481',974455,974456,974452,
+                   'scm.pull_request','v2','MET','Invented','{}',now());
+            INSERT INTO problem_lineage(id,prior_result_id,recorded_at,result_id,comparison,workspace_id,problem_id)
+            VALUES(gen_random_uuid(),'00000000-0000-4000-8000-000000974467',now(),'00000000-0000-4000-8000-000000974482','NEW',
+                   974450,gen_random_uuid());
+            RESET session_replication_role;
+            """);
+        assertStops(
+                owner,
+                "other data needs them (board_feedback: 1, conversation_turn: 1, item: 1, problem_lineage: 1, result: 1,"
+                        + " review: 1, review_batch: 1, review_item: 1, review_job: 1, review_practice: 1, text_source: 1)."
+                        + " It deleted nothing.");
+    }
+
+    @Test
+    void shouldStopWhenAReviewOfAnItemEndedForAReasonThatGoes() throws Exception {
+        String name = "repository_review_reason_" + UUID.randomUUID().toString().replace("-", "");
+        var database = TestDatabaseCleanup.createDatabase(name);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", "-feat-runtime.xml");
+        execute(owner, seed("seed"));
+        execute(owner, """
+            UPDATE review SET status='FAILED',stop_reason='USAGE_UNVERIFIABLE' WHERE id='00000000-0000-4000-8000-000000974462'
+            """);
+        assertStops(owner, "(USAGE_UNVERIFIABLE: 1). It changed nothing.");
     }
 
     private static void assertStops(PostgreSQLTestContainer.TestDatabase owner, String reason) {

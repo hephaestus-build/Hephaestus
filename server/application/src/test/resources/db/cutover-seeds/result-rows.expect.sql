@@ -66,7 +66,7 @@ BEGIN
         ('A trial must name the revision and the subject of its answer as a result does',
             (SELECT report->'candidates' FROM review WHERE id = '00000000-0000-4000-8000-000000981713')::text,
             '[{"practiceId": 981704, "revision": "v2", "outcome": "MET", "about": {"accountId": 981703, "role": "AUTHOR"}}]'::jsonb::text),
-        ('Each review item must keep what its receipts say, and an erased receipt must stay refused',
+        ('Each review item must keep what its receipts say, an erased receipt must stay refused, and a missing one must stay missing',
             (SELECT jsonb_agg(detail->'custody' ORDER BY review_id) FROM review_item
             WHERE workspace_id = 981700 AND detail->'custody' IS NOT NULL)::text,
             '[{"complete": true, "refused": false, "repositoryIds": [7],
@@ -78,6 +78,16 @@ BEGIN
                           ORDER BY review_id, subject)
             FROM review_item_copied_identity WHERE workspace_id = 981700)::text,
             ARRAY['09/both/f/t', '09/named/f/f', '09/writer/f', '10/named/f']::text),
+        ('A comment that stands must be in the plan with its receipt, so that nobody is told twice',
+            (SELECT array_agg(concat_ws('/', right(problem_id::text, 2), place, state, receipt, reason)
+                          ORDER BY problem_id, place)
+            FROM feedback_plan WHERE workspace_id = 981700)::text,
+            ARRAY['32/PRIVATE/CLOSED/told on the work', '32/WORK/SAID/provider:32',
+              '34/PRIVATE/CLOSED/told on the work', '34/WORK/SAID/provider:34']::text),
+        ('The plan must not keep words of the problem',
+            (SELECT array_agg(concat_ws('/', right(problem_id::text, 2), state, places::text, names::text) ORDER BY problem_id)
+            FROM feedback_plan_problem WHERE workspace_id = 981700)::text,
+            ARRAY['32/OPEN/{}/{}', '34/OPEN/{}/{}']::text),
         ('An open erasure must not name the store that went',
             (SELECT jsonb_build_array(selections_json::jsonb, counts_json::jsonb, completed_json::jsonb) FROM person_data_request
             WHERE id = '00000000-0000-4000-8000-000000981753')::text,

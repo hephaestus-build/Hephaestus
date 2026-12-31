@@ -145,16 +145,17 @@ class AdminPasskeyScopeArchitectureTest extends HephaestusArchitectureTest {
         void asksForNoPasskey() {}
     }
 
-    /** Silent mode is the only handler that accepts an earlier check in place of a recent one. */
+    /** Only a stop that an admin must be able to use at once accepts an earlier check in place of a recent one. */
     @Test
-    void shouldAcceptAnEarlierPasskeyCheckOnlyForSilentMode() {
+    void shouldAcceptAnEarlierPasskeyCheckOnlyForAStop() {
         assertThat(classes.stream()
                         .map(JavaClass::reflect)
                         .flatMap(type -> Arrays.stream(type.getDeclaredMethods()))
                         .filter(method ->
                                 AnnotatedElementUtils.hasAnnotation(method, EarlierPasskeyCheckSuffices.class))
                         .map(method -> method.getDeclaringClass().getSimpleName() + "." + method.getName()))
-                .containsExactly("SilentModeAdminController.updateSilentMode");
+                .containsExactlyInAnyOrder(
+                        "SilentModeAdminController.updateSilentMode", "EmergencyStopAdminController.turnOn");
     }
 
     private static AdminAccess.Scope scope(Class<?> annotation) {

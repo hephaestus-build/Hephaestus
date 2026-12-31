@@ -6,7 +6,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Answer;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -132,8 +133,9 @@ class AnotherLookIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(all())
                 .singleElement()
                 .satisfies(review -> assertThat(review.getStatus()).isEqualTo(ReviewStatus.PARTIAL));
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM review_assignment WHERE workspace_id=?", Long.class, workspace))
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT count(*) FROM review_assignment WHERE workspace_id=?", Long.class, workspace))
                 .as("no run reads the work")
                 .isZero();
     }

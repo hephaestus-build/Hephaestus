@@ -21,6 +21,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
  * What the addresses of the source-control tools share: one read of what the caller sees in one tool, and the people in
  * it. Each tool has its own addresses, words and answers.
  */
+@NamedInterface("people")
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor

@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.evidence.CaseEvidence;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -25,6 +26,7 @@ public class CalibrationCleanup {
     private final OwnerScope owners;
     private final SavedCaseRepository cases;
     private final RuntimeClient client;
+    private final CaseEvidence evidence;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate read;
 
@@ -32,11 +34,13 @@ public class CalibrationCleanup {
             OwnerScope owners,
             SavedCaseRepository cases,
             RuntimeClient client,
+            CaseEvidence evidence,
             ApplicationEventPublisher events,
             PlatformTransactionManager transactions) {
         this.owners = owners;
         this.cases = cases;
         this.client = client;
+        this.evidence = evidence;
         this.events = events;
         read = new TransactionTemplate(transactions);
         read.setPropagationBehavior(Propagation.REQUIRES_NEW.value());
@@ -44,6 +48,8 @@ public class CalibrationCleanup {
     }
 
     public record Removed(long workspaceId, long accountId, UUID sessionId) {}
+
+    public record CaseRemoved(long workspaceId, UUID caseId, long itemId) {}
 
     private List<UUID> addresses(long ws, long account, boolean includeUnbound) {
         return Objects.requireNonNull(read.execute(status -> {
@@ -55,6 +61,14 @@ public class CalibrationCleanup {
     void capture(long ws, long account, UUID capture) {
         for (var id : cases.findSessionIdsOfCase(ws, account, capture))
             events.publishEvent(new Removed(ws, account, id));
+        cases.findCapture(ws, account, capture)
+                .ifPresent(row -> events.publishEvent(new CaseRemoved(ws, capture, row.itemId())));
+    }
+
+    /** The copy belongs to the workspace, and the transaction that deletes the case belongs to a person. */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void remove(CaseRemoved command) {
+        evidence.removeCase(command.workspaceId(), command.caseId(), command.itemId());
     }
 
     public void workspace(long ws, boolean includeUnbound) {

@@ -18,8 +18,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.TokenConnections;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubTokenAccounts;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
@@ -414,13 +414,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     void shouldRecordTheAccountOfATokenConnectionOnce() {
         var tokenWorkspace =
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("token-" + UUID.randomUUID()));
-        long connectionId = context.getBean(ConnectionProvisioning.class)
-                .withToken(
-                        tokenWorkspace.getId(),
-                        new GitHubPatConfig(null),
-                        "acme",
-                        "token",
-                        "connect-" + tokenWorkspace.getId());
+        long connectionId =
+                TokenConnections.connect(context, tokenWorkspace.getId(), new GitHubPatConfig(null), "acme", "token");
         assertThat(connections.findById(connectionId).orElseThrow().getRoot()).isNull();
         var accounts = context.getBean(GitHubTokenAccounts.class);
 

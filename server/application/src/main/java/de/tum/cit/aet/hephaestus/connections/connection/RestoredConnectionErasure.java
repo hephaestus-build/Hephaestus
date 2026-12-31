@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Ends again a connection that a database restore brought back. Its removal gives it the date of its erasure back, and
@@ -56,16 +57,20 @@ class RestoredConnectionErasure implements RestoredDisconnects {
                 && connectionLifecycle.keepAgain(connection, clock.instant().plus(KEEP_DATA));
     }
 
+    /** One transaction, also when only the stores outside the database have something to erase. */
     @Override
-    public boolean disconnectAgain(long workspaceId, long connectionId) {
+    @Transactional
+    public boolean disconnectAgain(long workspaceId, long connectionId, Instant erasedAt) {
         var connection =
                 connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElse(null);
-        if (connection == null
-                || (connection.getState() == ConnectionState.DISCONNECTED && connection.getEraseAfter() == null))
-            return false;
-        var cause = recovery(connectionId, "Disconnected again after a database restore");
+        if (connection == null) return false;
         var ref = new WorkspaceConnectionRef(
                 connection.getKind(), workspaceId, connection.getProviderAccountId(), connectionId);
+        if (connection.getState() == ConnectionState.DISCONNECTED && connection.getEraseAfter() == null) {
+            erasures.repeatOutside(ref, erasedAt);
+            return false;
+        }
+        var cause = recovery(connectionId, "Disconnected again after a database restore");
         connectionLifecycle.disconnectForErasure(connection, cause, () -> erasures.erase(ref));
         return true;
     }

@@ -42,7 +42,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The order in which recovery replays journal kinds, and the step arguments that each kind's references give. A kind
@@ -62,6 +61,7 @@ final class RecoveryOrder {
             WORKSPACE_PURGED,
             WORKSPACE_DELETION_REQUESTED,
             COLLECTION_ERASED,
+            // The upgrade deleted the old conversations, also in a restored database, so this has no step of its own.
             ENTRY_DELETED,
             CONVERSATION_DELETED,
             RECORD_DELETED,
@@ -197,31 +197,13 @@ final class RecoveryOrder {
                 .toList();
     }
 
-    static List<PersonDataRecovery.MessageDeletion> messageDeletions(List<Replay> replays) {
-        return of(replays, ENTRY_DELETED).stream()
-                .map(fact ->
-                        new PersonDataRecovery.MessageDeletion(id(fact, "workspaceId"), uuid(fact, "entryId"), (Long)
-                                fact.refs().get("beforeRevision")))
-                .toList();
-    }
-
-    static List<PersonDataRecovery.ConversationDeletion> conversationDeletions(List<Replay> replays) {
-        return of(replays, CONVERSATION_DELETED).stream()
-                .map(fact -> new PersonDataRecovery.ConversationDeletion(
-                        id(fact, "workspaceId"), id(fact, "accountId"), instant(fact, "through"), entryIds(fact)))
-                .toList();
-    }
-
-    /** The entries that a conversation delete erased; null for a fact that names none. */
-    private static @Nullable List<UUID> entryIds(PersonDataRecovery.Replay fact) {
-        return fact.refs().get("entryIds") instanceof List<?> ids
-                ? ids.stream().map(UUID.class::cast).toList()
-                : null;
-    }
-
     static Set<UUID> recordDeletions(List<Replay> replays) {
         Set<UUID> records = new LinkedHashSet<>();
-        for (var fact : of(replays, RECORD_DELETED)) records.add(uuid(fact, "recordId"));
+        for (var fact : of(replays, RECORD_DELETED)) {
+            records.add(uuid(fact, "recordId"));
+            if (fact.refs().get("joinedIds") instanceof List<?> joined)
+                joined.stream().map(UUID.class::cast).forEach(records::add);
+        }
         return records;
     }
 }

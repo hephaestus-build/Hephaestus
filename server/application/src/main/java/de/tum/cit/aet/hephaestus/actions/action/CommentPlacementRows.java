@@ -89,15 +89,6 @@ UPDATE comment_placement SET seen='UNKNOWN', readback = CASE WHEN state = 'RETRA
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-UPDATE comment_placement SET seen='UNKNOWN', state = 'WRITE_STARTED', write_started_at = :startedAt, stop_reason='DELIVERY_UNCONFIRMED',last_error=NULL,readback='UNKNOWN'
-         WHERE workspace_id = :workspaceId AND owner_id = :ownerId AND copy_id = :copyId
-           AND state = 'PLANNED' AND write_started_at IS NULL
-           AND external_ref IS NULL AND posted_at IS NULL AND write_key IS NOT NULL
-""", nativeQuery = true)
-    int beginWrite(long workspaceId, UUID ownerId, UUID copyId, Instant startedAt);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
 UPDATE comment_placement SET seen=CASE WHEN seen='GONE' AND edited_ref=:#{#location.ref()} THEN 'GONE' ELSE 'PRESENT' END,
             state = 'POSTED', posted_at = :postedAt,
             external_ref = :#{#location.ref()}, external_url = :#{#location.url()}, thread_ref = coalesce(thread_ref,:#{#location.thread()}),
@@ -127,20 +118,6 @@ UPDATE comment_placement SET seen='UNKNOWN', state = 'FAILED', stop_reason = NUL
 """, nativeQuery = true)
     int recordAbsent(long workspaceId, UUID ownerId, UUID copyId, String error);
 
-    // A confirmed deletion keeps the observed marker but releases its address. Refusing a later write
-    // restores that observation, never the address of the deleted comment.
-    String SEEN_BEFORE_WRITE =
-            "CASE WHEN observed_marker IS NULL THEN 'NOTHING' WHEN edited_ref IS NULL THEN 'GONE' ELSE 'PRESENT' END,";
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-UPDATE comment_placement SET seen=""" + SEEN_BEFORE_WRITE + """
-            state='FAILED',stop_reason=NULL,last_error=:error,write_started_at=NULL,write_sent_at=NULL,readback='ABSENT'
-         WHERE workspace_id = :workspaceId AND owner_id = :ownerId AND copy_id = :copyId
-           AND state = 'WRITE_STARTED' AND external_ref IS NULL AND posted_at IS NULL
-""", nativeQuery = true)
-    int recordNotWritten(long workspaceId, UUID ownerId, UUID copyId, String error);
-
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
 UPDATE comment_placement SET write_sent_at = :at
@@ -151,36 +128,10 @@ UPDATE comment_placement SET write_sent_at = :at
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-UPDATE comment_placement SET write_sent_at = :at
-         WHERE workspace_id = :workspaceId AND owner_id = :ownerId
-           AND state = 'WRITE_STARTED' AND external_ref IS NULL AND posted_at IS NULL
-""", nativeQuery = true)
-    int recordWriteSent(long workspaceId, UUID ownerId, Instant at);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-UPDATE comment_placement SET seen=""" + SEEN_BEFORE_WRITE + """
-            state='WITHHELD',stop_reason=NULL,last_error=NULL,write_started_at=NULL,write_sent_at=NULL,readback='ABSENT'
-
-         WHERE workspace_id = :workspaceId AND owner_id = :ownerId AND copy_id = :copyId
-           AND state = 'WRITE_STARTED' AND external_ref IS NULL AND posted_at IS NULL
-""", nativeQuery = true)
-    int withholdNotWritten(long workspaceId, UUID ownerId, UUID copyId);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
 UPDATE comment_placement SET state='WITHHELD',stop_reason=NULL,last_error=NULL
         WHERE workspace_id=:workspaceId AND owner_id=:ownerId AND state='PLANNED' AND (write_started_at IS NULL OR readback = 'ABSENT')
 """, nativeQuery = true)
     int withholdPlanned(long workspaceId, UUID ownerId);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-UPDATE comment_placement SET state='PLANNED',last_error=NULL WHERE workspace_id=:workspaceId AND owner_id=:ownerId
-          AND state='FAILED' AND external_ref IS NULL AND posted_at IS NULL AND NOT (copy_id=ANY(CAST(:removed AS uuid[])))
-          AND write_started_at IS NULL
-""", nativeQuery = true)
-    int retryNotWritten(long workspaceId, UUID ownerId, UUID[] removed);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
@@ -228,13 +179,6 @@ UPDATE comment_placement SET state='WITHHELD',stop_reason=NULL,last_error=NULL
           AND copy_id=:copyId AND state='PLANNED' AND (write_started_at IS NULL OR readback = 'ABSENT')
 """, nativeQuery = true)
     int withholdCopy(long workspaceId, UUID ownerId, UUID copyId);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-UPDATE comment_placement SET last_error=:detail
-        WHERE workspace_id=:workspaceId AND owner_id=:ownerId AND copy_id IN (:copyIds) AND state='PLANNED'
-""", nativeQuery = true)
-    int recordPlannedError(long workspaceId, UUID ownerId, Collection<UUID> copyIds, @Nullable String detail);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """

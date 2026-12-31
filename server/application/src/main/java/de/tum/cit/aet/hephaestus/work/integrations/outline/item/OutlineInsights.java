@@ -8,8 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO.WorkCountBeforeDTO;
+import de.tum.cit.aet.hephaestus.work.api.WorkCountDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Occurrence;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.OpenComment;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineInsightsDTO.OutlineCollectionDTO;
@@ -25,7 +24,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.AbstractMap.SimpleEntry;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -136,8 +134,7 @@ public class OutlineInsights {
     }
 
     // The documents that match, each with the occurrences that made it match.
-    private record Found(
-            Shelf shelf, List<Match> matches, @Nullable WorkCountBeforeDTO before) {}
+    private record Found(Shelf shelf, List<Match> matches) {}
 
     private record Match(Shelved document, List<Occurrence> rows) {
         long count(String kind) {
@@ -197,7 +194,8 @@ public class OutlineInsights {
         var matches = found == null ? List.<Match>of() : found.matches();
         var documents = matches.stream().map(Match::document).toList();
         return new OutlineInsightsDTO(
-                new WorkCountDTO(documents.size(), filter.query(Map.of()), found == null ? null : found.before()),
+                // Sync reads the revisions of a few documents at a time, so an earlier period can lack some.
+                new WorkCountDTO(documents.size(), filter.query(Map.of()), null),
                 unresolved(documents, filter, Map.of()),
                 quiet(documents, quietSince, filter, Map.of()),
                 quietSince,
@@ -261,16 +259,7 @@ public class OutlineInsights {
         var collections = Objects.requireNonNullElse(filter.collection(), List.<String>of());
         var result = shelves.flatMap(outline -> outline.read(workspaceId, accountId, shelf -> {
             requireAll(collections, shelf.collections().keySet());
-            WorkCountBeforeDTO before = null;
-            if (from != null && to != null) {
-                var earlier = from.minusDays(ChronoUnit.DAYS.between(from, to));
-                // Its filter must list the documents, and a list refuses such a day.
-                if (isAccepted(earlier))
-                    before = new WorkCountBeforeDTO(
-                            matches(shelf, filter, subjects, earlier, from).size(),
-                            filter.query(Map.of("from", earlier, "to", from)));
-            }
-            return answer.apply(new Found(shelf, matches(shelf, filter, subjects, from, to), before));
+            return answer.apply(new Found(shelf, matches(shelf, filter, subjects, from, to)));
         }));
         if (result.isEmpty()) requireAll(collections, Set.of());
         return result;
@@ -326,9 +315,12 @@ public class OutlineInsights {
     private Set<Subject> subjects(long workspaceId, long accountId, List<String> persons) {
         // Only members reach this read, and it shows an admin no more than any other member.
         var reader = new PeopleService.Reader(accountId, true, false);
+        var own = PersonKeys.ofMember(accountId);
         return persons.stream()
-                .map(key -> key.equals("me") ? PersonKeys.ofMember(accountId) : key)
-                .flatMap(key -> people.one(workspaceId, reader, key).accounts().stream())
+                .map(key -> key.equals("me") || key.equals(own)
+                        ? people.me(workspaceId, reader)
+                        : people.one(workspaceId, reader, key))
+                .flatMap(person -> person.accounts().stream())
                 .map(PersonAccountDTO::reference)
                 .filter(account ->
                         IntegrationKind.OUTLINE.name().equals(account.origin().provider()))

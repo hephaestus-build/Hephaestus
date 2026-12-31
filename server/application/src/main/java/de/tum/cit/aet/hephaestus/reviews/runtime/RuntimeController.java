@@ -5,10 +5,9 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.object;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
-import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.BoardTextRun;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -44,11 +43,11 @@ class RuntimeController {
             "gone",
             "unsupported",
             "budget",
+            "paused",
             "wrongAudience",
             "trial",
             "unknown",
             "unbound",
-            "paused",
             "outOfOrder");
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY, DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -103,32 +102,39 @@ class RuntimeController {
                 var session = new Binding(ws, owner, account, epoch, audience);
                 return object().put("ok", true).set("value", sessions.invoke(session, op, body));
             }
-            if (owner.startsWith("run:" + BoardTextRun.PREFIX)) {
-                require(principal.equals("system") && audience.equals("OPERATIONAL") && epoch == 1, "denied");
-                String run = owner.substring(4);
-                sameRun(op, body, run);
-                return object().put("ok", true).set("value", texts.invoke(ws, run, op, body));
-            }
             var binding = new RuntimeBinding(ws, UUID.fromString(owner.substring(4)), principal, epoch, audience);
             require(owner.equals(binding.owner()), "denied");
             sameRun(op, body, binding.run().toString());
             return object().put("ok", true).set("value", operations.invoke(binding, op, body));
         } catch (SecurityException denied) {
-            return refused(op, "denied");
+            return refused(op, "denied", denied);
         } catch (IllegalArgumentException | DateTimeParseException | JacksonException invalid) {
             String message = invalid.getMessage();
-            return refused(op, message != null && REFUSALS.contains(message) ? message : "invalid");
+            return refused(op, message != null && REFUSALS.contains(message) ? message : "invalid", invalid);
         }
     }
 
     /** The engine takes a refusal as an answer, so this line is its only trace here. */
-    private static JsonNode refused(String op, String reason) {
+    private static JsonNode refused(String op, String reason, RuntimeException cause) {
         log.atInfo()
                 .addKeyValue("event.name", "runtime.call.refused")
                 .addKeyValue("runtime.operation", op)
                 .addKeyValue("runtime.refusal", reason)
+                .addKeyValue("runtime.rule", rule(cause))
                 .log("Refused a call of the engine");
         return object().put("ok", false).put("reason", reason);
+    }
+
+    /** The place in this package that refused. The message of a parser can quote the call, so it is not in the log. */
+    private static String rule(RuntimeException cause) {
+        for (var frame : cause.getStackTrace()) {
+            String type = frame.getClassName();
+            if (type.startsWith(RuntimeController.class.getPackageName() + ".")
+                    && !frame.getMethodName().equals("require"))
+                return type.substring(type.lastIndexOf('.') + 1) + "." + frame.getMethodName() + ":"
+                        + frame.getLineNumber();
+        }
+        return "unknown";
     }
 
     private static void sameRun(String op, JsonNode body, String run) {

@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 import { isVisibleReference } from "@/lib/item-reference";
 import { toast } from "@/lib/toast";
 import { exampleReference } from "@/stories/integrations/test-data";
@@ -52,16 +52,16 @@ import { ObserverStub } from "@/test/observers";
 import { holdReadRetry } from "@/test/read-retry";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
-beforeAll(
-	async () =>
-		loadRouteCode(
-			"/w/acme/admin/practices/reviews",
-			"/w/acme/admin/practices/reviews/results",
-			"/w/acme/admin/practices/reviews/problems",
-			"/w/acme/admin/practices/reviews/overview",
-		),
-	ROUTE_RENDER_WAIT.timeout,
-);
+beforeAll(async () => {
+	await loadRouteCode(
+		"/w/acme/admin/practices/reviews",
+		"/w/acme/admin/practices/reviews/results",
+		"/w/acme/admin/practices/reviews/problems",
+		"/w/acme/admin/practices/reviews/overview",
+	);
+	// The list of calls loads this when a reader opens a call, outside the route chunks.
+	await import("@/areas/reviews/admin/practice-reviews/ReviewCallDetail");
+}, ROUTE_RENDER_WAIT.timeout);
 
 const REVIEWS = "/w/acme/admin/practices/reviews";
 const OVERVIEW = `${REVIEWS}/overview`;
@@ -865,7 +865,7 @@ describe("the calls of a review", () => {
 		await userEvent
 			.setup()
 			.click(within(calls).getByRole("button", { name: "Call details for Check issue link" }));
-		await screen.findByText(/The change links issue 42/u);
+		await screen.findByText(/The change links issue 42/u, undefined, ROUTE_RENDER_WAIT);
 		server.use(
 			http.get(detailPath, () =>
 				HttpResponse.json({ ...answeredCall, contentState: "DELETED", answer: null }),
@@ -1011,6 +1011,11 @@ describe("the way to a review an accepted ask created", () => {
 			[OLD_ID]: () => HttpResponse.json(reviewAs(OLD_ID, "PARTIAL")),
 			[NEW_ID]: () => HttpResponse.json(reviewAs(NEW_ID, "RUNNING")),
 		});
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/runs/:run/events", () =>
+				HttpResponse.json({ content: [] }),
+			),
+		);
 		const bodies = answerAsks(
 			() => HttpResponse.json(accepted),
 			() => HttpResponse.json(accepted),
@@ -1054,7 +1059,8 @@ describe("the way to a review an accepted ask created", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		expect(new URLSearchParams(router.history.location.search).get("view")).toBe("workspace");
-		await screen.findAllByText("Running", undefined, ROUTE_RENDER_WAIT);
+		// A review with workflow runs opens as the live page of the review.
+		await screen.findByRole("region", { name: "Summary" }, ROUTE_RENDER_WAIT);
 		expect(readsOf(NEW_ID).length).toBeGreaterThan(0);
 		expect(bodies).toHaveLength(1);
 		expect(
@@ -1090,7 +1096,10 @@ describe("the way to a review an accepted ask created", () => {
 	});
 
 	it("keeps the way to the new review while the work's sheet and the first read of that review fail", async () => {
-		serveReviews({ [NEW_ID]: () => HttpResponse.json(reviewAs(NEW_ID, "QUEUED")) });
+		// A queued review has no workflow run yet.
+		serveReviews({
+			[NEW_ID]: () => HttpResponse.json({ ...reviewAs(NEW_ID, "QUEUED"), runs: [] }),
+		});
 		const trace = `*/workspaces/:workspaceSlug/practices/items/${base.item.id}/trace`;
 		server.use(
 			http.get(

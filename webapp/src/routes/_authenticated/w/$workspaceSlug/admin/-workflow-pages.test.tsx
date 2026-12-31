@@ -3,10 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it, vi } from "vitest";
 import { z } from "zod";
-import type { RunSummary } from "@/api/types.gen";
+import type { FeedbackPlanEntry, RunSummary } from "@/api/types.gen";
 import { reviewDetail } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import closed from "@/areas/reviews/admin/workflows/closed-issue.fixture.json";
 import graph from "@/areas/reviews/admin/workflows/default.fixture.json";
+import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
 import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import { FakeEventSource } from "@/test/fake-event-source";
@@ -72,6 +73,164 @@ it("shows only operational facts for Mentor activity, even when a response conta
 	expect(table.queryByText(/Personal words|Private workflow|Private conversation/u)).toBeNull();
 	expect(table.getByRole("link", { name: "Open Run" }).getAttribute("href")).toBe(route);
 });
+it("offers no other page before the first run", async () => {
+	server.use(
+		http.get("*/workspaces/acme/runs", () =>
+			HttpResponse.json({ page: 0, totalPages: 0, totalElements: 0, content: [] }),
+		),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(root);
+	await screen.findByText("No runs yet.", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+});
+it("keeps the way back from a later page that is empty", async () => {
+	server.use(
+		http.get("*/workspaces/acme/runs", () =>
+			HttpResponse.json({ page: 0, totalPages: 2, totalElements: 26, content: [] }),
+		),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(root);
+	await userEvent.click(await screen.findByRole("button", { name: "Next" }, ROUTE_RENDER_WAIT));
+	await screen.findByText("No runs on this page.");
+	expect(screen.getByRole("button", { name: "Previous" })).toHaveProperty("disabled", false);
+});
+/** Opens a run at its one closed step and shows `value` as the detail that the step kept. */
+async function openKeptDetail(value: string) {
+	const step = {
+		position: 1,
+		kind: "progress",
+		operation: "read",
+		node: "source",
+		path: ["source", "0"],
+		at: end,
+		state: "finished",
+		attempts: [],
+		ids: [],
+		sourcePath: [],
+		detailId: "read-one",
+		attempt: 1,
+	};
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/:id", () =>
+			HttpResponse.json({ ...review, runs: [summary], outcomes: [] }),
+		),
+		http.post("*/workspaces/acme/calibration/workflow", () =>
+			HttpResponse.json({ ...view, graph, version: "420" }),
+		),
+		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [step] })),
+		http.get("*/workspaces/acme/runs/:run/steps/read-one", () =>
+			HttpResponse.json({ state: "available", value }),
+		),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(route);
+	await userEvent.click(
+		await screen.findByRole("rowheader", { name: /Check practices/u }, ROUTE_RENDER_WAIT),
+	);
+	await userEvent.click(await screen.findByRole("button", { name: "Read sources" }));
+}
+const readRecord = (query: object, receipt: object, pages?: object[]) =>
+	JSON.stringify({
+		kind: "read",
+		input: query,
+		output: { receipt: { query, status: "complete", ...receipt }, pages },
+	});
+it.each([
+	[
+		"a record it cannot read",
+		JSON.stringify({ kind: "other" }),
+		["These details are unavailable."],
+	],
+	["plain text", "No changed files.", ["No changed files."]],
+	[
+		"a read that got only a part",
+		readRecord(
+			{ op: "source", scope: "change" },
+			{ status: "unavailable", scanned: 1, omitted: [{ source: "diff", reason: "UNKNOWN" }] },
+		),
+		[
+			"Changed files",
+			"1 file",
+			"Read status · unavailable",
+			"diff · The reason is unavailable.",
+			"The text of this read was not kept.",
+		],
+	],
+	[
+		"a read with no passage",
+		readRecord({ op: "history", path: "a.ts" }, { status: "partial" }, []),
+		["Read the history of a.ts", "Read status · partial", "No passages recorded."],
+	],
+	[
+		"a search",
+		readRecord(
+			{ op: "search", pattern: "Retry", scope: "tests", glob: "*.ts" },
+			{ matches: 0 },
+			[],
+		),
+		["Search for “Retry” in *.ts", "No matches."],
+	],
+	["a list", readRecord({ op: "list", root: "src" }, {}, []), ["List files in src"]],
+	["references", readRecord({ op: "references", symbol: "retry" }, {}, []), ["Find uses of retry"]],
+	[
+		"an answer without a judgment",
+		JSON.stringify({
+			kind: "agent",
+			output: "Plain answer",
+			rejections: [{ attempt: 1, reason: "The quote is not in the file.", field: "evidence.0" }],
+		}),
+		[
+			"The full record of this answer was not kept.",
+			"Plain answer",
+			"Rejected answers",
+			"evidence.0",
+		],
+	],
+	[
+		"the turns of an answer",
+		JSON.stringify({
+			kind: "agent",
+			turns: [
+				{ instructions: "Check.", rejected: { reason: "No severity.", field: "severity" } },
+				{ instructions: "Read.", read: { op: "list", root: "src" } },
+				{ instructions: "Judge.", answer: "Met." },
+				{ instructions: "Judge again." },
+			],
+		}),
+		[
+			"Turn 1 · Answer refused",
+			"Turn 2 · List files in src",
+			"Turn 3 · Answer",
+			"Turn 4 · No usable reply",
+		],
+	],
+	[
+		"a quoted line from no kept passage",
+		JSON.stringify({
+			kind: "agent",
+			prompt: "Check.",
+			input: { evidence: [] },
+			output: {
+				kind: "result",
+				judgment: {
+					summary: "The retry has no limit.",
+					outcome: "COULD_NOT_DETERMINE",
+					problems: [
+						{ quotes: [{ source: "x", revision: "r", from: 1, to: 2, quote: "while (true)" }] },
+					],
+				},
+			},
+		}),
+		["The retry has no limit.", "while (true)", "Instructions"],
+	],
+])("shows the kept detail of a step for %s", async (_name, value, shown) => {
+	await openKeptDetail(value);
+	for (const text of shown) {
+		await screen.findByText(text, { exact: false }, ROUTE_RENDER_WAIT);
+	}
+});
 it("loads every page of steps and opens the stored detail from the recorded version", async () => {
 	const step = {
 		position: 1,
@@ -136,14 +295,115 @@ it("loads every page of steps and opens the stored detail from the recorded vers
 	server.use(
 		http.get("*/workspaces/acme/runs/:run/events", ({ request }) => {
 			after = new URL(request.url).searchParams.get("cursor");
-			return new HttpResponse(null, { status: 403 });
+			return HttpResponse.json({ status: 403 }, { status: 403 });
 		}),
 	);
 	stream?.fail();
-	await screen.findByText("Couldn’t load this review", {}, ROUTE_RENDER_WAIT);
+	await screen.findByText("The steps of one run are not available.", {}, ROUTE_RENDER_WAIT);
+	screen.getByRole("region", { name: "Summary" });
 	expect(after).toBe("3");
 	expect(screen.queryByText("Read README.md, lines 3–9.")).toBeNull();
 	await waitFor(() => expect(stream?.closed).toBe(true));
+});
+
+/** The page of a review with one comment that nobody could confirm. */
+function commentPage(answer: () => Response, canDecide = true) {
+	const sent: unknown[] = [];
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/:id", () =>
+			HttpResponse.json({ ...review, runs: [summary], outcomes: [] }),
+		),
+		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/acme/practices/items/:item/feedback-plan", () =>
+			HttpResponse.json({ n: 1, entries: [unconfirmed], canDecide }),
+		),
+		http.put(
+			"*/workspaces/acme/practices/items/:item/feedback-plan/sends/:key/posted",
+			async ({ request, params }) => {
+				sent.push({ item: params.item, key: params.key, body: await request.json() });
+				return answer();
+			},
+		),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(route);
+	return sent;
+}
+const unconfirmed = {
+	problemId: "77777777-7777-7777-7777-777777777777",
+	state: "SAYING",
+	unsure: true,
+	sendKey: "send-1",
+} satisfies FeedbackPlanEntry;
+
+it("asks whether an unconfirmed comment is on the work and shows who answered", async () => {
+	const sent = commentPage(() =>
+		HttpResponse.json({
+			n: 2,
+			entries: [
+				{
+					problemId: unconfirmed.problemId,
+					state: "PLANNED",
+					unsure: false,
+					decidedBy: "Lena Okafor",
+					decidedAt: end,
+				} satisfies FeedbackPlanEntry,
+			],
+			canDecide: true,
+		}),
+	);
+	await screen.findByText("Is this comment on the work?", undefined, ROUTE_RENDER_WAIT);
+	await userEvent.click(screen.getByRole("button", { name: "No" }));
+	await screen.findByText(/Waiting · Lena Okafor checked the work/u);
+	expect(screen.queryByText("Is this comment on the work?")).toBeNull();
+	expect(sent).toStrictEqual([{ item: review.item.id, key: "send-1", body: { posted: false } }]);
+});
+
+it("keeps the question when the answer was not saved", async () => {
+	commentPage(() => HttpResponse.json({ status: 500 }, { status: 500 }));
+	await userEvent.click(await screen.findByRole("button", { name: "Yes" }, ROUTE_RENDER_WAIT));
+	await screen.findByText("We could not save your answer. Try again.");
+	screen.getByText("Is this comment on the work?");
+});
+
+it("asks an admin to confirm access before they answer for the work of somebody else", async () => {
+	commentPage(() =>
+		HttpResponse.json(
+			{ status: 403, type: problemType("step-up-required"), maxAgeSeconds: 300 },
+			{ status: 403 },
+		),
+	);
+	await userEvent.click(await screen.findByRole("button", { name: "Yes" }, ROUTE_RENDER_WAIT));
+	await screen.findByRole("dialog", { name: "Confirm access" });
+	expect(screen.queryByText("We could not save your answer. Try again.")).toBeNull();
+});
+
+it("asks nothing of a reader who may not answer", async () => {
+	commentPage(() => HttpResponse.json({ status: 403 }, { status: 403 }), false);
+	await screen.findByText("Comment not confirmed yet", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByText("Is this comment on the work?")).toBeNull();
+	expect(screen.queryByRole("button", { name: "Yes" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "No" })).toBeNull();
+});
+
+it("shows nothing about the comments to a reader who may not see them", async () => {
+	let asked = false;
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/:id", () =>
+			HttpResponse.json({ ...review, runs: [summary], outcomes: [] }),
+		),
+		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/acme/practices/items/:item/feedback-plan", () => {
+			asked = true;
+			return HttpResponse.json({ status: 403 }, { status: 403 });
+		}),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(route);
+	await screen.findByRole("region", { name: "Summary" }, ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(asked).toBe(true));
+	expect(screen.queryByText("Couldn’t load the comments on the work")).toBeNull();
+	expect(screen.queryByText("Comments on the work")).toBeNull();
 });
 
 it("sends the question of Run again with the request for a new review", async () => {
@@ -505,9 +765,6 @@ it("reads personal steps from the member route without an admin request", async 
 		http.get(`*/workspaces/acme/my-reviews/${review.id}`, () => HttpResponse.json(trace)),
 		http.get("*/workspaces/acme/my-reviews", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/practices/items/:item/own-trace", () => HttpResponse.json(trace)),
-		http.get("*/workspaces/acme/my-reviews/:review/calls", () =>
-			HttpResponse.json({ reviewId: review.id, calls: [], workflows: [], contentState: "SHOWN" }),
-		),
 		http.get(`${endpoint}/events`, ({ request }) => {
 			const cursor = new URL(request.url).searchParams.get("cursor");
 			cursors.push(cursor);

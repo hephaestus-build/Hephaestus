@@ -21,7 +21,7 @@ import {
 import { toast } from "@/lib/toast";
 
 import { client } from "@/api/client.gen";
-import { clearDrafts } from "@/areas/mentor/lib/composer-drafts";
+import { clearDrafts } from "@/areas/mentoring/lib/composer-drafts";
 import environment from "@/environment";
 import { handlerFailures, server, unansweredRequests } from "@/mocks/server";
 import { FakeEventSource } from "@/test/fake-event-source";
@@ -136,9 +136,10 @@ document.head.append(
 );
 
 // jsdom has no EventSource; the conversation opens one wherever it shows. A test that drives
-// the stream reads `FakeEventSource.latest()`.
+// the stream reads `FakeEventSource.latest()`. It is assigned, because a test's
+// `vi.unstubAllGlobals()` would remove a stub for the rest of the file.
 if (typeof globalThis.EventSource !== "function") {
-	vi.stubGlobal("EventSource", FakeEventSource);
+	Object.assign(globalThis, { EventSource: FakeEventSource });
 }
 
 // The app places its toast region in the root route (`ToastHost`). A test of a hook, a component or a

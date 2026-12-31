@@ -83,10 +83,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "Result", // direct workspace_id scalar
             "ReviewItemCopiedIdentity", // direct workspace_id scalar
             "FeedbackCopiedIdentity", // direct workspace_id scalar
-            // Hephaestus conversation ledger — every table carries a direct workspace_id scalar
-            "Conversation",
-            "ConversationEntry",
-            "ConversationTurn",
             "SessionRecord", // direct workspace_id scalar
             // Through Workspace.organizationId (ID-based relationship via JOIN)
             "OrganizationMembership", // organizationId -> Workspace.organizationId
@@ -132,7 +128,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "LearningGoal", // The profile goes with the person to every workspace.
             "FeedbackPreference", // The profile goes with the person to every workspace.
             "OwnNote", // The profile goes with the person to every workspace.
-            "PersonalGoal", // Account owner policy, also before a person joins a workspace.
             "Organization", // Synced from GitHub, workspace is set separately
             "Workspace", // Is the tenant root
             "WorkspaceSlugReservation", // Instance-wide DNS namespace tombstones
@@ -176,7 +171,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "StoredSystemSecret", // Secrets that the instance generates for itself, sealed by the system key
             "ProvenanceSigningKey", // Instance keys that sign the provenance records of generated text
             "AccountExport", // GDPR Art. 20 self-service export; account-scoped, spans workspaces
-            "MentorCheckIn", // A person's agreed check-in: account-owned, with no workspace
             "MentorContactSettings", // A person's contact settings: account-owned, with no workspace
             "LoginProvider", // Instance-scoped OAuth login provider (sign-in option); not workspace-scoped
             "ConsentDecision", // Account-scoped consent evidence; spans workspaces
@@ -186,6 +180,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "OperatorStatement", // Who runs this server
             "DatabaseRestore", // The last restore of the whole database
             "SilentMode", // One state for all sends of this instance
+            "EmergencyStopRow", // One stop for all work of this instance
             "ReleaseActivation", // Each rollout of this instance's server, by its Deployment revision
             "GitHubWebhookRedeliveryPosition" // Where webhook redelivery of the instance's one GitHub App reads from
             );

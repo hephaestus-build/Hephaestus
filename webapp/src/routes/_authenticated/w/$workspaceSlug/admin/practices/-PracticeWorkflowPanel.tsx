@@ -5,11 +5,12 @@ import {
 	getPracticeWorkflowQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import {
+	calibrationWorkflow,
 	publishPracticeVersions,
 	putPracticeVersionsInUse,
 	savePracticeDraft,
 } from "@/api/sdk.gen";
-import type { PracticeVersion } from "@/api/types.gen";
+import type { PracticeVersion, WorkflowBase } from "@/api/types.gen";
 import {
 	WorkspacePracticePanel,
 	type WorkspacePracticePanelProps,
@@ -27,7 +28,7 @@ import { Calibration } from "./-Calibration";
 import { useRefreshPractices } from "./-refresh-practices";
 import { useWorkflowTest } from "./-use-workflow-test";
 import { workflowPreview, versionTitle } from "./-workflow-preview";
-import { workflowRefusal } from "./-workflow-refusal";
+import { hasNewerWorkflowDraft, workflowRefusal } from "./-workflow-refusal";
 
 export function PracticeWorkflowPanel({
 	practiceSlug,
@@ -83,6 +84,20 @@ export function usePracticeWorkflow(
 	const query = useQuery({ ...options, enabled, staleTime: 0, gcTime: 0 });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	const refresh = useRefreshPractices(workspaceSlug);
+	// The workflow draft that the admin knows of: their own save, or the one that a refusal named.
+	const [workflowBase, setWorkflowBase] = useState<WorkflowBase>();
+	const readWorkflowDraft = async () => {
+		const { data } = await calibrationWorkflow({
+			path: { workspaceSlug },
+			body: { workflow: practiceSlug },
+			throwOnError: true,
+		});
+		const { draft, draftRevision, practices } = data;
+		return {
+			source: data.files["workflow.ts"],
+			base: { expectedVersion: draft, draftRevision, practices },
+		};
+	};
 	const change = useMutation({
 		scope: practiceCatalogStructureScope(workspaceSlug),
 		mutationKey: getPracticeWorkflowQueryKey({
@@ -141,11 +156,21 @@ export function usePracticeWorkflow(
 	const setup = workflowPreview(preview, {
 		onSave: (edit) =>
 			change.mutate(async () => {
+				const source = "files" in edit ? edit.files["workflow.ts"] : undefined;
 				const body =
 					"files" in edit
-						? { ...edit, expectedVersionId }
+						? {
+								...edit,
+								expectedVersionId,
+								...(source !== undefined && workflowBase && { workflowBase }),
+							}
 						: { ...edit, expectedVersionId, baseVersionId: base?.id };
 				const { data } = await savePracticeDraft({ path, body, throwOnError: true });
+				if (source !== undefined) {
+					// The draft is saved. If this read fails, the next save asks about the draft again.
+					const own = await readWorkflowDraft().catch(() => undefined);
+					setWorkflowBase(own?.source === source ? own.base : undefined);
+				}
 				const saved = data.find((row) => row.slug === practiceSlug);
 				if (!saved) {
 					throw new Error("The response did not include this practice. Refresh its versions.");
@@ -180,15 +205,23 @@ export function usePracticeWorkflow(
 		onUse: (targets) =>
 			change.mutate(async () => {
 				await putPracticeVersionsInUse({ path, body: { targets }, throwOnError: true });
+				// The base names the versions in use before this change. A draft in use needs no base.
+				setWorkflowBase(undefined);
 				return { message: "Version in use" };
 			}),
 	});
 	const onRefresh = () => {
-		void query.refetch().then((result) => {
-			if (result.isSuccess) {
-				change.reset();
-			}
-		});
+		const newerDraft = hasNewerWorkflowDraft(change.error) ? readWorkflowDraft() : undefined;
+		void Promise.all([query.refetch(), newerDraft])
+			.then(([result, draft]) => {
+				if (draft) {
+					setWorkflowBase(draft.base);
+				}
+				if (result.isSuccess) {
+					change.reset();
+				}
+			})
+			.catch(() => toast.error("We could not refresh the workflow."));
 	};
 	return {
 		status: "ready",

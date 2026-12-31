@@ -1,0 +1,170 @@
+package de.tum.cit.aet.hephaestus.mentoring.runtime;
+
+import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+
+/** The calls that every kind of session makes. The kind gives its own check, which this holds through each answer. */
+@Component
+@ConditionalOnServerRole
+@ConditionalOnProperty("hephaestus.runtime.url")
+@RequiredArgsConstructor
+class SessionCalls {
+    /**
+     * The session reports an end that it owes. It gets no content back, so a check that no longer passes does not hold
+     * the end up.
+     */
+    private static final Set<String> ENDS = Set.of("read", "spoken", "removed");
+
+    private final TransactionTemplate transactions;
+    private final SessionModel models;
+    private final SessionRetention retention;
+    private final TogetherCalls together;
+    private final FeedbackPractices practices;
+    private final Workspaces workspaces;
+    private final SessionTurns turns;
+
+    /**
+     * @param hold locks what the session's access rests on until the transaction ends, or refuses
+     * @param route the model that the session is bound to now; empty when it has none
+     */
+    record Caller(
+            long workspace,
+            String session,
+            Supplier<ServingAnswer.Go> hold,
+            Function<ServingAnswer.Go, Optional<ModelRoute>> route) {}
+
+    /**
+     * The permission, or the reason against it. A paused workspace is an answer, so the engine does not ask again as it
+     * does after a failure. While somebody changes the rights of a person, the call fails and the engine repeats it.
+     */
+    static ServingAnswer.Go go(ServingAnswer answer) {
+        return switch (answer) {
+            case ServingAnswer.Go go -> go;
+            case ServingAnswer.Wait(var reason)
+            when reason == WaitReason.BUSY ->
+                throw new IllegalStateException("Somebody changes the rights of a person");
+            case ServingAnswer.Wait _ -> throw new IllegalArgumentException("paused");
+            case ServingAnswer.Ended _ -> throw new SecurityException();
+        };
+    }
+
+    <T> T held(Caller caller, Function<ServingAnswer.Go, T> work) {
+        return Objects.requireNonNull(
+                transactions.execute(status -> work.apply(caller.hold().get())));
+    }
+
+    JsonNode invoke(Caller caller, String op, JsonNode body) {
+        return switch (op) {
+            case "model" ->
+                held(caller, go -> {
+                    var model = models.describe(caller.route().apply(go).orElseThrow(SessionModel::unbound));
+                    var operations = model.putArray("operations");
+                    together.operations().forEach(operations::add);
+                    return model;
+                });
+            // A person who left asks nothing any more, but what they wrote still ends by age.
+            case "retention" -> retention.answer(caller.workspace());
+            case "together" -> together(caller, body);
+            // It carries no content, so a session whose person left reports its last turn too.
+            case "ended" -> {
+                turns.ended(caller.workspace(), caller.session(), text(body, "end"));
+                var unfinished = body.get("unfinished");
+                if (unfinished != null) {
+                    var items = list(unfinished.path("items")).stream()
+                            .map(JsonNode::asString)
+                            .toList();
+                    transactions.executeWithoutResult(status -> together.unfinished(
+                            caller.workspace(), caller.session(), text(unfinished, "reason"), items));
+                }
+                yield JsonNodeFactory.instance.objectNode().put("recorded", true);
+            }
+            case "practices" -> held(caller, go -> practices(caller.workspace()));
+            case "opens" ->
+                held(caller, go -> {
+                    var answer = JsonNodeFactory.instance.objectNode();
+                    var open = answer.putArray("open");
+                    together.opens(caller.workspace(), caller.session(), body.path("circle"), list(body.path("of")))
+                            .forEach(open::add);
+                    return answer;
+                });
+            case "appears" ->
+                held(caller, go -> {
+                    together.appears(
+                            caller.workspace(),
+                            caller.session(),
+                            list(body.path("subjects")).stream()
+                                    .map(JsonNode::asString)
+                                    .toList());
+                    return JsonNodeFactory.instance.objectNode().put("recorded", true);
+                });
+            default -> throw new IllegalArgumentException("unsupported");
+        };
+    }
+
+    /** The practices that people of the workspace see, whole and in catalog order. */
+    private JsonNode practices(long workspace) {
+        var answer = JsonNodeFactory.instance
+                .objectNode()
+                .put(
+                        "workspace",
+                        workspaces
+                                .find(workspace)
+                                .map(WorkspaceFacts::displayName)
+                                .orElseThrow());
+        var rows = answer.putArray("practices");
+        for (var practice : practices.list(workspace)) {
+            var row = rows.addObject()
+                    .put("id", practice.slug())
+                    .put("title", practice.name())
+                    .put("criteria", practice.criteria());
+            if (practice.whyItMatters() != null) row.put("whyItMatters", practice.whyItMatters());
+            if (practice.whatGoodLooksLike() != null) row.put("whatGoodLooksLike", practice.whatGoodLooksLike());
+            if (practice.guide() != null) row.put("guide", practice.guide());
+        }
+        return answer;
+    }
+
+    private JsonNode together(Caller caller, JsonNode body) {
+        String op = text(body, "op");
+        String key = text(body, "key");
+        return Objects.requireNonNull(transactions.execute(status -> {
+            String model = null;
+            if (!ENDS.contains(op)) {
+                var go = caller.hold().get();
+                // The signed record of the text names the model that the session has now.
+                if (op.equals("say"))
+                    model = caller.route().apply(go).flatMap(models::name).orElse(null);
+            }
+            return together.call(caller.workspace(), caller.session(), op, key, body.path("request"), model);
+        }));
+    }
+
+    private static List<JsonNode> list(JsonNode value) {
+        if (!value.isArray()) throw new IllegalArgumentException("invalid");
+        return value.valueStream().toList();
+    }
+
+    static String text(JsonNode body, String field) {
+        var value = body.path(field);
+        if (!value.isString() || value.asString().isBlank()) throw new IllegalArgumentException("invalid");
+        return value.asString();
+    }
+}

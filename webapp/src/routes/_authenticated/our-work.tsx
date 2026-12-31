@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, useState } from "react";
 
 import { getMentorProfileOptions, getMentorProfileQueryKey } from "@/api/@tanstack/react-query.gen";
 import {
@@ -17,14 +17,10 @@ import type { LearningGoal, MentorProfile } from "@/api/types.gen";
 import {
 	MentorProfileSettings,
 	type MentorProfileState,
-} from "@/areas/mentor/profile/MentorProfileSettings";
-import {
-	type ProfileText,
-	ProfileTextDialog,
-	type SavedText,
-	wordsOf,
-} from "@/areas/mentor/profile/ProfileTextDialog";
+} from "@/areas/mentoring/profile/MentorProfileSettings";
+import { type ProfileText, type SavedText, wordsOf } from "@/areas/mentoring/profile/profile-text";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -34,6 +30,11 @@ import { pageHead } from "@/lib/page-title";
 import { readRetry } from "@/lib/panel-state";
 import { problemStatusOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import type { Route as RootRoute } from "@/routes/__root";
+
+const ProfileTextDialog = lazy(async () => {
+	const { ProfileTextDialog: Dialog } = await import("@/areas/mentoring/profile/ProfileTextDialog");
+	return { default: Dialog };
+});
 
 export const Route = createFileRoute("/_authenticated/our-work")({
 	search: {
@@ -115,13 +116,15 @@ function GoalsPage() {
 				onRemove={setRemoving}
 				onGoalState={(saved, next) => change.mutate({ kind: "goal", saved, next })}
 			/>
-			<ProfileTextDialog
-				text={writing}
-				pending={write.isPending}
-				error={write.error}
-				onSave={(text, words) => write.mutate({ text, words })}
-				onClose={() => open(undefined)}
-			/>
+			<LoadOnOpen open={writing !== undefined}>
+				<ProfileTextDialog
+					text={writing}
+					pending={write.isPending}
+					error={write.error}
+					onSave={(text, words) => write.mutate({ text, words })}
+					onClose={() => open(undefined)}
+				/>
+			</LoadOnOpen>
 			<ConfirmDialog
 				subject={removing}
 				title={(text) => REMOVAL[text.kind]}

@@ -141,6 +141,11 @@ export function isActiveReview(status: ReviewStatus): boolean {
 	return status === "QUEUED" || status === "RUNNING";
 }
 
+/** A review that ended without a result of its own: what is missing from it says nothing about the work. */
+export function endedEarly(status: ReviewStatus): boolean {
+	return status === "FAILED" || status === "CANCELLED";
+}
+
 /** Why a review stopped, as the server recorded it. */
 export const REVIEW_STOP_REASON_SENTENCES = {
 	TIMED_OUT: "It ran past the time it is allowed and was stopped.",
@@ -171,6 +176,7 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	CANCELLED: "It was canceled.",
 	MODEL_UNAVAILABLE: "The assigned AI model was unavailable.",
 	LEGACY_SCOPE_UNKNOWN: "It ran before Hephaestus recorded what it covered.",
+	EMERGENCY_STOP: "An administrator stopped Hephaestus before the review finished.",
 	ENGINE_CHANGED: "Hephaestus was updated before the review finished.",
 	CONTRACT_CHANGED: "Hephaestus was upgraded while it waited, so it stopped.",
 	NO_SANDBOX_ROOM: "Hephaestus had no room to run this review in time.",

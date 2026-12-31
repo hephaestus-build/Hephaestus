@@ -11,9 +11,9 @@ import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.consent.ResearchConsentTestSupport;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures;
-import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.BasisRow;
-import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.FeedbackRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures;
+import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.BasisRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.FeedbackRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchPseudonyms.Kind;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchPractice;
@@ -286,9 +286,11 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         long own = Objects.requireNonNull(course.item().getId());
         long foreign = Objects.requireNonNull(other.item().getId());
         data.onOtherWork(course);
-        jdbc.sql("UPDATE item SET removed_at = now() WHERE workspace_id = ? AND id = ?")
-                .params(workspace, own)
-                .update();
+        assertThat(jdbc.sql("SELECT item_end(?, ?, now())")
+                        .params(workspace, own)
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
 
         assertThat(workItems.kinds(workspace, Set.of(own, foreign, -1L)))
                 .containsOnlyKeys(own)

@@ -73,6 +73,17 @@ public class ConnectionErasures implements SmartInitializingSingleton {
     }
 
     /**
+     * The rows of the connection are erased already, and a store outside this database can be older than they are. A
+     * recovery calls this with no transaction of its own, and the owners need one.
+     */
+    @Transactional
+    public void repeatOutside(WorkspaceConnectionRef ref, Instant erasedAt) {
+        owners.orderedStream()
+                .filter(owner -> owner.covers(ref.kind()))
+                .forEach(owner -> owner.repeatOutside(ref, erasedAt));
+    }
+
+    /**
      * What a disconnect does now, or nothing if this instance does not run the integration. The disconnect of an ended
      * connection only erases its data, so it leaves no step at the provider.
      *

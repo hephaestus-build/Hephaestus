@@ -16,13 +16,13 @@ import {
 	setOwnMilestoneMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { OwnMentoringPlan, SetOwnMilestoneRequest } from "@/api/types.gen";
-import { MoveMilestoneDialog } from "@/areas/mentor/plans/MoveMilestoneDialog";
-import { dateText, milestonesOf, type PersonalMilestone } from "@/areas/mentor/plans/own-plan";
+import { MoveMilestoneDialog } from "@/areas/mentoring/plans/MoveMilestoneDialog";
+import { dateText, milestonesOf, type PersonalMilestone } from "@/areas/mentoring/plans/own-plan";
 import {
 	OwnMentoringPlansPage,
 	type OwnMentoringPlansPageProps,
 	type OwnMilestoneChange,
-} from "@/areas/mentor/plans/OwnMentoringPlansPage";
+} from "@/areas/mentoring/plans/OwnMentoringPlansPage";
 import { filedUnder } from "@/hooks/use-pending-mutation-ids";
 import { pageHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";

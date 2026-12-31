@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
+import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.actions.adapter.DeclaredActionPurge;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Account;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.WorkDoor;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -90,6 +92,9 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
     private DeclaredActionPurge purge;
 
     @Autowired
+    private WorkDoor sessions;
+
+    @Autowired
     private WebTestClient http;
 
     private Workspace workspace;
@@ -100,12 +105,15 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @BeforeEach
     void setUp() {
+        jdbc.update("DELETE FROM emergency_stop");
         SilentModeRows.turnOff(jdbc);
         tool.reset();
+        StampIntegration.agree(sessions);
         receipts.ended.clear();
         receipts.losesNext = false;
         gate.stopped.clear();
         gate.asked.set(0);
+        gate.undecided = false;
         admin = persistUser("stamper");
         workspace = createWorkspace("declared-actions", "Declared actions", "declared-actions", AccountType.ORG, admin);
         workspaceId = workspace.getId();
@@ -140,7 +148,8 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
                         StampIntegration.STAMP,
                         ActionOutcome.CONFIRMED,
                         "stamp-1",
-                        null));
+                        null,
+                        List.of()));
         // The same key is the same action: nothing is saved or sent a second time.
         assertThat(stamp("first")).isEqualTo(new Proposed.Accepted("first", ActionOutcome.CONFIRMED));
         assertThat(run()).isEmpty();
@@ -375,6 +384,28 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     @Test
+    void shouldSendLaterWithoutASpentAttemptWhenTheOwnerCannotDecideNow() {
+        stamp("busy");
+        gate.undecided = true;
+
+        assertThat(run()).containsInstanceOf(ActionResult.NotWritten.class);
+
+        assertThat(tool.writes).hasValue(0);
+        assertThat(receipts.ended).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT attempts FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
+                        Integer.class,
+                        workspaceId,
+                        DeclaredActionAdapter.idempotencyKey(workspaceId, "busy")))
+                .isZero();
+
+        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
+
+        assertThat(tool.writes).hasValue(1);
+        assertThat(receipts.ended).extracting(Receipt::outcome).containsExactly(ActionOutcome.CONFIRMED);
+    }
+
+    @Test
     void shouldAskTheOwnerAgainAndSendTheReceiptWhenTheServerDiesBeforeTheEndIsSaved() {
         stamp("stopped");
         gate.stopped.add("stopped");
@@ -465,6 +496,21 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     @Test
+    void shouldRefuseANewProposalUnderTheKeyOfAForgottenAction() {
+        stamp("gone");
+        run();
+        transaction.executeWithoutResult(_ -> actions.forget(workspaceId, List.of("gone")));
+
+        assertThat(stamp("gone"))
+                .isEqualTo(new Proposed.Refused(
+                        "The key names an action that was forgotten. A new action needs a new key."));
+
+        assertThat(run()).isEmpty();
+        assertThat(actions.find(workspaceId, "gone")).isEmpty();
+        assertThat(tool.writes).hasValue(1);
+    }
+
+    @Test
     void shouldLetAnAdminSwitchAnActionAndResetItWithARecordOfBoth() {
         settings(HttpMethod.PUT, "/QUILLROOM/STAMP_WIDGET", admin, "{\"enabled\":false}")
                 .expectStatus()
@@ -521,6 +567,93 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(setting("STAMP_WIDGET").chosen()).isNull();
     }
 
+    @Test
+    void shouldNeverSendARetryFromBeforeAStopThatIsFirstDueAfterIt() {
+        Instant cause = Instant.now();
+        stamp("before", cause);
+        gate.undecided = true;
+        assertThat(run()).as("the send waits for its retry").containsInstanceOf(ActionResult.NotWritten.class);
+
+        stopReleaseAndAllowSends();
+        var restarted = ActionTestSupport.restarted(context);
+        ActionTestSupport.due(jdbc, lane());
+
+        assertThat(ActionTestSupport.runLane(context, restarted, jdbc, lane()))
+                .contains(new ActionResult.Cancelled(ActionStopReason.SILENCED));
+
+        String reason = "Silent mode held the action back.";
+        var stored = actions.find(workspaceId, "before").orElseThrow();
+        assertThat(stored.outcome()).isEqualTo(ActionOutcome.NOT_ATTEMPTED);
+        assertThat(stored.reason()).isEqualTo(reason);
+        assertThat(receipts.ended)
+                .singleElement()
+                .returns(ActionOutcome.NOT_ATTEMPTED, Receipt::outcome)
+                .returns(reason, Receipt::reason);
+        assertThat(run()).as("the end is final").isEmpty();
+        // The session can say the same again under a new key, and the cause is still the old one.
+        assertThat(stamp("again", cause)).isEqualTo(new Proposed.Refused(DeclaredActions.HELD_BACK));
+        assertThat(actions.find(workspaceId, "again")).isEmpty();
+        assertThat(tool.writes).hasValue(0);
+
+        stamp("new");
+        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
+        assertThat(tool.writes).as("new work is sent once").hasValue(1);
+    }
+
+    @Test
+    void shouldRefuseANewActionWhileSilentModeIsOn() {
+        SilentModeRows.turnOn(jdbc);
+
+        assertThat(stamp("silent")).isEqualTo(new Proposed.Refused(DeclaredActions.HELD_BACK));
+
+        assertThat(actions.find(workspaceId, "silent")).isEmpty();
+    }
+
+    @Test
+    void shouldTakeAStampBackAfterAStopThatCameBeforeItsTurn() {
+        stamp("erase");
+        run();
+        actions.takeBack(workspaceId, "erase", Instant.now());
+
+        stopReleaseAndAllowSends();
+
+        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
+        assertThat(tool.stamps).isEmpty();
+        assertThat(actions.find(workspaceId, "erase").orElseThrow().outcome()).isEqualTo(ActionOutcome.REMOVED);
+    }
+
+    @Test
+    void shouldFindAStampFromBeforeAStopAndNotWriteItAgain() {
+        tool.losesAnswer = true;
+        stamp("lost");
+        assertThat(run()).containsInstanceOf(ActionResult.Reread.class);
+
+        stopReleaseAndAllowSends();
+
+        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
+        assertThat(tool.writes).hasValue(1);
+        assertThat(receipts.ended).extracting(Receipt::outcome).containsExactly(ActionOutcome.CONFIRMED);
+    }
+
+    /** An admin stops the instance, releases the stop, and then turns off silent mode, which the stop turned on. */
+    private void stopReleaseAndAllowSends() {
+        String token = "mock-jwt-admin-" + persistInstanceAdmin("Stop admin").getId();
+        change(HttpMethod.PUT, "/admin/settings/emergency-stop", token, null, null);
+        change(HttpMethod.DELETE, "/admin/settings/emergency-stop", token, "emergency_stop", null);
+        change(HttpMethod.PATCH, "/admin/settings/silent-mode", token, "silent_mode", "{\"engaged\":false}");
+    }
+
+    /** @param tagOf the table whose revision the change names */
+    private void change(HttpMethod method, String path, String token, @Nullable String tagOf, @Nullable String body) {
+        var request = http.method(method).uri(path).headers(headers -> {
+            headers.setBearerAuth(token);
+            if (tagOf != null)
+                headers.setIfMatch("\"" + jdbc.queryForObject("SELECT revision FROM " + tagOf, String.class) + "\"");
+        });
+        if (body != null) request.contentType(MediaType.APPLICATION_JSON).bodyValue(body);
+        request.exchange().expectStatus().isOk().expectBody(Void.class);
+    }
+
     private WebTestClient.ResponseSpec settings(HttpMethod method, String path, User user, @Nullable String body) {
         var request = http.method(method)
                 .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/action-settings" + path)
@@ -565,7 +698,21 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private Proposed stamp(String key) {
-        return propose(StampIntegration.STAMP, Map.of("text", "Seen"), key, widget);
+        return stamp(key, Instant.now());
+    }
+
+    private Proposed stamp(String key, Instant cause) {
+        return actions.propose(new Proposal(
+                widget,
+                StampIntegration.TOOL,
+                StampIntegration.STAMP,
+                Account.APP,
+                null,
+                Map.of("text", "Seen"),
+                List.of(),
+                text -> "record of " + text,
+                key,
+                cause));
     }
 
     private Proposed write(String text, List<String> quotes, String key) {
@@ -577,13 +724,23 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
                 null,
                 Map.of("text", text),
                 quotes,
+                words -> "record of " + words,
                 key,
                 Instant.now()));
     }
 
     private Proposed propose(ActionName name, Map<String, String> inputs, String key, Target target) {
         return actions.propose(new Proposal(
-                target, StampIntegration.TOOL, name, Account.APP, null, inputs, List.of(), key, Instant.now()));
+                target,
+                StampIntegration.TOOL,
+                name,
+                Account.APP,
+                null,
+                inputs,
+                List.of(),
+                text -> "record of " + text,
+                key,
+                Instant.now()));
     }
 
     private Setting setting(String action) {

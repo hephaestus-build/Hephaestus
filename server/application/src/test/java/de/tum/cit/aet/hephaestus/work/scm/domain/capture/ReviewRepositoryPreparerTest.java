@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionF
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -25,10 +24,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.integrations.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.connections.integrations.GitRefusal;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier;
-import de.tum.cit.aet.hephaestus.reviews.spi.BasisToCheck;
-import de.tum.cit.aet.hephaestus.reviews.spi.CitationCheck;
-import de.tum.cit.aet.hephaestus.reviews.spi.CitationToCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
@@ -36,7 +31,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemTransactions;
@@ -57,7 +51,10 @@ import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository.FeatureLevels;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.spi.ToolRepositories;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -76,6 +73,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Mock;
 import tools.jackson.databind.ObjectMapper;
 
 class ReviewRepositoryPreparerTest extends BaseUnitTest {
@@ -90,6 +88,9 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     private final GitCredentials credentials = mock(GitCredentials.class);
     private ScmCaptureContext context;
     private ReviewRepositoryPreparer preparer;
+
+    @Mock
+    private ToolRepositories tool;
 
     @BeforeEach
     void setupPinnedWork() {
@@ -113,7 +114,14 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         when(providers.findById(4L))
                 .thenReturn(Optional.of(
                         new IdentityProviderLookup.Provider(4L, IdentityProviderType.GITHUB, "https://scm.example")));
-        preparer = new ReviewRepositoryPreparer(git, pullRequests, connections, credentials, repositories, providers);
+        preparer = new ReviewRepositoryPreparer(
+                git,
+                pullRequests,
+                connections,
+                credentials,
+                repositories,
+                new RepositoryMonitors(List.of(tool)),
+                providers);
     }
 
     @TempDir
@@ -152,50 +160,12 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 assertThat(text.commit()).isEqualTo(base.name());
                 assertThat(text.path()).isEqualTo("reviewed.txt");
             });
-            Path inputs = root.resolve("inputs");
-            for (var entry : capture.files().entrySet()) {
-                Path file = inputs.resolve(entry.getKey());
-                Files.createDirectories(file.getParent());
-                Files.write(file, entry.getValue());
-            }
-            var verdict = new ScmCitationVerifier(mapper)
-                    .prepare(context.pinned().item(), version)
-                    .apply(new CitationCheck(
-                            1,
-                            context.pinned().item(),
-                            version,
-                            new ItemVersion(target.name(), null),
-                            new EvidenceDirectory("inputs/", inputs),
-                            List.of(
-                                    new CitationToCheck(
-                                            0,
-                                            diff.value(),
-                                            "reviewed.txt",
-                                            CitationSide.OLD,
-                                            base.name(),
-                                            1,
-                                            1,
-                                            "before"),
-                                    new CitationToCheck(
-                                            1,
-                                            diff.value(),
-                                            "reviewed.txt",
-                                            CitationSide.NEW,
-                                            head.name(),
-                                            1,
-                                            1,
-                                            "after")),
-                            List.of(new BasisToCheck(0, "worsened", 1, 0))));
             var source = mock(ScmItemService.class);
             when(source.pin(context.pinned().item(), null)).thenReturn(context.pinned());
             var current = new ScmSourceFingerprints(source, mock(ScmWorkCapture.class), new ScmItemTransactions())
                     .fingerprints(context.pinned().item(), Set.of(diff), null, mapper);
-            assertSoftly(softly -> {
-                softly.assertThat(verdict.refusals()).isEmpty();
-                softly.assertThat(SourceFingerprint.of(
-                                mapper, diff, capture.stateFor(diff, Instant.EPOCH), capture.files()))
-                        .isEqualTo(current.get(diff));
-            });
+            assertThat(SourceFingerprint.of(mapper, diff, capture.stateFor(diff, Instant.EPOCH), capture.files()))
+                    .isEqualTo(current.get(diff));
         }
     }
 
@@ -318,8 +288,14 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 new FabricLayout(root.toString()),
                 GitTransportFixtures.guarded(),
                 new SimpleMeterRegistry());
-        var realPreparer =
-                new ReviewRepositoryPreparer(manager, pullRequests, connections, credentials, repositories, providers);
+        var realPreparer = new ReviewRepositoryPreparer(
+                manager,
+                pullRequests,
+                connections,
+                credentials,
+                repositories,
+                new RepositoryMonitors(List.of(tool)),
+                providers);
         when(pullRequests.findById(3L)).thenReturn(Optional.of(new PullRequest()));
         return new PullRequestContentSource(
                 mapper,
@@ -399,16 +375,10 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
 
     @Test
     void shouldPermitOnlyTheMonitoredRepositoriesOfTheConnectedServer() {
-        var own = mock(RepositoryRepository.MonitoredRepositoryRow.class);
         when(connections.activeSources(1L))
                 .thenReturn(List.of(gitHubToken(7L, "https://scm.example"), gitHubToken(8L, "https://scm.example")));
-        when(own.getConnectionId()).thenReturn(8L);
-        when(own.getProviderId()).thenReturn(4L);
-        when(own.getNameWithOwner()).thenReturn("owner/repo");
-        var foreign = mock(RepositoryRepository.MonitoredRepositoryRow.class);
-        when(foreign.getConnectionId()).thenReturn(7L);
-        when(foreign.getProviderId()).thenReturn(5L);
-        when(repositories.findMonitoredRepositories(1L)).thenReturn(List.of(own, foreign));
+        when(tool.repositories(1L))
+                .thenReturn(List.of(repository(1L, 8L, 4L, "owner/repo"), repository(2L, 7L, 5L, "foreign/repo")));
         when(providers.requireByIds(Set.of(4L, 5L)))
                 .thenReturn(Map.of(
                         4L,
@@ -506,5 +476,20 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 .isInstanceOf(ItemCaptureException.class)
                 .hasMessageContaining("Pinned review diff range");
         verify(git, never()).commitExists(any(), anyString());
+    }
+
+    private static MonitoredRepository repository(long id, long connectionId, long providerId, String path) {
+        return new MonitoredRepository(
+                id * 10,
+                connectionId,
+                id,
+                id * 100,
+                providerId,
+                path,
+                null,
+                true,
+                false,
+                null,
+                new FeatureLevels(Set.of(), Set.of(), null));
     }
 }

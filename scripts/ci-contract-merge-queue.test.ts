@@ -2100,7 +2100,7 @@ void test("a pinned CI tool is saved only from the default branch", async () => 
 void test(
 	"a layer of a stack and a draft say which story checks they left out",
 	{ skip: !bashRunsRunnerSteps() },
-	async () => {
+	async (t) => {
 		const workflow = parseDocument(
 			await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
 		);
@@ -2109,7 +2109,9 @@ void test(
 			["jobs", "webapp-storybook-build"],
 			"Name the checks that this run leaves out",
 		);
-		const summary = path.join(await mkdtemp(path.join(tmpdir(), "stories-summary-")), "summary");
+		const directory = await mkdtemp(path.join(tmpdir(), "stories-summary-"));
+		t.after(async () => rm(directory, { recursive: true, force: true }));
+		const summary = path.join(directory, "summary");
 		for (const [light, reason] of [
 			["true", "is a layer of a stack"],
 			["false", "is a draft"],
@@ -2491,15 +2493,15 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 		asArray(filters.kubernetes, "Kubernetes paths").includes("scripts/kubernetes-memory-drill.ts"),
 		"an eviction-drill change must select its blocking cluster jobs",
 	);
-	// The deletion of a question, and the model request after it. The removal drill proves both on a cluster.
+	// The deletion of a question, and the runs that it stops. The removal drill proves both on a cluster.
 	const clusterPaths = asArray(filters.kubernetes, "Kubernetes paths").map((entry) =>
 		asString(entry, "path"),
 	);
 	const sources = await posixGlob("server/application/src/main/**/*.java");
 	for (const name of [
-		"mentor/conversation/ConversationDeletions.java",
-		"agentruns/run/AgentRuns.java",
-		"agentruns/run/AgentRunRepository.java",
+		"mentoring/runtime/MentorOperations.java",
+		"ai/run/AgentRuns.java",
+		"ai/run/AgentRunRepository.java",
 	]) {
 		const source = sources.find((file) => file.endsWith(`/${name}`));
 		assert.ok(source !== undefined, name);
@@ -3285,7 +3287,7 @@ void test("only a person starts the feedback eval panel: a manual run or the eva
 void test(
 	"a retarget re-runs only the head it was told about, and only without a queue-tier run of that head",
 	runnerStepsOnly,
-	async () => {
+	async (t) => {
 		const retarget = parseDocument(await readFile(".github/workflows/retarget.yml", "utf8"));
 		const shell = runScript(retarget, ["jobs", "rerun"], "Run the head's CI/CD run again");
 		// Without it, the token cannot read the head, and every retarget fails.
@@ -3317,6 +3319,7 @@ void test(
 			);
 		}
 		const directory = await mkdtemp(path.join(tmpdir(), "retarget-"));
+		t.after(async () => rm(directory, { recursive: true, force: true }));
 		const calls = path.join(directory, "calls");
 		// `gh pr view` answers the event's head until `gh run watch` has run, then the pushed head.
 		await writeFile(

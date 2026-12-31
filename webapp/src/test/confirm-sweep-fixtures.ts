@@ -15,10 +15,10 @@ import type {
 	ProductFeedbackSharing,
 	SlackUserPreferences,
 	ConnectionDetail,
+	ConnectionChannel,
 	ConnectionSummary,
 	ConnectionSyncStatus,
 	ConnectionCollection,
-	SlackMonitoredChannel,
 	FeedbackModeRollup,
 	GitHubInstallation,
 	IntegrationCatalogEntry,
@@ -33,19 +33,19 @@ import type {
 	ReleaseStatus,
 	RunEvent,
 	RunSummary,
-	WorkspaceProviders,
+	InstanceTools,
 	WorkCounts,
 	WorkItemRow,
 } from "@/api/types.gen";
-import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
-import { mockAvailableModels, servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
+import { adminUsageReport, usageReport } from "@/areas/ai/admin/usage/fixtures";
+import { mockAvailableModels, servedAlone } from "@/areas/ai/admin/workspace-llm/fixtures";
 import {
 	DRAFT_PLAN,
 	PLAN_SUMMARIES,
 	TIMELINES,
 	VERSIONS,
-} from "@/areas/mentor/admin/plans/fixtures";
-import { OWN_PLAN } from "@/areas/mentor/plans/fixtures";
+} from "@/areas/mentoring/admin/plans/fixtures";
+import { OWN_PLAN } from "@/areas/mentoring/plans/fixtures";
 import { myReports } from "@/areas/operations/product-feedback/fixtures";
 import {
 	catalogGroup,
@@ -319,14 +319,14 @@ export const accountHandlers = [
 		]),
 	),
 	// Before the page's own `*/workspaces/:workspaceSlug`, which matches this path too.
-	http.get("*/workspaces/providers", () =>
+	http.get("*/api/tools", () =>
 		HttpResponse.json({
 			creationPolicy: "SELF_SERVICE",
 			available: [
 				{ kind: "GITHUB", setupUrl: "https://github.com/apps/hephaestus/installations/new" },
 				{ kind: "GITLAB", setupUrl: "https://gitlab.lrz.de" },
 			],
-		} satisfies WorkspaceProviders),
+		} satisfies InstanceTools),
 	),
 	http.get("*/workspaces/:workspaceSlug/members/me", () =>
 		HttpResponse.json(ownMembership("OWNER")),
@@ -552,30 +552,33 @@ const connections = integrations.map(
 		}) satisfies Wire<ConnectionSummary>,
 );
 
+const slackChannel = {
+	nativeId: "C0DEV",
+	channelId: "s1",
+	name: "dev",
+	reference: exampleWireReference({
+		provider: "SLACK",
+		kind: "chat.channel",
+		id: "C0DEV",
+		nativeLabel: "#dev",
+		title: "dev",
+	}),
+	state: "reading",
+	consent: "active",
+	consentAnnouncedAt: CREATED,
+	archived: false,
+	readersNotice: "not_posted",
+	can: ["pause", "post_readers_notice", "end"],
+	version: "s1.1",
+} satisfies Wire<ConnectionChannel>;
+
 const slackChannels = [
+	slackChannel,
 	{
-		id: "s1",
-		slackChannelId: "C0DEV",
-		slackTeamId: "T0ACME",
-		reference: exampleWireReference({
-			provider: "SLACK",
-			kind: "chat.channel",
-			id: "C0DEV",
-			nativeLabel: "#dev",
-			title: "dev",
-		}),
-		consentState: "ACTIVE",
-		consentAnnouncedAt: CREATED,
-		pauseReason: null,
-		archived: false,
-		readersNotice: "NOT_POSTED",
-		readersNoticeAt: null,
-		createdAt: CREATED,
-	},
-	{
-		id: "s2",
-		slackChannelId: "C0OPS",
-		slackTeamId: "T0ACME",
+		...slackChannel,
+		nativeId: "C0OPS",
+		channelId: "s2",
+		name: "ops",
 		reference: exampleWireReference({
 			provider: "SLACK",
 			kind: "chat.channel",
@@ -583,15 +586,12 @@ const slackChannels = [
 			nativeLabel: "#ops",
 			title: "ops",
 		}),
-		consentState: "PAUSED",
-		consentAnnouncedAt: CREATED,
-		pauseReason: null,
-		archived: false,
-		readersNotice: "NOT_POSTED",
-		readersNoticeAt: null,
-		createdAt: CREATED,
+		state: "paused",
+		consent: "paused",
+		can: ["resume", "end"],
+		version: "s2.1",
 	},
-] satisfies Wire<SlackMonitoredChannel>[];
+] satisfies Wire<ConnectionChannel>[];
 
 const outlineCollections = [
 	{
@@ -676,6 +676,15 @@ const WORK_OF_BOB = {
 	],
 	waitingSince: minutesBefore(90),
 } satisfies WorkItemRow;
+
+const NO_WORK_OVERVIEW = {
+	asOf: minutesBefore(1),
+	from: minutesBefore(60 * 24 * 30),
+	to: minutesBefore(1),
+	tools: [],
+	query: "",
+	items: { content: [] },
+};
 
 /** One group of the table of Work, which starts closed over its latest work. */
 const WORK_COUNTS = {
@@ -967,22 +976,25 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/slack/scopes", () =>
 			HttpResponse.json({ missingScopes: [] }),
 		),
-		http.get("*/workspaces/:workspaceSlug/slack/channels", () => HttpResponse.json(slackChannels)),
-		http.get("*/workspaces/:workspaceSlug/slack/channels/opt-outs", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/slack/channels/candidates", () =>
-			HttpResponse.json([
-				{
-					slackChannelId: "C0NEW",
-					reference: exampleWireReference({
-						provider: "SLACK",
-						kind: "chat.channel",
-						id: "C0NEW",
-						nativeLabel: "#design",
-						title: "design",
-					}),
-					member: true,
-				},
-			]),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/channels", () =>
+			HttpResponse.json({ channels: slackChannels }),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/opt-outs", () =>
+			HttpResponse.json([]),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/channels/available", () =>
+			HttpResponse.json({
+				channels: [{ nativeId: "C0NEW", name: "design", privateChannel: false }],
+			}),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/channels/:nativeId", () =>
+			HttpResponse.json({
+				channel: slackChannel,
+				ending: { removes: [], keeps: ["The messages stay in Slack."] },
+			}),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/repositories", () =>
+			HttpResponse.json({ chosenInGitHub: true, repositories: [] }),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/collections", () =>
 			HttpResponse.json({ collections: outlineCollections }),
@@ -1151,8 +1163,9 @@ export function workspaceHandlers() {
 		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/versions`, () =>
 			HttpResponse.json(VERSIONS),
 		),
-		http.get("*/workspaces/:workspaceSlug/activity/by-source", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/activity/me/by-source", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/work/overview", () =>
+			HttpResponse.json(NO_WORK_OVERVIEW),
+		),
 		http.get("*/workspaces/:workspaceSlug/work/items/101", () =>
 			HttpResponse.json({ ...WORK_ITEM_DETAIL, item: { ...WORK_ITEM_DETAIL.item, id: "101" } }),
 		),

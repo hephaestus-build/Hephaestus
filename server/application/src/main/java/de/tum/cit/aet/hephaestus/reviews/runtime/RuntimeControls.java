@@ -1,15 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
-import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.WorkspaceTextErasures;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.BoardTextRun;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -44,14 +41,6 @@ public class RuntimeControls {
     public void request(Review review, boolean erase) {
         for (var run : runs.findByWorkspaceIdAndReviewId(review.getWorkspaceId(), review.getId()))
             publish(review, run, erase);
-        if (erase) eraseTexts(review.getWorkspaceId(), review.getId(), review.getAudience());
-    }
-
-    /** The text runs of a board review hold its results. */
-    private void eraseTexts(long workspaceId, UUID reviewId, ReviewAudience audience) {
-        if (audience != ReviewAudience.BOARD) return;
-        for (var text : BoardTextRun.of(reviewId))
-            events.publishEvent(new WorkspaceTextErasures.Erase(workspaceId, text.id()));
     }
 
     void stop(Review review, ReviewRun run) {
@@ -76,11 +65,6 @@ public class RuntimeControls {
                     address.getAudience().name(),
                     1,
                     true));
-        addresses.stream()
-                .filter(address -> address.getAudience() == ReviewAudience.BOARD)
-                .map(ReviewRunRepository.Address::getReviewId)
-                .distinct()
-                .forEach(review -> eraseTexts(workspaceId, review, ReviewAudience.BOARD));
         // The purge of a workspace retires all of its evidence itself.
         if (trialPractice != null)
             details.retireDetails(

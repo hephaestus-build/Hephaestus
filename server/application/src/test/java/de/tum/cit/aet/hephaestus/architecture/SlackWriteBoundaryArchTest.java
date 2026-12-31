@@ -15,8 +15,8 @@ import com.slack.api.util.http.SlackHttpClient;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackInteractiveReplyAdapter;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackInteractiveReplyAdapter;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import org.junit.jupiter.api.Test;
 
 /** Enforces the effect boundary owned by {@code docs/contributor/outbox.mdx#effect-boundary}. */
@@ -72,7 +72,7 @@ class SlackWriteBoundaryArchTest extends HephaestusArchitectureTest {
     void shouldKeepTheSlackTokenInsideConnections() {
         noClasses()
                 .that()
-                .resideInAPackage("..hephaestus.mentor..")
+                .resideInAPackage("..hephaestus.mentoring..")
                 .should()
                 .dependOnClassesThat(assignableTo(CredentialBundle.class)
                         .or(resideInAnyPackage(

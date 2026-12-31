@@ -8,9 +8,9 @@ function file(path: string, text: string) {
 
 it("keeps relative paths and exact UTF-8 contents at 768 KiB", async () => {
 	const source = "x".repeat(768 * 1024 - 5);
-	const folder = [file("review/practice.md", "\uFEFFé"), file("review/workflow/script.ts", source)];
+	const folder = [file("review/practice.md", "\uFEFFé"), file("review/workflow.ts", source)];
 	await expect(readPracticeFolder(folder)).resolves.toStrictEqual({
-		files: { "practice.md": "\uFEFFé", "workflow/script.ts": source },
+		files: { "practice.md": "\uFEFFé", "workflow.ts": source },
 	});
 	await expect(
 		readPracticeFolder([...folder, file("review/guide.md", "x")]),
@@ -48,6 +48,7 @@ it("skips system metadata before counting the folder", async () => {
 it.each([
 	["practice.md", "bad\0text"],
 	[".env", "private"],
+	["workflow/check.ts", "export default 1;"],
 ])("names the refused file %s", async (name, text) => {
 	await expect(readPracticeFolder([file(`root/${name}`, text)])).resolves.toHaveProperty(
 		"problem",
@@ -60,6 +61,6 @@ it("refuses a root practice script with the same guidance as the server", async 
 		readPracticeFolder([file("root/practice.md", "text"), file("root/script.ts", "code")]),
 	).resolves.toStrictEqual({
 		problem:
-			'script.ts: Practice scripts are now workflows. Save a workflow folder with this practice. The guide "Practice files" has two examples.',
+			'script.ts: Practice scripts are now workflows. Save a workflow.ts with this practice. The guide "Practice files" has two examples.',
 	});
 });

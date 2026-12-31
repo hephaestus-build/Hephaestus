@@ -51,12 +51,12 @@ import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.SlackTokenAnswers;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSupport;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSupport.BoundConversation;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport.BoundConversation;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -1010,5 +1010,14 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(feedbacks.existsById(conversation.feedbackId())).isFalse();
         assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS))
                 .isFalse();
+        // The thread is gone, and its item ended with it.
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM slack_thread WHERE workspace_id=?", Long.class, workspaceId))
+                .isZero();
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT removed_at IS NOT NULL FROM item WHERE workspace_id=? AND kind='chat.thread'",
+                        Boolean.class,
+                        workspaceId))
+                .containsExactly(true);
     }
 }

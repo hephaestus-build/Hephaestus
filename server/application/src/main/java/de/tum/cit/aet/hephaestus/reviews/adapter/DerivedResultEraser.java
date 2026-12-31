@@ -3,18 +3,20 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.LockedReview;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
@@ -36,13 +38,13 @@ import org.springframework.stereotype.Component;
 class DerivedResultEraser {
     private final PracticesPrivacyRepository rows;
     private final Optional<CalibrationCleanup> calibration;
-    private final PrivateFeedbackCalls privateCalls;
     private final ReviewTermination termination;
-    private final ReviewCopies copies;
+    private final EndedVersionRepository reviews;
     private final FeedbackErasure erasure;
     private final ResultRepository results;
     private final ConversationContextLocks context;
     private final ItemIndexService items;
+    private final ApplicationEventPublisher events;
 
     /**
      * Erases everything that Hephaestus derived from {@code work}, in the caller's transaction, and returns the rows
@@ -60,7 +62,7 @@ class DerivedResultEraser {
         if (person != null) erased += rows.endQuotesBy(ws, work.kinds(), work.everySource(), itemIds, person);
         // The results of the erased items are gone. A result of other work can still quote one of these items.
         else if (itemIds.length > 0) erased += rows.endQuotesOf(ws, itemIds);
-        return erased + clearCopies(ws, stopped);
+        return erased + clearTrialReports(ws, stopped);
     }
 
     /** The age of the source says nothing about when its review started. Keep the answers on their own retention. */
@@ -69,18 +71,16 @@ class DerivedResultEraser {
         var stopped = stop(ws, work, itemIds);
         erase(ws, resultIds(ws, work, itemIds), ResultErasureCause.RETENTION);
         if (work.person() == null && itemIds.length > 0) rows.endQuotesOf(ws, itemIds);
-        clearCopies(ws, stopped);
+        clearTrialReports(ws, stopped);
     }
 
     /**
-     * Deletes the saved cases of {@code work}, and what the unfinished jobs of the earlier engine copied of it. What a
-     * run stored of it goes with its artifacts, when the source says that its words are erased.
+     * Deletes the saved cases of {@code work}. What a run stored of it goes with its artifacts, when the source says
+     * that its words are erased.
      */
     void forgetCapturedWork(long ws, ErasedWork work) {
         var ids = itemIds(ws, work);
         if (!work.personal()) rows.lockSavedTrials(ws, work.kinds(), work.everySource(), ids);
-        rows.deleteCapturedWork(ws, ids);
-        rows.clearStepsOfOpenJobs(ws, ids);
         eraseCases(ws, work, ids);
     }
 
@@ -95,9 +95,11 @@ class DerivedResultEraser {
                 work.everySource() ? null : ids);
     }
 
-    /** A review can hold words of the work before it stores its first result. */
-    private int clearCopies(long ws, List<LockedReview> locked) {
-        return copies.clear(ws, locked.stream().map(LockedReview::getId).toList());
+    /** The report of a trial can quote the work before the trial stores its first result. */
+    private int clearTrialReports(long ws, List<LockedReview> locked) {
+        if (locked.isEmpty()) return 0;
+        return reviews.clearTrialReports(
+                ws, locked.stream().map(LockedReview::getId).toArray(UUID[]::new));
     }
 
     /**
@@ -151,7 +153,11 @@ class DerivedResultEraser {
         if (ids.isEmpty()) return 0;
         var selected = ids.toArray(UUID[]::new);
         results.lockInIdOrder(ws, selected);
-        privateCalls.clearEarlierResults(ws, ids);
+        // A session can still repeat what it read. Words of a result that reached its retention end at their own age.
+        if (cause != ResultErasureCause.RETENTION)
+            for (var item : rows.itemsOf(ws, selected))
+                events.publishEvent(new ResultsErased(
+                        UUID.randomUUID(), ws, item.getItemId(), Set.of(item.getPeople()), item.getSince()));
         int erased = erasure.eraseBasedOn(ws, ids, cause);
         var problems = rows.sightedProblems(ws, selected).toArray(UUID[]::new);
         // Before the results, which tell what the review judged.

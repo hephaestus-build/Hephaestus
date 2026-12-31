@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798604671463-0" author="hephaestus">
-        <comment>Before the first change, stop if a row that stays needs a row of a repository review, or if a later step cannot keep a stored review. Print how many repository and file practices the upgrade deletes.</comment>
+        <comment>Before the first change, stop if a Slack reply has not ended, if a row that stays needs a row of a repository review, or if a later step cannot keep a stored review. Print how many repository and file practices the upgrade deletes.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL row_security = off;
 DO $$
@@ -9,7 +9,16 @@ DECLARE
     blocked text;
     too_large bigint;
     largest integer;
+    replies bigint;
 BEGIN
+    -- A later step keeps the place of each Slack reply. It cannot know the receipt of a reply that has not ended.
+    SELECT count(*) INTO replies FROM public.agent_action
+    WHERE kind = 'SLACK_POST' AND starts_with(idempotency_key, 'slack_reply:')
+        AND (ended_at IS NULL OR restore_outcome = 'PENDING');
+    IF replies > 0 THEN
+        RAISE EXCEPTION 'Some Slack replies still wait to be sent or removed (%). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and let the replies end.', replies;
+    END IF;
+
     WITH gone_review AS (
         SELECT id FROM public.review WHERE kind = 'SCAN' OR item_kind IN ('scm.repository', 'scm.file')
     ), gone_run AS (
@@ -35,10 +44,6 @@ BEGIN
         UNION ALL SELECT 'feedback', count(*) FROM public.feedback
         WHERE review_id IN (SELECT id FROM gone_review) OR item_id IN (SELECT id FROM gone_item)
         UNION ALL SELECT 'text_source', count(*) FROM public.text_source WHERE result_id IN (SELECT id FROM gone_result)
-        UNION ALL SELECT 'practice_advice', count(*) FROM public.practice_advice
-        WHERE practice_id IN (SELECT id FROM gone_practice)
-        UNION ALL SELECT 'practice_advice_source', count(*) FROM public.practice_advice_source
-        WHERE result_id IN (SELECT id FROM gone_result)
         UNION ALL SELECT 'board_feedback', count(*) FROM public.board_feedback
         WHERE review_id IN (SELECT id FROM gone_review)
         UNION ALL SELECT 'board_feedback_source', count(*) FROM public.board_feedback_source
@@ -61,12 +66,10 @@ BEGIN
           AND (run_id IN (SELECT id FROM gone_run) OR handed_off_run_id IN (SELECT id FROM gone_run))
         UNION ALL SELECT 'review_practice', count(*) FROM public.review_practice
         WHERE review_id NOT IN (SELECT id FROM gone_review) AND practice_id IN (SELECT id FROM gone_practice)
-        UNION ALL SELECT 'review_job_script_run', count(*) FROM public.review_job_script_run
-        WHERE job_id NOT IN (SELECT id FROM gone_job) AND practice_id IN (SELECT id FROM gone_practice)
         UNION ALL SELECT 'review_item', count(*) FROM public.review_item
         WHERE review_id NOT IN (SELECT id FROM gone_review)
           AND (item_id IN (SELECT id FROM gone_item) OR practice_id IN (SELECT id FROM gone_practice)
-            OR result_id IN (SELECT id FROM gone_result) OR job_id IN (SELECT id FROM gone_job))
+            OR job_id IN (SELECT id FROM gone_job))
         UNION ALL SELECT 'result', count(*) FROM public.result
         WHERE id NOT IN (SELECT id FROM gone_result)
           AND (item_id IN (SELECT id FROM gone_item) OR practice_id IN (SELECT id FROM gone_practice))
@@ -122,7 +125,7 @@ BEGIN
     END IF;
 END $$;
 ]]></sql>
-        <customChange class="de.tum.cit.aet.hephaestus.platform.persistence.RepositoryPracticeRemovalCounts"/>
+        <customChange class="de.tum.cit.aet.hephaestus.practices.version.RepositoryPracticeRemovalCounts"/>
         <rollback>SELECT 1;</rollback>
     </changeSet>
     <changeSet id="1798604671463-1" author="hephaestus">
@@ -1112,15 +1115,6 @@ ALTER TABLE public.feedback_copy_location
     ADD CONSTRAINT ck_feedback_copy_location_answer CHECK (
         recorded_at IS NOT NULL OR (person_account_id IS NOT NULL AND starts_with(locator, 'slack:')));
 
--- Refuse a live send. The offline handover cannot know its final receipt or rule out an earlier write.
-DO $$
-BEGIN
-    IF EXISTS (SELECT FROM public.agent_action WHERE kind = 'SLACK_POST' AND starts_with(idempotency_key, 'slack_reply:')
-               AND (ended_at IS NULL OR restore_outcome = 'PENDING')) THEN
-        RAISE EXCEPTION 'A Slack reply is still in progress. Finish the delivery checks before the upgrade.';
-    END IF;
-END $$;
-
 -- A system answer carries its own ID as metadata. A turn can have several answer entries but only
 -- one question. Keep each timestamp and use the first receipt in sequence for the turn's claims.
 WITH questions AS (
@@ -1633,7 +1627,7 @@ ALTER TABLE public.review
         'TIMED_OUT', 'EXECUTION_FAILED', 'PREPARATION_FAILED', 'PROCESSING_FAILED',
         'PERSON_DATA_ERASED', 'STALE_ROLLOUT_REVISION', 'CANCELLED_BY_ADMIN', 'REPLACED',
         'LEGACY_FAILURE', 'EXECUTION_INCOMPLETE', 'RESULT_WITHHELD', 'READINESS_REFUSED',
-        'BUDGET', 'DEADLINE', 'CANCELLED', 'MODEL_UNAVAILABLE', 'LEGACY_SCOPE_UNKNOWN',
+        'BUDGET', 'DEADLINE', 'CANCELLED', 'EMERGENCY_STOP', 'MODEL_UNAVAILABLE', 'LEGACY_SCOPE_UNKNOWN',
         'CONTRACT_CHANGED', 'NO_SANDBOX_ROOM', 'COMPOSITION_UNCONFIRMED', 'PROVIDER_UNAVAILABLE',
         'EVIDENCE_TOO_LARGE', 'SOURCES_MOVED', 'NOT_RUN', 'AUTHORITY_CHANGED', 'BOARD_REVIEWS_OFF',
         'PERSON_ATTRIBUTION_UNKNOWN', 'PRACTICES_DISABLED', 'LINKED_WORK_NOT_ACCESSIBLE',
@@ -1754,6 +1748,36 @@ BEGIN
 END $$;
 ]]></sql>
         <rollback><stop>Stop every role and restore the verified database backup from before the upgrade.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798604671463-21" author="hephaestus">
+        <comment>End the reviews and the model calls that were open at the stop. The new engine continues none of them.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+-- No engine continues a review that was open at the stop: the new engine starts only a review that it selected itself.
+-- Change set 1798457397461-3 ended the open reviews of an upgrade from 1.0.0-rc.31. A server that ran it before kept
+-- opening reviews, so the same end is written here. No row is deleted.
+-- Every role is stopped, so no model call is still running. A call without its end keeps its receipt, without a price.
+UPDATE public.llm_usage_event SET call_state = 'SETTLED', measurement_verification = 'UNVERIFIABLE',
+    pricing_state = 'UNPRICED', cost_usd = NULL, unreported_calls = 1 WHERE call_state = 'OPEN';
+UPDATE public.agent_run a SET state = 'ENDED', ended_at = now(), stop_reason = 'CANCELLED', leased_until = NULL,
+    hold_reason = NULL, deferred_until = NULL, reap_failures = 0, reap_failed_at = NULL, reap_retry_at = NULL
+FROM public.review_job j WHERE a.workspace_id = j.workspace_id AND a.id = j.run_id
+  AND j.status IN ('QUEUED', 'RUNNING') AND a.state IN ('QUEUED', 'LEASED');
+UPDATE public.review_job SET status = 'CANCELLED', completed_at = now(), cancellation_reason = 'CONTRACT_CHANGED',
+    processing_status = 'DONE' WHERE status IN ('QUEUED', 'RUNNING');
+UPDATE public.review_practice p SET status = 'WITHHELD', reason = 'ENGINE_CHANGED'
+FROM public.review v WHERE p.workspace_id = v.workspace_id AND p.review_id = v.id
+  AND v.status IN ('QUEUED', 'RUNNING') AND p.status IN ('QUEUED', 'READY', 'RUNNING');
+UPDATE public.review_item m SET state = 'WITHHELD', reason = 'ENGINE_CHANGED', attempted_at = now()
+FROM public.review v WHERE m.workspace_id = v.workspace_id AND m.review_id = v.id
+  AND v.status IN ('QUEUED', 'RUNNING') AND m.state = 'LISTED';
+UPDATE public.review_feedback f SET state = 'SILENT', reason = 'NO_FEEDBACK', changed_at = now()
+FROM public.review v WHERE f.workspace_id = v.workspace_id AND f.review_id = v.id
+  AND v.status IN ('QUEUED', 'RUNNING') AND f.state = 'OPEN';
+UPDATE public.review SET status = 'CANCELLED', stop_reason = 'ENGINE_CHANGED', completed_at = now()
+WHERE status IN ('QUEUED', 'RUNNING');
+]]></sql>
+        <rollback><stop>Restore the verified pre-upgrade database backup.</stop></rollback>
     </changeSet>
     <changeSet id="1798604671463-10" author="hephaestus">
         <comment>Store results, quotes, problems and sightings as rows of their own. Convert the stored results, compare each converted word with its old row, and only then remove the old columns and tables.</comment>
@@ -2482,6 +2506,8 @@ CREATE TABLE public.session (
     account_id bigint CONSTRAINT sfk_session_account REFERENCES public.account(id) ON DELETE RESTRICT,
     state text NOT NULL DEFAULT 'OPEN' CONSTRAINT ck_session_state CHECK (state IN ('OPEN', 'CLOSED')),
     created_at timestamp with time zone NOT NULL DEFAULT now(),
+    -- When the oldest text that the session must still remove was due. NULL means that nothing waits.
+    retention_due timestamp with time zone,
     CONSTRAINT ck_session_address CHECK (CASE WHEN account_id IS NULL
         THEN address ~ '^work:[^[:cntrl:][:space:]]{1,200}$'
         ELSE address = 'mentor:' || workspace_id::text || '/' || account_id::text END)
@@ -2813,18 +2839,24 @@ CREATE TABLE public.send_intent (
     covers text[] NOT NULL,
     depends_on text[] NOT NULL,
     seen bigint NOT NULL,
+    parts text[] NOT NULL DEFAULT '{}',
     state varchar(16) NOT NULL
         CONSTRAINT ck_send_intent_state CHECK (state IN ('SAVED', 'ATTEMPTING', 'CONFIRMED', 'NOT_ATTEMPTED', 'FAILED', 'UNCERTAIN')),
     reason text,
     receipt text,
+    -- Who said whether a comment that nobody could confirm is on the work, and when.
+    settled_by bigint CONSTRAINT sfk_send_intent_settled_by REFERENCES public.account(id) ON DELETE SET NULL,
+    settled_at timestamp with time zone,
     PRIMARY KEY (item_id, intent_key),
     CONSTRAINT uk_send_intent_key UNIQUE (workspace_id, intent_key),
-    CONSTRAINT ck_send_intent_reason CHECK (reason IS NULL OR state = 'FAILED'),
+    CONSTRAINT ck_send_intent_reason CHECK (reason IS NULL OR state IN ('FAILED', 'NOT_ATTEMPTED')),
     CONSTRAINT ck_send_intent_receipt CHECK ((receipt IS NOT NULL) = (state = 'CONFIRMED')),
+    CONSTRAINT ck_send_intent_settled CHECK (settled_by IS NULL OR settled_at IS NOT NULL),
     CONSTRAINT sfk_send_intent_head FOREIGN KEY (item_id, workspace_id)
         REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE
 );
 CREATE INDEX idx_send_intent_workspace ON public.send_intent(item_id, workspace_id);
+CREATE INDEX idx_send_intent_settled_by ON public.send_intent(settled_by);
 
 CREATE TABLE public.feedback_plan_advice (
     item_id bigint NOT NULL,
@@ -2911,17 +2943,17 @@ CREATE FUNCTION public.plan_text_names(x text, people text[]) RETURNS boolean
     SELECT split_part(x, '|', 2) = ANY(people)
         OR split_part(x, ':', 1) IN ('briefing', 'advice') AND substr(x, strpos(x, ':') + 1) = ANY(people)
 $$;
-REVOKE ALL ON FUNCTION public.plan_text_names(text, text[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.plan_text_names(text, text[]) FROM PUBLIC, hephaestus_app;
 
 -- The rows of one table that name the bound account, in every workspace. A plan names a person by the account ID, or by
 -- tool: and that ID while they cannot sign in. It names their Mentor by its address.
 CREATE FUNCTION public.person_plan_rows(p_table text) RETURNS SETOF jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
-    account bigint := public.current_owner_account();
-    people text[] := ARRAY[account::text, 'tool:' || account];
+    reader bigint := public.current_owner_account();
+    people text[] := ARRAY[reader::text, 'tool:' || reader];
 BEGIN
-    IF account IS NULL THEN
+    IF reader IS NULL THEN
         RAISE EXCEPTION 'person_plan_rows: no account is bound' USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
     CASE p_table
@@ -2929,31 +2961,31 @@ BEGIN
         RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan t WHERE t.person = ANY(people);
     WHEN 'send_intent' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.send_intent t
-            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || account
+            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader OR t.settled_by = reader
                 OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people));
     WHEN 'item_news' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.item_news t
-            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || account
-                OR t.news_id = 'ended:mentor:' || t.workspace_id || '/' || account
-                OR starts_with(t.what, account || ' wants quiet ')
+            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader
+                OR t.news_id = 'ended:mentor:' || t.workspace_id || '/' || reader
+                OR starts_with(t.what, reader || ' wants quiet ')
                 OR split_part(t.news_id, '|', 2) = ANY(people)
                 OR EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people));
     WHEN 'feedback_plan_advice' THEN
-        RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan_advice t WHERE t.account_id = account;
+        RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan_advice t WHERE t.account_id = reader;
     WHEN 'person_quiet' THEN
-        RETURN QUERY SELECT to_jsonb(t) FROM public.person_quiet t WHERE t.account_id = account;
+        RETURN QUERY SELECT to_jsonb(t) FROM public.person_quiet t WHERE t.account_id = reader;
     WHEN 'send_pass' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.send_pass t
-            WHERE t.sender = 'mentor:' || t.workspace_id || '/' || account;
+            WHERE t.sender = 'mentor:' || t.workspace_id || '/' || reader;
     WHEN 'session_item_read' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.session_item_read t
-            WHERE t.session = 'mentor:' || t.workspace_id || '/' || account;
+            WHERE t.session = 'mentor:' || t.workspace_id || '/' || reader;
     WHEN 'feedback_plan_ended_session' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan_ended_session t
-            WHERE t.session = 'mentor:' || t.workspace_id || '/' || account;
+            WHERE t.session = 'mentor:' || t.workspace_id || '/' || reader;
     WHEN 'session_person' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.session_person t
-            WHERE t.subject = ANY(people) OR t.session = 'mentor:' || t.workspace_id || '/' || account;
+            WHERE t.subject = ANY(people) OR t.session = 'mentor:' || t.workspace_id || '/' || reader;
     ELSE
         RAISE EXCEPTION 'person_plan_rows: unknown table' USING ERRCODE = 'invalid_parameter_value';
     END CASE;
@@ -2966,10 +2998,10 @@ GRANT EXECUTE ON FUNCTION public.person_plan_rows(text) TO hephaestus_app;
 CREATE FUNCTION public.erase_person_plan_rows(p_table text) RETURNS SETOF jsonb
     LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
-    account bigint := public.current_owner_account();
-    people text[] := ARRAY[account::text, 'tool:' || account];
+    reader bigint := public.current_owner_account();
+    people text[] := ARRAY[reader::text, 'tool:' || reader];
 BEGIN
-    IF account IS NULL THEN
+    IF reader IS NULL THEN
         RAISE EXCEPTION 'erase_person_plan_rows: no account is bound' USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
     -- A step of a plan reads these rows and writes them back whole, so its lock comes first, in the order of the items.
@@ -2992,42 +3024,44 @@ BEGIN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- A send that only told the person goes. One that also told others keeps them.
         DELETE FROM public.send_intent t
-            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || account
+            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader
                 OR (cardinality(t.covers) > 0
                     AND NOT EXISTS (SELECT FROM unnest(t.covers) x WHERE NOT public.plan_text_names(x, people)));
         UPDATE public.send_intent t SET
                 covers = ARRAY(SELECT x FROM unnest(t.covers) WITH ORDINALITY one(x, place)
                     WHERE NOT public.plan_text_names(x, people) ORDER BY place),
                 depends_on = ARRAY(SELECT x FROM unnest(t.depends_on) WITH ORDINALITY one(x, place)
-                    WHERE NOT public.plan_text_names(x, people) ORDER BY place)
-            WHERE EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people));
+                    WHERE NOT public.plan_text_names(x, people) ORDER BY place),
+                settled_by = NULLIF(t.settled_by, reader)
+            WHERE t.settled_by = reader
+                OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people));
     WHEN 'item_news' THEN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- News that is only about the person. Other news can name somebody else too, and keeps that.
         DELETE FROM public.item_news t
-            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || account
-                OR t.news_id = 'ended:mentor:' || t.workspace_id || '/' || account
-                OR starts_with(t.what, account || ' wants quiet ')
+            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader
+                OR t.news_id = 'ended:mentor:' || t.workspace_id || '/' || reader
+                OR starts_with(t.what, reader || ' wants quiet ')
                 OR split_part(t.news_id, '|', 2) = ANY(people);
         UPDATE public.item_news t SET touches = ARRAY(SELECT x FROM unnest(t.touches) WITH ORDINALITY one(x, place)
                     WHERE NOT public.plan_text_names(x, people) ORDER BY place)
             WHERE EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people));
     WHEN 'feedback_plan_advice' THEN
-        RETURN QUERY DELETE FROM public.feedback_plan_advice t WHERE t.account_id = account RETURNING to_jsonb(t);
+        RETURN QUERY DELETE FROM public.feedback_plan_advice t WHERE t.account_id = reader RETURNING to_jsonb(t);
     WHEN 'person_quiet' THEN
-        RETURN QUERY DELETE FROM public.person_quiet t WHERE t.account_id = account RETURNING to_jsonb(t);
+        RETURN QUERY DELETE FROM public.person_quiet t WHERE t.account_id = reader RETURNING to_jsonb(t);
     WHEN 'send_pass' THEN
         RETURN QUERY DELETE FROM public.send_pass t
-            WHERE t.sender = 'mentor:' || t.workspace_id || '/' || account RETURNING to_jsonb(t);
+            WHERE t.sender = 'mentor:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'session_item_read' THEN
         RETURN QUERY DELETE FROM public.session_item_read t
-            WHERE t.session = 'mentor:' || t.workspace_id || '/' || account RETURNING to_jsonb(t);
+            WHERE t.session = 'mentor:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'feedback_plan_ended_session' THEN
         RETURN QUERY DELETE FROM public.feedback_plan_ended_session t
-            WHERE t.session = 'mentor:' || t.workspace_id || '/' || account RETURNING to_jsonb(t);
+            WHERE t.session = 'mentor:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'session_person' THEN
         RETURN QUERY DELETE FROM public.session_person t
-            WHERE t.subject = ANY(people) OR t.session = 'mentor:' || t.workspace_id || '/' || account
+            WHERE t.subject = ANY(people) OR t.session = 'mentor:' || t.workspace_id || '/' || reader
             RETURNING to_jsonb(t);
     ELSE
         RAISE EXCEPTION 'erase_person_plan_rows: unknown table' USING ERRCODE = 'invalid_parameter_value';
@@ -3067,8 +3101,8 @@ BEGIN
     RETURN QUERY WITH taken AS (
         DELETE FROM public.session_person s WHERE s.subject = before RETURNING s.*
     ), given AS (
-        INSERT INTO public.session_person(workspace_id, session, subject)
-        SELECT t.workspace_id, t.session, now_named FROM taken t
+        INSERT INTO public.session_person(session, workspace_id, subject)
+        SELECT t.session, t.workspace_id, now_named FROM taken t
         ON CONFLICT DO NOTHING
     ) SELECT t.* FROM taken t;
 
@@ -3207,5 +3241,344 @@ CREATE POLICY tool_action_owner ON public.tool_action TO hephaestus_app
  WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id));
 ]]></sql>
         <rollback><stop>Restore the verified pre-upgrade database backup. A rollback in place would forget writes that a tool may have received.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798604671463-22" author="hephaestus">
+        <comment>One row says whether an instance admin stopped every review, model call and send. No row: the stop is off. The audit trail can record the change.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE TABLE public.emergency_stop (
+ id bigint NOT NULL,
+ engaged boolean DEFAULT false NOT NULL,
+ stopped_at timestamp(6) with time zone,
+ revision uuid DEFAULT gen_random_uuid() NOT NULL,
+ CONSTRAINT pk_emergency_stop PRIMARY KEY (id),
+ CONSTRAINT ck_emergency_stop_singleton CHECK (id = 1),
+ CONSTRAINT ck_emergency_stop_time CHECK (NOT engaged OR stopped_at IS NOT NULL)
+);
+INSERT INTO public.emergency_stop (id) VALUES (1);
+DO $emergency_stop$
+DECLARE
+    listed text;
+BEGIN
+    -- Other changes add values to this list, so read the present one.
+    SELECT string_agg(quote_literal(value), ', ' ORDER BY position) INTO STRICT listed FROM (
+        SELECT entry[1] AS value, ordinal::numeric AS position
+        FROM pg_catalog.pg_constraint AS c
+        CROSS JOIN LATERAL regexp_matches(pg_get_constraintdef(c.oid), '''([A-Z_]+)''', 'g')
+            WITH ORDINALITY AS listed_value(entry, ordinal)
+        WHERE c.conrelid = 'public.auth_event'::regclass AND c.conname = 'ck_auth_event_event_type'
+        UNION ALL SELECT 'EMERGENCY_STOP_CHANGED', 1000
+    ) AS kept;
+    ALTER TABLE public.auth_event DROP CONSTRAINT ck_auth_event_event_type;
+    EXECUTE format('ALTER TABLE public.auth_event ADD CONSTRAINT ck_auth_event_event_type CHECK (event_type IN (%s)) NOT VALID', listed);
+END
+$emergency_stop$;
+]]></sql>
+        <rollback><stop>Restore the verified pre-upgrade database backup. A rollback in place would forget a stop.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798604671463-23" author="hephaestus">
+        <comment>Validates the wider check apart from its change, so the trail is not locked during the scan.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.auth_event VALIDATE CONSTRAINT ck_auth_event_event_type</sql>
+        <!-- Validation adds nothing that the change set before it does not undo. -->
+        <rollback><sql>SELECT 1</sql></rollback>
+    </changeSet>
+    <changeSet id="1798604671463-24" author="hephaestus">
+        <comment>A review stores results. It writes and posts no feedback, so the outcome of that step has no reader, and the events that waited for it have no listener.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.review DROP COLUMN feedback_writing;
+DELETE FROM public.event_publication WHERE listener_id ~ '\.(CommandAnswers|FeedbackThreadResolver|ReviewJobCompletionService)\.';
+]]></sql>
+        <rollback><stop>Restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798604671463-15" author="hephaestus">
+        <comment>A goal goes to the person's profile. Without a chosen workspace it arrives ended, so its words get no wider use until the person starts it again.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+INSERT INTO public.learning_goal (id, account_id, words, started_by, state)
+SELECT g.goal_id, g.account_id, g.words, 'PERSON',
+       -- The choice counts only for the revision whose save made it.
+       CASE WHEN g.workspace_id IS NOT NULL AND g.workspace_revision IS NOT DISTINCT FROM g.revision THEN 'ACTIVE' ELSE 'ENDED' END
+-- A forgotten goal has no words. A blank one says nothing.
+FROM public.personal_goal g WHERE g.words ~ '[^[:space:]]';
+]]></sql>
+        <rollback><stop>Restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798604671463-16" author="hephaestus">
+        <!-- Joins after 1798604671463-10 (problem, sighting) and 1798604671463-18 (the tables of the plan), and before the old tables go.
+             The rules for each state are the decision of ANSWERS (CONVERSION-BUILD section 4, number 7). -->
+        <comment>What a person was told about a problem before the upgrade is in the feedback plan, so no session tells it a second time.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+-- Normal tables, because hephaestus_owner may not create temporary ones. They go at the end of this change set.
+-- One row for each problem that feedback of a review on the work names, for each person and place, with the strongest thing
+-- that happened: it stands (3), nobody could prove it (2), or the newest decision (1).
+CREATE TABLE public.conversion_told AS
+SELECT DISTINCT ON (p.item_id, p.id, f.person_account_id, place)
+    p.workspace_id, p.item_id, p.id AS problem_id, f.person_account_id AS account_id,
+    -- Only an active account has a Mentor. An account that nobody claimed, or that is blocked, counts as a tool account.
+    a.status = 'ACTIVE' AS mentored,
+    CASE f.destination WHEN 'ON_WORK' THEN 'WORK' ELSE 'PRIVATE' END AS place,
+    COALESCE(c.strength, 1) AS strength, c.copy_id, c.receipt,
+    f.state IN ('READY', 'AWAITING_APPROVAL') AND COALESCE(c.untouched, true) AS prepared
+FROM public.text_source t
+JOIN public.feedback f ON f.id = t.feedback_id AND f.workspace_id = t.workspace_id
+JOIN public.review v ON v.id = f.review_id AND v.workspace_id = f.workspace_id
+JOIN public.problem p ON p.id = t.problem_id AND p.workspace_id = t.workspace_id
+JOIN public.account a ON a.id = f.person_account_id AND a.status NOT IN ('DELETING', 'DELETED')
+LEFT JOIN LATERAL (
+    SELECT fc.id AS copy_id, w.strength, w.receipt, w.untouched
+    FROM public.feedback_copy fc
+    LEFT JOIN public.comment_placement cp ON cp.workspace_id = fc.workspace_id AND cp.copy_id = fc.id
+    CROSS JOIN LATERAL (SELECT
+        CASE WHEN fc.kind = 'CHAT_TURN' THEN CASE fc.chat_state WHEN 'POSTED' THEN 3 WHEN 'WRITE_STARTED' THEN 2 ELSE 1 END
+            WHEN cp.state = 'POSTED' AND cp.seen <> 'GONE' THEN 3
+            WHEN cp.state = 'WRITE_STARTED' OR (cp.seen = 'UNKNOWN' AND cp.state <> 'POSTED') THEN 2 ELSE 1 END AS strength,
+        CASE WHEN fc.kind = 'CHAT_TURN' THEN fc.id::text ELSE COALESCE(cp.external_ref, fc.id::text) END AS receipt,
+        COALESCE(fc.chat_state, cp.state) = 'PLANNED' AS untouched) w
+    WHERE fc.workspace_id = f.workspace_id AND fc.feedback_id = f.id AND (fc.kind = 'CHAT_TURN') = (f.destination = 'CONVERSATION')
+    -- The comment at the place of the problem says it. Without one, the summary does.
+    ORDER BY w.strength DESC, EXISTS (SELECT FROM public.evidence e WHERE e.workspace_id = p.workspace_id AND e.problem_id = p.id
+            AND e.result_id = t.result_id AND e.path = fc.path AND (fc.start_line IS NULL
+                OR (e.from_pos <= COALESCE(fc.end_line, fc.start_line) AND COALESCE(e.to_pos, e.from_pos) >= fc.start_line))) DESC,
+        fc.kind = 'SUMMARY' DESC, fc.position, fc.id
+    LIMIT 1
+) c ON true
+-- A trial and a review of a person's own board tell nobody on the work. A practice page shows results and sends nothing.
+WHERE v.kind <> 'TRIAL' AND v.audience = 'OPERATIONAL' AND f.destination IN ('ON_WORK', 'CONVERSATION')
+ORDER BY p.item_id, p.id, f.person_account_id, place, COALESCE(c.strength, 1) DESC, f.created_at DESC, f.id;
+
+-- What the newest result that nobody marked as incorrect says about each of these problems. The order is the one of -10.
+CREATE TABLE public.conversion_said_of AS
+WITH looked AS (
+    SELECT s.workspace_id, s.problem_id, s.result_id, s.seen, s.severity, r.revision AS item_version,
+        EXISTS (SELECT FROM public.result_mark m WHERE m.workspace_id = r.workspace_id AND m.result_id = r.id
+            AND m.kind = 'INCORRECT' AND m.removed_at IS NULL) AS marked,
+        row_number() OVER (PARTITION BY s.problem_id ORDER BY v.ordered_at DESC, r.recorded_at DESC, v.id::text DESC, r.id::text DESC) AS age
+    FROM public.sighting s
+    JOIN public.result r ON r.id = s.result_id AND r.workspace_id = s.workspace_id
+    JOIN public.review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
+    WHERE s.problem_id IN (SELECT problem_id FROM public.conversion_told) AND v.kind <> 'TRIAL'
+)
+SELECT p.workspace_id, p.item_id, p.id AS problem_id,
+    -- Not seen at a later revision is repaired. Not seen at the same revision, or marked as incorrect, is withdrawn.
+    CASE WHEN n.seen THEN 'OPEN' WHEN n.seen IS NULL OR n.item_version IS NOT DISTINCT FROM w.item_version THEN 'WITHDRAWN'
+        ELSE 'REPAIRED' END AS state,
+    COALESCE(n.item_version, w.item_version, '') AS revision,
+    COALESCE(w.severity IN ('MAJOR', 'CRITICAL'), false) AS serious,
+    -- Only the author is told on the work. A problem in any other role is for its person alone.
+    p.about_role IS DISTINCT FROM 'AUTHOR' AS personal,
+    ARRAY(SELECT DISTINCT CASE WHEN e.part_type IS NULL AND e.side IS DISTINCT FROM 'OLD' AND e.from_pos IS NOT NULL
+                THEN e.from_pos || ':' || COALESCE(NULLIF(e.to_pos, e.from_pos)::text, '') ELSE ':' END || ':' || e.path
+        FROM public.evidence e WHERE e.workspace_id = p.workspace_id AND e.problem_id = p.id AND e.result_id = w.result_id
+            AND e.path IS NOT NULL ORDER BY 1) AS places
+FROM public.problem p
+LEFT JOIN LATERAL (SELECT * FROM looked l WHERE l.problem_id = p.id AND NOT l.marked ORDER BY l.age LIMIT 1) n ON true
+LEFT JOIN LATERAL (SELECT * FROM looked l WHERE l.problem_id = p.id AND l.seen ORDER BY l.marked, l.age LIMIT 1) w ON true
+WHERE p.id IN (SELECT problem_id FROM public.conversion_told);
+
+-- Number 0: no news yet. The first news of the new release makes it 1.
+INSERT INTO public.item_news_head (item_id, workspace_id, n, revision)
+SELECT i.item_id, i.workspace_id, 0, COALESCE((SELECT v.item_version FROM public.review v
+    WHERE v.workspace_id = i.workspace_id AND v.item_id = i.item_id AND v.status = 'COMPLETE' AND v.kind <> 'TRIAL'
+        AND v.audience = 'OPERATIONAL' AND v.item_version IS NOT NULL
+    ORDER BY v.ordered_at DESC, v.id::text DESC LIMIT 1), '')
+FROM (SELECT DISTINCT item_id, workspace_id FROM public.conversion_told) i;
+
+INSERT INTO public.feedback_plan_problem (item_id, workspace_id, problem_id, state, version, revision, personal, serious, places, names)
+SELECT item_id, workspace_id, problem_id, state, 1, revision, personal, serious, places, '{}' FROM public.conversion_said_of;
+
+-- A known problem gets no entry later, so both places get their row now. ItemPlans.claim() and changed() give the states.
+INSERT INTO public.feedback_plan (item_id, workspace_id, problem_id, person, account_id, place, state, held, receipt,
+    owes, took_back, unsure, elsewhere, reason)
+SELECT e.item_id, e.workspace_id, e.problem_id, CASE WHEN e.mentored THEN '' ELSE 'tool:' END || e.account_id,
+    CASE WHEN e.mentored THEN e.account_id END, e.place, e.state,
+    CASE e.state WHEN 'SAYING' THEN 'before:' || e.item_id || ':' || e.copy_id END,
+    CASE e.state WHEN 'SAID' THEN e.receipt END,
+    e.state = 'SAID' AND e.problem = 'WITHDRAWN', false, e.state = 'SAYING', e.state = 'CLOSED' AND e.elsewhere,
+    CASE WHEN e.state = 'SAID' AND e.strength = 2 THEN 'before the switch, not proven that it arrived'
+        WHEN e.state <> 'CLOSED' THEN NULL
+        WHEN e.elsewhere THEN CASE e.place WHEN 'WORK' THEN 'told in private' ELSE 'told on the work' END
+        WHEN e.prepared AND e.problem <> 'OPEN' THEN lower(e.problem)
+        WHEN e.prepared AND e.place = 'PRIVATE' THEN 'the Mentor ended'
+        ELSE 'before the switch' END
+FROM (
+    SELECT s.item_id, s.workspace_id, s.problem_id, who.account_id, who.mentored, at.place, s.state AS problem, own.strength, own.receipt, own.copy_id,
+        plan.prepared, plan.elsewhere,
+        CASE WHEN own.strength = 3 THEN 'SAID'
+            -- A comment has a send that a person can settle. An answer has none, and a second one is worse than a late one.
+            WHEN own.strength = 2 THEN CASE at.place WHEN 'WORK' THEN 'SAYING' ELSE 'SAID' END
+            WHEN plan.prepared AND NOT plan.elsewhere AND s.state = 'OPEN' AND (at.place = 'WORK' OR EXISTS (
+                SELECT FROM public.membership m WHERE m.workspace_id = s.workspace_id AND m.account_id = who.account_id
+                    AND m.left_at IS NULL)) THEN 'PLANNED'
+            ELSE 'CLOSED' END AS state
+    FROM public.conversion_said_of s
+    JOIN (SELECT DISTINCT problem_id, account_id, mentored FROM public.conversion_told) who ON who.problem_id = s.problem_id
+    CROSS JOIN (VALUES ('WORK'), ('PRIVATE')) at(place)
+    LEFT JOIN public.conversion_told own ON own.problem_id = s.problem_id AND own.account_id = who.account_id AND own.place = at.place
+    LEFT JOIN public.conversion_told other ON other.problem_id = s.problem_id AND other.account_id = who.account_id AND other.place <> at.place
+    CROSS JOIN LATERAL (SELECT
+        COALESCE(own.prepared, other.prepared, false) AS prepared,
+        -- One voice for one point. A serious problem that was prepared for the work stays there.
+        COALESCE(other.strength, 1) > 1 AND (own.problem_id IS NULL OR own.prepared)
+            AND NOT (at.place = 'WORK' AND s.serious) AS elsewhere) plan
+    WHERE CASE at.place WHEN 'WORK' THEN NOT s.personal ELSE who.mentored END
+) e;
+
+-- A comment that nobody could prove stays held until a person looks at the work.
+INSERT INTO public.send_intent (item_id, workspace_id, intent_key, by_session, kind, covers, depends_on, seen, state)
+SELECT item_id, workspace_id, held, 'work:' || item_id, 'TELL',
+    array_agg(problem_id || '|' || person || '|work' ORDER BY problem_id, person), '{}', 0, 'UNCERTAIN'
+FROM public.feedback_plan WHERE held IS NOT NULL GROUP BY item_id, workspace_id, held;
+
+DO $$
+DECLARE differ bigint;
+BEGIN
+    -- Read from the feedback itself: each problem that a standing comment or answer names must count as said to its person.
+    SELECT count(*) INTO differ FROM public.text_source t
+    JOIN public.feedback f ON f.id = t.feedback_id AND f.workspace_id = t.workspace_id
+    JOIN public.review v ON v.id = f.review_id AND v.workspace_id = f.workspace_id AND v.kind <> 'TRIAL' AND v.audience = 'OPERATIONAL'
+    JOIN public.account a ON a.id = f.person_account_id AND a.status NOT IN ('DELETING', 'DELETED')
+    JOIN public.problem p ON p.id = t.problem_id AND p.workspace_id = t.workspace_id
+    JOIN public.feedback_copy fc ON fc.feedback_id = f.id AND fc.workspace_id = f.workspace_id
+    LEFT JOIN public.comment_placement cp ON cp.copy_id = fc.id AND cp.workspace_id = fc.workspace_id
+    WHERE ((f.destination = 'ON_WORK' AND cp.state = 'POSTED' AND cp.seen <> 'GONE' AND p.about_role = 'AUTHOR')
+            OR (f.destination = 'CONVERSATION' AND fc.chat_state = 'POSTED' AND a.status = 'ACTIVE'))
+        AND NOT EXISTS (SELECT FROM public.feedback_plan e WHERE e.workspace_id = t.workspace_id AND e.problem_id = t.problem_id
+            AND e.person = CASE a.status WHEN 'ACTIVE' THEN '' ELSE 'tool:' END || f.person_account_id AND e.state = 'SAID' AND e.receipt IS NOT NULL
+            AND e.place = CASE f.destination WHEN 'ON_WORK' THEN 'WORK' ELSE 'PRIVATE' END);
+    IF differ > 0 THEN RAISE EXCEPTION '% told problems are not in the feedback plan', differ; END IF;
+    SELECT count(*) INTO differ FROM public.feedback_plan e WHERE (e.state = 'SAYING') <> EXISTS (
+        SELECT FROM public.send_intent i WHERE i.item_id = e.item_id AND i.intent_key = e.held AND i.state = 'UNCERTAIN');
+    IF differ > 0 THEN RAISE EXCEPTION '% entries of the feedback plan wait for no send', differ; END IF;
+END $$;
+
+DROP TABLE public.conversion_told, public.conversion_said_of;
+]]></sql>
+        <rollback><stop>Restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798604671463-20" author="hephaestus">
+        <comment>A copy of a shipped practice whose package is unchanged gets a new version with the converted package. Without it, each such copy would show an update that nobody made. Only the package differs. The new version keeps the meaning key, so earlier results still count and no result becomes old. The state, the feedback mode and the group stay. A practice with a package of its own, a draft, a proposal and every earlier version stay as they are. The catalog bases move to the same package. A second run finds nothing to move.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+SET LOCAL row_security = off;
+LOCK TABLE public.catalog_entry, public.practice, public.practice_version, public.workflow_version IN SHARE ROW EXCLUSIVE MODE;
+-- A migration has no TEMPORARY privilege. The last statement drops both tables in the same transaction.
+CREATE TABLE public.converted_workflow (slug text PRIMARY KEY, before_digest text NOT NULL, before jsonb, digest text NOT NULL,
+    files jsonb NOT NULL, runtime_package jsonb NOT NULL);
+]]></sql>
+        <customChange class="de.tum.cit.aet.hephaestus.practices.version.ConvertedWorkflowsChange"/>
+        <sql splitStatements="false"><![CDATA[
+-- A stored package that is exactly a shipped one gets the released package as its next version. `convertedFrom` lets a
+-- practice version that names the earlier package run the released one.
+INSERT INTO public.workflow_version (workspace_id, workflow_key, version, digest, files, runtime_package, created_at)
+SELECT w.workspace_id, w.workflow_key, (SELECT max(n.version) FROM public.workflow_version n
+        WHERE n.workspace_id = w.workspace_id AND n.workflow_key = w.workflow_key) + 1,
+    c.digest, c.files, c.runtime_package || jsonb_build_object('convertedFrom', w.id::text), CURRENT_TIMESTAMP
+FROM public.workflow_version w JOIN public.converted_workflow c ON c.before_digest = w.digest
+WHERE w.runtime_package IS NULL;
+-- A practice without a package of its own runs `default`.
+INSERT INTO public.workflow_version (workspace_id, workflow_key, version, digest, files, runtime_package, created_at)
+SELECT p.workspace_id, 'default', 1 + COALESCE((SELECT max(n.version) FROM public.workflow_version n
+        WHERE n.workspace_id = p.workspace_id AND n.workflow_key = 'default'), 0),
+    c.digest, c.files, c.runtime_package || '{"convertedFrom": null}', CURRENT_TIMESTAMP
+FROM (SELECT DISTINCT p.workspace_id FROM public.practice p JOIN public.practice_version v ON v.id = p.current_version_id
+        AND v.workspace_id = p.workspace_id WHERE v.workflow_version_id IS NULL) p
+JOIN public.converted_workflow c ON c.slug = 'default'
+WHERE NOT EXISTS (SELECT FROM public.workflow_version s WHERE s.workspace_id = p.workspace_id AND s.workflow_key = 'default'
+    AND s.runtime_package IS NOT NULL);
+-- One selection for each key that had a package. A package that the workspace wrote itself has no successor: it stays
+-- readable, and its practice says that it cannot run until somebody saves a new package.
+INSERT INTO public.workflow_head (workspace_id, workflow_key, setting_revision, active_version_id, active_blocked_reason, conversion_refusals)
+SELECT k.workspace_id, k.workflow_key, 0, CASE WHEN used.wanted = 1 AND used.unsupported = 0 THEN used.id END,
+    CASE WHEN used.unsupported > 0 THEN 'READ_ONLY' WHEN used.wanted > 1 THEN 'CONFLICT' END,
+    COALESCE((SELECT jsonb_object_agg(w.id::text, 'NO_EQUIVALENT') FROM public.workflow_version w WHERE w.workspace_id = k.workspace_id
+        AND w.workflow_key = k.workflow_key AND w.runtime_package IS NULL AND NOT EXISTS (SELECT FROM public.workflow_version s
+            WHERE s.workspace_id = w.workspace_id AND s.workflow_key = w.workflow_key AND s.runtime_package->>'convertedFrom' = w.id::text)), '{}')
+FROM (SELECT DISTINCT w.workspace_id, w.workflow_key FROM public.workflow_version w
+    WHERE NOT EXISTS (SELECT FROM public.workflow_head h WHERE h.workspace_id = w.workspace_id AND h.workflow_key = w.workflow_key)) k
+CROSS JOIN LATERAL (
+    SELECT count(DISTINCT s.id) AS wanted, max(s.id) AS id, count(*) FILTER (WHERE s.id IS NULL) AS unsupported
+    FROM public.practice p
+    JOIN public.practice_version v ON v.workspace_id = p.workspace_id AND v.id = p.current_version_id
+    LEFT JOIN public.workflow_version w ON w.workspace_id = v.workspace_id AND w.id = v.workflow_version_id
+    LEFT JOIN public.workflow_version s ON s.workspace_id = p.workspace_id AND s.workflow_key = k.workflow_key AND s.runtime_package IS NOT NULL
+        AND (s.runtime_package->>'convertedFrom' = w.id::text OR w.id IS NULL)
+    WHERE p.workspace_id = k.workspace_id AND COALESCE(w.workflow_key, 'default') = k.workflow_key AND NOT jsonb_exists(v.definition, 'script')
+) used;
+
+CREATE TABLE public.converted_practice AS
+SELECT p.workspace_id, p.id AS practice_id, v.id AS before_id, w.id AS original_id, s.id AS workflow_version_id, c.before, c.files, 1 + (
+    SELECT max(n.number) FROM public.practice_version n WHERE n.workspace_id = p.workspace_id AND n.practice_id = p.id) AS number
+FROM public.practice p
+JOIN public.practice_version v ON v.workspace_id = p.workspace_id AND v.id = p.current_version_id
+JOIN public.workflow_version w ON w.workspace_id = v.workspace_id AND w.id = v.workflow_version_id
+JOIN public.converted_workflow c ON c.slug = p.catalog_slug AND c.slug = w.workflow_key AND c.before = w.files
+JOIN public.workflow_version s ON s.workspace_id = w.workspace_id AND s.workflow_key = w.workflow_key AND s.digest = c.digest
+    AND s.runtime_package IS NOT NULL
+WHERE p.state <> 'DRAFT';
+
+INSERT INTO public.practice_version (workspace_id, practice_id, number, definition, workflow_version_id, workflow_practice_key)
+SELECT c.workspace_id, c.practice_id, c.number, v.definition, c.workflow_version_id, v.workflow_practice_key
+FROM public.converted_practice c
+JOIN public.practice_version v ON v.workspace_id = c.workspace_id AND v.id = c.before_id;
+
+-- The guard takes the key of another version only in a transaction that is bound to the workspace, and before the
+-- publication and the first use.
+DO $$
+DECLARE
+ owner bigint;
+BEGIN
+ FOR owner IN SELECT DISTINCT workspace_id FROM public.converted_practice LOOP
+  PERFORM set_config('hephaestus.owner_workspace', owner::text, true);
+  UPDATE public.practice_version v SET meaning_key = before.meaning_key
+  FROM public.converted_practice c
+  JOIN public.practice_version before ON before.workspace_id = c.workspace_id AND before.id = c.before_id
+  WHERE c.workspace_id = owner AND v.workspace_id = owner AND v.practice_id = c.practice_id AND v.number = c.number;
+ END LOOP;
+ PERFORM set_config('hephaestus.owner_workspace', '', true);
+END $$;
+
+INSERT INTO public.practice_version_publication (practice_version_id, workspace_id, practice_id, compared_version_id,
+    published_at, channel, test_state)
+SELECT v.id, c.workspace_id, c.practice_id, c.before_id, CURRENT_TIMESTAMP, 'UPGRADE', 'NOT_NEEDED'
+FROM public.converted_practice c
+JOIN public.practice_version v ON v.workspace_id = c.workspace_id AND v.practice_id = c.practice_id AND v.number = c.number;
+
+-- The trigger of the practice writes the row of the use.
+UPDATE public.practice p SET current_version_id = v.id,
+    catalog_base = CASE WHEN p.catalog_base#>'{workflow,files}' = c.before
+        THEN jsonb_set(p.catalog_base, '{workflow,files}', c.files) ELSE p.catalog_base END
+FROM public.converted_practice c
+JOIN public.practice_version v ON v.workspace_id = c.workspace_id AND v.practice_id = c.practice_id AND v.number = c.number
+WHERE p.workspace_id = c.workspace_id AND p.id = c.practice_id;
+INSERT INTO public.config_audit_event (workspace_id, actor_kind, entity_type, entity_id, action, changed_keys)
+SELECT workspace_id, 'SYSTEM', 'PRACTICE_DEFINITION', practice_id::text, 'UPDATED', ARRAY['versionId', 'catalogBaseDigest']
+FROM public.converted_practice;
+
+-- A proposal that waits beside such a practice with the same shipped package gets the converted package too. Without this,
+-- the owner who accepts it later would bring the package of the earlier engine back, and the page would show a change of the
+-- package that nobody proposed. Its text, author, time and state stay. A proposal with a package of its own stays as it
+-- is. So does a proposal that was tested, published or used: its trials ran the earlier package, and they must not count
+-- for the converted one.
+ALTER TABLE public.practice_version DISABLE TRIGGER practice_version_immutable;
+UPDATE public.practice_version v SET workflow_version_id = c.workflow_version_id
+FROM public.converted_practice c
+WHERE v.workspace_id = c.workspace_id AND v.practice_id = c.practice_id AND v.tried AND v.workflow_version_id = c.original_id
+  AND NOT EXISTS (SELECT FROM public.practice_version_use u WHERE u.practice_version_id = v.id)
+  AND NOT EXISTS (SELECT FROM public.practice_version_publication q WHERE q.practice_version_id = v.id)
+  AND NOT EXISTS (SELECT FROM public.review_practice r WHERE r.workspace_id = v.workspace_id AND r.practice_version_id = v.id)
+  AND NOT EXISTS (SELECT FROM public.result r WHERE r.workspace_id = v.workspace_id AND r.practice_version_id = v.id);
+ALTER TABLE public.practice_version ENABLE TRIGGER practice_version_immutable;
+
+-- An entry can hold a shipped package that no workspace has.
+UPDATE public.catalog_entry e SET definition = jsonb_set(e.definition, '{workflow,files}', c.files)
+FROM public.converted_workflow c WHERE e.entry_type = 'PRACTICE' AND e.definition#>'{workflow,files}' = c.before;
+UPDATE public.catalog_entry e SET base = jsonb_set(e.base, '{workflow,files}', c.files)
+FROM public.converted_workflow c WHERE e.entry_type = 'PRACTICE' AND e.base#>'{workflow,files}' = c.before;
+
+DROP TABLE public.converted_practice, public.converted_workflow;
+]]></sql>
+        <rollback><stop>Restore the verified pre-upgrade database backup.</stop></rollback>
     </changeSet>
 </databaseChangeLog>

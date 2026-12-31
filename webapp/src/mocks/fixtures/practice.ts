@@ -148,12 +148,7 @@ export const mockPracticeDefinitionOptions = {
 					needs: ["REQUIRED", "COMPLETE", "OPTIONAL"],
 					citation: { side: "FORBIDDEN", commit: "OPTIONAL" },
 				},
-				{
-					source: "scm.linked-work-items",
-					label: "Linked work items",
-					needs: ["REQUIRED", "OPTIONAL"],
-					citation: { side: "FORBIDDEN", commit: "FORBIDDEN" },
-				},
+				readSource("scm.linked-work-items", "Linked work items"),
 				readSource("scm.review-threads", "Review threads and decisions"),
 				readSource("scm.general-review-comments", "General review comments"),
 			],

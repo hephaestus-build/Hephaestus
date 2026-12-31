@@ -9,8 +9,8 @@
 -- hephaestus_reader holds no role attribute and no membership. It reads only the columns of the allowlist below: the
 -- identifiers, states, reasons, counts and times of the review queue, its runs and attempts, the practices they
 -- measure and the model connections that serve them. Functions of the schema diagnosis add narrow projections
--- of the runner's timings, a job's limits and model calls, composition times, a composition basis's size, a
--- connection's host and the pause of sending in a workspace. It reads no free text, no feedback, no evidence and no credential, it writes nothing, and its
+-- of the model calls of reviews, the decisions about their occasions, a connection's host, the version of the
+-- review settings and the pause of sending in a workspace. It reads no free text, no feedback, no evidence and no credential, it writes nothing, and its
 -- access ends on the given day. PostgreSQL logs each of its statements. Each statement is idempotent: a new run sets
 -- a new verifier and a new last day, and grants the allowlist again.
 \set ON_ERROR_STOP on
@@ -102,64 +102,7 @@ AS $function$
     SELECT value WHERE jsonb_typeof(value) = kind
 $function$;
 
--- The number fields of a JSON object whose keys are closed codes, such as counts by kind.
-CREATE OR REPLACE FUNCTION diagnosis.numbers(value jsonb) RETURNS jsonb
-    LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp
-AS $function$
-    SELECT jsonb_object_agg(field.key, field.value)
-    FROM jsonb_each(CASE WHEN jsonb_typeof(value) = 'object' THEN value END) AS field
-    WHERE jsonb_typeof(field.value) = 'number' AND field.key ~ '^[A-Za-z0-9_]{1,64}$'
-$function$;
-
--- The runner's per-practice timings of each review job that ended since the given time (runnerDebug in the job's
--- output). The output also holds results and candidate text, and each turn holds refusal and tool error texts: only
--- these keys pass.
-CREATE OR REPLACE FUNCTION diagnosis.review_job_runner_timing(since timestamptz DEFAULT now() - interval '1 day')
-    RETURNS TABLE (job_id uuid, workspace_id bigint, review_id uuid, admission_attempt integer,
-                   execution_started_at timestamptz, completed_at timestamptz, end_event text, end_reason text,
-                   end_error text, turns jsonb)
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $function$
-    SELECT j.id, j.workspace_id, j.review_id, j.admission_attempt, j.execution_started_at, j.completed_at,
-           diagnosis.code(j.output #> '{runnerDebug,end,event}'),
-           diagnosis.code(j.output #> '{runnerDebug,end,reason}'),
-           diagnosis.code(j.output #> '{runnerDebug,end,error}'),
-           (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
-                       'practiceSlug', diagnosis.code(turn.value -> 'practiceSlug'),
-                       'label', diagnosis.code(turn.value -> 'label'),
-                       'phase', diagnosis.code(turn.value -> 'phase'),
-                       'durationMs', diagnosis.typed(turn.value -> 'durationMs', 'number'),
-                       'calls', diagnosis.typed(turn.value -> 'calls', 'number'),
-                       'stored', diagnosis.typed(turn.value -> 'stored', 'number'),
-                       'refused', diagnosis.typed(turn.value -> 'refused', 'number'),
-                       'modelError', diagnosis.typed(turn.value -> 'modelError', 'boolean'),
-                       'runtimeError', diagnosis.typed(turn.value -> 'runtimeError', 'boolean'),
-                       'modelFailures', diagnosis.numbers(turn.value -> 'modelFailures'),
-                       'modelCallTiming', diagnosis.numbers(turn.value -> 'modelCallTiming'),
-                       'inputTokens', diagnosis.typed(turn.value -> 'inputTokens', 'number'),
-                       'outputTokens', diagnosis.typed(turn.value -> 'outputTokens', 'number'),
-                       'lastPromptTokens', diagnosis.typed(turn.value -> 'lastPromptTokens', 'number'),
-                       'stoppedBy', diagnosis.code(turn.value -> 'stoppedBy'))) ORDER BY turn.ord)
-            FROM jsonb_array_elements(diagnosis.typed(j.output #> '{runnerDebug,turns}', 'array'))
-                     WITH ORDINALITY AS turn (value, ord))
-    FROM public.review_job j
-    WHERE j.completed_at >= since
-$function$;
-
--- The session width and time limit that each review job submitted since the given time ran with (config_snapshot).
-CREATE OR REPLACE FUNCTION diagnosis.review_job_limits(since timestamptz DEFAULT now() - interval '1 day')
-    RETURNS TABLE (job_id uuid, workspace_id bigint, review_id uuid, submitted_at timestamptz,
-                   review_session_limit numeric, timeout_seconds numeric)
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $function$
-    SELECT j.id, j.workspace_id, j.review_id, j.submitted_at,
-           (diagnosis.typed(j.config_snapshot -> 'reviewSessionLimit', 'number') #>> '{}')::numeric,
-           (diagnosis.typed(j.config_snapshot -> 'timeoutSeconds', 'number') #>> '{}')::numeric
-    FROM public.review_job j
-    WHERE j.submitted_at >= since
-$function$;
-
--- The model calls of review jobs and their practice scripts that started since the given time (llm_usage_event). The
+-- The model calls of reviews and their practice scripts that started since the given time (llm_usage_event). The
 -- table also holds the calls of conversations, mentor attempts, product feedback drafts and probes, which a diagnosis
 -- of reviews has no purpose for, so only these four source types pass. The model, the costs, the payer and the pricing
 -- stay closed.
@@ -228,16 +171,12 @@ $function$;
 ALTER FUNCTION diagnosis.review_settings() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.code(jsonb) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.typed(jsonb, text) OWNER TO hephaestus_owner;
-ALTER FUNCTION diagnosis.numbers(jsonb) OWNER TO hephaestus_owner;
-ALTER FUNCTION diagnosis.review_job_runner_timing(timestamptz) OWNER TO hephaestus_owner;
-ALTER FUNCTION diagnosis.review_job_limits(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_job_llm_calls(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_occasions() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.model_connection_hosts() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.feedback_sending() OWNER TO hephaestus_owner;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA diagnosis FROM PUBLIC, hephaestus_reader;
-GRANT EXECUTE ON FUNCTION diagnosis.review_job_runner_timing(timestamptz), diagnosis.review_job_limits(timestamptz),
-    diagnosis.review_job_llm_calls(timestamptz),
+GRANT EXECUTE ON FUNCTION diagnosis.review_job_llm_calls(timestamptz),
     diagnosis.review_occasions(),
     diagnosis.model_connection_hosts(), diagnosis.feedback_sending(), diagnosis.review_settings() TO hephaestus_reader;
 
@@ -251,10 +190,6 @@ DECLARE
         "agent_run": ["id", "workspace_id", "kind", "band", "concurrency_key", "state", "attempt", "lease_epoch",
             "leased_until", "available_at", "deadline", "stop_reason", "hold_reason", "start_within_seconds",
             "deferred_until", "created_at", "started_at", "ended_at"],
-        "review_job": ["id", "review_id", "workspace_id", "run_id", "attempt", "handed_off_run_id", "trace_id", "status",
-            "processing_status", "cancellation_reason", "admission_attempt", "call_pool_id",
-            "submitted_at", "admitted_at", "started_at",
-            "execution_started_at", "completed_at"],
         "review": ["id", "workspace_id", "item_id", "kind", "version_kind", "item_version", "base_version", "origin",
             "event_id", "batch_id", "requested_by_id", "request_key", "audience",
             "status", "stop_reason", "cancel_requested", "feedback_producer", "rollout_revision",
@@ -348,9 +283,7 @@ BEGIN
         JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE p.prosecdef
           AND p.prorettype NOT IN ('trigger'::regtype, 'event_trigger'::regtype)
-          AND p.oid NOT IN ('diagnosis.review_job_runner_timing(timestamptz)'::regprocedure,
-                            'diagnosis.review_job_limits(timestamptz)'::regprocedure,
-                            'diagnosis.review_job_llm_calls(timestamptz)'::regprocedure,
+          AND p.oid NOT IN ('diagnosis.review_job_llm_calls(timestamptz)'::regprocedure,
                             'diagnosis.review_occasions()'::regprocedure,
                             'diagnosis.model_connection_hosts()'::regprocedure,
                             'diagnosis.feedback_sending()'::regprocedure, 'diagnosis.review_settings()'::regprocedure)

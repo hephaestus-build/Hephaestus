@@ -4,7 +4,7 @@ import { useState, type ComponentProps } from "react";
 import { fn } from "storybook/test";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { allPlaces } from "@/integrations/places/people";
+import { allStructures } from "@/integrations/people/structure";
 import { ShellExample, ORBIT } from "@/stories/shell-pages";
 import {
 	PeopleDirectory,
@@ -15,14 +15,26 @@ import {
 import { researchGroup } from "./research-group";
 
 export const atlas = researchGroup();
+/** The research group with a name that is long at every place: the person's and each structure's. */
+export function longDirectory(): DirectoryData {
+	const data = researchGroup();
+	const [first] = data.people;
+	if (first) {
+		first.name = "Alexandra María Rodríguez de la Cruz y Castellanos";
+	}
+	for (const structure of allStructures(data.structures)) {
+		structure.name = `${structure.name}AndSharedScientificComputingInfrastructure`;
+	}
+	return data;
+}
 export const emptyPerson = { id: "member-9", name: "Unnamed member", accounts: [] };
 export function rosterFor(
 	data: DirectoryData,
-): ComponentProps<typeof PeopleDirectory>["placeRoster"] {
+): ComponentProps<typeof PeopleDirectory>["structureRoster"] {
 	return function (key) {
-		const selected = allPlaces(data.places).find((p) => p.key === key);
+		const selected = allStructures(data.structures).find((p) => p.key === key);
 		const rows = data.people.filter((person) =>
-			person.accounts.some((account) => account.places.includes(key)),
+			person.accounts.some((account) => account.structures.includes(key)),
 		);
 		return <PeopleTable selected={selected} rows={rows} />;
 	};
@@ -53,11 +65,12 @@ export function DirectoryExample({
 		? { ...filters, person: decodeURIComponent(location.pathname.slice(path.length + 1)) }
 		: filters;
 	const [limit, setLimit] = useState(pageSize);
-	const { place } = view;
+	const { structure } = view;
 	const query = view.q?.trim().toLowerCase() ?? "";
 	const matches = props.data.people.filter(
 		(entry) =>
-			(place === undefined || entry.accounts.some((account) => account.places.includes(place))) &&
+			(structure === undefined ||
+				entry.accounts.some((account) => account.structures.includes(structure))) &&
 			[entry.name, ...entry.accounts.map((account) => account.login)].some((value) =>
 				value.toLowerCase().includes(query),
 			),
@@ -83,7 +96,7 @@ export function DirectoryExample({
 					view={view}
 					onChange={(next) => {
 						props.onChange(next);
-						if (next.q !== view.q || next.place !== view.place) {
+						if (next.q !== view.q || next.structure !== view.structure) {
 							setLimit(pageSize);
 						}
 						if (location.search.detail !== undefined || location.pathname !== path) {
@@ -105,7 +118,7 @@ export const withDirectory: Decorator = (Story) => (
 			data={atlas}
 			view={{}}
 			onChange={fn()}
-			placeRoster={rosterFor(atlas)}
+			structureRoster={rosterFor(atlas)}
 		/>
 		<Story />
 	</>

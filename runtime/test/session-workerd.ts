@@ -125,7 +125,7 @@ function onWake(view: View, person: string): Call {
 			([key, one]) =>
 				one.place === "private" &&
 				one.person === person &&
-				((key.startsWith("p9|") && one.state === "planned") ||
+				((/^p[89]\|/u.test(key) && one.state === "planned") ||
 					(waits && key.startsWith("p4|") && one.state === "planned")),
 		);
 		return mine.length === 0
@@ -171,6 +171,8 @@ const topics: Record<string, string> = {
 	p2: "error",
 	p3: "the missing case",
 	p4: "request",
+	p6: "column",
+	p7: "index",
 };
 // A model that starts again finds other words.
 let words = 0;
@@ -304,8 +306,14 @@ function workScript(view: View): Call {
 	}
 	return onPlan(view);
 }
-world.script = (view, owner) =>
-	view.mentor ? mentorScript(view, owner.slice(owner.indexOf("/") + 1)) : workScript(view);
+let stopsWhenTaken = false;
+world.script = (view, owner) => {
+	if (stopsWhenTaken && view.results.at(-1)?.startsWith("Taken.") === true) {
+		stopsWhenTaken = false;
+		return "stop";
+	}
+	return view.mentor ? mentorScript(view, owner.slice(owner.indexOf("/") + 1)) : workScript(view);
+};
 await world.open();
 
 let said = 0;
@@ -550,6 +558,65 @@ await step("a serious finding is not left open in silence", async () => {
 	assert.equal(entry("p5|7|work")?.reason, "It is repaired in the next commit");
 });
 
+const onePoint = (revision: string, topic: string) =>
+	`A question first: 1 point(s) need a look at revision ${revision}: ${topic}.`;
+// One review has two runs. The first closes long before the second, and nobody waits for the second.
+await step("an early result is told while a slow run of the same review goes on", async () => {
+	const column = {
+		problem: "p6",
+		people: ["7"],
+		state: "open" as const,
+		text: "The column has no unit.",
+		names: ["column"],
+	} satisfies Parameters<typeof db.reviewCompleted>[3][number];
+	const early = () => {
+		db.reviewCompleted("pr1", "r3 run 1", "B", [
+			column,
+			{
+				problem: "p8",
+				people: ["8"],
+				state: "open",
+				text: "The approval came before the checks.",
+				personal: true,
+			},
+		]);
+	};
+	const before = texts().length;
+	const since = () => texts().slice(before);
+	db.reviewStarted("pr1", "r3 started");
+	early();
+	world.dieOn("say", "after");
+	// The process also stops when Jonas's Mentor has taken the entry and thinks about its words. It
+	// runs again, finds nothing new, and may not end in silence about what it holds.
+	stopsWhenTaken = true;
+	await world.settled("the first run is handled", work, maya, jonas);
+	assert.deepEqual(since(), [onePoint("B", "column")]);
+	assert.equal(entry("p8|8|private")?.state, "said");
+	const told = await world.answers("8");
+	assert.equal(told.at(-1), "The approval came before the checks.");
+	// Java tells the same end again, the process starts again, and a new revision arrives.
+	early();
+	await world.restart();
+	db.push("pr1", "push-3", "C");
+	await world.settled("the new revision", work, maya, jonas);
+	assert.equal(since().length, 1);
+	// The second run saw the first problem too. Only what is new is told.
+	db.reviewCompleted("pr1", "r3 run 2", "C", [
+		column,
+		{
+			problem: "p7",
+			people: ["7"],
+			state: "open",
+			text: "The index is missing.",
+			names: ["index"],
+		},
+	]);
+	await world.settled("the second run is handled", work, maya, jonas);
+	assert.deepEqual(since(), [onePoint("B", "column"), onePoint("C", "index")]);
+	assert.equal(entry("p6|7|work")?.state, "said");
+	assert.equal(entry("p7|7|work")?.state, "said");
+});
+
 await step("a text that names a part of Hephaestus goes back once", async () => {
 	assert.equal(await ask("Who did you tell?"), "I keep it in mind on your work.");
 });
@@ -654,9 +721,9 @@ await step("erasure of a person ends what a session holds about them, with a rec
 
 // Nothing twice: each key reached Java's door once or as a repeat of the same call, and
 // each action is on the item once.
-assert.equal(new Set(db.comments.map((one) => one.key)).size, 6);
-assert.equal(db.comments.length, 6);
-assert.equal(Object.keys(db.items.get("pr1")?.intents ?? {}).length, 6);
+assert.equal(new Set(db.comments.map((one) => one.key)).size, 8);
+assert.equal(db.comments.length, 8);
+assert.equal(Object.keys(db.items.get("pr1")?.intents ?? {}).length, 8);
 // A model call carries what started its turn, for the tokens that Java stores per call.
 assert.ok(
 	world.calls.filter((one) => one.op === "reserve").every((one) => one.cause !== undefined),
@@ -665,6 +732,7 @@ assert.ok(
 for (const { owner, raw } of world.prompts) {
 	if (owner !== "session:mentor:17/8") {
 		assert.ok(!raw.includes("Three review comments name no reason"), owner);
+		assert.ok(!raw.includes("The approval came before the checks"), owner);
 	}
 	if (owner !== "session:mentor:17/7") {
 		assert.ok(!raw.includes("Is my retry right") && !raw.includes("asked about a retry"), owner);

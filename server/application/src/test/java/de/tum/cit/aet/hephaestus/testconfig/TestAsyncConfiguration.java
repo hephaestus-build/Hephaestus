@@ -25,6 +25,7 @@ import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.scheduling.annotation.AsyncConfigurer;
 import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
 
 /** Synchronous dispatch keeps event-listener database writes inside the test that triggered them. */
 @Configuration
@@ -93,8 +94,11 @@ public class TestAsyncConfiguration implements AsyncConfigurer {
 
     private static class NoOpAsyncTaskExecutor implements AsyncTaskExecutor {
 
+        /** The stream of an open conversation is no synchronization: its reader waits for the first event. */
         @Override
-        public void execute(Runnable task) {}
+        public void execute(Runnable task) {
+            if (task instanceof DelegatingSecurityContextRunnable stream) Thread.startVirtualThread(stream);
+        }
 
         @Override
         public Future<?> submit(Runnable task) {

@@ -27,14 +27,6 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             nativeQuery = true)
     List<Result> ofAssignment(long workspaceId, UUID review, long practice, long item);
 
-    @Query(value = """
-        SELECT r.* FROM result r JOIN review_item m ON (m.workspace_id,m.review_id,m.practice_id,m.item_id)
-          =(r.workspace_id,r.review_id,r.practice_id,r.item_id)
-        WHERE r.workspace_id=:workspaceId AND r.review_id=:review AND m.job_id=:job AND m.state='JUDGED'
-          AND (m.detail->>'admissionAttempt')::integer <= :attempt ORDER BY r.practice_id,r.item_id,r.id
-        """, nativeQuery = true)
-    List<Result> ofJob(long workspaceId, UUID review, UUID job, int attempt);
-
     /**
      * Candidates for the exact item's own trace. A request can have no results, and a result about the reader
      * can come from a review somebody else requested. The trace checks the selected review again.

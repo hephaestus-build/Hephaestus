@@ -3,22 +3,23 @@
 - **When:** in the window
 - **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role and verify the database backup before the migration.
 
+Before the window, wait until no Slack reply waits to be sent or removed. The migration stops if one does.
+
 Remove `priorityClasses.conversations` and `priorityClasses.reviews` from your chart values.
 If you supply your own classes, use `priorityClasses.roles` for the server and runtime and `priorityClasses.backups` for backups.
 
-Let queued and active conversation turns finish before you stop the previous server.
 If the previous release used sandbox claims, [remove its sandbox workloads](https://docs.hephaestus.build/admin/upgrade#remove-previous-sandbox-workloads) before migration.
 Verify that the writable copies are gone.
-After the final backup, [transfer the conversations](https://docs.hephaestus.build/admin/upgrade#transfer-conversations-to-the-runtime) with an isolated engine.
-Check both counts before you run the schema migration.
 
-The migration moves pending reviews and their retry times to the new queue.
-It adds the workflow selections, review targets, evidence references and model call receipts.
+The migration ends each open review with the reason that the engine changed. Start a new review where you need one.
+A model call that was open at the stop closes without a price.
+Results, sent feedback and goals stay. Nobody gets feedback again that they already received.
+Earlier conversations and the step details of earlier reviews do not move to the new runtime.
+An unchanged copy of a shipped practice moves to the new files of its workflow.
+A workflow with changes of its own does not run until an admin publishes it again.
 It also changes the order in which the server erases personal data.
 
-While every role stays stopped, [transfer the review history](https://docs.hephaestus.build/admin/upgrade#transfer-review-history-to-object-storage).
-Then [convert the stored workflows](https://docs.hephaestus.build/admin/upgrade#convert-stored-workflows).
-Keep the backup until you have checked the retained history, pending reviews and workflow conversion report.
+Keep the backup until you have checked the results, the practices and a new review.
 To return to the previous release, restore the backup before starting the previous server.
 
 **Monitoring.** Update local dashboards and alert routes in the same window.

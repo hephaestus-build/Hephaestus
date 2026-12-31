@@ -21,10 +21,8 @@
 	"devDependencies": {
 		"@cloudflare/workers-types": "5.20261223.1",
 		"@types/node": "26.6.12",
-		"@types/pg": "8.23.1",
 		"@typescript/typescript6": "catalog:",
 		"esbuild": "0.28.2",
-		"pg": "8.23.1",
 		"typescript": "catalog:",
 		"workerd": "1.20261223.1"
 	}

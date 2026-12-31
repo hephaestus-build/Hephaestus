@@ -66,7 +66,7 @@ public final class ArchitectureTestConstants {
     /** The ports that a provider adapter implements or calls. Each owner publishes its own. */
     static final String[] PROVIDER_PORTS = {
         BASE_PACKAGE + ".accounts.identity.spi..",
-        BASE_PACKAGE + ".agentruns.spi..",
+        BASE_PACKAGE + ".ai.spi..",
         BASE_PACKAGE + ".connections.connection",
         BASE_PACKAGE + ".connections.inbox",
         BASE_PACKAGE + ".connections.integrations",
@@ -90,22 +90,20 @@ public final class ArchitectureTestConstants {
      * compose and handle for it. Reviews keeps this code beside its other folders.
      */
     static final String[] AGENT_CODE = {
-        BASE_PACKAGE + ".agentruns..",
-        BASE_PACKAGE + ".aimodels..",
-        BASE_PACKAGE + ".mentor.adapter..",
-        BASE_PACKAGE + ".mentor.context..",
-        BASE_PACKAGE + ".mentor.conversation..",
-        BASE_PACKAGE + ".mentor.handler..",
-        BASE_PACKAGE + ".mentor.usage..",
+        BASE_PACKAGE + ".ai..",
+        BASE_PACKAGE + ".mentoring.adapter..",
+        BASE_PACKAGE + ".mentoring.context..",
+        BASE_PACKAGE + ".mentoring.conversation..",
+        BASE_PACKAGE + ".mentoring.handler..",
+        BASE_PACKAGE + ".mentoring.usage..",
         BASE_PACKAGE + ".work.context.."
     };
 
     /** Activity can read workspace membership and repository scope, but never a workspace's practice settings. */
     static final DescribedPredicate<JavaClass> PRACTICE_CODE = resideInAnyPackage(
-                    BASE_PACKAGE + ".agentruns.spi..",
-                    BASE_PACKAGE + ".calibration..",
+                    BASE_PACKAGE + ".ai.spi..",
                     BASE_PACKAGE + ".actions.spi..",
-                    BASE_PACKAGE + ".mentor..",
+                    BASE_PACKAGE + ".mentoring..",
                     BASE_PACKAGE + ".operations.research..",
                     BASE_PACKAGE + ".operations.usage..",
                     BASE_PACKAGE + ".practices..",

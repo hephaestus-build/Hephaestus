@@ -36,6 +36,8 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             "restore_barrier",
             // From when a review is context for later reviews: one row for the instance, which only an upgrade writes.
             "review_history",
+            // The changed sources of one transaction: they belong to every workspace, and the commit empties the table.
+            "item_stale",
             // The Spring Modulith event registry: the library owns its shape, and completed events are deleted.
             "event_publication");
 
@@ -72,10 +74,6 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
                     "github_installation",
                     "an instance-level installation request; workspace_id only names the workspace an adoption"
                             + " created"),
-            Map.entry(
-                    "personal_goal",
-                    "an account-owned row under row-level security; workspace_id only names the workspace whose private"
-                            + " answers may use the goal, and is NULL when none may"),
             Map.entry(
                     "llm_call_permit",
                     "instance-owned admission to shared provider capacity; workspace_id only orders fair grants, and"

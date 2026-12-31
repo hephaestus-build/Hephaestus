@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, useState } from "react";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import {
@@ -22,10 +22,9 @@ import {
 	MentoringPlanPage,
 	type MentoringPlanPageProps,
 	type PlanWrite,
-} from "@/areas/mentor/admin/plans/MentoringPlanPage";
-import { PlanAudienceDialog } from "@/areas/mentor/admin/plans/PlanAudienceDialog";
-import { PlanContactDialog } from "@/areas/mentor/admin/plans/PlanContactDialog";
-import { PlanVersionDialog } from "@/areas/mentor/admin/plans/PlanVersionDialog";
+} from "@/areas/mentoring/admin/plans/MentoringPlanPage";
+import { PlanVersionDialog } from "@/areas/mentoring/admin/plans/PlanVersionDialog";
+import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
@@ -33,6 +32,17 @@ import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 
 import { usePlanMembers, usePlanPreview } from "./-plan-reads";
+
+const PlanAudienceDialog = lazy(async () => {
+	const { PlanAudienceDialog: Dialog } =
+		await import("@/areas/mentoring/admin/plans/PlanAudienceDialog");
+	return { default: Dialog };
+});
+const PlanContactDialog = lazy(async () => {
+	const { PlanContactDialog: Dialog } =
+		await import("@/areas/mentoring/admin/plans/PlanContactDialog");
+	return { default: Dialog };
+});
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId",
@@ -208,44 +218,48 @@ function MentoringPlanRoute() {
 				}
 				state={state}
 			/>
-			<PlanAudienceDialog
-				plan={choosing?.what === "people" && plan !== undefined ? plan : null}
-				members={members}
-				pending={setAudience.isPending}
-				changedElsewhere={planHadChanged(setAudience.error)}
-				error={planHadChanged(setAudience.error) ? undefined : setAudience.error}
-				onSave={(audience, accountIds) => {
-					if (choosing !== null) {
-						setAudience.mutate({
-							path,
-							body: { revision: choosing.revision, audience, accountIds },
-						});
-					}
-				}}
-				onClose={() => setChoosing(null)}
-			/>
-			<PlanContactDialog
-				plan={choosing?.what === "contact" && plan !== undefined ? plan : null}
-				members={members}
-				pending={setContact.isPending || removeContact.isPending}
-				changedElsewhere={planHadChanged(contactError)}
-				error={planHadChanged(contactError) ? undefined : contactError}
-				onSave={(accountId) => {
-					if (choosing === null) {
-						return;
-					}
-					const { revision } = choosing;
-					// Only the last try counts, whichever of the two it was.
-					setContact.reset();
-					removeContact.reset();
-					if (accountId === null) {
-						removeContact.mutate({ path, query: { revision } });
-					} else {
-						setContact.mutate({ path, body: { revision, accountId } });
-					}
-				}}
-				onClose={() => setChoosing(null)}
-			/>
+			<LoadOnOpen open={choosing?.what === "people"}>
+				<PlanAudienceDialog
+					plan={choosing?.what === "people" && plan !== undefined ? plan : null}
+					members={members}
+					pending={setAudience.isPending}
+					changedElsewhere={planHadChanged(setAudience.error)}
+					error={planHadChanged(setAudience.error) ? undefined : setAudience.error}
+					onSave={(audience, accountIds) => {
+						if (choosing !== null) {
+							setAudience.mutate({
+								path,
+								body: { revision: choosing.revision, audience, accountIds },
+							});
+						}
+					}}
+					onClose={() => setChoosing(null)}
+				/>
+			</LoadOnOpen>
+			<LoadOnOpen open={choosing?.what === "contact"}>
+				<PlanContactDialog
+					plan={choosing?.what === "contact" && plan !== undefined ? plan : null}
+					members={members}
+					pending={setContact.isPending || removeContact.isPending}
+					changedElsewhere={planHadChanged(contactError)}
+					error={planHadChanged(contactError) ? undefined : contactError}
+					onSave={(accountId) => {
+						if (choosing === null) {
+							return;
+						}
+						const { revision } = choosing;
+						// Only the last try counts, whichever of the two it was.
+						setContact.reset();
+						removeContact.reset();
+						if (accountId === null) {
+							removeContact.mutate({ path, query: { revision } });
+						} else {
+							setContact.mutate({ path, body: { revision, accountId } });
+						}
+					}}
+					onClose={() => setChoosing(null)}
+				/>
+			</LoadOnOpen>
 			<PlanVersionDialog
 				version={version}
 				state={panelState(versionRead, ({ plan: published }) => ({

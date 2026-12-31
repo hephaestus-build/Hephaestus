@@ -6,12 +6,14 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.trace.ReviewStepsService;
 import de.tum.cit.aet.hephaestus.reviews.trace.ReviewTraceController;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -32,7 +34,7 @@ class GetReviewCallTool implements McpTool {
     private static final String INPUT_SCHEMA = """
             {"type": "object", "required": ["reviewId", "callId"], "additionalProperties": false,
              "properties": {"reviewId": {"type": "string", "format": "uuid"},
-                            "callId": {"type": "string", "format": "uuid", "description": "The call ID from list_review_calls or get_review_result"}}}
+                            "callId": {"type": "string", "format": "uuid", "description": "The call ID from list_review_calls"}}}
             """;
 
     private static final String OUTPUT_SCHEMA = ReviewCallSchema.OPENED;
@@ -76,10 +78,20 @@ class GetReviewCallTool implements McpTool {
         var reviewId = McpTools.requiredId(arguments, "reviewId");
         long account = SecurityUtils.getCurrentAccountId()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        var step = steps.one(workspace.id(), reviewId, McpTools.requiredId(arguments, "callId"), account);
-        // As get_practice_trial: a trial's output needs current access at the point of disclosure.
+        var callId = McpTools.requiredId(arguments, "callId");
         var review = reviews.require(workspace.id(), reviewId);
-        if (review.getOrigin() == ReviewOrigin.TRIAL) {
+        boolean trial = review.getOrigin() == ReviewOrigin.TRIAL;
+        ReviewCallDetailDTO step;
+        try {
+            step = steps.one(workspace.id(), reviewId, callId, account);
+        } catch (EntityNotFoundException unknown) {
+            // A reader who lost the admin role during the read gets the refusal of the role, as from
+            // get_practice_trial.
+            if (trial) access.requireCurrentAdmin(workspace.id(), workspace.slug(), account);
+            throw unknown;
+        }
+        // As get_practice_trial: a trial's output needs current access at the point of disclosure.
+        if (trial) {
             access.requireCurrentAdmin(workspace.id(), workspace.slug(), account);
         } else {
             work.requireReadable(

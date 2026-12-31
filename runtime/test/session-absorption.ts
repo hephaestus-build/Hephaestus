@@ -38,6 +38,7 @@ const input = async (person: string, key: string, body: object) =>
 		{ to: world.mentor(person), at, cause: { source: "person", id: person, at, root: key }, body },
 		person,
 	);
+const surface = (channel: string) => ({ kind: "tool", connection: "T1", channel });
 const query = async (person: string, section = "page") =>
 	world.post(
 		world.mentor(person),
@@ -87,87 +88,43 @@ async function complete(source: string, target: string) {
 	}
 	assert.fail("The move did not finish");
 }
-async function seed(person: string, read: string, vote: string, slack?: string) {
-	const conversation = randomUUID();
-	const turn = slack === undefined ? null : randomUUID();
-	const request = slack === undefined ? null : `slack:T1:D1:${slack}`;
-	const source = { workspace: "17", person, at };
-	const rows = [
-		{
-			...source,
-			type: "room",
-			id: conversation,
-			parent: null,
-			fork: null,
-			epoch: "1",
-			read,
-			cleared: null,
-			active: at,
-			team: null,
-			user: null,
-			channel: null,
-		},
-		...["USER", "ANSWER"].map((kind) => ({
-			...source,
-			type: "entry",
-			id: randomUUID(),
-			conversation,
-			surface: slack === undefined ? "APP" : "SLACK",
-			request: kind === "USER" ? request : null,
-			basis: null,
-			kind,
-			seq: kind === "USER" ? "1" : "2",
-			revision: "1",
-			edited: null,
-			cleared: false,
-			redacted: null,
-			vote: kind === "ANSWER" ? vote : null,
-			turn,
-			native: slack !== undefined && kind === "USER" ? slack : null,
-			channel: slack === undefined ? null : "D1",
-			team: slack === undefined ? null : "T1",
-			words: `${kind} ${person}`,
-			payload: null,
-		})),
-		...(turn === null
-			? []
-			: [
-					{
-						...source,
-						type: "turn",
-						id: turn,
-						conversation,
-						surface: "SLACK",
-						request,
-						basis: null,
-						status: "DONE",
-						run: randomUUID(),
-						started: at,
-						finished: at,
-						error: null,
-						details: { attempt: 1 },
-					},
-				]),
-		null,
-	];
-	let previous = "";
-	for (const [ordinal, row] of rows.entries()) {
-		const answer = await world.post(world.mentor(person), "control", `import-${String(ordinal)}`, {
-			owner: owner(person),
-			generation: 1,
-			op: "import",
-			ordinal,
-			previous,
-			row,
-		});
-		assert.ok(answer.ok, JSON.stringify(answer));
-		previous = z.object({ digest: z.string() }).parse(answer.value).digest;
-	}
-	return conversation;
+const mark = (message: string, op: string) => ({
+	kind: "mark",
+	conversation: "main",
+	message,
+	op,
+});
+// One question with its answer and its vote. With `slack`, the person asked it in a direct message.
+async function seed(person: string, read: string, vote: "up" | "down", slack?: string) {
+	const nativeId = slack ?? `asked-${person}`;
+	await accepted(
+		input(person, slack === undefined ? nativeId : `slack:T1:D1:${slack}`, {
+			kind: "said",
+			message: {
+				conversation: "main",
+				surface: slack === undefined ? { kind: "app" } : surface("D1"),
+				sender: person,
+				nativeId,
+				revision: slack ?? "1",
+				at,
+				text: `USER ${person}`,
+				attachments: [],
+			},
+		}),
+	);
+	await world.until(`the answer to ${person}`, async () => {
+		const rows = await page(person);
+		return rows.length === 2;
+	});
+	const [, answer] = await page(person);
+	assert.ok(answer);
+	await accepted(input(person, `vote-${person}`, mark(answer.nativeId, vote)));
+	await accepted(input(person, `read-${person}`, mark(`at:${read}`, "read")));
+	return answer.conversationId;
 }
 
-const kept = await seed("7", at, "HELPFUL");
-await seed("8", later, "NOT_HELPFUL");
+const kept = await seed("7", at, "up");
+await seed("8", later, "down");
 const [question] = await page("8");
 assert.ok(question);
 const thread = `thread:${question.id}`;
@@ -244,15 +201,18 @@ assert.deepEqual(
 	combined.map((one) => [one.text, one.vote]),
 	[
 		["USER 7", undefined],
-		["ANSWER 7", "HELPFUL"],
+		["You said: USER 7", "HELPFUL"],
 		["USER 8", undefined],
-		["ANSWER 8", "NOT_HELPFUL"],
+		["You said: USER 8", "NOT_HELPFUL"],
 	],
 );
 assert.ok(
 	combined.every((one, i) => one.conversationId === kept && one.seq > (combined[i - 1]?.seq ?? 0)),
 );
 assert.equal(combined[2]?.id, question.id);
+// The public id of the conversation still opens it.
+const byId = { op: "timeline", section: "page", conversation: kept };
+assert.match(JSON.stringify(await world.inspect(world.mentor("7"), byId, "7")), /USER 8/u);
 const snapshot = z
 	.object({ lastReadAt: z.string() })
 	.parse(await world.inspect(world.mentor("7"), { op: "timeline", section: "snapshot" }, "7"));
@@ -292,7 +252,7 @@ await accepted(
 const erased = await page("9");
 assert.equal(erased[2]?.text, "");
 // The account that stays is erased while the move runs. Nothing of either is left.
-await seed("10", at, "HELPFUL");
+await seed("10", at, "up");
 assert.deepEqual(await absorb("10", "9"), running(0));
 const erase = { owner: owner("9"), generation: 1, op: "erase" };
 await world.holds(["USER 10", "USER 7", "Private 3"]);
@@ -305,14 +265,13 @@ for (const person of ["9", "10"]) {
 await world.forgets(["USER 10", "USER 7", "Private 3"]);
 console.log("ok a chain, and erasure during a move");
 
-// A converted direct message keeps its place in the tool through two moves.
+// A direct message keeps its place in the tool through two moves.
 const ts = "1700000000.000001";
-await seed("11", at, "HELPFUL", ts);
-await seed("12", at, "NOT_HELPFUL");
+await seed("11", at, "up", ts);
+await seed("12", at, "down");
 const [original] = await page("11");
 assert.ok(original);
 await complete("11", "12");
-const surface = (channel: string) => ({ kind: "tool", connection: "T1", channel });
 const retry = async (text: string) =>
 	input("12", `slack:T1:D1:${ts}`, {
 		kind: "said",
@@ -350,11 +309,29 @@ const before = await texts("12");
 assert.equal(before[2], "USER 11");
 await accepted(revise("12", "1700000002.000001", "Revised question"));
 await accepted(revise("12", "1700000001.000001", "Stale revision"));
-assert.deepEqual(await texts("12"), ["USER 12", "ANSWER 12", "Revised question", "ANSWER 11"]);
+assert.deepEqual(await texts("12"), [
+	"USER 12",
+	"You said: USER 12",
+	"Revised question",
+	"You said: USER 11",
+]);
 const revised = await page("12");
 assert.equal(revised[2]?.id, original.id);
 await complete("12", "13");
 await accepted(revise("13", "1700000004.000001", null));
 await accepted(revise("13", "1700000005.000001", "Too late"));
-assert.deepEqual(await texts("13"), ["USER 12", "ANSWER 12", ""]);
+assert.deepEqual(await texts("13"), ["USER 12", "You said: USER 12", ""]);
 console.log("ok a direct message through two moves");
+
+// The engine stops right after the erasure, before it deleted the old logs. Nobody uses the session again.
+await world.holds(["USER 12"]);
+await accepted(
+	world.post(world.mentor("13"), "control", "erase-13", {
+		owner: owner("13"),
+		generation: 1,
+		op: "erase",
+	}),
+);
+await world.restart();
+await world.forgets(["USER 11", "USER 12", "Revised question"]);
+console.log("ok an engine that stops right after an erasure");

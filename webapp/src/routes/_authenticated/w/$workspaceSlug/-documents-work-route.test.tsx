@@ -69,10 +69,51 @@ it("lists the documents of the period, and a count opens the documents that it c
 	expect(router.state.location.search).toHaveProperty("unresolved", true);
 });
 
+it("lists every document of a collection for its count, whatever the period", async () => {
+	const lists = serveOutline();
+	const user = userEvent.setup();
+	const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&tool=outline");
+	const byCollection = await screen.findByRole("table", { name: "Collections" }, ROUTE_RENDER_WAIT);
+	await user.click(within(byCollection).getByRole("link", { name: "18" }));
+
+	await screen.findByText("Edited: at any time");
+	await waitFor(() => expect(lists.at(-1)?.has("from")).toBe(false));
+	expect(lists.at(-1)?.has("anytime")).toBe(false);
+	await user.click(screen.getByRole("button", { name: /Clear edited/u }));
+	await waitFor(() => expect(lists.at(-1)?.has("from")).toBe(true));
+	expect(router.state.location.search).not.toHaveProperty("anytime");
+});
+
 it("asks only for the reader's own documents in Yours", async () => {
 	const lists = serveOutline();
 	renderRouteAtWithRouter("/w/acme/work?view=yours&tool=outline");
 
 	await screen.findByRole("table", { name: "Documents" }, ROUTE_RENDER_WAIT);
 	expect(lists.at(-1)?.getAll("person")).toStrictEqual(["me"]);
+});
+
+it("keeps the filter for a collection when a failed list is read again", async () => {
+	const lists = serveOutline();
+	server.use(
+		http.get("*/workspaces/acme/work/outline/documents", () =>
+			HttpResponse.json({ status: 500, title: "Internal Server Error" }, { status: 500 }),
+		),
+	);
+	const user = userEvent.setup();
+	renderRouteAtWithRouter("/w/acme/work?view=workspace&tool=outline&collection=field-notes");
+
+	await screen.findByText("We could not load the documents", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("table", { name: "Documents" })).toBeNull();
+	// The numbers have a read of their own, which did not fail.
+	screen.getByRole("table", { name: "Collections" });
+
+	server.use(
+		http.get("*/workspaces/acme/work/outline/documents", ({ request }) => {
+			lists.push(new URL(request.url).searchParams);
+			return HttpResponse.json({ content: documents });
+		}),
+	);
+	await user.click(screen.getByRole("button", { name: /^Retry/u }));
+	await screen.findByRole("table", { name: "Documents" });
+	expect(lists.at(-1)?.getAll("collection")).toStrictEqual(["field-notes"]);
 });

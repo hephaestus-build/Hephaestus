@@ -666,12 +666,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         "LlmModelPriceCompletedEvent",
                                         // An account-wide security change; an unlink ends the account's Slack grants
                                         // in every workspace of that link.
-                                        "AccountSecurityChangedEvent",
-                                        // ConversationLedgerEvents carry workspaceId directly (Hephaestus ledger
-                                        // notifications)
-                                        "LedgerChanged",
-                                        "TurnChanged",
-                                        "EntryChanged");
+                                        "AccountSecurityChangedEvent");
 
                                 boolean isWorkspaceAware = paramType.getAllMethods().stream()
                                                 .anyMatch(accessor ->
@@ -713,9 +708,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
          */
         static final Set<String> ASYNC_LISTENERS_WITH_PAYLOAD_CONTEXT = Set.of(
                 // ActivityEventListener handles CommentCreated, ReviewSubmitted events which carry full entity graphs
-                "ActivityEventListener",
-                // Slots are shared, and the fanout takes each notification's workspace from its turn.
-                "ConversationTurnWaits");
+                "ActivityEventListener");
 
         @Test
         void shouldNameOnlyExistingClassesInAsyncListenersWithPayloadContext() {

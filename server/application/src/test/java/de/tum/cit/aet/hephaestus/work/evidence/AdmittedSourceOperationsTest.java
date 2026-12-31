@@ -10,10 +10,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
@@ -37,6 +41,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Standing;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkSource;
 import de.tum.cit.aet.hephaestus.work.submission.capture.BoardReviewGate;
@@ -90,6 +95,7 @@ class AdmittedSourceOperationsTest {
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final Members members = mock(Members.class);
+    private final People people = mock(People.class);
     private final Connections connections = mock(Connections.class);
     private final SourceOperationManifest manifest = mock(SourceOperationManifest.class);
     private final SourceOperationManifest.Reader reader = mock(SourceOperationManifest.Reader.class);
@@ -358,8 +364,26 @@ class AdmittedSourceOperationsTest {
                 .thenReturn(List.of(new Section("document", "complete", List.of(PAGE, PAGE), List.of())))
                 .thenReturn(List.of(new Section("document", "complete", List.of(foreign), List.of())))
                 .thenReturn(List.of(new Section("document", "complete", List.of(PAGE), List.of("INCOMPLETE"))));
-        for (int attempt = 0; attempt < 4; attempt++)
-            assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
+        try (var logged = new LogCapture(SourceOperation.class)) {
+            for (int attempt = 0; attempt < 4; attempt++)
+                assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
+            // Whoever runs the server learns the rule and the source, and nothing of the work.
+            assertThat(logged.events("source.copy.refused"))
+                    .extracting(event -> event.get("source.rule"))
+                    .containsExactly(
+                            "SCOPE_UNKNOWN_OR_REPEATED",
+                            "ENTRY_REPEATED",
+                            "SOURCE_NOT_ALLOWED",
+                            "COMPLETE_WITH_OMISSIONS");
+            assertThat(logged.events("source.copy.refused").get(2))
+                    .containsOnly(
+                            Map.entry("event.name", "source.copy.refused"),
+                            Map.entry("workspace.id", "1"),
+                            Map.entry("integration.kind", TOOL.name()),
+                            Map.entry("source.rule", "SOURCE_NOT_ALLOWED"),
+                            Map.entry("source.section", "document"),
+                            Map.entry("source.kind", CapturedWorkSource.ELEMENTS.value()));
+        }
     }
 
     @Test
@@ -407,6 +431,59 @@ class AdmittedSourceOperationsTest {
                 .isFalse();
         when(reader.authorize(REVIEW, ITEM, "v2")).thenReturn(Optional.empty());
         assertThat(operations.permitsReader(REVIEW, 8, "9", "v2", dependencies)).isFalse();
+    }
+
+    @Test
+    void shouldKeepASavedCaseAfterItsWorkChangedAndOnlyWhileItsPeopleAndAccessStand() {
+        var operations = documents();
+        var admin = new Access(1, 7, "calibration", "case-id", 1, "OPERATIONAL");
+        var accounts = List.of(7L, 8L);
+        when(reader.read(admin, pinned(31))).thenReturn(List.of(TEXT));
+        when(source.pin(ITEM, new ItemVersion("v2", null))).thenReturn(pinned(31));
+        when(reader.standing(admin, ITEM)).thenReturn(standing("connected"));
+        when(people.findAll(Set.of(7L, 8L))).thenReturn(chose(AiChoice.CLOUD, Account.Status.ACTIVE));
+        var session = operations.capture(admin, "9", "v2").orElseThrow().dependencies();
+        var copy = operations.captureCase(admin, "9", "v2").orElseThrow().dependencies();
+        // An erasure finds the copy by the same keys as any other copy.
+        assertThat(copy).contains("epoch", "selection", SourceDependencies.item(1, 9));
+
+        when(reader.authorize(any(), any(), eq("v2"))).thenReturn(Optional.empty());
+        assertThat(operations.permits(admin, "9", "v2", copy)).isFalse();
+        assertThat(operations.permitsCase(admin, "9", accounts, copy)).isTrue();
+        assertThat(operations.permitsCase(admin, "9", accounts, session)).isFalse();
+        assertThat(operations.permitsCase(admin, "9", accounts, copy.subList(1, copy.size())))
+                .isFalse();
+        assertThat(operations.permitsCase(
+                        new Access(1, 8, "calibration", "case-id", 1, "OPERATIONAL"), "9", accounts, copy))
+                .isFalse();
+        assertThat(operations.permitsCase(REVIEW, "9", accounts, copy)).isFalse();
+
+        when(people.findAll(Set.of(7L, 8L)))
+                .thenReturn(chose(AiChoice.NO_AI, Account.Status.ACTIVE))
+                .thenReturn(chose(AiChoice.CLOUD, Account.Status.DELETING))
+                .thenReturn(chose(AiChoice.CLOUD, Account.Status.ACTIVE));
+        assertThat(operations.permitsCase(admin, "9", accounts, copy)).isFalse();
+        assertThat(operations.permitsCase(admin, "9", accounts, copy)).isFalse();
+        assertThat(operations.permitsCase(admin, "9", accounts, copy)).isTrue();
+
+        when(reader.standing(admin, ITEM))
+                .thenReturn(standing("connected again"))
+                .thenReturn(Optional.of(new Standing(NOW, "connected")))
+                .thenReturn(Optional.empty());
+        for (int attempt = 0; attempt < 3; attempt++)
+            assertThat(operations.permitsCase(admin, "9", accounts, copy)).isFalse();
+    }
+
+    private static Optional<Standing> standing(String key) {
+        return Optional.of(new Standing(NOW.plusSeconds(60), key));
+    }
+
+    private static Map<Long, People.AccountView> chose(AiChoice choice, Account.Status status) {
+        return Map.of(
+                7L,
+                new People.AccountView(7, Account.Status.ACTIVE, "Admin", null, null, true),
+                8L,
+                new People.AccountView(8, status, "Writer", choice, NOW, true));
     }
 
     private SourceOperations documents() {
@@ -460,6 +537,7 @@ class AdmittedSourceOperationsTest {
                 List.of(access),
                 new ClasspathSourceCatalogRegistry(mapper),
                 members,
+                people,
                 clock);
     }
 }

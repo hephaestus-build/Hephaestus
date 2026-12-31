@@ -29,18 +29,22 @@ final class TableOwners {
             Map.entry("restore_barrier", "actions"),
             Map.entry("review_history", "reviews"),
             Map.entry("review_person", "reviews"),
-            Map.entry("card_command", "mentor"),
-            // The change to the runtime copies these rows and then drops the tables.
-            Map.entry("agent_sandbox", "agentruns"),
-            Map.entry("person_evidence_copy", "reviews"),
             Map.entry("review_attempt_input", "reviews"),
-            Map.entry("attempt_public_key", "mentor"),
-            Map.entry("mentor_attempt", "mentor"),
-            Map.entry("mentor_attempt_basis", "mentor"),
-            Map.entry("mentor_attempt_basis_edge", "mentor"),
-            Map.entry("mentor_board_owner", "mentor"),
-            Map.entry("mentor_event", "mentor"),
-            Map.entry("mentor_request", "mentor"));
+            Map.entry("person_evidence_copy", "reviews"),
+            Map.entry("item_connection", "work"),
+            Map.entry("item_stale", "work"),
+            // The Slack tables of channels and messages belong to Work, whose package this still is.
+            Map.entry("slack_channel_member", "mentoring.integrations.slack.domain"),
+            Map.entry("card_command", "mentoring"),
+            // The change to the runtime copies these rows and then drops the tables.
+            Map.entry("agent_sandbox", "ai"),
+            Map.entry("attempt_public_key", "mentoring"),
+            Map.entry("mentor_attempt", "mentoring"),
+            Map.entry("mentor_attempt_basis", "mentoring"),
+            Map.entry("mentor_attempt_basis_edge", "mentoring"),
+            Map.entry("mentor_board_owner", "mentoring"),
+            Map.entry("mentor_event", "mentoring"),
+            Map.entry("mentor_request", "mentoring"));
 
     /** Each mapped table and its owner module. */
     static Map<String, String> byTable(ApplicationModules modules) {

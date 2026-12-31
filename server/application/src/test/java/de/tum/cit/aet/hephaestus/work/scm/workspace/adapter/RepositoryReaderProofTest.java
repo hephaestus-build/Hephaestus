@@ -13,10 +13,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryVisibilityConfirmations;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryVisibilityConfirmations.AvailableMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.spi.ToolRepositoryAccess;
+import de.tum.cit.aet.hephaestus.work.spi.ToolRepositoryAccess.AvailableMonitor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -30,16 +30,14 @@ import org.junit.jupiter.api.Test;
 class RepositoryReaderProofTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-12-01T12:00:00Z");
     private final RepositoryRepository repositories = mock();
-    private final RepositoryVisibilityConfirmations confirmations = mock();
-    private final RepositoryCollaboratorRepository collaborators = mock();
+    private final ToolRepositoryAccess confirmations = mock();
     private final AccountIdentityQuery identities = mock();
     private final IdentityProviderLookup providers = mock();
     private final PublicRepositoryVisibility visibility = mock();
     private final RepositoryReadAccessAdapter access = new RepositoryReadAccessAdapter(
-            repositories,
-            confirmations,
+            new RepositoryMonitors(List.of(new SharedToolRepositories(mock(), repositories, mock()))),
+            List.of(confirmations),
             visibility,
-            collaborators,
             identities,
             providers,
             Clock.fixed(NOW, ZoneOffset.UTC));
@@ -72,7 +70,7 @@ class RepositoryReaderProofTest extends BaseUnitTest {
         when(confirmations.availableMonitors(1))
                 .thenReturn(List.of(new AvailableMonitor(5, 3, true, 7, 2, NOW.minusSeconds(60), null, false)));
         assertThat(access.proof(1, 7, 2, 6)).isEmpty();
-        verifyNoInteractions(identities, providers, collaborators);
+        verifyNoInteractions(identities, providers);
     }
 
     @Test
@@ -95,14 +93,14 @@ class RepositoryReaderProofTest extends BaseUnitTest {
         when(row.getPublicOnProvider()).thenReturn(true);
         when(row.getReadersListedAt()).thenReturn(NOW.plusNanos(1));
         assertThat(access.confirmedFor(1, 6)).isEmpty();
-        verifyNoInteractions(identities, providers, collaborators);
+        verifyNoInteractions(identities, providers);
     }
 
     @Test
     void shouldSkipTheListingWhenNoAccountWasSupplied() {
         when(row.getPrivateOnProvider()).thenReturn(true);
         assertThat(access.confirmedForAll(1, List.of(2L), List::of)).isEmpty();
-        verifyNoInteractions(identities, providers, collaborators);
+        verifyNoInteractions(identities, providers);
         verify(confirmations).availableMonitors(1);
         verifyNoMoreInteractions(confirmations);
     }
@@ -117,7 +115,7 @@ class RepositoryReaderProofTest extends BaseUnitTest {
                         4L, IdentityProviderType.OUTLINE, "https://wiki.example.com")));
         assertThat(access.confirmedFor(1, 6)).isEmpty();
         verify(confirmations).availableMonitors(1);
-        verifyNoMoreInteractions(confirmations, collaborators);
+        verifyNoMoreInteractions(confirmations);
     }
 
     @Test
@@ -147,6 +145,6 @@ class RepositoryReaderProofTest extends BaseUnitTest {
         verify(providers).findById(10L);
         verify(confirmations).availableMonitors(1);
         verify(confirmations).listingEveryReader(1, 4, Set.of(5L), Set.of(15L));
-        verifyNoMoreInteractions(identities, providers, confirmations, collaborators);
+        verifyNoMoreInteractions(identities, providers, confirmations);
     }
 }

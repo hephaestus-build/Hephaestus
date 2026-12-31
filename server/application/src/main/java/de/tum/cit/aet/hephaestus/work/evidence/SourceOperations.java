@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -12,6 +14,17 @@ public interface SourceOperations {
     Optional<Snapshot> capture(Access access, String work, @Nullable String revision);
 
     boolean permits(Access access, String work, String revision, List<String> dependencies);
+
+    /** The copy for a saved case. {@link #permitsCase} answers for it after the work changed. */
+    Optional<Snapshot> captureCase(Access access, String work, String revision);
+
+    /**
+     * Whether the admin of a saved case may still use the copy that {@link #captureCase} took of an earlier version.
+     * The admin can still read the work, and nobody in the copy left or changed their AI choice.
+     *
+     * @param accounts the accounts of the copy and of its admin
+     */
+    boolean permitsCase(Access access, String work, List<Long> accounts, List<String> dependencies);
 
     /** Check the original grant and the reader's access to all content in the same revision. */
     boolean permitsReader(
@@ -33,6 +46,19 @@ public interface SourceOperations {
                 throw new IllegalArgumentException("Invalid evidence authority");
             }
         }
+
+        /**
+         * Whether the account reads the work with its own rights. A conversation answers one person, and a saved case
+         * serves an admin. A review serves the person it is about, or as a trial the admin who started it.
+         */
+        public boolean isForItsPerson() {
+            return accountId > 0
+                    && switch (ownerKind) {
+                        case "mentor" -> audience.equals("PERSONAL");
+                        case "calibration" -> audience.equals("OPERATIONAL");
+                        default -> audience.equals("PERSONAL") || audience.equals("OPERATIONAL");
+                    };
+        }
     }
 
     /** Dependencies include origin and selection. Expiry is the earliest limit of any copied source. */
@@ -49,6 +75,16 @@ public interface SourceOperations {
             accounts = List.copyOf(accounts);
             sections = List.copyOf(sections);
         }
+
+        /** The same copy with other dependencies. */
+        Snapshot dependingOn(List<String> keys) {
+            return new Snapshot(revision, asOf, expiresAt, keys, accounts, sections, receipt);
+        }
+
+        /** The same copy with another end. */
+        public Snapshot until(Instant end) {
+            return new Snapshot(revision, asOf, end, dependencies, accounts, sections, receipt);
+        }
     }
 
     /**
@@ -56,21 +92,50 @@ public interface SourceOperations {
      *
      * @param tree the pinned files that complete this section, too many to copy into the evidence object. The entries
      *     are the ones among them that the change touches
+     * @param unread the linked work that the change names and that could not be read. Only staff see it. No model and no
+     *     runtime gets it, because it can say that work exists which the reader may not know. A copy of an earlier
+     *     release has none
      */
     record Section(
             String scope,
             String status,
             List<Entry> entries,
             List<String> omissions,
-            @Nullable Tree tree) {
+            @Nullable Tree tree,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Unread> unread) {
         public Section(String scope, String status, List<Entry> entries, List<String> omissions) {
             this(scope, status, entries, omissions, null);
+        }
+
+        public Section(String scope, String status, List<Entry> entries, List<String> omissions, @Nullable Tree tree) {
+            this(scope, status, entries, omissions, tree, List.of());
         }
 
         public Section {
             entries = List.copyOf(entries);
             omissions = List.copyOf(omissions);
+            unread = List.copyOf(Objects.requireNonNullElse(unread, List.of()));
         }
+
+        public Section withUnread(List<Unread> references) {
+            return new Section(scope, status, entries, omissions, tree, references);
+        }
+    }
+
+    /**
+     * Work that a change names and that could not be read.
+     *
+     * @param reference the work as the tool writes it, such as {@code owner/repo#1}
+     */
+    record Unread(String reference, UnreadReason reason) {}
+
+    /** Say {@code NOT_FOUND} only if the tool answered that. A copy that is missing in the server proves nothing. */
+    enum UnreadReason {
+        NO_ACCESS,
+        NOT_FOUND,
+        PROVIDER_ERROR,
+        /** The server keeps no copies of repositories, and the read needs one. */
+        REPOSITORIES_NOT_STORED
     }
 
     /** One immutable commit in the server's own copy of the repository. */

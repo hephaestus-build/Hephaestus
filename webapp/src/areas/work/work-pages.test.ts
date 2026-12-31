@@ -40,6 +40,14 @@ describe("the keys of the table in the address of Work", () => {
 		expect(type).toStrictEqual(["github.pull_request", "gitlab.merge_request"]);
 	});
 
+	it("read an id of a tool also when the router made a number of it", () => {
+		expect(workSearchSchema.parse({ repository: 19, project: ["7", 8] })).toMatchObject({
+			repository: ["19"],
+			project: ["7", "8"],
+		});
+		expect(workSearchSchema.parse({}).repository).toBeUndefined();
+	});
+
 	it("keep the choices that are keys when others are empty or too long", () => {
 		expect(workSearchSchema.parse({ place: ["", "org:17", "p".repeat(129)] }).place).toStrictEqual([
 			"org:17",
@@ -83,6 +91,15 @@ describe("the group of the table", () => {
 		expect(groupOf({ by: "status" })).toBe("type");
 	});
 
+	it("can be the person on the work of everyone, and never first", () => {
+		const everyone = { view: "workspace" } as const;
+		expect(groupsOf(everyone)).toStrictEqual(["type", "person"]);
+		expect(groupsOf({ ...everyone, ...one }).at(-1)).toBe("person");
+		// The server refuses a count by person of the work of one person.
+		expect(groupsOf({ ...everyone, person: ["member.7"] })).toStrictEqual(["type"]);
+		expect(groupOf({ view: "yours", by: "person" })).toBe("type");
+	});
+
 	it("is the one that the address names when its filters offer it", () => {
 		expect(groupOf({ ...one, by: "type" })).toBe("type");
 		expect(groupOf({ by: "week" })).toBe("type");
@@ -118,6 +135,28 @@ describe("the query of an address", () => {
 		expect(queryOf({ ...about, view: "yours" })).toStrictEqual({ role: "author" });
 	});
 
+	it("names a repository and a team only under GitHub, and a project and a group only under GitLab", () => {
+		const narrowed = workSearchSchema.parse({
+			repository: "19",
+			team: "3",
+			project: ["7", "8"],
+			group: "5",
+		});
+		const under = (...tool: string[]) => queryOf({ ...narrowed, tool });
+		expect(under("github")).toStrictEqual({
+			tool: ["github"],
+			repository: ["19"],
+			team: ["3"],
+		});
+		expect(under("gitlab")).toStrictEqual({
+			tool: ["gitlab"],
+			project: ["7", "8"],
+			group: ["5"],
+		});
+		expect(under("github", "gitlab")).toStrictEqual({ tool: ["github", "gitlab"] });
+		expect(queryOf(narrowed)).toStrictEqual({});
+	});
+
 	it("is empty for an address without filters", () => {
 		expect(queryOf(yours)).toStrictEqual({});
 	});
@@ -144,14 +183,26 @@ describe("the choice of a tool", () => {
 	it("clears the filters of the last tool and closes its levels", () => {
 		const outline = workSearchSchema.parse({
 			collection: "3",
+			channel: "5",
+			answered: false,
 			place: "org:17",
+			repository: "19",
+			team: "3",
+			project: "7",
+			group: "5",
 			detail: ["item:1"],
 		});
 		expect({ ...outline, ...toolSearch(outline, "github") }).toMatchObject({
 			collection: undefined,
 			unresolved: undefined,
 			quietSince: undefined,
+			channel: undefined,
+			answered: undefined,
 			place: undefined,
+			repository: undefined,
+			team: undefined,
+			project: undefined,
+			group: undefined,
 			detail: undefined,
 		});
 	});

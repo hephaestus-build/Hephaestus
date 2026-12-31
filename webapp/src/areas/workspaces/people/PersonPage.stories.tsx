@@ -1,8 +1,9 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { expectNoPageOverflow } from "@/stories/reflow";
 import { ShellExample, ORBIT } from "@/stories/shell-pages";
-import { atlas, emptyPerson } from "./people-examples";
+import { atlas, emptyPerson, longDirectory } from "./people-examples";
 
 import { PersonPage } from "./PersonPage";
 
@@ -10,7 +11,7 @@ const meta = preview.meta({
 	component: PersonPage,
 	tags: ["page"],
 	parameters: { layout: "fullscreen", router: { initialUrl: "/w/atlas/people/member-1" } },
-	args: { person: atlas.people[0], places: atlas.places, onBack: fn() },
+	args: { person: atlas.people[0], structures: atlas.structures, onBack: fn() },
 	render: (args) => (
 		<ShellExample
 			account={{ name: "Amara Okafor", username: "amara" }}
@@ -52,7 +53,7 @@ export const OneOrganization = meta.story({
 });
 
 export const Empty = meta.story({
-	args: { person: emptyPerson, places: [] },
+	args: { person: emptyPerson, structures: [] },
 	play: async ({ canvas, args, userEvent }) => {
 		await expect(canvas.getByText("No connected accounts")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Back to People" }));
@@ -75,3 +76,11 @@ export const ErrorState = meta.story({
 });
 export const Unavailable = meta.story({ args: { person: undefined } });
 export const Phone = meta.story({ globals: { viewport: { value: "reflow" } } });
+const long = longDirectory();
+export const LongNamesPhone = meta.story({
+	args: { person: long.people[0], structures: long.structures },
+	globals: { viewport: { value: "reflow" } },
+	play: async () => {
+		await expectNoPageOverflow();
+	},
+});

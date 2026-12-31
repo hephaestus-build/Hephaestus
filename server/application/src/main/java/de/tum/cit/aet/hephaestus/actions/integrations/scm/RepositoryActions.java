@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Account;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Allowed;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.declared.ToolRefusals;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.CommentText;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentFormatter;
@@ -15,6 +17,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -62,14 +65,7 @@ public class RepositoryActions {
         return new ActionPerformer() {
             @Override
             public Allowed allowed(Target target, Account as) {
-                if (as != Account.APP) return new Allowed.No("Only the app can take the action.");
-                if (!ITEM.matcher(target.item()).matches()) return new Allowed.No("The key of the work is not valid.");
-                boolean connected = connections
-                        .findActive(target.workspaceId(), target.connectionId())
-                        .filter(connection -> connection.kind().equals(tool))
-                        .isPresent();
-                if (!connected) return new Allowed.No("The workspace has no such active connection to this tool.");
-                return work(target).isPresent() ? Allowed.YES : new Allowed.No(NOT_FOLLOWED);
+                return RepositoryActions.this.allowed(tool, target, as);
             }
 
             @Override
@@ -88,16 +84,35 @@ public class RepositoryActions {
                 return work(call.target()).map(work -> read.read(work, call)).orElseGet(Found.Unknown::new);
             }
 
-            // The token of a connection can reach more repositories than the workspace follows through it.
             private Optional<W> work(Target target) {
-                var key = ITEM.matcher(target.item());
-                if (!key.matches()) return Optional.empty();
-                int number = Integer.parseInt(key.group(2));
-                return repositories
-                        .path(target.workspaceId(), target.connectionId(), Long.parseLong(key.group(1)))
-                        .map(path -> located.at(target, path, number));
+                return repository(target)
+                        .map(path -> located.at(
+                                target,
+                                path,
+                                Integer.parseInt(
+                                        target.item().substring(target.item().indexOf('#') + 1))));
             }
         };
+    }
+
+    /** Who may act on the work now, from what Hephaestus stores. */
+    Allowed allowed(IntegrationKind tool, Target target, Account as) {
+        if (as != Account.APP) return new Allowed.No("Only the app can take the action.");
+        if (!ITEM.matcher(target.item()).matches()) return new Allowed.No("The key of the work is not valid.");
+        boolean connected = connections
+                .findActive(target.workspaceId(), target.connectionId())
+                .filter(connection -> connection.kind().equals(tool))
+                .isPresent();
+        if (!connected) return new Allowed.No("The workspace has no such active connection to this tool.");
+        return repository(target).isPresent() ? Allowed.YES : new Allowed.No(NOT_FOLLOWED);
+    }
+
+    /** The token of a connection can reach more repositories than the workspace follows through it. */
+    private Optional<String> repository(Target target) {
+        var key = ITEM.matcher(target.item());
+        return key.matches()
+                ? repositories.path(target.workspaceId(), target.connectionId(), Long.parseLong(key.group(1)))
+                : Optional.empty();
     }
 
     /**
@@ -105,22 +120,27 @@ public class RepositoryActions {
      * it mentions a person, closes an issue or runs a quick action.
      *
      * @param keys the keys of the actions that wrote the comment, oldest first
+     * @param provenance the signed record of the text; null when the action has none
      */
-    public static String body(String text, Collection<String> keys) {
+    public static String body(String text, Collection<String> keys, @Nullable String provenance) {
         return CommentText.of(text) + "\n\n" + ScmCommentFormatter.DISCLOSURE
                 + "\n<sub>This comment is AI-generated and can be inaccurate.</sub>\n"
+                + ScmCommentFormatter.provenanceLine(provenance)
                 + keys.stream().map(DeliveryKeys::actionMarker).collect(Collectors.joining("\n"));
     }
 
-    /** The body of an edited comment. It keeps the keys, so that a lookup still finds each action that wrote it. */
-    public static String edited(String text, String current, String key) {
+    /**
+     * The body of an edited comment. It keeps the keys, so that a lookup still finds each action that wrote it. Of the
+     * signed records it holds only the one of the present text.
+     */
+    public static String edited(String text, String current, String key, @Nullable String provenance) {
         var keys = DeliveryKeys.trailingWorkMarkers(current).stream()
                 .filter(marker -> marker.lane() == null && marker.part().equals(DeliveryKeys.ACTION_PART))
                 .map(DeliveryKeys.WorkMarker::key)
                 .filter(earlier -> !earlier.equals(key))
                 .collect(Collectors.toList());
         keys.add(key);
-        return body(text, keys);
+        return body(text, keys, provenance);
     }
 
     /** Whether the action with this key wrote the comment. Only a comment of the acting account proves it. */

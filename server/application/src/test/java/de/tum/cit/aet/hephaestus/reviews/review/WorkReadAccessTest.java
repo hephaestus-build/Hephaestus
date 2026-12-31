@@ -78,7 +78,7 @@ class WorkReadAccessTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRequireTheGrantOnTheConnectionThatImportedTheWork() {
+    void shouldAskForAGrantOnTheSameRepositoryFromAnyConnectionThatReadsIt() {
         var request = new ItemRef(
                 WORKSPACE, PULL_REQUEST, new ItemKind("scm.pull_request"), 9L, REPOSITORY_ITEM, 23L, "github");
         var repository = new ItemRef(
@@ -88,13 +88,29 @@ class WorkReadAccessTest extends BaseUnitTest {
         var ids = Set.of(PULL_REQUEST, REPOSITORY_ITEM);
         var reviews = Set.of(new Reviewed(null, PULL_REQUEST), new Reviewed(null, REPOSITORY_ITEM));
         when(items.findAll(WORKSPACE, ids)).thenReturn(Map.of(PULL_REQUEST, request, REPOSITORY_ITEM, repository));
-        when(repositories.features(WORKSPACE, READER)).thenReturn(Map.of(new Source(22, REPOSITORY), Feature.ALL));
+        when(repositories.features(WORKSPACE, READER)).thenReturn(Map.of(new Source(23, REPOSITORY + 1), Feature.ALL));
         assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
+                .as("the same connection, another repository")
                 .isFalse();
         assertThat(access.readable(WORKSPACE, reviews, READER)).isEmpty();
 
-        when(repositories.features(WORKSPACE, READER)).thenReturn(Map.of(new Source(23, REPOSITORY), Feature.ALL));
-        assertThat(access.readable(WORKSPACE, reviews, READER)).isEqualTo(reviews);
+        for (long connection : List.of(22L, 23L)) {
+            when(repositories.features(WORKSPACE, READER))
+                    .thenReturn(Map.of(new Source(connection, REPOSITORY), Feature.ALL));
+            assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
+                    .isTrue();
+            assertThat(access.readable(WORKSPACE, reviews, READER)).isEqualTo(reviews);
+        }
+
+        when(repositories.features(WORKSPACE, READER))
+                .thenReturn(Map.of(
+                        new Source(22, REPOSITORY),
+                        Set.of(Feature.ISSUES),
+                        new Source(23, REPOSITORY),
+                        Set.of(Feature.CHANGES, Feature.FILES)));
+        assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
+                .as("no single connection gives the change and its linked issues")
+                .isFalse();
     }
 
     @Test
@@ -142,7 +158,8 @@ class WorkReadAccessTest extends BaseUnitTest {
         for (var missing : Feature.values()) {
             var available = EnumSet.complementOf(EnumSet.of(missing));
             when(repositories.features(WORKSPACE, READER))
-                    .thenReturn(Map.of(new Source(7, REPOSITORY), available, new Source(8, REPOSITORY), Feature.ALL));
+                    .thenReturn(
+                            Map.of(new Source(7, REPOSITORY), available, new Source(7, REPOSITORY + 1), Feature.ALL));
             var linked = Set.of(new DiscussionEntries.Entry(DiscussionEntries.Kind.LINKED_ISSUE, 11L));
             assertThat(cases.confirms(pull, READER, Set.of(REPOSITORY), linked)).isFalse();
             var withoutEvidence = switch (missing) {

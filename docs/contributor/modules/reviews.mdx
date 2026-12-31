@@ -21,8 +21,8 @@ The two border interfaces of Check are at the right: this is what a check needs 
 | Interface | Offered by | Used by |
 | --- | --- | --- |
 | Reviews API | Review, Result, Standing | The web app |
-| Reviews | Review | Mentor, Instance |
-| Review Ended | Mentor | Review |
+| Reviews | Review | Mentoring, Operations |
+| Review Ended | Mentoring | Review |
 | Work Items | Work | Review, Result |
 | Work Item Changed | Work | Review |
 | Connection Events | Connections | Review |
@@ -30,10 +30,10 @@ The two border interfaces of Check are at the right: this is what a check needs 
 | Item Erasure | Review | Work |
 | Draft Erasure | Review | Practices |
 | Data Erasure | Review | Connections |
-| Results | Result | Mentor, Instance, Standing |
-| Standings | Standing | Mentor |
-| Results Changed | Mentor | Result |
-| Feedback Of Results | Mentor | Review, Result |
+| Results | Result | Mentoring, Operations, Standing |
+| Standings | Standing | Mentoring |
+| Results Changed | Mentoring | Result |
+| Feedback Of Results | Mentoring | Review, Result |
 | Evidence | Work | Result, Check |
 | Runs | AI | Check |
 | Checks | Check | Review |
@@ -66,7 +66,7 @@ These values belong to the identity of the item. The lists can filter and sort b
 | Connection Events | An admin disconnects GitHub. Reviews of its work stop. | **Changes** ([#7519](https://github.com/hephaestus-build/Hephaestus/issues/7519)) |
 | Practice Versions | Review leaves out a practice that an admin stopped. Result asks if the question has changed. | **Changes** ([#7522](https://github.com/hephaestus-build/Hephaestus/issues/7522)) |
 | Item Erasure | An admin removes an Outline collection. The reviews of its documents stop, and their results go. | **Yes** |
-| Draft Erasure | An admin deletes a draft of a practice that was tried. Review deletes its trials, and then the draft goes. | **Changes** ([#7532](https://github.com/hephaestus-build/Hephaestus/issues/7532)). `DraftErasure` has the call, and `calibration` answers it today |
+| Draft Erasure | An admin deletes a draft of a practice that was tried. Review deletes its trials, and then the draft goes. | **Changes** ([#7532](https://github.com/hephaestus-build/Hephaestus/issues/7532)). `DraftErasure` has the call, and `reviews.calibration` answers it today |
 | Data Erasure | An admin removes GitLab. The results go first, then the work. | **Yes** |
 | Results | The Mentor wants to post a text about three results. It asks if they still stand, and holds them until its row is stored. | **Changes** ([#7534](https://github.com/hephaestus-build/Hephaestus/issues/7534), [#7562](https://github.com/hephaestus-build/Hephaestus/issues/7562)) |
 | Standings | Somebody asks Hephaestus how they are doing with tests. | **Changes** ([#7562](https://github.com/hephaestus-build/Hephaestus/issues/7562)) |
@@ -113,7 +113,7 @@ A trial goes the same way as a review up to the accepted answer. It stores no re
 
 ## What still changes
 
-- Trials are in the module `calibration`. They go to Review ([#7532](https://github.com/hephaestus-build/Hephaestus/issues/7532)).
+- Trials are in the package `calibration`.
 - Reviews keeps the version of the work and the state of each run. The first goes to Work ([#7561](https://github.com/hephaestus-build/Hephaestus/issues/7561)), the second to AI ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558)).
 - Reviews has classes about feedback. They go to the Mentor ([#4939](https://github.com/hephaestus-build/Hephaestus/issues/4939)).
 

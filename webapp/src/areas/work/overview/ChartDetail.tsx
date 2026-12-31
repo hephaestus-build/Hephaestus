@@ -25,11 +25,12 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { useNow } from "@/hooks/use-now";
+import { useWorkGlyph } from "@/integrations/artwork";
 import { LevelBlock } from "@/integrations/levels/LevelBody";
-import { byProvider, useWorkGlyph } from "@/integrations/registry";
+import { byProvider } from "@/integrations/registry";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
-import { capitalise } from "@/lib/text";
+import { capitalise, lowerFirst } from "@/lib/text";
 
 import { cn } from "cn";
 import {
@@ -196,7 +197,6 @@ function Chart({ chart, period, markLink }: ChartProps): ReactNode {
 
 const WEEK_MS = 7 * 24 * 3_600_000;
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-const lowerFirst = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
 
 interface SeriesProps {
 	period: ChartDetailData["period"];
@@ -240,7 +240,7 @@ function Series({
 	markLink,
 }: SeriesProps & { series: ChartSeries; alone: boolean }) {
 	const Icon = useWorkGlyph(series.kind, series.provider);
-	const changed = series.previous !== undefined && series.previous !== series.total;
+	const before = series.previous === series.total ? undefined : series.previous;
 	return (
 		<div className="space-y-2">
 			<p className="flex items-center gap-1.5 text-sm font-medium">
@@ -254,7 +254,7 @@ function Series({
 			</p>
 			<dl className="flex flex-wrap gap-x-8 gap-y-2">
 				<Figure term={period.label} value={series.total} />
-				{changed && <Figure term={period.previous} value={series.previous ?? 0} before />}
+				{before !== undefined && <Figure term={period.previous} value={before} before />}
 			</dl>
 			<Bars series={series} span={period.span} tall={alone} markLink={markLink} />
 			{alone && <BucketTable series={series} span={period.span} markLink={markLink} />}
@@ -297,12 +297,11 @@ const bucketName = (series: ChartSeries, start: number, span: DateSpan | undefin
 
 /**
  * The count per day or week as bars from zero. A bar is a mark that opens its own days. A line on
- * the floor is a bucket with none, and a gap is a count that the server withholds. The marks stay
- * out of the Tab order: the table under a single chart gives the same destinations as rows.
+ * the floor is a bucket with none. The marks stay out of the Tab order: the table under a single chart gives the same destinations as rows.
  */
 function Bars({ series, span, tall, markLink }: BarsProps & { tall: boolean }) {
 	const nowMs = useNow();
-	const peak = Math.max(0, ...series.buckets.map(({ count }) => count ?? 0));
+	const peak = Math.max(0, ...series.buckets.map(({ count }) => count));
 	const peakAt = series.buckets.findIndex(({ count }) => count === peak);
 	const first = series.buckets.at(0);
 	const last = series.buckets.at(-1);
@@ -310,14 +309,12 @@ function Bars({ series, span, tall, markLink }: BarsProps & { tall: boolean }) {
 		<div aria-hidden className="space-y-1">
 			<div className={cn("flex items-end gap-0.5 pt-5", tall ? "h-44" : "h-20")}>
 				{series.buckets.map((bucket, index) => {
-					const count = bucket.count ?? 0;
+					const { count } = bucket;
 					return (
 						<MarkLink
 							key={bucket.start}
 							link={count > 0 ? markLink?.(bucket.patch) : undefined}
-							label={`${bucketName(series, bucket.start, span)}: ${
-								bucket.count === null ? "count withheld" : formatNumber(count)
-							}`}
+							label={`${bucketName(series, bucket.start, span)}: ${formatNumber(count)}`}
 							className="group relative h-full min-w-0 flex-1"
 						>
 							{count > 0 && index === peakAt && (
@@ -328,17 +325,15 @@ function Bars({ series, span, tall, markLink }: BarsProps & { tall: boolean }) {
 									{formatNumber(count)}
 								</span>
 							)}
-							{bucket.count !== null && (
-								<span
-									className={cn(
-										"absolute inset-x-0 bottom-0",
-										count > 0
-											? "h-(--bar) min-h-0.5 rounded-t-sm bg-chart-3 group-hover:bg-highlight"
-											: "h-px bg-border",
-									)}
-									style={{ "--bar": `${peak === 0 ? 0 : (count / peak) * 100}%` }}
-								/>
-							)}
+							<span
+								className={cn(
+									"absolute inset-x-0 bottom-0",
+									count > 0
+										? "h-(--bar) min-h-0.5 rounded-t-sm bg-chart-3 group-hover:bg-highlight"
+										: "h-px bg-border",
+								)}
+								style={{ "--bar": `${peak === 0 ? 0 : (count / peak) * 100}%` }}
+							/>
 						</MarkLink>
 					);
 				})}
@@ -372,16 +367,12 @@ function BucketTable({ series, span, markLink }: BarsProps) {
 							<TableRow key={bucket.start} variant="static">
 								<TableCell>{bucketName(series, bucket.start, span)}</TableCell>
 								<TableCell numeric>
-									{bucket.count === null ? (
-										<span className="text-muted-foreground">Count withheld</span>
-									) : (
-										<InlineLink
-											tone="inherit"
-											render={bucket.count > 0 ? markLink?.(bucket.patch) : undefined}
-										>
-											{formatNumber(bucket.count)}
-										</InlineLink>
-									)}
+									<InlineLink
+										tone="inherit"
+										render={bucket.count > 0 ? markLink?.(bucket.patch) : undefined}
+									>
+										{formatNumber(bucket.count)}
+									</InlineLink>
 								</TableCell>
 							</TableRow>
 						))}

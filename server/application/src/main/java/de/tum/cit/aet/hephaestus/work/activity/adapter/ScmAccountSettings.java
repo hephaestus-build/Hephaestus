@@ -51,6 +51,11 @@ class ScmAccountSettings implements AccountSettings {
         return user.isPresent();
     }
 
+    @Override
+    public void showPerson(long workspaceId, long accountId) {
+        personSettings.show(workspaceId, accountId);
+    }
+
     /** Empty for a linked account that the mirror does not hold, because its key carries no mirrored account. */
     private Optional<Long> userId(String accountKey) {
         for (var manifest : manifests) {

@@ -13,15 +13,20 @@ import {
 import { structureLevel } from "@/integrations/levels/level-kinds";
 import { LevelNotAvailable, LevelError, LevelLoading } from "@/integrations/levels/LevelStates";
 import { PersonPageHeader } from "@/integrations/levels/PersonPageHeader";
+import { StructurePicture } from "@/integrations/levels/StructurePicture";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
-import { allPlaces, type PeoplePlace, type PlaceMembership } from "@/integrations/places/people";
-import { StructurePicture } from "@/integrations/places/Where";
+import {
+	allStructures,
+	type Structure,
+	type StructureMembership,
+} from "@/integrations/people/structure";
+import { structureView } from "@/integrations/people/structure-tree";
 import type { LoadState } from "@/lib/panel-state";
 import { membershipDetails } from "./membership-details";
 import type { DirectoryEntry } from "./PeopleDirectory";
 
-function MembershipName({ root }: { root: PeoplePlace }) {
-	const view = root.tool.people?.places.get(root.kind);
+function MembershipName({ root }: { root: Structure }) {
+	const view = structureView(root);
 	return (
 		<div className="flex min-w-0 items-start gap-3">
 			<StructurePicture structure={root} size="default" />
@@ -50,18 +55,18 @@ function MembershipName({ root }: { root: PeoplePlace }) {
 	);
 }
 
-function personGroups(places: PeoplePlace[], person: string, selected?: PeoplePlace) {
-	const groups = places.flatMap((root) => {
+function personGroups(structures: Structure[], person: string, selected?: Structure) {
+	const groups = structures.flatMap((root) => {
 		const member = root.members.find((row) => row.person === person);
-		const children = allPlaces(root.children);
-		const memberships = children.flatMap((place) => {
-			const child = place.members.find((row) => row.person === person);
-			return child ? [{ place, member: child }] : [];
+		const children = allStructures(root.children);
+		const memberships = children.flatMap((structure) => {
+			const child = structure.members.find((row) => row.person === person);
+			return child ? [{ structure, member: child }] : [];
 		});
 		if (!member && memberships.length === 0) {
 			return [];
 		}
-		const view = root.tool.people?.places.get(root.kind);
+		const view = structureView(root);
 		const facts = new Map<string, string>();
 		if (member) {
 			for (const column of view?.columns ?? []) {
@@ -73,7 +78,9 @@ function personGroups(places: PeoplePlace[], person: string, selected?: PeoplePl
 		}
 		const current = selected !== undefined && (root === selected || children.includes(selected));
 		if (current) {
-			memberships.sort((a, b) => Number(b.place === selected) - Number(a.place === selected));
+			memberships.sort(
+				(a, b) => Number(b.structure === selected) - Number(a.structure === selected),
+			);
 		}
 		return [{ root, facts, memberships, kind: view?.name, noun: view?.children, current }];
 	});
@@ -89,7 +96,7 @@ function ChildMemberships({
 	noun,
 	showNoun,
 }: {
-	memberships: { place: PeoplePlace; member: PlaceMembership }[];
+	memberships: { structure: Structure; member: StructureMembership }[];
 	noun?: string;
 	showNoun: boolean;
 }) {
@@ -120,19 +127,22 @@ function ChildMemberships({
 					showNoun && noun
 				)}
 				{commonSource &&
-					membershipDetails(first.place, {
+					membershipDetails(first.structure, {
 						person: first.member.person,
 						origin: first.member.origin,
 						from: first.member.from,
 					})}
 			</div>
 			<ul className="flex flex-wrap gap-x-4 gap-y-1">
-				{memberships.map(({ place, member }) => (
-					<li key={place.key} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-						<InlineLink tone="action" render={<WorkLevelLink level={structureLevel(place.key)} />}>
-							{place.name}
+				{memberships.map(({ structure, member }) => (
+					<li key={structure.key} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+						<InlineLink
+							tone="action"
+							render={<WorkLevelLink level={structureLevel(structure.key)} />}
+						>
+							{structure.name}
 						</InlineLink>
-						{membershipDetails(place, {
+						{membershipDetails(structure, {
 							...member,
 							roleName: shared ? undefined : member.roleName,
 							origin: commonSource ? undefined : member.origin,
@@ -172,14 +182,14 @@ export function PersonState({ state }: { state?: LoadState }) {
 /** A person's memberships, with the selected organization or group first. */
 export function PersonProfile({
 	person,
-	places,
+	structures,
 	selected,
 }: {
 	person: DirectoryEntry;
-	places: PeoplePlace[];
-	selected?: PeoplePlace;
+	structures: Structure[];
+	selected?: Structure;
 }) {
-	const groups = personGroups(places, person.id, selected);
+	const groups = personGroups(structures, person.id, selected);
 	if (groups.length === 0) {
 		return person.accounts.length === 0 ? (
 			<p className="text-sm text-muted-foreground">No connected accounts</p>
@@ -266,15 +276,15 @@ function ToolMemberships({
 /** Shows one person's connected accounts and roles. Open a membership to see who else belongs to it. */
 export function PersonPage({
 	person,
-	places,
+	structures,
 	selected,
 	state,
 	onBack,
 	access,
 }: {
 	person?: DirectoryEntry;
-	places: PeoplePlace[];
-	selected?: PeoplePlace;
+	structures: Structure[];
+	selected?: Structure;
 	state?: LoadState;
 	onBack: () => void;
 	access?: ReactNode;
@@ -296,7 +306,7 @@ export function PersonPage({
 		<div data-agent-hidden className="mx-auto w-full max-w-5xl space-y-5">
 			<PersonPageHeader back={back} {...personIdentity(person)} />
 			{access}
-			<PersonProfile person={person} places={places} selected={selected} />
+			<PersonProfile person={person} structures={structures} selected={selected} />
 		</div>
 	);
 }

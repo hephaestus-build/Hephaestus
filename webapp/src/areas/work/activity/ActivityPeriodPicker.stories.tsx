@@ -74,12 +74,12 @@ export const Default = meta.story({
 			from: startOfWeek(STORY_NOW, { weekStartsOn: 1 }),
 			to: startOfDay(STORY_NOW),
 		});
-		await userEvent.click(canvas.getByRole("radio", { name: "All time" }));
-		await expect(canvas.getByRole("radio", { name: "All time" })).toHaveAttribute(
+		await userEvent.click(canvas.getByRole("radio", { name: "12 months" }));
+		await expect(canvas.getByRole("radio", { name: "12 months" })).toHaveAttribute(
 			"aria-checked",
 			"true",
 		);
-		await expect(args.onPeriodChange).toHaveBeenCalledWith({ kind: "preset", preset: "all" });
+		await expect(args.onPeriodChange).toHaveBeenCalledWith({ kind: "preset", preset: "1y" });
 	},
 });
 
@@ -170,6 +170,17 @@ export const Custom = meta.story({
 			"aria-checked",
 			"false",
 		);
+	},
+});
+
+/** The reads of work count at most 400 days, so a longer choice cannot be applied. */
+export const TooManyDays = meta.story({
+	args: { period: { kind: "custom", from: daysBefore(420), to: daysBefore(10) } },
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /custom period/u }));
+		await expect(await screen.findByText("Choose at most 400 days")).toBeVisible();
+		await expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+		await expect(args.onPeriodChange).not.toHaveBeenCalled();
 	},
 });
 

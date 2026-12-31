@@ -9,14 +9,17 @@ import { hasText } from "@/lib/text";
 import { workOptions, WorkOptionsContext } from "@/lib/work-options";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import {
+	isFirstImport,
 	NO_WORKSPACE_TOOLS,
 	type WorkspaceTools,
 	WorkspaceToolsContext,
 } from "@/lib/workspace-tools";
 import { useAuth } from "@/runtime/auth/AuthContext";
+import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { itemSearch } from "./-detail-address";
 import { OutlineComparisonProvider } from "./-OutlineComparison";
+import { SlackEarlierMessagesProvider } from "./-SlackEarlierMessages";
 import { practiceDetail, reviewDetail, WorkItem } from "./-workspace-details";
 
 import {
@@ -157,6 +160,9 @@ function WorkspaceLayout() {
 		queryKeyHashFn: (key) => hashKey([key, reader, role]),
 		enabled: member,
 		gcTime: 0,
+		// An import ends without the page being told, so the read that says it runs is read again.
+		refetchInterval: ({ state }) =>
+			state.data?.some(isFirstImport) === true ? BACKGROUND_POLL_MS : false,
 	});
 	const toolsRead = retainedRead(tools);
 	const workspaceTools: WorkspaceTools = member
@@ -177,39 +183,41 @@ function WorkspaceLayout() {
 					>
 						<WorkWorkspace value={member ? workspaceSlug : undefined}>
 							<OutlineComparisonProvider>
-								<DetailBoundary
-									workspaceSlug={workspaceSlug}
-									resolve={(address) => {
-										if (!member || settingUp || workspace.status === "SUSPENDED") {
-											return;
-										}
-										const prefix = `/w/${encodeURIComponent(workspaceSlug)}/work/items/`;
-										if (address.pathname.startsWith(prefix)) {
-											const itemId = address.pathname.slice(prefix.length);
-											const search = itemSearch.strict().safeParse(address.search);
-											if (!WORK_ITEM_ID.test(itemId) || !search.success) {
+								<SlackEarlierMessagesProvider>
+									<DetailBoundary
+										workspaceSlug={workspaceSlug}
+										resolve={(address) => {
+											if (!member || settingUp || workspace.status === "SUSPENDED") {
 												return;
 											}
-											return {
-												title: "Work",
-												content: (
-													<WorkItem
-														workspaceSlug={workspaceSlug}
-														itemId={itemId}
-														type={search.data.type}
-														panel
-													/>
-												),
-											};
-										}
-										return (
-											practiceDetail(address, workspaceSlug, workspace.practicesEnabled) ??
-											reviewDetail(address, workspaceSlug, hasMinimumWorkspaceRole(role, "ADMIN"))
-										);
-									}}
-								>
-									<Outlet />
-								</DetailBoundary>
+											const prefix = `/w/${encodeURIComponent(workspaceSlug)}/work/items/`;
+											if (address.pathname.startsWith(prefix)) {
+												const itemId = address.pathname.slice(prefix.length);
+												const search = itemSearch.strict().safeParse(address.search);
+												if (!WORK_ITEM_ID.test(itemId) || !search.success) {
+													return;
+												}
+												return {
+													title: "Work",
+													content: (
+														<WorkItem
+															workspaceSlug={workspaceSlug}
+															itemId={itemId}
+															type={search.data.type}
+															panel
+														/>
+													),
+												};
+											}
+											return (
+												practiceDetail(address, workspaceSlug, workspace.practicesEnabled) ??
+												reviewDetail(address, workspaceSlug, hasMinimumWorkspaceRole(role, "ADMIN"))
+											);
+										}}
+									>
+										<Outlet />
+									</DetailBoundary>
+								</SlackEarlierMessagesProvider>
 							</OutlineComparisonProvider>
 						</WorkWorkspace>
 					</EvidenceReaderContext>

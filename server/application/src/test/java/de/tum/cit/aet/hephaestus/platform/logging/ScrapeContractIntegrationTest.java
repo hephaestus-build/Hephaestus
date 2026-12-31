@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.logging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.ai.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.platform.backup.BackupSchedules;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -80,11 +80,11 @@ class ScrapeContractIntegrationTest extends BaseIntegrationTest {
             Map.entry("tenancy_violation_total", "a refused statement creates its series"),
             Map.entry("llm_budget_blocked_total", "the first blocked call creates it, with its surface and cap"),
             Map.entry("llm_budget_exhausted_total", "the first exhausted budget creates it, with its cap"),
-            Map.entry(
-                    "conversation_turn_completed_total",
-                    "the first ended turn creates it, with its outcome and detail"),
             Map.entry("event_publications_overdue", "the first overdue publication creates it, with its listener"),
             Map.entry("event_publications_exhausted", "the first exhausted publication creates it, with its listener"),
+            Map.entry(
+                    "mentoring_events_total",
+                    "a server with the agent runtime registers it, and this context has none"),
             Map.entry("integration_inbox_retry_total", "the first retry creates it, with its kind"),
             Map.entry("integration_event_lag_seconds_bucket", "the first event creates it, with its kind"),
             Map.entry("integration_event_lag_seconds_count", "the first event creates it, with its kind"),

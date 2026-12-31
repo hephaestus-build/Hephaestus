@@ -83,6 +83,7 @@ class EvidenceServiceTest {
                 "proof");
         when(fence.capture()).thenReturn(mock(PersonDataCopyFence.Lease.class));
         when(sources.capture(access.authority(), "4", "a")).thenReturn(Optional.of(snapshot));
+        when(sources.captureCase(access.authority(), "4", "a")).thenReturn(Optional.of(snapshot));
         when(sources.permits(any(), eq("4"), eq("a"), eq(List.of("origin")))).thenReturn(true);
         when(index.find(eq(7L), anyString())).thenAnswer(_ -> stored.get());
         when(index.begin(eq(7L), anyString(), any(), any(), any())).thenAnswer(call -> {
@@ -169,6 +170,33 @@ class EvidenceServiceTest {
         prepare(owner, now.plus(Duration.ofDays(365)));
         evidence.pin(owner, review, 4, "a");
         assertThat(stored.get().orElseThrow().expiresAt()).isEqualTo(now.plus(Duration.ofDays(30)));
+    }
+
+    /** The proof of a Slack channel ends after a minute. Each later use asks for the access again. */
+    @Test
+    void shouldKeepASavedCaseLongerThanTheFirstProofAndRemoveItWithTheCase() {
+        var admin = new PinnedSources.Access(7, 3, "calibration", review.toString(), 1, "OPERATIONAL");
+        prepare(admin, now.plusSeconds(60));
+        var pin = evidence.saveCase(admin, review, 4, "a");
+        assertThat(stored.get().orElseThrow().expiresAt()).isEqualTo(now.plus(Duration.ofDays(30)));
+        var later = new EvidenceService(
+                sources, index, objects, fence, Clock.fixed(now.plus(Duration.ofDays(29)), ZoneOffset.UTC));
+        var query = body(pin).required("query");
+        assertThat(later.readCase(admin, review, pin, query).at("/pages/0/text").asString())
+                .isEqualTo("old");
+        // The work changed since. The case keeps its version while the admin can still read the work.
+        when(sources.permits(any(), eq("4"), eq("a"), eq(List.of("origin")))).thenReturn(false);
+        when(sources.permitsCase(admin.authority(), "4", List.of(3L), List.of("origin")))
+                .thenReturn(true);
+        assertThat(later.readCase(admin, review, pin, query).at("/pages/0/text").asString())
+                .isEqualTo("old");
+        when(sources.permitsCase(admin.authority(), "4", List.of(3L), List.of("origin")))
+                .thenReturn(false);
+        assertThatThrownBy(() -> later.readCase(admin, review, pin, query)).isInstanceOf(SecurityException.class);
+
+        stored.set(Optional.empty());
+        evidence.removeCase(7, review, 4);
+        verify(index).retireRequests(7, List.of(EvidenceKeys.request(review, 4)));
     }
 
     @Test
@@ -333,6 +361,42 @@ class EvidenceServiceTest {
         assertThatThrownBy(() -> evidence.pin(board, review, 4, "a")).isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> evidence.pin(owner, review, 4, "a")).isInstanceOf(SecurityException.class);
         verifyNoInteractions(objects);
+    }
+
+    @Test
+    void shouldKeepTheReasonOfAnUnreadIssueWithTheCopyAndOutOfEachRead() {
+        prepare(owner);
+        var unread = new SourceOperations.Unread("acme/api#1", SourceOperations.UnreadReason.PROVIDER_ERROR);
+        var issues = new SourceOperations.Section("issues", "partial", List.of(), List.of("One linked issue"));
+        var section = new AtomicReference<>(issues.withUnread(List.of(unread)));
+        when(sources.capture(owner.authority(), "4", "a"))
+                .thenAnswer(_ -> Optional.of(new SourceOperations.Snapshot(
+                        "a",
+                        now,
+                        now.plusSeconds(60),
+                        List.of("origin"),
+                        List.of(3L),
+                        List.of(section.get()),
+                        "proof")));
+        var pin = evidence.pin(owner, review, 4, "a");
+        assertThat(evidence.unread(reader, review, run, pin, "issues")).containsExactly(unread);
+        assertThat(evidence.unread(reader, review, run, pin, "record")).isEmpty();
+        var body = (ObjectNode) body(pin);
+        body.set("query", JSON.valueToTree(Map.of("op", "source", "scope", "issues")));
+        assertThat(evidence.read(reader, review, run, body).toString())
+                .contains("One linked issue")
+                .doesNotContain("acme/api#1", "PROVIDER_ERROR");
+
+        var row = stored.get().orElseThrow();
+        stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), now, "deleted", null, null)));
+        assertThatThrownBy(() -> evidence.unread(reader, review, run, pin, "issues"))
+                .isInstanceOf(SecurityException.class);
+
+        // A read that says it is complete would hide the reference.
+        stored.set(Optional.empty());
+        section.set(
+                new SourceOperations.Section("issues", "complete", List.of(), List.of()).withUnread(List.of(unread)));
+        assertThatThrownBy(() -> evidence.pin(owner, review, 4, "a")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

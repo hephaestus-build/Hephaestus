@@ -1,5 +1,5 @@
 import type { ScopeWords, WorkSource } from "@/api/types.gen";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 import { workSourceSettings } from "@/integrations/setup";
 import {
 	isRemovedReference,

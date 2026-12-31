@@ -5,7 +5,8 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { conversation, diff, feedback, header } from "./fixtures";
 import { EvidenceReaderContext, type OwnReaderProps } from "./readers";
-import { ResultEvidence, ResultExcerpt } from "./ResultEvidence";
+import { ResultEvidence } from "./ResultEvidence";
+import { ResultExcerpt } from "./ResultExcerpt";
 
 function ExampleReader({ request: { locator }, children }: OwnReaderProps) {
 	switch (locator.piece) {

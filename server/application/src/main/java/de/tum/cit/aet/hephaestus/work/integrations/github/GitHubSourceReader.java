@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -96,17 +97,22 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
     }
 
     private Optional<GitHubActivity.Snapshot> load(SourceOperations.Access access, ItemRef item, ItemVersion version) {
-        if (!(access.ownerKind().equals("calibration")
-                        ? access.audience().equals("OPERATIONAL")
-                        : access.audience().equals("PERSONAL"))
-                || access.workspaceId() != item.workspaceId()
-                || access.accountId() <= 0) return Optional.empty();
-        var purpose = switch (access.ownerKind()) {
+        if (!access.isForItsPerson() || access.workspaceId() != item.workspaceId()) return Optional.empty();
+        return activity.read(item, version, access.accountId(), purpose(access));
+    }
+
+    private static SourceUsePurpose purpose(SourceOperations.Access access) {
+        return switch (access.ownerKind()) {
             case "mentor" -> SourceUsePurpose.CONVERSATIONAL_MENTORING;
             case "review", "run", "calibration" -> SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
             default -> throw new IllegalArgumentException("Unknown source owner");
         };
-        return activity.read(item, version, access.accountId(), purpose);
+    }
+
+    @Override
+    public Optional<SourceOperationManifest.Standing> standing(SourceOperations.Access access, ItemRef item) {
+        if (!access.isForItsPerson() || access.workspaceId() != item.workspaceId()) return Optional.empty();
+        return activity.standing(item, access.accountId(), purpose(access));
     }
 
     @Override
@@ -123,9 +129,10 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
                 || access.ownerKind().equals("mentor")) return facts;
         var result = new ArrayList<>(facts);
         var check = current.closingCheck();
-        if (check != null && inventory.empty(current.origin(), pull, check)) {
+        var linked = pull.issues();
+        if (check != null && linked != null && inventory.empty(current.origin(), pull, check)) {
             result.removeIf(section -> section.scope().equals("issues"));
-            result.add(new SourceOperations.Section("issues", "complete", List.of(), List.of()));
+            result.add(change.issues(place(current), linked.withClosingConfirmed()));
         }
         var authors = current.changeAuthors();
         if (authors != null) {
@@ -141,9 +148,11 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
             SourceOperations.Access access, ItemRef item, String revision, SourceOperations.Tree tree) {
         if (access.ownerKind().equals("mentor") || !tree.kind().equals(RepositoryTreeContentSource.KIND))
             return Optional.empty();
-        var pinned = items.pin(item, new ItemVersion(revision, null));
-        if (!ScmVersion.reviewedHead(pinned.version()).equals(tree.revision())) return Optional.empty();
-        return Optional.of(items.reviewedFiles(pinned));
+        if (ScmVersion.headNamedBy(revision).filter(tree.revision()::equals).isEmpty()) return Optional.empty();
+        return Optional.of(
+                access.ownerKind().equals("calibration")
+                        ? items.savedFiles(item, tree.revision())
+                        : items.reviewedFiles(items.pin(item, new ItemVersion(revision, null))));
     }
 
     List<SourceOperations.Section> sections(GitHubActivity.Snapshot current) {
@@ -174,7 +183,13 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
             record.put("baseBranch", pull.baseBranch());
             record.put("headBranch", pull.headBranch());
             record.put("is_draft", pull.draft());
-            if (pull.mergedAt() != null) record.put("mergedAt", pull.mergedAt().toString());
+            if (pull.mergedAt() != null) {
+                // GitHub's event of a merge says closed. Without this the record would say that the change never
+                // merged.
+                record.put("state", Issue.State.MERGED.name());
+                record.put("mergedAt", pull.mergedAt().toString());
+                ChangeSections.mergedByAuthor(record, pull.mergedByAuthor());
+            }
             if (pull.mergeCommit() != null) record.put("mergeCommit", pull.mergeCommit());
             if (pull.reviewDecision() != null)
                 record.put("review_decision", pull.reviewDecision().name());

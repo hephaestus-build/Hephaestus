@@ -1,21 +1,14 @@
 /** What two people of one workspace leave behind. Only one of them is deleted, so what the other left must stay. */
 import { randomUUID } from "node:crypto";
 
-import { asString } from "../../lib/json.ts";
+import { asArray, asRecord, asString } from "../../lib/json.ts";
 import type { everyRecord } from "../every-record.ts";
 import { connectWebhook, memberEvent, mergeRequestEvent } from "../gitlab-events.ts";
 import { exportOf } from "../own-data.ts";
 import { boardTexts, reviewed, reviewedBoard } from "../reviewed-workspace.ts";
 import { eventually, marker, type Person } from "../server.ts";
 import { addProject } from "../stand-in.ts";
-import {
-	accountOf,
-	openMergeRequest,
-	places,
-	savedCheckIn,
-	storedRun,
-	teamReviewRequest,
-} from "../state.ts";
+import { accountOf, openMergeRequest, places, storedRun, teamReviewRequest } from "../state.ts";
 
 type Workspace = Awaited<ReturnType<typeof everyRecord>>;
 
@@ -48,7 +41,6 @@ async function sameSteps(
 		usefulness: "HELPFUL",
 		comment: texts.answer,
 	});
-	await savedCheckIn(person);
 	await person.json("POST", "/user/mentor-profile/goals", { words: texts.learningGoal });
 	await person.json("PUT", "/user/mentor-profile/preferences", { words: texts.preference });
 	await person.json("POST", "/user/mentor-profile/notes", { text: texts.note });
@@ -87,7 +79,7 @@ export async function twoPeople(
 		...boardTexts(),
 	};
 	await colleague.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
-	await colleague.json("PUT", "/user/personal-goal", { words: theirs.goal, revision: 0 });
+	await colleague.json("POST", "/user/mentor-profile/goals", { words: theirs.goal });
 	await colleague.json("POST", `${place}/conversation/turns`, {
 		requestId: randomUUID(),
 		text: theirs.question,
@@ -142,8 +134,15 @@ export async function twoPeople(
 	for (const request of [base.mergeRequest, mergeRequest]) {
 		await teamReviewRequest(asString(base.values.teamAtProvider, "team"), request);
 		const { userId } = request;
-		const automation = `${place}/activity/people/${userId}/automation`;
-		await owner.json("PATCH", `${automation}?treatAsAutomation=true`);
+		const account = `gitlab.account.${userId}`;
+		const { content } = asRecord(await owner.json("GET", `${place}/people`), "people");
+		const person = asArray(content, "people")
+			.map((row) => asRecord(row, "person"))
+			.find(({ accounts }) =>
+				asArray(accounts, "accounts").some((row) => asRecord(row, "account").key === account),
+			);
+		const key = asString(person?.key, "person key");
+		await owner.json("PATCH", `${place}/people/${key}/accounts/${account}`, { automated: true });
 	}
 	// One more copy of all this. Only the first person has one, because the removal ends the exports of a workspace.
 	await exportOf(developer);

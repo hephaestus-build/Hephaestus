@@ -108,9 +108,9 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         return checked(normalized).index();
     }
 
-    private record Checked(JsonNode root, SnapshotIndex index) {}
+    record Checked(JsonNode root, SnapshotIndex index) {}
 
-    private static Checked checked(byte[] normalized) {
+    static Checked checked(byte[] normalized) {
         if (normalized.length > MAX_BYTES) throw refused(SnapshotRefusal.TOO_LARGE);
         JsonNode root = readTree(normalized);
         if (!root.isObject()) throw refused(SnapshotRefusal.MALFORMED);

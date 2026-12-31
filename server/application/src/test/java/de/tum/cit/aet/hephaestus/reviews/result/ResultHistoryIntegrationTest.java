@@ -15,16 +15,15 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResponseService;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackResponseService;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
@@ -42,11 +41,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -57,7 +53,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
@@ -154,15 +149,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
 
     @MockitoBean
     ResultSourceAuthorization authorization;
-
-    @MockitoBean
-    ReviewRuntimeQuery runtime;
-
-    @MockitoBean
-    ReviewModelBindings models;
-
-    @MockitoBean
-    ReviewBudget budget;
 
     ReviewIntegrationData.Scenario scenario;
 
@@ -291,7 +277,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ABSENT", "PREPARED", "QUEUED", "RUNNING", "FAILED"})
+    @ValueSource(strings = {"ABSENT", "QUEUED", "RUNNING"})
     void shouldKeepAnAddressedResponseSeparateFromANewAssessmentUntilANewResultIsRecorded(String recheck) {
         var provider = identityProviders
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
@@ -338,21 +324,11 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         if (!recheck.equals("ABSENT")) {
             var pending = admissions.pending(scenario, recheckAt, scenarioAccountId);
             assertThat(pending.review().getOrderedAt()).isAfter(responseAt);
-            if (recheck.equals("PREPARED")) {
-                admissions.removeRuntime(pending);
+            if (recheck.equals("QUEUED")) {
                 jdbc.update(
                         "UPDATE review SET status='QUEUED' WHERE workspace_id=? AND id=?",
                         workspace,
                         pending.review().getId());
-            } else {
-                RuntimeJobTestData.updateJobs(
-                        jdbc,
-                        "UPDATE review_job SET status=?,completed_at=CASE WHEN ? IN ('QUEUED','RUNNING') THEN NULL"
-                                + " ELSE now() END WHERE workspace_id=? AND id=?",
-                        recheck,
-                        recheck,
-                        workspace,
-                        pending.jobId());
             }
             assertThat(read.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
                             workspace, pending.review().getId()))
@@ -737,9 +713,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ResultPresentation presentation;
 
-    @Autowired
-    RepositoryRepository repositoryRows;
-
     @ParameterizedTest
     @EnumSource(
             value = IdentityProviderType.class,
@@ -770,7 +743,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         var kind = new SourceKind("scm.pull-request.core");
         var contribution = captureSource.capture(
                 productItems.pin(ref, null),
-                new CaptureRequest(recorded.getReviewId(), UUID.randomUUID(), 0, Set.of(kind), "3.4.0", 3));
+                new CaptureRequest(recorded.getReviewId(), UUID.randomUUID(), 0, Set.of(kind), "3.5.0", 3));
         var facts = json.createObjectNode();
         try (var evidence = captureIndex.build(ref.kind(), Map.of(kind, contribution))) {
             facts.set("sourceFingerprints", json.valueToTree(CapturedSourceFingerprints.of(json, evidence)));

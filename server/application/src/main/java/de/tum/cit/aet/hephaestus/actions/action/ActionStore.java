@@ -225,6 +225,11 @@ class ActionStore {
     }
 
     @Transactional(readOnly = true)
+    public boolean existsDoneInLane(long workspaceId, String laneKey, String keyPart) {
+        return actions.existsDoneInLane(workspaceId, laneKey, keyPart);
+    }
+
+    @Transactional(readOnly = true)
     public Optional<Long> leaseEpoch(long workspaceId, UUID id) {
         return actions.leaseEpoch(workspaceId, id);
     }
@@ -406,11 +411,6 @@ class ActionStore {
         return actions.writeStarted(workspaceId, id, epoch);
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<LaneAction> newestInLane(long workspaceId, String laneKey) {
-        return actions.newestInLane(workspaceId, laneKey).map(this::lane);
-    }
-
     Optional<LaneAction> newestWithKeyPrefix(long workspaceId, String prefix) {
         return actions.newestWithKeyPrefix(workspaceId, prefix).map(this::lane);
     }
@@ -545,6 +545,12 @@ class ActionStore {
                 ActionState.valueOf(row.getState()),
                 reason == null ? null : ActionStopReason.valueOf(reason),
                 row.getReadbackRef());
+    }
+
+    /** Whether silent mode went off after the action was queued, so it held the action back. */
+    @Transactional(readOnly = true)
+    public boolean silencedSinceQueued(UUID id) {
+        return actions.silencedSinceQueued(id);
     }
 
     private Claim claim(AgentActionRepository.ClaimRow row) {

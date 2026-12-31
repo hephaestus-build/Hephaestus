@@ -14,9 +14,12 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Not gated on the runtime role: the server serves the admin API, and each write to a provider consults
@@ -28,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SilentModeService implements SilentModeQuery {
     private static final Logger log = LoggerFactory.getLogger(SilentModeService.class);
     private static final String RESTORE_REASON = "Database restore";
+    private static final String STOP_REASON = "Emergency stop";
 
     private final SilentModeRepository repository;
     private final AccountIssuanceHolds accounts;
@@ -45,6 +49,17 @@ public class SilentModeService implements SilentModeQuery {
         return read();
     }
 
+    /**
+     * Whether a new text may go out for something that happened at {@code cause}. What silent mode held back is not sent
+     * later, and a new text for a cause from before its end can repeat it.
+     */
+    @Transactional(readOnly = true)
+    public boolean allowsSendFor(Instant cause) {
+        SilentModeState state = read();
+        Instant changed = state.changedAt();
+        return !state.engaged() && (changed == null || changed.isBefore(cause));
+    }
+
     /** An admin stops every send. It needs no precondition, so a stale page can always do it. */
     @Transactional
     public SilentModeState turnOn(@Nullable String reason, long actor) {
@@ -57,19 +72,21 @@ public class SilentModeService implements SilentModeQuery {
     /**
      * An admin turns silent mode off: every workspace can write to people again, so a stale session cannot do it. The
      * handler accepts an earlier passkey check, because it also turns silent mode on. The role requirement here asks for
-     * a new one.
+     * a new one. While the emergency stop is on, nobody can do it. A stop that comes at the same time wins, because
+     * {@link #turnOnWithEmergencyStop} changes the row after its own.
      */
     @Transactional
     @RequireInstanceAdmin
     @RequiresRecentSignIn(refusal = "SILENT_MODE_CHANGED")
     public SilentModeState turnOff(long actor, @Nullable EntityTagPrecondition precondition) {
         lockActingAdmin(actor);
+        if (repository.readEmergencyStop())
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "The emergency stop is on. Release it before you turn off silent mode.");
         SilentModeState read = read();
         EntityTagPrecondition.requireExact(precondition, read.tag());
-        Instant now = Instant.now();
-        int written = read.revision() == null
-                ? repository.insertOff(now, actor)
-                : repository.turnOff(read.revision(), now, actor);
+        int written =
+                read.revision() == null ? repository.insertOff(actor) : repository.turnOff(read.revision(), actor);
         if (written == 0) throw new PreconditionFailedException();
         return changed(false, null, actor);
     }
@@ -84,11 +101,24 @@ public class SilentModeService implements SilentModeQuery {
      */
     @Transactional
     public void turnOnAfterRestore(boolean newHold) {
-        if (repository.turnOnIfOff(RESTORE_REASON, Instant.now()) == 1) {
+        if (repository.turnOnIfOff(RESTORE_REASON, Instant.now(), null) == 1) {
             changed(true, RESTORE_REASON, null);
         } else if (newHold) {
             repository.renewRevision();
         }
+    }
+
+    /**
+     * Turns silent mode on in the transaction of the emergency stop, whose release leaves it on. If it is on already,
+     * the reason, the time and the admin stay, and it gets a new revision, so a page from before the stop cannot turn
+     * it off after the release.
+     *
+     * @param actor the admin of the stop, whose account the caller holds
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void turnOnWithEmergencyStop(long actor) {
+        if (repository.turnOnIfOff(STOP_REASON, Instant.now(), actor) == 1) changed(true, STOP_REASON, actor);
+        else repository.renewRevision();
     }
 
     private SilentModeState changed(boolean engaged, @Nullable String reason, @Nullable Long actor) {

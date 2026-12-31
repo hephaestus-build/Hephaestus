@@ -1,9 +1,10 @@
-import { expect, fn, screen, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { StepRecord } from "@/areas/reviews/admin/workflows/StepRecord";
 import { withWidePage } from "@/stories/decorators";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
+import { deferred } from "@/test/async";
 import { exampleReview } from "./live-review-fixtures";
 import { LiveReview, type LiveReviewState } from "./LiveReview";
 
@@ -21,7 +22,7 @@ const meta = preview.meta({
 		docs: {
 			description: {
 				component:
-					"One Hephaestus review, while it runs and after it. The summary says what was reviewed and what was found. Review results has one row for each practice and one column for each workflow. Workflow runs puts every step on one time axis. The list of parts says what the review read. A result, a step, or a part opens beside them with its evidence.",
+					"One Hephaestus review, while it runs and after it. The summary says what was reviewed and what was found. Review results has one row for each practice and one column for each workflow. Workflow runs puts every step on one time axis. Comments on the work says what Hephaestus posted there. A result or a step opens beside them with its evidence.",
 			},
 		},
 	},
@@ -80,6 +81,63 @@ export const Running = meta.story({
 	},
 });
 
+let cancelAnswer = deferred();
+
+/** With the keyboard only: Escape closes the question, and a confirmed cancel moves focus to Run again. */
+export const CancelByKeyboard = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	beforeEach: () => {
+		cancelAnswer = deferred();
+	},
+	render: (args) => (
+		<Stateful initial={{ pending: false, canceled: false }}>
+			{({ pending, canceled }, set) => (
+				<LiveReview
+					{...args}
+					state={ready({
+						...exampleReview({ at: 128 }),
+						...(canceled && { state: "stopped" as const }),
+					})}
+					cancel={{
+						pending,
+						run: () => {
+							set({ pending: true, canceled: false });
+							void cancelAnswer.promise.then(() => set({ pending: false, canceled: true }));
+						},
+					}}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ canvas, userEvent }) => {
+		const cancel = canvas.getByRole("button", { name: "Cancel review" });
+		cancel.focus();
+		await userEvent.keyboard("{Enter}");
+		const confirm = within(await screen.findByRole("alertdialog", { name: "Cancel review?" }));
+		await waitFor(async () =>
+			expect(confirm.getByRole("button", { name: "Keep running" })).toHaveFocus(),
+		);
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(cancel).toHaveFocus());
+
+		await userEvent.keyboard("{Enter}");
+		const again = within(await screen.findByRole("alertdialog", { name: "Cancel review?" }));
+		await waitFor(async () =>
+			expect(again.getByRole("button", { name: "Keep running" })).toHaveFocus(),
+		);
+		await userEvent.tab();
+		await userEvent.keyboard("{Enter}");
+		// The button keeps focus until the answer comes, and only then leaves.
+		await waitFor(async () =>
+			expect(canvas.getByRole("button", { name: "Canceling…" })).toHaveFocus(),
+		);
+		cancelAnswer.resolve();
+		await waitFor(async () =>
+			expect(canvas.getByRole("button", { name: "Run again" })).toHaveFocus(),
+		);
+	},
+});
+
 /** The review waits for a free place. No workflow has started. */
 export const Queued = meta.story({
 	args: { state: ready(exampleReview({ at: 0, state: "queued" })) },
@@ -124,7 +182,7 @@ export const FinishedWithProblems = meta.story({
 			/>
 		),
 	},
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ canvas }) => {
 		const details = within(canvas.getByRole("region", { name: "Details" }));
 		await expect(
 			details.getByText(
@@ -133,12 +191,68 @@ export const FinishedWithProblems = meta.story({
 		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Run again" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Cancel review" })).toBeNull();
+	},
+});
 
-		await userEvent.click(details.getByRole("button", { name: /overnight\.ts · Line 43/u }));
-		await expect(args.onSelect).toHaveBeenLastCalledWith({
-			kind: "part",
-			id: "packages/timetable/src/overnight.ts",
-		});
+/** The review ended before it could look at the work. It says nothing about the work. */
+export const Failed = meta.story({
+	args: {
+		state: ready({ ...exampleReview({ at: 0, state: "queued" }), state: "failed" }),
+		cancel: undefined,
+	},
+	play: async ({ canvas }) => {
+		const summary = within(canvas.getByRole("region", { name: "Summary" }));
+		await expect(summary.getByText("Failed")).toBeVisible();
+		await expect(canvas.queryByRole("table", { name: "Review results" })).toBeNull();
+		await expect(canvas.queryByText(/Not met/u)).toBeNull();
+	},
+});
+
+const retryRuns = fn();
+
+const notLoaded = () => {
+	const review = exampleReview();
+	return { ...review, checks: [], runs: review.runs.map((run) => ({ ...run, steps: [] })) };
+};
+
+/** The review was read and the history of its runs was not: the page keeps what it knows. */
+export const RunsNotLoaded = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			review: notLoaded(),
+			runsFailure: {
+				read: false,
+				error: { status: 500 },
+				pending: false,
+				onRetry: retryRuns,
+			},
+		},
+		cancel: undefined,
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("region", { name: "Summary" })).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the workflow runs")).toBeVisible();
+		await expect(canvas.queryByRole("table", { name: "Review results" })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: /^Retry/u }));
+		await expect(retryRuns).toHaveBeenCalledOnce();
+	},
+});
+
+/** The history of the run expired: the results stay, and the page says that the steps are not available. */
+export const StepsNotAvailable = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			review: { ...exampleReview(), runs: notLoaded().runs },
+			unavailableRuns: 1,
+		},
+		cancel: undefined,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("table", { name: "Review results" })).toBeVisible();
+		await expect(canvas.getByText("The steps of one run are not available.")).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /^Retry/u })).toBeNull();
 	},
 });
 
@@ -158,7 +272,7 @@ export const AllMet = meta.story({
  */
 export const StepFailed = meta.story({
 	args: { state: ready(exampleReview({ failed: "default/personal/judge" })) },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const summary = within(canvas.getByRole("region", { name: "Summary" }));
 		// The review ran to its end, but it is not complete: one practice has no result.
 		await expect(summary.getByText("Partial")).toBeVisible();
@@ -184,6 +298,29 @@ export const StepFailed = meta.story({
 		await expect(
 			steps.getByRole("rowheader", { name: /Write the feedback/u }),
 		).not.toHaveTextContent("Skipped");
+
+		await userEvent.click(
+			results.getByRole("button", { name: "Protect personal data · Default · Not reviewed" }),
+		);
+		const details = within(canvas.getByRole("region", { name: "Details" }));
+		await expect(details.getByText("The time limit was reached.")).toBeVisible();
+	},
+});
+
+/** An open workflow run lists its steps, and a step opens from the list. */
+export const RunDetails = meta.story({
+	args: {
+		state: ready(exampleReview({ failed: "default/personal/judge" })),
+		selected: { kind: "run", id: "default" },
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		const details = within(canvas.getByRole("region", { name: "Details" }));
+		await expect(details.getByText("Workflow run")).toBeVisible();
+		await expect(details.getByText("Duration")).toBeVisible();
+		await userEvent.click(details.getByRole("button", { name: "Write the feedback" }));
+		await expect(args.onSelect).toHaveBeenLastCalledWith(
+			expect.objectContaining({ kind: "step", run: "default" }),
+		);
 	},
 });
 
@@ -218,20 +355,6 @@ export const RunAgainWithQuestion = meta.story({
 	},
 });
 
-/** The tool did not confirm the comment of the review. A person who may decide says whether it is on the work. */
-export const CommentNotConfirmed = meta.story({
-	args: {
-		state: ready(exampleReview({ unconfirmed: true })),
-		settle: { run: fn() },
-	},
-	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText("Was this comment posted?")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: /Open in GitHub/u })).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "It was not posted" }));
-		await expect(args.settle?.run).toHaveBeenCalledWith("w-3f", false);
-	},
-});
-
 /** The request to cancel is sent, and the workflows end their current step. */
 export const Canceling = meta.story({
 	args: { state: ready(exampleReview({ at: 128, state: "stopping" })) },
@@ -240,16 +363,10 @@ export const Canceling = meta.story({
 	},
 });
 
-/** The tool did not return one file. The practice that needs it has no outcome, and the part says why. */
+/** The tool did not return one file. The practice that needs it has no outcome. */
 export const PartialEvidence = meta.story({
-	args: {
-		state: ready(exampleReview({ partial: true })),
-		selected: { kind: "part", id: "seed" },
-	},
+	args: { state: ready(exampleReview({ partial: true })) },
 	play: async ({ canvas }) => {
-		const details = within(canvas.getByRole("region", { name: "Details" }));
-		await expect(details.getByText("Couldn’t load")).toBeVisible();
-		await expect(details.getByText("GitHub did not return this file")).toBeVisible();
 		const results = within(canvas.getByRole("table", { name: "Review results" }));
 		await expect(
 			results.getByRole("button", {
@@ -259,16 +376,15 @@ export const PartialEvidence = meta.story({
 	},
 });
 
-/** The same review of a GitLab merge request, with GitLab's words for its parts and versions. */
+/** The same review of a GitLab merge request, with GitLab's words for its versions. */
 export const MergeRequest = meta.story({
 	args: { state: ready(exampleReview({ tool: "gitlab" })) },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Changes" })).toBeVisible();
 		await expect(canvas.getByText("Version 4")).toBeVisible();
 	},
 });
 
-/** A reader who may not cancel or repeat, and who sees no cost. */
+/** A reader who may not cancel or repeat, and who sees no cost and no version of the workflow. */
 export const ReadOnly = meta.story({
 	args: {
 		state: ready(exampleReview({ at: 128, member: true })),
@@ -278,14 +394,26 @@ export const ReadOnly = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Cancel review" })).toBeNull();
 		await expect(canvas.queryByText("Cost")).toBeNull();
+		const runs = within(canvas.getByRole("table", { name: "Workflow runs" }));
+		await expect(runs.queryByText("Version")).toBeNull();
 	},
 });
 
 /** The live connection dropped. The page keeps the last state that it read. */
 export const Reconnecting = meta.story({
-	args: { reconnecting: true },
+	args: {
+		reconnecting: true,
+		state: {
+			status: "ready",
+			review: exampleReview({ at: 128 }),
+			runsFailure: { read: true, error: { status: 500 }, pending: false, onRetry: fn() },
+		},
+	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("status")).toHaveTextContent("Reconnecting…");
+		await expect(canvas.getByText("Reconnecting…")).toBeVisible();
+		await expect(
+			canvas.getByText("We could not refresh the workflow runs. They show the last known state."),
+		).toBeVisible();
 	},
 });
 
@@ -296,12 +424,21 @@ export const Loading = meta.story({
 	},
 });
 
+const retryReview = fn();
+
 export const LoadFailed = meta.story({
 	args: {
-		state: { status: "error", error: new Error("Network error"), onRetry: fn(), pending: false },
+		state: {
+			status: "error",
+			error: new Error("Network error"),
+			onRetry: retryReview,
+			pending: false,
+		},
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("Couldn’t load this review")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /^Retry/u }));
+		await expect(retryReview).toHaveBeenCalledOnce();
 	},
 });
 

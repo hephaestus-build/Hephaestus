@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -25,17 +27,18 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.adapter.CasePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -46,9 +49,11 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -129,9 +134,61 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     @Autowired
     private OpenWork openWork;
 
+    /** The access check of each tool has its own tests. Here a test says what the check answers. */
+    @Autowired
+    private SourceOperations sources;
+
     @BeforeEach
     void openEveryWork() {
         doReturn(true).when(opens()).opens(anyLong(), any(), anyLong());
+        when(sources.permits(any(), any(), any(), any())).thenReturn(true);
+        when(sources.captureCase(any(), any(), any()))
+                .thenAnswer(call -> Optional.of(copy(call.getArgument(0), call.getArgument(2))));
+    }
+
+    private static SourceOperations.Snapshot copy(SourceOperations.Access access, String revision) {
+        var now = Instant.now();
+        return new SourceOperations.Snapshot(
+                revision,
+                now,
+                now.plusSeconds(60),
+                List.of("origin/item"),
+                List.of(access.accountId()),
+                List.of(new SourceOperations.Section("record", "complete", List.of(), List.of())),
+                "proof");
+    }
+
+    @ParameterizedTest
+    @EnumSource(Kind.class)
+    void shouldSayWhyACaseIsNotSavedWhenItsToolDoesNotConfirmTheAccess(Kind kind) throws Exception {
+        var tried = tried(kind);
+        doReturn(Optional.empty()).when(sources).captureCase(any(), any(), any());
+
+        post(tried)
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.label.code")
+                .isEqualTo("review.refused.case-work-unreadable");
+        assertThat(storedCases(tried)).isZero();
+    }
+
+    @Test
+    void shouldKeepNoCopyOfACaseThatIsNotStored() throws Exception {
+        var tried = tried(Kind.THREAD);
+        doAnswer(call -> {
+                    endAccess(Kind.THREAD, tried);
+                    return Optional.of(copy(call.getArgument(0), call.getArgument(2)));
+                })
+                .when(sources)
+                .captureCase(any(), any(), any());
+
+        post(tried).expectStatus().isEqualTo(409).expectBody(Void.class);
+        assertThat(storedCases(tried)).isZero();
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT state FROM artifact WHERE workspace_id=?", String.class, tried.workspace()))
+                .containsExactly("deleted");
     }
 
     private OpenWork opens() {
@@ -258,7 +315,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
 
     @Test
     void shouldExportAndEraseTheAnswerWithItsOwner(
-            @Autowired EvidenceFolderPersonDataCatalog captures, @Autowired OwnerScope owners) throws Exception {
+            @Autowired CasePersonDataCatalog captures, @Autowired OwnerScope owners) throws Exception {
         var tried = tried(Kind.DOCUMENT);
         var id = save(tried).caseRef();
         setExpected(tried, id, ResultOutcome.NOT_MET);
@@ -375,12 +432,16 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                 Long.toString(tried.item().itemId()));
     }
 
-    private SavedCaseDTO save(Tried tried) {
-        return Objects.requireNonNull(client.post()
+    private WebTestClient.ResponseSpec post(Tried tried) {
+        return client.post()
                 .uri("/workspaces/{slug}/practice-trials/cases", tried.slug())
                 .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
                 .bodyValue(Map.of("trial", target(tried)))
-                .exchange()
+                .exchange();
+    }
+
+    private SavedCaseDTO save(Tried tried) {
+        return Objects.requireNonNull(post(tried)
                 .expectStatus()
                 .isCreated()
                 .expectBody(SavedCaseDTO.class)

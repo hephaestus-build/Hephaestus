@@ -411,7 +411,7 @@ function shortDecision(options: Options, initial: Read[], target?: Target) {
 					(receipt.query.op === "search" && receipt.query.mode === "issueReference")) &&
 				(receipt.status === "complete" ||
 					(receipt.status === "partial" && receipt.cursor !== undefined)) &&
-				["record", "change", "issues"].includes(receipt.scope),
+				["record", "commits", "change", "issues"].includes(receipt.scope),
 		) &&
 		(target.practice.required.includes("change") ||
 			target.practice.key === "describe-what-and-why") &&

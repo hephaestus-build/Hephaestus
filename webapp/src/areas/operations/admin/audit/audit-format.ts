@@ -64,7 +64,7 @@ export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = {
 	WORKSPACE_LLM_CONNECTION_CHANGE: "Workspace AI provider change",
 	WORKSPACE_TOKEN_REPLACEMENT: "Workspace token replacement",
 	WORKSPACE_TOKEN_CONNECTION: "Connect with a token",
-	WORKSPACE_CREATION_WITH_TOKEN: "Create a workspace with a token",
+	WORKSPACE_CREATION_WITH_TOKEN: "Create a workspace",
 	INSTANCE_EVENT_REPLAYED: "Instance event replayed",
 	// Rows from before the rename. The log is append-only.
 	INSTALLATION_EVENT_REPLAYED: "Instance event replayed (older entries)",
@@ -83,6 +83,7 @@ export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = {
 	LOGIN_PROVIDER_UPDATED: "Sign-in provider updated",
 	LOGIN_PROVIDER_DELETED: "Sign-in provider deleted",
 	SILENT_MODE_CHANGED: "Silent mode changed",
+	EMERGENCY_STOP_CHANGED: "Emergency stop changed",
 	RESTORE_CHECKS_STOPPED: "Restore checks stopped",
 	RESTORE_HOLD_RAISED: "Sends held again",
 	PUBLIC_ADDRESS_CONFIRMED: "New public address confirmed",

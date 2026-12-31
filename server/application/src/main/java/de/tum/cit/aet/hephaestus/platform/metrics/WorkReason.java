@@ -31,9 +31,6 @@ public enum WorkReason {
     AUTHORITY_CHANGED(Conclusion.WITHHELD),
 
     // Conversation turns
-    START_WAIT_EXPIRED(Conclusion.FAILED),
-    CONTEXT_ERASED(Conclusion.CANCELLED),
-    TURN_FAILURE_UNSPECIFIED(Conclusion.FAILED),
     DEADLINE_PASSED(Conclusion.CANCELLED),
     TIMED_OUT(Conclusion.FAILED),
     PROVIDER_UNAVAILABLE(Conclusion.FAILED),
@@ -46,6 +43,7 @@ public enum WorkReason {
     MEMBER_AI_DECLINED(Conclusion.WITHHELD),
     PERSON_DATA_ERASED(Conclusion.CANCELLED),
     CANCELLED_BY_ADMIN(Conclusion.CANCELLED),
+    EMERGENCY_STOP(Conclusion.CANCELLED),
     CANCELLED_BY_REQUESTER(Conclusion.CANCELLED),
     CONTRACT_CHANGED(Conclusion.CANCELLED),
     NO_SANDBOX_ROOM(Conclusion.FAILED),

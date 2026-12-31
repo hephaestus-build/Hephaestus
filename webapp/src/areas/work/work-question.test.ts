@@ -44,6 +44,7 @@ describe("workQuestion", () => {
 		"from=2026-12-02&stage=merged&to=2027-01-01&type=gitlab.merge_request",
 		"from=2026-12-02&of=activity&to=2027-01-01&type=outline.document",
 		"measure=merge&tool=github",
+		"from=2026-12-02&of=activity&project=7&project=8&to=2027-01-01&tool=gitlab",
 	])("sends the query of a count unchanged: %s", (query) => {
 		expect(sentFor(query)).toBe(query);
 	});
@@ -55,13 +56,9 @@ describe("workQuestion", () => {
 			period: { kind: "custom", from: new Date(2026, 11, 7), to: new Date(2026, 11, 13) },
 		});
 		expect(workQuestion({ status: ["open"] }, page)?.period).toBeUndefined();
-		const all = { ...page, period: { kind: "preset", preset: "all" } } as const;
-		const everything = workQuestion({ tool: ["github"] }, all);
-		expect(everything?.filters.of).toBeUndefined();
-		expect(everything?.period).toBeUndefined();
 	});
 
-	it.each(["place=org:17", "team=core", "q=login", "activity=REPLIED", "status=nearly"])(
+	it.each(["place=org:17", "q=login", "activity=REPLIED", "status=nearly"])(
 		"asks nothing for a filter that the list does not take: %s",
 		(query) => {
 			expect(workQuestion(filtersOf(`tool=github&${query}`), page)).toBeUndefined();
@@ -77,16 +74,21 @@ describe("tableQuestion", () => {
 	const days = { from: "2026-12-02", to: "2027-01-01" };
 	it("asks for the activity of the period while no filter names a fact of stored work", () => {
 		expect(asked({ type })).toMatchObject({ filters: { of: "activity", ...days } });
+		expect(asked({ type, tool: "github", repository: "19", team: "3" })).toMatchObject({
+			filters: { of: "activity", repository: ["19"], team: ["3"], ...days },
+		});
 	});
 
 	it("asks for open work as it is now, whatever the period", () => {
 		const question = asked({ type, status: ["draft", "review"] });
 		expect(question?.period).toBeUndefined();
-		expect(question?.filters).toStrictEqual({
+		expect(question?.filters).toMatchObject({
 			type: [type],
 			status: ["draft", "review"],
-			person: undefined,
+			from: undefined,
+			to: undefined,
 		});
+		expect(question?.filters.of).toBeUndefined();
 	});
 
 	it.each([
@@ -101,7 +103,7 @@ describe("tableQuestion", () => {
 	});
 
 	it("asks on the reader's own view for their role", () => {
-		expect(asked({ view: "yours", role: "assignee", status: "open" })?.filters).toStrictEqual({
+		expect(asked({ view: "yours", role: "assignee", status: "open" })?.filters).toMatchObject({
 			person: ["me"],
 			role: "assignee",
 			status: ["open"],

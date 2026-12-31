@@ -117,121 +117,6 @@ Startup syncs can write even while access stays closed. New reviews, feedback de
    They save new instructions or a workflow, publish that version, then [resume the practice](/user/practices#stop-a-practice).
 5. If an MCP client needs to publish, ask a workspace admin to [approve its request for permission](./mcp-clients#what-the-client-may-do).
 
-## Transfer review history to object storage
-
-Use this procedure during a [stopped upgrade](#stopped-schema-upgrades).
-Keep the original rows and the backup until you have verified the transfer.
-For a rehearsal, use an isolated database and a separate versioned bucket.
-Use the same review payload retention period as the previous server.
-The retention period starts when the job ended.
-The work files and the review details can expire at different times.
-
-The transfer keeps the review details for 30 days after the job ended at the latest, also if your retention period is longer.
-
-1. Stop all roles. Resolve open model calls, including calls without a workspace.
-2. Run the target server image in [migration mode](./runtime-roles#database-migrations).
-   Give this process the evidence bucket, endpoint, region and credentials from the server's secret.
-   Add `--hephaestus.review-history-transfer=inspect`.
-   The process applies pending schema changes and reports the counts for each workspace.
-   It writes no evidence objects in this step.
-3. Check the counts of expired and erased copies and records that cannot transfer.
-   If a count is unexpected, keep the roles stopped and investigate before you continue.
-4. Run the same command with the digest from the inspection in place of `inspect`.
-   The process checks the inventory again before it copies evidence.
-   It compares the retained steps, outputs, captures and usage receipts with the originals.
-5. Check that the process reports a verified transfer for the expected number of workspaces.
-   If the process stops, keep the roles stopped. Resolve the cause and repeat the inspection.
-   The transfer checks existing copies and refuses conflicting content.
-
-## Convert stored workflows
-
-After you [transfer the review history](#transfer-review-history-to-object-storage), keep every role stopped.
-Use the runtime image of the target release for a separate Job.
-Use `node` as its entry point.
-
-Connect to PostgreSQL directly or through a session pool.
-A transaction pool can release the connection that holds the migration lock.
-Set `PGHOST`, `PGPORT`, `PGDATABASE` and `PGUSER` for the application role.
-Mount the PostgreSQL password file and set `PGPASSFILE` to its path.
-Give only the conversion Job these credentials.
-
-Check the shipped packages without a database connection.
-Then inspect all workspaces in one read-only transaction.
-
-```sh
-node /app/dist/converter/convert.mjs --check-release
-node /app/dist/converter/convert.mjs --inspect
-```
-
-Save the JSON report and check the counts before you continue.
-
-| Field | What it counts |
-|---|---|
-| `originals` | Stored workflow versions before conversion |
-| `successors` | New versions, including the default workflow where a practice needs it |
-| `pins` | Practice versions that select a workflow, including the drafts in `drafts` |
-| `refusals` | Read-only versions, refused selections and conflicts by reason |
-| `pending` | Workspaces that still need conversion |
-
-A refused version keeps its source. The converter does not run that source or substitute the default workflow.
-If the counts agree with the backup and the rehearsal, set `DIGEST` to the report's `digest`.
-Use the same image and database.
-
-```sh
-node /app/dist/converter/convert.mjs --apply "$DIGEST"
-```
-
-The Job locks the migration and the practice catalog.
-It checks the inspection again and commits one workspace at a time.
-It verifies the packages, selections and refusals of each completed workspace before it skips that workspace.
-Check that the final report has the same digest and zero pending workspaces.
-
-If conversion stops, keep every role stopped.
-Check database access, the schema and the locks. Run `--inspect` again.
-If the digest is unchanged, repeat `--apply` with that digest.
-If it changed, investigate the change before you accept another report.
-If a workspace has incomplete or inconsistent output, [restore the backup](#if-migration-fails) before you retry.
-
-## Transfer conversations to the runtime
-
-Use this procedure before phase 2 of the [stopped upgrade](#stopped-schema-upgrades).
-Take the final backup first. Keep all roles stopped until the transfer and the migration finish.
-Before you stop the previous release, let queued and running conversation turns finish.
-The converter refuses a source with an open turn.
-
-1. Use the same signed runtime image and database connection as in [Convert stored workflows](#convert-stored-workflows).
-   Give the converter the application role.
-   Keep the source database unchanged through the transfer.
-2. Run one engine beside the converter in the transfer Job.
-   Use the engine settings of the target chart, including the cluster bucket, key and state volume.
-   Give the engine a private loopback listener with `--socket-addr=h=127.0.0.1:8787`.
-   Use a separate bucket and key for a rehearsal.
-   Allow the engine to contact its storage only.
-   Wait for the lease check at `http://127.0.0.1:8791/ready` to succeed.
-3. Set `HEPHAESTUS_RUNTIME_URL` to `http://127.0.0.1:8787` for the converter.
-   Read `HEPHAESTUS_RUNTIME_TOKEN` from the same Secret as the engine.
-   Keep the token out of the command line.
-4. Run the transfer.
-
-   ```sh
-   node /app/dist/converter/convert.mjs --transfer-conversations
-   ```
-
-5. Compare `owners` with the number of distinct workspace and account pairs in `conversation`.
-   Compare `records` with the sum of the row counts in `conversation`, `conversation_entry` and `conversation_turn`.
-   The engine checks each record against the preceding digest.
-   The converter checks each receipt before it sends the next record.
-   It also checks the total record count against the source before it reports success.
-6. If either count differs, stop the upgrade.
-   Otherwise, stop the transfer engine and wait for it to release the bucket before phase 2.
-   After phase 3, check a thread, a vote and a read mark with their owner before you reopen access.
-
-If the transfer stops, keep the server stopped.
-Check permissions, the migration lock, the state bucket and the engine connection.
-Repeat the same command with the same database and bucket.
-A changed record stops the transfer.
-If the history differs, investigate the source and restore point before you continue.
-
 ## Validate the actual production data
 
 Run a restricted copy of production on the production host, so that the production data stays on that host.
@@ -322,7 +207,7 @@ Check the [upgrade path](./compatibility-policy#upgrade-path) before you start.
    From 1.0.0-rc.31, also [check that a recorded webhook can be read](./upgrade#recorded-webhooks).
 3. On the running instance, open **Instance administration → Instance settings**.
 4. Select **Turn on silent mode…**, enter the upgrade as the reason, and select **Turn on silent mode**.
-5. Read it back: the **Silent mode** card shows **On**.
+5. Read it back: the **Operating mode** card shows **Silent**.
    Do not continue until it does.
 6. Read the target release's migration instructions, and update your protected `site.yaml` and Secret as they require.
 7. Verify the target release's joint lock, as [Independent verification](./release-image-lock#independent-verification) describes.
@@ -429,7 +314,6 @@ Each phase is a separate `helm upgrade` with that phase's chart, profile and sit
 3. If the previous release used sandbox claims, [remove its sandbox workloads](#remove-previous-sandbox-workloads).
 4. Take and verify the final restore point while the server is stopped.
    Without `postgresql.backup.enabled`, take a [logical restore point](#take-a-logical-restore-point-without-backups) from the host.
-   If the release requires a [conversation transfer](#transfer-conversations-to-the-runtime), complete it now.
 5. Do phase 2.
    Expect one PostgreSQL restart: each release builds its PostgreSQL image again with current security fixes.
    Read the new revision with `helm history "$release" --namespace "$namespace"`.
@@ -440,7 +324,7 @@ Each phase is a separate `helm upgrade` with that phase's chart, profile and sit
    If the Job fails or times out, do not do phase 3.
    Keep the server stopped. Save the log and the failed change set: the chart deletes the Job after 24 hours.
    Then follow [If migration fails](#if-migration-fails).
-8. Complete the remaining transfers in the release migration guide before phase 3. Then do phase 3.
+8. Do phase 3.
    Phase 3 runs another migration Job for the same release, which has no change to apply.
 9. Resume deployment automation only after its release and replica counts match the verified installation.
    On one host, keep it paused through the final installer run of [Upgrade the host](./k3s#upgrade-the-host).

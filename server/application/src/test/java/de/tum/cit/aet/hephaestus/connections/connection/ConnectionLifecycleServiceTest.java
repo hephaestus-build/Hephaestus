@@ -334,9 +334,15 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         var stored = connection(55L, IntegrationKind.FIGMA, new TestTool.Settings(null));
         var recovery = new RestoredConnectionErasure(
                 connectionRepository, connectionLifecycle, erasures, Clock.fixed(NOW, ZoneOffset.UTC));
-        assertThat(recovery.disconnectAgain(7L, 55L)).isTrue();
-        verify(erasures).erase(new WorkspaceConnectionRef(stored.getKind(), 7L, stored.getProviderAccountId(), 55L));
+        var ref = new WorkspaceConnectionRef(stored.getKind(), 7L, stored.getProviderAccountId(), 55L);
+        assertThat(recovery.disconnectAgain(7L, 55L, NOW)).isTrue();
+        verify(erasures).erase(ref);
         assertThat(stored.getState()).isEqualTo(ConnectionState.DISCONNECTED);
+
+        // The database has nothing left to erase, but the sessions can come from an older backup.
+        assertThat(recovery.disconnectAgain(7L, 55L, NOW)).isFalse();
+        verify(erasures).erase(ref);
+        verify(erasures).repeatOutside(ref, NOW);
     }
 
     @Test

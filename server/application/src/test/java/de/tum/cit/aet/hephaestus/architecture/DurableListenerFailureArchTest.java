@@ -65,7 +65,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
      */
     private static final Map<String, Escape> ESCAPES = Map.ofEntries(
             Map.entry(
-                    "aimodels.productfeedback.ReportDraftRuns.start(aimodels.productfeedback.ReportDraftRuns$Start)",
+                    "ai.productfeedback.ReportDraftRuns.start(ai.productfeedback.ReportDraftRuns$Start)",
                     new Escape(
                             Set.of("operations.productfeedback.FilingLifecycle$IllegalTransition"),
                             "DraftingService.ended locks the report and ends only one that still waits for a draft, and"
@@ -99,7 +99,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " follows, and a comment never asks for those. Not settled yet:"
                                     + " GitOperationException, when the server cannot read its local mirror")),
             Map.entry(
-                    "mentor.integrations.slack.events.SlackPersonErasureService.onOptOutResultErasure(mentor.integrations.slack.events.SlackPersonErasureService$OptOutResultErasure)",
+                    "mentoring.integrations.slack.events.SlackPersonErasureService.onOptOutResultErasure(mentoring.integrations.slack.events.SlackPersonErasureService$OptOutResultErasure)",
                     new Escape(
                             Set.of(
                                     "accounts.privacy.spi.PersonDataCopyUnresolved",
@@ -112,10 +112,10 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " ends. This erasure ends only item reviews of threads, and ProductItemQuery"
                                     + " reads no source for the version of a thread, but the walk cannot tell")),
             Map.entry(
-                    "mentor.integrations.slack.interactivity.SlackInteractivityHandler.onOptOutConfirmation(mentor.integrations.slack.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
+                    "mentoring.integrations.slack.interactivity.SlackInteractivityHandler.onOptOutConfirmation(mentoring.integrations.slack.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
                     new Escape(
                             Set.of(
-                                    "mentor.conversation.turn.exception.ConversationRefusedException",
+                                    "mentoring.conversation.turn.exception.ConversationRefusedException",
                                     "platform.errors.EntityNotFoundException",
                                     "platform.errors.JournalPendingException",
                                     "actions.egress.OutboundEgressSuppressedException",

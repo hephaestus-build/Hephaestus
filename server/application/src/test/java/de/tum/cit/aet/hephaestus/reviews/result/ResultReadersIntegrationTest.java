@@ -3,13 +3,13 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.mentor.together.EntryKey;
-import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans;
-import de.tum.cit.aet.hephaestus.mentor.together.People;
-import de.tum.cit.aet.hephaestus.mentor.together.Place;
-import de.tum.cit.aet.hephaestus.mentor.together.Sessions;
-import de.tum.cit.aet.hephaestus.mentor.together.TogetherCalls;
+import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentoring.together.People;
+import de.tum.cit.aet.hephaestus.mentoring.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
@@ -264,7 +264,7 @@ class ResultReadersIntegrationTest extends BaseIntegrationTest {
                 .put("mentor", session)
                 .put("token", "turn-" + person);
         request.putArray("entries").add(new EntryKey(problem, People.person(person), Place.PRIVATE).text());
-        JsonNode taken = together.call(workspace, session, "take", "turn-" + person, request);
+        JsonNode taken = together.call(workspace, session, "take", "turn-" + person, request, null);
         assertThat(taken.path("ok").asBoolean()).isTrue();
         return taken.path("evidence");
     }

@@ -87,6 +87,8 @@ function PersonDataRoute() {
 	});
 	// The form's native constraints guarantee positive integers and non-empty subjects here.
 	const onPreview = () => {
+		erase.reset();
+		deliver.reset();
 		preview.mutate({
 			body: {
 				accountId: selection.accountId === "" ? undefined : Number(selection.accountId),
@@ -132,9 +134,15 @@ function PersonDataRoute() {
 			request: currentRequest,
 			pendingAction,
 			actionError: erase.error ?? deliver.error ?? undefined,
-			onDeliver: () => deliver.mutate({ path: { id: currentRequest.id } }),
-			onErase: (resolution) =>
-				erase.mutate({ path: { id: currentRequest.id }, body: ERASURE_REQUESTS[resolution] }),
+			// Each action drops what the server answered to the other one.
+			onDeliver: () => {
+				erase.reset();
+				deliver.mutate({ path: { id: currentRequest.id } });
+			},
+			onErase: (resolution) => {
+				deliver.reset();
+				erase.mutate({ path: { id: currentRequest.id }, body: ERASURE_REQUESTS[resolution] });
+			},
 		};
 	} else {
 		state = { status: "empty" };

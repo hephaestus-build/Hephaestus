@@ -15,15 +15,26 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.Formula;
 import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(
         name = "item",
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "uk_item_workspace",
-                        columnNames = {"id", "workspace_id"}))
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uk_item_workspace",
+                    columnNames = {"id", "workspace_id"}),
+            // The target of the foreign keys that let only a listed item have people and listed work under it.
+            @UniqueConstraint(
+                    name = "uk_item_listed",
+                    columnNames = {"id", "workspace_id", "listed"}),
+            // The target of the foreign key that gives an item only connections of its own tool.
+            @UniqueConstraint(
+                    name = "uk_item_tool",
+                    columnNames = {"id", "workspace_id", "source_tool"})
+        })
 @Getter
 @Setter
 @NoArgsConstructor
@@ -38,8 +49,11 @@ public class Item {
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
-    /** The connection that imported this item. A submission has no connection. */
-    @Column(updatable = false)
+    /**
+     * The connection that Hephaestus reads and acts through, of all that read this work. An ended import names the one
+     * that read it last. A submission has no connection.
+     */
+    @Formula("(SELECT own.connection_id FROM item_source own WHERE own.item_id=id)")
     private @Nullable Long connectionId;
 
     /** The original tool stays known even if the adapter leaves the installation. */
@@ -86,6 +100,7 @@ public class Item {
      * Lists show the item. An item that is not listed has no words, no state, no dates and no people: its import ended,
      * or the source is deleted, confidential or erased, or the repository above it is not listed.
      */
+    @ColumnDefault("false")
     @Column(name = "listed", nullable = false, insertable = false, updatable = false)
     private boolean listed;
 

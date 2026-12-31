@@ -47,7 +47,6 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                     .map(JavaFieldAccess::getOrigin)
                     .collect(Collectors.toUnmodifiableSet());
     private static final String EXPORT_TABLE = "account_export";
-    private static final String PERSONAL_GOAL_TABLE = "personal_goal";
     private static final Set<String> NON_WRITING_REPOSITORY_METHODS = Set.of(
             "findByIdAndAccountId", "findStatus", "tryLockGeneration", "existsByAccountIdAndStatusIn", "lockSources");
 
@@ -68,7 +67,6 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .as("Enroll each @PersonOwned store in this rule when it enters the person data inventory")
                 .containsExactlyInAnyOrder(
                         EXPORT_TABLE,
-                        PERSONAL_GOAL_TABLE,
                         "learning_goal",
                         "feedback_preference",
                         "own_note",
@@ -76,7 +74,6 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         "calibration_session",
                         "calibration_file",
                         "captured_version",
-                        "mentor_check_in",
                         "mentoring_plan_person_milestone",
                         "mentor_contact_settings");
         assertThat(classes.stream()
@@ -84,7 +81,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .flatMap(type -> Arrays.stream(
                                 type.getAnnotationOfType(PersonDataStores.class).value())))
                 .contains(EXPORT_TABLE)
-                .doesNotContain(PERSONAL_GOAL_TABLE, "learning_goal", "feedback_preference", "own_note");
+                .doesNotContain("learning_goal", "feedback_preference", "own_note");
     }
 
     @Test
@@ -150,33 +147,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     }
 
     @Test
-    void shouldAdmitPersonalGoalWritesUnderTheAccountLifecycleFence() {
-        var repository = classes.get("de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalRepository");
-        assertThat(classes.stream()
-                        .filter(type -> type.isAssignableTo(Repository.class))
-                        .filter(type -> type.getDirectDependenciesFromSelf().stream()
-                                .anyMatch(dependency -> dependency
-                                        .getTargetClass()
-                                        .getName()
-                                        .equals("de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoal"))))
-                .containsExactly(repository);
-
-        var goals = classes.get("de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoals");
-        var admitWrite = goals.getMethod("admitWrite", PersonAct.class);
-        assertThat(admitWrite.getMethodCallsFromSelf())
-                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
-                        && call.getName().equals("fromPrincipal"));
-        holdsAccountFor(Removals.AccountWrite.RECORD, Stream.of(admitWrite));
-        assertThat(goals.getMethod("save", PersonAct.class, long.class, String.class, String.class)
-                        .getMethodCallsFromSelf())
-                .anyMatch(call -> call.getName().equals("admitWrite"));
-        assertThat(goals.getMethod("forget", PersonAct.class, long.class).getMethodCallsFromSelf())
-                .anyMatch(call -> call.getName().equals("admitWrite"));
-    }
-
-    @Test
     void shouldAdmitProfileWritesUnderTheAccountLifecycleFence() {
-        var profiles = classes.get("de.tum.cit.aet.hephaestus.mentor.memory.MentorProfiles");
+        var profiles = classes.get("de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfiles");
         holdsAccountFor(Removals.AccountWrite.RECORD, Stream.of(profiles.getMethod("lock", long.class)));
         assertThat(profiles.getMethod("lockOwn").getMethodCallsFromSelf())
                 .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
@@ -195,21 +167,11 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         }
     }
 
-    @Test
-    void shouldLeaveOnlyGoalRemovalForStoredCheckIns() {
-        var repository = classes.get("de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository");
-        assertThat(repository.getMethods())
-                .extracting(method -> method.getName())
-                .containsExactly("deleteAboutGoal");
-        assertThat(classes.stream().filter(type -> type.getPackageName().endsWith(".mentor.checkin")))
-                .isEmpty();
-    }
-
     /** One method writes a person's own change to a Mentoring Plan. It binds the owner and holds the account for a record. */
     @Test
     void shouldAdmitOwnMilestoneWritesUnderTheAccountLifecycleFence() {
-        String repository = "de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonMilestoneRepository";
-        var ownPlans = classes.get("de.tum.cit.aet.hephaestus.mentor.plan.OwnMentoringPlans");
+        String repository = "de.tum.cit.aet.hephaestus.mentoring.plan.MentoringPlanPersonMilestoneRepository";
+        var ownPlans = classes.get("de.tum.cit.aet.hephaestus.mentoring.plan.OwnMentoringPlans");
         var writers = classes.stream()
                 .flatMap(type -> type.getMethodCallsFromSelf().stream())
                 .filter(call -> call.getTargetOwner().getName().equals(repository))

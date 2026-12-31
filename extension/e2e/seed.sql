@@ -5,7 +5,7 @@
 --   item 920113: !6 "Tidy the README", by ext-developer. The `e2e-dev` account owns two provider
 --     identities: a GitHub sign-in (920004) and, linked later, the GitLab ext-developer (920003). !6 is
 --     authored by the second, so own work is resolved through any of an account's identities;
---   two reviews of !4 that never run: 7d5e0c3a-…-000000000001 is QUEUED with a far `available_at`, and
+--   two reviews of !4 that never run: 7d5e0c3a-…-000000000001 is QUEUED without a run, and
 --     7d5e0c3a-…-000000000002 FAILED while processing. This suite neither cancels nor retries them.
 --     Neither has output, and the fixture origin does not resolve;
 --   workspace `ext-e2e-alternate` (21) monitors ext/choice with ext-e2e: issue #1 is item 922110 in
@@ -150,8 +150,8 @@ JOIN account a ON (m.owner = 'ext-author' AND a.id = 920002) OR a.primary_email 
 ON CONFLICT DO NOTHING;
 
 -- Items: each workspace has its own rows for the same provider work.
-INSERT INTO item (id, workspace_id, kind, parent_id, source_id, connection_id, source_tool)
-SELECT i.*, c.id, c.kind
+INSERT INTO item (id, workspace_id, kind, parent_id, source_id, source_tool)
+SELECT i.*, 'GITLAB'
 FROM (VALUES
   (920100, 20, 'scm.repository', NULL, 920001),
   (920110, 20, 'scm.pull_request', 920100, 920010),
@@ -163,7 +163,12 @@ FROM (VALUES
   (922101, 21, 'scm.repository', NULL, 922001),
   (922111, 21, 'scm.issue', 922101, 922010)
 ) AS i(id, workspace_id, kind, parent_id, source_id)
+ON CONFLICT DO NOTHING;
+-- The connection of the workspace reads each repository, and the work under it through the repository.
+INSERT INTO item_connection (item_id, workspace_id, connection_id, source_tool)
+SELECT i.id, i.workspace_id, c.id, c.kind FROM item i
 JOIN connection c ON c.workspace_id = i.workspace_id AND c.kind = 'GITLAB' AND c.gitlab_group_id = 920000
+WHERE i.id IN (920100, 922100, 922101)
 ON CONFLICT DO NOTHING;
 
 -- Synthetic practices. They name no event, so no provider event starts a review of them.
@@ -224,42 +229,9 @@ VALUES ('7d5e0c3a-1b2c-4d3e-8f40-000000000001', 923101, 20, 923101, 'QUEUED', NU
   ('7d5e0c3a-1b2c-4d3e-8f40-000000000002', 923101, 20, 923101, 'FAILED', 'PROCESSING_FAILED')
 ON CONFLICT (review_id, practice_id) DO UPDATE SET status = EXCLUDED.status, reason = EXCLUDED.reason;
 
-CREATE TEMP TABLE e2e_review_job (id uuid, review_id uuid, status text, attempt int, processing text,
-  available_at timestamptz, started_at timestamptz, completed_at timestamptz);
-INSERT INTO e2e_review_job VALUES
-  ('7d5e0c3a-1b2c-4d3e-8f41-000000000001', '7d5e0c3a-1b2c-4d3e-8f40-000000000001', 'QUEUED', 0, 'NONE',
-   now() + interval '7 days', NULL, NULL),
-  ('7d5e0c3a-1b2c-4d3e-8f41-000000000002', '7d5e0c3a-1b2c-4d3e-8f40-000000000002', 'COMPLETED', 1, 'FAILED',
-   now() - interval '2 hours', now() - interval '2 hours', now() - interval '110 minutes');
-
--- Each job's run, in the state its status needs; a queued run's epoch is the number its next attempt takes.
-INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch, available_at,
-  stop_reason, created_at, started_at, ended_at)
-SELECT j.id, 20, 'REVIEW', 'BATCH', 'review:' || j.review_id,
-  CASE WHEN j.status = 'QUEUED' THEN 'QUEUED' ELSE 'ENDED' END, 0,
-  CASE WHEN j.status = 'QUEUED' THEN j.attempt ELSE j.attempt + 1 END, j.available_at,
-  CASE WHEN j.status = 'QUEUED' THEN NULL ELSE 'COMPLETED' END, r.created_at, j.started_at, j.completed_at
-FROM e2e_review_job j
-JOIN review r ON r.id = j.review_id
-ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO review_job (id, review_id, workspace_id, status, run_id, processing_status, trace_id, input,
-  config_snapshot, submitted_at, started_at, completed_at)
-SELECT j.id, j.review_id, 20, j.status, j.id, j.processing, replace(j.id::text, '-', ''),
-  jsonb_build_object('itemId', 920110, 'assignments',
-    jsonb_build_array(jsonb_build_object('reviewId', j.review_id, 'practiceId', 923101, 'itemId', 920110))),
-  '{}'::jsonb, r.created_at, j.started_at, j.completed_at
-FROM e2e_review_job j
-JOIN review r ON r.id = j.review_id
-ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, processing_status = EXCLUDED.processing_status,
-  completed_at = EXCLUDED.completed_at, cancellation_reason = NULL;
-
-INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_kind, item_version, state, job_id)
-SELECT 20, j.review_id, 923101, 920110, 'scm.pull_request', pg_temp.pull_request_version(4, 'Add the login screen'), 'LISTED', j.job_id
-FROM (VALUES
-  ('7d5e0c3a-1b2c-4d3e-8f40-000000000001'::uuid, '7d5e0c3a-1b2c-4d3e-8f41-000000000001'::uuid),
-  ('7d5e0c3a-1b2c-4d3e-8f40-000000000002'::uuid, '7d5e0c3a-1b2c-4d3e-8f41-000000000002'::uuid)
-) AS j(review_id, job_id)
+INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_kind, item_version, state, attempted_at)
+SELECT 20, r.id, 923101, 920110, 'scm.pull_request', r.item_version, 'LISTED', r.completed_at
+FROM review r WHERE r.id IN ('7d5e0c3a-1b2c-4d3e-8f40-000000000001', '7d5e0c3a-1b2c-4d3e-8f40-000000000002')
 ON CONFLICT DO NOTHING;
 
 -- Recorded on-work comment scenarios, confined to this disposable fixture origin. These rows simulate
@@ -284,7 +256,6 @@ DECLARE
   reader bigint;
   other bigint;
   this_review uuid;
-  this_job uuid;
   this_feedback uuid;
   this_result uuid;
   version text;
@@ -299,7 +270,6 @@ BEGIN
       (6, 920113, 'Tidy the README', 'e2e-dev@dev.invalid')) AS targets(number, item_id, title, email) LOOP
     SELECT id INTO reader FROM account WHERE primary_email = target.email;
     this_review := format('8f1e2026-%s-4a00-8000-000000000001', lpad(target.number::text, 4, '0'))::uuid;
-    this_job := format('8f1e2026-%s-4a10-8000-000000000001', lpad(target.number::text, 4, '0'))::uuid;
     version := pg_temp.pull_request_version(target.number, target.title);
     page_url := format('https://gitlab.example.test/ext/demo/-/merge_requests/%s', target.number);
     note_base := 920000 + target.number * 1000;
@@ -309,20 +279,6 @@ BEGIN
     VALUES (this_review, 20, target.item_id, 'scm.pull_request', version, pg_temp.object_id('e2e0', target.number), 'REQUEST', reader,
       'COMPLETE', fixture_time, fixture_time, fixture_time, fixture_time + interval '1 minute', 'ITEM_REVISION', 'PERSONAL')
     ON CONFLICT (id) DO NOTHING;
-    INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch, available_at,
-      stop_reason, created_at, started_at, ended_at)
-    VALUES (this_job, 20, 'REVIEW', 'BATCH', 'review:' || this_review, 'ENDED', 0, 2, fixture_time, 'COMPLETED',
-      fixture_time, fixture_time, fixture_time + interval '1 minute')
-    ON CONFLICT (id) DO NOTHING;
-    INSERT INTO review_job (id, review_id, workspace_id, status, run_id, processing_status, trace_id,
-      input, config_snapshot, submitted_at, started_at, completed_at)
-    VALUES (this_job, this_review, 20, 'COMPLETED', this_job, 'DONE', replace(this_job::text, '-', ''),
-      jsonb_build_object('itemId', target.item_id, 'assignments', (SELECT jsonb_agg(jsonb_build_object(
-        'reviewId', this_review, 'practiceId', p, 'itemId', target.item_id) ORDER BY p)
-        FROM unnest(ARRAY[923101, 923102, 923103]) AS p)),
-      '{"syntheticFixture":true}'::jsonb, fixture_time, fixture_time, fixture_time + interval '1 minute')
-    ON CONFLICT (id) DO NOTHING;
-
     FOR f IN SELECT * FROM (VALUES (1, 'NOT_MET'), (2, 'MET'), (3, 'MET')) AS results(ordinal, outcome) LOOP
       this_result := format('8f1e2026-%s-4d00-8000-%s', lpad(target.number::text, 4, '0'),
         lpad(f.ordinal::text, 12, '0'))::uuid;
@@ -330,9 +286,9 @@ BEGIN
       VALUES (this_review, 923100 + f.ordinal, 20, 923100 + f.ordinal, 'DONE')
       ON CONFLICT DO NOTHING;
       -- The assignment exists before its result, then records it; custody is retained on it.
-      INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_kind, item_version, state, job_id,
+      INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_kind, item_version, state,
         attempted_at, detail)
-      VALUES (20, this_review, 923100 + f.ordinal, target.item_id, 'scm.pull_request', version, 'LISTED', this_job, fixture_time,
+      VALUES (20, this_review, 923100 + f.ordinal, target.item_id, 'scm.pull_request', version, 'LISTED', fixture_time,
         '{"custody":{"complete":true,"copiedIdentities":[],"repositoryIds":[],"sourceJobIds":[]}}'::jsonb)
       ON CONFLICT DO NOTHING;
       INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, revision,

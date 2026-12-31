@@ -286,6 +286,7 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
                         "app_uninstalled",
                         "tokens_revoked",
                         "member_joined_channel",
+                        "member_left_channel",
                         "channel_left",
                         "group_left",
                         "channel_archive",

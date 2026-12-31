@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { grant, providerFailure, providerTimeoutMs, resolveModel } from "./models.ts";
-import { boundedText, javaRequest, sha, type Env, type SessionBinding } from "./transport.ts";
+import {
+	boundedText,
+	javaRequest,
+	sha,
+	within,
+	type Env,
+	type SessionBinding,
+} from "./transport.ts";
 
 const positive = z.int().positive();
 const chunk = z.object({
@@ -67,6 +74,35 @@ const prompt = z.looseObject({ messages: z.array(z.unknown()).min(1), stream: z.
 const recorded = z.strictObject({ recorded: z.literal(true) });
 const authorized = z.strictObject({ state: z.literal("send") });
 
+// An admin stopped the instance. Nothing was sent, and the same call is refused until the release.
+export class PausedError extends Error {
+	override readonly name = "PausedError";
+}
+function granted(answer: Awaited<ReturnType<typeof javaRequest>>, what: string): unknown {
+	if (answer.ok) {
+		return answer.value;
+	}
+	throw answer.reason === "paused" ? new PausedError(what) : new Error(`${what} refused`);
+}
+
+const asks = 10;
+// Java fails a call while somebody writes what the call must hold, and it is then the engine that asks
+// again. Without that, one such moment costs the turn a try and leaves its reservation open. Java
+// answers a repeated reservation with the same grant, and permits one dispatch only once.
+async function reached<T>(ask: () => Promise<T>, signal: AbortSignal) {
+	for (let number = 1; ; number += 1) {
+		signal.throwIfAborted();
+		try {
+			return await ask();
+		} catch (error) {
+			if (number === asks) {
+				throw error;
+			}
+		}
+		await scheduler.wait(1000, { signal });
+	}
+}
+
 export async function waitForGrant(
 	request: () => Promise<unknown>,
 	signal: AbortSignal,
@@ -123,15 +159,11 @@ export function metered(
 		for (let number = 1; ; number += 1) {
 			const attempt = { owner, call, attempt: number, inputDigest, cause };
 			const res = await waitForGrant(async () => {
-				const reservation = await javaRequest(env, binding, "reserve", call, {
-					...attempt,
-					role,
-					maxInput,
-				});
-				if (!reservation.ok) {
-					throw new Error("Reservation refused");
-				}
-				return reservation.value;
+				const reservation = await reached(
+					async () => javaRequest(env, binding, "reserve", call, { ...attempt, role, maxInput }),
+					request.signal,
+				);
+				return granted(reservation, "Reservation");
 			}, request.signal);
 			const info = { ...attempt, lease: res.lease };
 			const model = await resolveModel(env.MODELS, binding.workspace, res.binding);
@@ -139,11 +171,15 @@ export function metered(
 				await settle({ ...info, end: "refused", reason: "MODEL_UNBOUND" });
 				throw new Error("Model unavailable");
 			}
-			const dispatch = await javaRequest(env, binding, "dispatch", call, info);
-			if (!dispatch.ok || !authorized.safeParse(dispatch.value).success) {
-				throw new Error("Dispatch refused");
-			}
-			const result = await complete(env, model, input, request.signal, call, res.maxOutput);
+			const dispatch = await reached(
+				async () => javaRequest(env, binding, "dispatch", call, info),
+				request.signal,
+			);
+			authorized.parse(granted(dispatch, "Dispatch"));
+			const result = await within(providerTimeoutMs, async (limit) => {
+				const signal = AbortSignal.any([request.signal, limit]);
+				return complete(env, model, input, signal, call, res.maxOutput);
+			});
 			const receipt = { ...info, ...result.receipt };
 			await storage.put(key, receipt);
 			await settle(receipt);
@@ -170,7 +206,7 @@ async function complete(
 		const response = await env.PROVIDER.fetch(model.url, {
 			method: "POST",
 			redirect: "manual",
-			signal: AbortSignal.any([signal, AbortSignal.timeout(providerTimeoutMs)]),
+			signal,
 			headers: {
 				"content-type": "application/json",
 				...(model.key === undefined ? {} : { authorization: `Bearer ${model.key}` }),

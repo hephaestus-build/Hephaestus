@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
@@ -166,16 +166,6 @@ class ResultWorkRefusals {
         // Nobody refuses any part of most work, and the practice is then not read.
         if (!withholdsPart(owner, item.orElseThrow(), custody, audience, reads)) return false;
         return couldReadPart(owner, result, named, reads);
-    }
-
-    /**
-     * Whether some people keep a part of {@code item} from {@code audience}, for a copy that does not tell which part it
-     * read: it counts as one that read the part. The people are those of {@link #readsWithheldPart}.
-     */
-    boolean withholdsPart(ItemRef item, HistoryCustody custody, SourceReadAudience audience, Reads reads) {
-        return owner(item)
-                .map(owner -> withholdsPart(owner, item, custody, audience, reads))
-                .orElse(true);
     }
 
     private static boolean withholdsPart(

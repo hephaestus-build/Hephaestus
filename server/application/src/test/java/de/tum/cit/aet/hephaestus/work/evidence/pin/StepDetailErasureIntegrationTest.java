@@ -30,6 +30,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -241,6 +242,69 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
                 .allSatisfy(id -> assertThat(objects.recover(workspace, id)).isEmpty());
         assertUntouched(workspace);
         assertUntouched(other);
+    }
+
+    private enum End {
+        PERSON,
+        MESSAGE,
+        DOCUMENT,
+        CONNECTION
+    }
+
+    /** A saved case keeps its copy for up to 30 days. Each of these ends removes the words before that. */
+    @ParameterizedTest
+    @EnumSource(End.class)
+    void shouldRemoveTheCopyOfASavedCaseWithItsPersonItsSourceAndItsConnection(End end) {
+        var message = "a message of the thread";
+        var document = SourceDependencies.item(workspace, 4);
+        var connection = SourceDependencies.connection(workspace, 31, "OUTLINE");
+        var sources = mock(SourceOperations.class);
+        when(sources.permits(any(), any(), any(), any())).thenReturn(true);
+        when(sources.captureCase(any(), any(), any()))
+                .thenReturn(Optional.of(new SourceOperations.Snapshot(
+                        "a",
+                        Instant.now(),
+                        Instant.now().plusSeconds(60),
+                        List.of(message, document, connection),
+                        List.of(person),
+                        List.of(new SourceOperations.Section("record", "complete", List.of(), List.of())),
+                        "proof")));
+        var saved = UUID.randomUUID();
+        long admin = positiveId();
+        var access = new PinnedSources.Access(workspace, admin, "calibration", saved.toString(), 1, "OPERATIONAL");
+        var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC());
+        var copy = UUID.fromString(
+                evidence.saveCase(access, saved, 4, "a").at("/manifest/id").asString());
+        erased(SourceDependencies.item(workspace, 6));
+        sweep(objects);
+        assertThat(objects.recover(workspace, copy)).isPresent();
+
+        switch (end) {
+            case PERSON -> {
+                var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
+                var scope = new PersonScope(person, List.of(), List.of());
+                transactions.executeWithoutResult(_ -> {
+                    owners.ofJob(person);
+                    store.erase(store.select(scope), scope);
+                });
+            }
+            case MESSAGE -> erased(message);
+            case DOCUMENT -> erased(document);
+            case CONNECTION -> erased(connection);
+        }
+
+        var row = records.find(workspace, EvidenceKeys.request(saved, 4)).orElseThrow();
+        assertThat(row.state()).isEqualTo("deleted");
+        assertThat(row.metadata()).isNull();
+        sweep(objects);
+        assertThat(objects.recover(workspace, copy)).isEmpty();
+    }
+
+    private void erased(String dependency) {
+        transactions.executeWithoutResult(_ -> {
+            context.exclude(List.of(workspace));
+            erasure.erased(new SourceErased(workspace, dependency));
+        });
     }
 
     @Test

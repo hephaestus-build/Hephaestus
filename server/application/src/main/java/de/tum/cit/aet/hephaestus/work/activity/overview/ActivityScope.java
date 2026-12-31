@@ -81,8 +81,4 @@ public record ActivityScope(long workspaceId, Set<Long> actorIds, Set<Long> team
     public String[] storedEventTypes() {
         return ActivityKind.storedEventTypes().toArray(String[]::new);
     }
-
-    boolean inTeams() {
-        return !teamIds.isEmpty();
-    }
 }

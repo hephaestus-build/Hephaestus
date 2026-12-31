@@ -1,11 +1,10 @@
 import { ClipboardList } from "lucide-react";
 import type { ReactNode } from "react";
-import type { FollowedItemTrace, MyReview, ReviewCalls as CallJournal } from "@/api/types.gen";
+import type { FollowedItemTrace, MyReview } from "@/api/types.gen";
 import {
-	ReviewCalls,
-	type ReviewCallsProps,
-} from "@/areas/reviews/admin/practice-reviews/ReviewCalls";
-import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
+	feedbackSentence,
+	feedbackSentenceAfterEarlyEnd,
+} from "@/areas/reviews/vocabulary/withholding-defs";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -15,6 +14,7 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import {
+	endedEarly,
 	isActiveReview,
 	OWN_REVIEW_STATUS_DEFS,
 	REVIEW_PRACTICE_STATUS_DEFS,
@@ -34,6 +34,8 @@ import type { PanelState } from "@/lib/panel-state";
 type Read<T> = PanelState<{ data: T }>;
 
 interface Props {
+	/** The way back to Work, for the header. */
+	back: ReactNode;
 	reviews: Read<{ content: MyReview[]; nextCursor?: string }>;
 	selected: string | undefined;
 	onSelect: (key: string | undefined) => void;
@@ -41,20 +43,11 @@ interface Props {
 	earlierPage?: boolean;
 	stale?: boolean;
 	detail: Read<FollowedItemTrace>;
-	/** The calls of the open review. */
-	calls?: PanelState<{ journal: CallJournal }>;
-	callDetail?: ReviewCallsProps["detail"];
 	profile?: ReactNode;
 	runs?: ReactNode;
 }
 
-function progress({
-	detail,
-	calls,
-	callDetail,
-	runs,
-	profile,
-}: Pick<Props, "detail" | "calls" | "callDetail" | "profile" | "runs">) {
+function progress({ detail, runs, profile }: Pick<Props, "detail" | "profile" | "runs">) {
 	if (detail.status === "loading") {
 		return <p role="status">Loading review…</p>;
 	}
@@ -73,27 +66,9 @@ function progress({
 	const running = isActiveReview(live.status);
 	const results = running ? [] : trace.results;
 	const feedback = review.feedbackAfterReview;
-	const outcomes = new Set([feedback?.work, feedback?.personal]);
-	const hasPlaceFailure = outcomes.has("NOT_WRITTEN");
-	const hasWrittenFeedback = outcomes.has("FEEDBACK") || outcomes.has("PENDING");
-	const failed = live.feedbackWriting === "FAILED";
-	const feedbackContent = (
-		<>
-			{failed && !hasPlaceFailure && (
-				<p>
-					{hasWrittenFeedback
-						? "Hephaestus could not write some feedback for this review."
-						: "No feedback was written for this review."}
-				</p>
-			)}
-			{feedback && (!failed || hasPlaceFailure || hasWrittenFeedback) && (
-				<>
-					<div>{feedbackSentence(feedback, "work")}</div>
-					<div>{feedbackSentence(feedback, "personal")}</div>
-				</>
-			)}
-		</>
-	);
+	const sentence = endedEarly(live.status) ? feedbackSentenceAfterEarlyEnd : feedbackSentence;
+	const work = sentence(feedback, "work");
+	const personal = sentence(feedback, "personal");
 	const description =
 		live.status === "RUNNING"
 			? "The review is running."
@@ -134,35 +109,25 @@ function progress({
 			{!running && results.length === 0 && live.practices.length === 0 && (
 				<p>There is no observation to show.</p>
 			)}
-			{!running && (failed || feedback != null) && (
+			{!running && (work !== undefined || personal !== undefined) && (
 				<Section level={3} size="sm" title="Feedback">
-					{feedbackContent}
+					<div>{work}</div>
+					<div>{personal}</div>
 				</Section>
 			)}
 			{results.length > 0 && profile}
 			{runs !== undefined && <div className="flex flex-wrap gap-3">{runs}</div>}
-			{calls !== undefined && (
-				<ReviewCalls
-					state={calls}
-					detail={callDetail}
-					names={{
-						people: {},
-						practices: Object.fromEntries(live.practices.map(({ slug, name }) => [slug, name])),
-					}}
-				/>
-			)}
 		</div>
 	);
 }
 
 export function MyReviewsPage({
+	back,
 	reviews,
 	selected,
 	onSelect,
 	onPage,
 	detail,
-	calls,
-	callDetail,
 	runs,
 	profile,
 	earlierPage = false,
@@ -175,6 +140,7 @@ export function MyReviewsPage({
 	return (
 		<PageLayout width="reading">
 			<PageHeader
+				back={back}
 				title="My reviews"
 				description="Open a review to see which practices Hephaestus checked and where your feedback went."
 			/>
@@ -189,7 +155,7 @@ export function MyReviewsPage({
 						)
 					}
 				>
-					{progress({ detail, calls, callDetail, profile, runs })}
+					{progress({ detail, profile, runs })}
 					<Button variant="outline" onClick={() => onSelect(undefined)}>
 						Close review
 					</Button>
@@ -222,8 +188,8 @@ export function MyReviewsPage({
 								return (
 									<AccordionItem key={key} value={key}>
 										<AccordionTrigger headingLevel={2}>
-											<span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
-												<span className="grid gap-1">
+											<span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+												<span className="grid min-w-0 flex-1 gap-1">
 													<ItemReference to={row.reference} level="placed" interactive={false} />
 													<time
 														className="font-normal text-muted-foreground"
@@ -236,7 +202,7 @@ export function MyReviewsPage({
 											</span>
 										</AccordionTrigger>
 										<AccordionContent>
-											{open && progress({ detail, calls, callDetail, profile, runs })}
+											{open && progress({ detail, profile, runs })}
 										</AccordionContent>
 									</AccordionItem>
 								);

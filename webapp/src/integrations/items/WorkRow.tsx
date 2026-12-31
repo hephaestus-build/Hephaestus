@@ -3,11 +3,12 @@ import type { ProviderReference, VisibleReference, WorkItem } from "@/api/types.
 import { MetaRow } from "@/components/patterns/content/MetaRow";
 import { WorkLink, WorkWorkspace } from "@/components/patterns/details/WorkLink";
 import { InlineLink } from "@/components/ui/inline-link";
+import { useArtwork } from "@/integrations/artwork";
 import type { ItemLinks, NativeWorkProps, WorkReason } from "@/integrations/define-integration";
 import { ItemReference, useRefScope } from "@/integrations/items/ItemReference";
 import { describeRef, richDetails } from "@/integrations/items/ladder";
 import { type ReferencedWork, useWorkReference } from "@/integrations/items/work-reference";
-import { typeOfReference, useArtwork } from "@/integrations/registry";
+import { typeOfReference } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
 import { capitalise, hasText } from "@/lib/text";
 

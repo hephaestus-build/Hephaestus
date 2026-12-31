@@ -23,11 +23,13 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The members of a workspace and the accounts that no member linked, with the memberships that the reader may see. */
+@NamedInterface(name = "people", propagate = false)
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -48,6 +50,7 @@ public class PeopleService {
      * @param member whether they are in the workspace. An instance admin can administer a workspace that they are not in,
      *     and sees no place and no work of it
      */
+    @NamedInterface("people")
     public record Reader(long accountId, boolean member, boolean admin) {}
 
     /** What a list of people is narrowed by. A repeated part widens, another part narrows, an absent part does nothing. */
@@ -74,6 +77,7 @@ public class PeopleService {
     }
 
     /** One person with the memberships of their accounts that the reader may see. */
+    @NamedInterface("people")
     public record Listed(PersonDTO person, List<Member> memberships) {}
 
     public CursorPageDTO<PersonDTO> page(
@@ -218,13 +222,27 @@ public class PeopleService {
         return Long.parseLong(member.id());
     }
 
-    /** The accounts that the key names for this reader. Empty for a person that the reader may not see. */
+    /**
+     * The accounts that the key names for this reader, who is {@code me}. Empty for a person that the reader may not
+     * see.
+     */
     public List<Visible> accounts(long workspaceId, long accountId, String key) {
+        String wanted = key.equals("me") ? memberKey(accountId) : key;
         return collected.everybody(places.seen(workspaceId, accountId), false).stream()
                 .map(Listed::person)
-                .filter(person -> person.key().equals(key))
+                .filter(person -> person.key().equals(wanted))
                 .flatMap(person -> person.accounts().stream().map(PersonAccountDTO::reference))
                 .toList();
+    }
+
+    /** Whether the key names an account for this reader. A hidden reader knows their own too. */
+    public boolean known(long workspaceId, long accountId, String key) {
+        return !accounts(workspaceId, accountId, key).isEmpty()
+                || (key.equals(memberKey(accountId))
+                        && collected
+                                .hiddenMember(workspaceId, accountId)
+                                .filter(person -> !person.accounts().isEmpty())
+                                .isPresent());
     }
 
     private static Stream<String> names(PersonDTO person) {
@@ -242,7 +260,8 @@ public class PeopleService {
         return person.name().toLowerCase(Locale.ROOT);
     }
 
-    static boolean matches(PersonDTO person, String words) {
+    /** Whether a name of the person or of an account of theirs contains these lower-case words. */
+    public static boolean matches(PersonDTO person, String words) {
         return names(person).anyMatch(name -> name.toLowerCase(Locale.ROOT).contains(words));
     }
 

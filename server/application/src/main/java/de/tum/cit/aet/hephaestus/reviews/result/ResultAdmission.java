@@ -236,7 +236,8 @@ public class ResultAdmission {
                         about.role(),
                         answer.outcome().name(),
                         lapsed == null ? null : lapsed.name(),
-                        news))));
+                        news)),
+                List.of()));
         return new Admitted(result, lapsed, news);
     }
 

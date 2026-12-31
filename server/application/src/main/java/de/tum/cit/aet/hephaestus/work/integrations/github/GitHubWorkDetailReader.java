@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.GitHubMergeDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PullRequestDetailDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.MergeStateStatus;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
 import java.util.Optional;
@@ -26,7 +27,7 @@ class GitHubWorkDetailReader implements WorkDetailReader {
         return details.read(item, accountId, reference, revision)
                 .map(read -> new Detail(
                         read.history(),
-                        read.omitted(),
+                        read.earlier(),
                         new PullRequestDetailDTO(
                                 read.work(),
                                 read.body(),
@@ -60,6 +61,6 @@ class GitHubWorkDetailReader implements WorkDetailReader {
                         merge.mergeCommitSha(),
                         merge.mergeCommitUrl(),
                         merge.mergeable(),
-                        merge.mergeStateStatus());
+                        merge.mergeStatus() == null ? null : MergeStateStatus.valueOf(merge.mergeStatus()));
     }
 }

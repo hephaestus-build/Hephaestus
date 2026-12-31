@@ -79,6 +79,8 @@ class DatabaseTestUtilsIntegrationTest extends BaseIntegrationTest {
         assertThat(administratorJdbc().queryForList("""
                         SELECT tgrelid::regclass || '.' || tgname FROM pg_catalog.pg_trigger
                         WHERE tgenabled IN ('A', 'R') AND tgtype & 8 <> 0
+                          -- These two only note the row that went, and the commit removes the notes.
+                          AND tgfoid NOT IN ('item_stale()'::regprocedure, 'item_stale_import()'::regprocedure)
                         """, String.class))
                 .as("DELETE triggers with ENABLE ALWAYS or ENABLE REPLICA; TestDatabaseEraser must handle their tables")
                 .isEmpty();
@@ -120,7 +122,7 @@ class DatabaseTestUtilsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCleanWithoutADeadlockWhenAWriterLocksTwoTablesInTheOppositeOrder()
             throws SQLException, InterruptedException, ExecutionException, TimeoutException {
-        cleanBesideATransaction("conversation_turn", "SELECT 1 FROM conversation_turn LIMIT 0 FOR UPDATE");
+        cleanBesideATransaction("review_item", "SELECT 1 FROM review_item LIMIT 0 FOR UPDATE");
     }
 
     @Test
@@ -137,7 +139,7 @@ class DatabaseTestUtilsIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Another transaction takes its first lock, the cleanup starts, and the transaction then locks
-     * {@code conversation}. A cleanup that waited for the first lock while it held {@code conversation} would close a
+     * {@code account}. A cleanup that waited for the first lock while it held {@code account} would close a
      * cycle here.
      */
     private void cleanBesideATransaction(String heldTable, String firstStatement)
@@ -155,7 +157,7 @@ class DatabaseTestUtilsIntegrationTest extends BaseIntegrationTest {
             assertThat(cleanup)
                     .as("the cleanup refuses to wait for %s", heldTable)
                     .isNotDone();
-            statement.execute("SELECT 1 FROM conversation LIMIT 0 FOR UPDATE");
+            statement.execute("SELECT 1 FROM account LIMIT 0 FOR UPDATE");
             other.commit();
 
             cleanup.get(1, TimeUnit.MINUTES);

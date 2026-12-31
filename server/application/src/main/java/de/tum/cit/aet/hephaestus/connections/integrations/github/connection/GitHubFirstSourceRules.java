@@ -62,11 +62,6 @@ class GitHubFirstSourceRules implements FirstSourceRules {
     }
 
     @Override
-    public boolean findsAccountById() {
-        return false;
-    }
-
-    @Override
     public boolean choosesRepositories() {
         return false;
     }

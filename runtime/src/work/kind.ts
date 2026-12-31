@@ -15,23 +15,65 @@ import {
 import type { Together } from "#src/together/contract.ts";
 import { personText } from "#src/together/render.ts";
 
-export const place = `You hold one item of work: its results, its news, the messages about it and its feedback plan. Everybody who can open the item reads what you write on it.
-You never review. You receive results and decide what is said on the item, where and when. For a question that the results do not answer, ask for another look.
-Before you write to a person, call person: it holds how to say it to them, what was said and how they answered.
-Write on the item only with act. Name the plan entries that the action covers and what its text depends on. A refusal brings what changed: read it, decide again, and send again only what still holds.
-Say nothing twice. When a problem is repaired or withdrawn, take back or correct what was said.
-End the turn with the tool "end" and the reason for what you did.`;
+// How a comment on the work reads. Everybody who can open the work reads it.
+const writing = `Write everything that one review found in one comment: each act sends one notification.
+Put the most serious finding first, and at most three findings in one comment. Leave out the rest with leave. A serious finding is said, also if it is the fourth.
+In the first sentence of the text, name the most serious problem and where it is, in plain words.
+Use a note only for a line that the change touches, and keep the details and the next step there. Say no point twice.
+Write like a kind colleague, to the person as "you": what you found and where, why it matters in this work, and one concrete next step. Two to four short sentences for each point.
+Say nothing about ability or effort, do not guess an intent, and give no praise out of habit.
+Claim only what the finding and its quotes show, with their limits. Never say that something is missing everywhere.
+Never repeat a key, a token or a password. For one in a commit, say that it has to be replaced and removed from the history. Suggest no other change of pushed commits.
+Write no links, mentions, images or HTML. Put code in backticks.`;
 
-// Where a comment on a line of a file stands, by the names of its input.
-const anchor = z.object({
-	path: z.string().min(1),
-	line: z.coerce.number().int().positive(),
-	end: z.coerce.number().int().positive().optional(),
+export const place = `You hold one item of work: its results, its news, the messages about it and its feedback plan. Everybody who can open the item reads what you write on it.
+You never review. A review gives results and writes nothing. You decide what is said on the item, where and when, and also that nothing is said. For a question that the results do not answer, ask for another look.
+Before you write to a person, call person: it holds how to say it to them, what was said and how they answered.
+Write on the item only with act, and read "How to write on the item" before. Name the plan entries that the action covers and what its text depends on. A refusal brings what changed: read it, decide again, and send again only what still holds.
+A review of a board waits for you while "Now" lists BOARD_FEEDBACK. The feedback of a board has no entry in the plan, and people read it in the app. Give it with BOARD_FEEDBACK, or decide with NO_BOARD_FEEDBACK that nothing is said.
+Say nothing twice. When a problem is repaired or withdrawn, take back or correct what was said.
+End the turn with the tool "end" and the reason for what you did.
+
+How to write on the item
+${writing}`;
+
+// The notes of a comment, by the names of the action's input. Without a line, a note is about the file.
+const note = z
+	.strictObject({
+		path: z.string().min(1),
+		line: z.int().positive().optional(),
+		start: z.int().positive().optional(),
+		side: z.enum(["OLD", "NEW"]).optional(),
+		text: z.string().min(1).max(2000),
+	})
+	.transform(({ side = "NEW", ...one }) => (one.line === undefined ? one : { ...one, side }));
+const inputs = z.looseObject({
+	text: z.string().optional(),
+	notes: z.array(note).max(30).optional(),
 });
 const looked = z.union([
 	z.strictObject({ review: z.string().min(1) }),
 	z.strictObject({ refused: z.string().min(1) }),
 ]);
+// The input of an action as the model wrote it, and as Java takes it: each value as text, and no empty list.
+export function readInput(raw: string) {
+	let given;
+	try {
+		given = inputs.safeParse(JSON.parse(raw));
+	} catch {
+		return { success: false as const, why: "The input is not a JSON object." };
+	}
+	if (!given.success) {
+		return { success: false as const, why: z.prettifyError(given.error) };
+	}
+	const { text = "", notes = [] } = given.data;
+	const input = Object.fromEntries(
+		Object.entries(given.data)
+			.filter(([, value]) => value !== undefined && !(Array.isArray(value) && value.length === 0))
+			.map(([name, value]) => [name, typeof value === "string" ? value : JSON.stringify(value)]),
+	);
+	return { success: true as const, text, notes, input };
+}
 export function tools(desk: Desk) {
 	const { java } = desk;
 	const item = parts(java.address).subject;
@@ -58,7 +100,7 @@ export function tools(desk: Desk) {
 		defineTool({
 			name: "act",
 			description:
-				'Do one action that the integration offers on this item, such as a comment or an answer in a thread. "covers" names the plan entries that it tells or takes back. "dependsOn" names what its text rests on: "revision", "result:<problem>", "thread:<id>", "briefing:<person>". "input" is the action\'s input as a JSON object of texts. The text must be about each entry in "covers": give in "words" for each of them the exact words of your text that tell it.',
+				'Do one action that the integration offers on this item, as "Now" lists them. "covers" names the plan entries that it tells or takes back. "dependsOn" names what its text rests on: "revision", "result:<problem>", "thread:<id>", "briefing:<person>". "input" is a JSON object with the action\'s inputs by their names. "notes" is a list of {"path", "line", "start", "side", "text"}: "line" is the last line, "start" the first one if there are more, "side" is OLD for a removed line; without a line the note is about the file. The text must be about each entry in "covers": give in "words" for each of them the exact words of your text that tell it.',
 			parameters: obj({
 				kind: oneOf(["tell", "takeBack"]),
 				covers: arr(str()),
@@ -71,9 +113,12 @@ export function tools(desk: Desk) {
 			replay: "safe",
 			execute: async (a, api) => {
 				const { turn } = placed(desk, api);
-				const input = z.record(z.string(), z.string()).parse(JSON.parse(a.input));
-				const text = input.text ?? Object.values(input).join("\n");
-				const back = returned(desk, turn, text);
+				const given = readInput(a.input);
+				if (!given.success) {
+					return report(`Not sent. ${given.why}`);
+				}
+				const { text, notes, input } = given;
+				const back = returned(desk, turn, [text, ...notes.map((one) => one.text)].join("\n"));
 				if (back) {
 					return back;
 				}
@@ -88,7 +133,14 @@ export function tools(desk: Desk) {
 					dependsOn: a.dependsOn,
 					seen: turn.numbers[item]?.n ?? 0,
 					text,
-					anchor: anchor.safeParse(input).data,
+					notes: notes.map(({ path, line, start, text: words }) => ({
+						text: words,
+						anchor: {
+							path,
+							line: start ?? line,
+							end: start === undefined ? undefined : line,
+						},
+					})),
 					words: Object.fromEntries(a.words.map((one) => [one.entry, one.text])),
 					action: { name: a.action, input },
 				} satisfies Together["say"]["request"]);
@@ -98,9 +150,17 @@ export function tools(desk: Desk) {
 					return report("Saved. It is sent once, and the plan shows when it is there.");
 				}
 				decided(desk, turn, item, said);
+				if (said.reason === "notAllowed") {
+					return report(`Not sent. ${said.why ?? "It may not be said here now."}`);
+				}
 				if (said.reason === "notInText") {
 					return report(
 						"Not sent (notInText). The text is not about each entry in covers. Do one of four things: place the comment at the lines of the finding, name its file and line or a name of it in the text, copy into words the exact words of the text that tell the entry, or take the entry out of covers.",
+					);
+				}
+				if (said.news.length === 0) {
+					return report(
+						`Not sent (${said.reason}). Nothing is new on the item, so the same call is refused again. Call look to see the state of each entry in covers.`,
 					);
 				}
 				return report(
@@ -140,6 +200,11 @@ export function tools(desk: Desk) {
 					}),
 				);
 				answered(desk, turn, key, left);
+				if (!left.ok && left.reason === "noReason") {
+					return report(
+						'Refused (noReason). This finding is serious: give "because" as fixed, saidThere or wrong. If none is true, say it on the item.',
+					);
+				}
 				return report(left.ok ? "Left. It is not said on the item." : `Refused (${left.reason}).`);
 			},
 		}),

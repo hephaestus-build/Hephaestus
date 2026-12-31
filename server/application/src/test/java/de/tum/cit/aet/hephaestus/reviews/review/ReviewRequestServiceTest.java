@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyRequiredException
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ConversationContextShare;
+import de.tum.cit.aet.hephaestus.ai.spi.ConversationContextShare;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQuestion;
@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -64,7 +63,6 @@ class ReviewRequestServiceTest extends BaseUnitTest {
     final WorkspaceAdminAssurance assurance = mock(WorkspaceAdminAssurance.class);
     final ItemDescriptorRegistry descriptors = mock(ItemDescriptorRegistry.class);
     final ReviewRequestAdmission admission = mock(ReviewRequestAdmission.class);
-    final ActingItems acting = mock(ActingItems.class);
     final ReviewRequestService service = new ReviewRequestService(
             items,
             identities,
@@ -78,8 +76,7 @@ class ReviewRequestServiceTest extends BaseUnitTest {
                     mock(ConversationContextShare.class),
                     mock(ItemIndexService.class),
                     mock(OwnerScope.class),
-                    mock(ReviewOccasionRepository.class)),
-            acting);
+                    mock(ReviewOccasionRepository.class)));
 
     @Test
     void repeatChecksCurrentAuthorshipWithoutAdminFallbackAndPinsOnePractice() {
@@ -321,19 +318,6 @@ class ReviewRequestServiceTest extends BaseUnitTest {
 
         verify(admission).requireAdmissible(any(), eq(own));
         verifyNoInteractions(reviews);
-    }
-
-    @Test
-    void shouldCheckTheImportThatActsWhenAnotherConnectionHoldsTheItem() {
-        when(identities.resolveActiveAccountId(1L, "native-user", null)).thenReturn(Optional.of(7L));
-        var acts = snapshot(1, AboutRole.AUTHOR, true);
-        requesting(acts);
-        when(acting.of(1, 4)).thenReturn(Optional.of(3L));
-        var asked = new ItemRef(1, 4, acts.item().kind(), 4L, null);
-
-        assertThat(service.refusal(asked, 7)).isEmpty();
-
-        verify(admission).requireAdmissible(any(), eq(acts));
     }
 
     @Test
