@@ -4128,26 +4128,6 @@ export const ConversationAnswerUseSchema = {
 	required: ["cited", "couldNotCheck", "read", "recorded", "refs"],
 } as const;
 
-export const ConversationContextDocumentSchema = {
-	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: [
-		"USER",
-		"WORKSPACE",
-		"RECENT_AUTHORED_WORK",
-		"ACTIVITY",
-		"MERGE_READINESS",
-		"REVIEW_ATTEMPTS",
-		"RESULTS_HISTORY",
-		"DELIVERED_FEEDBACK",
-		"PREPARED_CONVERSATION_FEEDBACK",
-		"PRACTICE_PROFILE",
-		"PRACTICE_CATALOG",
-		"SLACK_CONVERSATIONS",
-		"OUTLINE_DOCS",
-	],
-} as const;
-
 export const ConversationEntrySchema = {
 	type: "object",
 	description: "One message of a Hephaestus conversation",
@@ -4712,12 +4692,7 @@ export const ConversationUsedSourceSchema = {
 		count: {
 			type: "integer",
 			format: "int32",
-			description: "How many distinct repositories, files, commands or searches; 1 for a document",
-		},
-		document: {
-			$ref: "#/components/schemas/ConversationContextDocument",
-			description:
-				"Which context document; only for CONTEXT_DOCUMENT, absent for one with no known name",
+			description: "How many repositories, files or searches",
 		},
 		kind: {
 			$ref: "#/components/schemas/ConversationUsedSourceKind",
@@ -4729,7 +4704,7 @@ export const ConversationUsedSourceSchema = {
 export const ConversationUsedSourceKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["CONTEXT_DOCUMENT", "REPOSITORY", "FILES", "COMMAND", "CONVERSATION_SEARCH"],
+	examples: ["REPOSITORY", "FILES", "CONVERSATION_SEARCH"],
 } as const;
 
 export const ConversationVoteRequestSchema = {

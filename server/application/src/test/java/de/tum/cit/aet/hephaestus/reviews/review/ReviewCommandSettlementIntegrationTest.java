@@ -214,7 +214,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     /** The news of an item opens only to its workspace, so the owner of the tables reads it here. */
-    private static List<@Nullable String> asked(ReplyTarget target) {
+    private static List<String> asked(ReplyTarget target) {
         var event = target.event();
         return PostgreSQLTestContainer.ownerJdbc()
                 .queryForList(

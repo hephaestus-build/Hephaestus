@@ -53,8 +53,14 @@ export const SourcesAreGrouped = meta.story({
 	},
 });
 
+/** A source that the tool can never confirm as whole does not offer that choice. */
 export const EveryChoiceIsVisible = meta.story({
 	args: {
+		readSources: mockPullRequestItemType.readSources.map((option) =>
+			option.source === "scm.linked-work-items"
+				? { ...option, needs: ["REQUIRED", "OPTIONAL"] }
+				: option,
+		),
 		sources: [
 			{ source: "scm.linked-work-items", need: "REQUIRED" },
 			{ source: "scm.pull-request.diff", need: "REQUIRED" },
