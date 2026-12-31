@@ -27,7 +27,7 @@ public final class ScmLabelFixtures {
                     .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ref, false, 1L)));
         }
         return new ScmItemAccess(
-                index, mock(ScmItemQueryRepository.class), mock(StoredWorkReader.class), manifests(), descriptors());
+                index, mock(ScmItemRows.class), mock(StoredWorkReader.class), manifests(), descriptors());
     }
 
     static ItemDescriptorRegistry descriptors() {

@@ -15,6 +15,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -59,15 +60,24 @@ import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabDiscussionReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabDiscussionSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabDiscussionWriter;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.NoteRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectVisibility;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreview.GitLabReviewReconciler;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreviewcomment.GitLabPullRequestReviewCommentProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.backfill.GitLabHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
@@ -84,15 +94,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAddressRules;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -106,6 +107,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
+import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -118,7 +120,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -142,6 +143,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import org.eclipse.jgit.api.errors.InvalidRemoteException;
@@ -190,16 +192,16 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedProjectRepository connected;
 
     @Autowired
     private RepositoryMonitors workspaceMonitors;
 
     @Autowired
-    private RepositoryRepository repositories;
+    private ProjectRepository projects;
 
     @Autowired
-    private PullRequestRepository pulls;
+    private MergeRequestRepository pulls;
 
     @Autowired
     private UserRepository users;
@@ -218,9 +220,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ApplicationContext context;
-
-    @Autowired
-    private GitLabNoteSyncService notes;
 
     private final GitLabGraphQlClientProvider clients = mock(GitLabGraphQlClientProvider.class);
 
@@ -258,7 +257,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private ReviewThreadContentSource threads;
 
     @Autowired
-    private IssueRepository issues;
+    private GitLabIssueRepository issues;
 
     @Autowired
     private MeetingTransactions meetings;
@@ -267,7 +266,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private IssueCommentRepository issueComments;
+    private NoteRepository notes;
 
     private final SimpleMeterRegistry discussionMeters = new SimpleMeterRegistry();
 
@@ -372,17 +371,14 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     }
 
     private GitLabDiscussionReader discussionReader() {
+        var writer = context.getBean(GitLabDiscussionWriter.class);
         var discussions = new GitLabDiscussionSyncService(
-                clients,
-                context.getBean(GitLabGraphQlResponseHandler.class),
-                context.getBean(GitLabPullRequestReviewThreadProcessor.class),
-                context.getBean(GitLabPullRequestReviewCommentProcessor.class),
-                context.getBean(GitLabIssueCommentProcessor.class),
-                context.getBean(GitLabReviewReconciler.class),
-                properties,
-                admission,
-                pulls);
-        return new GitLabDiscussionReader(clients, properties, admission, discussions, notes, issues);
+                clients, context.getBean(GitLabGraphQlResponseHandler.class), writer, properties, admission, pulls);
+        return new GitLabDiscussionReader(clients, properties, admission, discussions, writer, issues, pulls);
+    }
+
+    private int write(Supplier<Integer> write) {
+        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> write.get()));
     }
 
     private ConnectionFencingToken grant(ItemRef item) {
@@ -409,8 +405,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var item = pullRequestItem(fixture());
         // Upgraded rows have read progress but no observation of unstored notes.
         if (upgraded)
-            assertThat(pulls.recordCapturedDiscussionRead(
-                            item.workspaceId(), Objects.requireNonNull(item.sourceId()), true))
+            assertThat(write(() -> pulls.recordDiscussions(Objects.requireNonNull(item.sourceId()), true, null, null)))
                     .isOne();
         var version = sources.pin(item, null).version();
         var event = Objects.requireNonNull(new TransactionTemplate(transactions)
@@ -447,7 +442,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
         assertThat(transactionAtProvider).containsExactly(false);
         assertThat(jdbc.queryForObject(
-                        "SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, item.sourceId()))
+                        "SELECT discussions_read_whole IS TRUE FROM gitlab.merge_request WHERE id = ?",
+                        Boolean.class,
+                        item.sourceId()))
                 .isEqualTo(success);
         assertThat(captured.completeness())
                 .containsOnlyKeys(
@@ -591,18 +588,19 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
             case "missing_id" -> UnstoredNotes.REFUSED;
             default -> UnstoredNotes.NONE;
         };
-        assertThat(issueComments.countByIssueId(id)).isOne();
-        assertThat(jdbc.queryForObject("SELECT discussion_read_whole FROM issue WHERE id = ?", Boolean.class, id))
+        assertThat(notes.findOnWhole(id)).hasSize(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT discussions_read_whole FROM gitlab.merge_request WHERE id = ?", Boolean.class, id))
                 .isEqualTo(reachedEnd);
         var stored = pulls.findById(id).orElseThrow();
         if (reachedEnd) {
-            assertThat(stored.getDiscussionUnstoredNotes()).isEqualTo(missing);
-            assertThat(pulls.existsUnfinishedDiscussionRead(fixture.repository().getId()))
+            assertThat(stored.getDiscussionsUnstoredNotes()).isEqualTo(missing);
+            assertThat(pulls.existsUnfinishedDiscussions(fixture.project().getId()))
                     .isFalse();
             var again = sources.capture(pinned, request);
             assertThat(again.captureLimitations()).isEqualTo(captured.captureLimitations());
             assertThat(transactionAtProvider).containsExactly(false, false);
-        } else assertThat(stored.getDiscussionUnstoredNotes()).isNull();
+        } else assertThat(stored.getDiscussionsUnstoredNotes()).isNull();
         for (var kind : ScmDiscussionSource.PULL_REQUEST) {
             assertThat(captured.completeness())
                     .containsEntry(kind, whole ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
@@ -624,22 +622,25 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     }
 
     private String gitLabParentId(ItemRef item) {
-        Issue parent = issues.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
-        return "gid://gitlab/" + (parent instanceof PullRequest ? "MergeRequest/" : "Issue/") + parent.getNativeId();
+        long id = Objects.requireNonNull(item.sourceId());
+        boolean change = item.kind().equals(ScmItemEvents.PULL_REQUEST);
+        GitLabWork parent =
+                change ? pulls.findById(id).orElseThrow() : issues.findById(id).orElseThrow();
+        return "gid://gitlab/" + (change ? "MergeRequest/" : "Issue/") + parent.getNativeId();
     }
 
     private ItemRef issueItem(Fixture fixture) {
         var root = repositoryItem(fixture);
-        var issue = new Issue();
-        issue.setProviderId(fixture.repository().getProviderId());
-        issue.setRepository(fixture.repository());
+        var issue = new GitLabIssue();
+        issue.setProviderId(fixture.project().getProviderId());
+        issue.setProject(fixture.project());
         issue.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        issue.setNumber(9);
+        issue.setIid(9);
         issue.setTitle("Document the change");
-        issue.setState(Issue.State.OPEN);
+        issue.setState(GitLabIssue.State.OPENED);
         issue.setCreatedAt(Instant.now());
         issue.setUpdatedAt(Instant.now());
-        issue.setHtmlUrl(fixture.repository().getHtmlUrl() + "/-/issues/9");
+        issue.setWebUrl(fixture.project().getWebUrl() + "/-/issues/9");
         long id = issues.saveAndFlush(issue).getId();
         return writer.upsert(new ItemRegistration(root.workspaceId(), ScmItemEvents.ISSUE, id, root.itemId()));
     }
@@ -656,8 +657,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture();
         var item = issueItem(fixture);
         long id = Objects.requireNonNull(item.sourceId());
-        if (internal)
-            assertThat(issues.supplyCommentCount(item.workspaceId(), id, 0)).isOne();
+        if (internal) jdbc.update("UPDATE gitlab.issue SET user_notes_count = 0 WHERE id = ?", id);
         var version = sources.pin(item, null).version();
         var event = events.record(new ItemEventInput(
                 item.workspaceId(),
@@ -693,21 +693,21 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
         assertThat(transactionAtProvider).containsExactly(false);
         assertDiscussionOutcome(outcome);
-        assertThat(issueComments.countByIssueId(id)).isZero();
+        assertThat(notes.countByIssue_Id(id)).isZero();
         var stored = issues.findById(id).orElseThrow();
         if (count <= 1 && !replaced) {
-            assertThat(stored.getCommentsCount()).isEqualTo(count);
+            assertThat(stored.getUserNotesCount()).isEqualTo(count);
             var expected = count == 0 ? UnstoredNotes.NONE : internal ? UnstoredNotes.INTERNAL : UnstoredNotes.REFUSED;
-            assertThat(stored.getDiscussionUnstoredNotes()).isEqualTo(expected);
-            assertThat(issues.existsUnknownCommentCount(
-                            item.workspaceId(), fixture.repository().getId()))
+            assertThat(stored.getDiscussionsUnstoredNotes()).isEqualTo(expected);
+            assertThat(issues.existsByProject_IdAndDeletedAtIsNullAndUserNotesCountIsNull(
+                            fixture.project().getId()))
                     .isFalse();
             var again = sources.capture(sources.pinOccasion(item, version, event), request);
             assertThat(again.captureLimitations()).isEqualTo(captured.captureLimitations());
             assertThat(transactionAtProvider).containsExactly(false);
         } else {
-            assertThat(stored.getCommentsCount()).isNull();
-            assertThat(stored.getDiscussionUnstoredNotes()).isNull();
+            assertThat(stored.getUserNotesCount()).isNull();
+            assertThat(stored.getDiscussionsUnstoredNotes()).isNull();
         }
         assertThat(captured.completeness())
                 .containsEntry(
@@ -737,10 +737,10 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         long authorId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         var target = new ScmDiscussionSource.Target(
                 issueId,
-                issue.getNumber(),
+                issue.getIid(),
                 false,
-                fixture.repository().getNameWithOwner(),
-                Objects.requireNonNull(fixture.repository().getId()));
+                fixture.project().getPathWithNamespace(),
+                Objects.requireNonNull(fixture.project().getId()));
         try (var gitLab = new MockWebServer()) {
             gitLab.start();
             for (boolean more : new boolean[] {true, false})
@@ -783,8 +783,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                     .contains("\"after\":\"cursor-true\"");
         }
 
-        assertThat(issueComments.countByIssueId(issueId)).isEqualTo(2);
-        assertThat(issues.findById(issueId).orElseThrow().getCommentsCount()).isEqualTo(2);
+        assertThat(notes.countByIssue_Id(issueId)).isEqualTo(2);
+        assertThat(issues.findById(issueId).orElseThrow().getUserNotesCount()).isEqualTo(2);
     }
 
     /**
@@ -797,7 +797,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var item = issueItem(fixture);
         var issue = issues.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
         long issueId = Objects.requireNonNull(issue.getId());
-        long repositoryId = Objects.requireNonNull(fixture.repository().getId());
+        long repositoryId = Objects.requireNonNull(fixture.project().getId());
         long authorId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         String login = "author-" + authorId;
         var note = Map.of(
@@ -819,16 +819,16 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         Map.of("project", Map.of("issue", Map.of("id", gitLabParentId(item), "notes", page))),
                         List.of())));
         var target = new ScmDiscussionSource.Target(
-                issueId, issue.getNumber(), false, fixture.repository().getNameWithOwner(), repositoryId);
+                issueId, issue.getIid(), false, fixture.project().getPathWithNamespace(), repositoryId);
         var issueSync = context.getBean(GitLabIssueProcessor.class);
         var synced = new GitLabIssueProcessor.SyncIssueData(
                 gitLabParentId(item),
-                String.valueOf(issue.getNumber()),
+                String.valueOf(issue.getIid()),
                 "Document the change again",
                 null,
                 "opened",
                 false,
-                issue.getHtmlUrl(),
+                issue.getWebUrl(),
                 Instant.now().toString(),
                 Instant.now().plusSeconds(1).toString(),
                 null,
@@ -848,92 +848,85 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var result = meetings.meet(
                 Tx.stopping(
                         () -> issueSync.processFromSync(
-                                synced,
-                                ProcessingContext.forSync(
-                                        item.workspaceId(), fixture.repository(), IdentityProviderType.GITLAB)),
-                        "AND issue_type = 'ISSUE' AND NOT retired FOR NO KEY UPDATE"),
+                                synced, ProcessingContext.forSync(item.workspaceId(), fixture.project())),
+                        "for no key update"),
                 Tx.running(() -> discussionReader()
                         .read(item.workspaceId(), Objects.requireNonNull(item.connectionId()), target)));
 
         assertThat(result.secondWaited()).as("the reader waits for the issue").isTrue();
         assertThat(result.second().outcome()).isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
-        assertThat(issueComments.countByIssueId(issueId)).isOne();
+        assertThat(notes.countByIssue_Id(issueId)).isOne();
         var stored = issues.findById(issueId).orElseThrow();
         assertThat(stored.getTitle()).isEqualTo("Document the change again");
-        assertThat(stored.getCommentsCount()).isOne();
+        assertThat(stored.getUserNotesCount()).isOne();
     }
 
     @Test
-    void shouldRefuseDiscussionReadsAndWritesForAnotherWorkspaceOnTheSameProvider() {
+    void shouldReadNoDiscussionForAnotherWorkspaceOnTheSameProvider() {
         var owner = fixture();
-        long other = fixture().workspaceId();
+        var other = fixture();
         long issueId = Objects.requireNonNull(issueItem(owner).sourceId());
         long pullId = Objects.requireNonNull(pullRequestItem(owner).sourceId());
+        var project = owner.project();
+        var issue = new ScmDiscussionSource.Target(issueId, 9, false, project.getPathWithNamespace(), project.getId());
+        var pull = new ScmDiscussionSource.Target(pullId, 7, true, project.getPathWithNamespace(), project.getId());
 
-        assertThat(issues.findDiscussionTarget(other, issueId)).isEmpty();
-        assertThat(issues.findDiscussionTarget(other, pullId)).isEmpty();
-        assertThat(issues.supplyCommentCount(other, issueId, 3)).isZero();
-        assertThat(issues.recordIssueDiscussion(other, issueId, null, 2, UnstoredNotes.INTERNAL, null))
-                .isZero();
-        assertThat(issues.recordUnstoredNote(other, issueId, UnstoredNotes.INTERNAL))
-                .isZero();
-        assertThat(issues.recordUnstoredNote(other, pullId, UnstoredNotes.INTERNAL))
-                .isZero();
-        assertThat(pulls.recordCapturedDiscussionRead(other, pullId, true)).isZero();
-        assertThat(pulls.recordMergeRequestDiscussion(other, pullId, true, UnstoredNotes.INTERNAL, null))
-                .isZero();
+        for (var target : List.of(issue, pull))
+            for (long connection : List.of(other.connectionId(), owner.connectionId()))
+                assertThat(discussionReader()
+                                .read(other.workspaceId(), connection, target)
+                                .outcome())
+                        .isEqualTo(ScmDiscussionSource.Outcome.NOT_ADMITTED);
 
-        var issue = issues.findById(issueId).orElseThrow();
-        var pull = pulls.findById(pullId).orElseThrow();
-        assertThat(issue.getCommentsCount()).isNull();
-        assertThat(issue.getDiscussionUnstoredNotes()).isNull();
-        assertThat(pull.getDiscussionReadWhole()).isNull();
-        assertThat(pull.getDiscussionUnstoredNotes()).isNull();
-        assertThat(issues.recordUnstoredNote(owner.workspaceId(), issueId, UnstoredNotes.INTERNAL))
-                .isOne();
-        assertThat(issues.recordUnstoredNote(owner.workspaceId(), pullId, UnstoredNotes.INTERNAL))
-                .isOne();
-        assertThat(issues.findById(issueId).orElseThrow().getDiscussionUnstoredNotes())
-                .isEqualTo(UnstoredNotes.INTERNAL);
-        assertThat(pulls.findById(pullId).orElseThrow().getDiscussionUnstoredNotes())
-                .isEqualTo(UnstoredNotes.INTERNAL);
+        verifyNoInteractions(clients);
+        var storedIssue = issues.findById(issueId).orElseThrow();
+        assertThat(storedIssue.getUserNotesCount()).isNull();
+        assertThat(storedIssue.getDiscussionsUnstoredNotes()).isNull();
+        var storedPull = pulls.findById(pullId).orElseThrow();
+        assertThat(storedPull.getDiscussionsReadWhole()).isNull();
+        assertThat(storedPull.getDiscussionsUnstoredNotes()).isNull();
+    }
 
-        assertThat(pulls.recordMergeRequestDiscussion(owner.workspaceId(), pullId, false, null, UnstoredNotes.INTERNAL))
+    @Test
+    void shouldClearAGapOnlyWithAWholeReadThatSawIt() {
+        var owner = fixture();
+        long issueId = Objects.requireNonNull(issueItem(owner).sourceId());
+        long pullId = Objects.requireNonNull(pullRequestItem(owner).sourceId());
+        assertThat(write(() -> issues.recordUnstoredNote(issueId, UnstoredNotes.INTERNAL)))
                 .isOne();
-        assertThat(pulls.findById(pullId).orElseThrow().getDiscussionUnstoredNotes())
-                .isEqualTo(UnstoredNotes.INTERNAL);
+        assertThat(write(() -> pulls.recordUnstoredNote(pullId, UnstoredNotes.INTERNAL)))
+                .isOne();
+
+        assertThat(write(() -> pulls.recordDiscussions(pullId, false, null, UnstoredNotes.INTERNAL)))
+                .isOne();
         // A whole read that saw no gap must not clear one that a webhook recorded while it read.
-        assertThat(pulls.recordMergeRequestDiscussion(
-                        owner.workspaceId(), pullId, true, UnstoredNotes.NONE, UnstoredNotes.NONE))
+        assertThat(write(() -> pulls.recordDiscussions(pullId, true, UnstoredNotes.NONE, UnstoredNotes.NONE)))
                 .isZero();
-        assertThat(issues.recordIssueDiscussion(owner.workspaceId(), issueId, null, 0, UnstoredNotes.NONE, null))
+        assertThat(write(() -> issues.recordDiscussions(issueId, null, 0, UnstoredNotes.NONE, null)))
                 .isZero();
-        assertThat(pulls.findById(pullId).orElseThrow().getDiscussionUnstoredNotes())
-                .isEqualTo(UnstoredNotes.INTERNAL);
-        assertThat(issues.findById(issueId).orElseThrow().getDiscussionUnstoredNotes())
-                .isEqualTo(UnstoredNotes.INTERNAL);
-        assertThat(pulls.recordMergeRequestDiscussion(
-                        owner.workspaceId(), pullId, true, UnstoredNotes.NONE, UnstoredNotes.INTERNAL))
+        assertThat(gaps(issueId, pullId)).containsOnly(UnstoredNotes.INTERNAL);
+
+        assertThat(write(() -> pulls.recordDiscussions(pullId, true, UnstoredNotes.NONE, UnstoredNotes.INTERNAL)))
                 .isOne();
-        assertThat(issues.recordIssueDiscussion(
-                        owner.workspaceId(), issueId, null, 0, UnstoredNotes.NONE, UnstoredNotes.INTERNAL))
+        assertThat(write(() -> issues.recordDiscussions(issueId, null, 0, UnstoredNotes.NONE, UnstoredNotes.INTERNAL)))
                 .isOne();
-        assertThat(issues.findById(issueId).orElseThrow().getDiscussionUnstoredNotes())
-                .isEqualTo(UnstoredNotes.NONE);
-        assertThat(pulls.findById(pullId).orElseThrow().getDiscussionUnstoredNotes())
-                .isEqualTo(UnstoredNotes.NONE);
+        assertThat(gaps(issueId, pullId)).containsOnly(UnstoredNotes.NONE);
 
         // A partial read never downgrades a refusal, whatever it finds.
-        assertThat(pulls.recordMergeRequestDiscussion(
-                        owner.workspaceId(), pullId, true, UnstoredNotes.REFUSED, UnstoredNotes.NONE))
+        assertThat(write(() -> pulls.recordDiscussions(pullId, true, UnstoredNotes.REFUSED, UnstoredNotes.NONE)))
                 .isOne();
-        assertThat(pulls.recordMergeRequestDiscussion(
-                        owner.workspaceId(), pullId, false, UnstoredNotes.INTERNAL, UnstoredNotes.REFUSED))
+        assertThat(write(() -> pulls.recordDiscussions(pullId, false, UnstoredNotes.INTERNAL, UnstoredNotes.REFUSED)))
                 .isOne();
-        assertThat(pulls.recordMergeRequestDiscussion(owner.workspaceId(), pullId, false, null, UnstoredNotes.REFUSED))
+        assertThat(write(() -> pulls.recordDiscussions(pullId, false, null, UnstoredNotes.REFUSED)))
                 .isOne();
-        assertThat(pulls.findById(pullId).orElseThrow().getDiscussionUnstoredNotes())
+        assertThat(pulls.findById(pullId).orElseThrow().getDiscussionsUnstoredNotes())
                 .isEqualTo(UnstoredNotes.REFUSED);
+    }
+
+    private List<UnstoredNotes> gaps(long issueId, long pullId) {
+        return List.of(
+                Objects.requireNonNull(issues.findById(issueId).orElseThrow().getDiscussionsUnstoredNotes()),
+                Objects.requireNonNull(pulls.findById(pullId).orElseThrow().getDiscussionsUnstoredNotes()));
     }
 
     @ParameterizedTest
@@ -941,8 +934,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     void shouldStopRepairAfterOneFullReadEvenWhenAnUnstoredNoteLimitsCapture(boolean mergeRequest, String reason) {
         var fixture = fixture();
         long workspaceId = fixture.workspaceId();
-        var repository = fixture.repository();
-        String path = repository.getNameWithOwner();
+        var repository = fixture.project();
+        String path = repository.getPathWithNamespace();
         var item = mergeRequest ? pullRequestItem(fixture) : issueItem(fixture);
         var project = admission.capture(workspaceId, repository).orElseThrow();
         var target = SyncTargetTestBuilder.syncTarget()
@@ -959,7 +952,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var handle = mock(SyncExecutionHandle.class);
         var repair = new GitLabHistoricalBackfillService(
                 targets,
-                repositories,
+                projects,
                 repositorySources,
                 null,
                 mergeRequests,
@@ -1031,7 +1024,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         when(diffVersions.capture(
                         fixture.workspaceId(),
                         fixture.connectionId(),
-                        fixture.repository().getNameWithOwner(),
+                        fixture.project().getPathWithNamespace(),
                         7,
                         "b".repeat(40),
                         "a".repeat(40)))
@@ -1171,8 +1164,10 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         if (pinChanges) {
                             var update = new TransactionTemplate(transactions);
                             update.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-                            update.executeWithoutResult(status ->
-                                    jdbc.update("UPDATE issue SET title=? WHERE id=?", "A new title", pull.sourceId()));
+                            update.executeWithoutResult(status -> jdbc.update(
+                                    "UPDATE gitlab.merge_request SET title=? WHERE id=?",
+                                    "A new title",
+                                    pull.sourceId()));
                         }
                         return new GitTreeSnapshots.GitTreeSnapshot(
                                 staging, "a".repeat(40), "c".repeat(40), 13, 1, true, Set.of());
@@ -1332,7 +1327,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var other = TestUserFactory.createUser(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 "committed-" + UUID.randomUUID(),
-                providers.findById(fixture.repository().getProviderId()).orElseThrow());
+                providers.findById(fixture.project().getProviderId()).orElseThrow());
         other.setEmail(address);
         other = users.saveAndFlush(other);
         TestUserFactory.ensureAccountForUser(accounts, identities, other);
@@ -1387,7 +1382,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var author = author(pullRef);
         author.setEmail(address);
         users.saveAndFlush(author);
-        jdbc.update("UPDATE issue SET body='See #7 and #9' WHERE id=?", pullRef.sourceId());
+        jdbc.update("UPDATE gitlab.merge_request SET description='See #7 and #9' WHERE id=?", pullRef.sourceId());
         long issue = Objects.requireNonNull(issueItem(fixture).sourceId());
         doAnswer(call -> {
                     call.<Consumer<CommitSignature>>getArgument(3)
@@ -1427,13 +1422,13 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 .extracting(IssueMentions.Occurrence::field)
                 .containsExactly("body", "body");
         // Issue 7 and merge request 7 are different work on GitLab.
-        long repository = fixture.repository().getId();
-        assertThat(issues.findAllByRepositoryIdAndNumberIn(repository, mentions.numbers(), false))
-                .extracting(Issue::getId)
+        long repository = fixture.project().getId();
+        var stored = context.getBean(StoredWorkReader.class);
+        assertThat(stored.issues(repository, mentions.numbers()))
+                .extracting(found -> found.work().id())
                 .containsExactly(issue);
-        assertThat(issues.findAllByRepositoryIdAndNumberIn(repository, mentions.numbers(), true))
-                .extracting(Issue::getId)
-                .containsExactlyInAnyOrder(issue, pullRef.sourceId());
+        assertThat(stored.changesNumbered(repository, mentions.numbers()))
+                .containsOnly(Map.entry(7, pullRef.sourceId()));
 
         var commits = new ArrayList<String>();
         assertThat(sources.readCommits(
@@ -1477,12 +1472,12 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     }
 
     private User author(ItemRef pullRef) {
-        return users.findById(Objects.requireNonNull(
-                        jdbc.queryForObject("SELECT author_id FROM issue WHERE id=?", Long.class, pullRef.sourceId())))
+        return users.findById(Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT author_id FROM gitlab.merge_request WHERE id=?", Long.class, pullRef.sourceId())))
                 .orElseThrow();
     }
 
-    private record Fixture(long workspaceId, Repository repository, long connectionId) {}
+    private record Fixture(long workspaceId, Project project, long connectionId) {}
 
     private Fixture fixture() {
         String slug = "scm-fetch-" + UUID.randomUUID();
@@ -1494,45 +1489,49 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 connections,
                 WorkspaceTestFixtures.gitLabPatWorkspace(slug).withSlug(slug),
                 URL);
-        var repository = new Repository();
-        repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        repository.setName("source");
-        repository.setNameWithOwner(slug + "/source");
-        repository.setHtmlUrl(URL + "/" + slug + "/source");
-        repository.setDefaultBranch("main");
-        repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setCreatedAt(Instant.now());
-        repository.setUpdatedAt(Instant.now());
-        repository = repositories.saveAndFlush(repository);
-        var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, repository.getNameWithOwner(), repository.getNativeId()));
-        return new Fixture(workspace.getId(), repository, monitor.getConnectionId());
+        var project = new Project();
+        project.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        project.setProviderId(Objects.requireNonNull(provider.getId()));
+        project.setName("source");
+        project.setPathWithNamespace(slug + "/source");
+        project.setWebUrl(URL + "/" + slug + "/source");
+        project.setDefaultBranch("main");
+        project.setVisibility(ProjectVisibility.PUBLIC);
+        project = projects.saveAndFlush(project);
+        long connectionId = WorkspaceTestFixtures.sourceId(workspace.getId());
+        var row = new ConnectedProject();
+        row.setWorkspaceId(workspace.getId());
+        row.setConnectionId(connectionId);
+        row.setProviderId(project.getProviderId());
+        row.setPathWithNamespace(project.getPathWithNamespace());
+        row.setNativeId(project.getNativeId());
+        connected.saveAndFlush(row);
+        return new Fixture(workspace.getId(), project, connectionId);
     }
 
     private ItemRef pullRequestItem(Fixture fixture) {
-        var repository = fixture.repository();
+        var project = fixture.project();
         var root = repositoryItem(fixture);
         var author = users.saveAndFlush(TestUserFactory.createUser(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 "author-" + UUID.randomUUID(),
-                providers.findById(repository.getProviderId()).orElseThrow()));
-        var pull = new PullRequest();
+                providers.findById(project.getProviderId()).orElseThrow()));
+        var pull = new MergeRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProviderId(repository.getProviderId());
-        pull.setRepository(repository);
-        pull.setNumber(7);
+        pull.setProviderId(project.getProviderId());
+        pull.setProject(project);
+        pull.setIid(7);
         pull.setTitle("A pull request");
-        pull.setBody("Description");
-        pull.setState(Issue.State.OPEN);
+        pull.setDescription("Description");
+        pull.setState(MergeRequest.State.OPENED);
         pull.setAuthor(author);
-        pull.setHtmlUrl(repository.getHtmlUrl() + "/-/merge_requests/7");
+        pull.setWebUrl(project.getWebUrl() + "/-/merge_requests/7");
         pull.setCreatedAt(Instant.now());
         pull.setUpdatedAt(Instant.now());
-        pull.setHeadRefOid("a".repeat(40));
-        pull.setBaseRefOid("b".repeat(40));
-        pull.setHeadRefName("topic");
-        pull.setBaseRefName("main");
+        pull.setHeadSha("a".repeat(40));
+        pull.setBaseSha("b".repeat(40));
+        pull.setSourceBranch("topic");
+        pull.setTargetBranch("main");
         pull = pulls.saveAndFlush(pull);
         return writer.upsert(
                 new ItemRegistration(root.workspaceId(), ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId()));
@@ -1543,7 +1542,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 new ItemRegistration(
                         fixture.workspaceId(),
                         ScmItemEvents.REPOSITORY,
-                        fixture.repository().getId(),
+                        fixture.project().getId(),
                         null),
                 fixture.connectionId());
     }

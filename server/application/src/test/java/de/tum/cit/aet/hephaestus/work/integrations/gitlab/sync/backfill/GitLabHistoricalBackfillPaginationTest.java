@@ -524,7 +524,7 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
             return SyncTargetTestBuilder.syncTarget()
                     .id(TARGET_ID)
                     .scopeId(SCOPE_ID)
-                    .repositoryPathWithNamespace(REPO)
+                    .repositoryNameWithOwner(REPO)
                     .lastIssuesSyncedAt(Instant.EPOCH)
                     .lastPullRequestsSyncedAt(Instant.EPOCH)
                     .issueBackfillHighWaterMark(kind == Kind.ISSUE ? highWaterMark : Integer.valueOf(0))

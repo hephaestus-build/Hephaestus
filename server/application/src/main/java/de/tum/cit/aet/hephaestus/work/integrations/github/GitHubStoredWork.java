@@ -24,7 +24,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -38,6 +40,7 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
     private final PullRequestRepository pullRequests;
     private final PullRequestReviewRepository reviews;
     private final RepositoryRepository repositories;
+    private final GitHubStoredSourceRepository sources;
 
     @Override
     public Optional<StoredRevision> revision(long id) {
@@ -96,6 +99,25 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
     @Override
     public boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available) {
         return repositories.isConnected(workspaceId, connectionId, repositoryId, available);
+    }
+
+    @Override
+    public List<Monitored> monitored(long workspaceId) {
+        var rows = sources.findMonitored(workspaceId);
+        var read =
+                repositories(rows.stream()
+                                .map(GitHubStoredSourceRepository.MonitoredRow::repositoryId)
+                                .distinct()
+                                .toList())
+                        .stream()
+                        .collect(Collectors.toMap(StoredRepository::id, Function.identity()));
+        return rows.stream()
+                .map(row -> new Monitored(
+                        row.monitorId(),
+                        row.connectionId(),
+                        row.path(),
+                        Objects.requireNonNull(read.get(row.repositoryId()))))
+                .toList();
     }
 
     static StoredReview stored(PullRequestReview review) {
@@ -159,18 +181,20 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
                 checks(pull));
     }
 
-    private static @Nullable ObjectNode checks(PullRequest pull) {
-        String head = pull.getHeadRefOid();
-        return head == null
-                ? null
-                : PullRequestChecksRecord.current(
-                        head,
+    private static List<ObjectNode> checks(PullRequest pull) {
+        var runs = pull.getHeadCheckRuns();
+        return Stream.of(pull.getHeadRefOid(), pull.getHeadCheckSha(), runs == null ? null : runs.sha())
+                .filter(Objects::nonNull)
+                .distinct()
+                .map(commit -> PullRequestChecksRecord.current(
+                        commit,
                         pull.getHeadCheckState(),
                         pull.getHeadCheckSha(),
-                        pull.getMergeStateStatus() == null
-                                ? null
-                                : pull.getMergeStateStatus().name(),
-                        pull.getHeadCheckRuns());
+                        pull.getMergeStateStatus() != null && commit.equals(pull.getHeadRefOid())
+                                ? pull.getMergeStateStatus().name()
+                                : null,
+                        runs))
+                .toList();
     }
 
     private static StoredWork work(GitHubWork work) {
@@ -203,6 +227,7 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
                 Objects.requireNonNull(repository.getProviderId()),
                 repository.getNativeId(),
                 repository.getNameWithOwner(),
-                repository.getHtmlUrl());
+                repository.getHtmlUrl(),
+                repository.getUpdatedAt() == null ? repository.getCreatedAt() : repository.getUpdatedAt());
     }
 }

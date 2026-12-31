@@ -131,7 +131,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var work = new StoredWork(
                 3,
                 99L,
-                new StoredRepository(7, 8, 42, "acme/service", null),
+                new StoredRepository(7, 8, 42, "acme/service", null, null),
                 18,
                 null,
                 null,

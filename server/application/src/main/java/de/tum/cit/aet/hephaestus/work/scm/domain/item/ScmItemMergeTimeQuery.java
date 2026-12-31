@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemMergeTimeQuery;
@@ -25,8 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ScmItemMergeTimeQuery implements ItemMergeTimeQuery {
     private final ScmItemAccess items;
-    private final ScmItemQueryRepository queries;
-    private final StoredWorkReader stored;
+    private final ScmItemRows rows;
     private final ScmRepositoryAccess access;
 
     @Override
@@ -42,45 +39,21 @@ public class ScmItemMergeTimeQuery implements ItemMergeTimeQuery {
                 .toList();
         if (supported.isEmpty()) return Map.of();
         items.requireAll(workspaceId, supported);
-        var rows = queries.mergeFacts(
-                workspaceId,
-                supported.stream().map(ItemRef::itemId).toList(),
-                ScmItemEvents.REPOSITORY.value(),
-                ScmItemEvents.PULL_REQUEST_REVIEW.value(),
-                ScmItemEvents.PULL_REQUEST.value());
-        // An item whose merge facts are incomplete keeps an unknown merge time. A missing fact about one item is not
-        // a fact about the others, and a reader such as the timing route would otherwise fail for every item.
-        var complete = rows.stream()
-                .filter(row -> row.getPullId() != null
-                        && row.getRepositoryItemId() != null
-                        && row.getRepositoryId() != null
-                        && "PULL_REQUEST".equals(row.getIssueType()))
-                .toList();
-        var repositoryRows = stored
-                .repositories(complete.stream()
-                        .map(ScmItemQueryRepository.MergeRow::getRepositoryId)
-                        .filter(Objects::nonNull)
-                        .distinct()
-                        .toList())
-                .stream()
-                .collect(Collectors.toMap(StoredRepository::id, Function.identity()));
-        var providers = access.providersFor(repositoryRows.values());
+        // An item whose rows no longer agree with it keeps an unknown merge time. A missing fact about one item is
+        // not a fact about the others, and a reader such as the timing route would otherwise fail for every item.
+        var found =
+                rows.find(workspaceId, supported.stream().map(ItemRef::itemId).toList());
         var byId = supported.stream().collect(Collectors.toMap(ItemRef::itemId, Function.identity()));
         var checked = new HashSet<Long>();
-        for (var row : complete) {
-            var repository = repositoryRows.get(row.getRepositoryId());
-            if (repository == null || !checked.add(Objects.requireNonNull(row.getRepositoryItemId()))) continue;
-            var ref = Objects.requireNonNull(byId.get(row.getId()));
-            access.authorize(
-                    workspaceId,
-                    ScmItemAccess.connectionId(ref),
-                    repository,
-                    Objects.requireNonNull(providers.get(repository.providerId())));
+        for (var row : found) {
+            if (!checked.add(row.item().getRootId())) continue;
+            var ref = Objects.requireNonNull(byId.get(row.item().getId()));
+            access.authorize(workspaceId, ScmItemAccess.connectionId(ref), row.repository(), row.provider());
         }
         Map<Long, Instant> result = new HashMap<>();
-        for (var row : complete) {
-            Instant at = row.getMergedAt();
-            if (at != null && repositoryRows.containsKey(row.getRepositoryId())) result.put(row.getId(), at);
+        for (var row : found) {
+            var work = row.work();
+            if (work != null && work.mergedAt() != null) result.put(row.item().getId(), work.mergedAt());
         }
         return Map.copyOf(result);
     }
