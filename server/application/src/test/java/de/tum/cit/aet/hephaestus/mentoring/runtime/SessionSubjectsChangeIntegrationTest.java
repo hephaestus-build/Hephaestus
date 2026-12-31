@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
+import static org.mockito.Mockito.mock;
+
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionSubject;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import java.time.Clock;
@@ -22,7 +24,7 @@ class SessionSubjectsChangeIntegrationTest
 
     @Override
     public void deliver(SessionSubject event) {
-        new SessionSubjects(requests.runtime(), Clock.systemUTC()).change(event);
+        new SessionSubjects(requests.runtime(), Clock.systemUTC(), mock(CopyEnds.class)).change(event);
     }
 
     @Override

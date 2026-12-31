@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.mentoring.export.MentorAccountErasure;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackResultErasure;
+import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.spi.MigratedProofText;
@@ -307,6 +308,7 @@ public class PracticesPersonDataCatalog
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
     private final ConversationContextLocks context;
     private final OwnerScope owners;
+    private final ErasedPlanWords planWords;
 
     @Override
     public Found of(long accountId) {
@@ -582,6 +584,8 @@ public class PracticesPersonDataCatalog
                                         Long.class));
                                 context.exclude(fenced);
                                 deleted.forEach(lateFeedback::lockResults);
+                                // A result that commits later has words of its own, and it is not erased here.
+                                deleted.forEach(this::forgetPlanWords);
                                 Map<Long, Set<UUID>> copying = new TreeMap<>();
                                 fenced.forEach(workspace -> ids(copying, workspace));
                                 jdbc.query(
@@ -606,6 +610,21 @@ public class PracticesPersonDataCatalog
                                             group.getValue());
                                 deleted.forEach(lateFeedback::keepReplaced);
                                 return late + super.erase(selection, frozenScope);
+                            }
+
+                            private void forgetPlanWords(long workspace, Set<UUID> results) {
+                                Set<Long> items = new TreeSet<>();
+                                Set<UUID> problems = new TreeSet<>();
+                                jdbc.query(
+                                        "SELECT p.item_id,p.id FROM problem p WHERE p.workspace_id=:workspace AND p.id IN("
+                                                + "SELECT s.problem_id FROM sighting s WHERE s.workspace_id=:workspace"
+                                                + " AND s.result_id=ANY(:results))",
+                                        Map.of("workspace", workspace, "results", results.toArray(UUID[]::new)),
+                                        row -> {
+                                            items.add(row.getLong(1));
+                                            problems.add(Objects.requireNonNull(row.getObject(2, UUID.class)));
+                                        });
+                                if (!problems.isEmpty()) planWords.forgetFirst(workspace, items, problems);
                             }
                         },
                         // A problem belongs to its item and to no result, so the result step leaves it. This step

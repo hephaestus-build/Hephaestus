@@ -79,6 +79,8 @@ class CascadeTableTest extends BaseUnitTest {
     private static final String DERIVED_RESULTS = "reviews.adapter.ProviderDerivedErasureIntegrationTest#";
     private static final String RESTORE = "accounts.privacy.ErasureRecoveryRestoreIntegrationTest#";
 
+    private static final String EXPORTS = "mentoring.runtime.ExportsOfAWorkspaceIntegrationTest#";
+
     private static final String MENTOR_SLACK = "mentoring.integrations.slack.conversation.MentorSlackTest#";
     private static final String SAME_PERSON_PROOF =
             MENTOR_SLACK + "shouldSendAnAnswerOnlyToTheSamePersonInTheirDirectMessage";
@@ -89,10 +91,8 @@ class CascadeTableTest extends BaseUnitTest {
     private static final String BACKUPS = "A backup keeps its copy until the backup expires. A restore reapplies the"
             + " person erasures that its recovery manifest names before it serves data (ADR 0128 decision 9).";
 
-    /** What a ready export holds, and how long. */
-    private static final String EXPORT = "A ready export holds the account's data as it was when it was built. It keeps"
-            + " it until its download window ends, 48 hours after it was ready. The runtime, not PostgreSQL, holds the"
-            + " messages of a session, so a change there does not expire a ready export: a gap.";
+    private static final String WITHDRAWN = "It withdraws the ready exports of everyone with a Mentor in the workspace,"
+            + " also while the runtime is away. An export that was being built then ends after the sessions are told.";
 
     private static final String POSTED = "Only a person's erasure deletes a message that Hephaestus posted in Slack."
             + " Otherwise the provider keeps its copy, and removal goes through the operator path (personal-data map,"
@@ -160,7 +160,7 @@ class CascadeTableTest extends BaseUnitTest {
                                     + "#shouldTellEachSessionTheTimeOfTheLooksAgainAfterARestore"),
                     "The erasure of a source that a tool shows stays open until each session confirms that it ended what"
                             + " it wrote after a look at that time. The notes of a work session stay after its"
-                            + " repository or document is removed, until the workspace is purged: a gap."),
+                            + " repository is removed, until the workspace is purged: a gap."),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.SESSION_STORE,
@@ -202,20 +202,36 @@ class CascadeTableTest extends BaseUnitTest {
             new Cell(CascadeCause.ERASURE, CascadeDependent.BACKUP, Action.KEEP, List.of(), BACKUPS),
             new Cell(CascadeCause.NARROWING, CascadeDependent.BACKUP, Action.KEEP, List.of(), BACKUPS),
             // EXPORT
-            new Cell(CascadeCause.REMOVAL, CascadeDependent.EXPORT, Action.KEEP, List.of(), EXPORT),
-            new Cell(CascadeCause.SOURCE_ERASURE, CascadeDependent.EXPORT, Action.KEEP, List.of(), EXPORT),
+            new Cell(
+                    CascadeCause.REMOVAL,
+                    CascadeDependent.EXPORT,
+                    Action.DELETE,
+                    List.of(
+                            "mentoring.runtime.MentorOperationsTest"
+                                    + "#shouldStoreTheFactOfADeletionBeforeTheWordsGoAndEndTheReadyExportAfter",
+                            EXPORTS + "shouldEndTheDownloadsOfTheWorkspaceWhenAMessageWithoutAKnownSenderIsDeleted"),
+                    "The ready exports of the person end. If nobody knows who wrote the message, the ready exports of"
+                            + " everyone with a Mentor in the workspace end."),
+            new Cell(
+                    CascadeCause.SOURCE_ERASURE,
+                    CascadeDependent.EXPORT,
+                    Action.DELETE,
+                    List.of(
+                            EXPORTS + "shouldEndTheDownloadsOfTheWorkspaceWhenSlackIsDisconnected",
+                            "mentoring.runtime.ToolDisconnectsTest#shouldWithdrawTheReadyExportsWithoutTheRuntime"),
+                    WITHDRAWN + " A removed repository ends an export only when a result goes with it: a gap."),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.EXPORT,
-                    Action.KEEP,
-                    List.of(),
-                    EXPORT + " The erased person's own exports go with the account."),
+                    Action.DELETE,
+                    List.of("mentoring.runtime.ToolDisconnectsTest#shouldWithdrawTheReadyExportsWithoutTheRuntime"),
+                    WITHDRAWN + " The erased person's own exports go with the account."),
             new Cell(
                     CascadeCause.NARROWING,
                     CascadeDependent.EXPORT,
                     Action.KEEP,
                     List.of(),
-                    EXPORT + " A narrowing changes no message."),
+                    "A narrowing changes no message."),
             // PRACTICE_RESULT
             new Cell(
                     CascadeCause.REMOVAL,
@@ -430,6 +446,7 @@ class CascadeTableTest extends BaseUnitTest {
             "person_quiet",
             "send_pass",
             "session_item_read",
+            "session_look",
             "feedback_plan_ended_session",
             "session_person",
             "milestone",

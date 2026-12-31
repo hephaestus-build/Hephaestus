@@ -92,15 +92,17 @@ ItemTraceRepository#reviewsForItem CHECKED_IN_JAVA its own SQL drops BOARD revie
 PracticesPersonDataCatalog#<clinit> ALL_ROWS NEVER_SERVED erasure selects the migrated results and feedback in the erased person's workspaces, every audience; it clears their text or deletes them. Erasure and export also select the card commands of the person's feedback by workspace and operation ids
 PracticesPersonDataCatalog#of ALL_ROWS NEVER_SERVED erasure and export find the reviews of the person's feedback and the turns of their conversations; ids only
 PracticesPersonDataCatalog$4#erase ALL_ROWS NEVER_SERVED erasure finds the feedback whose copy record names the person, every audience; ids only
+PracticesPersonDataCatalog$4#forgetPlanWords ALL_ROWS NEVER_SERVED erasure finds the problems whose names and places a feedback plan copied, every audience; ids only
 PracticesPrivacyRepository#hasAccountResults ALL_ROWS NEVER_SERVED account absorption checks that no result still names the absorbed account
 PracticesPrivacyRepository#historicalResults ALL_ROWS NEVER_SERVED a deletion at the tool finds the migrated results that rest on the removed copy, every audience; ids only
 PracticesPrivacyRepository#itemsOf ALL_ROWS NEVER_SERVED erasure tells the sessions of each item which results it erases, every audience; item ids, account ids and a time only
 PracticesPrivacyRepository#lockAccountResults ALL_ROWS NEVER_SERVED account absorption locks both accounts' results
 PracticesPrivacyRepository#lockReviews ALL_ROWS NEVER_SERVED an erasure locks every review of the work that it removes, every audience
 PracticesPrivacyRepository#lockWorkspaceResults ALL_ROWS NEVER_SERVED the workspace purge locks every result before it deletes them
+PracticesPrivacyRepository#quoting ALL_ROWS NEVER_SERVED erasure tells the sessions which other work still quotes the erased items, every audience; item ids and a time only
 PracticesPrivacyRepository#resultIds ALL_ROWS NEVER_SERVED erasure of the results of removed work, every audience
 PracticesPrivacyRepository#runtimeResults ALL_ROWS NEVER_SERVED a deletion at the tool finds the results of the reviews that read the removed work, every audience; ids only
-PracticesPrivacyRepository#sightedProblems ALL_ROWS NEVER_SERVED erasure finds the problems of the results that it deletes, every audience; ids only
+PracticesPrivacyRepository#lockSightedProblems ALL_ROWS NEVER_SERVED erasure locks the problems of the results that it deletes, every audience; ids only
 ProblemRepository#findByIdAndWorkspaceId CHECKED_IN_JAVA callers show a problem only through its result: history through its readable results, review lineage through findForStaff, the result route after ResultQueryFilter.forStaff; the preparation store reads one of the review being written
 ProblemRepository#findByWorkspaceIdAndIdIn CHECKED_IN_JAVA ids that the caller's own read chose: member problems after the guard, the advice writer's own sources
 ProblemRepository#findOfSubject ONE_REVIEW the review being written reads the problems of its own item, practice and subject. A board has its own item, so no board problem reaches another review

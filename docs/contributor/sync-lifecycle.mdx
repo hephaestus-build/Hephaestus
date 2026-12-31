@@ -1156,7 +1156,7 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
 | Per-integration job bodies | `…{github,gitlab,slack,outline}…IntegrationSyncRunner` |
 | Deletion sweeps | `GitHubDeletionSweepService`, `GitLabDeletionSweepService`, `OutlineDeletionSweep#tombstoneVanished` |
 | SCM erasure | `work.scm.workspace.ScmWorkspaceContentEraser`, `work.scm.workspace.adapter.ScmWorkspacePurgeAdapter` |
-| Erasure at the end of a connection | `ConnectionErasures`, `ConnectionResultErasure`, `OutlineAnswerErasure`, `SlackSessionErasure` |
+| Erasure at the end of a connection | `ConnectionErasures`, `ConnectionResultErasure`, `DocumentLooksErasure`, `SlackSessionErasure` |
 | Slack / Outline erasure | `SlackDataEraser`, `OutlineConnectionDataErasure`, `OutlinePurgeContributor` |
 | Monitor identity healing | `SyncTargetProvider#reconcileSyncTargetIdentity` / `#reconcileSyncTargetsForRepository` |
 | Subject grammar | The `*SubjectKeyDeriver` of each provider, `connections.inbox.ProviderEvent` |

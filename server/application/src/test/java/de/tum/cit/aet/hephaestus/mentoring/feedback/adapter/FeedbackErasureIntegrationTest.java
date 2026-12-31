@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.actions.action.CommentPlacements;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentoring.together.PlannedWords;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
@@ -49,6 +51,11 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private CommentPlacements.Writes writes;
+
+    private static final FeedbackErasure.Sighted NOTHING_PLANNED = new FeedbackErasure.Sighted(List.of(), List.of());
+
+    @Autowired
+    private ItemPlans plans;
 
     private Scenario scenario;
     private Scenario other;
@@ -103,8 +110,8 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
         UUID remaining = feedback(scenario, kept);
         UUID foreign = feedback(other, otherWorkspace);
 
-        int deleted = transactions.execute(status ->
-                erasure.eraseBasedOn(scenario.workspace().getId(), List.of(erased), ResultErasureCause.RETENTION));
+        int deleted = transactions.execute(status -> erasure.eraseBasedOn(
+                scenario.workspace().getId(), List.of(erased), NOTHING_PLANNED, ResultErasureCause.RETENTION));
 
         assertThat(deleted).isOne();
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", citing)).isZero();
@@ -129,11 +136,54 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
         UUID kept = result(data.onOtherWork(scenario));
         UUID remaining = feedback(scenario, kept);
 
-        int deleted = transactions.execute(status ->
-                erasure.eraseBasedOn(scenario.workspace().getId(), List.of(erased), ResultErasureCause.WITHDRAWAL));
+        int deleted = transactions.execute(status -> erasure.eraseBasedOn(
+                scenario.workspace().getId(), List.of(erased), NOTHING_PLANNED, ResultErasureCause.WITHDRAWAL));
 
         assertThat(deleted).isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", remaining)).isOne();
+    }
+
+    @Test
+    void shouldForgetTheWordsOfTheSightedProblemsAlsoWhenNoFeedbackCitesTheResult() {
+        UUID erased = result(scenario);
+        var told = PlannedWords.of(erased);
+        var elsewhere = PlannedWords.of(result(data.onOtherWork(scenario)));
+        var foreign = PlannedWords.of(result(other));
+
+        // The ids of another workspace open nothing there.
+        transactions.executeWithoutResult(status -> erasure.eraseBasedOn(
+                scenario.workspace().getId(),
+                List.of(erased),
+                new FeedbackErasure.Sighted(
+                        List.of(told.itemId(), foreign.itemId()), List.of(told.problemId(), foreign.problemId())),
+                ResultErasureCause.WITHDRAWAL));
+
+        assertThat(told.forgotten()).isTrue();
+        assertThat(elsewhere.forgotten()).isFalse();
+        assertThat(foreign.forgotten()).isFalse();
+    }
+
+    /** A step on the plan that came first can write the words again. The erasure waits for it, so none stay. */
+    @Test
+    void shouldForgetTheWordsThatAStepOnThePlanWritesMeanwhile() throws Exception {
+        long workspace = scenario.workspace().getId();
+        UUID erased = result(scenario);
+        var told = PlannedWords.of(erased);
+        var step = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> plans.hold(workspace, told.itemId()),
+                () -> jdbc.update(
+                        "UPDATE feedback_plan_problem SET names = '{people-jonas}' WHERE item_id = ?", told.itemId()));
+        var late = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> erasure.forgetWords(
+                workspace, new FeedbackErasure.Sighted(List.of(told.itemId()), List.of(told.problemId())))));
+        step.commitAfter(
+                late,
+                () -> assertThat(step.blockedStatements())
+                        .anySatisfy(statement -> assertThat(statement).containsIgnoringCase("item_news_head")));
+        late.get(30, TimeUnit.SECONDS);
+
+        assertThat(told.forgotten()).isTrue();
     }
 
     @Test
@@ -143,7 +193,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
         copy(scenario, citing, "WRITE_STARTED", Instant.now());
 
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> erasure.eraseBasedOn(
-                        scenario.workspace().getId(), List.of(erased), ResultErasureCause.WITHDRAWAL)))
+                        scenario.workspace().getId(), List.of(erased), NOTHING_PLANNED, ResultErasureCause.WITHDRAWAL)))
                 .isInstanceOf(PersonDataCopyUnresolved.class)
                 .hasMessageContaining("unresolved provider write");
 
@@ -156,7 +206,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
         UUID citing = feedback(scenario, erased);
 
         assertThatThrownBy(() -> erasure.eraseBasedOn(
-                        scenario.workspace().getId(), List.of(erased), ResultErasureCause.WITHDRAWAL))
+                        scenario.workspace().getId(), List.of(erased), NOTHING_PLANNED, ResultErasureCause.WITHDRAWAL))
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> erasure.requireWorkspaceAcknowledged(
                         scenario.workspace().getId()))
@@ -217,7 +267,8 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
         var deletion = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> assertThat(erasure.eraseBasedOn(workspace, List.of(result), ResultErasureCause.WITHDRAWAL))
+                () -> assertThat(erasure.eraseBasedOn(
+                                workspace, List.of(result), NOTHING_PLANNED, ResultErasureCause.WITHDRAWAL))
                         .isOne());
         var late = CompletableFuture.supplyAsync(() -> transactions.execute(status -> writes.confirmPosted(
                 workspace, text, copy, Instant.now(), new CommentPlacements.Location("edited-note", null, null))));

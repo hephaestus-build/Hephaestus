@@ -97,6 +97,7 @@ public class ResultRetentionService {
                         .containsAll(ids)) throw new IllegalStateException("The retained result is missing.");
                 var deleted = results.withoutFeedbackBasis(workspaceId, ids.toArray(UUID[]::new));
                 var sighted = problems.findSightedIds(workspaceId, deleted.toArray(UUID[]::new));
+                erasure.forgetWords(workspaceId, new FeedbackErasure.Sighted(worked, sighted));
                 results.keepReplaced(workspaceId, deleted.toArray(UUID[]::new));
                 int removed = results.deleteWithoutFeedbackBasis(workspaceId, deleted.toArray(UUID[]::new));
                 problems.deleteWithoutSighting(workspaceId, sighted.toArray(UUID[]::new));

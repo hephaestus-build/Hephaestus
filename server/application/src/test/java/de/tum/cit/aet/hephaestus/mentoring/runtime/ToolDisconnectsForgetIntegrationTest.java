@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -10,11 +11,16 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.DeleteAgain;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetLooks;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetMessage;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionMessageRemoved;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionWords;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
+import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -28,7 +34,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** A workspace connects a tool twice, and disconnects it twice. */
 @Tag("integration")
 class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrationTest<ToolDisconnects, ForgetTool> {
-    private final RuntimeRequests requests = new RuntimeRequests("{\"ok\":true,\"value\":{\"position\":1}}");
+    private final RuntimeRequests requests = new RuntimeRequests(
+            "{\"ok\":true,\"value\":{\"position\":1,\"ended\":{\"notes\":0,\"turns\":0,\"messages\":1}}}");
+    private final Set<Long> withoutExport = new HashSet<>();
     private long subject;
 
     private static ForgetTool event(long workspace, String at) {
@@ -46,14 +54,22 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
         var sessions = mock(SessionRecordRepository.class);
         when(sessions.findMentors(anyLong())).thenReturn(List.of("mentor:" + workspace + "/7"));
         when(sessions.findAddresses(anyLong())).thenReturn(List.of("mentor:" + workspace + "/7"));
+        new MarkedSessions(sessions);
+        var owners = mock(OwnerScope.class);
+        var exports = mock(ExportSources.class);
+        doAnswer(call -> withoutExport.add(call.getArgument(0))).when(exports).changed(anyLong());
+        var transactions = new TransactionTemplate(mock(PlatformTransactionManager.class));
+        var clock = Clock.fixed(Instant.parse("2026-01-03T00:00:00Z"), ZoneOffset.UTC);
         return new ToolDisconnects(
                 requests.runtime(),
                 sessions,
-                mock(OwnerScope.class),
-                mock(ExportSources.class),
-                new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                owners,
+                exports,
+                transactions,
                 mock(ApplicationEventPublisher.class),
-                Clock.fixed(Instant.parse("2026-01-03T00:00:00Z"), ZoneOffset.UTC));
+                clock,
+                new CopyEnds(requests.runtime(), sessions, owners, exports, transactions, clock),
+                mock(SessionWords.class));
     }
 
     @Override
@@ -90,6 +106,32 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
         }
     }
 
+    /** The Mentors of two people each lose a message. */
+    @Nested
+    class Removals implements IdempotentListenerIntegrationTest<ToolDisconnects, SessionMessageRemoved> {
+        private SessionMessageRemoved event(int person) {
+            return new SessionMessageRemoved(
+                    UUID.randomUUID(), subject, "mentor:" + subject + "/" + (subject * 10 + person), "main", "m-1");
+        }
+
+        @Override
+        public Events<SessionMessageRemoved> newEvents() {
+            subject++;
+            return new Events<>(event(1), event(2));
+        }
+
+        @Override
+        public void deliver(SessionMessageRemoved event) {
+            disconnects(event.workspaceId()).forget(event);
+        }
+
+        @Override
+        public Object stateAfter(Events<SessionMessageRemoved> events) {
+            long workspace = events.first().workspaceId();
+            return List.of(withoutExport.contains(workspace * 10 + 1), withoutExport.contains(workspace * 10 + 2));
+        }
+    }
+
     /** A person deleted one message and then the whole conversation, and a restore repeats both. */
     @Nested
     class Deletions implements IdempotentListenerIntegrationTest<ToolDisconnects, DeleteAgain> {
@@ -119,7 +161,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
     @Nested
     class Looks implements IdempotentListenerIntegrationTest<ToolDisconnects, ForgetLooks> {
         private ForgetLooks event(String at) {
-            return new ForgetLooks(UUID.randomUUID(), subject, Instant.EPOCH, Instant.parse(at));
+            return new ForgetLooks(UUID.randomUUID(), subject, Instant.EPOCH, Instant.parse(at), null);
         }
 
         @Override
@@ -139,11 +181,11 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
         }
     }
 
-    /** The results of one item about one person are erased twice. */
+    /** The results of one item are erased twice. */
     @Nested
     class Results implements IdempotentListenerIntegrationTest<ToolDisconnects, ResultsErased> {
         private ResultsErased event(String since) {
-            return new ResultsErased(UUID.randomUUID(), subject, 4, Set.of(7L), Instant.parse(since));
+            return new ResultsErased(UUID.randomUUID(), subject, Set.of(4L), Instant.parse(since));
         }
 
         @Override
@@ -159,6 +201,54 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
 
         @Override
         public Object stateAfter(Events<ResultsErased> events) {
+            return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
+        }
+    }
+
+    /** A document is deleted, and then its collection. */
+    @Nested
+    class Documents implements IdempotentListenerIntegrationTest<ToolDisconnects, ItemsErased> {
+        private ItemsErased event(Set<Long> items) {
+            return new ItemsErased(UUID.randomUUID(), subject, items, Instant.EPOCH, null);
+        }
+
+        @Override
+        public Events<ItemsErased> newEvents() {
+            subject++;
+            return new Events<>(event(Set.of(4L)), event(Set.of(4L, 5L)));
+        }
+
+        @Override
+        public void deliver(ItemsErased event) {
+            disconnects(event.workspaceId()).forget(event);
+        }
+
+        @Override
+        public Object stateAfter(Events<ItemsErased> events) {
+            return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
+        }
+    }
+
+    /** The erasure of a person ends the copies of what they wrote, and later the erasure of another person does. */
+    @Nested
+    class Copies implements IdempotentListenerIntegrationTest<ToolDisconnects, PersonWorkErased> {
+        private PersonWorkErased event(String since) {
+            return new PersonWorkErased(UUID.randomUUID(), subject, Instant.parse(since));
+        }
+
+        @Override
+        public Events<PersonWorkErased> newEvents() {
+            subject++;
+            return new Events<>(event("2026-01-01T00:00:00Z"), event("2026-01-02T00:00:00Z"));
+        }
+
+        @Override
+        public void deliver(PersonWorkErased event) {
+            disconnects(event.workspaceId()).forget(event);
+        }
+
+        @Override
+        public Object stateAfter(Events<PersonWorkErased> events) {
             return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
         }
     }

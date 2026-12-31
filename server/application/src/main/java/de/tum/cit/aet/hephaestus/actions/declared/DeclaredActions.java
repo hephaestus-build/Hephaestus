@@ -439,6 +439,12 @@ public class DeclaredActions {
         return keys.isEmpty() ? 0 : rows.erase(workspaceId, keys.toArray(String[]::new));
     }
 
+    /** Whether an action of the workspace may be in its tool now, and Hephaestus still has to learn its outcome. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean anyWriteUnderWay(long workspaceId) {
+        return rows.anyWriteUnderWay(workspaceId, DeclaredActionAdapter.idempotencyKey(workspaceId, ""));
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void eraseWorkspace(long workspaceId) {
         rows.eraseWorkspace(workspaceId);

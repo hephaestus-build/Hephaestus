@@ -83,7 +83,12 @@ export const envelope = z.strictObject({
 		z.strictObject({ kind: z.literal("forget"), connection: id }),
 		z.strictObject({ kind: z.literal("unsaid"), surface: surface.options[1], nativeId: id }),
 		z.strictObject({ kind: z.literal("deleted"), conversation: id, message: id.optional() }),
-		z.strictObject({ kind: z.literal("uncopy"), from: at, to: at }),
+		z.strictObject({
+			kind: z.literal("uncopy"),
+			from: at,
+			to: at,
+			items: z.array(id).min(1).optional(),
+		}),
 	]),
 }) satisfies z.ZodType<Envelope>;
 export const history = z.union([

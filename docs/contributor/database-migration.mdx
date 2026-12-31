@@ -707,7 +707,7 @@ The drill does not start the workflow in the private runtime.
 
 If the previous release has sandboxes, the drill adds a sandbox claim after the servers stop.
 The commands of [Remove previous sandbox workloads](../admin/upgrade#remove-previous-sandbox-workloads) must fail while the claim cannot be deleted.
-They must remove it on the next run.
+They must remove it on the next run, with the file that the drill put in its workspace.
 
 If the previous release stores personal goals, the drill also saves one before the upgrade.
 After the upgrade, the profile of the person must hold the same words.

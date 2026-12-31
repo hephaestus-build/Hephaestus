@@ -86,10 +86,10 @@ class LocalMentorAuthorization implements MentorAuthorization {
     }
 
     @Override
-    public Recheck holdMember(long accountId, long workspaceId) {
+    public Recheck holdMember(long accountId, long workspaceId, OnBusy onBusy) {
         return then(
-                held(hold(Guard.ACCOUNT, OnBusy.FAIL_WORK, () -> accounts.holdActive(accountId))),
-                () -> held(hold(Guard.MEMBERSHIP, OnBusy.FAIL_WORK, () -> membership(workspaceId, accountId))));
+                held(hold(Guard.ACCOUNT, onBusy, () -> accounts.holdActive(accountId))),
+                () -> held(hold(Guard.MEMBERSHIP, onBusy, () -> membership(workspaceId, accountId))));
     }
 
     private Hold<Boolean> membership(long workspaceId, long accountId) {

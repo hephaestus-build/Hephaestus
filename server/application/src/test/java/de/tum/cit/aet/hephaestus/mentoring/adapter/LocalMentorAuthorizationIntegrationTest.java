@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentoring.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentoring.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentoring.spi.MentorAuthorization.Capture;
+import de.tum.cit.aet.hephaestus.mentoring.spi.MentorAuthorization.OnBusy;
 import de.tum.cit.aet.hephaestus.mentoring.spi.MentorAuthorization.Recheck;
 import de.tum.cit.aet.hephaestus.mentoring.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentoring.spi.Transport;
@@ -395,7 +396,7 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         var holding = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> assertThat(authorization.holdMember(account, workspaceId()))
+                () -> assertThat(authorization.holdMember(account, workspaceId(), OnBusy.FAIL_WORK))
                         .isEqualTo(Recheck.CURRENT));
 
         var leave = CompletableFuture.runAsync(() -> memberships.leave(workspaceId(), account));
@@ -438,13 +439,13 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
             return answer;
         });
         var reader = new LocalMentorAuthorization(watchedAccounts, workspaceGenerations, watchedMembers, meters);
-        var answer = inTransaction(() -> reader.holdMember(account, workspaceId()));
+        var answer = inTransaction(() -> reader.holdMember(account, workspaceId(), OnBusy.FAIL_WORK));
         assertThat(committed).as("the first read met the writer").isTrue();
         return answer;
     }
 
     private Recheck holdMember() {
-        return inTransaction(() -> authorization.holdMember(account, workspaceId()));
+        return inTransaction(() -> authorization.holdMember(account, workspaceId(), OnBusy.FAIL_WORK));
     }
 
     /** The stamp, if any. A busy answer fails the test: no writer holds a guard here. */

@@ -2506,8 +2506,15 @@ CREATE TABLE public.session (
     account_id bigint CONSTRAINT sfk_session_account REFERENCES public.account(id) ON DELETE RESTRICT,
     state text NOT NULL DEFAULT 'OPEN' CONSTRAINT ck_session_state CHECK (state IN ('OPEN', 'CLOSED')),
     created_at timestamp with time zone NOT NULL DEFAULT now(),
-    -- When the oldest text that the session must still remove was due. NULL means that nothing waits.
-    retention_due timestamp with time zone,
+    -- What the session wrote after a look in this time must end. NULL means that nothing waits.
+    copies_gone_from timestamp with time zone,
+    copies_gone_to timestamp with time zone,
+    -- The items that such a look showed. NULL means every look in this time.
+    copies_gone_items bigint[],
+    CONSTRAINT ck_session_copies_gone CHECK (CASE WHEN copies_gone_from IS NULL
+        THEN copies_gone_to IS NULL AND copies_gone_items IS NULL
+        ELSE copies_gone_to IS NOT NULL AND copies_gone_from <= copies_gone_to
+            AND (copies_gone_items IS NULL OR cardinality(copies_gone_items) > 0) END),
     CONSTRAINT ck_session_address CHECK (CASE WHEN account_id IS NULL
         THEN address ~ '^work:[^[:cntrl:][:space:]]{1,200}$'
         ELSE address = 'mentor:' || workspace_id::text || '/' || account_id::text END)
@@ -2550,10 +2557,19 @@ BEGIN
         RETURN;
     END IF;
     -- The Mentor that stays gets a row before its store takes the words in, so an erasure reaches it.
-    INSERT INTO public.session (address, workspace_id, account_id, state, created_at)
-    SELECT 'mentor:' || s.workspace_id::text || '/' || other_id::text, s.workspace_id, other_id, s.state, s.created_at
+    -- What the other session must still end moves with its words.
+    INSERT INTO public.session AS stays (address, workspace_id, account_id, state, created_at, copies_gone_from, copies_gone_to,
+        copies_gone_items)
+    SELECT 'mentor:' || s.workspace_id::text || '/' || other_id::text, s.workspace_id, other_id, s.state, s.created_at,
+        s.copies_gone_from, s.copies_gone_to, s.copies_gone_items
     FROM public.session s WHERE s.account_id = subject_id
-    ON CONFLICT (address) DO NOTHING;
+    ON CONFLICT (address) DO UPDATE SET
+        copies_gone_from = LEAST(stays.copies_gone_from, excluded.copies_gone_from),
+        copies_gone_to = GREATEST(stays.copies_gone_to, excluded.copies_gone_to),
+        copies_gone_items = CASE WHEN stays.copies_gone_from IS NULL THEN excluded.copies_gone_items
+            WHEN excluded.copies_gone_from IS NULL THEN stays.copies_gone_items
+            WHEN stays.copies_gone_items IS NULL OR excluded.copies_gone_items IS NULL THEN NULL
+            ELSE ARRAY(SELECT DISTINCT unnest(stays.copies_gone_items || excluded.copies_gone_items) ORDER BY 1) END;
     RETURN QUERY DELETE FROM public.session s WHERE s.account_id = subject_id RETURNING s.*;
 END $$;
 REVOKE ALL ON FUNCTION public.take_sessions(text, bigint, bigint) FROM PUBLIC;

@@ -3,6 +3,7 @@ import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Delivery } from "#src/contract/session.ts";
 import { profile } from "#src/session/java.ts";
+import { replyId } from "#src/session/journal.ts";
 import type { Link } from "#src/session/timeline.ts";
 import {
 	answered,
@@ -118,6 +119,8 @@ export function tools(desk: Desk) {
 					}
 					links.set(id, { kind: "RESULT", id, text: sentence });
 				}
+				// The conversation can change while Java answers.
+				placed(desk, api);
 				storage.transactionSync(() =>
 					journal.timeline.progress(
 						turn,
@@ -127,7 +130,7 @@ export function tools(desk: Desk) {
 						to.kind === "app" ? text : undefined,
 					),
 				);
-				let status: Delivery = { state: "confirmed", nativeId: `reply:${turn.position}` };
+				let status: Delivery = { state: "confirmed", nativeId: replyId(turn) };
 				if (to.kind === "tool") {
 					// A direct message leaves through Java. The app message is a row of this store.
 					const key = await keyed(desk, turn, "reply", { to, text });
@@ -137,6 +140,7 @@ export function tools(desk: Desk) {
 							sending(desk, turn, key, {
 								key,
 								to,
+								message: replyId(turn),
 								answers: turn.asked?.nativeId,
 								replyTo: turn.asked?.replyTo,
 								text,
@@ -146,8 +150,10 @@ export function tools(desk: Desk) {
 						)
 						.catch(() => ({ state: "uncertain", reason: "No delivery receipt" }));
 				}
-				if (journal.current(turn)) {
-					storage.transactionSync(() => journal.finish(turn, status, text, [...links.values()]));
+				// The message has left, also when the transcript was dropped meanwhile.
+				const now = journal.turn(turn.position);
+				if (now && journal.current(now)) {
+					storage.transactionSync(() => journal.finish(now, status, text, [...links.values()]));
 				}
 				return report(
 					status.state === "confirmed" ? "Sent." : `Not confirmed: ${status.reason}`,
@@ -161,8 +167,11 @@ export function tools(desk: Desk) {
 				'What Hephaestus observed in this person\'s work. {"op":"list"} lists the observations, newest first; add "since" (a time) or "limit". {"op":"one","id":"..."} shows one in full, with its evidence.',
 			parameters: obj({ request: str() }),
 			replay: "safe",
-			execute: async (a) => {
-				const { text } = await java.results(observations.parse(JSON.parse(a.request)));
+			execute: async (a, api) => {
+				const { text, items } = await java.results(observations.parse(JSON.parse(a.request)));
+				if (items) {
+					desk.showed.set(api.callId, items);
+				}
 				return report(text);
 			},
 		}),
@@ -190,6 +199,7 @@ export function tools(desk: Desk) {
 					}),
 				);
 				answered(desk, turn, token, taken);
+				desk.showed.set(api.callId, [item]);
 				if (!taken.ok) {
 					return report(
 						taken.reason === "told"
@@ -205,7 +215,7 @@ export function tools(desk: Desk) {
 		defineTool({
 			name: "profile",
 			description:
-				'Change the person\'s profile when they ask for it or agree: a learning goal {"op":"goal","id":"the ID of a goal that you change, none for a new goal","words":"...","state":"active, reached or ended"} or how they want feedback {"op":"preference","on":"always","words":"..."}.',
+				'Change the person\'s profile when they ask for it or agree. The words are about this person only and name nobody else: a learning goal {"op":"goal","id":"the ID of a goal that you change, none for a new goal","words":"...","state":"active, reached or ended"} or how they want feedback {"op":"preference","on":"always","words":"..."}.',
 			parameters: obj({ change: str() }),
 			replay: "safe",
 			execute: async (a, api) => {

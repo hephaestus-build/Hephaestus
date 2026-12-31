@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Admit;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Copies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Left;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.OutsideCopies;
@@ -38,6 +39,15 @@ public class PersonDataRegistry {
     @Autowired
     public PersonDataRegistry(List<DataOwner> owners) {
         this(owners, ErasureOrder.STEPS);
+    }
+
+    /** In the transaction that admits or resumes an erasure. */
+    void admit(Map<String, PersonDataSelection> selections, PersonScope scope) {
+        for (var store : stores) {
+            var selection = selections.get(store.store());
+            if (selection != null && !selection.rows().isEmpty())
+                store.owner().erase(new Admit(store.store(), selection, scope));
+        }
     }
 
     PersonDataRegistry(List<DataOwner> modules, List<ErasureOrder.Step> order) {

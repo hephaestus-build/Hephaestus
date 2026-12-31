@@ -3313,8 +3313,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** The higher of the sequence and its table's highest ID: other tests leave rows with fixed IDs above it. */
     private long highest(JournalIdSequence sequence) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT GREATEST((SELECT last_value FROM %s), (SELECT COALESCE(max(id), 0) FROM public.%s))"
-                        .formatted(sequence.sequence(), sequence.table()),
+                "SELECT GREATEST((SELECT last_value FROM %s), (SELECT COALESCE(max(id), 0) FROM %s))"
+                        .formatted(sequence.sequence(), sequence.relation()),
                 Long.class));
     }
 

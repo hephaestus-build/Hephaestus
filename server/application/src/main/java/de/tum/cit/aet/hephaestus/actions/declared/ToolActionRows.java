@@ -49,6 +49,14 @@ interface ToolActionRows extends Repository<ToolAction, ToolAction.Key> {
             """)
     List<Stored> onItem(long workspaceId, long connectionId, String itemKind, String item);
 
+    /** Whether an outbox action whose key starts with the prefix started its write and has not ended. */
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM agent_action
+             WHERE workspace_id = :workspaceId AND starts_with(idempotency_key, :prefix)
+               AND write_started_at IS NOT NULL AND ended_at IS NULL)
+            """, nativeQuery = true)
+    boolean anyWriteUnderWay(long workspaceId, String prefix);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             value = "DELETE FROM tool_action WHERE workspace_id = :workspaceId AND action_key = ANY(:keys)",
