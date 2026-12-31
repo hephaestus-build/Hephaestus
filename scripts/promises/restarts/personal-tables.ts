@@ -61,7 +61,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"gitlab.merge_request_assignee",
 		"gitlab.milestone",
 		"gitlab.note",
-		"gitlab.project_member",
 		"gitlab.reviewer",
 	],
 	"It needs GitHub, Slack or Outline.": [
