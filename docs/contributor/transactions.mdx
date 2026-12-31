@@ -284,10 +284,11 @@ A transaction that holds a later lock and needs an earlier one asks without wait
   The send tries again a few times, each time in a new transaction, and then ends as a normal retry.
 - **The workspace, account and membership rows, by a run of a review.** `RunAuthority.held` takes them in share mode after the context fence and before the review (`Members.mayServeHeld`).
   It waits for none of them. If another transaction changes one, the callback stops, and the runtime calls again.
-- **The workspace and membership rows, by a new question.** The question holds its person's write fence, the account row and the conversation.
-  It then takes the key of the workspace row and the membership row in share mode (`Members.tryHold`).
-  It waits for neither. A leave holds the workspace row while it waits for the membership or the account, so a wait here could close a cycle.
-  If another transaction changes the membership, nothing is stored. The app answers `409`, and a Slack event comes again.
+- **The workspace key, by a new question.** The question holds the account row in share mode.
+  A leave or removal must update that row before it can commit (`membership_narrows_person`).
+  `Members.tryHold` takes the workspace key without waiting and then reads the membership.
+  A workspace deletion can wait for the account, so a wait here could close a cycle.
+  A change to Get started can write the membership while the question proceeds.
 
 #### Exceptions that close no cycle
 

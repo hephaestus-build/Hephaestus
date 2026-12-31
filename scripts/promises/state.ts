@@ -7,6 +7,7 @@
  * `PG*` variables.
  */
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 import { Client } from "pg";
 
@@ -46,6 +47,26 @@ const together = async <T>(work: (query: Query) => Promise<T>): Promise<T> =>
 async function insert(text: string, values: readonly unknown[]): Promise<string> {
 	const [row] = await query(`${text} RETURNING id`, values);
 	return String(row?.id);
+}
+
+/** Hold the checklist write open until the other request answers. */
+export async function whileHidingGetStarted<T>(
+	workspace: TeamWorkspace,
+	person: Person,
+	send: () => Promise<T>,
+): Promise<T> {
+	const account = await accountOf(person);
+	return together(async (ask) => {
+		const rows = await ask(
+			`UPDATE membership SET get_started_hidden_at = now()
+			WHERE workspace_id = $1 AND account_id = $2 AND left_at IS NULL RETURNING account_id`,
+			[workspace.id, account],
+		);
+		if (rows.length !== 1) {
+			throw new Error("The member could not hide Get started");
+		}
+		return send();
+	});
 }
 
 /** The person now works in the workspace. */
@@ -739,7 +760,113 @@ export async function storedRun(result: string, marker: string) {
 	if (found === undefined) {
 		throw new Error(`no run gave the result ${result}`);
 	}
-	return { run: String(found.run), target: String(found.target), detail };
+	return { run: String(found.run), target: String(found.target), detail, text: marker };
+}
+
+/** The length-prefixed fields of CanonicalDigest, used by EvidenceKeys and AdmittedSourceOperations. */
+function fields(...parts: (string | number)[]): string {
+	const digest = createHash("sha256");
+	for (const part of parts) {
+		const length = Buffer.alloc(4);
+		length.writeInt32BE(typeof part === "number" ? part : Buffer.byteLength(part));
+		digest.update(length);
+		if (typeof part === "string") digest.update(part);
+	}
+	return digest.digest("hex");
+}
+
+/** Supply the evidence of a finished run that the stand-in model never executes. */
+export async function makeRunReadable(
+	workspace: TeamWorkspace,
+	reader: Person,
+	{ run, detail, text }: Awaited<ReturnType<typeof storedRun>>,
+) {
+	const account = await accountOf(reader);
+	const [row] = await query(
+		`SELECT r.id, r.audience, r.item_id, r.item_version, i.source_id
+		FROM review_assignment a JOIN review r ON r.id = a.review_id JOIN item i ON i.id = r.item_id
+		WHERE a.workspace_id = $1 AND a.run_id = $2`,
+		[workspace.id, run],
+	);
+	if (!row) throw new Error(`No review for run ${run}`);
+	const ws = workspace.id;
+	const review = String(row.id);
+	const audience = String(row.audience);
+	const work = String(row.item_id);
+	const revision = String(row.item_version);
+	const version = "3.5.0";
+	const catalog = readFileSync(
+		new URL(
+			`../../server/application/src/main/resources/contracts/source-use/${version}/catalog.json`,
+			import.meta.url,
+		),
+	);
+	const binding = fields(
+		createHash("sha256").update(catalog).digest("hex"),
+		"gitlab.scm.pull_request.read",
+		version,
+		"AUTOMATED_PRACTICE_REVIEW",
+		ws,
+		work,
+		workspace.connectionId,
+		String(row.source_id),
+		workspace.repositoryId,
+		revision,
+		account,
+		"1",
+		audience,
+		"review",
+	);
+	const manifest = randomUUID();
+	const pin = { work, revision, manifest: { id: manifest, digest: sha256(text) } };
+	const step = randomUUID();
+	const endpoint = process.env.HEPHAESTUS_EVIDENCE_ENDPOINT;
+	const bucket = process.env.HEPHAESTUS_EVIDENCE_BUCKET;
+	if (!endpoint || !bucket) throw new Error("Missing stand-in evidence bucket");
+	const put = await fetch(new URL(`/${bucket}/captures/${ws}/${step}`, endpoint), {
+		method: "PUT",
+		body: text,
+	});
+	const objectVersion = put.headers.get("x-amz-version-id");
+	if (!put.ok || !objectVersion) throw new Error(`Could not store the step: ${put.status}`);
+	await together(async (ask) => {
+		await ask(
+			`INSERT INTO artifact (workspace_id, id, review_id, request_key, state, created_at, expires_at, object_version, metadata)
+			VALUES ($1, $2, $3, $4, 'ready', now(), now() + interval '1 day', NULL, $5),
+				($1, $6, $3, $7, 'ready', now(), now() + interval '1 day', $8, $9)`,
+			[
+				ws,
+				manifest,
+				review,
+				fields("review", review, work),
+				JSON.stringify({
+					requestDigest: sha256(text),
+					authority: fields(ws, review, audience, account, "1"),
+					pin,
+					bytes: Buffer.byteLength(text),
+				}),
+				step,
+				fields("detail", run, detail, 1),
+				objectVersion,
+				JSON.stringify({
+					requestDigest: sha256(text),
+					authority: "run-detail",
+					pin: { id: detail, digest: sha256(text), parts: 1 },
+					bytes: Buffer.byteLength(text),
+				}),
+			],
+		);
+		await ask(
+			`INSERT INTO artifact_dependency (workspace_id, artifact_id, ordinal, account_id, source_key)
+			SELECT $1, id, ordinal, account_id, source_key FROM unnest($2::uuid[]) id
+			CROSS JOIN (VALUES (-1,$3::bigint,NULL), (1,NULL,$4::text), (2,NULL,$5::text)) d(ordinal,account_id,source_key)`,
+			[ws, [manifest, step], account, binding, fields("seal", 1, binding)],
+		);
+		await ask(
+			"UPDATE review SET requested_by_id = $3, runtime_manifest_id = $4, runtime_pin = $5 WHERE workspace_id = $1 AND id = $2",
+			[ws, review, account, manifest, JSON.stringify(pin)],
+		);
+	});
 }
 
 /** An answered call in the run that ended the review. The step of the call keeps `text`, which can be private. */

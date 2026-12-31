@@ -55,15 +55,13 @@ class MembersAdapter implements Members {
         return busy ? new ServingAnswer.Wait(WaitReason.BUSY) : answer;
     }
 
-    /** The last read tells a membership that the lock left out from none. */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public WorkspaceLocks.Hold tryHold(long workspaceId, long accountId) {
         if (workspaces.lockStatusForKeyShareOrSkip(workspaceId).isEmpty()) return WorkspaceLocks.Hold.BUSY;
-        boolean held =
-                !memberships.lockForShareOrSkip(workspaceId, Set.of(accountId)).isEmpty();
-        if (!memberships.isCurrentMember(workspaceId, accountId)) return WorkspaceLocks.Hold.INACTIVE;
-        return held ? WorkspaceLocks.Hold.ACTIVE : WorkspaceLocks.Hold.BUSY;
+        return memberships.isCurrentMember(workspaceId, accountId)
+                ? WorkspaceLocks.Hold.ACTIVE
+                : WorkspaceLocks.Hold.INACTIVE;
     }
 
     /** A row that a lock leaves out is changing now, or it does not exist. A plain read still finds only the first. */

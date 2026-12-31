@@ -35,8 +35,8 @@ public interface MentorAuthorization {
 
     /**
      * Whether the account is active and a current member of the workspace. Holds both until the caller's transaction
-     * ends, so a block and a leave commit after the caller. It holds the membership and not the workspace, because each
-     * change of a setting writes the workspace.
+     * ends, so a block and a leave commit after the caller. The account guards membership, so changes to workspace
+     * settings and onboarding can proceed. A busy answer fails the work.
      */
     Recheck holdMember(long accountId, long workspaceId, OnBusy onBusy);
 

@@ -155,6 +155,8 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		asRecord(practice.currentVersion, "version").id,
 		"practice version",
 	);
+	// A saved case binds the AI choices of its owner and the people whose work it holds.
+	await owner.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
 	const savedCase = await made("/practice-trials/cases", {
 		trial: { practiceSlug: ids.practiceSlug, itemId: ids.itemId },
 	});
@@ -297,7 +299,13 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		workReview: workReview.reviewId,
 		workspace: workspace.slug,
 	};
-	return { ...base, secrets: { ...base.secrets, ...texts }, values, editor };
+	return {
+		...base,
+		secrets: { ...base.secrets, ...texts },
+		values,
+		editor,
+		runs: { own, operational },
+	};
 }
 
 /** The same with an AI client of the owner, on a server that has the tools for one. An address finds the work here. */
