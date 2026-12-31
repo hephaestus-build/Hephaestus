@@ -183,7 +183,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         FeedbackSettingsFixtures.pauses(workspace.getId(), 4);
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         piece = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
-        supportedItem = new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null);
+        supportedItem =
+                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null, "GITHUB");
     }
 
     private void supportOnWorkFeedback() {
