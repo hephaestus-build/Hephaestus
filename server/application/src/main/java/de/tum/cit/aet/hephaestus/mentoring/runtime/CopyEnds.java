@@ -64,6 +64,11 @@ class CopyEnds {
                     workspace, addresses.toArray(String[]::new), micros(from), micros(until()), array(items));
             return sessions.findPeople(workspace, addresses);
         }));
+        withdrawExports(people);
+    }
+
+    /** Withdraws the ready exports of these people in transactions of its own, so the caller can hold any lock. */
+    void withdrawExports(List<Long> people) {
         people.forEach(account -> alone().executeWithoutResult(status -> {
             owners.ofJob(account);
             exports.withdrawReady(account);

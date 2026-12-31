@@ -36,6 +36,7 @@ class MentorHistoryTest {
     private final OwnerScope owners = mock(OwnerScope.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+    private final ExportSources exports = mock(ExportSources.class);
     private final EventPublicationStore publications = mock(EventPublicationStore.class);
     private final MentorHistory history = new MentorHistory(
             mock(MentorAbsorption.class),
@@ -47,7 +48,7 @@ class MentorHistoryTest {
                     new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
                     sessions,
                     owners,
-                    mock(ExportSources.class),
+                    exports,
                     mock(TransactionTemplate.class),
                     Clock.systemUTC()),
             publications);
@@ -91,7 +92,9 @@ class MentorHistoryTest {
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
         when(sessions.takeOfWorkspace(12)).thenReturn(List.of("mentor:12/8", "work:5"));
-        new SessionPurgeContributor(sessions, events).deleteWorkspaceData(12L);
+        var copies = mock(CopyEnds.class);
+        new SessionPurgeContributor(sessions, events, copies).deleteWorkspaceData(12L);
+        verify(copies).withdrawExports(List.of(8L));
         var order = inOrder(events);
         order.verify(events).publishEvent((Object) new EraseSession(12, "mentor:12/8"));
         order.verify(events).publishEvent((Object) new EraseSession(12, "work:5"));

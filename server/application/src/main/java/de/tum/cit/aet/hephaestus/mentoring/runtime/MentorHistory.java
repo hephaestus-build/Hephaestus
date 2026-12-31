@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.DeleteAgain;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetLooks;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetMessage;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
+import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -124,6 +125,9 @@ public class MentorHistory implements MentorContent, MentorAccountErasure {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void erase(EraseSession event) {
         String address = event.address();
+        // An export that was being built when the row went can have read the session before.
+        Long account = Sessions.personOf(event.workspaceId(), address);
+        if (account != null) copies.endExports(account);
         var reply = runtime.requireClient()
                 .post(
                         "control",
