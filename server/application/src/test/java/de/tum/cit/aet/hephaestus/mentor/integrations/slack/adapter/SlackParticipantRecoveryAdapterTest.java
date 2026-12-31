@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.integrations.slack.adapter;
 
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -18,11 +19,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.springframework.context.ApplicationEventPublisher;
 
 @Tag("unit")
 class SlackParticipantRecoveryAdapterTest extends BaseUnitTest {
@@ -30,34 +30,7 @@ class SlackParticipantRecoveryAdapterTest extends BaseUnitTest {
     private static final Instant DECIDED = Instant.parse("2026-02-01T00:00:00Z");
 
     @Mock
-    private SlackParticipantConsentRepository consents;
-
-    @Mock
-    private SlackChannelEvents channelEvents;
-
-    @Mock
-    private ApplicationEventPublisher events;
-
-    @Mock
     private SlackMessageRepository messages;
-
-    @Mock
-    private SlackThreadRepository threads;
-
-    @Mock
-    private ConversationFeedbackErasure feedback;
-
-    @Mock
-    private AccountIdentityQuery accounts;
-
-    @Mock
-    private GitProviderRegistry providers;
-
-    @Mock
-    private AgentActions actions;
-
-    @Mock
-    private ConversationContextFence contextFence;
 
     @Mock
     private SlackChannelConsentEventRepository consentEvents;
@@ -65,8 +38,24 @@ class SlackParticipantRecoveryAdapterTest extends BaseUnitTest {
     @Mock
     private ToolDisconnects mentors;
 
-    @InjectMocks
     private SlackParticipantRecoveryAdapter adapter;
+
+    @BeforeEach
+    void setUp() {
+        adapter = new SlackParticipantRecoveryAdapter(
+                mock(SlackParticipantConsentRepository.class),
+                mock(SlackChannelEvents.class),
+                event -> {},
+                messages,
+                mock(SlackThreadRepository.class),
+                mock(ConversationFeedbackErasure.class),
+                mock(AccountIdentityQuery.class),
+                mock(GitProviderRegistry.class),
+                mock(AgentActions.class),
+                mock(ConversationContextFence.class),
+                consentEvents,
+                mentors);
+    }
 
     @Test
     void shouldEndTheLooksWhenTheRestoreBroughtMessagesOfThePersonBack() {

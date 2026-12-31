@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.actions.action.LaneAction;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
@@ -20,6 +21,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -35,6 +37,7 @@ public class SlackNoticeActions {
     private final ObjectMapper mapper;
     private final GitProviderRegistry providers;
     private final ConversationSlackReplies replies;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public void reply(long workspaceId, String teamId, String userId, @Nullable Long accountId, SlackNotice notice) {
@@ -78,6 +81,8 @@ public class SlackNoticeActions {
         var subject = mentorSubject(workspaceId, answer.id());
         if (subject == null) return null;
         actions.withdrawWithKeyPrefix(workspaceId, prefix);
+        if (live(answer.state()))
+            actions.newestWithKeyPrefix(workspaceId, prefix).ifPresent(ended -> tellWithdrawn(workspaceId, ended));
         if (answer.receipt() != null) {
             var posted = SlackMessageContent.Receipt.from(mapper, answer.receipt());
             replies.removeMentorAnswer(
@@ -87,6 +92,21 @@ public class SlackNoticeActions {
                     new ConversationSlackReplies.Removal(team, posted.channelId(), null, ts, posted.ts(), deletedAt));
         }
         return subject;
+    }
+
+    /**
+     * The outbox tells an owner only about an end that an attempt reached, and a withdrawal ends a waiting answer without
+     * one. An answer that an attempt still holds ends there.
+     */
+    private void tellWithdrawn(long workspaceId, LaneAction answer) {
+        if (live(answer.state())) return;
+        String mentorKey = answer.idempotencyKey().split(":", -1)[7];
+        events.publishEvent(new MentorSlack.Settlement(
+                workspaceId, answer.id(), mentorKey, answer.state() == ActionState.UNCERTAIN ? "uncertain" : "failed"));
+    }
+
+    private static boolean live(ActionState state) {
+        return state == ActionState.ADMITTED || state == ActionState.EXECUTING;
     }
 
     private static String mentorPrefix(long workspaceId, String team, String channel, String ts) {
