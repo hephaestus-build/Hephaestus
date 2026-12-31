@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
@@ -61,9 +60,6 @@ class GitHubBackfillRepairTest extends BaseUnitTest {
     private SyncTargetProvider state;
 
     @Mock
-    private ActivityLedgerRepair ledger;
-
-    @Mock
     private RepositorySources repositorySources;
 
     @Mock
@@ -90,7 +86,6 @@ class GitHubBackfillRepairTest extends BaseUnitTest {
                 clients,
                 properties,
                 state,
-                ledger,
                 repositorySources,
                 SourceWritesFixture.over(new PassThroughTransactionTemplate()));
         target = SyncTargetTestBuilder.syncTarget()
@@ -229,10 +224,9 @@ class GitHubBackfillRepairTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRepairStoredLedgerOnAdminActionEvenWithoutAProviderGap() {
+    void shouldRestartNothingOnAdminActionWithoutAProviderGap() {
         when(field.toEntity(Integer.class)).thenReturn(100);
         repair.inspect(target, true);
-        verify(ledger).reconcileRepository(3, 8);
         verify(state, never()).restartCompletedBackfill(eq(3L), eq(7L), anyInt(), anyLong(), anyBoolean());
     }
 }

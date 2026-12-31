@@ -144,7 +144,7 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         assertEachDeliveryHasItsScope(target, other);
         // Both deliveries offer the opening, and each workspace records it once.
         for (var workspace : List.of(target, other)) {
-            new OpeningAssertions(jdbc, workspace.getId(), repository.getId()).assertOpenings(false, 1);
+            new OpeningAssertions(jdbc, workspace.getId()).assertOpenings(false, 1);
         }
     }
 
@@ -271,13 +271,6 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .satisfies(event ->
                         assertThat(event.context().scopeId()).isEqualTo(monitoredHere ? target.getId() : null));
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM activity_event WHERE workspace_id = ? AND repository_id = ? AND target_type = 'issue' AND target_id = ?",
-                        Long.class,
-                        target.getId(),
-                        related.getId(),
-                        issue.getId()))
-                .isEqualTo(monitoredHere ? 1L : 0L);
     }
 
     private Workspace workspace(String slug, String login) {

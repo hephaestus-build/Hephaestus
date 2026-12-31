@@ -24,20 +24,6 @@ class ActivityPersonWriteAdmissionTest extends BaseUnitTest {
     private Removals removals;
 
     @Test
-    void shouldAdmitOnlyTheExactNativeIdentityInAMixedSuppressedBatch() {
-        var permitted = actor(91L, 8L, 4242L);
-        var suppressed = actor(92L, 8L, 4243L);
-        var first = new PersonIdentity(8L, "4242", null);
-        var second = new PersonIdentity(8L, "4243", null);
-        when(users.users(List.of(91L, 92L))).thenReturn(List.of(permitted, suppressed));
-        when(removals.holdForWrite(List.of(first, second))).thenReturn(false);
-        when(removals.holdForWrite(List.of(first))).thenReturn(true);
-        when(removals.holdForWrite(List.of(second))).thenReturn(false);
-        assertThat(new ActivityPersonWriteAdmission(users, removals).holdActors(List.of(91L, 92L)))
-                .containsExactly(91L);
-    }
-
-    @Test
     void shouldRefuseAMissingActorWithoutInventingAnIdentity() {
         when(users.user(91L)).thenReturn(Optional.empty());
         assertThat(new ActivityPersonWriteAdmission(users, removals).holdActor(91L))
@@ -46,14 +32,16 @@ class ActivityPersonWriteAdmissionTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepEqualNativeKeysFromDifferentProvidersDistinct() {
-        var first = actor(91L, 8L, 4242L);
-        var second = actor(92L, 9L, 4242L);
-        when(users.users(List.of(91L, 92L))).thenReturn(List.of(first, second));
-        when(removals.holdForWrite(List.of(new PersonIdentity(8L, "4242", null), new PersonIdentity(9L, "4242", null))))
+    void shouldRefuseASuppressedActorByItsProviderAndNativeIdentity() {
+        when(users.user(91L)).thenReturn(Optional.of(actor(91L, 8L, 4242L)));
+        when(users.user(92L)).thenReturn(Optional.of(actor(92L, 9L, 4242L)));
+        when(removals.holdForWrite(List.of(new PersonIdentity(8L, "4242", null))))
+                .thenReturn(false);
+        when(removals.holdForWrite(List.of(new PersonIdentity(9L, "4242", null))))
                 .thenReturn(true);
-        assertThat(new ActivityPersonWriteAdmission(users, removals).holdActors(List.of(91L, 92L)))
-                .containsExactly(91L, 92L);
+        var admission = new ActivityPersonWriteAdmission(users, removals);
+        assertThat(admission.holdActor(91L)).isFalse();
+        assertThat(admission.holdActor(92L)).isTrue();
     }
 
     private static User actor(long id, long providerId, long nativeId) {

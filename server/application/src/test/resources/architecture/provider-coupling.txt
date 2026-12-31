@@ -3,9 +3,6 @@
 # item kind ("scm.*") or a provider (GITHUB, GITLAB, SLACK, OUTLINE, FIGMA) in a literal or an identifier.
 # Format: <file under src/main/java> <name> | <reason for a new name>.
 # Use the item kind's descriptor for its traits (ADR 0095). Remove a line with its last use.
-de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.java GITHUB
-de/tum/cit/aet/hephaestus/work/activity/overview/OpenWorkService.java GITLAB
-de/tum/cit/aet/hephaestus/work/activity/overview/WorkItemQueryRepository.java scm.domain
 de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java OUTLINE
 de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java OUTLINE
 de/tum/cit/aet/hephaestus/mentor/feedback/PinnedInlineAnchors.java scm.pull | Moved from mentor/handler/composition. The anchor must be on a changed line of the pinned diff.

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabCommitMergeRequestLinker;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabCommitSyncService;
@@ -64,8 +63,7 @@ import org.springframework.stereotype.Component;
 /**
  * Runs the repository phases of one GitLab scope's sync under project admission: the group milestone fan-out, then
  * each monitored repository's metadata, labels, milestones, issues, merge requests, collaborators and commits, then
- * the commit-to-merge-request link pass and the activity ledger repair, and, after the repository phase, the
- * sub-issues and issue dependencies. Each entity has its own sync service; a {@code null} one skips its step.
+ * the commit-to-merge-request link pass, and, after the repository phase, the sub-issues and issue dependencies. Each entity has its own sync service; a {@code null} one skips its step.
  * {@link GitLabScopeSync} calls these phases in its order.
  *
  * <p>GitLab's counterpart of {@code GitHubDataSyncService}.
@@ -79,7 +77,6 @@ public class GitLabRepositorySync {
     /** Longer than a proof of readers counts, so any proof that this bound calls current still has to age out. */
     private static final Duration PROOF_AGES_OUT_WITHIN = Duration.ofDays(30);
 
-    private final ActivityLedgerRepair activityLedgerRepair;
     private final SyncTargetProvider syncTargetProvider;
     private final ProjectRepository projects;
     private final ConnectedProjectRepository connected;
@@ -106,7 +103,6 @@ public class GitLabRepositorySync {
             GitLabGraphQlClientProvider graphQl,
             RepositorySources repositorySources,
             GitLabProjectSyncService projectSyncService,
-            ActivityLedgerRepair activityLedgerRepair,
             GitLabProjectAdmission admission,
             GitLabReadProgress progress,
             @Nullable GitLabLabelSyncService labelSync,
@@ -125,7 +121,6 @@ public class GitLabRepositorySync {
         this.graphQl = graphQl;
         this.repositorySources = repositorySources;
         this.projectSyncService = projectSyncService;
-        this.activityLedgerRepair = activityLedgerRepair;
         this.admission = admission;
         this.progress = progress;
         this.labelSync = labelSync;
@@ -890,31 +885,6 @@ public class GitLabRepositorySync {
             heldWatermarks.forEach((repositoryId, write) -> {
                 if (!unlinked.contains(repositoryId)) write.run();
             });
-        }
-
-        for (Project repo : availableRepos) {
-            var read = reads.get(repo.getId());
-            if (read == null || !current(read)) continue;
-            try {
-                admission.runWrite(
-                        admission.renewed(read),
-                        () -> activityLedgerRepair.reconcileRepository(session.scopeId(), repo.getId()));
-            } catch (SyncRunLostException lost) {
-                throw lost;
-            } catch (RuntimeException e) {
-                if (!current(read)) continue;
-                log.warn(
-                        "Activity ledger repair failed: workspaceId={}, repositoryId={}",
-                        session.scopeId(),
-                        repo.getId(),
-                        e);
-                GitLabSyncReports.warn(
-                        handle,
-                        SyncResult.Status.ABORTED_ERROR,
-                        SyncPhase.REPOSITORIES,
-                        "Activity repair",
-                        repo.getPathWithNamespace());
-            }
         }
 
         log.info(

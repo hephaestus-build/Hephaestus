@@ -235,7 +235,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     private GitHubIssueProcessor issueProcessor;
 
     private OpeningAssertions openings() {
-        return new OpeningAssertions(jdbc, workspace.getId(), repository.getId());
+        return new OpeningAssertions(jdbc, workspace.getId());
     }
 
     private ObjectNode openWork(Instant created) throws IOException {

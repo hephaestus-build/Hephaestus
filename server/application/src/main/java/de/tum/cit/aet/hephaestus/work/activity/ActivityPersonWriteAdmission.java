@@ -8,7 +8,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-// Bot activity must not create accounts.
+// A mark for a bot must not create an account.
 @Service
 @RequiredArgsConstructor
 public class ActivityPersonWriteAdmission {
@@ -21,18 +21,6 @@ public class ActivityPersonWriteAdmission {
 
     public boolean holdActor(long actorId) {
         return scm.user(actorId).map(this::hold).orElse(false);
-    }
-
-    public List<Long> holdActors(List<Long> actorIds) {
-        if (actorIds.isEmpty()) return List.of();
-        var actors = scm.users(actorIds);
-        var identities =
-                actors.stream().map(ActivityPersonWriteAdmission::identity).toList();
-        if (identities.isEmpty()) return List.of();
-        // Acquire the whole ordered lock set before filtering. Re-entry cannot invert the lock order.
-        if (removals.holdForWrite(identities))
-            return actors.stream().map(User::getId).toList();
-        return actors.stream().filter(this::hold).map(User::getId).toList();
     }
 
     private static PersonIdentity identity(User actor) {

@@ -5,14 +5,12 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabTablesIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabDiscussionWriter.Stored;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -113,40 +111,12 @@ class GitLabNoteIntegrationTest extends GitLabTablesIntegrationTest {
     @Test
     void shouldWithholdANoteStoredUnderItsEditorWhenAReadNamesItsErasedAuthor() {
         read(note(first, reviewer, "Original", AT));
-        long discussion = discussionRow();
-        long note = noteRow(first);
-        long other = otherWorkspaceWithFactsAbout(discussion, note);
         erase(author);
 
         assertThat(read(starter())).isEqualTo(new Stored(0, 0));
 
         assertWithheld(first);
         assertThat(discussionsOfChange()).isOne();
-        for (long workspace : List.of(workspaceId, other)) {
-            assertThat(actors(workspace, "review", discussion)).isEmpty();
-            assertThat(actors(workspace, "review_comment", note)).isEmpty();
-        }
-    }
-
-    /** The facts about the note follow its author. The review was reported for the editor, so it goes (#6206). */
-    @Test
-    void shouldMoveTheFactsOfANoteToItsAuthorInEveryWorkspace() {
-        read(note(first, reviewer, "Original", AT));
-        long discussion = discussionRow();
-        long note = noteRow(first);
-        long other = otherWorkspaceWithFactsAbout(discussion, note);
-        // Another kind of target with the same id is not the review, nor the note. The two ids are never equal.
-        fact(other, "REVIEW_COMMENT_CREATED", "review_comment", discussion);
-        fact(other, "REVIEW_APPROVED", "review", note);
-
-        read(starter());
-
-        for (long workspace : List.of(workspaceId, other)) {
-            assertThat(actors(workspace, "review", discussion)).isEmpty();
-            assertThat(actors(workspace, "review_comment", note)).containsExactly(author.getId());
-        }
-        assertThat(actors(other, "review_comment", discussion)).containsExactly(reviewer.getId());
-        assertThat(actors(other, "review", note)).containsExactly(reviewer.getId());
     }
 
     @Test
@@ -243,40 +213,5 @@ class GitLabNoteIntegrationTest extends GitLabTablesIntegrationTest {
         return notes.findByProviderIdAndNativeId(providerId, nativeId)
                 .orElseThrow()
                 .getId();
-    }
-
-    private long otherWorkspaceWithFactsAbout(long discussion, long note) {
-        long other = Objects.requireNonNull(workspaces
-                .save(WorkspaceTestFixtures.activeWorkspace("other-" + UUID.randomUUID()))
-                .getId());
-        fact(other, "REVIEW_COMMENTED", "review", discussion);
-        fact(other, "REVIEW_COMMENT_CREATED", "review_comment", note);
-        return other;
-    }
-
-    /** A fact that names the editor as the actor. */
-    private void fact(long workspace, String type, String targetType, long target) {
-        jdbc.update(
-                """
-                INSERT INTO activity_event(id, event_key, event_type, occurred_at, actor_id, workspace_id, target_type, target_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                UUID.randomUUID(),
-                type + ":" + targetType + ":" + target,
-                type,
-                Timestamp.from(AT),
-                reviewer.getId(),
-                workspace,
-                targetType,
-                target);
-    }
-
-    private List<@Nullable Long> actors(long workspace, String targetType, long target) {
-        return jdbc.queryForList(
-                "SELECT actor_id FROM activity_event WHERE workspace_id = ? AND target_type = ? AND target_id = ?",
-                Long.class,
-                workspace,
-                targetType,
-                target);
     }
 }

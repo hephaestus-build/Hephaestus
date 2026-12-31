@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.sync;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture.answer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.endsWith;
@@ -91,7 +90,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.math.BigInteger;
 import java.net.URI;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -223,19 +221,17 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStoreThePullRequestAndItsActivityWhileTheWorkspaceIsConnected() {
+    void shouldStoreThePullRequestWhileTheWorkspaceIsConnected() {
         answerPageAfter(() -> {});
 
         sync.syncForRepository(workspaceId, repositoryId(), null, null);
 
         assertThat(pullRequests.findByRepositoryIdAndNumber(repositoryId(), NUMBER))
                 .isPresent();
-        await().atMost(Duration.ofSeconds(20))
-                .untilAsserted(() -> assertThat(activities()).isOne());
     }
 
     @Test
-    void shouldStoreNoPullRequestPageAndNoActivityWhenTheWorkspaceDisconnectsDuringTheRead() {
+    void shouldStoreNoPullRequestPageWhenTheWorkspaceDisconnectsDuringTheRead() {
         answerPageAfter(this::disconnect);
 
         assertThatThrownBy(() -> sync.syncForRepository(workspaceId, repositoryId(), null, null))
@@ -559,15 +555,6 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         assertThat(repositories.existsById(repositoryId())).isTrue();
         assertThat(pullRequests.findByRepositoryIdAndNumber(repositoryId(), NUMBER))
                 .isEmpty();
-        assertThat(activities()).isZero();
-    }
-
-    private long activities() {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM activity_event WHERE workspace_id = ? AND repository_id = ?",
-                Long.class,
-                workspaceId,
-                repositoryId()));
     }
 
     private void answerPageAfter(Runnable event) {

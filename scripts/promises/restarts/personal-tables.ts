@@ -43,7 +43,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"work_copy_generation",
 	],
 	"It needs a complete sync, and the stand-in for GitLab sends single events only.": [
-		"activity_event",
 		"commit_contributor",
 		"commit_file_change",
 		"commit_identity_change",

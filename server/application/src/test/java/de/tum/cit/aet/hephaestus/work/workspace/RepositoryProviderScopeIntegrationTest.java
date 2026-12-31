@@ -41,7 +41,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabP
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
@@ -1648,7 +1647,6 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 mock(GitLabGraphQlClientProvider.class),
                 beans.getBean(RepositorySources.class),
                 projectSync,
-                beans.getBean(ActivityLedgerRepair.class),
                 projectAdmission,
                 beans.getBean(GitLabReadProgress.class),
                 null,
@@ -1685,7 +1683,6 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 issueSync,
                 null,
                 beans.getBean(SyncSchedulerProperties.class),
-                beans.getBean(ActivityLedgerRepair.class),
                 beans.getBean(PullRequestRepository.class),
                 issues,
                 projectAdmission);

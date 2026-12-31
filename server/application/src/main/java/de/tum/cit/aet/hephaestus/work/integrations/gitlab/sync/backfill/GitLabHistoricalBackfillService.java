@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
@@ -60,7 +59,6 @@ public class GitLabHistoricalBackfillService {
     private static final Duration COOLDOWN_NORMAL = Duration.ofMinutes(5);
     private static final Duration COOLDOWN_ERROR = Duration.ofMinutes(15);
 
-    private final ActivityLedgerRepair activityLedgerRepair;
     private final MergeRequestRepository mergeRequests;
     private final GitLabIssueRepository issues;
     private final GitLabProjectAdmission admission;
@@ -86,7 +84,6 @@ public class GitLabHistoricalBackfillService {
             @Nullable GitLabIssueSyncService issueSync,
             @Nullable GitLabMergeRequestSyncService mrSync,
             SyncSchedulerProperties syncSchedulerProperties,
-            ActivityLedgerRepair activityLedgerRepair,
             MergeRequestRepository mergeRequests,
             GitLabIssueRepository issues,
             GitLabProjectAdmission admission) {
@@ -96,7 +93,6 @@ public class GitLabHistoricalBackfillService {
         this.issueSync = issueSync;
         this.mrSync = mrSync;
         this.syncSchedulerProperties = syncSchedulerProperties;
-        this.activityLedgerRepair = activityLedgerRepair;
         this.mergeRequests = mergeRequests;
         this.issues = issues;
         this.admission = admission;
@@ -134,7 +130,6 @@ public class GitLabHistoricalBackfillService {
                                 && captured.monitorId() == target.id())
                         .orElse(null);
                 if (read == null) continue;
-                admission.runWrite(read, () -> activityLedgerRepair.reconcileRepository(workspaceId, project.getId()));
                 if (!target.isPullRequestBackfillComplete()) continue;
                 if (mrSync == null) continue;
                 int total = mrSync.countMergeRequests(workspaceId, target.repositoryNameWithOwner());
@@ -399,19 +394,6 @@ public class GitLabHistoricalBackfillService {
 
         if (!admission.current(start)) return didWork;
         var read = admission.renewed(start);
-        if (syncTargetProvider
-                .findSyncTargetById(target.id())
-                .filter(SyncTarget::isBackfillComplete)
-                .isPresent()) {
-            try {
-                admission.runWrite(read, () -> activityLedgerRepair.reconcileRepository(scopeId, project.getId()));
-            } catch (SyncRunLostException lost) {
-                throw lost;
-            } catch (RuntimeException e) {
-                log.warn("Activity ledger repair failed: workspaceId={}, repositoryId={}", scopeId, project.getId(), e);
-            }
-        }
-
         if (didWork) {
             admission.runWrite(
                     read,

@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlErrorUtils;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
@@ -151,7 +150,6 @@ public class GitHubHistoricalBackfillService {
     private final GitHubIssueCommentSyncService issueCommentSyncService;
     private final PullRequestRepository pullRequestRepository;
     private final RepositoryRepository repositoryRepository;
-    private final ActivityLedgerRepair activityLedgerRepair;
     private final GitHubBackfillRepair backfillRepair;
     private final SourceWrites sourceWrites;
     private final Executor monitoringExecutor;
@@ -170,7 +168,6 @@ public class GitHubHistoricalBackfillService {
             RepositoryRepository repositoryRepository,
             SourceWrites sourceWrites,
             @Qualifier("monitoringExecutor") Executor monitoringExecutor,
-            ActivityLedgerRepair activityLedgerRepair,
             GitHubBackfillRepair backfillRepair) {
         this.syncTargetProvider = syncTargetProvider;
         this.syncSchedulerProperties = syncSchedulerProperties;
@@ -185,7 +182,6 @@ public class GitHubHistoricalBackfillService {
         this.repositoryRepository = repositoryRepository;
         this.sourceWrites = sourceWrites;
         this.monitoringExecutor = monitoringExecutor;
-        this.activityLedgerRepair = activityLedgerRepair;
         this.backfillRepair = backfillRepair;
     }
 
@@ -599,16 +595,6 @@ public class GitHubHistoricalBackfillService {
                         Instant.now());
             }
         }
-        if (issuesComplete && pullRequestsComplete) {
-            try {
-                activityLedgerRepair.reconcileRepository(scopeId, repositoryId);
-            } catch (ConnectionEndedException | SyncRunLostException e) {
-                throw e;
-            } catch (RuntimeException e) {
-                log.warn("Activity ledger repair failed: workspaceId={}, repositoryId={}", scopeId, repositoryId, e);
-            }
-        }
-
         log.info(
                 "Backfill batch: repo={}, issues={}, pullRequestsProcessed={}, issuesComplete={}, pullRequestsComplete={}",
                 safeRepoName,

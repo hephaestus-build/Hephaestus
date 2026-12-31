@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryHoldings;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
@@ -42,7 +41,6 @@ public class ExcludedRepositoryWithdrawalService {
     private final StoredWorkReader work;
     private final IdentityProviderLookup identityProviders;
     private final ItemIndexService items;
-    private final RepositoryHoldings activity;
     private final WorkspaceQueries workspaces;
     private final WorkspaceScopeFilter scopeFilter;
     private final ApplicationEventPublisher eventPublisher;
@@ -81,10 +79,9 @@ public class ExcludedRepositoryWithdrawalService {
     }
 
     /**
-     * Stopping a monitor keeps the workspace's Activity and the work under the removed repository item, so monitors
-     * alone do not find every holder. The rows are those of the event's own provider, so each proves where it came
-     * from, also in a workspace whose source is another provider now. This runs before the monitors go, because the
-     * last one deletes the mirror row, and Activity then loses the repository id that finds it.
+     * Stopping a monitor keeps the work under the removed repository item, so monitors alone do not find every holder.
+     * The rows are those of the event's own provider, so each proves where it came from, also in a workspace whose
+     * source is another provider now. This runs before the monitors go, because the last one deletes the mirror row.
      */
     private int withdrawHoldings(RepositoryExcludedFromWorkspacesEvent event, long providerId) {
         List<Long> repositoryIds =
@@ -92,7 +89,6 @@ public class ExcludedRepositoryWithdrawalService {
         if (repositoryIds.isEmpty()) return 0;
         SortedSet<Long> holders =
                 new TreeSet<>(items.workspacesHoldingSources(ScmItemEvents.REPOSITORY.value(), repositoryIds));
-        holders.addAll(activity.workspacesHolding(repositoryIds));
         int failed = 0;
         for (long workspaceId : holders) {
             try {

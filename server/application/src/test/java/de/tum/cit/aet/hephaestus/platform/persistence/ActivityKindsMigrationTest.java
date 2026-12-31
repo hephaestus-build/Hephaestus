@@ -4,8 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
-import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
@@ -35,7 +34,24 @@ class ActivityKindsMigrationTest {
                 VALUES (981300, 'one', 'One', 'one', 'ORG', 'ACTIVE'),
                        (981301, 'two', 'Two', 'two', 'ORG', 'ACTIVE')
                 """);
-        var retained = Arrays.stream(ActivityEventType.values()).map(Enum::name).toList();
+        var retained = List.of(
+                "PULL_REQUEST_OPENED",
+                "PULL_REQUEST_MERGED",
+                "PULL_REQUEST_CLOSED",
+                "PULL_REQUEST_REOPENED",
+                "PULL_REQUEST_READY",
+                "PULL_REQUEST_DRAFTED",
+                "REVIEW_APPROVED",
+                "REVIEW_CHANGES_REQUESTED",
+                "REVIEW_COMMENTED",
+                "REVIEW_DISMISSED",
+                "COMMENT_CREATED",
+                "REVIEW_COMMENT_CREATED",
+                "REVIEW_THREAD_RESOLVED",
+                "REVIEW_THREAD_UNRESOLVED",
+                "ISSUE_CREATED",
+                "ISSUE_CLOSED",
+                "ISSUE_REOPENED");
         for (String kind : retained) {
             insert(jdbc, 981300, kind);
             insert(jdbc, 981301, kind);

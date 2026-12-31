@@ -147,11 +147,6 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                 data.result(other, ResultOutcome.NOT_MET, Instant.now()).getId();
         var otherFeedback = feedbackOn(otherResult);
         jdbc.update("""
-                INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at)
-                SELECT gen_random_uuid(),?,source,'same-key','PULL_REQUEST_OPENED',now()
-                FROM unnest(ARRAY[?::bigint,?::bigint,NULL]) source
-                """, ws, first.getId(), peer.getId());
-        jdbc.update("""
                 INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,evidence,evidence_expires_at)
                 SELECT gen_random_uuid(),?,id,'scm.pull_request.opened','v1',now(),'WEBHOOK','{"title":"review"}',now()+interval '1 day'
                 FROM item WHERE workspace_id=? AND id IN (?,?)
@@ -185,11 +180,6 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                         firstRoot,
                         peerRoot))
                 .containsExactly(peerRoot);
-        assertThat(jdbc.queryForList(
-                        "SELECT connection_id FROM activity_event WHERE workspace_id=? AND event_key='same-key'",
-                        Long.class,
-                        ws))
-                .containsExactlyInAnyOrder(null, peer.getId());
         assertThat(jdbc.queryForList(
                         "SELECT item_id FROM item_event WHERE workspace_id=? AND evidence->>'title'='review'",
                         Long.class,

@@ -47,7 +47,6 @@ AI llm_usage_event
 AI review_job
 WORK activity_automation
 MENTOR slack_message
-WORK activity_event
 MENTOR slack_thread
 MENTOR slack_personal_context_grant
 MENTOR slack_channel_consent_event

@@ -297,7 +297,6 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                         repository.getId(),
                         sha("a")))
                 .containsExactly(ada.login());
-        assertThat(ofTheWorkspace("activity_event")).isZero();
     }
 
     @Test
@@ -481,7 +480,6 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         assertThat(linked(reviewed)).containsExactly(sha("of-1"));
         assertThat(ofTheWorkspace("item_event")).isEqualTo(events);
         assertThat(ofTheWorkspace("review")).isZero();
-        assertThat(ofTheWorkspace("activity_event")).isZero();
     }
 
     /** The window reaches back to the last whole pass when that is longer ago than the first window. */

@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
@@ -443,7 +442,6 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
                             15,
                             new BackfillProperties(true, 50, 100, 60),
                             new FilterProperties(Set.of(), Set.of())),
-                    mock(ActivityLedgerRepair.class),
                     mock(MergeRequestRepository.class),
                     mock(GitLabIssueRepository.class),
                     admission);

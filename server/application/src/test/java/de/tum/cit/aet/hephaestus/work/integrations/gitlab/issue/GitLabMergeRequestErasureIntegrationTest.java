@@ -9,9 +9,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityEventService;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityTargetType;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
@@ -91,9 +88,6 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
     private ItemIndexService items;
 
     @Autowired
-    private ActivityEventService activity;
-
-    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
@@ -153,16 +147,6 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
             item(workspace, ScmItemEvents.PULL_REQUEST_REVIEW, review, mergeRequestItem);
             kept.add(repositoryItem);
             kept.add(item(workspace, ScmItemEvents.ISSUE, issue.getId(), repositoryItem));
-            // Without its repository: neither workspace monitors it here.
-            Boolean recorded = transactions.execute(status -> activity.record(
-                    workspace,
-                    ActivityEventType.REVIEW_APPROVED,
-                    AT,
-                    reviewer.getId(),
-                    null,
-                    ActivityTargetType.REVIEW,
-                    review));
-            assertThat(recorded).isTrue();
         }
 
         var found = deletedIssues.findPullRequests(repository.getId(), Set.of(), saysDeleted(), () -> false);
@@ -184,8 +168,6 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForList("SELECT id FROM issue", Long.class)).containsExactly(issue.getId());
         assertThat(jdbc.queryForList("SELECT id FROM item WHERE removed_at IS NULL", Long.class))
                 .containsExactlyInAnyOrderElementsOf(kept);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_event WHERE target_type = 'review'", Long.class))
-                .isZero();
     }
 
     private long item(long workspace, ItemKind kind, long source, long parent) {

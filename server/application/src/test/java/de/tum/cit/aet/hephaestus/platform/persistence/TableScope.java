@@ -157,7 +157,6 @@ enum TableScope {
                         "captured_work",
                         "comment_placement",
                         "activity_automation",
-                        "activity_event",
                         "card_command",
                         "case_expectation",
                         "connection",

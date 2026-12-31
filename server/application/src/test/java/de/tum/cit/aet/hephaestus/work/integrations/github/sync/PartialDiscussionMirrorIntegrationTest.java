@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCa
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubTestEntities;
@@ -354,7 +353,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 repositories,
                 SourceWritesFixture.over(transactions),
                 Runnable::run,
-                context.getBean(ActivityLedgerRepair.class),
                 context.getBean(GitHubBackfillRepair.class));
     }
 

@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -159,18 +158,11 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
         long other = Objects.requireNonNull(workspaces
                 .save(WorkspaceTestFixtures.activeWorkspace("other-" + UUID.randomUUID()))
                 .getId());
-        for (long workspace : List.of(workspaceId, other)) fact(workspace, on, row);
         erase(reviewer);
 
         receive(edited(payload(on), "Their words", author));
 
         assertWithheld();
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM activity_event WHERE target_type = ? AND target_id = ?",
-                        Long.class,
-                        target(on),
-                        row))
-                .isZero();
 
         var another = edited(payload(on), "Their words", author);
         attributes(another).put("author_id", author.getNativeId());
@@ -621,26 +613,6 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
 
     private static String table(On on) {
         return on == On.ISSUE ? "gitlab.issue" : "gitlab.merge_request";
-    }
-
-    private static String target(On on) {
-        return on == On.CHANGES ? "review_comment" : "issue_comment";
-    }
-
-    private void fact(long workspace, On on, long target) {
-        jdbc.update(
-                """
-                INSERT INTO activity_event(id, event_key, event_type, occurred_at, actor_id, workspace_id, target_type, target_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                UUID.randomUUID(),
-                "seeded:" + target,
-                on == On.CHANGES ? "REVIEW_COMMENT_CREATED" : "COMMENT_CREATED",
-                Timestamp.from(AT),
-                author.getId(),
-                workspace,
-                target(on),
-                target);
     }
 
     private Map<String, @Nullable Object> stored() {

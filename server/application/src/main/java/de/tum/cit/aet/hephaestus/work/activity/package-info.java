@@ -1,8 +1,4 @@
-/**
- * Activity: the activity ledger ({@code activity_event}) and, in {@code activity.overview}, the read model built
- * on it. The ledger records the SCM events that {@code ActivityEventListener} handles; ADR 0024 describes which reads
- * honour a drift tombstone.
- */
+/** Activity: what people did on the work of each tool, and the accounts that an admin marked as automation. */
 @org.springframework.modulith.NamedInterface("activity")
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.work.activity;

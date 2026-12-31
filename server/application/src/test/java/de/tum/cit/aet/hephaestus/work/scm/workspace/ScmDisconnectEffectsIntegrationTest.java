@@ -177,7 +177,8 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "organization_membership",
                         "workspace_organization",
                         "workspace_team_settings"));
-        tables.put(Erased.ACTIVITY, Set.of("activity_event"));
+        // Activity has no table of its own. It is counted from the work.
+        tables.put(Erased.ACTIVITY, Set.of("issue"));
         var kept = DisconnectErasureCheck.keptEverywhere();
         kept.put(Kept.OTHER_RESULTS, check.seedOtherReview(workspace, person, "chat.thread"));
         kept.put(Kept.SHARED_WORK, "SELECT count(*) FROM issue WHERE title = 'Shared issue'");
@@ -367,19 +368,6 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         Objects.requireNonNull(provider.getId()),
                         "reader_native_id",
                         77L));
-        insert(
-                "activity_event",
-                Map.of(
-                        "workspace_id",
-                        workspaceId,
-                        "connection_id",
-                        monitor.getConnectionId(),
-                        "repository_id",
-                        repository.getId(),
-                        "event_key",
-                        "effects:" + repository.getId(),
-                        "event_type",
-                        "PULL_REQUEST_OPENED"));
     }
 
     private void monitor(Workspace workspace, Repository repository) {

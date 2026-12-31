@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
@@ -36,7 +35,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncSession;
@@ -89,9 +87,6 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
     private SyncExecutionHandle handle;
 
     @Mock
-    private ActivityLedgerRepair ledger;
-
-    @Mock
     private MergeRequestRepository pullRequests;
 
     @Mock
@@ -142,7 +137,6 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
                         15,
                         new BackfillProperties(true, 50, 100, 60),
                         new FilterProperties(Set.of(), Set.of())),
-                ledger,
                 pullRequests,
                 issues,
                 projectAdmission);
@@ -154,7 +148,6 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.empty());
         service.repairCompletedRepositories(SCOPE_ID, handle);
         verify(handle).reportWarnings();
-        verify(ledger, never()).reconcileRepository(anyLong(), anyLong());
     }
 
     @ParameterizedTest
@@ -165,7 +158,6 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         when(pullRequests.countByProject_Id(42L)).thenReturn(stored);
         when(mergeRequests.countMergeRequests(SCOPE_ID, REPO)).thenReturn(total);
         service.repairCompletedRepositories(SCOPE_ID, handle);
-        verify(ledger).reconcileRepository(SCOPE_ID, 42L);
         if (restart) verify(syncTargetProvider).restartCompletedBackfill(SCOPE_ID, 7L, total, stored, false);
         else
             verify(syncTargetProvider, never())
@@ -260,13 +252,11 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         other.setPathWithNamespace("acme/other");
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, other, 8L);
         when(repositoryRepository.findByProviderIdAndNativeId(20L, 2L)).thenReturn(Optional.of(other));
-        when(ledger.reconcileRepository(SCOPE_ID, 42L)).thenThrow(new IllegalStateException("Database unavailable"));
+        when(mergeRequests.countMergeRequests(SCOPE_ID, REPO)).thenThrow(new IllegalStateException("Unavailable"));
         when(mergeRequests.countMergeRequests(SCOPE_ID, "acme/other")).thenReturn(100);
         when(pullRequests.countByProject_Id(43L)).thenReturn(100L);
         service.repairCompletedRepositories(SCOPE_ID, handle);
         verify(handle).reportWarnings();
-        verify(ledger).reconcileRepository(SCOPE_ID, 42L);
-        verify(ledger).reconcileRepository(SCOPE_ID, 43L);
         verify(mergeRequests).countMergeRequests(SCOPE_ID, "acme/other");
     }
 
@@ -463,16 +453,6 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         verify(syncTargetProvider, never()).updateSyncError(eq(SYNC_TARGET_ID), any(), any());
     }
 
-    @Test
-    void shouldRepairTheActivityWhenTheTokenIsRenewedDuringTheIssues() {
-        renewTheTokenDuringTheIssues();
-        firstRepositoryCompleted();
-
-        service.runBackfillPass(SCOPE_ID, handle);
-
-        verify(ledger).reconcileRepository(SCOPE_ID, 42L);
-    }
-
     /** The issue history came through before, and the next batch reads this page of merge requests again. */
     @Test
     void shouldNotRecordTheMergeRequestsWhenTheTokenIsRenewedDuringThem() {
@@ -520,32 +500,6 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         assertThat(service.runBackfillPass(SCOPE_ID, handle)).isEqualTo(1);
 
         verify(syncTargetProvider).updateSyncCursor(8L, SyncCursorKind.ISSUE, "cursor-2");
-    }
-
-    @Test
-    void shouldStopBeforeTheNextRepositoryWhenTheRunIsLostDuringLedgerRepair() {
-        useTwoTargets();
-        when(issueSyncService.backfillIssues(eq(SCOPE_ID), any(), any(), anyInt(), eq(originalPermit)))
-                .thenReturn(new BackfillBatchResult(25, 1, 25, null, true, false));
-        firstRepositoryCompleted();
-        when(ledger.reconcileRepository(SCOPE_ID, 42L)).thenThrow(SyncRunLostException.class);
-
-        assertThatThrownBy(() -> service.runBackfillPass(SCOPE_ID, handle)).isInstanceOf(SyncRunLostException.class);
-
-        verify(ledger).reconcileRepository(SCOPE_ID, 42L);
-        verify(syncTargetProvider, never()).isRepositoryUnavailable(SCOPE_ID, 8L);
-        verify(repositoryRepository, never()).findByProviderIdAndNativeId(20L, 2L);
-    }
-
-    private void firstRepositoryCompleted() {
-        when(syncTargetProvider.findSyncTargetById(SYNC_TARGET_ID))
-                .thenReturn(Optional.of(SyncTargetTestBuilder.syncTarget()
-                        .id(SYNC_TARGET_ID)
-                        .issueBackfillHighWaterMark(500)
-                        .issueBackfillCheckpoint(0)
-                        .pullRequestBackfillHighWaterMark(1000)
-                        .pullRequestBackfillCheckpoint(0)
-                        .build()));
     }
 
     private void useTwoTargets() {
