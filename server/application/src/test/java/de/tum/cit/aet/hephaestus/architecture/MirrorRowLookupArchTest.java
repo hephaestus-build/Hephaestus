@@ -198,9 +198,11 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
     private static boolean isMirror(@Nullable Class<?> type) {
         for (Class<?> entity = type; entity != null; entity = entity.getSuperclass()) {
             Table table = entity.getDeclaredAnnotation(Table.class);
-            if (table != null)
+            if (table != null) {
+                String name = table.name().replace("\"", ""); // "group" is a word of SQL, so its entity quotes it
                 return WorkspaceScopedTables.MIRROR_TABLES.contains(
-                        table.schema().isEmpty() ? table.name() : table.schema() + "." + table.name());
+                        table.schema().isEmpty() ? name : table.schema() + "." + name);
+            }
         }
         return false;
     }
