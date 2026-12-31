@@ -22,11 +22,10 @@ public interface Members {
     ServingAnswer mayServeHeld(Work work);
 
     /**
-     * As {@link WorkspaceLocks#holdMember}, but it does not wait. {@link WorkspaceLocks.Hold#BUSY} while another
-     * transaction holds the membership row to change it, such as a leave that has not committed, or holds the workspace
-     * row to delete it. A leave that changes the row later has a later time than every time of the database that the
-     * caller takes after this call. It first takes the key of the workspace, as {@link WorkspaceLocks#tryHoldKey} does,
-     * so a caller that then writes rows of the workspace never waits for a transaction that waits for this membership.
+     * The caller already holds the active account FOR SHARE. A leave, removal or deletion must update that account
+     * through membership_narrows_person before it can commit. Read membership in a fresh statement under that guard,
+     * so a change to onboarding can proceed independently. Take the workspace key without waiting so that a later
+     * foreign key check cannot wait for a deletion that waits for the account.
      */
     WorkspaceLocks.Hold tryHold(long workspaceId, long accountId);
 

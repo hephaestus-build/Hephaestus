@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -378,6 +379,18 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         editing.commitAfter(CompletableFuture.completedFuture(null));
     }
 
+    @Test
+    void shouldHoldAMembershipWhileTheMemberHidesGetStarted(@Autowired MembershipRepository rows) throws Exception {
+        var hiding = HeldTransaction.holdIn(
+                transactions, jdbc, () -> assertThat(rows.hideGetStarted(workspaceId(), account, true))
+                        .isOne());
+        try {
+            assertThat(holdMember()).isEqualTo(Recheck.CURRENT);
+        } finally {
+            hiding.commitAfter(CompletableFuture.completedFuture(null));
+        }
+    }
+
     /** A leave that has not committed is never read as a membership that holds. */
     @Test
     void shouldNotHoldAMembershipWhileALeaveIsOpen() throws Exception {
@@ -410,10 +423,8 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
     /** The writer commits between two reads of one transaction: the later read sees what the writer stored. */
     @Test
     void shouldAnswerByWhatTheWriterStoredWhenItCommitsBetweenTwoReads() throws Exception {
-        assertThat(holdMemberWhileAWriterCommits(() -> jdbc.update(
-                        "UPDATE membership SET get_started_hidden_at = now() WHERE workspace_id = ? AND account_id = ?",
-                        workspaceId(),
-                        account)))
+        assertThat(holdMemberWhileAWriterCommits(
+                        () -> jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR UPDATE", workspaceId())))
                 .isEqualTo(Recheck.CURRENT);
         assertThat(holdMemberWhileAWriterCommits(() -> memberships.leave(workspaceId(), account)))
                 .isEqualTo(Recheck.STALE);

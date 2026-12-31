@@ -29,9 +29,7 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AiRefusalReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
-import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAiAvailability;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -109,9 +107,6 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
 
     @Autowired
     private AuditLog audit;
-
-    @Autowired
-    private Members currentMembers;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -463,8 +458,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     /**
-     * A conversation request checks the membership while the page stores that the member hid Get started or skipped
-     * the setup. The answer of the page takes many reads, so the row of the member must stay free during all of them.
+     * Reviews and feedback sends share-lock the membership. Keep it free during the reads that prepare the answer.
      */
     @Test
     void shouldLeaveTheMembershipFreeWhileItReadsTheAnswerOfAWrite() {
@@ -477,7 +471,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
         policy.setEnabled(true);
         settings.save(policy);
         var transactions = new TransactionTemplate(transactionManager);
-        var seen = new ArrayList<WorkspaceLocks.Hold>();
+        var seen = new ArrayList<List<Long>>();
         var service = new WorkspaceOnboardingService(
                 workspaceRows,
                 settings,
@@ -488,7 +482,8 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 links,
                 id -> {
                     seen.add(CompletableFuture.supplyAsync(() ->
-                                    transactions.execute(status -> currentMembers.tryHold(workspaceId, accountId)))
+                                    transactions.execute(
+                                            status -> members.lockForShareOrSkip(workspaceId, Set.of(accountId))))
                             .join());
                     return availability.options(id);
                 },
@@ -501,7 +496,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 transactions.execute(status -> service.setGetStartedHidden(context, accountId, true)));
         var skipped = Objects.requireNonNull(transactions.execute(status -> service.dismiss(context, accountId)));
 
-        assertThat(seen).containsExactly(WorkspaceLocks.Hold.ACTIVE, WorkspaceLocks.Hold.ACTIVE);
+        assertThat(seen).containsExactly(List.of(accountId), List.of(accountId));
         assertThat(hidden.getStartedHidden()).isTrue();
         assertThat(hidden.needsSetup()).isTrue();
         assertThat(skipped.getStartedHidden()).isTrue();
