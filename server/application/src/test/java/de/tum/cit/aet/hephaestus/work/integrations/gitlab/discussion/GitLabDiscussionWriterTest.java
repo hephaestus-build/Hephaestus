@@ -368,6 +368,7 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
     }
 
     @SafeVarargs
+    @SuppressWarnings("varargs") // it only reads the array
     private Stored store(Map<String, Object>... of) {
         return writer.store(read(false, null, null, of), ROW, SCOPE_ID, 1L, HEAD);
     }
@@ -389,6 +390,7 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
     }
 
     @SafeVarargs
+    @SuppressWarnings("varargs") // it only reads the array
     private static ReadDiscussion read(
             boolean resolved, @Nullable Long by, @Nullable Instant at, Map<String, Object>... of) {
         var node = new HashMap<String, Object>(

@@ -14,7 +14,6 @@ import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,12 +53,6 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
             nativeQuery = true)
     @Transactional(propagation = Propagation.MANDATORY)
     Optional<Long> acquireIndexClaim(@Param("repositoryId") long repositoryId);
-
-    default void claimForIndex(long repositoryId) {
-        if (acquireIndexClaim(repositoryId).isEmpty()) {
-            throw new ObjectOptimisticLockingFailureException(Repository.class, repositoryId);
-        }
-    }
 
     /**
      * Fences source deletion against new workspace roots. NOWAIT also avoids a cycle with a caller's removed item

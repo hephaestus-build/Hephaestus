@@ -1,27 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.scm.events;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /** Capture state at publication so asynchronous subscribers cannot encounter lazy entity associations. */
 public final class ScmEventPayload {
-
-    private static final Logger log = LoggerFactory.getLogger(ScmEventPayload.class);
 
     private ScmEventPayload() {}
 
@@ -30,7 +18,7 @@ public final class ScmEventPayload {
             int number,
             @NonNull String title,
             @Nullable String body,
-            Issue.@NonNull State state,
+            StoredWork.@NonNull State state,
             @Nullable String stateReason,
             @Nullable String htmlUrl,
             boolean isPullRequest,
@@ -42,38 +30,14 @@ public final class ScmEventPayload {
             @NonNull List<String> assignees,
             @Nullable Instant createdAt,
             @Nullable Instant updatedAt,
-            @Nullable Instant closedAt) {
-        public static IssueData from(Issue issue) {
-            return new IssueData(
-                    issue.getId(),
-                    issue.getNumber(),
-                    issue.getTitle(),
-                    issue.getBody(),
-                    issue.getState(),
-                    issue.getStateReason() != null ? issue.getStateReason().name() : null,
-                    issue.getHtmlUrl(),
-                    issue.isPullRequest(),
-                    Objects.requireNonNull(RepositoryRef.from(issue.getRepository())),
-                    issue.getAuthor() != null ? issue.getAuthor().getId() : null,
-                    issue.getIssueType() != null ? issue.getIssueType().getName() : null,
-                    issue.getMilestone() != null ? issue.getMilestone().getTitle() : null,
-                    issue.getLabels().stream().map(Label::getName).toList(),
-                    issue.getAssignees().stream()
-                            .map(User::getLogin)
-                            .filter(Objects::nonNull)
-                            .toList(),
-                    issue.getCreatedAt(),
-                    issue.getUpdatedAt(),
-                    issue.getClosedAt());
-        }
-    }
+            @Nullable Instant closedAt) {}
 
     public record PullRequestData(
             @NonNull Long id,
             int number,
             @NonNull String title,
             @Nullable String body,
-            Issue.@NonNull State state,
+            StoredWork.@NonNull State state,
             boolean isDraft,
             boolean isMerged,
             int additions,
@@ -87,40 +51,13 @@ public final class ScmEventPayload {
             @Nullable Instant closedAt,
             @Nullable Instant mergedAt,
             @Nullable Long mergedById,
-            @Nullable String headRefOid) {
-        public static PullRequestData from(PullRequest pr) {
-            return new PullRequestData(
-                    pr.getId(),
-                    pr.getNumber(),
-                    pr.getTitle(),
-                    pr.getBody(),
-                    pr.getState(),
-                    pr.isDraft(),
-                    pr.isMerged(),
-                    pr.getAdditions(),
-                    pr.getDeletions(),
-                    pr.getChangedFiles(),
-                    pr.getHtmlUrl(),
-                    Objects.requireNonNull(RepositoryRef.from(pr.getRepository())),
-                    pr.getAuthor() != null ? pr.getAuthor().getId() : null,
-                    pr.getCreatedAt(),
-                    pr.getUpdatedAt(),
-                    pr.getClosedAt(),
-                    pr.getMergedAt(),
-                    pr.getMergedBy() != null ? pr.getMergedBy().getId() : null,
-                    pr.getHeadRefOid());
-        }
-    }
+            @Nullable String headRefOid) {}
 
     public record LabelData(
             @NonNull Long id,
             @NonNull String name,
             @NonNull String color,
-            @Nullable String description) {
-        public static LabelData from(Label label) {
-            return new LabelData(label.getId(), label.getName(), label.getColor(), label.getDescription());
-        }
-    }
+            @Nullable String description) {}
 
     public record CommentData(
             @NonNull Long id,
@@ -130,26 +67,12 @@ public final class ScmEventPayload {
             @Nullable Instant createdAt,
             @Nullable Instant updatedAt,
             @Nullable Long issueId,
-            @Nullable Long repositoryId) {
-        public static CommentData from(IssueComment comment) {
-            return new CommentData(
-                    comment.getId(),
-                    comment.getBody(),
-                    comment.getHtmlUrl(),
-                    comment.getAuthor() != null ? comment.getAuthor().getId() : null,
-                    comment.getCreatedAt(),
-                    comment.getUpdatedAt(),
-                    comment.getIssue() != null ? comment.getIssue().getId() : null,
-                    comment.getIssue() != null && comment.getIssue().getRepository() != null
-                            ? comment.getIssue().getRepository().getId()
-                            : null);
-        }
-    }
+            @Nullable Long repositoryId) {}
 
     public record ReviewData(
             @NonNull Long id,
             @Nullable String body,
-            PullRequestReview.@NonNull State state,
+            StoredReview.@NonNull State state,
             boolean isDismissed,
             @Nullable String htmlUrl,
             @Nullable Long authorId,
@@ -157,27 +80,7 @@ public final class ScmEventPayload {
             @NonNull Long pullRequestId,
             @Nullable Instant submittedAt,
             @Nullable Instant updatedAt,
-            @Nullable Long repositoryId) {
-        public static Optional<ReviewData> from(PullRequestReview review) {
-            PullRequest pr = review.getPullRequest();
-            if (pr == null) {
-                log.debug("Cannot create ReviewData: pullRequest is null for reviewId={}", review.getId());
-                return Optional.empty();
-            }
-            return Optional.of(new ReviewData(
-                    review.getId(),
-                    review.getBody(),
-                    review.getState(),
-                    review.isDismissed(),
-                    review.getHtmlUrl(),
-                    review.getAuthor() != null ? review.getAuthor().getId() : null,
-                    review.getAuthor() != null && review.getAuthor().getType() == User.Type.USER,
-                    pr.getId(),
-                    review.getSubmittedAt(),
-                    review.getUpdatedAt(),
-                    pr.getRepository() != null ? pr.getRepository().getId() : null));
-        }
-    }
+            @Nullable Long repositoryId) {}
 
     public record ReviewCommentData(
             @NonNull Long id,
@@ -190,49 +93,15 @@ public final class ScmEventPayload {
             @Nullable Instant createdAt,
             @Nullable Instant updatedAt,
             @Nullable Long pullRequestId,
-            @Nullable Long repositoryId) {
-        public static ReviewCommentData from(PullRequestReviewComment comment) {
-            PullRequest pr =
-                    comment.getReview() != null ? comment.getReview().getPullRequest() : comment.getPullRequest();
-            return new ReviewCommentData(
-                    comment.getId(),
-                    comment.getBody(),
-                    comment.getPath(),
-                    comment.getLine(),
-                    comment.getHtmlUrl(),
-                    comment.getReview() != null ? comment.getReview().getId() : null,
-                    comment.getAuthor() != null ? comment.getAuthor().getId() : null,
-                    comment.getCreatedAt(),
-                    comment.getUpdatedAt(),
-                    pr != null ? pr.getId() : null,
-                    pr != null && pr.getRepository() != null
-                            ? pr.getRepository().getId()
-                            : null);
-        }
-    }
+            @Nullable Long repositoryId) {}
 
     public record ReviewThreadData(
             @NonNull Long id,
-            PullRequestReviewThread.@NonNull State state,
+            boolean resolved,
             @Nullable String path,
             @Nullable Integer line,
             @Nullable Instant resolvedAt,
-            @NonNull Long pullRequestId) {
-        public static Optional<ReviewThreadData> from(PullRequestReviewThread thread) {
-            PullRequest pr = thread.getPullRequest();
-            if (pr == null) {
-                log.debug("Cannot create ReviewThreadData: pullRequest is null for threadId={}", thread.getId());
-                return Optional.empty();
-            }
-            return Optional.of(new ReviewThreadData(
-                    thread.getId(),
-                    thread.getState(),
-                    thread.getPath(),
-                    thread.getLine(),
-                    thread.getResolvedAt(),
-                    pr.getId()));
-        }
-    }
+            @NonNull Long pullRequestId) {}
 
     public record CommitData(
             @NonNull Long id,

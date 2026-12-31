@@ -61,35 +61,34 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO.Reviewer
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemListDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueComment;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.RequestedReviewer.ReviewState;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembership;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.permission.TeamRepositoryPermission;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.permission.TeamRepositoryPermissionRepository;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer.ReviewState;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermissionRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
@@ -944,7 +943,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .doesNotContain(repository.getNameWithOwner());
 
             jdbc.update(
-                    "DELETE FROM repository_collaborator WHERE repository_id = ? AND user_id = ?",
+                    "DELETE FROM github.repository_collaborator WHERE repository_id = ? AND user_id = ?",
                     repository.getId(),
                     caller.getId());
             listed(repository, "READ", List.of());
@@ -1108,14 +1107,15 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         private void listed(Repository repository, String role, List<User> readers) {
             for (User reader : readers) {
                 jdbc.update(
-                        "INSERT INTO repository_collaborator (repository_id, user_id, permission) VALUES (?, ?, ?)"
+                        "INSERT INTO github.repository_collaborator (repository_id, user_id, permission) VALUES (?, ?, ?)"
                                 + " ON CONFLICT (repository_id, user_id) DO UPDATE SET permission = EXCLUDED.permission",
                         repository.getId(),
                         reader.getId(),
                         role);
             }
             jdbc.update(
-                    "UPDATE repository SET readers_listed_at = statement_timestamp() WHERE id = ?", repository.getId());
+                    "UPDATE github.repository SET readers_listed_at = statement_timestamp() WHERE id = ?",
+                    repository.getId());
             WorkspaceTestFixtures.listReaders(jdbc, List.of(repository.getId()), Duration.ZERO);
         }
 
@@ -1502,7 +1502,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldCountAReviewOfAPullRequestWithoutAnAuthor() {
         var pull = pullRequest(zoe, monitored, work -> work);
         var review = review(pull, ada, PullRequestReview.State.APPROVED);
-        jdbc.update("UPDATE issue SET author_id = NULL WHERE id = ?", pull.getId());
+        jdbc.update("UPDATE github.issue SET author_id = NULL WHERE id = ?", pull.getId());
         record(ada, ActivityEventType.REVIEW_APPROVED, ActivityTargetType.REVIEW, review.getId(), DAY);
         var person = members(uri -> uri).stream()
                 .filter(row -> row.person().id().equals(ada.getId()))
@@ -1662,12 +1662,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 merged.setMerged(true);
                 merged.setMergedAt(DAY.plusSeconds(60));
                 publisher.publishEvent(new ScmDomainEvent.PullRequestMerged(
-                        ScmEventPayload.PullRequestData.from(pullRequestRepository.save(merged)),
+                        GitHubPayloads.pullRequestData(pullRequestRepository.save(merged)),
                         EventContext.forSync(
-                                workspace.getId(),
-                                RepositoryRef.from(monitored),
-                                IdentityProviderType.GITHUB,
-                                DAY.plusSeconds(90))));
+                                workspace.getId(), monitored.ref(), IdentityProviderType.GITHUB, DAY.plusSeconds(90))));
             });
 
             assertThat(summary(uri -> uri).pullRequestsMerged()).isEqualTo(1);
@@ -1688,7 +1685,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var approval = review(pull, zoe, PullRequestReview.State.APPROVED);
             var events = new EveryActivityEvent(
                     workspace.getId(),
-                    Objects.requireNonNull(RepositoryRef.from(monitored)),
+                    monitored.ref(),
                     ada.getId(),
                     zoe.getId(),
                     pull.getId(),

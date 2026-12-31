@@ -192,6 +192,7 @@ class GitLabNoteIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     @SafeVarargs
+    @SuppressWarnings("varargs") // it only reads the array
     private Stored read(Map<String, Object>... notes) {
         var discussion = Objects.requireNonNull(ReadDiscussion.from(
                 Map.of("id", discussionId, "resolved", false, "notes", Map.of("nodes", List.of(notes)))));

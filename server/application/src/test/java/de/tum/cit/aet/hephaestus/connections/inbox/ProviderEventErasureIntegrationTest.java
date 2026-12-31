@@ -280,7 +280,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(race.secondWaited()).isFalse();
         assertThat(race.second()).isEqualTo(ConnectionErasures.Outcome.DONE);
         assertThat(race.first()).isFalse();
-        assertThat(gitLabProjects.findByWorkspaceId(id)).isEmpty();
+        assertThat(gitLabProjects.findAllByWorkspaceId(id)).isEmpty();
     }
 
     private boolean finishWrite(Workspace workspace, long held, boolean namedStep) {

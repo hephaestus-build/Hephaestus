@@ -463,7 +463,10 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         void shouldRefuseBothWaysWhenAnotherMergeRequestTookTheEmptyNumberFirst() {
             MergeRequest other = another(VERSION);
             when(mergeRequests.lock(PROJECT_ID, IID))
-                    .thenReturn(Optional.empty(), Optional.of(other), Optional.empty(), Optional.of(other));
+                    .thenReturn(Optional.empty())
+                    .thenReturn(Optional.of(other))
+                    .thenReturn(Optional.empty())
+                    .thenReturn(Optional.of(other));
 
             assertThat(processor.process(hook("open", "opened"), webhook())).isNull();
             assertThat(processor.processFromSync(page().data(), sync()))
@@ -1152,7 +1155,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         row.setState(null);
         when(mergeRequests.insertIfAbsent(PROVIDER_ID, NATIVE_ID, PROJECT_ID, IID))
                 .thenReturn(1);
-        when(mergeRequests.lock(PROJECT_ID, IID)).thenReturn(Optional.empty(), Optional.of(row));
+        when(mergeRequests.lock(PROJECT_ID, IID)).thenReturn(Optional.empty()).thenReturn(Optional.of(row));
         return row;
     }
 

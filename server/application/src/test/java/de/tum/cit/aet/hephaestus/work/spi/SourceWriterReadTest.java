@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
-import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.stored;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.inOrder;
@@ -27,8 +26,6 @@ import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentAccess;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
@@ -38,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import java.util.List;
@@ -180,11 +178,22 @@ class SourceWriterReadTest extends BaseUnitTest {
                 1, 6, ScmItemEvents.PULL_REQUEST_REVIEW, 7L, 4L, CONNECTION_ID, IntegrationKind.GITHUB.name());
         store(review);
         when(items.parent(review, PULL.kind())).thenReturn(PULL);
-        var other = new PullRequest();
-        other.setId(9L);
-        var elsewhere = new PullRequestReview();
-        elsewhere.setPullRequest(other);
-        when(stored.review(7L)).thenReturn(Optional.empty()).thenReturn(Optional.of(stored(elsewhere)));
+        var elsewhere = new StoredReview(
+                7,
+                7,
+                9,
+                null,
+                null,
+                StoredReview.State.COMMENTED,
+                StoredReview.State.COMMENTED,
+                false,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null);
+        when(stored.review(7L)).thenReturn(Optional.empty()).thenReturn(Optional.of(elsewhere));
         assertThat(scm.permits(review, PURPOSE)).isFalse();
         assertThat(scm.permits(review, PURPOSE)).isFalse();
         verifyNoInteractions(people);

@@ -6,9 +6,11 @@ import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventView.Stop;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
@@ -45,10 +47,9 @@ public class ScmItemEventRecorder {
     private final ScmItemService items;
     private final ScmRetainedOccasionEvidence occasionEvidence;
     private final ScmRepositoryAccess access;
-    private final RepositoryRepository repositories;
+    private final StoredWorkReader stored;
     private final ScmItemSourceQuery queries;
     private final MeterRegistry meters;
-    private final IssueRepository issues;
     private final IssueEvidenceVersion issueVersions;
     private final ItemEventService events;
     private final ItemEventRepository ledger;
@@ -109,13 +110,15 @@ public class ScmItemEventRecorder {
                 || event instanceof ScmDomainEvent.IssueReopened
                 || (event instanceof ScmDomainEvent.IssueUpdated updated
                         && updated.changedFields().contains("state"))) {
-            var parent = issues.findByIdWithRepository(issue.id())
-                    .map(current -> current.getParentIssue())
+            var parent = stored.issue(issue.id())
+                    .map(StoredIssue::parentId)
+                    .flatMap(stored::issue)
+                    .map(StoredIssue::work)
                     .orElse(null);
             if (parent != null)
                 record(
-                        audience(Objects.requireNonNull(parent.getRepository()).getId()),
-                        parent.getId(),
+                        audience(parent.repository().id()),
+                        parent.id(),
                         ScmItemEvents.ISSUE,
                         null,
                         ScmItemEvents.ISSUE_UPDATED,
@@ -219,9 +222,12 @@ public class ScmItemEventRecorder {
     }
 
     private void refresh(ItemKind kind, long workId) {
-        issues.findById(workId).ifPresent(work -> {
-            // The mirror row first, as every other event does.
-            claim(Objects.requireNonNull(work.getRepository()).getId());
+        var work = ScmItemEvents.ISSUE.equals(kind)
+                ? stored.issue(workId).map(StoredIssue::work)
+                : stored.change(workId).map(StoredChange::work);
+        work.map(StoredWork::repository).ifPresent(repository -> {
+            // The tool's row first, as every other event does.
+            claim(repository.id());
             writer.refresh(kind, List.of(workId));
         });
     }
@@ -229,7 +235,7 @@ public class ScmItemEventRecorder {
     private record Audience(StoredRepository repository, List<ScmItemSourceQuery.Import> imports) {}
 
     private StoredRepository claim(long repositoryId) {
-        repositories.claimForIndex(repositoryId);
+        stored.claimForIndex(repositoryId);
         return access.require(repositoryId);
     }
 

@@ -787,10 +787,14 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         commit.setCommittedAt(at);
         commit.setRepository(TestEntities.gitRepository(repository.getId()));
         commit.setAuthor(author);
+        commit = commitRepository.saveAndFlush(commit);
         if (of != null) {
-            commit.getAssociatedPullRequests().add(of);
+            jdbc.update(
+                    "INSERT INTO gitlab.merge_request_commit(merge_request_id,commit_id) VALUES (?,?)",
+                    of.getId(),
+                    commit.getId());
         }
-        return commitRepository.save(commit);
+        return commit;
     }
 
     private static CommitFileChange fileChange(Commit commit, String path, int additions, int deletions) {

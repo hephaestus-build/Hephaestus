@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The projects of one GitLab server. {@link ProjectObservationStore} writes them. A caller proves its connection first. */
@@ -32,6 +33,11 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     Optional<Project> findByProviderIdAndPathWithNamespace(long providerId, String pathWithNamespace);
 
     Optional<Project> findByProviderIdAndPathWithNamespaceIgnoreCase(long providerId, String pathWithNamespace);
+
+    /** The shared lock of a new item for the project; it fails at once when a deletion holds the row. */
+    @Query(value = "SELECT p.id FROM gitlab.project p WHERE p.id = :id FOR KEY SHARE NOWAIT", nativeQuery = true)
+    @Transactional(propagation = Propagation.MANDATORY)
+    Optional<Long> acquireIndexClaim(@Param("id") long id);
 
     /** The lock of a deletion; it fails at once when another transaction uses the row. */
     @Query(value = "SELECT p.id FROM gitlab.project p WHERE p.id = :id FOR UPDATE NOWAIT", nativeQuery = true)

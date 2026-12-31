@@ -1900,6 +1900,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 List.of(scopes),
                 sourceConnections,
                 connectionStatus,
+                storedWork,
                 registry);
     }
 
@@ -2059,7 +2060,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 sha,
                 "Work",
                 null,
-                repository.getHtmlUrl() + "/commit/" + sha,
+                "https://example.com/commit/" + sha,
                 now,
                 now,
                 0,

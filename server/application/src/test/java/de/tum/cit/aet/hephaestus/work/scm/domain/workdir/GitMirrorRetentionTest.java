@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
@@ -41,7 +41,7 @@ class GitMirrorRetentionTest extends BaseUnitTest {
     private RepositoryMonitors monitors;
 
     @Mock
-    private RepositoryRepository repositories;
+    private ItemIndexService items;
 
     private final GitRepositoryLockManager locks = new GitRepositoryLockManager();
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
@@ -213,7 +213,7 @@ class GitMirrorRetentionTest extends BaseUnitTest {
                 locks,
                 new FabricLayout(fabric.toString()),
                 monitors,
-                repositories,
+                items,
                 properties(volume),
                 meters,
                 node);
@@ -226,7 +226,7 @@ class GitMirrorRetentionTest extends BaseUnitTest {
                 locks,
                 new FabricLayout(fabric.toString()),
                 monitors,
-                repositories,
+                items,
                 properties(VOLUME),
                 new SimpleMeterRegistry(),
                 ROOMY_NODE);

@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabel;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import java.time.Instant;
@@ -38,7 +38,7 @@ public final class GitLabPayloads {
                 issue.getIid(),
                 Objects.requireNonNullElse(issue.getTitle(), ""),
                 issue.getDescription(),
-                closed ? Issue.State.CLOSED : Issue.State.OPEN,
+                closed ? StoredWork.State.CLOSED : StoredWork.State.OPEN,
                 !closed ? null : issue.isClosedAsDuplicate() ? "DUPLICATE" : "COMPLETED",
                 issue.getWebUrl(),
                 false,
@@ -64,8 +64,10 @@ public final class GitLabPayloads {
                 Objects.requireNonNullElse(mergeRequest.getTitle(), ""),
                 mergeRequest.getDescription(),
                 mergeRequest.isMerged()
-                        ? Issue.State.MERGED
-                        : mergeRequest.getState() == MergeRequest.State.CLOSED ? Issue.State.CLOSED : Issue.State.OPEN,
+                        ? StoredWork.State.MERGED
+                        : mergeRequest.getState() == MergeRequest.State.CLOSED
+                                ? StoredWork.State.CLOSED
+                                : StoredWork.State.OPEN,
                 mergeRequest.isDraft(),
                 mergeRequest.isMerged(),
                 Objects.requireNonNullElse(mergeRequest.getAdditions(), 0),
@@ -108,7 +110,7 @@ public final class GitLabPayloads {
      */
     public static ScmEventPayload.ReviewData review(
             long id,
-            PullRequestReview.State state,
+            StoredReview.State state,
             MergeRequest mergeRequest,
             User reviewer,
             @Nullable String webUrl,
@@ -117,7 +119,7 @@ public final class GitLabPayloads {
                 id,
                 null,
                 state,
-                state == PullRequestReview.State.DISMISSED,
+                state == StoredReview.State.DISMISSED,
                 webUrl,
                 reviewer.getId(),
                 reviewer.getType() == User.Type.USER,

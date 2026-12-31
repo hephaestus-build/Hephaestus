@@ -16,21 +16,21 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.InstallationRepositoryListing.InstallationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.DeletedIssues;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
@@ -170,7 +170,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         pull.setBaseRefName("main");
         long pullId = pulls.saveAndFlush(pull).getId();
         transactions.executeWithoutResult(status -> publisher.publishEvent(new ScmDomainEvent.PullRequestCreated(
-                ScmEventPayload.PullRequestData.from(pulls.findById(pullId).orElseThrow()),
+                GitHubPayloads.pullRequestData(pulls.findById(pullId).orElseThrow()),
                 EventContext.forSync(fixture.workspace().getId(), null, type, Instant.now()))));
 
         assertThat(repositoryItemIds(fixture)).containsExactly(itemId);
@@ -494,7 +494,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         long holder = repositoryItemId(fixture);
 
         var stop = HeldTransaction.holdIn(transactions, jdbc, () -> {
-            jdbc.queryForObject("SELECT id FROM repository WHERE id=? FOR UPDATE", Long.class, repository.getId());
+            jdbc.queryForObject(
+                    "SELECT id FROM github.repository WHERE id=? FOR UPDATE", Long.class, repository.getId());
             stop(monitor, repository);
         });
         var sync = CompletableFuture.runAsync(() -> confirm(monitor, repository));
@@ -636,8 +637,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 jdbc,
                 () -> recorder.onPullRequest(new ScmDomainEvent.PullRequestCreated(
-                        ScmEventPayload.PullRequestData.from(
-                                pulls.findById(pullId).orElseThrow()),
+                        GitHubPayloads.pullRequestData(pulls.findById(pullId).orElseThrow()),
                         EventContext.forSync(fixture.workspace().getId(), null, type, Instant.now()))));
         var erasure = CompletableFuture.runAsync(() -> eraser.eraseWorkspaceScmMirror(leaving.getId()));
         recording.commitAfter(erasure);
@@ -725,7 +725,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         var events = works.stream()
                 .map(work -> CompletableFuture.runAsync(
                         () -> transactions.executeWithoutResult(status -> {
-                            jdbc.update("UPDATE issue SET title='Changed' WHERE id=?", work);
+                            jdbc.update("UPDATE github.issue SET title='Changed' WHERE id=?", work);
                             try {
                                 bothChanged.await(20, TimeUnit.SECONDS);
                             } catch (Exception failure) {
@@ -757,8 +757,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         long issueId = mirroredIssue(fixture.repository(), 1, false);
         reconcile(monitor(fixture.workspace(), fixture.repository()), fixture.repository());
         long item = memberId(fixture.workspace(), ScmItemEvents.ISSUE, issueId, repositoryItemId(fixture));
-        jdbc.update("UPDATE issue SET title='Newer title' WHERE id=?", issueId);
-        Runnable hide = () -> jdbc.update("UPDATE issue SET " + change + " WHERE id=?", issueId);
+        jdbc.update("UPDATE github.issue SET title='Newer title' WHERE id=?", issueId);
+        Runnable hide = () -> jdbc.update("UPDATE github.issue SET " + change + " WHERE id=?", issueId);
         Runnable refresh = () -> items.refreshSources(ScmItemEvents.ISSUE.value(), new Long[] {issueId});
 
         var first = HeldTransaction.holdIn(transactions, jdbc, changeFirst ? hide : refresh);
@@ -1049,7 +1049,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         long holder = repositoryItemId(fixture);
         long item = memberId(fixture.workspace(), ScmItemEvents.ISSUE, issueId, holder);
         assertThat(named(item)).isEqualTo("#1 Mirrored issue");
-        Runnable change = () -> jdbc.update("UPDATE issue SET title='Newer title' WHERE id=?", issueId);
+        Runnable change = () -> jdbc.update("UPDATE github.issue SET title='Newer title' WHERE id=?", issueId);
         Runnable end = () -> items.remove(fixture.workspace().getId(), holder, Instant.now());
 
         var first = HeldTransaction.holdIn(transactions, jdbc, endFirst ? end : change);
@@ -1072,7 +1072,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         long item = memberId(fixture.workspace(), ScmItemEvents.ISSUE, issueId, repositoryItemId(fixture));
         Runnable sync = () -> assign(issueId, fixture.repository().getProviderId());
         Runnable event = () -> {
-            jdbc.update("UPDATE issue SET title='Changed' WHERE id=?", issueId);
+            jdbc.update("UPDATE github.issue SET title='Changed' WHERE id=?", issueId);
             publishChange(fixture.workspace(), issueId);
         };
 
@@ -1123,8 +1123,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
     private void publishChange(Workspace workspace, long issueId) {
         publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
-                ScmEventPayload.IssueData.from(
-                        issues.findByIdWithRepository(issueId).orElseThrow()),
+                GitHubPayloads.issueData(issues.findByIdWithRepository(issueId).orElseThrow()),
                 Set.of("title"),
                 EventContext.forSync(workspace.getId(), null, IdentityProviderType.GITHUB, Instant.now())));
     }
