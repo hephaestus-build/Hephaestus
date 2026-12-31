@@ -403,28 +403,22 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     /** The assignments bound to the given jobs, from any of their reviews, in one read. */
     List<ReviewItem> findByWorkspaceIdAndJobIdIn(long workspaceId, Collection<UUID> jobIds);
 
+    /** The review item of each result of the review and of each named result, also when that item is gone. */
     @Query(value = """
-        SELECT m.job_id AS jobId,r.id AS resultId FROM review_item m LEFT JOIN result r
-          ON r.workspace_id=m.workspace_id AND r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id
-        WHERE m.workspace_id=:workspaceId AND m.review_id=:reviewId
-        ORDER BY m.practice_id,m.item_id,r.id
+        SELECT r.id AS "resultId",r.review_id AS "reviewId",r.practice_id AS "practiceId",r.item_id AS "itemId"
+        FROM result r WHERE r.workspace_id=:workspaceId
+          AND (r.review_id=:reviewId OR r.id=ANY(CAST(:resultIds AS uuid[])))
         """, nativeQuery = true)
-    List<HeldCopy> ownCopies(long workspaceId, UUID reviewId);
+    List<ProducedResult> itemsOfResults(long workspaceId, UUID reviewId, UUID[] resultIds);
 
-    @Query(value = """
-        SELECT m.job_id AS jobId,r.id AS resultId FROM review_item m JOIN result r
-          ON r.workspace_id=m.workspace_id AND r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id
-        WHERE m.workspace_id=:workspaceId AND r.id IN (:resultIds)
-        ORDER BY m.review_id,m.practice_id,m.item_id,r.id
-        """, nativeQuery = true)
-    List<HeldCopy> citedCopies(long workspaceId, Collection<UUID> resultIds);
-
-    interface HeldCopy {
-        @Nullable
-        UUID getJobId();
-
-        @Nullable
+    interface ProducedResult {
         UUID getResultId();
+
+        UUID getReviewId();
+
+        long getPracticeId();
+
+        long getItemId();
     }
 
     List<ReviewItem> findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(long workspaceId, UUID reviewId);
