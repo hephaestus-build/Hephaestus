@@ -1611,7 +1611,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 feedbackRows,
                 pullRef,
-                resultData.member(fixture.workspace().getId()),
+                Objects.requireNonNull(
+                        resultData.member(fixture.workspace().getId()).getId()),
                 FeedbackState.DELIVERED);
         boolean gitHub = type == IdentityProviderType.GITHUB;
         copies.saveAndFlush(RetainedFeedbackTestData.posted(
