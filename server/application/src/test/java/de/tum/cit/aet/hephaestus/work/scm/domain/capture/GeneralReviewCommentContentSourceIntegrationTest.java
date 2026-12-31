@@ -58,7 +58,7 @@ class GeneralReviewCommentContentSourceIntegrationTest extends BaseIntegrationTe
     @BeforeEach
     void createAWorkspace() {
         workspaceId = Objects.requireNonNull(workspaces
-                .save(WorkspaceTestFixtures.activeWorkspace("general-comments-" + UUID.randomUUID()))
+                .save(WorkspaceTestFixtures.activeWorkspace("comments-" + UUID.randomUUID()))
                 .getId());
     }
 

@@ -72,6 +72,9 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
     /** No row names it, also no item of the person. */
     private static final long REPOSITORY_THAT_IS_GONE = 997203L;
 
+    /** Holds the work, and no commit of anybody. */
+    private static final long REPOSITORY_OF_THE_WORK = 997205L;
+
     private static final long PERSONS_THREAD = 997301L;
     private static final long COLLEAGUES_THREAD = 997302L;
     private static final long THREAD_THAT_LOST_A_MESSAGE = 997303L;
@@ -183,6 +186,9 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                                 "author_id",
                                 persons ? target : other));
             }
+            rows.insert(
+                    "github.repository",
+                    Map.of("id", REPOSITORY_OF_THE_WORK, "native_id", REPOSITORY_OF_THE_WORK, "provider_id", provider));
             for (long issue : List.of(
                     PERSONS_ISSUE,
                     COLLEAGUES_ISSUE,
@@ -203,7 +209,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                                 provider,
                                 // Only the commit makes the first repository one of the person.
                                 "repository_id",
-                                NOT_STORED,
+                                REPOSITORY_OF_THE_WORK,
                                 "number",
                                 (int) (issue % 100),
                                 "state",
