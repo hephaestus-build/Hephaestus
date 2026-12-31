@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -271,15 +272,16 @@ public class SlackIngestService {
      */
     private void logChange(long workspaceId, String teamId, String channelId, String ts, MessageChange change) {
         messageRepository.findIdOf(workspaceId, teamId, channelId, ts).ifPresent(id -> {
+            Map<String, Object> refs =
+                    new HashMap<>(Map.of("workspaceId", workspaceId, "messageId", id, "change", change));
             if (change == MessageChange.DELETED) {
-                threadRepository
-                        .lockForMessage(workspaceId, id)
-                        .ifPresent(thread -> threadRepository.recount(workspaceId, thread));
+                threadRepository.lockForMessage(workspaceId, id).ifPresent(thread -> {
+                    threadRepository.recount(workspaceId, thread);
+                    refs.putAll(channelErasure.forgetMessage(workspaceId, thread, ts));
+                });
             }
             channelErasure.invalidateMessage(workspaceId, teamId, channelId, ts);
-            journal.record(
-                    PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
-                    Map.of("workspaceId", workspaceId, "messageId", id, "change", change));
+            journal.record(PrivacyJournalKind.SLACK_MESSAGE_CHANGED, Map.copyOf(refs));
             TransactionCallbacks.afterCommit(() -> log.atInfo()
                     .addKeyValue("event.name", "slack.message_changed")
                     .addKeyValue("workspace.id", workspaceId)

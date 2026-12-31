@@ -4,9 +4,11 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -24,6 +26,12 @@ public class SlackThreadRemoval {
     private final SlackThreadRepository threads;
     private final ItemIndexService items;
     private final Clock clock;
+
+    /** The item of a stored thread, if the review sweep offered it. */
+    public Optional<Long> itemOf(long workspaceId, long threadId) {
+        return items.findSource(workspaceId, ThreadEvents.THREAD.value(), threadId)
+                .map(ItemRef::itemId);
+    }
 
     public void remove(long workspaceId, List<Long> threadIds) {
         if (threadIds.isEmpty()) return;

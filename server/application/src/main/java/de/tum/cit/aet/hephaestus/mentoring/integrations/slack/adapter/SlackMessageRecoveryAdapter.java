@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import java.time.Instant;
+import java.util.Set;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,6 +54,13 @@ class SlackMessageRecoveryAdapter implements RestoredSlackMessageChanges {
     }
 
     /** The sessions hear of it after the commit, so this needs its own transaction: recovery has none. */
+    @Override
+    @Transactional
+    public void forgetThreadAgain(long workspaceId, long itemId, Instant postedAt, Instant through) {
+        sources.forgetItems(workspaceId, Set.of(itemId), postedAt, through);
+    }
+
+    /** As {@link #forgetThreadAgain}. */
     @Override
     @Transactional
     public void forgetAgain(long workspaceId, String slackTeamId, String channelId, String message, Instant at) {

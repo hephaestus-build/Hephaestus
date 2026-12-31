@@ -17,6 +17,15 @@ public interface RestoredSlackMessageChanges {
     boolean eraseAgain(long workspaceId, long messageId, boolean deleted);
 
     /**
+     * Ends again what the sessions wrote after a look at the thread of a deleted message. A session can be newer than
+     * the restored database, so this needs neither the message nor the thread there.
+     *
+     * @param itemId the item of the thread
+     * @param through the end of the looks that the deletion ended
+     */
+    void forgetThreadAgain(long workspaceId, long itemId, Instant postedAt, Instant through);
+
+    /**
      * Removes a message to Hephaestus from the session that holds it, with what rests on it. An edited message goes
      * too: the fact has no words, so nothing could replace the old ones.
      *
