@@ -200,7 +200,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 .expectBody()
                 .jsonPath("$.content.length()")
                 .isEqualTo(1)
-                .jsonPath("$.content[0].title")
+                .jsonPath("$.content[0].reference.title")
                 .isEqualTo("My issue");
 
         // Who hides the namesake hides nothing of the member with the same login.
@@ -215,7 +215,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                     .expectBody()
                     .jsonPath("$.content.length()")
                     .isEqualTo(1)
-                    .jsonPath("$.content[0].title")
+                    .jsonPath("$.content[0].reference.title")
                     .isEqualTo("My issue");
     }
 
