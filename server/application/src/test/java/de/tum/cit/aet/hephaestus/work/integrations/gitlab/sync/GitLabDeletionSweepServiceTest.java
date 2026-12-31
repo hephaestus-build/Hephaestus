@@ -375,11 +375,14 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     public Set<String> removedCopies(Answer answer) {
         stubLocalNumbers(List.of(1, 2, 3), List.of());
         Set<String> removed = new HashSet<>();
-        lenient().when(listedItems.applyToIssues(anyLong(), any(), any())).thenAnswer(call -> {
-            ListedItemChanges changes = call.getArgument(1);
-            changes.hide().forEach(number -> removed.add(call.getArgument(0) + "/" + number));
-            return applied(changes);
-        });
+        lenient()
+                .doAnswer(call -> {
+                    ListedItemChanges changes = call.getArgument(1);
+                    changes.hide().forEach(number -> removed.add(call.getArgument(0) + "/" + number));
+                    return applied(changes);
+                })
+                .when(listedItems)
+                .applyToIssues(anyLong(), any(), any());
         Mono<ClientGraphQlResponse> first = Mono.just(issuePage(List.of(1), true, 2));
         var longest = new AtomicReference<>(Duration.ZERO);
         lenient()

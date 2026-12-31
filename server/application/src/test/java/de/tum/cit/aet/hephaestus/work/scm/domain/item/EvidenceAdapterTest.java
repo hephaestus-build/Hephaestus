@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.over;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -61,6 +63,7 @@ class EvidenceAdapterTest extends BaseUnitTest {
     @BeforeEach
     void monitorTheRepository() {
         when(repositories.isConnected(WORKSPACE, 5L, REPOSITORY, true)).thenReturn(true);
+        when(issues.countChildrenByParentIssueId(anyLong(), any())).thenReturn(mock(IssueRepository.ChildRollup.class));
     }
 
     @ParameterizedTest

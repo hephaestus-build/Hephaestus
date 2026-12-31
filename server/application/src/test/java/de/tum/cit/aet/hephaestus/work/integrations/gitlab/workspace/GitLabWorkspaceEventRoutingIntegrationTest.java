@@ -1923,7 +1923,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow()
                 .getId();
         ReviewSettingsFixtures.select(workspaceId, ReviewScopeMode.SELECTED, ReviewScopeMode.ALL);
-        practiceReviewRepositoryTargetRepository.save(new ReviewScopeRepository(workspaceId, original, List.of()));
+        long repositoryItemId = itemWriter
+                .importRoot(
+                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null),
+                        WorkspaceTestFixtures.sourceId(workspaceId))
+                .itemId();
+        practiceReviewRepositoryTargetRepository.save(
+                new ReviewScopeRepository(workspaceId, repositoryItemId, List.of()));
         String renamed = GROUP + "/renamed-repository";
         doReturn(Optional.of(reported(projectId, renamed)))
                 .when(projectSyncService)
@@ -1945,11 +1951,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 });
         assertThat(issueRepository.findAll()).anyMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
         Workspace reviewed = workspaceRepository.findById(workspaceId).orElseThrow();
-        long repositoryItemId = itemWriter
-                .importRoot(
-                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null),
-                        WorkspaceTestFixtures.sourceId(workspaceId))
-                .itemId();
         assertThat(practiceReviewCoverageService
                         .scope(WorkspacePortFixtures.reviewWorkspace(reviewed))
                         .repositories())

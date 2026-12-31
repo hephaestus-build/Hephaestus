@@ -38,6 +38,9 @@ class GitLabItemTextErasureParityDatabaseTest extends ItemTextErasureParity {
                 "web_url",
                 "https://tool.p6208/o/r/1");
         rows.insert(
+                "gitlab.project",
+                Map.of("id", REPOSITORY, "native_id", REPOSITORY, "provider_id", PROVIDER, "name", "r"));
+        rows.insert(
                 "gitlab.merge_request",
                 row(
                         WRITTEN,

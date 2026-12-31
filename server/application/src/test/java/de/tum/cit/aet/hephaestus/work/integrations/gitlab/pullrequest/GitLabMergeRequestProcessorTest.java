@@ -512,7 +512,9 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             MergeRequest named = stored();
             named.setTitle(null);
             User approver = user(300L, NATIVE_APPROVER_ID);
-            when(users.findOrCreateUser(lookup(NATIVE_APPROVER_ID), PROVIDER_ID))
+            // The read also looks up the author.
+            lenient()
+                    .when(users.findOrCreateUser(lookup(NATIVE_APPROVER_ID), PROVIDER_ID))
                     .thenReturn(approver);
             var read = page();
             read.approvers = List.of(lookup(NATIVE_APPROVER_ID));
@@ -616,7 +618,9 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         void shouldMakeTheApprovalsThoseThatGitLabLists() {
             MergeRequest row = stored();
             Approval gone = approval(row, 99_999L, Instant.parse(VERSION));
-            when(users.findOrCreateUser(lookup(NATIVE_APPROVER_ID), PROVIDER_ID))
+            // The read also looks up the author.
+            lenient()
+                    .when(users.findOrCreateUser(lookup(NATIVE_APPROVER_ID), PROVIDER_ID))
                     .thenReturn(user(300L, NATIVE_APPROVER_ID));
             var read = page();
             read.approvers = List.of(lookup(NATIVE_APPROVER_ID));
@@ -641,7 +645,9 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             Instant noted = Instant.parse("2026-10-05T12:56:28.794Z");
             Approval approval = approval(stored(), NATIVE_APPROVER_ID, noted);
             if (withdrawn) approval.setWithdrawnAt(noted);
-            when(users.findOrCreateUser(lookup(NATIVE_APPROVER_ID), PROVIDER_ID))
+            // The read also looks up the author.
+            lenient()
+                    .when(users.findOrCreateUser(lookup(NATIVE_APPROVER_ID), PROVIDER_ID))
                     .thenReturn(approval.getUser());
             var read = page();
             read.approvers = List.of(lookup(NATIVE_APPROVER_ID));
