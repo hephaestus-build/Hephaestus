@@ -1,16 +1,11 @@
-package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
+package de.tum.cit.aet.hephaestus.work.integrations.github.organization;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembership;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.ToolOrganizationRoster;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.OtherLinks;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
@@ -28,12 +23,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
-public class WorkspaceOrganizationMembershipAdapter {
+public class WorkspaceOrganizationMembershipAdapter implements ToolOrganizationRoster {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceOrganizationMembershipAdapter.class);
 
     private final WorkspaceLookup workspaceLookup;
-    private final WorkspaceSyncStates states;
     private final ProviderSyncLocks syncLocks;
     private final OrganizationMembershipRepository organizationMembershipRepository;
     private final OrganizationRepository organizationRepository;
@@ -46,7 +40,6 @@ public class WorkspaceOrganizationMembershipAdapter {
 
     public WorkspaceOrganizationMembershipAdapter(
             WorkspaceLookup workspaceLookup,
-            WorkspaceSyncStates states,
             ProviderSyncLocks syncLocks,
             OrganizationMembershipRepository organizationMembershipRepository,
             OrganizationRepository organizationRepository,
@@ -57,7 +50,6 @@ public class WorkspaceOrganizationMembershipAdapter {
             OtherLinks otherLinks,
             SyncRunFence fence) {
         this.workspaceLookup = workspaceLookup;
-        this.states = states;
         this.syncLocks = syncLocks;
         this.organizationMembershipRepository = organizationMembershipRepository;
         this.organizationRepository = organizationRepository;
@@ -69,13 +61,11 @@ public class WorkspaceOrganizationMembershipAdapter {
         this.fence = fence;
     }
 
-    /** Under the workspace and grant locks, reject a source that is turned off, a changed root or a group in project-only mode. */
+    /** Under the workspace and grant locks, reject a source that is turned off and a changed organization. */
     boolean mayApplyGroupGrants(ProviderSync sync, ConnectionFencingToken grant, Organization organization) {
         if (!sync.admits(grant.connectionId())
                 || locks.hold(sync.workspaceId(), grant).isEmpty()) return false;
-        return connections.matches(sync, grant, organization)
-                && !(grant.kind().equals(IntegrationKind.GITLAB)
-                        && states.followsSelectedOnly(sync.workspaceId(), grant.connectionId()));
+        return connections.matches(sync, grant, organization);
     }
 
     @Transactional
@@ -239,6 +229,14 @@ public class WorkspaceOrganizationMembershipAdapter {
         return sourceLocks.applyRoster(sync, grant, new ProviderMembers.Complete(desiredRoles));
     }
 
+    @Override
+    public Set<Long> people(long providerId, long accountId) {
+        return organizationRepository
+                .findByNativeIdAndProviderId(accountId, providerId)
+                .map(organization -> grantedUsers(organization.getId()))
+                .orElse(Set.of());
+    }
+
     /** The provider users whom the organization's roster or teams grant now. */
     public Set<Long> grantedUsers(Long organizationId) {
         return desiredRoles(organizationId, organizationMembershipRepository.findByOrganizationId(organizationId))
@@ -268,7 +266,7 @@ public class WorkspaceOrganizationMembershipAdapter {
      * Event data for organization sync completion.
      *
      * @param organizationId    the organization's internal database ID
-     * @param organizationLogin the organization login (GitHub login or GitLab group path)
+     * @param organizationLogin the organization login
      * @param rosterComplete    whether the provider listed the whole roster, so that an empty roster is a real
      *                          answer rather than a shortfall
      * @param listedUserIds     the people whom an incomplete list named. The stored roster also has people whom it
@@ -292,7 +290,7 @@ public class WorkspaceOrganizationMembershipAdapter {
      * Event data for organization membership changes.
      *
      * @param organizationId    the organization's internal database ID
-     * @param organizationLogin the organization login (GitHub login or GitLab group path)
+     * @param organizationLogin the organization login
      * @param userId            the user's internal database ID
      * @param userLogin         the user login
      * @param role              the membership role (e.g., "admin", "member"), null for removals

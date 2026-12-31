@@ -44,5 +44,3 @@ de/tum/cit/aet/hephaestus/work/scm/workspace/ScmWorkspaceController.java GITLAB 
 de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITHUB | GitHub and GitLab monitor repositories in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITLAB | GitHub and GitLab monitor repositories in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/RepositoryRemovalRecoveryAdapter.java GITLAB | Only the removal of a GitLab project stores a stop that a retry reads.
-de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/WorkspaceOrganizationMembershipAdapter.java GITLAB | Only the grants of a GitLab group are compared with the connection.
-de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/WorkspaceTeamMembershipAdapter.java GITLAB | Team events come only from GitLab.

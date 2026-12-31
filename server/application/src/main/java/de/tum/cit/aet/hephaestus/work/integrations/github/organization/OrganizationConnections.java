@@ -1,10 +1,8 @@
-package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
+package de.tum.cit.aet.hephaestus.work.integrations.github.organization;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.Objects;
@@ -32,9 +30,7 @@ class OrganizationConnections {
                 links.organizationOf(sync.workspaceId(), grant.connectionId()).orElse(null);
         if (linked != null && !linked.equals(organization.getId())) return false;
         Long root = source.accountId();
-        Long group = GroupFacts.groupOf(source).orElse(null);
         if (root != null && !Objects.equals(root, organization.getNativeId())) return false;
-        if (group != null && !Objects.equals(group, organization.getNativeId())) return false;
-        return linked != null || root != null || group != null;
+        return linked != null || root != null;
     }
 }

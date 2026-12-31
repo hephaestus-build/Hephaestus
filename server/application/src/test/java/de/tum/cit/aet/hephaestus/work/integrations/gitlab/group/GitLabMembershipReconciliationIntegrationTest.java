@@ -86,6 +86,7 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.ToolOrganizationRoster;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
@@ -123,6 +124,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -187,7 +189,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private GroupMemberRepository groupMembers;
 
     @Autowired
-    private GroupRosterQueries rosters;
+    private List<ToolOrganizationRoster> rosters;
 
     @Autowired
     private WorkspaceGroupRepository workspaceGroups;
@@ -426,11 +428,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
         assertThat(sync().complete()).isTrue();
 
-        assertThat(rosters.roster(outer.getId()).stream()
-                        .map(GroupRosterQueries.Entry::userId)
-                        .toList()
-                        .contains(userId(STUDENT)))
-                .isEqualTo(stays);
+        assertThat(listed(providerId, outer).contains(userId(STUDENT))).isEqualTo(stays);
+        assertThat(listed(providerId + 1, outer)).isEmpty();
         assertThat(workspaceRoleOf(STUDENT)).contains(WorkspaceRole.MEMBER);
     }
 
@@ -1916,5 +1915,12 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     private Optional<Long> accountId(User user) {
         return accountIdentities.resolveAccountId(user.getProviderId(), Long.toString(user.getNativeId()), null);
+    }
+
+    /** The people whom the preview of a connection to the group names. */
+    private Set<Long> listed(long provider, Group group) {
+        return rosters.stream()
+                .flatMap(tool -> tool.people(provider, group.getNativeId()).stream())
+                .collect(Collectors.toSet());
     }
 }
