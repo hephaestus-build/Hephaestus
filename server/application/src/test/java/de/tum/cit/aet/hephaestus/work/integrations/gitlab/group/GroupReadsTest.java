@@ -52,19 +52,7 @@ class GroupReadsTest {
     void setUp() {
         GitLabSyncProperties properties = mock(GitLabSyncProperties.class);
         when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(1));
-        service = new GroupReads(
-                mock(),
-                mock(),
-                mock(),
-                clients,
-                handler,
-                mock(),
-                mock(),
-                organizationLinks,
-                properties,
-                mock(),
-                mock(),
-                null);
+        service = new GroupReads(clients, handler, organizationLinks, properties);
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         when(clients.forScope(eq(3L), any())).thenReturn(client);
         when(client.documentName(anyString())).thenReturn(request);
@@ -75,7 +63,9 @@ class GroupReadsTest {
         ClientResponseField groupId = mock(ClientResponseField.class);
         when(groupId.getValue()).thenReturn("gid://gitlab/Group/42");
         when(response.field("group.id")).thenReturn(groupId);
-        when(response.field("group.groupMembers.nodes")).thenReturn(mock(ClientResponseField.class));
+        for (String origin : List.of("direct", "inherited", "invited")) {
+            when(response.field("group." + origin + ".nodes")).thenReturn(mock(ClientResponseField.class));
+        }
     }
 
     @Test
@@ -83,7 +73,7 @@ class GroupReadsTest {
         var error = mock(ResponseError.class);
         when(error.getExtensions()).thenReturn(Map.of("code", "INTERNAL_ERROR"));
         when(response.getErrors()).thenReturn(List.of(error));
-        assertThatThrownBy(() -> service.fetchMembership(3L, GROUP, 42L, 9L, true))
+        assertThatThrownBy(() -> service.fetchMembership(3L, GROUP, 42L, 9L))
                 .isInstanceOf(GitLabSyncException.class)
                 .isInstanceOf(TransientFailure.class);
     }
@@ -92,7 +82,7 @@ class GroupReadsTest {
     void shouldRetryRatherThanReadAPartialMembershipAnswerAsNoMembership() {
         when(response.getErrors()).thenReturn(List.of(mock(ResponseError.class)));
 
-        assertThatThrownBy(() -> service.fetchMembership(3L, GROUP, 42L, 9L, true))
+        assertThatThrownBy(() -> service.fetchMembership(3L, GROUP, 42L, 9L))
                 .isInstanceOf(GitLabSyncException.class);
     }
 
@@ -100,7 +90,7 @@ class GroupReadsTest {
     void shouldRetryWhenGitLabListsNoMembersFieldAtAll() {
         when(response.getErrors()).thenReturn(List.of());
 
-        assertThatThrownBy(() -> service.fetchMembership(3L, GROUP, 42L, 9L, true))
+        assertThatThrownBy(() -> service.fetchMembership(3L, GROUP, 42L, 9L))
                 .isInstanceOf(GitLabSyncException.class);
     }
 

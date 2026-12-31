@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -17,15 +16,12 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlRe
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupMemberResponse;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
-import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -51,36 +47,30 @@ class GroupReadsMembershipTest extends BaseUnitTest {
     @Mock
     private GitLabGraphQlResponseHandler responseHandler;
 
+    private final Map<String, ClientResponseField> lists = new HashMap<>();
     private GroupReads service;
-    private ClientResponseField nodes;
-    private GraphQlClient.RequestSpec request;
 
     @BeforeEach
     void setUp() {
         service = new GroupReads(
-                mock(TeamRepository.class),
-                mock(TeamMembershipRepository.class),
-                mock(RepositoryRepository.class),
                 graphQlClientProvider,
                 responseHandler,
-                mock(GitLabTeamProcessor.class),
-                mock(GitLabUserService.class),
                 mock(GitLabOrganizationLinkService.class),
-                new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(1)),
-                mock(RepositoryCollaboratorRepository.class),
-                mock(SourceWrites.class),
-                null);
+                new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(1)));
         when(responseHandler.handle(any(), anyString(), any()))
                 .thenReturn(new HandleResult(HandleResult.Action.CONTINUE, null));
         ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
         ClientResponseField groupId = mock(ClientResponseField.class);
         doReturn("gid://gitlab/Group/" + GROUP_ID).when(groupId).getValue();
         when(response.field("group.id")).thenReturn(groupId);
-        nodes = mock(ClientResponseField.class);
-        doReturn(List.of()).when(nodes).getValue();
-        when(response.field("group.groupMembers.nodes")).thenReturn(nodes);
+        for (String origin : List.of("direct", "inherited", "invited")) {
+            ClientResponseField nodes = mock(ClientResponseField.class);
+            doReturn(List.of()).when(nodes).getValue();
+            when(response.field("group." + origin + ".nodes")).thenReturn(nodes);
+            lists.put(origin, nodes);
+        }
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
-        request = mock(GraphQlClient.RequestSpec.class);
+        GraphQlClient.RequestSpec request = mock(GraphQlClient.RequestSpec.class);
         when(graphQlClientProvider.forScope(eq(1L), any())).thenReturn(client);
         when(client.documentName("GetGroupMember")).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
@@ -89,37 +79,44 @@ class GroupReadsMembershipTest extends BaseUnitTest {
 
     @Test
     void shouldReportNoMembershipWhenGitLabListsNobody() {
-        when(nodes.toEntityList(GitLabGroupMemberResponse.class)).thenReturn(List.of());
-
-        assertThat(service.fetchMembership(1L, GROUP_PATH, GROUP_ID, USER_ID, false))
-                .contains(List.of());
-        verify(request).variable("relations", List.of("DIRECT", "SHARED_FROM_GROUPS"));
+        assertThat(service.fetchMembership(1L, GROUP_PATH, GROUP_ID, USER_ID)).contains(List.of());
     }
 
     @Test
-    void shouldReportAGrantTheGroupHoldsOnlyThroughAnInvitedGroup() {
-        var invitedMaintainer = new GitLabGroupMemberResponse(
-                new GitLabGroupMemberResponse.GitLabMemberUser(
-                        "gid://gitlab/User/" + USER_ID, "tutor", null, null, null, null),
-                new GitLabGroupMemberResponse.GitLabAccessLevel("MAINTAINER", 40),
-                null,
-                null);
-        when(nodes.toEntityList(GitLabGroupMemberResponse.class)).thenReturn(List.of(invitedMaintainer));
+    void shouldReportEachWayIntoTheGroupWhenGitLabNamesSeveral() {
+        list("inherited", member("DEVELOPER", 30));
+        list("invited", member("MAINTAINER", 40));
 
-        assertThat(service.fetchMembership(1L, GROUP_PATH, GROUP_ID, USER_ID, true))
-                .as("losing a direct grant keeps the access an invited group still gives")
-                .contains(List.of(invitedMaintainer));
-        verify(request).variable("relations", List.of("DIRECT", "INHERITED", "SHARED_FROM_GROUPS"));
+        assertThat(service.fetchMembership(1L, GROUP_PATH, GROUP_ID, USER_ID).orElseThrow())
+                .as("losing a direct grant keeps the access that the other ways still give")
+                .containsExactlyInAnyOrder(
+                        new GroupReads.ReportedGrant(MemberOrigin.INHERITED, "DEVELOPER", 77L, null),
+                        new GroupReads.ReportedGrant(MemberOrigin.INVITED, "MAINTAINER", 77L, null));
     }
 
     @Test
     void shouldReportNothingWhenAListedEntryCannotBeRead() {
-        var accessOnly = new GitLabGroupMemberResponse(
-                null, new GitLabGroupMemberResponse.GitLabAccessLevel("DEVELOPER", 30), null, null);
-        when(nodes.toEntityList(GitLabGroupMemberResponse.class)).thenReturn(List.of(accessOnly));
+        list(
+                "direct",
+                new GitLabGroupMemberResponse(
+                        null, new GitLabGroupMemberResponse.GitLabAccessLevel("DEVELOPER", 30), null, null));
 
-        assertThatThrownBy(() -> service.fetchMembership(1L, GROUP_PATH, GROUP_ID, USER_ID, false))
+        assertThatThrownBy(() -> service.fetchMembership(1L, GROUP_PATH, GROUP_ID, USER_ID))
                 .as("an unreadable entry may be this user's, so it must not read as their removal")
                 .isInstanceOf(GitLabSyncException.class);
+    }
+
+    private void list(String origin, GitLabGroupMemberResponse member) {
+        when(Objects.requireNonNull(lists.get(origin)).toEntityList(GitLabGroupMemberResponse.class))
+                .thenReturn(List.of(member));
+    }
+
+    private static GitLabGroupMemberResponse member(String level, int value) {
+        return new GitLabGroupMemberResponse(
+                new GitLabGroupMemberResponse.GitLabMemberUser(
+                        "gid://gitlab/User/" + USER_ID, "tutor", null, null, null, null),
+                new GitLabGroupMemberResponse.GitLabAccessLevel(level, value),
+                new GitLabGroupMemberResponse.GitLabGrantingGroup("gid://gitlab/Group/77"),
+                null);
     }
 }

@@ -6,12 +6,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.RepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
-import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -53,13 +53,13 @@ public class GitLabProjectAdmission {
     private final ConnectedProjectRepository connected;
     private final WorkspaceSyncStates states;
     private final TransactionTemplate transactions;
-    private final SyncTargetProvider syncTargetProvider;
+    private final ProjectObservationStore observations;
     private final IdentityProviderLookup providers;
     private final GitLabConnectionReads connections;
 
     public RepositoryReads beginRepositoryReads(ConnectionRead connection) {
-        return syncTargetProvider.beginRepositoryReads(
-                connection.workspaceId(), connection.providerId(), connection.connectionId());
+        return observations.capture(
+                connection.workspaceId(), connection.providerId(), connection.connectionId(), null);
     }
 
     @Transactional(readOnly = true)

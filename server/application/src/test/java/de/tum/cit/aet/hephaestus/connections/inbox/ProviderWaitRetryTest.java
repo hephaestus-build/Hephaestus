@@ -142,9 +142,8 @@ class ProviderWaitRetryTest extends BaseUnitTest {
                 GitLabCallsFixture.answeredBy(3L, "https://gitlab.example.com", "token", gitLab));
         var settings = mock(GitLabSyncProperties.class);
         when(settings.graphqlTimeout()).thenReturn(Duration.ofMillis(500));
-        var teams = new GroupReads(
-                mock(), mock(), mock(), clients, mock(), mock(), mock(), links, settings, mock(), mock(), null);
-        return failureOf(() -> teams.refreshGroupPath(3L));
+        var groups = new GroupReads(clients, mock(), links, settings);
+        return failureOf(() -> groups.refreshGroupPath(3L));
     }
 
     private static Throwable userReadFailure(String code, String message, boolean partial) {
