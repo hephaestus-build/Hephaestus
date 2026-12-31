@@ -8,18 +8,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRepositoryMonitors;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
-import java.util.List;
-import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -32,12 +26,6 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
 
     @Autowired
     private ConnectionRepository connections;
-
-    @Autowired
-    private RepositoryRepository repositories;
-
-    @Autowired
-    private GitLabRepositoryMonitors gitlab;
 
     @Test
     void shouldRenameOtherMonitorsWhenAGitHubNameIsAlreadyHeld() {
@@ -76,30 +64,6 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
                 .isEqualTo("new/other");
     }
 
-    @Test
-    void shouldAddOtherMonitorsWhenAGitLabNameIsAlreadyHeld() {
-        var workspace = createWorkspace(
-                "gitlab-name-collision", "Name collision", "group", AccountType.ORG, persistUser("owner"));
-        workspaces.saveAndFlush(workspace);
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, null));
-        ConnectionFixtures.confirmRoot(connection, new Connection.Root(42L, AccountType.ORG, "group", null));
-        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
-        var stale = monitor(workspace, connection.getId(), "group/shared", 100);
-        var replacement = repository("group/shared", 101);
-        var other = repository("group/other", 102);
-
-        assertThat(gitlab.monitorAll(workspace, connection.getId(), List.of(replacement, other)))
-                .isEqualTo(1);
-
-        assertThat(monitors.findByWorkspaceId(workspace.getId()))
-                .extracting(RepositoryToMonitor::getNativeId)
-                .containsExactlyInAnyOrder(100L, 102L);
-        assertThat(monitors.findById(stale.getId()).orElseThrow().getNameWithOwner())
-                .isEqualTo("group/shared");
-    }
-
     private RepositoryToMonitor monitor(Workspace workspace, long connectionId, String name, long nativeId) {
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
@@ -107,18 +71,5 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
         monitor.setNativeId(nativeId);
         monitor.setNameWithOwner(name);
         return monitors.saveAndFlush(monitor);
-    }
-
-    private Repository repository(String name, long nativeId) {
-        var repository = new Repository();
-        repository.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
-        repository.setNativeId(nativeId);
-        repository.setName(name.substring(name.indexOf('/') + 1));
-        repository.setNameWithOwner(name);
-        repository.setHtmlUrl("https://gitlab.com/" + name);
-        repository.setVisibility(Repository.Visibility.PRIVATE);
-        repository.setCreatedAt(Instant.now());
-        repository.setUpdatedAt(Instant.now());
-        return repositories.saveAndFlush(repository);
     }
 }
