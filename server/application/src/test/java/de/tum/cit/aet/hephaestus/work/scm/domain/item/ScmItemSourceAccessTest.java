@@ -234,7 +234,8 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         when(fixture.stored().revision(11L)).thenReturn(Optional.of(stored));
         var review = new PullRequestReview();
         review.setPullRequest(pullRequest);
-        when(fixture.stored().review(13L)).thenReturn(Optional.of(SharedStoredWorkFixtures.stored(review)));
+        var submitted = SharedStoredWorkFixtures.stored(review);
+        when(fixture.stored().review(13L)).thenReturn(Optional.of(submitted));
         when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 11))
                 .thenReturn(List.of(new PersonIdentity(7, "author", null)));
         when(fixture.contributors().subjectsForSource(1, ScmItemEvents.PULL_REQUEST_REVIEW.value(), 13))
@@ -386,18 +387,14 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var index = mock(ItemIndexService.class);
         var stored = mock(StoredWorkReader.class);
         var items = new ScmItemAccess(
-                index,
-                mock(ScmItemQueryRepository.class),
-                stored,
-                ScmLabelFixtures.manifests(),
-                ScmLabelFixtures.descriptors());
+                index, mock(ScmItemRows.class), stored, ScmLabelFixtures.manifests(), ScmLabelFixtures.descriptors());
         var access = mock(ScmRepositoryAccess.class);
         var contributors = mock(ScmPersonSourceIdentityContributor.class);
         var removals = mock(Removals.class);
         var sources = mock(SourceSuppressions.class);
         var identities = mock(PersonIdentityResolver.class);
         var accounts = mock(People.class);
-        var repository = new StoredRepository(3L, 7L, 3L, "owner/repo", null);
+        var repository = new StoredRepository(3L, 7L, 3L, "owner/repo", null, null);
         lenient()
                 .when(index.find(ROOT.workspaceId(), ROOT.itemId()))
                 .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ROOT, false, GRANT.connectionId())));

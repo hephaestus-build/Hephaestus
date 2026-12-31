@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceQuery;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemRows;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class CommentErasure {
-    private final ScmItemSourceQuery items;
+    private final ScmItemRows items;
     private final ApplicationEventPublisher events;
 
     public static String key(long workspace, long item, long comment) {
@@ -48,13 +48,11 @@ public class CommentErasure {
         var repository = context.repository();
         var provider = context.providerType();
         if (repository == null || provider == null) return;
-        for (var item : items.commentItems(repository.id(), provider.name(), parent, nativeParent)) {
+        for (var item : items.commented(repository.id(), provider, parent, nativeParent)) {
             long workspace = item.getWorkspaceId();
             events.publishEvent(new SourceErased(
                     workspace,
-                    inline
-                            ? key(workspace, item.getItemId(), comment)
-                            : generalKey(workspace, item.getItemId(), comment)));
+                    inline ? key(workspace, item.getId(), comment) : generalKey(workspace, item.getId(), comment)));
         }
     }
 }

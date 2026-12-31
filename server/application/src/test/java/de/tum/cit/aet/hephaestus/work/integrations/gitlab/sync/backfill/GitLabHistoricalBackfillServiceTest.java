@@ -248,7 +248,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
                 .id(8L)
                 .scopeId(SCOPE_ID)
                 .nativeId(2L)
-                .repositoryPathWithNamespace("acme/other")
+                .repositoryNameWithOwner("acme/other")
                 .pullRequestBackfillHighWaterMark(1000)
                 .pullRequestBackfillCheckpoint(0)
                 .build();
@@ -296,7 +296,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         return SyncTargetTestBuilder.syncTarget()
                 .id(id)
                 .scopeId(SCOPE_ID)
-                .repositoryPathWithNamespace(REPO)
+                .repositoryNameWithOwner(REPO)
                 .pullRequestBackfillHighWaterMark(1000)
                 .pullRequestBackfillCheckpoint(0)
                 .build();
@@ -393,7 +393,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         var replacement = SyncTargetTestBuilder.syncTarget()
                 .id(8L)
                 .scopeId(SCOPE_ID)
-                .repositoryPathWithNamespace(REPO)
+                .repositoryNameWithOwner(REPO)
                 .build();
         var replacementSession = new SyncSession(
                 SCOPE_ID,
@@ -553,7 +553,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
                 .id(8L)
                 .scopeId(SCOPE_ID)
                 .nativeId(2L)
-                .repositoryPathWithNamespace("acme/other")
+                .repositoryNameWithOwner("acme/other")
                 .lastIssuesSyncedAt(Instant.now())
                 .issueBackfillHighWaterMark(500)
                 .issueBackfillCheckpoint(125)

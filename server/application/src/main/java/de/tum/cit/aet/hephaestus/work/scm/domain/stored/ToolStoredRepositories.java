@@ -25,4 +25,10 @@ public interface ToolStoredRepositories {
      * @param available whether the repository must also be available now, with a current proof of its readers
      */
     boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available);
+
+    /** What the active connections of the workspace monitor, also a repository that is not available now. */
+    List<Monitored> monitored(long workspaceId);
+
+    /** @param path the path at which the workspace monitors it. The tool can have another one now */
+    record Monitored(long monitorId, long connectionId, String path, StoredRepository repository) {}
 }

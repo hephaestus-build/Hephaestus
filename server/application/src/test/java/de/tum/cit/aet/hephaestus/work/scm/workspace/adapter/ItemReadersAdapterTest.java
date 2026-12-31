@@ -125,9 +125,10 @@ class ItemReadersAdapterTest extends BaseUnitTest {
             return ids.stream()
                     .map(id -> new StoredRepository(
                             id,
-                            id,
                             id == source(PUBLIC_GITLAB) || id == source(PRIVATE_GITLAB) ? GITLAB : GITHUB,
+                            id,
                             "team/app",
+                            null,
                             null))
                     .toList();
         });

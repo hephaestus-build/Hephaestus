@@ -12,6 +12,10 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredDiscussions;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredWork;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Table;
@@ -40,7 +44,7 @@ import org.springframework.data.repository.query.Param;
  * rule 6).
  * Every other lookup that takes no workspace is listed in {@code mirror-row-lookups.txt} with the origin of its key.
  *
- * <p>A lookup is a call or a method reference to a repository of a mirror entity, or {@code find} and
+ * <p>A lookup is a call or a method reference to a repository of a mirror entity or to {@link StoredWorkReader}, or {@code find} and
  * {@code getReference} of the {@code EntityManager} with a mirror entity. A repository method that takes the workspace
  * is not one. The rule trusts the name of that parameter, so review checks that the query uses it. A write of an entity
  * that the caller already holds is not one either.
@@ -67,7 +71,8 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
     @Test
     void shouldResolveASharedRowThroughTheWorkspaceOrNameTheOriginOfItsKey() {
         var lookups = new TreeSet<String>();
-        for (JavaClass caller : classes) if (!inAdapter(caller)) lookups.addAll(lookups(caller));
+        for (JavaClass caller : classes)
+            if (!inAdapter(caller) && !answersStoredWork(caller)) lookups.addAll(lookups(caller));
 
         var listed = listed();
         var unlisted = new TreeSet<>(lookups);
@@ -102,6 +107,7 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
                         "architecture.MirrorRowLookupArchTest$Lookups#declared -> TeamRepository#findWithMembershipsById",
                         "architecture.MirrorRowLookupArchTest$Lookups#byParent -> LabelRepository#findAllByRepository_Id",
                         "architecture.MirrorRowLookupArchTest$Lookups#referenced -> CrudRepository#findById",
+                        "architecture.MirrorRowLookupArchTest$Lookups#ofAnyTool -> StoredWorkReader#change",
                         "architecture.MirrorRowLookupArchTest$Lookups#persistenceContext -> EntityManager#find");
     }
 
@@ -144,7 +150,16 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
                         .anyMatch(dependency -> isMirrorRepository(dependency.getTargetClass()));
     }
 
+    /** The rows that a tool answers {@link StoredWorkReader} with. The rule covers each caller of the reader instead. */
+    private static boolean answersStoredWork(JavaClass type) {
+        return type.isEquivalentTo(StoredWorkReader.class)
+                || type.isAssignableTo(ToolStoredWork.class)
+                || type.isAssignableTo(ToolStoredDiscussions.class)
+                || type.isAssignableTo(ToolStoredRepositories.class);
+    }
+
     private static boolean isMirrorRepository(JavaClass type) {
+        if (type.isEquivalentTo(StoredWorkReader.class)) return true;
         return type.isInterface()
                 && type.isAssignableTo(Repository.class)
                 && type.getName().startsWith(BASE)
@@ -229,6 +244,10 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
 
         Stream<Optional<Team>> referenced(TeamRepository teams, Stream<Long> ids) {
             return ids.map(teams::findById);
+        }
+
+        boolean ofAnyTool(StoredWorkReader stored, long id) {
+            return stored.change(id).isPresent();
         }
 
         @Nullable

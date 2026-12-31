@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProje
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
@@ -29,10 +30,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.node.ObjectNode;
 
 /** The issues, merge requests and reviews that evidence reads of GitLab. */
 @Component
@@ -45,6 +49,7 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
     private final NoteRepository notes;
     private final ProjectRepository projects;
     private final ConnectedProjectRepository connected;
+    private final GitLabStoredSourceRepository sources;
 
     @Override
     public Optional<StoredRevision> revision(long id) {
@@ -109,6 +114,25 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
                 : connected
                         .findIdCovering(workspaceId, connectionId, repositoryId)
                         .isPresent();
+    }
+
+    @Override
+    public List<Monitored> monitored(long workspaceId) {
+        var rows = sources.findMonitored(workspaceId);
+        var read =
+                repositories(rows.stream()
+                                .map(GitLabStoredSourceRepository.MonitoredRow::repositoryId)
+                                .distinct()
+                                .toList())
+                        .stream()
+                        .collect(Collectors.toMap(StoredRepository::id, Function.identity()));
+        return rows.stream()
+                .map(row -> new Monitored(
+                        row.monitorId(),
+                        row.connectionId(),
+                        row.path(),
+                        Objects.requireNonNull(read.get(row.repositoryId()))))
+                .toList();
     }
 
     /** GitLab keeps no commit for an approval, and gives it no id and no page of its own. */
@@ -204,12 +228,17 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
                 : new StoredIssue.Children(stored.getTotal(), stored.getClosed(), "children");
     }
 
-    private StoredChange stored(MergeRequest change) {
-        var decision = GitLabGeneralWords.reviewDecision(
+    @Nullable
+    ReviewDecision decision(MergeRequest change) {
+        return GitLabGeneralWords.reviewDecision(
                 change.getDetailedMergeStatus(),
                 reviewers.existsByMergeRequest_IdAndState(change.getId(), Reviewer.State.REQUESTED_CHANGES),
                 change.getApproved(),
                 approvals.existsByMergeRequest_IdAndWithdrawnAtIsNull(change.getId()));
+    }
+
+    private StoredChange stored(MergeRequest change) {
+        var decision = decision(change);
         var state = change.getState();
         return new StoredChange(
                 new StoredWork(
@@ -252,13 +281,21 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
                         : new StoredChange.Counts(
                                 change.getAdditions(), change.getDeletions(), change.getChangedFiles()),
                 decision == null ? null : decision.name(),
-                change.getHeadSha() == null
-                        ? null
-                        : PullRequestChecksRecord.current(
-                                change.getHeadSha(),
-                                GitLabGeneralWords.checks(change.getHeadPipelineSha(), change.getHeadPipelineStatus()),
-                                change.getHeadPipelineSha(),
-                                GitLabGeneralWords.mergeState(change.getDetailedMergeStatus())));
+                Stream.of(change.getHeadSha(), change.getHeadPipelineSha())
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .map(commit -> checks(change, commit))
+                        .toList());
+    }
+
+    private static ObjectNode checks(MergeRequest change, String commit) {
+        return PullRequestChecksRecord.current(
+                commit,
+                GitLabGeneralWords.checks(change.getHeadPipelineSha(), change.getHeadPipelineStatus()),
+                change.getHeadPipelineSha(),
+                commit.equals(change.getHeadSha())
+                        ? GitLabGeneralWords.mergeState(change.getDetailedMergeStatus())
+                        : null);
     }
 
     private static StoredRepository stored(Project project) {
@@ -267,6 +304,7 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
                 project.getProviderId(),
                 project.getNativeId(),
                 project.getPathWithNamespace(),
-                project.getWebUrl());
+                project.getWebUrl(),
+                null);
     }
 }

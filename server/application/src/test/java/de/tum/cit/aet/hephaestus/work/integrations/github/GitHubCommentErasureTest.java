@@ -9,7 +9,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceQuery;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemRowFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemRows;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
@@ -19,15 +22,18 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class GitHubCommentErasureTest extends BaseUnitTest {
-    private record Import(long getWorkspaceId, long getItemId) implements ScmItemSourceQuery.WorkspaceItem {}
+    private static ScmItemQueryRepository.Node held(long workspaceId, long itemId) {
+        var repository = ScmItemRowFixtures.repository(workspaceId, 1, 2, "GITHUB", 1);
+        return ScmItemRowFixtures.work(repository, itemId, ScmItemEvents.PULL_REQUEST, 4);
+    }
 
-    private final ScmItemSourceQuery items = mock(ScmItemSourceQuery.class);
+    private final ScmItemRows items = mock(ScmItemRows.class);
     private final List<Object> events = new ArrayList<>();
     private final GitHubCommentErasure listener = new GitHubCommentErasure(new CommentErasure(items, events::add));
 
     @Test
     void withdrawsEachCopyOfADeletedLineCommentThroughTheNumberOfItsPullRequest() {
-        when(items.commentItems(2, "GITHUB", 4, true)).thenReturn(List.of(new Import(1, 8), new Import(3, 9)));
+        when(items.commented(2, IdentityProviderType.GITHUB, 4, true)).thenReturn(List.of(held(1, 8), held(3, 9)));
 
         listener.deleted(new ScmDomainEvent.ReviewCommentDeleted(5L, 4L, "node", from(IdentityProviderType.GITHUB)));
 
@@ -39,7 +45,7 @@ class GitHubCommentErasureTest extends BaseUnitTest {
 
     @Test
     void withdrawsADeletedCommentThroughOurRowOfItsPullRequest() {
-        when(items.commentItems(2, "GITHUB", 4, false)).thenReturn(List.of(new Import(1, 8)));
+        when(items.commented(2, IdentityProviderType.GITHUB, 4, false)).thenReturn(List.of(held(1, 8)));
 
         listener.deleted(new ScmDomainEvent.CommentDeleted(5L, 4L, "node", from(IdentityProviderType.GITHUB)));
 

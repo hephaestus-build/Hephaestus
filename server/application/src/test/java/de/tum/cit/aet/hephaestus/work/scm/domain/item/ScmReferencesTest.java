@@ -16,15 +16,20 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository.FeatureLevels;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -170,14 +175,11 @@ class ScmReferencesTest extends BaseUnitTest {
     @Test
     void shouldResolveAnAddressThatTwoAccountsReadAndRefuseOneThatNamesTwoItems() {
         var active = mock(ActiveConnections.class);
-        var queries = mock(ScmItemQueryRepository.class);
+        var queries = mock(ScmItemRows.class);
         var resolver = new ScmItemUrlResolver(active, ScmLabelFixtures.manifests(), queries);
         when(active.activeSources(4L)).thenReturn(List.of(gitLab(8L, 22L, SERVER), gitLab(9L, 33L, SERVER)));
-        var row = mock(ScmItemQueryRepository.AddressRow.class);
-        when(row.getId()).thenReturn(45L);
-        when(row.getSourceId()).thenReturn(50L);
-        when(row.getParentId()).thenReturn(35L);
-        when(row.getConnectionId()).thenReturn(9L);
+        var row = ScmItemRowFixtures.work(
+                ScmItemRowFixtures.repository(4L, 35L, 30L, "GITLAB", 9L), 45L, ScmItemEvents.PULL_REQUEST, 50L);
         when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of());
         when(queries.atAddress(eq(4L), eq(9L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(row));
         var url = SERVER + "/group/project/-/merge_requests/3";
@@ -187,64 +189,98 @@ class ScmReferencesTest extends BaseUnitTest {
         when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(row));
         assertThat(resolver.resolve(4L, url, null))
                 .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 50L, 35L, 9L, "GITLAB"));
-        var second = mock(ScmItemQueryRepository.AddressRow.class);
-        when(second.getId()).thenReturn(46L);
+        var second = ScmItemRowFixtures.work(
+                ScmItemRowFixtures.repository(4L, 36L, 31L, "GITLAB", 8L), 46L, ScmItemEvents.PULL_REQUEST, 51L);
         when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(second));
         assertThat(resolver.resolve(4L, url, null)).isEmpty();
         assertThat(resolver.resolve(4L, url, "9"))
                 .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 50L, 35L, 9L, "GITLAB"));
     }
 
+    private static ScmItemRows.Row repositoryRow(long itemId, long repositoryId, long connectionId) {
+        return new ScmItemRows.Row(
+                ScmItemRowFixtures.repository(4L, itemId, repositoryId, "GITHUB", connectionId),
+                new StoredRepository(repositoryId, 7L, repositoryId, "group/project", null, null),
+                new IdentityProviderLookup.Provider(7L, IntegrationKind.GITHUB.scmProviderType(), SERVER),
+                null);
+    }
+
     @Test
-    void shouldPreviewWithTheGrantOfAnyConnectionButOnlyOfThisRepository() {
+    void shouldPreviewOnlyWhatTheConnectionWithTheGrantKnows() {
         connect(IntegrationKind.GITHUB);
         when(connections.providerIds(4L)).thenReturn(Map.of(8L, 7L, 9L, 7L));
-        var queries = mock(ScmItemQueryRepository.class);
+        var queries = mock(ScmItemRows.class);
         var access = mock(RepositoryReadAccess.class);
         var source = new ScmItemReferences(queries, access, references);
-        var row = mock(ScmItemQueryRepository.ReferenceRow.class);
-        when(row.getId()).thenReturn(41L);
-        when(row.getRepositoryId()).thenReturn(51L);
-        when(row.getConnectionId()).thenReturn(9L);
-        when(row.getProviderId()).thenReturn(7L);
-        when(row.getPath()).thenReturn("group/project");
-        when(row.getKind()).thenReturn(ScmItemEvents.REPOSITORY.value());
-        when(queries.references(4L, List.of(41L), ScmItemAccess.KINDS)).thenReturn(List.of(row));
-        when(access.features(4L, 1L))
-                .thenReturn(Map.of(new RepositoryReadAccess.Source(9, 52), RepositoryReadAccess.Feature.ALL))
-                .thenReturn(Map.of(new RepositoryReadAccess.Source(8, 51), RepositoryReadAccess.Feature.ALL));
-        var item = new ItemRef(4L, 41L, ScmItemEvents.REPOSITORY, 51L, null, 9L, "GITHUB");
-        assertThat(source.preview(4L, 1L, List.of(item))).isEmpty();
-        var reference = (Visible)
-                Objects.requireNonNull(source.preview(4L, 1L, List.of(item)).get(41L))
-                        .reference();
-        assertThat(reference.origin().sourceKey()).isEqualTo("9");
-        var stale = new ItemRef(4L, 41L, ScmItemEvents.REPOSITORY, 51L, null, 8L, "GITHUB");
-        assertThat(source.preview(4L, 1L, List.of(stale))).isEmpty();
+        var repository = repositoryRow(40L, 51L, 9L);
+        var row = new ScmItemRows.Row(
+                ScmItemRowFixtures.work(repository.item(), 41L, ScmItemEvents.PULL_REQUEST, 61L),
+                repository.repository(),
+                repository.provider(),
+                new StoredSource(
+                        61L,
+                        ScmItemEvents.PULL_REQUEST,
+                        51L,
+                        null,
+                        3,
+                        "Change",
+                        null,
+                        false,
+                        false,
+                        false,
+                        false,
+                        null,
+                        null,
+                        null,
+                        "a".repeat(40)));
+        when(queries.find(4L, List.of(41L))).thenReturn(List.of(row));
+        when(queries.readers(4L, List.of(row))).thenReturn(Map.of(40L, List.of(8L, 9L)));
+        var item = new ItemRef(4L, 41L, ScmItemEvents.PULL_REQUEST, 61L, 40L, 9L, "GITHUB");
+        for (var refused : List.of(
+                Map.<RepositoryReadAccess.Source, Set<Feature>>of(),
+                Map.of(new RepositoryReadAccess.Source(9, 52), Feature.ALL),
+                Map.of(new RepositoryReadAccess.Source(10, 51), Feature.ALL),
+                Map.of(
+                        new RepositoryReadAccess.Source(8, 51),
+                        Set.of(Feature.ISSUES),
+                        new RepositoryReadAccess.Source(9, 51),
+                        Set.of(Feature.FILES)))) {
+            when(access.features(4L, 1L)).thenReturn(refused);
+            assertThat(source.preview(4L, 1L, List.of(item))).isEmpty();
+        }
+        for (long connection : List.of(8L, 9L)) {
+            when(access.features(4L, 1L))
+                    .thenReturn(Map.of(
+                            new RepositoryReadAccess.Source(connection, 51),
+                            Set.of(Feature.CHANGES),
+                            new RepositoryReadAccess.Source(17 - connection, 51),
+                            Set.of(Feature.FILES)));
+            var preview =
+                    Objects.requireNonNull(source.preview(4L, 1L, List.of(item)).get(41L));
+            assertThat(((Visible) preview.reference()).origin().sourceKey()).isEqualTo(Long.toString(connection));
+            // The files belong to the grant of the other connection.
+            assertThat(preview.revision()).isNull();
+        }
     }
 
     @Test
     void shouldResolveAWholePageWithOneRepositoryAccessCheckAndNoPrivateFieldsOnRefusal() {
         connect(IntegrationKind.GITHUB);
-        var queries = mock(ScmItemQueryRepository.class);
+        var queries = mock(ScmItemRows.class);
         var access = mock(RepositoryReadAccess.class);
         var source = new ScmItemReferences(queries, access, references);
         var ids = LongStream.rangeClosed(1, 100).boxed().toList();
         var items = ids.stream()
                 .map(id -> new ItemRef(4L, id, ScmItemEvents.REPOSITORY, id, null))
                 .toList();
-        var rows = ids.stream()
-                .map(id -> {
-                    var row = mock(ScmItemQueryRepository.ReferenceRow.class);
-                    when(row.getRepositoryId()).thenReturn(id);
-                    when(row.getKind()).thenReturn(ScmItemEvents.REPOSITORY.value());
-                    return row;
-                })
-                .toList();
-        when(queries.references(4L, ids, ScmItemAccess.KINDS)).thenReturn(rows);
+        var rows = ids.stream().map(id -> repositoryRow(id, id, 8L)).toList();
+        when(queries.find(4L, ids)).thenReturn(rows);
+        when(queries.readers(4L, rows))
+                .thenReturn(ids.stream().collect(Collectors.toMap(Function.identity(), id -> List.of(8L))));
         when(access.features(4L, 51L)).thenReturn(Map.of());
         assertThat(source.references(4L, 51L, items)).isEmpty();
-        verify(queries).references(4L, ids, ScmItemAccess.KINDS);
+        verify(queries).find(4L, ids);
+        verify(queries).readers(4L, rows);
         verify(access).features(4L, 51L);
         verify(connections).providerIds(4L);
         verify(providers).requireByIds(Set.of(7L));

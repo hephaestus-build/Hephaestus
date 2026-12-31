@@ -14,13 +14,13 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class DeletedComments {
-    private final ScmItemSourceQuery sources;
+    private final ScmItemRows items;
     private final PostedComments comments;
 
     public void mark(
             long repository, IdentityProviderType provider, long parent, boolean nativeParent, List<String> refs) {
-        for (var item : sources.commentItems(repository, provider.name(), parent, nativeParent)) {
-            comments.removed(item.getWorkspaceId(), item.getItemId(), refs);
+        for (var item : items.commented(repository, provider, parent, nativeParent)) {
+            comments.removed(item.getWorkspaceId(), item.getId(), refs);
         }
     }
 }

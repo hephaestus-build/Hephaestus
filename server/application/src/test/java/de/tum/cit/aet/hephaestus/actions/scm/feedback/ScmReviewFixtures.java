@@ -315,7 +315,7 @@ public final class ScmReviewFixtures {
 
     public static SharedComment deliveredToBoth(ApplicationContext context, long workspace, Work issue, String ref) {
         var other = context.getBean(WorkspaceRepository.class)
-                .save(WorkspaceTestFixtures.activeWorkspace("also-monitoring"));
+                .save(WorkspaceTestFixtures.activeWorkspace("also-" + UUID.randomUUID()));
         var fixtures = new ScmReviewFixtures(
                 context.getBean(JdbcTemplate.class),
                 context.getBean(ItemIndexService.class),

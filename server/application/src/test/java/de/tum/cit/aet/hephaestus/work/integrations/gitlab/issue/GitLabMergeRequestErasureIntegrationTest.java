@@ -1,94 +1,61 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventService;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityTargetType;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProof;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabTablesIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItem;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItems;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectWriteAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ProvenDeletions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import reactor.core.publisher.Mono;
 
 /** An issue and a merge request of a GitLab project can have the same number. */
-class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
-    private static final String SERVER = "https://gitlab.example.test";
+class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTest {
+    private static final String SERVER = "https://gitlab.example";
     private static final int NUMBER = 5;
     private static final Instant AT = Instant.parse("2026-12-01T10:00:00Z");
 
     @Autowired
-    private DeletedIssues deletedIssues;
+    private GitLabDeletedItems deletedItems;
 
     @Autowired
-    private IdentityProviderRepository providers;
-
-    @Autowired
-    private RepositoryRepository repositories;
-
-    @Autowired
-    private WorkspaceRepository workspaces;
-
-    @Autowired
-    private ConnectionRepository connections;
-
-    @Autowired
-    private IssueRepository issues;
-
-    @Autowired
-    private IssueCommentRepository comments;
-
-    @Autowired
-    private PullRequestReviewRepository reviews;
-
-    @Autowired
-    private PullRequestReviewThreadRepository threads;
-
-    @Autowired
-    private PullRequestReviewCommentRepository reviewComments;
-
-    @Autowired
-    private UserRepository users;
-
-    @Autowired
-    private ItemIndexService items;
+    private ApplicationEventPublisher publisher;
 
     @Autowired
     private ActivityEventService activity;
@@ -96,185 +63,145 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private TransactionTemplate transactions;
 
-    @Autowired
-    private JdbcTemplate jdbc;
+    @Test
+    void shouldEraseADeletedMergeRequestWithItsReviewsAndLineComments() {
+        var issue = issue(NUMBER, 0);
+        note(issue, null, reviewer, "a note on the issue");
+        var mergeRequest = mergeRequest(NUMBER, true);
+        mergeRequest.getClosingIssues().add(issue);
+        mergeRequest = mergeRequests.saveAndFlush(mergeRequest);
+        note(mergeRequest, null, reviewer, "a note");
+        var discussion = discussion(mergeRequest);
+        note(mergeRequest, discussion, reviewer, "a comment on a line");
+        note(mergeRequest, discussion, author, "a reply");
+        var approval = new Approval();
+        approval.setMergeRequest(mergeRequest);
+        approval.setUser(reviewer);
+        approval.setApprovedAt(AT);
+        approval = approvals.saveAndFlush(approval);
 
-    private Repository repository;
-    private User reviewer;
-    private long workspaceId;
-    private long otherWorkspaceId;
-    private long nextId = 7000;
+        var reviews = List.of(approval.getId(), discussion.getId());
+        var kept = new ArrayList<Long>();
+        var erased = new ArrayList<Long>();
+        for (long workspace : List.of(workspaceId, otherWorkspace())) {
+            long projectItem = index.importRoot(
+                            new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, project.getId(), null),
+                            WorkspaceTestFixtures.sourceId(workspace))
+                    .itemId();
+            kept.add(projectItem);
+            kept.add(item(workspace, ScmItemEvents.ISSUE, issue.getId(), projectItem));
+            long mergeRequestItem = item(workspace, ScmItemEvents.PULL_REQUEST, mergeRequest.getId(), projectItem);
+            erased.add(mergeRequestItem);
+            for (long review : reviews) {
+                erased.add(item(workspace, ScmItemEvents.PULL_REQUEST_REVIEW, review, mergeRequestItem));
+                // Without its project: neither workspace monitors it here.
+                Boolean recorded = transactions.execute(status -> activity.record(
+                        workspace,
+                        ActivityEventType.REVIEW_APPROVED,
+                        AT,
+                        reviewer.getId(),
+                        null,
+                        ActivityTargetType.REVIEW,
+                        review));
+                assertThat(recorded).isTrue();
+            }
+        }
 
-    @BeforeEach
-    void store() {
-        databaseTestUtils.cleanDatabase();
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER)
-                .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.GITLAB, SERVER)));
-        reviewer = TestUserFactory.ensureUser(users, "reviewer", nextId++, provider);
-        var stored = new Repository();
-        stored.setNativeId(nextId++);
-        stored.setProviderId(Objects.requireNonNull(provider.getId()));
-        stored.setName("widgets");
-        stored.setNameWithOwner("acme/widgets");
-        stored.setHtmlUrl(SERVER + "/acme/widgets");
-        stored.setDefaultBranch("main");
-        stored.setVisibility(Repository.Visibility.PRIVATE);
-        stored.setCreatedAt(AT);
-        stored.setUpdatedAt(AT);
-        repository = repositories.save(stored);
-        workspaceId = workspace("merge-request-erasure");
-        otherWorkspaceId = workspace("merge-request-erasure-other");
+        assertThat(eraseEveryMergeRequest().numbers()).containsExactly(NUMBER);
+
+        assertThat(mergeRequests.existsById(mergeRequest.getId())).isFalse();
+        for (String table : List.of("note", "discussion", "approval", "merge_request_closing_issue")) {
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM gitlab." + table + " WHERE merge_request_id = ?",
+                            Long.class,
+                            mergeRequest.getId()))
+                    .as(table)
+                    .isZero();
+        }
+        assertThat(issues.existsById(issue.getId())).isTrue();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM gitlab.note WHERE issue_id = ?", Long.class, issue.getId()))
+                .isOne();
+        assertThat(kept).allMatch(this::isShown);
+        assertThat(erased).noneMatch(this::isShown);
+        for (long review : reviews) {
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM activity_event WHERE target_type = 'review' AND target_id = ?",
+                            Long.class,
+                            review))
+                    .isZero();
+        }
+        assertThat(deletedItems.contains(
+                        project.getId(), GitLabDeletedItem.Kind.MERGE_REQUEST, mergeRequest.getNativeId()))
+                .isTrue();
     }
 
-    private long workspace(String slug) {
+    private long otherWorkspace() {
+        String slug = "other-" + UUID.randomUUID();
         return Objects.requireNonNull(WorkspaceTestFixtures.persistGitLabWorkspace(
                         workspaces,
                         connections,
-                        WorkspaceTestFixtures.gitLabPatWorkspace("acme").withSlug(slug),
-                        SERVER)
+                        WorkspaceTestFixtures.gitLabPatWorkspace(slug).withSlug(slug),
+                        "https://gitlab.example.test",
+                        ThreadLocalRandom.current().nextLong(1_000_000, Integer.MAX_VALUE))
                 .getId());
     }
 
-    @Test
-    void shouldEraseADeletedMergeRequestWithItsReviewsAndDiffComments() {
-        var issue = issues.save(work(new Issue()));
-        var mergeRequest = work(new PullRequest());
-        mergeRequest.getClosingIssues().add(issue);
-        mergeRequest = issues.save(mergeRequest);
-        long review = commented(mergeRequest);
-        var kept = new ArrayList<Long>();
-        for (long workspace : List.of(workspaceId, otherWorkspaceId)) {
-            long repositoryItem = items.importRoot(
-                            new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repository.getId(), null),
-                            WorkspaceTestFixtures.sourceId(workspace))
-                    .itemId();
-            long mergeRequestItem = item(workspace, ScmItemEvents.PULL_REQUEST, mergeRequest.getId(), repositoryItem);
-            item(workspace, ScmItemEvents.PULL_REQUEST_REVIEW, review, mergeRequestItem);
-            kept.add(repositoryItem);
-            kept.add(item(workspace, ScmItemEvents.ISSUE, issue.getId(), repositoryItem));
-            // Without its repository: neither workspace monitors it here.
-            Boolean recorded = transactions.execute(status -> activity.record(
-                    workspace,
-                    ActivityEventType.REVIEW_APPROVED,
-                    AT,
-                    reviewer.getId(),
-                    null,
-                    ActivityTargetType.REVIEW,
-                    review));
-            assertThat(recorded).isTrue();
-        }
-
-        var found = deletedIssues.findPullRequests(repository.getId(), Set.of(), saysDeleted(), () -> false);
-        transactions.executeWithoutResult(status -> deletedIssues.erase(
-                workspaceId, repository, IdentityProviderType.GITLAB, DeletedItemKind.MERGE_REQUEST, found));
-
-        assertThat(found.issues())
-                .containsExactly(
-                        new StoredIssue(mergeRequest.getId(), mergeRequest.getNativeId(), NUMBER, null, null, null));
-        for (String table : Set.of(
-                "issue_comment",
-                "pull_request_review",
-                "pull_request_review_thread",
-                "pull_request_review_comment",
-                "pull_request_closing_issue"))
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table, Long.class))
-                    .as(table)
-                    .isZero();
-        assertThat(jdbc.queryForList("SELECT id FROM issue", Long.class)).containsExactly(issue.getId());
-        assertThat(jdbc.queryForList("SELECT id FROM item WHERE removed_at IS NULL", Long.class))
-                .containsExactlyInAnyOrderElementsOf(kept);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_event WHERE target_type = 'review'", Long.class))
-                .isZero();
-    }
-
     private long item(long workspace, ItemKind kind, long source, long parent) {
+        return index.upsert(new ItemRegistration(workspace, kind, source, parent))
+                .itemId();
+    }
+
+    private boolean isShown(long item) {
+        return !jdbc.queryForList("SELECT 1 FROM item WHERE id = ? AND removed_at IS NULL", Integer.class, item)
+                .isEmpty();
+    }
+
+    /** GitLab lists no merge request, and says of each stored one that it does not exist. */
+    private ProvenDeletions eraseEveryMergeRequest() {
+        var admission = mock(GitLabProjectAdmission.class);
+        var read = GitLabAdmissionTestFixtures.permit(admission, workspaceId, project, 3L);
+        var writeAccess = mock(GitLabProjectWriteAccess.class);
+        when(writeAccess.mayWrite(eq(workspaceId), any())).thenReturn(true);
+        var credentials = new ConnectedWorkspaces();
+        credentials.connect(
+                workspaceId,
+                ActiveConnectionFixtures.gitLab(read.connection().connectionId(), 41L, SERVER),
+                "synthetic-token");
+        var deleted = new GitLabDeletedIssues(
+                GitLabCallsFixture.answeredBy(credentials, this::answer),
+                new GitLabSyncProperties(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ZERO),
+                issues,
+                mergeRequests,
+                approvals,
+                discussions,
+                deletedItems,
+                publisher,
+                admission,
+                writeAccess,
+                Clock.systemUTC());
         return Objects.requireNonNull(
-                transactions.execute(status -> items.upsert(new ItemRegistration(workspace, kind, source, parent))
-                        .itemId()));
+                transactions.execute(status -> deleted.eraseMergeRequests(read, project, Set.of(), () -> false)));
     }
 
-    /** @return the review */
-    private long commented(PullRequest mergeRequest) {
-        var note = new IssueComment();
-        note.setNativeId(nextId++);
-        note.setProviderId(repository.getProviderId());
-        note.setIssue(mergeRequest);
-        note.setAuthor(reviewer);
-        note.setBody("a note");
-        note.setHtmlUrl(mergeRequest.getHtmlUrl() + "#note_1");
-        note.setCreatedAt(AT);
-        comments.save(note);
-        var review = new PullRequestReview();
-        review.setNativeId(nextId++);
-        review.setProviderId(repository.getProviderId());
-        review.setPullRequest(mergeRequest);
-        review.setAuthor(reviewer);
-        review.setState(PullRequestReview.State.COMMENTED);
-        review.setBody("a review");
-        review.setHtmlUrl(mergeRequest.getHtmlUrl() + "#note_2");
-        review.setSubmittedAt(AT);
-        review = reviews.save(review);
-        var thread = new PullRequestReviewThread();
-        thread.setNativeId(nextId++);
-        thread.setProviderId(repository.getProviderId());
-        thread.setPullRequest(mergeRequest);
-        thread.setPath("src/Main.java");
-        thread.setLine(12);
-        thread.setCreatedAt(AT);
-        thread = threads.save(thread);
-        var root = diffComment(mergeRequest, review, thread, null);
-        diffComment(mergeRequest, review, thread, root);
-        thread.setRootComment(root);
-        threads.save(thread);
-        return review.getId();
-    }
-
-    private PullRequestReviewComment diffComment(
-            PullRequest mergeRequest,
-            PullRequestReview review,
-            PullRequestReviewThread thread,
-            @Nullable PullRequestReviewComment repliesTo) {
-        var comment = new PullRequestReviewComment();
-        comment.setNativeId(nextId++);
-        comment.setProviderId(repository.getProviderId());
-        comment.setPullRequest(mergeRequest);
-        comment.setReview(review);
-        comment.setThread(thread);
-        comment.setInReplyTo(repliesTo);
-        comment.setAuthor(reviewer);
-        comment.setBody("a diff comment");
-        comment.setPath("src/Main.java");
-        comment.setLine(12);
-        comment.setHtmlUrl(mergeRequest.getHtmlUrl() + "#note_3");
-        comment.setCreatedAt(AT);
-        return reviewComments.save(comment);
-    }
-
-    private <T extends Issue> T work(T item) {
-        item.setNativeId(nextId++);
-        item.setProviderId(repository.getProviderId());
-        item.setRepository(repository);
-        item.setNumber(NUMBER);
-        item.setTitle("words");
-        item.setState(Issue.State.OPEN);
-        item.setHtmlUrl(repository.getHtmlUrl() + "/-/work/" + item.getNativeId());
-        item.setCreatedAt(AT);
-        item.setUpdatedAt(AT);
-        return item;
-    }
-
-    private static IssueProof saysDeleted() {
-        return new IssueProof() {
-            @Override
-            public boolean showsRepository() {
-                return true;
-            }
-
-            @Override
-            public boolean isGone(StoredIssue item) {
-                return true;
-            }
-        };
+    private Mono<ClientResponse> answer(ClientRequest request) {
+        var answers = Map.of(
+                "/api/graphql",
+                """
+                        {"data":{"item":null,"project":{"id":"gid://gitlab/Project/%d","withNumber":{"count":0}},
+                         "author":{"state":"active"}}}
+                        """.formatted(project.getNativeId()),
+                "/api/v4/projects/" + project.getNativeId(),
+                """
+                        {"id":%d,"path_with_namespace":"%s","merge_requests_access_level":"enabled",
+                         "permissions":{"project_access":{"access_level":40}}}
+                        """.formatted(project.getNativeId(), project.getPathWithNamespace()),
+                "/api/v4/personal_access_tokens/self",
+                "{\"scopes\":[\"api\"]}");
+        String path = request.url().getPath();
+        return Mono.just(ClientResponse.create(HttpStatus.OK)
+                .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                .body(Objects.requireNonNull(answers.get(path), path))
+                .build());
     }
 }

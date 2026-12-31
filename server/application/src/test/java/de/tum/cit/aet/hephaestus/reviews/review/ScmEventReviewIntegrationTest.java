@@ -139,6 +139,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.WorkEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentEventHandler;
@@ -146,20 +147,28 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIss
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.HeadCheckRunsRecorder;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteEventHandler;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.NotePosition;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.dto.GitLabNoteEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.events.GitLabPayloads;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabIssueCommentProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabIssueCommentProcessor.SyncNoteData;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabHeadPipeline;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadinessReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreviewcomment.GitLabPullRequestReviewCommentProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRouteTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -171,9 +180,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSourc
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmOccasionEvidence;
@@ -181,19 +187,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRetainedOccasionEvidenc
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRunsRecorder;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemActions;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -206,7 +206,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -287,15 +286,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     GitHubIssueCommentProcessor gitHubCommandComments;
 
     @Autowired
-    GitLabIssueCommentProcessor gitLabCommandComments;
-
-    @Autowired
-    GitLabPullRequestReviewCommentProcessor gitLabDiffComments;
-
-    @Autowired
-    GitLabPullRequestReviewThreadProcessor gitLabThreads;
-
-    @Autowired
     SharedEventRecorder applicationEvents;
 
     @Autowired
@@ -314,12 +304,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     WorkspaceRepository workspaces;
 
     @Autowired
-    RepositoryToMonitorRepository monitors;
-
-    @Autowired
-    RepositoryRepository repositories;
-
-    @Autowired
     UserRepository users;
 
     /** Counts down when a delivery first loses a lock to another write and is retried. */
@@ -331,14 +315,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
      */
     private final RetryTemplate contentionRetries = contentionRetries();
 
-    @Autowired
-    PullRequestRepository pulls;
+    private ToolChanges pulls;
 
     @Autowired
     HeadCheckRunsRecorder checkRuns;
-
-    @Autowired
-    PullRequestReviewRepository providerReviews;
 
     @Autowired
     AccountRepository accounts;
@@ -422,9 +402,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     GitHubPullRequestProcessor pullRequestProcessor;
 
     @Autowired
-    IssueRepository issueRows;
-
-    @Autowired
     ReviewIntegrationData resultData;
 
     @Autowired
@@ -499,6 +476,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
+        pulls = new ToolChanges(context);
         when(budget.canRequest(anyLong())).thenReturn(true);
         when(models.models(anyLong(), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
@@ -683,7 +661,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         long workspace = prepared.item().workspaceId();
         practiceAbout(prepared, "about-its-assignee", AboutRole.ASSIGNEE);
         var authorId = jdbc.queryForObject(
-                "SELECT author_id FROM issue WHERE id=?",
+                "SELECT author_id FROM github.pull_request WHERE id=?",
                 Long.class,
                 prepared.item().sourceId());
         var author = users.findById(Objects.requireNonNull(authorId)).orElseThrow();
@@ -799,8 +777,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var changed = pulls.findById(pull.getId()).orElseThrow();
             changed.setBody("The work changed after this capture.");
             pulls.saveAndFlush(changed);
-            publisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
-                    ScmEventPayload.PullRequestData.from(changed), Set.of("body"), context));
+            publisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(changed.data(), Set.of("body"), context));
         });
         var canonical = source.pin(item, null).version();
         assertThat(canonical).isNotEqualTo(prepared.version());
@@ -853,7 +830,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var incumbent = admissions
                 .admit(newer, admissions.candidate(newer, ResultOutcome.MET))
                 .getFirst();
-        jdbc.update("UPDATE issue SET base_ref_oid=NULL WHERE id=?", pull.getId());
+        jdbc.update("UPDATE " + table(type) + " SET base_sha=NULL WHERE id=?", pull.getId());
         assertThatThrownBy(() -> source.pin(item, null)).isInstanceOf(ItemCaptureException.class);
         running(older);
 
@@ -924,7 +901,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             changed.setTitle("A retitled change");
             pulls.saveAndFlush(changed);
             publisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
-                    ScmEventPayload.PullRequestData.from(changed),
+                    changed.data(),
                     Set.of("title"),
                     new EventContext(
                             UUID.randomUUID(),
@@ -1128,12 +1105,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var item = prepared.item();
         var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
-        long repositoryId = Objects.requireNonNull(pull.getRepository()).getId();
-        var context = Objects.requireNonNull(transactions.execute(status -> ProcessingContext.forWebhook(
-                item.workspaceId(),
-                repositories.findById(repositoryId).orElseThrow(),
-                "completed",
-                IdentityProviderType.GITHUB)));
+        long repositoryId = pull.repositoryId();
+        var context = gitHubContext(item.workspaceId(), repositoryId, "completed");
         String head = Objects.requireNonNull(pull.getHeadRefOid());
         Instant readAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         var running = new HeadCheckRuns(
@@ -1179,7 +1152,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         prepared.version().value(),
                         prepared.version().value(),
                         prepared.version().value());
-        assertThat(pulls.findById(pull.getId()).orElseThrow().getHeadCheckRuns())
+        assertThat(pulls.pullRequest(pull.getId()).getHeadCheckRuns())
                 .isEqualTo(settled(head, redAgain, readAt.plusSeconds(300)));
     }
 
@@ -1208,11 +1181,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepare(type, true);
         var item = prepared.item();
         var scenario = reviewScenario(prepared);
-        var nativeReview = providerReviews
-                .findById(Objects.requireNonNull(item.sourceId()))
-                .orElseThrow();
-        long pullId = Objects.requireNonNull(nativeReview.getPullRequest()).getId();
-        var submittedCommit = nativeReview.getCommitId();
+        var nativeReview = pulls.review(Objects.requireNonNull(item.sourceId()));
+        long pullId = nativeReview.changeId();
+        var submittedCommit = nativeReview.commit();
         var pending = admissions.pending(
                 scenario,
                 Instant.now().minusSeconds(30),
@@ -1238,13 +1209,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     UUID.randomUUID().toString(),
                     type,
                     Objects.requireNonNull(changed.getAuthor()).getId());
-            publisher.publishEvent(
-                    new ScmDomainEvent.PullRequestSynchronized(ScmEventPayload.PullRequestData.from(changed), context));
+            publisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(changed.data(), context));
         });
         assertThat(source.pin(item, null).version()).isNotEqualTo(prepared.version());
-        var unchanged = providerReviews.findById(nativeReview.getId()).orElseThrow();
-        assertThat(unchanged.getCommitId()).isEqualTo(submittedCommit);
-        assertThat(unchanged.getBody()).isEqualTo(nativeReview.getBody());
+        var unchanged = pulls.review(nativeReview.id());
+        assertThat(unchanged.commit()).isEqualTo(submittedCommit);
+        assertThat(unchanged.body()).isEqualTo(nativeReview.body());
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM item_event WHERE workspace_id=? AND item_id=?",
                         Long.class,
@@ -1280,11 +1250,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 current.getPracticeId(),
                 Set.of(new SourceKind("scm.pull-request.core"), ReviewThreadContentSource.KIND));
         transactions.executeWithoutResult(ignored -> {
-            var changed = providerReviews
-                    .findById(Objects.requireNonNull(item.sourceId()))
-                    .orElseThrow();
-            changed.setBody("A revised submitted review.");
-            providerReviews.saveAndFlush(changed);
+            long reviewed = Objects.requireNonNull(item.sourceId());
+            pulls.rewriteReview(reviewed, "A revised submitted review.");
+            var changed = pulls.review(reviewed);
             var context = new EventContext(
                     UUID.randomUUID(),
                     Instant.now(),
@@ -1294,9 +1262,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     "submitted",
                     UUID.randomUUID().toString(),
                     type,
-                    Objects.requireNonNull(changed.getAuthor()).getId());
-            publisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(
-                    ScmEventPayload.ReviewData.from(changed).orElseThrow(), context));
+                    Objects.requireNonNull(changed.author()).getId());
+            publisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(pulls.data(changed), context));
         });
         assertThat(source.pin(item, null).version()).isNotEqualTo(prepared.version());
         assertThat(lapsed(current.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
@@ -1330,11 +1297,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     private ReviewIntegrationData.Scenario reviewScenario(Prepared prepared) {
         var item = prepared.item();
-        var review = providerReviews
-                .findById(Objects.requireNonNull(item.sourceId()))
-                .orElseThrow();
-        var reviewer = users.findById(Objects.requireNonNull(review.getAuthor()).getId())
-                .orElseThrow();
+        var review = pulls.review(Objects.requireNonNull(item.sourceId()));
+        var reviewer =
+                users.findById(Objects.requireNonNull(review.author()).getId()).orElseThrow();
         return new ReviewIntegrationData.Scenario(
                 workspaces.findById(item.workspaceId()).orElseThrow(),
                 accounts.findById(account(reviewer)).orElseThrow(),
@@ -1368,8 +1333,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     UUID.randomUUID().toString(),
                     type,
                     Objects.requireNonNull(work.getAuthor()).getId());
-            publisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
-                    ScmEventPayload.PullRequestData.from(work), Set.of("body"), context));
+            publisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(work.data(), Set.of("body"), context));
             changed.countDown();
             if (holdSource) {
                 held.countDown();
@@ -1421,11 +1385,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
         long pullId = review
-                ? Objects.requireNonNull(providerReviews
-                                .findById(Objects.requireNonNull(prepared.item().sourceId()))
-                                .orElseThrow()
-                                .getPullRequest())
-                        .getId()
+                ? pulls.review(Objects.requireNonNull(prepared.item().sourceId()))
+                        .changeId()
                 : Objects.requireNonNull(prepared.item().sourceId());
         var changed = pulls.findById(pullId).orElseThrow();
         changed.setBody("A changed description");
@@ -1482,7 +1443,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             moved.setDraft(true);
             moved.setHeadRefOid("c".repeat(40));
             moved.setBaseRefOid("d".repeat(40));
-            var data = ScmEventPayload.PullRequestData.from(pulls.saveAndFlush(moved));
+            var data = pulls.saveAndFlush(moved).data();
             publisher.publishEvent(
                     new ScmDomainEvent.PullRequestUpdated(data, Set.of("title", "body", "draft"), context(prepared)));
             publisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(data, context(prepared)));
@@ -1616,29 +1577,25 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .isEqualTo(captured);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldCaptureTheOriginalSubmittedDecisionWhenTheReviewIsEditedAfterItsOccasion(IdentityProviderType type)
-            throws Exception {
-        var prepared = prepare(type, true);
+    /** GitLab has no review whose decision changes: an approval is given or withdrawn, and a note decides nothing. */
+    @Test
+    void shouldCaptureTheOriginalSubmittedDecisionWhenTheReviewIsEditedAfterItsOccasion() throws Exception {
+        var prepared = prepare(IdentityProviderType.GITHUB, true);
         publish(prepared);
         var occasion = event(prepared);
         long workspaceId = prepared.item().workspaceId();
         var admitted = reviews.findByWorkspaceIdAndEventId(workspaceId, occasion.getId())
                 .orElseThrow();
         long reviewId = Objects.requireNonNull(prepared.item().sourceId());
-        var reviewer = users.findById(Objects.requireNonNull(
-                                providerReviews.findById(reviewId).orElseThrow().getAuthor())
-                        .getId())
+        var reviewer = users.findById(
+                        Objects.requireNonNull(pulls.review(reviewId).author()).getId())
                 .orElseThrow();
         // After the occasion, the reviewer edits the submitted review's words and changes its decision.
         transactions.executeWithoutResult(ignored -> {
-            var edited = providerReviews.findById(reviewId).orElseThrow();
+            var edited = pulls.pullRequestReview(reviewId);
             edited.setBody("An edited later decision.");
             edited.setState(PullRequestReview.State.APPROVED);
-            providerReviews.saveAndFlush(edited);
+            context.getBean(PullRequestReviewRepository.class).saveAndFlush(edited);
         });
         assertThat(source.pin(prepared.item(), null).state()).containsEntry("reviewState", "APPROVED");
 
@@ -1671,10 +1628,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
         // The original words still need current access to the work: once it is gone, nothing is captured.
         jdbc.update(
-                "UPDATE issue SET deleted_at = now() WHERE id = ?",
-                Objects.requireNonNull(
-                                providerReviews.findById(reviewId).orElseThrow().getPullRequest())
-                        .getId());
+                "UPDATE github.pull_request SET deleted_at = now() WHERE id = ?",
+                pulls.review(reviewId).changeId());
         assertThatThrownBy(() -> source.capture(pinned, request))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
@@ -1730,7 +1685,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             moved.setBody("A rewritten description");
             moved.setHeadRefOid("c".repeat(40));
             moved.setBaseRefOid("d".repeat(40));
-            var data = ScmEventPayload.PullRequestData.from(pulls.saveAndFlush(moved));
+            var data = pulls.saveAndFlush(moved).data();
             publisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(data, Set.of("title", "body"), later));
             publisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(data, later));
         });
@@ -1795,7 +1750,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var staged = mirror.readTree(Objects.requireNonNull(approvedBeforeMerge.get("context/review_threads.json")));
         assertThat(staged.path("decisionHistoryComplete").isBoolean()).isTrue();
         assertThat(staged.path("decisionHistoryComplete").asBoolean()).isFalse();
-        var approval = decision(staged, merged.approval().getNativeId());
+        var approval = decision(staged, merged.approval().nativeId());
         assertThat(approval.path("state").asString()).isEqualTo("APPROVED");
         assertThat(approval.has("dismissed")).isFalse();
         assertThat(approval.path("authorId").asLong())
@@ -1809,13 +1764,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         // After the merge the approval is withdrawn as each provider stores it, and the same person approves again.
         transactions.executeWithoutResult(ignored -> {
-            var withdrawn = providerReviews
-                    .findById(Objects.requireNonNull(merged.approval().getId()))
-                    .orElseThrow();
-            // GitLab's unapproval replaces the state; a GitHub dismissal keeps the original APPROVED state.
-            if (type == IdentityProviderType.GITLAB) withdrawn.setState(PullRequestReview.State.DISMISSED);
-            withdrawn.setDismissed(true);
-            providerReviews.saveAndFlush(withdrawn);
+            pulls.withdraw(merged.approval().id(), merged.mergedAt().plusSeconds(300));
         });
         Instant reapprovedAt = merged.mergedAt().plusSeconds(600);
         var reapproval = approve(pullId, merged.approver(), reapprovedAt, "c".repeat(40));
@@ -1826,11 +1775,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(restaged.path("decisionHistoryComplete").asBoolean())
                 .as("the decisions read now are no history of what stood at the merge")
                 .isFalse();
-        var earlier = decision(restaged, merged.approval().getNativeId());
+        var earlier = decision(restaged, merged.approval().nativeId());
         assertThat(earlier.path("dismissed").asBoolean()).isTrue();
         assertThat(earlier.path("state").asString()).isEqualTo("APPROVED");
         assertThat(Instant.parse(earlier.path("submittedAt").asString())).isEqualTo(merged.approvedAt());
-        var reapproved = decision(restaged, reapproval.getNativeId());
+        var reapproved = decision(restaged, reapproval.nativeId());
         assertThat(reapproved.path("state").asString()).isEqualTo("APPROVED");
         assertThat(reapproved.has("dismissed")).isFalse();
         assertThat(reapproved.path("commitId").asString()).isEqualTo("c".repeat(40));
@@ -2182,7 +2131,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var pushed = Objects.requireNonNull(transactions.execute(ignored -> {
             var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
             pull.setHeadRefOid("c".repeat(40));
-            return ScmEventPayload.PullRequestData.from(pulls.saveAndFlush(pull));
+            return pulls.saveAndFlush(pull).data();
         }));
         var version = source.pin(item, null).version();
         // The practice that also reads the checks has a current result at the pushed version.
@@ -2230,12 +2179,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var item = prepared.item();
         corePractice(prepared, ScmItemEvents.PULL_REQUEST_OPENED);
         var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
-        long repositoryId = Objects.requireNonNull(pull.getRepository()).getId();
-        var context = Objects.requireNonNull(transactions.execute(status -> ProcessingContext.forWebhook(
-                item.workspaceId(),
-                repositories.findById(repositoryId).orElseThrow(),
-                "completed",
-                IdentityProviderType.GITHUB)));
+        long repositoryId = pull.repositoryId();
+        var context = gitHubContext(item.workspaceId(), repositoryId, "completed");
         String head = Objects.requireNonNull(pull.getHeadRefOid());
         Instant readAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         checkRuns.observe(
@@ -3359,7 +3304,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             pull.setTitle("A retitled change");
             pulls.saveAndFlush(pull);
             publisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
-                    ScmEventPayload.PullRequestData.from(pull),
+                    pull.data(),
                     Set.of("title"),
                     new EventContext(
                             UUID.randomUUID(),
@@ -3431,10 +3376,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .getId();
         setFeedbackMode(off, FeedbackMode.OFF);
         transactions.executeWithoutResult(ignored -> {
-            var pull = pulls.findById(Objects.requireNonNull(prepared.item().sourceId()))
-                    .orElseThrow();
-            pull.observeHeadChecks(Objects.requireNonNull(pull.getHeadRefOid()), CheckState.PENDING, true);
-            pulls.saveAndFlush(pull);
+            checksPending(prepared);
         });
         publish(prepared);
         var opened = newestReview(prepared);
@@ -3630,7 +3572,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     private long memberAccount(long workspace) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT account_id FROM membership WHERE workspace_id=? LIMIT 1", Long.class, workspace));
+                "SELECT account_id FROM membership WHERE workspace_id=? ORDER BY joined_at LIMIT 1",
+                Long.class,
+                workspace));
     }
 
     private Map<Long, ReviewItem> membersOf(long workspace, UUID review) {
@@ -3817,6 +3761,13 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         assertThat(storedHead(prepared)).isEqualTo("c".repeat(40));
         assertThat(synchronizedOccasions(prepared)).hasSize(1);
+    }
+
+    private void checksPending(Prepared prepared) {
+        var pull = pulls.pullRequest(Objects.requireNonNull(prepared.item().sourceId()));
+        pull.observeHeadChecks(Objects.requireNonNull(pull.getHeadRefOid()), CheckState.PENDING, true);
+        context.getBean(de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository.class)
+                .saveAndFlush(pull);
     }
 
     private String storedHead(Prepared prepared) {
@@ -4060,7 +4011,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         doAnswer(call -> {
                     if (pins.incrementAndGet() == 2)
                         CompletableFuture.runAsync(() -> jdbc.update(
-                                        "UPDATE issue SET head_ref_oid=? WHERE id=?",
+                                        "UPDATE github.pull_request SET head_sha=? WHERE id=?",
                                         "d".repeat(40),
                                         prepared.item().sourceId()))
                                 .get(20, TimeUnit.SECONDS);
@@ -4179,26 +4130,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         return Objects.requireNonNull(transactions.execute(ignored -> {
             var original = pulls.findById(Objects.requireNonNull(first.item().sourceId()))
                     .orElseThrow();
-            var repository = Objects.requireNonNull(original.getRepository());
-            var pull = new PullRequest();
-            pull.setNativeId(nativeId());
-            pull.setProviderId(original.getProviderId());
-            pull.setRepository(repository);
-            pull.setNumber(number);
-            pull.setTitle("A bounded change");
-            pull.setBody("Describe this change");
-            pull.setState(Issue.State.OPEN);
-            pull.setDraft(false);
-            pull.setAuthor(original.getAuthor());
-            pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/" + number);
-            pull.setCreatedAt(Instant.now());
-            pull.setUpdatedAt(Instant.now());
-            pull.setBaseRefName("main");
-            pull.setHeadRefName("topic-" + number);
-            pull.setBaseRefOid("a".repeat(40));
-            pull.setHeadRefOid("b".repeat(40));
-            pull.setCommits(1);
-            pull = pulls.saveAndFlush(pull);
+            var pull = pulls.saveAndFlush(pulls.open(
+                    IdentityProviderType.GITHUB,
+                    pulls.repository(original.repositoryId()),
+                    number,
+                    Objects.requireNonNull(original.getAuthor())));
             var ref = writer.upsert(new ItemRegistration(
                     first.item().workspaceId(),
                     ScmItemEvents.PULL_REQUEST,
@@ -4275,14 +4211,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             @Nullable String before,
             @Nullable Instant observedAt) {
         contentionRetries.invoke(() -> transactions.executeWithoutResult(ignored -> {
-            var repository = repositories
-                    .findById(Objects.requireNonNull(pulls.findById(Objects.requireNonNull(
-                                            prepared.item().sourceId()))
-                                    .orElseThrow()
-                                    .getRepository())
-                            .getId())
+            var pull = pulls.findById(Objects.requireNonNull(prepared.item().sourceId()))
                     .orElseThrow();
-            var context = gitHubContext(prepared.item().workspaceId(), repository.getId(), action);
+            var context = gitHubContext(prepared.item().workspaceId(), pull.repositoryId(), action);
             if (observedAt != null) context = context.withObservedAt(observedAt);
             if (action.equals("ready_for_review")) pullRequestProcessor.processReadyForReview(payload, context);
             else if (action.equals("closed")) pullRequestProcessor.processClosed(payload, context);
@@ -4735,7 +4666,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             IdentityProviderType type, ItemCaptureCode failure) {
         var prepared = prepare(type, false);
         jdbc.update(
-                "UPDATE issue SET head_ref_oid = NULL WHERE id = ?",
+                "UPDATE " + table(type) + " SET head_sha = NULL WHERE id = ?",
                 prepared.item().sourceId());
         if (failure == ItemCaptureCode.SOURCE_NOT_READY)
             doThrow(new ItemCaptureException(failure, "Source unavailable"))
@@ -4830,7 +4761,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var pending = onlyEvent(prepared);
         var retained = Objects.requireNonNull(pending.getEvidence());
         // The title is part of the fence, so the base GitLab pairs next belongs to different work.
-        jdbc.update("UPDATE issue SET title = ? WHERE id = ?", "A retitled change", pull.getId());
+        jdbc.update("UPDATE gitlab.merge_request SET title = ? WHERE id = ?", "A retitled change", pull.getId());
 
         readiness(pull, new GitLabMergeRequestReadinessReader.DiffRefs("b".repeat(40), "a".repeat(40)));
 
@@ -4912,16 +4843,17 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     void shouldKeepCorruptPendingEvidenceUnresolvedWithoutRollingBackTheMirrorOrOtherOccasions() {
         var prepared = prepare(IdentityProviderType.GITLAB, false);
         var pull = withoutBase(prepared);
-        var repository = repositories
-                .findById(Objects.requireNonNull(pull.getRepository()).getId())
-                .orElseThrow();
+        var repository = pulls.repository(pull.repositoryId());
         var other = fixture(IdentityProviderType.GITLAB);
-        var monitor = WorkspaceTestFixtures.repositoryMonitor(
-                other.workspace(), repository.getNameWithOwner(), repository.getNativeId());
-        monitors.saveAndFlush(monitor);
+        pulls.connect(
+                IdentityProviderType.GITLAB,
+                other.workspace().getId(),
+                other.connectionId(),
+                repository,
+                repository.path());
         var holder = writer.importRoot(
-                new ItemRegistration(other.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null),
-                monitor.getConnectionId());
+                new ItemRegistration(other.workspace().getId(), ScmItemEvents.REPOSITORY, repository.id(), null),
+                other.connectionId());
         var otherItem = writer.upsert(new ItemRegistration(
                 other.workspace().getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId()));
         publish(prepared);
@@ -5021,7 +4953,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             moved.setDraft(true);
             moved.setHeadRefOid("c".repeat(40));
             moved.setBaseRefOid("d".repeat(40));
-            var data = ScmEventPayload.PullRequestData.from(pulls.saveAndFlush(moved));
+            var data = pulls.saveAndFlush(moved).data();
             publisher.publishEvent(
                     new ScmDomainEvent.PullRequestUpdated(data, Set.of("title", "body", "draft"), context(prepared)));
             publisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(data, context(prepared)));
@@ -5090,20 +5022,18 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(pending.getState()).isEqualTo(ItemEventState.RECORDED);
 
         scriptReadiness(pull, "a".repeat(40));
-        var repository = repositories
-                .findById(Objects.requireNonNull(pull.getRepository()).getId())
-                .orElseThrow();
+        var repository = pulls.repository(pull.repositoryId());
         long workspaceId = prepared.item().workspaceId();
-        var facts = Objects.requireNonNull(
-                readinessReader.read(workspaceId, repository.getNameWithOwner(), pull.getNumber()));
+        var facts = Objects.requireNonNull(readinessReader.read(workspaceId, repository.path(), pull.getNumber()));
         assertThat(facts.updatedAt()).isBefore(pull.getUpdatedAt());
         assertThat(facts.diffRefs()).isNotNull();
         mergeRequestReadiness.applyReadiness(
-                repository,
+                project(repository),
                 pull.getNumber(),
                 facts,
                 Instant.now(),
-                ProcessingContext.forSync(workspaceId, repository, IdentityProviderType.GITLAB));
+                de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext.forSync(
+                        workspaceId, project(repository)));
 
         var resolved = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(resolved.getItemVersion()).isEqualTo(prepared.version().value());
@@ -5124,20 +5054,18 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepare(fixture, false, Map.of(), false, List.of(), null);
         Instant nativeVersion = clock.instant().truncatedTo(ChronoUnit.SECONDS).plusMillis(450);
         jdbc.update(
-                "UPDATE issue SET updated_at = ? WHERE id = ?",
+                "UPDATE gitlab.merge_request SET updated_at = ? WHERE id = ?",
                 Timestamp.from(nativeVersion),
                 prepared.item().sourceId());
         return prepared;
     }
 
-    private void scriptReadiness(PullRequest pull, @Nullable String base) {
-        var repository = repositories
-                .findById(Objects.requireNonNull(pull.getRepository()).getId())
-                .orElseThrow();
+    private void scriptReadiness(ToolChanges.Change pull, @Nullable String base) {
+        var repository = pulls.repository(pull.repositoryId());
         scriptedGitLab.readiness(
-                repository.getNameWithOwner(),
+                repository.path(),
                 pull.getNumber(),
-                repository.getNativeId(),
+                repository.nativeId(),
                 pull.getNativeId(),
                 Objects.requireNonNull(pull.getUpdatedAt()).truncatedTo(ChronoUnit.SECONDS),
                 Objects.requireNonNull(pull.getHeadRefOid()),
@@ -5504,7 +5432,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     private void synchronizeHead(Prepared prepared, String head, boolean withoutBase) {
         transactions.executeWithoutResult(ignored -> {
             long pullId = Objects.requireNonNull(prepared.item().sourceId());
-            if (withoutBase) jdbc.update("UPDATE issue SET base_ref_oid=NULL WHERE id=?", pullId);
+            if (withoutBase) jdbc.update("UPDATE gitlab.merge_request SET base_sha=NULL WHERE id=?", pullId);
             var pull = pulls.findById(pullId).orElseThrow();
             pull.setHeadRefOid(head);
             pulls.saveAndFlush(pull);
@@ -5518,8 +5446,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     UUID.randomUUID().toString(),
                     IdentityProviderType.GITLAB,
                     Objects.requireNonNull(pull.getAuthor()).getId());
-            publisher.publishEvent(
-                    new ScmDomainEvent.PullRequestSynchronized(ScmEventPayload.PullRequestData.from(pull), context));
+            publisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(pull.data(), context));
         });
     }
 
@@ -5534,7 +5461,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             moved.setHeadRefOid("c".repeat(40));
             moved.setBaseRefOid("a".repeat(40));
             publisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(
-                    ScmEventPayload.PullRequestData.from(pulls.saveAndFlush(moved)), context(prepared)));
+                    pulls.saveAndFlush(moved).data(), context(prepared)));
         });
 
         var withheld = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
@@ -5555,9 +5482,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             if (field.equals("title")) edited.setTitle("A retitled change");
             else edited.setBody("A rewritten description");
             publisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
-                    ScmEventPayload.PullRequestData.from(pulls.saveAndFlush(edited)),
-                    Set.of(field),
-                    context(prepared)));
+                    pulls.saveAndFlush(edited).data(), Set.of(field), context(prepared)));
         });
 
         assertThat(readiness(pull, new GitLabMergeRequestReadinessReader.DiffRefs("b".repeat(40), "a".repeat(40))))
@@ -5584,32 +5509,35 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepare(IdentityProviderType.GITLAB, false);
         long pullId = Objects.requireNonNull(prepared.item().sourceId());
         long issueId = Objects.requireNonNull(transactions.execute(ignored -> {
-            var pull = pulls.findById(pullId).orElseThrow();
-            var issue = new Issue();
+            var change = context.getBean(MergeRequestRepository.class)
+                    .findById(pullId)
+                    .orElseThrow();
+            var issue = new GitLabIssue();
             issue.setNativeId(nativeId());
-            issue.setProviderId(pull.getProviderId());
-            issue.setRepository(pull.getRepository());
-            issue.setNumber(4);
+            issue.setProviderId(change.getProviderId());
+            issue.setProject(change.getProject());
+            issue.setIid(4);
             issue.setTitle("The problem");
-            issue.setBody("What is wrong");
-            issue.setState(Issue.State.OPEN);
-            issue.setAuthor(pull.getAuthor());
-            issue.setHtmlUrl(pull.getHtmlUrl() + "/issues/4");
+            issue.setDescription("What is wrong");
+            issue.setState(GitLabIssue.State.OPENED);
+            issue.setAuthor(change.getAuthor());
+            issue.setWebUrl(change.getWebUrl() + "/issues/4");
             issue.setCreatedAt(Instant.now());
             issue.setUpdatedAt(Instant.now());
-            issue = issueRows.saveAndFlush(issue);
-            pull.replaceClosingIssues(Set.of(issue));
-            pulls.saveAndFlush(pull);
+            issue = context.getBean(GitLabIssueRepository.class).saveAndFlush(issue);
+            change.replaceClosingIssues(Set.of(issue));
+            context.getBean(MergeRequestRepository.class).saveAndFlush(change);
             return issue.getId();
         }));
         withoutBase(prepared);
         publish(prepared);
         var pending = onlyEvent(prepared);
         transactions.executeWithoutResult(ignored -> {
-            var issue = issueRows.findById(issueId).orElseThrow();
-            issue.setBody("What is wrong, restated");
+            var issues = context.getBean(GitLabIssueRepository.class);
+            var issue = issues.findById(issueId).orElseThrow();
+            issue.setDescription("What is wrong, restated");
             publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
-                    ScmEventPayload.IssueData.from(issueRows.saveAndFlush(issue)), Set.of("body"), context(prepared)));
+                    GitLabPayloads.issue(issues.saveAndFlush(issue)), Set.of("body"), context(prepared)));
         });
 
         var withheld = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
@@ -5749,7 +5677,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             } catch (DataIntegrityViolationException conflict) {
                 if (attempt == 3
                         || !Objects.toString(conflict.getMostSpecificCause().getMessage(), "")
-                                .contains("uq_issue_comment_provider_native_id")) throw conflict;
+                                .contains("native_id")) throw conflict;
             } catch (ConcurrencyFailureException conflict) {
                 if (attempt == 3) throw conflict;
             }
@@ -5843,16 +5771,16 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepareWebhookCommand(type);
         var pull = commandPull(prepared);
         var author = commandAuthor(pull);
-        var repository = repositories.findById(pull.requireRepository().getId()).orElseThrow();
-        var other = fixture(
-                        type,
-                        providers
-                                .findById(repository.getProviderId())
-                                .orElseThrow()
-                                .getServerUrl())
-                .workspace();
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                other, repository.getNameWithOwner() + "-before-rename", repository.getNativeId()));
+        var repository = pulls.repository(pull.repositoryId());
+        var otherFixture = fixture(
+                type, providers.findById(repository.providerId()).orElseThrow().getServerUrl());
+        pulls.connect(
+                type,
+                otherFixture.workspace().getId(),
+                otherFixture.connectionId(),
+                repository,
+                repository.path() + "-before-rename");
+        var other = otherFixture.workspace();
         other.suspend();
         workspaces.saveAndFlush(other);
         long noteId = nativeId();
@@ -5872,37 +5800,22 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var pull = commandPull(prepared);
         var author = commandAuthor(pull);
         long noteId = nativeId();
-        long workspaceId = prepared.item().workspaceId();
         Instant at = Instant.now();
-        var threadData = new GitLabPullRequestReviewThreadProcessor.ThreadData(
-                "gid://gitlab/Discussion/abc123", null, null, "File.java", 1, null, null, null, null, at, null);
-        var thread = Objects.requireNonNull(
-                gitLabThreads.findOrCreateThread(threadData, pull, pull.getProviderId(), workspaceId));
-        var note = new GitLabPullRequestReviewCommentProcessor.DiffNoteData(
-                "gid://gitlab/DiffNote/" + noteId,
-                "/hephaestus review",
-                null,
-                "File.java",
-                1,
-                null,
-                "File.java",
-                null,
-                null,
-                null,
-                null,
+        Runnable sync = () -> syncNote(
+                prepared,
+                pull,
+                author,
+                noteId,
                 at,
-                at);
-        var comment = new GitLabPullRequestReviewCommentProcessor.CommentContext(
-                thread, pull, author, pull.getProviderId(), null, null, workspaceId, true, author.getNativeId());
+                at,
+                new NotePosition(null, "File.java", null, 1, null, null),
+                new CommentRead(
+                        pull.getHeadRefOid(),
+                        visible,
+                        Objects.requireNonNull(prepared.item().connectionId())));
 
-        assertThat(gitLabDiffComments.findOrCreateComment(
-                        note,
-                        comment,
-                        new CommentRead(
-                                pull.getHeadRefOid(),
-                                visible,
-                                Objects.requireNonNull(prepared.item().connectionId()))))
-                .isNotNull();
+        sync.run();
+
         if (!visible) {
             assertThat(commandEvents(prepared, noteId)).isEmpty();
             assertThat(itemReviews(prepared)).isEmpty();
@@ -5913,14 +5826,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .singleElement()
                 .satisfies(review ->
                         assertThat(review.command().orElseThrow().commentId()).isEqualTo(noteId));
-        assertThat(gitLabDiffComments.findOrCreateComment(
-                        note,
-                        comment,
-                        new CommentRead(
-                                pull.getHeadRefOid(),
-                                true,
-                                Objects.requireNonNull(prepared.item().connectionId()))))
-                .isNotNull();
+        sync.run();
         assertThat(commandEvents(prepared, noteId)).hasSize(1);
     }
 
@@ -5937,7 +5843,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     private void confirmSource(ItemRef item) {
         jdbc.update(
-                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                "UPDATE "
+                        + (item.sourceTool() != null && item.sourceTool().equals(IntegrationKind.GITLAB.path())
+                                ? "gitlab.connected_project"
+                                : "github.connected_repository")
+                        + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
                         + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
                 item.workspaceId(),
                 item.connectionId());
@@ -5949,28 +5859,29 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         return prepare(fixture, false, Map.of(), false, List.of(), null);
     }
 
-    private PullRequest commandPull(Prepared prepared) {
+    private ToolChanges.Change commandPull(Prepared prepared) {
         return pulls.findById(Objects.requireNonNull(prepared.item().sourceId()))
                 .orElseThrow();
     }
 
-    private User commandAuthor(PullRequest pull) {
+    private User commandAuthor(ToolChanges.Change pull) {
         return users.findById(Objects.requireNonNull(pull.getAuthor()).getId()).orElseThrow();
     }
 
     private Runnable webhookCommand(
-            Prepared prepared, PullRequest pull, User author, IdentityProviderType type, long noteId, Instant at) {
-        var repository = repositories
-                .findById(Objects.requireNonNull(pull.getRepository()).getId())
-                .orElseThrow();
+            Prepared prepared,
+            ToolChanges.Change pull,
+            User author,
+            IdentityProviderType type,
+            long noteId,
+            Instant at) {
+        var repository = pulls.repository(pull.repositoryId());
         var payload = mapper.createObjectNode();
         if (type == IdentityProviderType.GITHUB) {
             payload.put("action", "created");
             var issue = payload.putObject("issue");
             issue.put("number", pull.getNumber()).putObject("pull_request");
-            payload.putObject("repository")
-                    .put("id", repository.getNativeId())
-                    .put("full_name", repository.getNameWithOwner());
+            payload.putObject("repository").put("id", repository.nativeId()).put("full_name", repository.path());
             var comment = payload.putObject("comment");
             comment.put("id", noteId)
                     .put("node_id", "comment-" + noteId)
@@ -5990,13 +5901,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     TestEventAttempt.receivedAt(Instant.now())));
         }
 
-        payload.putObject("project")
-                .put("id", repository.getNativeId())
-                .put("path_with_namespace", repository.getNameWithOwner());
+        payload.putObject("project").put("id", repository.nativeId()).put("path_with_namespace", repository.path());
         payload.putObject("merge_request")
                 .put("id", pull.getNativeId())
                 .put("iid", pull.getNumber())
-                .put("target_project_id", repository.getNativeId());
+                .put("target_project_id", repository.nativeId());
         payload.putObject("user").put("id", author.getNativeId()).put("username", author.getLogin());
         payload.putObject("object_attributes")
                 .put("id", noteId)
@@ -6004,7 +5913,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .put("action", "create")
                 .put("noteable_type", "MergeRequest")
                 .put("noteable_id", pull.getNativeId())
-                .put("project_id", repository.getNativeId())
+                .put("project_id", repository.nativeId())
                 .put("discussion_id", "abc123")
                 .put("author_id", author.getNativeId())
                 .put("created_at", at.toString())
@@ -6023,7 +5932,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         .toList());
         return () -> route.handle(
                 workspace,
-                repository,
+                project(repository),
                 event,
                 () -> transactions.executeWithoutResult(status -> TestEventAttempt.handleIn(
                         prepared.item().workspaceId(),
@@ -6035,7 +5944,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     private void syncCommand(
             Prepared prepared,
-            PullRequest pull,
+            ToolChanges.Change pull,
             User author,
             IdentityProviderType type,
             long noteId,
@@ -6057,7 +5966,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     private void syncCommand(
             Prepared prepared,
-            PullRequest pull,
+            ToolChanges.Change pull,
             User author,
             IdentityProviderType type,
             long noteId,
@@ -6066,32 +5975,59 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             CommentRead read) {
         long workspaceId = prepared.item().workspaceId();
         if (type == IdentityProviderType.GITHUB) {
-            var repository = repositories
-                    .findById(Objects.requireNonNull(pull.getRepository()).getId())
-                    .orElseThrow();
             var actor = new GitHubUserDTO(null, author.getNativeId(), author.getLogin(), null, null, null, null);
             var dto = new GitHubCommentDTO(
                     noteId, "comment-" + noteId, null, "/hephaestus review", actor, createdAt, updatedAt);
             assertThat(gitHubCommandComments.process(
-                            dto, pull.getNumber(), gitHubContext(workspaceId, repository.getId(), null), read))
+                            dto, pull.getNumber(), gitHubContext(workspaceId, pull.repositoryId(), null), read))
                     .isNotNull();
         } else {
-            var dto = new SyncNoteData(
+            syncNote(prepared, pull, author, noteId, createdAt, updatedAt, null, read);
+        }
+    }
+
+    /** Stores the command as the sync of GitLab stores a note that it read. */
+    private void syncNote(
+            Prepared prepared,
+            ToolChanges.Change pull,
+            User author,
+            long noteId,
+            @Nullable Instant createdAt,
+            @Nullable Instant updatedAt,
+            @Nullable NotePosition position,
+            CommentRead read) {
+        transactions.executeWithoutResult(ignored -> {
+            var change = context.getBean(MergeRequestRepository.class)
+                    .lockById(pull.getId())
+                    .orElseThrow();
+            var note = new GitLabNoteProcessor.NoteData(
                     noteId,
                     "/hephaestus review",
                     null,
-                    "gid://gitlab/User/" + author.getNativeId(),
-                    author.getLogin(),
-                    null,
-                    null,
-                    null,
-                    false,
-                    createdAt == null ? null : createdAt.toString(),
-                    updatedAt == null ? null : updatedAt.toString());
-            assertThat(gitLabCommandComments.processFromSync(
-                            dto, pull, pull.getProviderId(), workspaceId, "gid://gitlab/Discussion/abc123", read))
-                    .isNotNull();
-        }
+                    author.getNativeId(),
+                    createdAt,
+                    updatedAt,
+                    "abc123",
+                    position,
+                    null);
+            var result = context.getBean(GitLabNoteProcessor.class)
+                    .storeRead(
+                            note,
+                            change,
+                            GitLabUserLookup.of(
+                                    "gid://gitlab/User/" + author.getNativeId(),
+                                    author.getLogin(),
+                                    null,
+                                    null,
+                                    null,
+                                    null),
+                            false,
+                            de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext.forSync(
+                                            prepared.item().workspaceId(), change.getProject())
+                                    .event(),
+                            read);
+            assertThat(result.note()).isNotNull();
+        });
     }
 
     private int commandReplies(Prepared prepared) {
@@ -6174,10 +6110,14 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(itemReviews(prepared)).isEmpty();
     }
 
-    private PullRequest withoutBase(Prepared prepared) {
+    private static String table(IdentityProviderType type) {
+        return type == IdentityProviderType.GITLAB ? "gitlab.merge_request" : "github.pull_request";
+    }
+
+    private ToolChanges.Change withoutBase(Prepared prepared) {
         long id = Objects.requireNonNull(prepared.item().sourceId());
         // A merge request hook stores the head before GitLab has paired a diff base with it.
-        jdbc.update("UPDATE issue SET base_ref_oid = NULL WHERE id = ?", id);
+        jdbc.update("UPDATE gitlab.merge_request SET base_sha = NULL WHERE id = ?", id);
         return pulls.findById(id).orElseThrow();
     }
 
@@ -6201,12 +6141,16 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         return ((ScmDomainEvent.ContextualEvent) prepared.event()).context();
     }
 
-    private boolean readiness(PullRequest pull, GitLabMergeRequestReadinessReader.DiffRefs diffRefs) {
-        var repository = repositories
-                .findById(Objects.requireNonNull(pull.getRepository()).getId())
+    private Project project(StoredRepository repository) {
+        return context.getBean(ProjectRepository.class)
+                .findById(repository.id())
                 .orElseThrow();
+    }
+
+    private boolean readiness(ToolChanges.Change pull, GitLabMergeRequestReadinessReader.DiffRefs diffRefs) {
+        var repository = pulls.repository(pull.repositoryId());
         var facts = new GitLabMergeRequestReadinessReader.Facts(
-                repository.getNativeId(),
+                repository.nativeId(),
                 pull.getNativeId(),
                 "opened",
                 Instant.now(),
@@ -6221,11 +6165,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 null,
                 diffRefs);
         return mergeRequestReadiness.applyReadiness(
-                repository,
+                project(repository),
                 pull.getNumber(),
                 facts,
                 Instant.now(),
-                ProcessingContext.forWebhook(repository.getId(), repository, "update", IdentityProviderType.GITLAB));
+                de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext.forWebhook(
+                        repository.id(), project(repository), "update"));
     }
 
     private void command(Prepared prepared, User commenter, long noteId) {
@@ -6328,10 +6273,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         long practice = eventPractice(prepared);
         setFeedbackMode(practice, FeedbackMode.OFF);
         transactions.executeWithoutResult(ignored -> {
-            var pull = pulls.findById(Objects.requireNonNull(prepared.item().sourceId()))
-                    .orElseThrow();
-            pull.observeHeadChecks(Objects.requireNonNull(pull.getHeadRefOid()), CheckState.PENDING, true);
-            pulls.saveAndFlush(pull);
+            checksPending(prepared);
         });
         publish(prepared);
         var opened = newestReview(prepared);
@@ -6394,6 +6336,13 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 "INSERT INTO membership(workspace_id,account_id,role,role_source,joined_at) VALUES (?,?,'OWNER','PERSON',now())",
                 workspace.getId(),
                 account);
+        if (reviewed) {
+            TestUserFactory.ensureAccountForUser(accounts, identities, fixture.reviewer());
+            jdbc.update(
+                    "INSERT INTO membership(workspace_id,account_id,role,joined_at) VALUES (?,?,'MEMBER',now())",
+                    workspace.getId(),
+                    account(fixture.reviewer()));
+        }
         var kind = reviewed ? ScmItemEvents.PULL_REQUEST_REVIEW : ScmItemEvents.PULL_REQUEST;
         var name = reviewed ? ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED : ScmItemEvents.PULL_REQUEST_OPENED;
         var original = DefinitionTestFixtures.definition(kind, "Describe the work", "Explain the work.", null);
@@ -6415,24 +6364,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(), "event-test", kind, definition, null, 0, account));
-        var pull = new PullRequest();
-        pull.setNativeId(nativeId());
-        pull.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
-        pull.setRepository(fixture.repository());
-        pull.setNumber(3);
-        pull.setTitle("A bounded change");
-        pull.setBody("Describe this change");
-        pull.setState(Issue.State.OPEN);
+        var pull = pulls.open(fixture.provider().getType(), fixture.repository(), 3, fixture.author());
         pull.setDraft(draft);
-        pull.setAuthor(fixture.author());
-        pull.setHtmlUrl(fixture.repository().getHtmlUrl() + "/pull/3");
-        pull.setCreatedAt(Instant.now());
-        pull.setUpdatedAt(Instant.now());
-        pull.setBaseRefName("main");
-        pull.setHeadRefName("topic");
-        pull.setBaseRefOid("a".repeat(40));
-        pull.setHeadRefOid("b".repeat(40));
-        pull.setCommits(1);
         pull = pulls.saveAndFlush(pull);
         var holder = repositoryItem(fixture);
         var ref = writer.upsert(
@@ -6446,26 +6379,16 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 "created",
                 UUID.randomUUID().toString(),
                 fixture.provider().getType(),
-                fixture.author().getId());
+                (reviewed ? fixture.reviewer() : fixture.author()).getId());
         ScmDomainEvent.Event event;
         if (reviewed) {
-            var review = new PullRequestReview();
-            review.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
-            review.setNativeId(nativeId());
-            review.setPullRequest(pull);
-            review.setAuthor(fixture.author());
-            review.setBody("Review this change");
-            review.setState(PullRequestReview.State.COMMENTED);
-            review.setCommitId(pull.getHeadRefOid());
-            review.setSubmittedAt(Instant.now());
-            review.setHtmlUrl(pull.getHtmlUrl() + "#review");
-            review = providerReviews.saveAndFlush(review);
+            var reviewer = fixture.reviewer();
+            var review = pulls.comment(pull.getId(), reviewer, "Review this change");
             ref = writer.upsert(new ItemRegistration(
-                    workspace.getId(), ScmItemEvents.PULL_REQUEST_REVIEW, review.getId(), ref.itemId()));
-            event = new ScmDomainEvent.ReviewSubmitted(
-                    ScmEventPayload.ReviewData.from(review).orElseThrow(), context);
+                    workspace.getId(), ScmItemEvents.PULL_REQUEST_REVIEW, review.id(), ref.itemId()));
+            event = new ScmDomainEvent.ReviewSubmitted(pulls.data(review), context);
         } else {
-            event = new ScmDomainEvent.PullRequestCreated(ScmEventPayload.PullRequestData.from(pull), context);
+            event = new ScmDomainEvent.PullRequestCreated(pull.data(), context);
         }
         return new Prepared(ref, source.pin(ref, null).version(), name, event);
     }
@@ -6512,27 +6435,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 workspace.getId(), "event-test", ScmItemEvents.PULL_REQUEST, definition, null, 0, authorAccount));
         // Whole seconds, so the stored and the captured times compare exactly.
         Instant mergedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
-        var pull = new PullRequest();
-        pull.setNativeId(nativeId());
-        pull.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
-        pull.setRepository(fixture.repository());
-        pull.setNumber(3);
-        pull.setTitle("A bounded change");
-        pull.setBody("Describe this change");
-        pull.setState(Issue.State.MERGED);
-        pull.setMerged(true);
-        pull.setMergedAt(mergedAt);
-        pull.setClosedAt(mergedAt);
-        pull.setMergedBy(merger);
-        pull.setAuthor(author);
-        pull.setHtmlUrl(fixture.repository().getHtmlUrl() + "/pull/3");
+        var pull = pulls.open(type, fixture.repository(), 3, author);
+        pull.merge(merger, mergedAt);
         pull.setCreatedAt(mergedAt.minusSeconds(7200));
         pull.setUpdatedAt(mergedAt);
-        pull.setBaseRefName("main");
-        pull.setHeadRefName("topic");
-        pull.setBaseRefOid("a".repeat(40));
-        pull.setHeadRefOid("b".repeat(40));
-        pull.setCommits(1);
         pull = pulls.saveAndFlush(pull);
         Instant approvedAt = mergedAt.minusSeconds(600);
         var approval = approve(Objects.requireNonNull(pull.getId()), approver, approvedAt, "b".repeat(40));
@@ -6549,7 +6455,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 UUID.randomUUID().toString(),
                 type,
                 merger.getId());
-        var event = new ScmDomainEvent.PullRequestMerged(ScmEventPayload.PullRequestData.from(pull), context);
+        var event = new ScmDomainEvent.PullRequestMerged(pull.data(), context);
         var prepared = new Prepared(ref, source.pin(ref, null).version(), ScmItemEvents.PULL_REQUEST_MERGED, event);
         return new MergedWork(prepared, fixture.provider(), author, merger, approver, approval, approvedAt, mergedAt);
     }
@@ -6560,25 +6466,14 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             User author,
             User merger,
             User approver,
-            PullRequestReview approval,
+            StoredReview approval,
             Instant approvedAt,
             Instant mergedAt) {}
 
     /** An approval of the pull request {@code pullId} by {@code approver}, submitted on {@code commit}. */
-    private PullRequestReview approve(long pullId, User approver, Instant submittedAt, String commit) {
-        return Objects.requireNonNull(transactions.execute(ignored -> {
-            var pull = pulls.findById(pullId).orElseThrow();
-            var review = new PullRequestReview();
-            review.setProviderId(pull.getProviderId());
-            review.setNativeId(nativeId());
-            review.setPullRequest(pull);
-            review.setAuthor(users.findById(approver.getId()).orElseThrow());
-            review.setState(PullRequestReview.State.APPROVED);
-            review.setCommitId(commit);
-            review.setSubmittedAt(submittedAt);
-            review.setHtmlUrl(pull.getHtmlUrl() + "#approval-" + review.getNativeId());
-            return providerReviews.saveAndFlush(review);
-        }));
+    private StoredReview approve(long pullId, User approver, Instant submittedAt, String commit) {
+        return Objects.requireNonNull(transactions.execute(ignored ->
+                pulls.approve(pullId, users.findById(approver.getId()).orElseThrow(), submittedAt, commit)));
     }
 
     private static long nativeId() {
@@ -6671,10 +6566,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(), ReadNeed.REQUIRED);
         long workspace = prepared.item().workspaceId();
         transactions.executeWithoutResult(ignored -> {
-            var pull = pulls.findById(Objects.requireNonNull(prepared.item().sourceId()))
-                    .orElseThrow();
-            pull.observeHeadChecks(Objects.requireNonNull(pull.getHeadRefOid()), CheckState.PENDING, true);
-            pulls.saveAndFlush(pull);
+            checksPending(prepared);
         });
         publish(prepared);
         var opened = event(prepared);
@@ -6705,10 +6597,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(), ReadNeed.OPTIONAL);
         long workspace = prepared.item().workspaceId();
         transactions.executeWithoutResult(ignored -> {
-            var pull = pulls.findById(Objects.requireNonNull(prepared.item().sourceId()))
-                    .orElseThrow();
-            pull.observeHeadChecks(Objects.requireNonNull(pull.getHeadRefOid()), CheckState.PENDING, true);
-            pulls.saveAndFlush(pull);
+            checksPending(prepared);
         });
         publish(prepared);
         var review = reviews.findByWorkspaceIdAndEventId(
@@ -7844,7 +7733,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         void shouldRecordOnlyTheRealCloseWhenTheMergeOfALockedMergeRequestFailed() {
             var known = prepare(IdentityProviderType.GITLAB, false, Map.of(), false, EVERY_EVENT);
             long repository = Objects.requireNonNull(
-                    transactions.execute(ignored -> repositoryOf(known).getId()));
+                    transactions.execute(ignored -> repositoryOf(known).id()));
             var open = Found.open(ago(Duration.ofDays(90)));
             sync(IdentityProviderType.GITLAB, known, open);
 
@@ -7931,7 +7820,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         void shouldPublishADraftChangeAndAReopenOnceAndReviewNothingWhenASyncFindsThem(IdentityProviderType type) {
             var known = prepare(type, false, Map.of(), false, EVERY_EVENT);
             long repository = Objects.requireNonNull(
-                    transactions.execute(ignored -> repositoryOf(known).getId()));
+                    transactions.execute(ignored -> repositoryOf(known).id()));
             var open = Found.open(ago(Duration.ofDays(90)));
             var closed = Found.closed(ago(Duration.ofDays(90)), ago(Duration.ofDays(80)));
             sync(type, known, open);
@@ -7995,7 +7884,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             assertThat(reviewsOf(known)).isOne();
             if (name.equals(ScmItemEvents.PULL_REQUEST_CLOSED) || name.equals(ScmItemEvents.PULL_REQUEST_MERGED)) {
                 assertThat(jdbc.queryForList(
-                                "SELECT a.event_type FROM activity_event a JOIN issue w ON w.id = a.target_id"
+                                "SELECT a.event_type FROM activity_event a JOIN (" + CHANGES
+                                        + ") w ON w.id = a.target_id"
                                         + " WHERE a.workspace_id = ? AND a.target_type = 'pull_request' AND w.native_id = ?"
                                         + " AND a.event_type <> 'PULL_REQUEST_OPENED'",
                                 String.class,
@@ -8015,8 +7905,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             transactions.executeWithoutResult(ignored -> {
                 var author = authorOf(known);
                 var repository = repositoryOf(known);
-                var context = ProcessingContext.forWebhook(
-                        known.item().workspaceId(), repository, action, IdentityProviderType.GITLAB);
+                var context = de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext.forWebhook(
+                        known.item().workspaceId(), project(repository), action);
                 var event = new JsonMapper()
                         .readValue(
                                 """
@@ -8046,7 +7936,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     case "close" -> mergeRequestProcessor.processClosed(event, context);
                     case "merge" -> {
                         mergeRequestProcessor.processMerged(event, context);
-                        mergeRequestProcessor.offerMerge(repository, found.number(), context);
+                        mergeRequestProcessor.offerMerge(project(repository), found.number(), context);
                     }
                     default -> mergeRequestProcessor.process(event, context);
                 }
@@ -8056,7 +7946,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         private void webhook(Prepared known, String action, Found found, @Nullable String before) {
             transactions.executeWithoutResult(ignored -> {
                 var context = gitHubContext(
-                        known.item().workspaceId(), repositoryOf(known).getId(), action);
+                        known.item().workspaceId(), repositoryOf(known).id(), action);
                 var payload = gitHubPage(authorOf(known), found);
                 switch (action) {
                     case "synchronize" -> pullRequestProcessor.processSynchronize(payload, before, context);
@@ -8099,7 +7989,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 pull.setClosedAt(name.equals(ScmItemEvents.PULL_REQUEST_CLOSED) ? acted : other);
                 pull.setMergedAt(name.equals(ScmItemEvents.PULL_REQUEST_MERGED) ? acted : other);
                 pull.setUpdatedAt(ended || name.equals(ScmItemEvents.PULL_REQUEST_OPENED) ? other : acted);
-                var data = ScmEventPayload.PullRequestData.from(pull);
+                var data = pull.data();
                 publisher.publishEvent(
                         switch (event) {
                             case "scm.pull_request.opened" -> new ScmDomainEvent.PullRequestCreated(data, context);
@@ -8122,9 +8012,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         void shouldMeasureTheChecksByTheEndOfTheirLastRunWhenASyncReadsThem(boolean old) {
             var prepared = prepare(IdentityProviderType.GITHUB, false);
             var readAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
-            var context = Objects.requireNonNull(transactions.execute(ignored -> ProcessingContext.forSync(
-                    prepared.item().workspaceId(), repositoryOf(prepared), IdentityProviderType.GITHUB)));
-            long repositoryId = Objects.requireNonNull(context.repository()).getId();
+            long repositoryId = repositoryOf(prepared).id();
+            var context = gitHubContext(prepared.item().workspaceId(), repositoryId, null);
             String head = storedHead(prepared);
 
             checkRuns.observe(
@@ -8147,12 +8036,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var prepared = prepare(IdentityProviderType.GITHUB, true);
             var context = syncContext(prepared);
             transactions.executeWithoutResult(ignored -> {
-                var review = providerReviews
-                        .findById(Objects.requireNonNull(prepared.item().sourceId()))
-                        .orElseThrow();
+                var review = pulls.pullRequestReview(
+                        Objects.requireNonNull(prepared.item().sourceId()));
                 review.setSubmittedAt(hoursAgo == null ? null : ago(Duration.ofHours(hoursAgo)));
                 publisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(
-                        ScmEventPayload.ReviewData.from(review).orElseThrow(), context));
+                        GitHubPayloads.reviewData(review).orElseThrow(), context));
             });
 
             assertExpiredOnlyWhen(old, onlyEvent(prepared));
@@ -8196,7 +8084,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     .queryForList(
                             "SELECT e.state, e.reason FROM review_occasion e"
                                     + " JOIN item i ON i.workspace_id = e.workspace_id AND i.id = e.item_id"
-                                    + " JOIN issue w ON w.id = i.source_id"
+                                    + " JOIN (" + WORK + ") w ON w.id = i.source_id"
                                     + " WHERE e.workspace_id = ? AND w.native_id = ? AND e.name = ?",
                             known.item().workspaceId(),
                             found.nativeId(),
@@ -8210,12 +8098,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     known.item().workspaceId()));
         }
 
-        private Repository repositoryOf(Prepared known) {
+        private StoredRepository repositoryOf(Prepared known) {
             var pull = pulls.findById(Objects.requireNonNull(known.item().sourceId()))
                     .orElseThrow();
-            return repositories
-                    .findById(Objects.requireNonNull(pull.getRepository()).getId())
-                    .orElseThrow();
+            return pulls.repository(pull.repositoryId());
         }
 
         private User authorOf(Prepared known) {
@@ -8232,11 +8118,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 var repository = repositoryOf(known);
                 if (type == IdentityProviderType.GITHUB)
                     pullRequestProcessor.process(
-                            gitHubPage(authorOf(known), found), gitHubContext(workspaceId, repository.getId(), null));
+                            gitHubPage(authorOf(known), found), gitHubContext(workspaceId, repository.id(), null));
                 else
                     mergeRequestProcessor.processFromSync(
                             gitLabPage(authorOf(known), found),
-                            ProcessingContext.forSync(workspaceId, repository, type));
+                            de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext.forSync(
+                                    workspaceId, project(repository)));
             });
         }
 
@@ -8267,7 +8154,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                                             author.getNativeId(),
                                                             author.getLogin()),
                                             GitHubIssueDTO.class),
-                            gitHubContext(workspaceId, repository.getId(), null));
+                            gitHubContext(workspaceId, repository.id(), null));
                 } else {
                     gitLabIssues.processFromSync(
                             new GitLabIssueProcessor.SyncIssueData(
@@ -8293,7 +8180,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                     null,
                                     null,
                                     null),
-                            ProcessingContext.forSync(workspaceId, repository, type));
+                            de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext.forSync(
+                                    workspaceId, project(repository)));
                 }
             });
         }
@@ -8479,12 +8367,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     private void settleChecks(Prepared prepared) {
         var item = prepared.item();
         var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
-        long repositoryId = Objects.requireNonNull(pull.getRepository()).getId();
-        var context = Objects.requireNonNull(transactions.execute(status -> ProcessingContext.forWebhook(
-                item.workspaceId(),
-                repositories.findById(repositoryId).orElseThrow(),
-                "completed",
-                IdentityProviderType.GITHUB)));
+        long repositoryId = pull.repositoryId();
+        var context = gitHubContext(item.workspaceId(), repositoryId, "completed");
         String head = Objects.requireNonNull(pull.getHeadRefOid());
         Instant readAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         checkRuns.observe(
@@ -8514,6 +8398,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 System.nanoTime() + Duration.ofSeconds(30).toNanos());
     }
 
+    private static final String CHANGES =
+            "SELECT id, native_id FROM github.pull_request UNION ALL SELECT id, native_id FROM gitlab.merge_request";
+
+    private static final String WORK = CHANGES
+            + " UNION ALL SELECT id, native_id FROM github.issue UNION ALL SELECT id, native_id FROM gitlab.issue";
+
     private record Prepared(ItemRef item, ItemVersion version, ItemEventName name, ScmDomainEvent.Event event) {}
 
     private Fixture fixture(IdentityProviderType type) {
@@ -8539,23 +8429,19 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         WorkspaceTestFixtures.gitLabPatWorkspace(slug).withSlug(slug),
                         url);
         WorkspaceTestFixtures.insertSettings(jdbc, workspace.getId());
-        var repository = new Repository();
-        repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        repository.setName("source");
-        repository.setNameWithOwner(slug + "/source");
-        repository.setHtmlUrl(url + "/" + slug + "/source");
-        repository.setDefaultBranch("main");
-        repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setCreatedAt(Instant.now());
-        repository.setUpdatedAt(Instant.now());
-        repository = repositories.saveAndFlush(repository);
-        var monitor = WorkspaceTestFixtures.repositoryMonitor(
-                workspace, repository.getNameWithOwner(), repository.getNativeId());
-        monitors.saveAndFlush(monitor);
+        long connectionId = WorkspaceTestFixtures.sourceId(workspace.getId());
+        var repository = pulls.connected(
+                type,
+                workspace.getId(),
+                connectionId,
+                Objects.requireNonNull(provider.getId()),
+                slug + "/source",
+                url + "/" + slug + "/source");
         var author = users.saveAndFlush(TestUserFactory.createUser(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), slug + "-author", provider));
-        return new Fixture(workspace, provider, repository, author, monitor.getConnectionId());
+        var reviewer = users.saveAndFlush(TestUserFactory.createUser(
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), slug + "-reviewer", provider));
+        return new Fixture(workspace, provider, repository, author, reviewer, connectionId);
     }
 
     private ItemRef repositoryItem(Fixture fixture) {
@@ -8563,11 +8449,16 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 new ItemRegistration(
                         fixture.workspace().getId(),
                         ScmItemEvents.REPOSITORY,
-                        fixture.repository().getId(),
+                        fixture.repository().id(),
                         null),
                 fixture.connectionId());
     }
 
     private record Fixture(
-            Workspace workspace, IdentityProvider provider, Repository repository, User author, long connectionId) {}
+            Workspace workspace,
+            IdentityProvider provider,
+            StoredRepository repository,
+            User author,
+            User reviewer,
+            long connectionId) {}
 }

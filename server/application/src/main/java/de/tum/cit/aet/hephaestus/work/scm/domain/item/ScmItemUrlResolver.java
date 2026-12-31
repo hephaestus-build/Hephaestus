@@ -20,7 +20,7 @@ import org.springframework.util.StringUtils;
 public class ScmItemUrlResolver implements ItemUrlResolver {
     private final ActiveConnections connections;
     private final IntegrationManifestRegistry manifests;
-    private final ScmItemQueryRepository items;
+    private final ScmItemRows items;
 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -50,7 +50,7 @@ public class ScmItemUrlResolver implements ItemUrlResolver {
                     match.getId(),
                     work.kind(),
                     match.getSourceId(),
-                    match.getParentId(),
+                    match.getRootId(),
                     match.getConnectionId(),
                     kind.name());
         }

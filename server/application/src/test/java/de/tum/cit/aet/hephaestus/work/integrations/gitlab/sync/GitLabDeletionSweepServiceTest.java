@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.as
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -36,24 +35,24 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlRe
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabDeletedIssues;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.metrics.GitLabMetrics;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectWriteAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItemChanges;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
@@ -65,6 +64,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -103,13 +103,16 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             "project.issues", "GetProjectIssueNumbers", "project.mergeRequests", "GetProjectMergeRequestNumbers");
 
     @Mock
-    private IssueRepository issueRepository;
+    private GitLabListedItems listedItems;
 
     @Mock
     private GitLabDeletedIssues deletedIssues;
 
     @Mock
-    private RepositoryRepository repositoryRepository;
+    private ProjectRepository projects;
+
+    @Mock
+    private SyncTargetProvider syncTargets;
 
     @Mock
     private GitLabGraphQlClientProvider graphQlClientProvider;
@@ -155,6 +158,12 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         lenient()
                 .when(noteReconciliation.reconcileRepository(anyLong(), any(), any(), any()))
                 .thenReturn(new GitLabNoteReconciliationService.Outcome(0, false, 0));
+        lenient()
+                .when(listedItems.applyToIssues(anyLong(), any(), any()))
+                .thenAnswer(call -> applied(call.getArgument(1)));
+        lenient()
+                .when(listedItems.applyToMergeRequests(anyLong(), any(), any()))
+                .thenAnswer(call -> applied(call.getArgument(1)));
         service = serviceWithDeadline(Duration.ofSeconds(60));
         // Default: the scope is connected to the repository's instance and may still write it.
         lenient()
@@ -181,28 +190,50 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         GitLabSyncProperties properties =
                 new GitLabSyncProperties(Duration.ofSeconds(30), extendedGraphqlTimeout, Duration.ZERO);
         return new GitLabDeletionSweepService(
-                issueRepository,
+                listedItems,
                 deletedIssues,
-                repositoryRepository,
+                projects,
                 graphQlClientProvider,
                 responseHandler,
                 properties,
                 repositorySources,
                 writeAccess,
                 noteReconciliation,
-                mock(SyncTargetProvider.class),
+                syncTargets,
                 projectAdmission,
                 meters);
     }
 
-    private Repository repository() {
-        Repository repository = new Repository();
+    /** Every item that the changes name is still as the sweep read it. */
+    private static GitLabListedItems.Applied applied(ListedItemChanges changes) {
+        return new GitLabListedItems.Applied(
+                changes.show().size(), changes.hide().size());
+    }
+
+    private Project repository() {
+        Project repository = new Project();
         repository.setId(REPO_ID);
         repository.setProviderId(PROVIDER_ID);
         repository.setNativeId(PROJECT_ID);
-        repository.setNameWithOwner(FULL_PATH);
+        repository.setPathWithNamespace(FULL_PATH);
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         return repository;
+    }
+
+    private void monitors(Project... monitored) {
+        var targets = Stream.of(monitored)
+                .map(project -> {
+                    SyncTarget target = mock(SyncTarget.class);
+                    when(target.nativeId()).thenReturn(project.getNativeId());
+                    return target;
+                })
+                .toList();
+        when(syncTargets.getSyncTargetsForScope(SCOPE_ID, IntegrationKind.GITLAB))
+                .thenReturn(targets);
+        when(projects.findAllByProviderIdAndNativeIdIn(
+                        PROVIDER_ID,
+                        Stream.of(monitored).map(Project::getNativeId).toList()))
+                .thenReturn(List.of(monitored));
     }
 
     private ClientGraphQlResponse issuePage(List<Integer> iids, boolean hasNextPage, int count) {
@@ -288,8 +319,8 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     }
 
     private void stubLocalNumbers(List<Integer> issues, List<Integer> mergeRequests) {
-        lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenReturn(visible(issues));
-        lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(visible(mergeRequests));
+        lenient().when(listedItems.issues(REPO_ID)).thenReturn(visible(issues));
+        lenient().when(listedItems.mergeRequests(REPO_ID)).thenReturn(visible(mergeRequests));
     }
 
     private static List<StoredItem> visible(List<Integer> numbers) {
@@ -304,15 +335,30 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 .toList();
     }
 
-    /**
-     * Asserts the sweep wrote no tombstone at all. The write is type-discriminated — issues and merge
-     * requests are tombstoned through separate repository methods, since GitLab keeps their IIDs in
-     * separate namespaces — so "deleted nothing" means neither was called.
-     */
+    /** An issue and a merge request can have the same IID, so each kind has its own write. */
     private void verifyNothingTombstoned() {
-        verify(issueRepository, never()).tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any());
-        verify(issueRepository, never())
-                .tombstonePullRequestsByRepositoryIdAndNumbers(anyLong(), anyCollection(), any());
+        verifyNoIssueHidden();
+        verify(listedItems, never()).applyToMergeRequests(anyLong(), argThat(changes -> hides(changes)), any());
+    }
+
+    private void verifyNoIssueHidden() {
+        verify(listedItems, never()).applyToIssues(anyLong(), argThat(changes -> hides(changes)), any());
+    }
+
+    private static boolean hides(ListedItemChanges changes) {
+        return !changes.hide().isEmpty();
+    }
+
+    private ListedItemChanges issueChanges() {
+        ArgumentCaptor<ListedItemChanges> changes = ArgumentCaptor.captor();
+        verify(listedItems).applyToIssues(eq(REPO_ID), changes.capture(), any());
+        return changes.getValue();
+    }
+
+    private ListedItemChanges mergeRequestChanges() {
+        ArgumentCaptor<ListedItemChanges> changes = ArgumentCaptor.captor();
+        verify(listedItems).applyToMergeRequests(eq(REPO_ID), changes.capture(), any());
+        return changes.getValue();
     }
 
     @Override
@@ -329,13 +375,11 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     public Set<String> removedCopies(Answer answer) {
         stubLocalNumbers(List.of(1, 2, 3), List.of());
         Set<String> removed = new HashSet<>();
-        lenient()
-                .when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
-                .thenAnswer(call -> {
-                    Collection<Integer> numbers = call.getArgument(1);
-                    numbers.forEach(number -> removed.add(call.getArgument(0) + "/" + number));
-                    return numbers.size();
-                });
+        lenient().when(listedItems.applyToIssues(anyLong(), any(), any())).thenAnswer(call -> {
+            ListedItemChanges changes = call.getArgument(1);
+            changes.hide().forEach(number -> removed.add(call.getArgument(0) + "/" + number));
+            return applied(changes);
+        });
         Mono<ClientGraphQlResponse> first = Mono.just(issuePage(List.of(1), true, 2));
         var longest = new AtomicReference<>(Duration.ZERO);
         lenient()
@@ -380,8 +424,8 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         private static final GitLabPageInfo LAST_PAGE = new GitLabPageInfo(false, null);
 
         private void stubHidden() {
-            lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenReturn(hidden(2, 4, 5, 9));
-            lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(hidden(3, 9));
+            lenient().when(listedItems.issues(REPO_ID)).thenReturn(hidden(2, 4, 5, 9));
+            lenient().when(listedItems.mergeRequests(REPO_ID)).thenReturn(hidden(3, 9));
         }
 
         private List<Map<String, Object>> issues() {
@@ -404,9 +448,8 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
             service.sweepRepository(SCOPE_ID, repository(), handle);
 
-            verify(issueRepository).showIssues(eq(REPO_ID), eq(PROVIDER_ID), eq(List.of(9_002L)), any(Instant.class));
-            verify(issueRepository)
-                    .showPullRequests(eq(REPO_ID), eq(PROVIDER_ID), eq(List.of(9_003L)), any(Instant.class));
+            assertThat(issueChanges().show()).containsExactly(9_002L);
+            assertThat(mergeRequestChanges().show()).containsExactly(9_003L);
         }
 
         @Test
@@ -417,7 +460,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
             service.sweepRepository(SCOPE_ID, repository(), handle);
 
-            verify(issueRepository, never()).showIssues(anyLong(), anyLong(), anyCollection(), any());
+            verify(listedItems, never()).applyToIssues(anyLong(), any(), any());
         }
     }
 
@@ -431,13 +474,10 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             stubLocalNumbers(List.of(1, 2, 3), List.of());
             when(deletedIssues.eraseIssues(any(), any(), eq(Set.of(1)), any()))
                     .thenReturn(DeletedIssuesFixture.found(true, 2));
-            when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
-                    .thenReturn(1);
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
 
-            verify(issueRepository)
-                    .tombstoneIssuesByRepositoryIdAndNumbers(eq(REPO_ID), eq(List.of(3)), any(Instant.class));
+            assertThat(issueChanges().hide()).containsExactly(3);
             assertThat(outcome.issuesTombstoned()).isEqualTo(2);
             assertThat(outcome.skipped()).isFalse();
         }
@@ -474,13 +514,10 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             stubLocalNumbers(List.of(), List.of(1, 2, 3));
             when(deletedIssues.eraseMergeRequests(any(), any(), eq(Set.of(1)), any()))
                     .thenReturn(DeletedIssuesFixture.found(true, 2));
-            when(issueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
-                    .thenReturn(1);
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
 
-            verify(issueRepository)
-                    .tombstonePullRequestsByRepositoryIdAndNumbers(eq(REPO_ID), eq(List.of(3)), any(Instant.class));
+            assertThat(mergeRequestChanges().hide()).containsExactly(3);
             assertThat(outcome.mergeRequestsTombstoned()).isEqualTo(2);
             assertThat(outcome.skipped()).isFalse();
         }
@@ -544,15 +581,10 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             scriptedResponses.add(Mono.just(issuePage(List.of(1, 3), false, 2)));
             scriptedResponses.add(Mono.just(mergeRequestPage(List.of(), false, 0)));
             stubLocalNumbers(List.of(1, 2, 3), List.of());
-            when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
-                    .thenReturn(1);
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
 
-            ArgumentCaptor<Collection<Integer>> captor = ArgumentCaptor.captor();
-            verify(issueRepository)
-                    .tombstoneIssuesByRepositoryIdAndNumbers(eq(REPO_ID), captor.capture(), any(Instant.class));
-            assertThat(captor.getValue()).containsExactly(2);
+            assertThat(issueChanges().hide()).containsExactly(2);
             assertThat(outcome.issuesTombstoned()).isEqualTo(1);
             assertThat(outcome.skipped()).isFalse();
         }
@@ -582,7 +614,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
             service.sweepRepository(SCOPE_ID, repository(), handle);
 
-            verify(issueRepository).tombstoneIssuesByRepositoryIdAndNumbers(REPO_ID, List.of(2), listedAt);
+            verify(listedItems).applyToIssues(REPO_ID, new ListedItemChanges(List.of(2), List.of()), listedAt);
         }
 
         @Test
@@ -592,15 +624,10 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             scriptedResponses.add(Mono.just(issuePage(List.of(), false, 0)));
             scriptedResponses.add(Mono.just(mergeRequestPage(List.of(10), false, 1)));
             stubLocalNumbers(List.of(), List.of(10, 11));
-            when(issueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
-                    .thenReturn(1);
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
 
-            ArgumentCaptor<Collection<Integer>> captor = ArgumentCaptor.captor();
-            verify(issueRepository)
-                    .tombstonePullRequestsByRepositoryIdAndNumbers(eq(REPO_ID), captor.capture(), any(Instant.class));
-            assertThat(captor.getValue()).containsExactly(11);
+            assertThat(mergeRequestChanges().hide()).containsExactly(11);
             assertThat(outcome.mergeRequestsTombstoned()).isEqualTo(1);
         }
 
@@ -658,8 +685,8 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         @Test
         void shouldNotTombstoneAnIssueInsertedByWebhookWhileTheListingWasRunning() {
             List<Integer> mirror = new ArrayList<>(List.of(1, 3));
-            lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenAnswer(invocation -> visible(mirror));
-            lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(List.of());
+            lenient().when(listedItems.issues(REPO_ID)).thenAnswer(invocation -> visible(mirror));
+            lenient().when(listedItems.mergeRequests(REPO_ID)).thenReturn(List.of());
             scriptedResponses.add(Mono.fromSupplier(() -> {
                 mirror.add(4); // the webhook insert, landing mid-listing
                 return issuePage(List.of(1, 3), false, 2);
@@ -678,22 +705,17 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             // The guard must not become a blanket amnesty: #2 was already in the mirror before the listing
             // started and upstream does not have it, so it is a genuine deletion.
             List<Integer> mirror = new ArrayList<>(List.of(1, 2, 3));
-            lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenAnswer(invocation -> visible(mirror));
-            lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(List.of());
+            lenient().when(listedItems.issues(REPO_ID)).thenAnswer(invocation -> visible(mirror));
+            lenient().when(listedItems.mergeRequests(REPO_ID)).thenReturn(List.of());
             scriptedResponses.add(Mono.fromSupplier(() -> {
                 mirror.add(4);
                 return issuePage(List.of(1, 3), false, 2);
             }));
             scriptedResponses.add(Mono.just(mergeRequestPage(List.of(), false, 0)));
-            when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
-                    .thenReturn(1);
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
 
-            ArgumentCaptor<Collection<Integer>> captor = ArgumentCaptor.captor();
-            verify(issueRepository)
-                    .tombstoneIssuesByRepositoryIdAndNumbers(eq(REPO_ID), captor.capture(), any(Instant.class));
-            assertThat(captor.getValue()).containsExactly(2);
+            assertThat(issueChanges().hide()).containsExactly(2);
             assertThat(outcome.issuesTombstoned()).isEqualTo(1);
         }
     }
@@ -804,24 +826,21 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             scriptedResponses.add(Mono.just(issuePage(List.of(1), false, 900))); // count mismatch → skip
             scriptedResponses.add(Mono.just(mergeRequestPage(List.of(10), false, 1)));
             stubLocalNumbers(List.of(1, 2), List.of(10, 11));
-            when(issueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
-                    .thenReturn(1);
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
 
             assertThat(outcome.issuesTombstoned()).isZero();
             assertThat(outcome.mergeRequestsTombstoned()).isEqualTo(1);
             assertThat(outcome.skipped()).isTrue();
-            verify(issueRepository, never()).tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any());
-            verify(issueRepository, times(1))
-                    .tombstonePullRequestsByRepositoryIdAndNumbers(anyLong(), anyCollection(), any());
+            verifyNoIssueHidden();
+            assertThat(mergeRequestChanges().hide()).containsExactly(11);
         }
 
         @Test
         void shouldDeleteNothingWhenTheProjectPathIsBlank() {
-            Repository blank = new Repository();
+            Project blank = new Project();
             blank.setId(REPO_ID);
-            blank.setNameWithOwner("");
+            blank.setPathWithNamespace("");
 
             var outcome = service.sweepRepository(SCOPE_ID, blank, handle);
 
@@ -985,15 +1004,10 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             scriptedResponses.add(Mono.just(issuePage(List.of(1, 3), false, 2, true)));
             scriptedResponses.add(Mono.just(mergeRequestPage(List.of(), false, 0, true)));
             stubLocalNumbers(List.of(1, 2, 3), List.of());
-            when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
-                    .thenReturn(1);
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
 
-            ArgumentCaptor<Collection<Integer>> captor = ArgumentCaptor.captor();
-            verify(issueRepository)
-                    .tombstoneIssuesByRepositoryIdAndNumbers(eq(REPO_ID), captor.capture(), any(Instant.class));
-            assertThat(captor.getValue()).containsExactly(2);
+            assertThat(issueChanges().hide()).containsExactly(2);
             assertThat(outcome.issuesTombstoned()).isEqualTo(1);
             assertThat(outcome.skipped()).isFalse();
         }
@@ -1041,13 +1055,13 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldStopSweepingRemainingProjectsWhenCancelled() {
-            Repository first = repository();
-            Repository second = new Repository();
+            Project first = repository();
+            Project second = new Project();
             second.setId(8L);
-            second.setNameWithOwner("acme/gadgets");
+            second.setNativeId(4002L);
+            second.setPathWithNamespace("acme/gadgets");
             GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, second, 8L);
-            when(repositoryRepository.findAllByWorkspaceMonitorsOnProvider(SCOPE_ID, PROVIDER_ID))
-                    .thenReturn(List.of(first, second));
+            monitors(first, second);
             when(handle.isCancellationRequested()).thenReturn(true);
 
             var outcome = service.sweepScope(SCOPE_ID, handle);
@@ -1103,8 +1117,6 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             }));
             scriptedResponses.add(Mono.just(mergeRequestPage(List.of(10), false, 1)));
             stubLocalNumbers(List.of(1, 2), List.of(10, 11));
-            when(issueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(eq(REPO_ID), eq(List.of(11)), any()))
-                    .thenReturn(1);
             Logger logger = (Logger) LoggerFactory.getLogger(GitLabDeletionSweepService.class);
             ListAppender<ILoggingEvent> appender = new ListAppender<>();
             appender.start();
@@ -1119,7 +1131,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
             assertThat(outcome.mergeRequestsTombstoned()).isEqualTo(1);
             assertThat(outcome.skipped()).isTrue();
-            verify(issueRepository, never()).tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any());
+            verifyNoIssueHidden();
             assertThat(appender.list)
                     .extracting(ILoggingEvent::getFormattedMessage)
                     .filteredOn(message -> message.contains("reason="))
@@ -1154,7 +1166,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             var outcome = service.sweepScope(SCOPE_ID, handle);
 
             assertThat(outcome.total()).isZero();
-            verifyNoInteractions(repositoryRepository, graphQlClientProvider);
+            verifyNoInteractions(projects, graphQlClientProvider);
         }
     }
 
@@ -1163,9 +1175,8 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldReportSweepPhaseProgressPerProject() {
-            Repository project = repository();
-            when(repositoryRepository.findAllByWorkspaceMonitorsOnProvider(SCOPE_ID, PROVIDER_ID))
-                    .thenReturn(List.of(project));
+            Project project = repository();
+            monitors(project);
             scriptEmptyUpstream();
             stubLocalNumbers(List.of(), List.of());
 
@@ -1177,9 +1188,8 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldRunWithoutAHandleOutsideARecordedJob() {
-            Repository project = repository();
-            when(repositoryRepository.findAllByWorkspaceMonitorsOnProvider(SCOPE_ID, PROVIDER_ID))
-                    .thenReturn(List.of(project));
+            Project project = repository();
+            monitors(project);
             scriptEmptyUpstream();
             stubLocalNumbers(List.of(), List.of());
 
@@ -1190,8 +1200,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldSweepNothingWhenScopeMonitorsNoProjects() {
-            when(repositoryRepository.findAllByWorkspaceMonitorsOnProvider(SCOPE_ID, PROVIDER_ID))
-                    .thenReturn(List.of());
+            monitors();
 
             var outcome = service.sweepScope(SCOPE_ID, handle);
 

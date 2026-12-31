@@ -65,7 +65,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     @Test
     void shouldRejectAConnectionFromAnotherOriginEvenWhenTheNativeIdMatches() {
         differentServers();
-        when(work.repository(4L)).thenReturn(Optional.of(new StoredRepository(4L, 6L, 5L, "group/project", null)));
+        when(work.repository(4L))
+                .thenReturn(Optional.of(new StoredRepository(4L, 6L, 5L, "group/project", null, null)));
         when(providers.findId(IdentityProviderType.GITLAB, PEER)).thenReturn(Optional.of(7L));
 
         assertThat(recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, 3L)).isFalse();
@@ -148,7 +149,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     }
 
     private void sameServer() {
-        when(work.repository(4L)).thenReturn(Optional.of(new StoredRepository(4L, 6L, 5L, "group/project", null)));
+        when(work.repository(4L))
+                .thenReturn(Optional.of(new StoredRepository(4L, 6L, 5L, "group/project", null, null)));
         when(providers.findId(IdentityProviderType.GITLAB, ORIGINAL)).thenReturn(Optional.of(6L));
         when(connections.findAll(1L))
                 .thenReturn(List.of(
