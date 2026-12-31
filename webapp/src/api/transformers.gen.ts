@@ -6871,7 +6871,6 @@ const workOverviewBucketSchemaResponseTransformer = (data: any) => {
 };
 
 const workOverviewCountSchemaResponseTransformer = (data: any) => {
-	data.bucket = workOverviewBucketSchemaResponseTransformer(data.bucket);
 	if (data.buckets) {
 		data.buckets = data.buckets.map((item: any) =>
 			workOverviewBucketSchemaResponseTransformer(item),

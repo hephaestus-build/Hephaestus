@@ -74,7 +74,7 @@ public record WorkOverviewDTO(
         NO_ACCESS
     }
 
-    public enum Bucket {
+    public enum BucketSize {
         DAY,
         WEEK
     }
@@ -112,7 +112,7 @@ public record WorkOverviewDTO(
             Integer before,
 
             @NonNull @Schema(description = "A day for a period of at most 92 days, otherwise a week from Monday")
-            Bucket bucket,
+            BucketSize bucket,
 
             @Nullable
             @Schema(

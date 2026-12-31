@@ -20,7 +20,7 @@ function entry(path: string, changes: Partial<ConnectionEntry> = {}): Connection
 	};
 }
 
-const api = entry("acme/platform/api");
+const api = entry("acme/platform/api", { historySince: new Date(2024, 2, 3) });
 const web = entry("acme/platform/web", {
 	state: "importing",
 	progress: 40,
@@ -74,6 +74,9 @@ export const Default = meta.story({
 			region.getByRole("progressbar", { name: "Import of acme/platform/web" }),
 		).toBeVisible();
 		await expect(region.queryByRole("searchbox")).toBeNull();
+		const rows = region.getAllByRole("listitem");
+		await expect(rows[0]).toHaveTextContent(/Last synced .+ · History since 3 March 2024/u);
+		await expect(rows[2]).not.toHaveTextContent("History since");
 		await userEvent.click(region.getByRole("button", { name: "Pause acme/platform/api" }));
 		await expect(args.onPause).toHaveBeenCalledWith(api);
 		await userEvent.click(region.getByRole("button", { name: "Resume acme/platform/docs" }));
