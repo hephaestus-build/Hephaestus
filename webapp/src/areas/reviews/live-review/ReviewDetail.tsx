@@ -10,7 +10,6 @@ import { formatNumber } from "@/lib/numbers";
 import {
 	findStep,
 	modelSeconds,
-	problemsOn,
 	spanSeconds,
 	type Check,
 	type LiveReviewData,
@@ -20,13 +19,7 @@ import {
 	type Span,
 	type WorkflowRun,
 } from "./live-review";
-import {
-	costText,
-	COVERAGE_DEFS,
-	STEP_KIND_DEFS,
-	StateIcon,
-	STEP_STATE_DEFS,
-} from "./live-review-defs";
+import { costText, STEP_KIND_DEFS, StateIcon, STEP_STATE_DEFS } from "./live-review-defs";
 import { checkDef } from "./ReviewResults";
 
 function Timing({ span, now }: { span: Span; now: number }) {
@@ -49,15 +42,7 @@ function Timing({ span, now }: { span: Span; now: number }) {
 	);
 }
 
-function ProblemBlock({
-	problem,
-	practice,
-	onOpenPart,
-}: {
-	problem: Problem;
-	practice?: string;
-	onOpenPart?: (part: string) => void;
-}) {
+function ProblemBlock({ problem, practice }: { problem: Problem; practice?: string }) {
 	return (
 		<article className="grid min-w-0 gap-2">
 			{practice !== undefined && <p className="text-xs text-muted-foreground">{practice}</p>}
@@ -72,22 +57,9 @@ function ProblemBlock({
 				)
 			)}
 			{problem.nextStep !== undefined && <p className="text-sm">{problem.nextStep}</p>}
-			<p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-				{problem.history !== undefined && <span>{problem.history}</span>}
-				{onOpenPart && problem.part !== undefined && problem.place !== undefined && (
-					<Button
-						variant="quiet"
-						size="inline"
-						onClick={() => {
-							if (problem.part !== undefined) {
-								onOpenPart(problem.part);
-							}
-						}}
-					>
-						<bdi>{problem.place}</bdi>
-					</Button>
-				)}
-			</p>
+			{problem.history !== undefined && (
+				<p className="text-xs text-muted-foreground">{problem.history}</p>
+			)}
 		</article>
 	);
 }
@@ -172,38 +144,6 @@ interface OpenProps extends Pick<ReviewDetailProps, "review" | "now" | "onSelect
 	close: () => void;
 }
 
-function PartDetail({ review, id, close }: Omit<OpenProps, "now" | "onSelect">) {
-	const part = review.parts.find((item) => item.id === id);
-	if (!part) {
-		return null;
-	}
-	const found = problemsOn(review, part.id);
-	return (
-		<div className="grid min-w-0 gap-4">
-			<Heading
-				kind={review.partsLabel}
-				title={<bdi className="font-mono text-sm">{part.label}</bdi>}
-				badge={
-					<div className="flex flex-wrap items-center gap-2 text-sm">
-						<StatusBadge def={definitionFor(COVERAGE_DEFS, part.coverage)} />
-						{part.reason !== undefined && (
-							<span className="text-muted-foreground">{part.reason}</span>
-						)}
-					</div>
-				}
-				onClose={close}
-			/>
-			{found.length === 0 ? (
-				<p className="text-sm text-muted-foreground">No problems here</p>
-			) : (
-				found.map(({ check, problem }) => (
-					<ProblemBlock key={problem.id} problem={problem} practice={check.practiceName} />
-				))
-			)}
-		</div>
-	);
-}
-
 function RunDetail({ review, id, now, onSelect, close }: OpenProps) {
 	const run = review.runs.find((item) => item.id === id);
 	if (!run) {
@@ -240,7 +180,7 @@ function RunDetail({ review, id, now, onSelect, close }: OpenProps) {
 	);
 }
 
-/** One workflow run, one check, one step or one part of the work, with its evidence. */
+/** One workflow run, one check, or one step, with its evidence. */
 export function ReviewDetail({
 	review,
 	selected,
@@ -250,9 +190,6 @@ export function ReviewDetail({
 	checkActions,
 }: ReviewDetailProps) {
 	const close = () => onSelect();
-	if (selected.kind === "part") {
-		return <PartDetail review={review} id={selected.id} close={close} />;
-	}
 	if (selected.kind === "run") {
 		return (
 			<RunDetail review={review} id={selected.id} now={now} onSelect={onSelect} close={close} />
@@ -290,11 +227,7 @@ export function ReviewDetail({
 				<p className="text-sm">{check?.reason ?? step?.reason}</p>
 			)}
 			{check?.problems.map((problem) => (
-				<ProblemBlock
-					key={problem.id}
-					problem={problem}
-					onOpenPart={(part) => onSelect({ kind: "part", id: part })}
-				/>
+				<ProblemBlock key={problem.id} problem={problem} />
 			))}
 			{step && (
 				<DescriptionList variant="compact" size="sm">

@@ -65,8 +65,6 @@ export interface Problem {
 	id: string;
 	summary: string;
 	nextStep?: string;
-	/** The part of the work that holds it. */
-	part?: string;
 	/** The place in the tool's own words: "overnight.ts · Line 43". */
 	place?: string;
 	evidence?: EvidencePiece;
@@ -90,25 +88,6 @@ export interface Check {
 	step?: string;
 }
 
-export type Coverage = "read" | "partial" | "notRead" | "unavailable";
-
-export interface WorkPart {
-	id: string;
-	label: string;
-	added?: number;
-	removed?: number;
-	coverage: Coverage;
-	/** What was left out, and why. */
-	reason?: string;
-}
-
-/** A comment that Hephaestus sent to the work, and that the tool did not confirm. */
-export interface UnconfirmedComment {
-	id: string;
-	/** The problems that the comment tells, each in one sentence. */
-	problems: readonly string[];
-}
-
 export interface LiveReviewData {
 	work: ProviderReference;
 	/** The reader looks at a review of their own work. The page then uses the words of their own pages. */
@@ -120,8 +99,6 @@ export interface LiveReviewData {
 	reason?: string;
 	/** Where the feedback of the review went, one sentence for each destination that has one. */
 	feedback?: readonly string[];
-	/** Comments on the work that a person has to confirm. */
-	unconfirmed?: readonly UnconfirmedComment[];
 	queuedAt: Date;
 	startedAt?: Date;
 	endedAt?: Date;
@@ -132,16 +109,12 @@ export interface LiveReviewData {
 	tokens?: number;
 	runs: readonly WorkflowRun[];
 	checks: readonly Check[];
-	/** The tool's name for the list of parts: "Files changed", "Changes". */
-	partsLabel: string;
-	parts: readonly WorkPart[];
 }
 
 export type Selection =
 	| { kind: "check"; id: string }
 	| { kind: "run"; id: string }
-	| { kind: "step"; run: string; id: string }
-	| { kind: "part"; id: string };
+	| { kind: "step"; run: string; id: string };
 
 const OPEN: ReadonlySet<StepState> = new Set(["queued", "running", "waiting"]);
 
@@ -287,12 +260,4 @@ export function spanSeconds(span: Span, now: number) {
 
 export function modelSeconds(span: Span) {
 	return (span.model ?? []).reduce((sum, part) => sum + part.end - part.start, 0) / 1000;
-}
-
-export function problemsOn(data: Pick<LiveReviewData, "checks">, part: string) {
-	return data.checks.flatMap((check) =>
-		check.problems
-			.filter((problem) => problem.part === part)
-			.map((problem) => ({ check, problem })),
-	);
 }
