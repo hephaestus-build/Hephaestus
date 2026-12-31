@@ -63,8 +63,26 @@ public class WorkItemController {
                                             "Each item has exactly one. `open` is open work that waits for nothing known"))
             List<String> status,
 
+            @Nullable
+            @Schema(
+                    description =
+                            "Ids of GitHub repositories, as the list of repositories gives them. One that you cannot read has no work here, the same as one that does not exist")
+            List<String> repository,
+
+            @Nullable
+            @Schema(
+                    description =
+                            "Ids of GitLab projects, as the list of projects gives them. With `repository` too, the work of both")
+            List<String> project,
+
             @Nullable @Schema(description = "Keys of people, or `me`")
             List<String> person,
+
+            @Nullable
+            @Schema(
+                    description =
+                            "Words in the title, in the name of the repository with the number, or in the name of a person of the work. Only pull requests, merge requests and issues can be searched")
+            String q,
 
             @Nullable
             @Schema(
@@ -127,7 +145,7 @@ public class WorkItemController {
             operationId = "listWorkItems",
             summary = "List the work that a query selects and that you can open in its tool",
             description =
-                    "It needs a tool, a type, a status or a person. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.")
+                    "It needs a tool, a type, a repository or project, a status, a person or words to search for. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.")
     public CursorPageDTO<WorkItemRowDTO> listWorkItems(
             WorkspaceContext workspace,
             @ParameterObject WorkItemQueryParams keys,

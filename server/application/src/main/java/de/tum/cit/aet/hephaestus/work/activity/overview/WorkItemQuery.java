@@ -27,10 +27,10 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
     private static final int MAX_CHOICES = 50;
     private static final int MAX_DAYS = 400;
 
-    private static final Set<String> SEVERAL = Set.of("tool", "type", "status", "person");
-    private static final Set<String> ONE = Set.of("of", "role", "stage", "from", "to", "measure");
+    private static final Set<String> SEVERAL = Set.of("tool", "type", "status", "person", "repository", "project");
+    private static final Set<String> ONE = Set.of("of", "role", "stage", "from", "to", "measure", "q");
     /** Agreed names that no read can answer yet. */
-    private static final Set<String> UNANSWERED = Set.of("team", "q");
+    private static final Set<String> UNANSWERED = Set.of("team");
     /** What a tool can say about its activity. The other keys are facts that only stored work has. */
     private static final Set<String> OF_ACTIVITY = Set.of("of", "tool", "type", "person", "from", "to");
 

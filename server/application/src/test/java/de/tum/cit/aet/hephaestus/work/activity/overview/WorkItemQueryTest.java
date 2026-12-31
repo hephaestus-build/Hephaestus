@@ -37,7 +37,9 @@ class WorkItemQueryTest {
                 "owner=1",
                 "place=github.repository.1",
                 "of=activity&from=2026-12-01&to=2026-12-08&tool=",
-                "q=route",
+                "q=",
+                "q=one&q=two",
+                "of=activity&from=2026-12-01&to=2026-12-08&q=route",
                 "team=7",
                 "status=waiting",
                 "status=",
@@ -51,7 +53,8 @@ class WorkItemQueryTest {
                 "of=everything",
                 "of=activity",
                 "of=activity&from=2024-12-01&to=2026-12-01",
-                "of=activity&from=2026-12-01&to=2026-12-08&status=open"
+                "of=activity&from=2026-12-01&to=2026-12-08&status=open",
+                "of=activity&from=2026-12-01&to=2026-12-08&repository=7"
             })
     void shouldRefuseWhatItCannotAnswer(String text) {
         assertThatThrownBy(() -> query(text)).isInstanceOf(InvalidInputException.class);

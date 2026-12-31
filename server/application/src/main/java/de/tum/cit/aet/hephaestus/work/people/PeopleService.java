@@ -227,6 +227,16 @@ public class PeopleService {
                 .toList();
     }
 
+    /** Whether the key names an account for this reader. A hidden reader knows their own too. */
+    public boolean known(long workspaceId, long accountId, String key) {
+        return !accounts(workspaceId, accountId, key).isEmpty()
+                || (key.equals(memberKey(accountId))
+                        && collected
+                                .hiddenMember(workspaceId, accountId)
+                                .filter(person -> !person.accounts().isEmpty())
+                                .isPresent());
+    }
+
     private static Stream<String> names(PersonDTO person) {
         var member = person.member();
         return Stream.concat(
