@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWebhookContextResolver;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
@@ -84,9 +83,6 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
     private MergeRequestRepository pullRequestRepository;
 
     @Autowired
-    private ItemIndexService items;
-
-    @Autowired
     private ProjectRepository repositoryRepository;
 
     @Autowired
@@ -113,8 +109,7 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        handler = new GitLabPipelineEventHandler(
-                gitlab, contextResolver, pullRequestRepository, items, transactionTemplate);
+        handler = new GitLabPipelineEventHandler(gitlab, contextResolver, pullRequestRepository, transactionTemplate);
         provider = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")
                 .orElseGet(() -> gitProviderRepository.save(

@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabReadTarget;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
@@ -52,19 +51,16 @@ public class GitLabIssueDependencySyncService {
     private static final Logger log = LoggerFactory.getLogger(GitLabIssueDependencySyncService.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
-    private final ItemIndexService items;
     private final GitLabIssueRepository issueRepository;
     private final ProjectRepository repositoryRepository;
     private final GitLabCalls gitlab;
     private final GitLabProjectAdmission admission;
 
     public GitLabIssueDependencySyncService(
-            ItemIndexService items,
             GitLabIssueRepository issueRepository,
             ProjectRepository repositoryRepository,
             GitLabCalls gitlab,
             GitLabProjectAdmission admission) {
-        this.items = items;
         this.issueRepository = issueRepository;
         this.repositoryRepository = repositoryRepository;
         this.gitlab = gitlab;
@@ -218,7 +214,6 @@ public class GitLabIssueDependencySyncService {
                     if (!blockedWithDeps.getBlockedBy().contains(issue)) {
                         blockedWithDeps.getBlockedBy().add(issue);
                         issueRepository.saveAndFlush(blockedWithDeps);
-                        items.refresh(blockedWithDeps.itemKind(), List.of(blockedWithDeps.getId()));
                         depsFound++;
                     }
                 }
@@ -230,7 +225,6 @@ public class GitLabIssueDependencySyncService {
                 .removeIf(blocker -> !currentBlockerIds.contains(blocker.getId()) && mayChange(read, blocker));
 
         issueRepository.saveAndFlush(issue);
-        items.refresh(issue.itemKind(), List.of(issue.getId()));
         return depsFound;
     }
 
@@ -241,7 +235,6 @@ public class GitLabIssueDependencySyncService {
 
         if (issue.getBlockedBy().removeIf(blocker -> mayChange(read, blocker))) {
             issueRepository.saveAndFlush(issue);
-            items.refresh(issue.itemKind(), List.of(issue.getId()));
         }
     }
 

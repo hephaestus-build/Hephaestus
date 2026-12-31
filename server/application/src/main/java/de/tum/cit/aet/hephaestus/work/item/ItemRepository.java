@@ -201,11 +201,4 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             SELECT count(item_refresh(ARRAY(SELECT i.id FROM item i WHERE i.workspace_id = :workspaceId AND i.id = :itemId)))
             """)
     long refresh(long workspaceId, long itemId);
-
-    @WorkspaceAgnostic("One stored source has an item in each workspace that imports it, and each shows the same words")
-    @NativeQuery("""
-            SELECT count(item_refresh(ARRAY(SELECT i.id FROM item i WHERE i.kind = :kind
-              AND i.source_id = ANY(CAST(:sourceIds AS bigint[])) AND i.removed_at IS NULL)))
-            """)
-    long refreshSources(String kind, Long[] sourceIds);
 }

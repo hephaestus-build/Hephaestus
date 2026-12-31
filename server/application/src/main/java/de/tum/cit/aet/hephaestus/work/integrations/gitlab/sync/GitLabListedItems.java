@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync;
 
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
@@ -23,7 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class GitLabListedItems {
     private final GitLabIssueRepository issues;
     private final MergeRequestRepository mergeRequests;
-    private final ItemIndexService items;
 
     /** How many rows a list showed again, and how many it hid. */
     public record Applied(int shown, int hidden) {}
@@ -48,8 +45,6 @@ public class GitLabListedItems {
         List<GitLabIssue> hide = changes.hide().isEmpty() ? List.of() : issues.lockLive(projectId, changes.hide());
         hide.forEach(issue -> issue.setDeletedAt(listedAt));
         issues.flush();
-        refresh(show);
-        refresh(hide);
         return new Applied(show.size(), hide.size());
     }
 
@@ -64,15 +59,6 @@ public class GitLabListedItems {
                 changes.hide().isEmpty() ? List.of() : mergeRequests.lockLive(projectId, changes.hide());
         hide.forEach(mergeRequest -> mergeRequest.setDeletedAt(listedAt));
         mergeRequests.flush();
-        refresh(show);
-        refresh(hide);
         return new Applied(show.size(), hide.size());
-    }
-
-    private void refresh(List<? extends GitLabWork> changed) {
-        if (changed.isEmpty()) return;
-        items.refresh(
-                changed.getFirst().itemKind(),
-                changed.stream().map(GitLabWork::getId).toList());
     }
 }

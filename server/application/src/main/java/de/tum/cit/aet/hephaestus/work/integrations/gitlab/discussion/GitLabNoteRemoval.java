@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
@@ -27,7 +26,6 @@ public class GitLabNoteRemoval {
     private final NoteRepository notes;
     private final DiscussionRepository discussions;
     private final GitLabDeletedItems deletedItems;
-    private final ItemIndexService items;
     private final ApplicationEventPublisher events;
 
     /**
@@ -55,7 +53,7 @@ public class GitLabNoteRemoval {
                 : notes.deleteListed(
                         parent.getId(),
                         stale.stream().map(NoteRepository.Listed::getId).toList());
-        boolean emptied = !discussions.isEmpty() && this.discussions.deleteEmpty(discussions) > 0;
+        if (!discussions.isEmpty()) this.discussions.deleteEmpty(discussions);
         if (count > 0) {
             var context = EventContext.forSync(workspaceId, parent.getProject().ref(), IdentityProviderType.GITLAB, at);
             for (var note : stale) {
@@ -67,7 +65,6 @@ public class GitLabNoteRemoval {
                                 : new ScmDomainEvent.CommentDeleted(note.getId(), parent.getId(), nativeId, context));
             }
         }
-        if (count > 0 || emptied) items.refresh(parent.itemKind(), List.of(parent.getId()));
         return count;
     }
 }
