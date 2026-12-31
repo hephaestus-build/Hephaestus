@@ -81,8 +81,8 @@ Each server keeps these files under `/data/git-repos`, on its `git-cache` volume
 | Workflow packages (`workflow_version`): the programs and prompts that check practices | Until the workspace is purged, also when no practice version names the package | None | The workspace purge |
 | Publications of practice versions (`practice_version_publication`): the answer about the expectation, its written reason, and who published | Until the version or the workspace is deleted. A person erasure removes the person and keeps the reason, unlike the other reasons that an admin writes. | None | The deletion of the version, or the workspace purge |
 | LLM usage records | 400 days. Calls without a workspace stay for the current UTC month because the budgets count them. Personal calls also stay for the previous month. | `HEPHAESTUS_LLM_USAGE_RETENTION` | A server job at 04:15 every day |
-| Conversations with Hephaestus: messages, answers and summaries | 400 days after each entry is written, erased in the two weeks before. At least 15 days. | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | A server job every 15 minutes. The entries due grow once a week, at 03:45 UTC every Sunday. Also workspace purge or person erasure. The Slack part also goes at a Slack disconnect, or on the erasure date after a removal of the app |
-| Results of the tools that read context in conversations. Each one holds only a note of what was read ([Tool results in conversations](#tool-results-in-conversations)). | The Slack retention of the workspace, 30 days by default, erased in the two weeks before, while a Slack connection exists. Otherwise, as the conversation. | None | The conversation copy retention job, every 15 minutes. The tool results due grow once a week, at 03:45 UTC every Sunday. A Slack disconnect erases all of them. So does the erasure date after a removal of the app |
+| Conversations with Hephaestus: messages, answers and summaries | 400 days after each entry is written, erased in the two weeks before. At least 15 days. | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | The runtime, for each session by itself. The messages due grow once a week, at 03:45 UTC every Sunday. Also workspace purge or person erasure. The Slack part also goes at a Slack disconnect, or on the erasure date after a removal of the app |
+| Results of the tools that read context in conversations. Each one holds only a note of what was read ([Tool results in conversations](#tool-results-in-conversations)). | The Slack retention of the workspace, 30 days by default, erased in the two weeks before, while a Slack connection exists. Otherwise, as the conversation. | None | The runtime, for each session by itself. The tool results due grow once a week, at 03:45 UTC every Sunday. A Slack disconnect erases all of them. So does the erasure date after a removal of the app |
 | Slack messages and threads | 30 days for each connection, at most 180 days. A message deleted in Slack goes earlier, as [Messages deleted or edited in Slack](#messages-deleted-or-edited-in-slack) says. A disconnect by an admin erases all of them at once. If someone removes the app in Slack or its token is revoked, all of them go 7 days after the notice. A reconnect of the same Slack workspace before then keeps them. | None | A server job at 03:30 every day. A server job every ten minutes erases the data of a removed app on its erasure date |
 | Outline documents | No age limit. Document bodies above 200 MB for each workspace are evicted. | `hephaestus.integration.outline.cache.max-size-mb` | Outline sync |
 | GitHub and GitLab mirror tables | No age limit while a workspace monitors the repository | None | Repository monitoring |
@@ -253,15 +253,7 @@ Erasing an entry also erases each summary that covers it.
 Thus, entries become due for the conversation retention once a week, at 03:45 UTC every Sunday.
 A long conversation is then summarized again about once a week.
 
-The conversation retention job runs every 15 minutes and erases up to 20,000 due entries in each run.
-A run starts no new work after 10 minutes.
-Thus, a large backlog usually goes within hours.
-If the erasure of one person's entries fails, the job continues with the other people.
-It tries that person again after everyone else.
-
-A second job, the conversation copy retention, runs every 15 minutes in the same way. It erases the results of the tools that read context at the Slack retention.
-Each run erases up to 20,000 of them, the tool results nearest their limit first, in all workspaces together.
-If the tool results of one workspace cannot be read, the run continues with the other workspaces.
+Each session asks the server for these dates and erases what is due by itself.
 
 ## Logs and traces
 

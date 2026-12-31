@@ -3040,7 +3040,7 @@ The recommended single host increases from 16 GB to 24 GB of memory ([Install](h
 
 **Metrics.**
 Update dashboards and alerts that use these series.
-[Hephaestus turn metrics](https://docs.hephaestus.build/admin/metrics#conversation-turn-metrics) lists the series of this release.
+[Conversation metrics](https://docs.hephaestus.build/admin/metrics#conversation-metrics) lists the current series.
 
 - These series are removed: `mentor_attach_*`, `mentor_session_*`, `mentor_relay_*`, `mentor_turn_runtime_ready_seconds`, `mentor_frame_parse_error_total`, `mentor_in_flight_reaper_failure_total`, `mentor_ring_buffer_dropped_total`, `mentor_send_frame_bytes`, `mentor_send_rejected_total`, `mentor_subscriber_dropped_total`, `mentor_subscriber_error_total`, `mentor_watchdog_targets` and `llm_proxy_unbillable_refused_total`.
 - The `worker_capacity_*{type="mentor"}` series are removed. Use `mentor_host_turns_active` for the Hephaestus turns that a worker runs.
