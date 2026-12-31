@@ -26,22 +26,6 @@ public interface IssueTypeRepository extends JpaRepository<IssueType, Long> {
     List<IssueType> findAllByOrganizationId(@Param("organizationId") Long organizationId);
 
     /**
-     * Find an enabled issue type by organization and name (case-insensitive).
-     * <p>
-     * Used by GitLab issue sync to resolve {@code issue.issue_type_id} from the
-     * GraphQL {@code Issue.type} enum ({@code ISSUE}, {@code TASK}, {@code INCIDENT}, …).
-     */
-    @Query("""
-        SELECT it
-        FROM IssueType it
-        WHERE it.organization.id = :organizationId
-        AND lower(it.name) = lower(:name)
-        AND it.isEnabled = true
-        """)
-    Optional<IssueType> findByOrganizationIdAndNameIgnoreCase(
-            @Param("organizationId") Long organizationId, @Param("name") String name);
-
-    /**
      * The enabled type of this name in the nearest parent group of the organization, on the same provider instance.
      * GitLab makes each subgroup its own organization without issue types of its own: the sync records them for the
      * workspace's group. A sibling group, or a group of the same path on another instance, never answers.

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.work.workspace.MonitoredRepositoryScope;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -13,7 +12,6 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.modulith.NamedInterface;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -69,10 +67,6 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
             "Reads a shared mirror row by name on any provider; only tests call it, to check what sync stored")
     Optional<Repository> findByNameWithOwner(String nameWithOwner);
 
-    /** The mirrored repositories of one provider with these provider-stable ids. */
-    @Query("SELECT r.id FROM Repository r WHERE r.providerId = :providerId AND r.nativeId IN :nativeIds ORDER BY r.id")
-    List<Long> findIdsByProvider(@Param("providerId") long providerId, @Param("nativeIds") Set<Long> nativeIds);
-
     @EntityGraph(attributePaths = {"organization"})
     Optional<Repository> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
@@ -109,15 +103,6 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     @Query("UPDATE Repository r SET r.lastSyncAt = :lastSyncAt WHERE r.id = :id")
     void updateLastSyncAt(@Param("id") Long id, @Param("lastSyncAt") Instant lastSyncAt);
 
-    /** A GitLab subgroup can take another group's path before the organization mirror catches up. */
-    @Query("""
-            SELECT r FROM Repository r
-            WHERE r.providerId = :providerId AND r.organization.providerId = :providerId
-            AND r.organization.nativeId = :orgNativeId AND LOWER(r.organization.login) = LOWER(:login)
-        """)
-    List<Repository> findAllByOrganizationAndProvider(
-            @Param("login") String login, @Param("orgNativeId") long orgNativeId, @Param("providerId") long providerId);
-
     /** The repository path also names the owner before sync links the organization row. */
     @Query(value = """
         SELECT r.native_id FROM github.repository r
@@ -127,25 +112,6 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         ORDER BY r.native_id
         """, nativeQuery = true)
     List<Long> findNativeIdsByOrganizationLogin(@Param("login") String login, @Param("providerId") Long providerId);
-
-    /**
-     * Finds all repositories that match the workspace's monitored repo names.
-     * Uses nameWithOwner to join with ConnectedRepository entries,
-     * ensuring subgroup repos are included (not just top-level group repos).
-     *
-     * <p>Ordered because callers scan a CAPPED prefix of the result into agent context: an arbitrary plan
-     * order would vary which repositories the review sees between runs over identical work.
-     */
-    @Query("""
-        SELECT r FROM Repository r
-        WHERE EXISTS (
-            SELECT 1 FROM ConnectedRepository m
-            WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
-                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
-        )
-        ORDER BY r.nameWithOwner
-        """)
-    List<Repository> findAllByWorkspaceMonitors(@Param("workspaceId") Long workspaceId);
 
     @Query("""
         SELECT r FROM Repository r JOIN ConnectedRepository m ON m.nameWithOwner = r.nameWithOwner
@@ -177,18 +143,6 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
 
         Instant getSince();
     }
-
-    /** What the GitLab adapter checks before it monitors a project. */
-    @NamedInterface("spi")
-    record MonitorCandidate(long id, long nativeId, long providerId, String path) {}
-
-    /** Reload the current project identities under the connection lock before reconciling monitors. */
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository$MonitorCandidate(
-            r.id, r.nativeId, r.providerId, r.nameWithOwner)
-        FROM Repository r WHERE r.id IN :ids
-        """)
-    List<MonitorCandidate> findMonitorCandidates(@Param("ids") List<Long> ids);
 
     interface MonitoredRepositoryRow {
         long getMonitorId();
@@ -231,14 +185,6 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         """)
     List<MonitoredRepositoryRow> findMonitoredRepositories(@Param("workspaceId") long workspaceId);
 
-    @Query(value = """
-        SELECT EXISTS (SELECT FROM github.repository r JOIN github.connected_repository rtm ON rtm.name_with_owner=r.name_with_owner
-            JOIN github.repository_proof proof ON proof.monitor_id=rtm.id AND proof.workspace_id=rtm.workspace_id
-            WHERE r.id=:repositoryId AND rtm.workspace_id=:workspaceId AND rtm.connection_id=:connectionId
-              AND rtm.unavailable_since IS NULL AND proof.is_current AND
-        """ + MonitoredRepositoryScope.NATIVE_RTM_R + ")", nativeQuery = true)
-    boolean isMonitoredOnConnection(long workspaceId, long connectionId, long repositoryId);
-
     @Query("""
         SELECT (COUNT(m) > 0) FROM Repository r JOIN ConnectedRepository m ON m.nameWithOwner=r.nameWithOwner
         WHERE r.id=:repositoryId AND m.workspaceId=:workspaceId AND m.connectionId=:connectionId
@@ -263,24 +209,6 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
           AND i.parent_id IS NULL AND i.source_id IS NOT NULL AND i.removed_at IS NULL ORDER BY i.source_id
         """, nativeQuery = true)
     List<Long> findIndexedRepositoryIds(@Param("workspaceId") long workspaceId);
-
-    /**
-     * The repositories on {@code providerId} at the workspace's monitored paths. A monitor names a path, and another
-     * instance can host the same path, so a caller that writes on the workspace's behalf passes the provider of its
-     * active connection.
-     */
-    @Query("""
-        SELECT r FROM Repository r
-        WHERE r.providerId = :providerId
-        AND EXISTS (
-            SELECT 1 FROM ConnectedRepository m
-            WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
-                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
-        )
-        ORDER BY r.nameWithOwner
-        """)
-    List<Repository> findAllByWorkspaceMonitorsOnProvider(
-            @Param("workspaceId") Long workspaceId, @Param("providerId") Long providerId);
 
     /**
      * Whether the workspace connects the repository through this connection.
