@@ -114,7 +114,6 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         testRepository.setDefaultBranch("main");
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
-        testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
         testRepository = repositoryRepository.save(testRepository);
 
@@ -171,7 +170,6 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(child.getParentIssue().getId()).isEqualTo(parent.getId());
         assertThat(parent.getSubIssuesTotal()).isEqualTo(1);
         assertThat(parent.getSubIssuesCompleted()).isEqualTo(0);
-        assertThat(parent.getSubIssuesPercentCompleted()).isEqualTo(0);
         var summary = required(event.parentIssue().subIssuesSummary());
         var workspace = monitoredWorkspace();
         assertThat(parentOccasions(workspace, parent)).isEmpty();
@@ -185,7 +183,6 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         var retained = issueRepository.findById(parent.getId()).orElseThrow();
         assertThat(retained.getSubIssuesTotal()).isEqualTo(summary.total());
         assertThat(retained.getSubIssuesCompleted()).isEqualTo(summary.completed());
-        assertThat(retained.getSubIssuesPercentCompleted()).isEqualTo(summary.percentCompleted());
         assertThat(required(issueRepository
                                 .findById(child.getId())
                                 .orElseThrow()
@@ -205,7 +202,6 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         var changed = issueRepository.findById(parent.getId()).orElseThrow();
         assertThat(changed.getSubIssuesTotal()).isNull();
         assertThat(changed.getSubIssuesCompleted()).isNull();
-        assertThat(changed.getSubIssuesPercentCompleted()).isNull();
         assertThat(required(issueRepository
                                 .findById(child.getId())
                                 .orElseThrow()
@@ -232,7 +228,6 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(child.getParentIssue()).isNull();
         parent.setSubIssuesTotal(summary.total() + 3);
         parent.setSubIssuesCompleted(summary.completed() + 1);
-        parent.setSubIssuesPercentCompleted(33);
         issueRepository.saveAndFlush(parent);
         var workspace = monitoredWorkspace();
         assertThat(parentOccasions(workspace, parent)).isEmpty();
@@ -242,7 +237,6 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         parent = issueRepository.findById(parent.getId()).orElseThrow();
         assertThat(parent.getSubIssuesTotal()).isEqualTo(summary.total());
         assertThat(parent.getSubIssuesCompleted()).isEqualTo(summary.completed());
-        assertThat(parent.getSubIssuesPercentCompleted()).isEqualTo(summary.percentCompleted());
         var occasions = parentOccasions(workspace, parent);
         assertThat(occasions).hasSize(1);
         assertThat(issueRepository.findById(child.getId()).orElseThrow().getParentIssue())

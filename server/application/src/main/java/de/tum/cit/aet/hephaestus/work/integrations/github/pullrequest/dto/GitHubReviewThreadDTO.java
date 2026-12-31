@@ -30,7 +30,6 @@ public record GitHubReviewThreadDTO(
         @Nullable String startDiffSide,
         boolean isResolved,
         boolean isOutdated,
-        boolean isCollapsed,
         @Nullable GitHubUserDTO resolvedBy,
         @Nullable GHPullRequestReviewCommentConnection commentsConnection) {
     /**
@@ -53,7 +52,6 @@ public record GitHubReviewThreadDTO(
                 thread.getStartDiffSide() != null ? thread.getStartDiffSide().name() : null,
                 thread.getIsResolved(),
                 thread.getIsOutdated(),
-                thread.getIsCollapsed(),
                 GitHubUserDTO.fromUser(thread.getResolvedBy()),
                 thread.getComments());
     }

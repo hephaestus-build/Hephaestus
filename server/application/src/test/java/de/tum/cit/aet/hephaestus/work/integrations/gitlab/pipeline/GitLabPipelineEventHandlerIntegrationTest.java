@@ -138,7 +138,6 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         repository.setOrganization(org);
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository = repositoryRepository.save(repository);

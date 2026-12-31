@@ -29,3 +29,14 @@ export function activityTiles(root: Element) {
 		(title) => title.textContent,
 	);
 }
+
+/** The tile with this title under `root`. */
+export function activityTile(root: Element, title: string) {
+	const tile = [...root.querySelectorAll<HTMLElement>("ul[data-stale] > li")].find(
+		(item) => item.querySelector("[data-slot=card-title]")?.textContent === title,
+	);
+	if (tile === undefined) {
+		throw new Error(`No tile ${title}`);
+	}
+	return tile;
+}

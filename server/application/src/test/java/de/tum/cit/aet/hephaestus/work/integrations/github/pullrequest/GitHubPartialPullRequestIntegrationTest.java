@@ -213,7 +213,6 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         repository.setOrganization(organization);
         repository = repositories.save(repository);
 

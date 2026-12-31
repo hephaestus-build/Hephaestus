@@ -16,7 +16,6 @@ Instance	open
 # of the package around it. Every module can use the platform.
 # A third word, "published", on the line of a class lets others use the class of a closed module outside its contract.
 accounts	Accounts
-accounts.identity.spi.CapabilityImplementation	Workspaces
 accounts.identity.spi.IntegrationFamily	Workspaces
 accounts.identity.spi.IntegrationKind	Workspaces
 agentruns	AI

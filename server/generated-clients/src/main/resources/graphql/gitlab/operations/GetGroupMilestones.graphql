@@ -28,10 +28,6 @@ query GetGroupMilestones(
                 createdAt
                 updatedAt
                 groupMilestone
-                stats {
-                    closedIssuesCount
-                    totalIssuesCount
-                }
             }
         }
     }

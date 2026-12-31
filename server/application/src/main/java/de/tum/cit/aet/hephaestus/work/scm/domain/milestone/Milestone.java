@@ -75,12 +75,6 @@ public class Milestone extends BaseGitServiceEntity {
 
     private @Nullable Instant dueOn;
 
-    @Column(name = "open_issues_count", nullable = false)
-    private int openIssuesCount;
-
-    @Column(name = "closed_issues_count", nullable = false)
-    private int closedIssuesCount;
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "creator_id")
     @ToString.Exclude

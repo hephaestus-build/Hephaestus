@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHu
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -293,13 +292,6 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         }
         if (dto.updatedAt() != null) {
             comment.setUpdatedAt(dto.updatedAt());
-        }
-
-        // Set author association
-        AuthorAssociation authorAssociation = AuthorAssociation.fromString(dto.authorAssociation());
-        if (!authorAssociation.equals(comment.getAuthorAssociation())) {
-            changedFields.add("authorAssociation");
-            comment.setAuthorAssociation(authorAssociation);
         }
 
         // Set issue relationship

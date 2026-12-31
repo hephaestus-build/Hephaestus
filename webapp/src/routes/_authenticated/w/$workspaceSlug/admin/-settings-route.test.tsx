@@ -9,7 +9,7 @@ import {
 	getWorkspaceQueryKey,
 	listWorkspacesQueryKey,
 	listModelAssignmentsQueryKey,
-	listHiddenContributorsQueryKey,
+	listPeopleInfiniteQueryKey,
 	getWorkspaceSupportResourcesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { ConnectionSyncStatus, SyncJob, WorkspaceListItem } from "@/api/types.gen";
@@ -62,6 +62,10 @@ function renderSettingsRoute(
 }
 
 const ACME = { path: { workspaceSlug: "acme" } };
+const hiddenPeopleKey = listPeopleInfiniteQueryKey({
+	...ACME,
+	query: { hidden: true, member: false, size: 50 },
+});
 
 type ReadAnswer<TBody> = { status: 200; body: TBody } | { status: 403 | 503 };
 
@@ -99,8 +103,8 @@ async function reread(queryClient: QueryClient, queryKey: QueryKey) {
 function recordShowAgain() {
 	const shown: string[] = [];
 	server.use(
-		http.patch("*/workspaces/acme/activity/people/:userId/public-visibility", ({ params }) => {
-			shown.push(String(params.userId));
+		http.patch("*/workspaces/acme/people/:personKey", ({ params }) => {
+			shown.push(String(params.personKey));
 			return new HttpResponse(null, { status: 204 });
 		}),
 	);
@@ -656,7 +660,7 @@ describe("hidden people", () => {
 		const retry = deferred<Response>();
 		let reads = 0;
 		server.use(
-			http.get("*/workspaces/acme/activity/hidden-contributors", async () => {
+			http.get("*/workspaces/acme/people", async () => {
 				reads += 1;
 				return first.promise;
 			}),
@@ -671,7 +675,7 @@ describe("hidden people", () => {
 		first.resolve(HttpResponse.json({ status: 500 }, { status: 500 }));
 		await within(page).findByText("We could not load hidden people");
 		server.use(
-			http.get("*/workspaces/acme/activity/hidden-contributors", async () => {
+			http.get("*/workspaces/acme/people", async () => {
 				reads += 1;
 				return retry.promise;
 			}),
@@ -684,7 +688,7 @@ describe("hidden people", () => {
 			expect(button.getAttribute("aria-disabled")).toBe("true");
 			expect(document.activeElement).toBe(button);
 		} finally {
-			retry.resolve(HttpResponse.json([HIDDEN_ADA]));
+			retry.resolve(HttpResponse.json(peoplePage([HIDDEN_ADA])));
 		}
 		await within(page).findByRole("button", { name: /^Show again/u });
 		expect(within(page).queryByText("We could not load hidden people")).toBeNull();
@@ -693,13 +697,15 @@ describe("hidden people", () => {
 
 	it("shows a person an admin hid without a membership again, which no other screen can", async () => {
 		const user = userEvent.setup();
-		const shown: string[] = [];
+		const shown: unknown[] = [];
+		const asked: string[] = [];
 		server.use(
-			http.get("*/workspaces/acme/activity/hidden-contributors", () =>
-				HttpResponse.json([HIDDEN_ADA]),
-			),
-			http.patch("*/workspaces/acme/activity/people/11/public-visibility", ({ request }) => {
-				shown.push(new URL(request.url).search);
+			http.get("*/workspaces/acme/people", ({ request }) => {
+				asked.push(new URL(request.url).search);
+				return HttpResponse.json(peoplePage([HIDDEN_ADA]));
+			}),
+			http.patch("*/workspaces/acme/people/github.account.11", async ({ request }) => {
+				shown.push(await request.json());
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
@@ -709,13 +715,35 @@ describe("hidden people", () => {
 			await screen.findByRole("button", { name: /^Show again/u }, ROUTE_RENDER_WAIT),
 		);
 
-		await waitFor(() => expect(shown).toStrictEqual(["?hidden=false"]));
+		await waitFor(() => expect(shown).toStrictEqual([{ hidden: false }]));
+		// Without a membership only: a hidden member is shown again under Members.
+		expect(asked[0]).toBe("?hidden=true&member=false&size=50");
+	});
+
+	it("says that a person is shown again when another admin was first", async () => {
+		const user = userEvent.setup();
+		let content = [HIDDEN_ADA];
+		server.use(
+			http.get("*/workspaces/acme/people", () => HttpResponse.json(peoplePage(content))),
+			http.patch("*/workspaces/acme/people/github.account.11", () => {
+				content = [];
+				return HttpResponse.json({ status: 404 }, { status: 404 });
+			}),
+		);
+		renderSettingsRoute(false);
+
+		await user.click(
+			await screen.findByRole("button", { name: /^Show again/u }, ROUTE_RENDER_WAIT),
+		);
+
+		await screen.findByText("Shown in activity again");
+		await screen.findByText("No hidden nonmembers.");
 	});
 
 	it("hides refused hidden people, keeps them hidden through an outage, and shows only a fresh read", async () => {
-		const contributors = serveRead("*/workspaces/acme/activity/hidden-contributors", {
+		const contributors = serveRead("*/workspaces/acme/people", {
 			status: 200,
-			body: [HIDDEN_ADA],
+			body: peoplePage([HIDDEN_ADA]),
 		});
 		const shown = recordShowAgain();
 		const user = userEvent.setup();
@@ -726,7 +754,7 @@ describe("hidden people", () => {
 		await page.findByText("Ada Lovelace");
 
 		contributors.answer = { status: 403 };
-		await reread(queryClient, listHiddenContributorsQueryKey(ACME));
+		await reread(queryClient, hiddenPeopleKey);
 		expect(contributors.count).toBe(2);
 		await page.findByText("You do not have access to hidden people");
 		expect(page.queryByText("Ada Lovelace")).toBeNull();
@@ -734,13 +762,13 @@ describe("hidden people", () => {
 		expect(page.queryByRole("button", { name: "Retry" })).toBeNull();
 
 		contributors.answer = { status: 503 };
-		await reread(queryClient, listHiddenContributorsQueryKey(ACME));
+		await reread(queryClient, hiddenPeopleKey);
 		expect(contributors.count).toBe(3);
 		await page.findByText("We could not load hidden people");
 		expect(page.queryByText("Ada Lovelace")).toBeNull();
 		expect(page.queryByText("Hidden people may be out of date")).toBeNull();
 
-		contributors.answer = { status: 200, body: [HIDDEN_GRACE] };
+		contributors.answer = { status: 200, body: peoplePage([HIDDEN_GRACE]) };
 		await user.click(page.getByRole("button", { name: "Retry" }));
 		await page.findByText("Grace Hopper");
 		expect(contributors.count).toBe(4);
@@ -749,9 +777,9 @@ describe("hidden people", () => {
 	});
 
 	it("keeps hidden people through an outage with a notice, and reads them again", async () => {
-		const contributors = serveRead("*/workspaces/acme/activity/hidden-contributors", {
+		const contributors = serveRead("*/workspaces/acme/people", {
 			status: 200,
-			body: [HIDDEN_ADA],
+			body: peoplePage([HIDDEN_ADA]),
 		});
 		const user = userEvent.setup();
 		const queryClient = renderSettingsRoute(false);
@@ -761,14 +789,14 @@ describe("hidden people", () => {
 		await page.findByText("Ada Lovelace");
 
 		contributors.answer = { status: 503 };
-		await reread(queryClient, listHiddenContributorsQueryKey(ACME));
+		await reread(queryClient, hiddenPeopleKey);
 		expect(contributors.count).toBe(2);
 		await page.findByText("Hidden people may be out of date");
 		page.getByText("Ada Lovelace");
 		page.getByRole("button", { name: /^Show again/u });
 
 		const fresh = deferred();
-		contributors.answer = { status: 200, body: [HIDDEN_ADA, HIDDEN_GRACE] };
+		contributors.answer = { status: 200, body: peoplePage([HIDDEN_ADA, HIDDEN_GRACE]) };
 		contributors.hold = fresh.promise;
 		try {
 			await user.click(page.getByRole("button", { name: "Retry" }));
@@ -783,30 +811,20 @@ describe("hidden people", () => {
 	});
 });
 
-const HIDDEN_GRACE = {
-	id: 12,
-	login: "grace",
-	reference: exampleWireReference({
-		provider: "GITHUB",
-		kind: "person",
-		id: "12",
-		title: "Grace Hopper",
-	}),
-	email: "",
-};
-
-/** One hidden contributor, as the settings list them. */
-const HIDDEN_ADA = {
-	id: 11,
-	login: "ada",
-	reference: exampleWireReference({
-		provider: "GITHUB",
-		kind: "person",
-		id: "11",
-		title: "Ada Lovelace",
-	}),
-	email: "",
-};
+const hiddenPerson = (id: string, title: string) => ({
+	key: `github.account.${id}`,
+	name: title,
+	accounts: [
+		{
+			key: `github.account.${id}`,
+			automated: false,
+			reference: exampleWireReference({ provider: "GITHUB", kind: "person", id, title }),
+		},
+	],
+});
+const HIDDEN_GRACE = hiddenPerson("12", "Grace Hopper");
+const HIDDEN_ADA = hiddenPerson("11", "Ada Lovelace");
+const peoplePage = (content: ReturnType<typeof hiddenPerson>[]) => ({ content });
 
 /**
  * Two workspaces, acme and beta, that an admin moves between with the switcher. Each case adds the
@@ -847,19 +865,12 @@ describe("workspace settings lifetime", () => {
 			const shown: string[] = [];
 			let acmeHidden = [HIDDEN_ADA];
 			server.use(
-				http.get("*/workspaces/acme/activity/hidden-contributors", () =>
-					HttpResponse.json(acmeHidden),
-				),
-				http.get("*/workspaces/beta/activity/hidden-contributors", () =>
-					HttpResponse.json([HIDDEN_ADA]),
-				),
-				http.patch(
-					"*/workspaces/:workspaceSlug/activity/people/11/public-visibility",
-					async ({ request }) => {
-						shown.push(apiPathOf(request.url));
-						return response.promise;
-					},
-				),
+				http.get("*/workspaces/acme/people", () => HttpResponse.json(peoplePage(acmeHidden))),
+				http.get("*/workspaces/beta/people", () => HttpResponse.json(peoplePage([HIDDEN_ADA]))),
+				http.patch("*/workspaces/:workspaceSlug/people/github.account.11", async ({ request }) => {
+					shown.push(apiPathOf(request.url));
+					return response.promise;
+				}),
 			);
 			const { router } = renderTwoWorkspaces();
 			try {
@@ -867,7 +878,7 @@ describe("workspace settings lifetime", () => {
 					await screen.findByRole("button", { name: /^Show again/u }, ROUTE_RENDER_WAIT),
 				);
 				await waitFor(() =>
-					expect(shown).toStrictEqual(["/workspaces/acme/activity/people/11/public-visibility"]),
+					expect(shown).toStrictEqual(["/workspaces/acme/people/github.account.11"]),
 				);
 				// Focusable while it waits, so the press is refused through aria-disabled.
 				await waitFor(() =>
@@ -906,7 +917,7 @@ describe("workspace settings lifetime", () => {
 				for (const button of screen.queryAllByRole("button", { name: /^Show again/u })) {
 					expect(button.getAttribute("aria-disabled")).not.toBe("true");
 				}
-				expect(shown).toStrictEqual(["/workspaces/acme/activity/people/11/public-visibility"]);
+				expect(shown).toStrictEqual(["/workspaces/acme/people/github.account.11"]);
 			} finally {
 				response.resolve(reply());
 			}

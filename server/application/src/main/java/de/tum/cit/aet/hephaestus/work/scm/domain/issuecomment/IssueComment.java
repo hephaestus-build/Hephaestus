@@ -1,13 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
@@ -56,10 +53,6 @@ public class IssueComment extends BaseGitServiceEntity {
 
     @NonNull
     private String htmlUrl;
-
-    @NonNull
-    @Enumerated(EnumType.STRING)
-    private AuthorAssociation authorAssociation;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_id")

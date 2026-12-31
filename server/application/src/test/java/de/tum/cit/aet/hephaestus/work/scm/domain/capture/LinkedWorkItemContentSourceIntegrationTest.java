@@ -77,7 +77,6 @@ class LinkedWorkItemContentSourceIntegrationTest extends BaseIntegrationTest {
         created.setDefaultBranch("main");
         created.setCreatedAt(Instant.now());
         created.setUpdatedAt(Instant.now());
-        created.setPushedAt(Instant.now());
         return repositoryRepository.save(created);
     }
 

@@ -55,7 +55,7 @@ class OpenableWorkTest extends BaseUnitTest {
     void aMemberOfAConnectedTool() {
         when(manifest.kind()).thenReturn(TOOL);
         when(manifest.reviewContribution())
-                .thenReturn(new IntegrationManifest.ReviewContribution(Set.of(KIND), Map.of(), Map.of()));
+                .thenReturn(new IntegrationManifest.ReviewContribution(Set.of(KIND), Set.of(), Map.of()));
         when(members.isMember(WORKSPACE, READER)).thenReturn(true);
         when(rows.current(anyLong(), anyLong(), anyList()))
                 .thenAnswer(call -> call.<List<Long>>getArgument(2).stream()

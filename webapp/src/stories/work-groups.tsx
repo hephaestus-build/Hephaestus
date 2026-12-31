@@ -1,4 +1,4 @@
-import type { VisibleReference, WorkCountGroup } from "@/api/types.gen";
+import type { CursorPageDtoWorkItemRow, VisibleReference, WorkCountGroup } from "@/api/types.gen";
 import { itemOfLatest } from "@/areas/work/work-rows";
 import { groupsOfCounts } from "@/areas/work/work-table";
 import { WorkAttention } from "@/areas/work/WorkAttention";
@@ -90,3 +90,22 @@ export const tableExample = (
 		itemLink={(id) => <a href={`#work-${id}`} />}
 	/>
 );
+
+/** A page of the list of work: one item of each tool. With a cursor, more work matches. */
+export function workPage(nextCursor?: string): CursorPageDtoWorkItemRow {
+	return {
+		content: [openPull, merge, thread, notes, board].map((reference, index) => ({
+			id: reference.id,
+			type: workType(reference.origin.provider, reference.kind)?.key ?? reference.kind,
+			reference,
+			people: [
+				{
+					role: "author" as const,
+					person: { key: "ada", name: "Ada Lovelace", account: reference },
+				},
+			],
+			lastEventAt: minutesBefore(5 + index * 60),
+		})),
+		nextCursor,
+	};
+}
