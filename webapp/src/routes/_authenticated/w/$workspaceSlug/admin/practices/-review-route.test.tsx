@@ -1329,6 +1329,22 @@ describe("feedback mode, changes to many at once", () => {
 		expect(writes).toStrictEqual([]);
 	});
 
+	it("keeps sending feedback usable when the practices cannot be read", async () => {
+		const sending = stubSending(feedbackSettings());
+		stubWorkspace([
+			...sending.handlers,
+			http.get("*/workspaces/:workspaceSlug/practices", () =>
+				HttpResponse.json({ status: 500 }, { status: 500 }),
+			),
+		]);
+		renderRouteAt("/w/acme/admin/practices/review");
+
+		await screen.findByText("We could not load the practices", {}, ROUTE_RENDER_WAIT);
+		await userEvent.click(screen.getByRole("switch", { name: "Send feedback" }));
+
+		await waitFor(() => expect(sending.patches).toHaveLength(1));
+	});
+
 	it("asks once for all selected practices before they send by themselves", async () => {
 		const writes: unknown[] = [];
 		stubWorkspace([

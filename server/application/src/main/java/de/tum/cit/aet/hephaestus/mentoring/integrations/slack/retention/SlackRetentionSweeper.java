@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 /**
  * Bounded-retention sweep for ingested Slack messages.
  *
- * <p>Enumerates every workspace that currently holds at least one {@code slack_message} row, resolves
+ * <p>Enumerates every workspace that currently holds at least one {@code slack.message} row, resolves
  * that workspace's retention window (its {@link MessageHistory#retentionDays(long)},
  * hard-capped at {@value #MAX_RETENTION_DAYS} days no matter how it is configured), and delegates the
  * actual delete to {@link SlackRetentionPurger} — a separate bean whose {@code REQUIRES_NEW}
@@ -70,7 +70,7 @@ public class SlackRetentionSweeper implements CopyingSourceRetention {
      * Run the sweep immediately across every workspace with ingested Slack messages. Exposed (rather
      * than invoked only via the cron) so callers and integration tests can drive it deterministically.
      *
-     * @return the total number of {@code slack_message} rows deleted across all workspaces
+     * @return the total number of {@code slack.message} rows deleted across all workspaces
      */
     public long sweepNow() {
         List<Long> workspaceIds = slackMessageRepository.findDistinctWorkspaceIds();

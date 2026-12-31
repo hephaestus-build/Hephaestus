@@ -66,7 +66,7 @@ class OutlineDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrati
 
         String collection = UUID.randomUUID().toString();
         insert(
-                "outline_collection",
+                "outline.collection",
                 Map.of(
                         "id",
                         880_201L,
@@ -93,8 +93,8 @@ class OutlineDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrati
         check.seedSync(workspaceId, connectionId, IntegrationKind.OUTLINE);
 
         var tables = DisconnectErasureCheck.derivedTables();
-        tables.put(Erased.DOCUMENTS, Set.of("outline_document"));
-        tables.put(Erased.COLLECTIONS, Set.of("outline_collection"));
+        tables.put(Erased.DOCUMENTS, Set.of("outline.document"));
+        tables.put(Erased.COLLECTIONS, Set.of("outline.collection"));
 
         var kept = DisconnectErasureCheck.keptEverywhere();
         kept.put(Kept.OTHER_RESULTS, check.seedOtherReview(workspace, person, "scm.pull_request"));

@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -39,9 +38,6 @@ class DisabledIntegrationHistoryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ReviewLookupData lookup;
-
-    @Autowired
-    ItemIndexService index;
 
     @Autowired
     ItemRepository storedItems;
@@ -173,7 +169,7 @@ class DisabledIntegrationHistoryIntegrationTest extends BaseIntegrationTest {
     }
 
     private ItemRef historyItem(ItemKind kind, long sourceId) {
-        return index.upsert(new ItemRegistration(scenario.workspace().getId(), kind, sourceId, null));
+        return ItemIndexService.ref(data.onOtherWork(scenario, kind, sourceId).item());
     }
 
     private Scenario history(ItemRef ref) {

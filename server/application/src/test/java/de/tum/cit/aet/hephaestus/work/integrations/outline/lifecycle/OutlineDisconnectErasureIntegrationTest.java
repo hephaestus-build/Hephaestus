@@ -159,7 +159,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @AfterEach
     void dropBlocker() {
-        schemaOwner.execute("DROP TRIGGER IF EXISTS " + BLOCK + " ON outline_collection");
+        schemaOwner.execute("DROP TRIGGER IF EXISTS " + BLOCK + " ON outline.collection");
         schemaOwner.execute("DROP FUNCTION IF EXISTS " + BLOCK + "()");
     }
 
@@ -176,7 +176,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         ending.get(30, TimeUnit.SECONDS);
 
         assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
-        assertThat(rows("outline_collection")).isZero();
+        assertThat(rows("outline.collection")).isZero();
     }
 
     @Test
@@ -192,8 +192,8 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                         "SELECT state, octet_length(payload) AS bytes FROM provider_event WHERE id = ?", failed))
                 .containsEntry("state", "DONE")
                 .containsEntry("bytes", 0);
-        assertThat(rows("outline_document")).isZero();
-        assertThat(rows("outline_collection")).isZero();
+        assertThat(rows("outline.document")).isZero();
+        assertThat(rows("outline.collection")).isZero();
         assertThat(exists(onDocument)).isFalse();
         assertThat(exists(onPullRequest)).isTrue();
         assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
@@ -284,7 +284,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         Result onDocument = resultOn(document("handbook"));
         schemaOwner.execute("CREATE FUNCTION " + BLOCK
                 + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'disconnect blocked'; END $$");
-        schemaOwner.execute("CREATE TRIGGER " + BLOCK + " BEFORE DELETE ON outline_collection FOR EACH ROW"
+        schemaOwner.execute("CREATE TRIGGER " + BLOCK + " BEFORE DELETE ON outline.collection FOR EACH ROW"
                 + " WHEN (OLD.workspace_id = " + workspaceId + ") EXECUTE FUNCTION " + BLOCK + "()");
 
         assertThatThrownBy(this::disconnect).isInstanceOf(DataAccessException.class);
@@ -292,7 +292,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(reloaded().getEraseAfter()).isBeforeOrEqualTo(Instant.now());
         assertThat(exists(onDocument)).isFalse();
-        assertThat(rows("outline_document")).isOne();
+        assertThat(rows("outline.document")).isOne();
         assertThat(collections.findByWorkspaceIdAndConnectionId(workspaceId, connection.getId()))
                 .singleElement()
                 .satisfies(kept -> {
@@ -306,8 +306,8 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         dropBlocker();
         sweeper.sweepNow();
 
-        assertThat(rows("outline_document")).isZero();
-        assertThat(rows("outline_collection")).isZero();
+        assertThat(rows("outline.document")).isZero();
+        assertThat(rows("outline.collection")).isZero();
         assertThat(reloaded().getEraseAfter()).isNull();
         assertThat(facts()).containsExactly("CONNECTION_REMOVED", "CONNECTION_ERASED");
         ConnectionFixtures.connect(connectionLifecycle, reloaded());
@@ -358,7 +358,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(OptimisticLockingFailureException.class);
 
         assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
-        assertThat(rows("outline_document")).isZero();
+        assertThat(rows("outline.document")).isZero();
         assertThat(jdbc.queryForObject(
                         "SELECT status FROM sync_job WHERE workspace_id = ? AND id = ?",
                         String.class,

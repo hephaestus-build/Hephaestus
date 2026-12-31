@@ -12,7 +12,7 @@ export async function personalTables(tables: readonly string[]): Promise<string[
 		.filter((line) => line.startsWith("|"))
 		.map((line) => line.split("|")[1]);
 	const named = new Set(
-		[...stores.join("\n").matchAll(/`(?<name>[a-z_]+)`/gu)].map(({ groups }) => groups?.name),
+		[...stores.join("\n").matchAll(/`(?<name>[a-z_.]+)`/gu)].map(({ groups }) => groups?.name),
 	);
 	return tables.filter((table) => named.has(table)).toSorted();
 }
@@ -71,15 +71,15 @@ export const WITHOUT_A_ROW: Reasons = {
 	],
 	"It needs GitHub, Slack or Outline.": [
 		"github_installation",
-		"outline_collection",
-		"outline_document",
-		"slack_channel_consent_event",
-		"slack_channel_member",
-		"slack_message",
-		"slack_monitored_channel",
-		"slack_participant_consent",
-		"slack_personal_context_grant",
-		"slack_thread",
+		"outline.collection",
+		"outline.document",
+		"slack.channel_consent_event",
+		"slack.channel_member",
+		"slack.message",
+		"slack.channel",
+		"slack.participant_consent",
+		"slack.personal_context_grant",
+		"slack.thread",
 	],
 	"Neither of the two people, nor an admin, does in this run what writes it.": [
 		"account_feature",

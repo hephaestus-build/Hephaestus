@@ -40,9 +40,9 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO slack_thread (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts, last_ts, message_count, participant_account_ids, has_unstored_reply, created_at)
+        INSERT INTO slack.thread (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts, last_ts, message_count, participant_account_ids, has_unstored_reply, created_at)
         VALUES (
-            :workspaceId, (SELECT connection_id FROM slack_monitored_channel
+            :workspaceId, (SELECT connection_id FROM slack.channel
                 WHERE workspace_id=:workspaceId AND slack_team_id=:teamId AND slack_channel_id=:slackChannelId),
             :teamId, :slackChannelId, :slackThreadTs, :slackTs, :slackTs, 1,
             CASE WHEN :authorAccountId IS NULL THEN '{}'::bigint[] ELSE ARRAY[CAST(:authorAccountId AS bigint)] END,
@@ -51,16 +51,16 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
         )
         ON CONFLICT (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_thread_ts) DO UPDATE SET
             first_ts = CASE
-                WHEN slack_thread.first_ts IS NULL OR EXCLUDED.first_ts < slack_thread.first_ts
-                THEN EXCLUDED.first_ts ELSE slack_thread.first_ts END,
+                WHEN thread.first_ts IS NULL OR EXCLUDED.first_ts < thread.first_ts
+                THEN EXCLUDED.first_ts ELSE thread.first_ts END,
             last_ts = CASE
-                WHEN slack_thread.last_ts IS NULL OR EXCLUDED.last_ts > slack_thread.last_ts
-                THEN EXCLUDED.last_ts ELSE slack_thread.last_ts END,
-            message_count = slack_thread.message_count + 1,
+                WHEN thread.last_ts IS NULL OR EXCLUDED.last_ts > thread.last_ts
+                THEN EXCLUDED.last_ts ELSE thread.last_ts END,
+            message_count = thread.message_count + 1,
             participant_account_ids = CASE
-                WHEN :authorAccountId IS NULL OR CAST(:authorAccountId AS bigint) = ANY(slack_thread.participant_account_ids)
-                THEN slack_thread.participant_account_ids
-                ELSE array_append(slack_thread.participant_account_ids, CAST(:authorAccountId AS bigint)) END
+                WHEN :authorAccountId IS NULL OR CAST(:authorAccountId AS bigint) = ANY(thread.participant_account_ids)
+                THEN thread.participant_account_ids
+                ELSE array_append(thread.participant_account_ids, CAST(:authorAccountId AS bigint)) END
         """, nativeQuery = true)
     void upsertOnMessage(
             @Param("workspaceId") long workspaceId,
@@ -72,7 +72,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
 
     /**
      * The ids of every thread aggregate on one channel — collected on channel erasure so the derived
-     * {@code chat.thread} results/feedback (keyed by these {@code slack_thread} ids as
+     * {@code chat.thread} results/feedback (keyed by these {@code slack.thread} ids as
      * {@code item.source_id}) can be hard-deleted through the item erasure port before the aggregates themselves
      * are dropped.
      */
@@ -111,7 +111,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     @Modifying
     @Transactional
     @Query(
-            value = "DELETE FROM slack_thread WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[]))",
+            value = "DELETE FROM slack.thread WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[]))",
             nativeQuery = true)
     int deleteByIds(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
 
@@ -127,7 +127,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     @Modifying
     @Transactional
     @Query(
-            value = "UPDATE slack_thread SET has_unstored_reply = NULL, participant_account_ids ="
+            value = "UPDATE slack.thread SET has_unstored_reply = NULL, participant_account_ids ="
                     + " array_remove(participant_account_ids, :memberId) WHERE workspace_id = :workspaceId AND slack_team_id=:teamId AND :memberId ="
                     + " ANY(participant_account_ids)",
             nativeQuery = true)
@@ -136,7 +136,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
 
     /** Lock first so a concurrent insert either counts here or increments this result after the lock. */
     @Query(value = """
-        SELECT t.id FROM slack_thread t JOIN slack_message m
+        SELECT t.id FROM slack.thread t JOIN slack.message m
           ON m.workspace_id=t.workspace_id AND m.connection_id IS NOT DISTINCT FROM t.connection_id AND m.slack_team_id=t.slack_team_id
             AND m.slack_channel_id=t.slack_channel_id AND coalesce(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts
         WHERE t.workspace_id=:workspaceId AND m.id=:messageId FOR UPDATE OF t
@@ -146,11 +146,11 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     @Modifying
     @Transactional
     @Query(value = """
-        UPDATE slack_thread t SET (has_unstored_reply,first_ts,last_ts,message_count,participant_account_ids) = (
+        UPDATE slack.thread t SET (has_unstored_reply,first_ts,last_ts,message_count,participant_account_ids) = (
             SELECT CAST(NULL AS boolean),min(m.slack_ts),max(m.slack_ts),count(*),
                 coalesce(array_agg(DISTINCT m.author_account_id ORDER BY m.author_account_id)
                     FILTER (WHERE m.author_account_id IS NOT NULL),'{}'::bigint[])
-            FROM slack_message m WHERE m.workspace_id=:workspaceId AND m.connection_id IS NOT DISTINCT FROM t.connection_id AND m.slack_team_id=t.slack_team_id
+            FROM slack.message m WHERE m.workspace_id=:workspaceId AND m.connection_id IS NOT DISTINCT FROM t.connection_id AND m.slack_team_id=t.slack_team_id
               AND m.slack_channel_id=t.slack_channel_id AND coalesce(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts
               AND m.deleted_at IS NULL)
         WHERE t.workspace_id=:workspaceId AND t.id=:threadId
@@ -161,7 +161,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     @Modifying
     @Transactional
     @Query(value = """
-        UPDATE slack_thread SET has_unstored_reply=true
+        UPDATE slack.thread SET has_unstored_reply=true
         WHERE workspace_id=:workspaceId AND slack_team_id=:teamId AND slack_channel_id=:channelId
           AND slack_thread_ts=:root AND has_unstored_reply IS DISTINCT FROM true
         """, nativeQuery = true)
@@ -174,8 +174,8 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     @Modifying
     @Transactional
     @Query(value = """
-        UPDATE slack_thread t SET has_unstored_reply=coalesce(t.has_unstored_reply,false) OR :replies > (
-            SELECT count(*) FROM slack_message m
+        UPDATE slack.thread t SET has_unstored_reply=coalesce(t.has_unstored_reply,false) OR :replies > (
+            SELECT count(*) FROM slack.message m
             WHERE m.workspace_id=:workspaceId AND m.connection_id IS NOT DISTINCT FROM t.connection_id
               AND m.slack_team_id=t.slack_team_id AND m.slack_channel_id=t.slack_channel_id
               AND m.slack_thread_ts=t.slack_thread_ts AND m.slack_ts<>t.slack_thread_ts AND m.deleted_at IS NULL)
@@ -193,9 +193,9 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     @Modifying
     @Transactional
     @Query(value = """
-        UPDATE slack_thread t SET has_unstored_reply=NULL
+        UPDATE slack.thread t SET has_unstored_reply=NULL
         WHERE t.workspace_id=:workspaceId AND t.slack_team_id=:teamId AND t.slack_thread_ts IN (
-            SELECT coalesce(m.slack_thread_ts,m.slack_ts) FROM slack_message m
+            SELECT coalesce(m.slack_thread_ts,m.slack_ts) FROM slack.message m
             WHERE m.workspace_id=:workspaceId AND m.slack_team_id=:teamId AND m.author_slack_user_id=:slackUserId
               AND m.slack_channel_id=t.slack_channel_id)
         """, nativeQuery = true)
@@ -319,8 +319,8 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
      */
     @Query(value = """
         SELECT t.slack_channel_id, c.channel_name, t.slack_thread_ts, t.message_count, t.id
-        FROM slack_thread t
-        JOIN slack_monitored_channel c ON c.workspace_id = t.workspace_id AND c.connection_id=t.connection_id AND c.slack_team_id = t.slack_team_id AND c.slack_channel_id = t.slack_channel_id
+        FROM slack.thread t
+        JOIN slack.channel c ON c.workspace_id = t.workspace_id AND c.connection_id=t.connection_id AND c.slack_team_id = t.slack_team_id AND c.slack_channel_id = t.slack_channel_id
         WHERE t.workspace_id = :workspaceId
           AND c.consent_state = 'ACTIVE'
           AND c.connection_id=:connectionId AND c.slack_team_id = :teamId
@@ -354,7 +354,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     @WorkspaceAgnostic("Instance-admin person selection pins an exact provider and native identity across workspaces")
     @Query(value = """
         SELECT DISTINCT t.id
-                FROM slack_message m JOIN slack_thread t ON t.workspace_id=m.workspace_id AND t.connection_id IS NOT DISTINCT FROM m.connection_id AND t.slack_team_id=m.slack_team_id
+                FROM slack.message m JOIN slack.thread t ON t.workspace_id=m.workspace_id AND t.connection_id IS NOT DISTINCT FROM m.connection_id AND t.slack_team_id=m.slack_team_id
                     AND t.slack_channel_id=m.slack_channel_id
                     AND t.slack_thread_ts=COALESCE(m.slack_thread_ts,m.slack_ts)
                 JOIN identity_provider_view p ON p.type='SLACK' AND p.server_url='https://slack.com'
@@ -365,7 +365,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
 
     @Query(value = """
         SELECT DISTINCT p.id AS providerId,m.author_slack_user_id AS subject,m.slack_team_id AS teamId
-                FROM slack_message m JOIN slack_thread t ON t.workspace_id=m.workspace_id AND t.connection_id IS NOT DISTINCT FROM m.connection_id AND t.slack_team_id=m.slack_team_id
+                FROM slack.message m JOIN slack.thread t ON t.workspace_id=m.workspace_id AND t.connection_id IS NOT DISTINCT FROM m.connection_id AND t.slack_team_id=m.slack_team_id
                     AND t.slack_channel_id=m.slack_channel_id
                     AND t.slack_thread_ts=COALESCE(m.slack_thread_ts,m.slack_ts)
                 JOIN identity_provider_view p ON p.type='SLACK' AND p.server_url='https://slack.com'
@@ -378,7 +378,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     @Transactional
     @WorkspaceAgnostic("Verified account absorption moves and deduplicates participants across every workspace")
     @Query(value = """
-        UPDATE slack_thread SET participant_account_ids=ARRAY(
+        UPDATE slack.thread SET participant_account_ids=ARRAY(
             SELECT DISTINCT CASE WHEN account_id=:unclaimed THEN :claimed ELSE account_id END
             FROM unnest(participant_account_ids) account_id ORDER BY 1)
         WHERE :unclaimed=ANY(participant_account_ids)
@@ -387,21 +387,21 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
 
     @WorkspaceAgnostic("Account absorption verifies source references before removing source memberships")
     @Query(
-            value = "SELECT EXISTS(SELECT 1 FROM slack_thread WHERE :accountId=ANY(participant_account_ids))",
+            value = "SELECT EXISTS(SELECT 1 FROM slack.thread WHERE :accountId=ANY(participant_account_ids))",
             nativeQuery = true)
     boolean containsAccount(@Param("accountId") long accountId);
 
     @WorkspaceAgnostic("Erasure of a person finds the workspaces of the threads that the person wrote in")
     @Query(value = """
-        SELECT DISTINCT t.workspace_id FROM slack_thread t WHERE t.id = ANY(CAST(:ids AS bigint[]))
+        SELECT DISTINCT t.workspace_id FROM slack.thread t WHERE t.id = ANY(CAST(:ids AS bigint[]))
         """, nativeQuery = true)
     Set<Long> findWorkspacesOf(@Param("ids") Long[] ids);
 
     /** The threads that still hold as many messages as were ever stored in them. */
     @Query(value = """
-        SELECT t.id FROM slack_thread t
+        SELECT t.id FROM slack.thread t
         WHERE t.workspace_id = :workspaceId AND t.id = ANY(CAST(:ids AS bigint[])) AND t.message_count <= (
-            SELECT count(*) FROM slack_message m
+            SELECT count(*) FROM slack.message m
             WHERE m.workspace_id = t.workspace_id AND m.slack_channel_id = t.slack_channel_id
               AND COALESCE(m.slack_thread_ts, m.slack_ts) = t.slack_thread_ts AND m.deleted_at IS NULL)
         """, nativeQuery = true)
@@ -438,14 +438,14 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     /** Threads of admitted channels without a turn that must stay hidden. It says nothing about who may read them. */
     String WHOLE_THREADS = """
         SELECT t.id
-        FROM slack_thread t JOIN slack_monitored_channel c ON c.workspace_id=t.workspace_id AND c.connection_id=t.connection_id AND c.slack_team_id=t.slack_team_id
+        FROM slack.thread t JOIN slack.channel c ON c.workspace_id=t.workspace_id AND c.connection_id=t.connection_id AND c.slack_team_id=t.slack_team_id
             AND c.slack_channel_id=t.slack_channel_id
         WHERE t.workspace_id=:workspaceId AND t.id IN (:ids)
             AND c.slack_team_id=:activeTeamId AND c.connection_id=:connectionId AND c.consent_state='ACTIVE'
-            AND NOT EXISTS (SELECT 1 FROM slack_message turn WHERE turn.workspace_id=t.workspace_id AND turn.connection_id=t.connection_id AND turn.slack_team_id=t.slack_team_id
+            AND NOT EXISTS (SELECT 1 FROM slack.message turn WHERE turn.workspace_id=t.workspace_id AND turn.connection_id=t.connection_id AND turn.slack_team_id=t.slack_team_id
                 AND turn.slack_channel_id=t.slack_channel_id AND turn.deleted_at IS NULL
                 AND (turn.slack_thread_ts=t.slack_thread_ts OR turn.slack_ts=t.slack_thread_ts)
-                AND NOT EXISTS (SELECT 1 FROM slack_message m WHERE m.id=turn.id
+                AND NOT EXISTS (SELECT 1 FROM slack.message m WHERE m.id=turn.id
         """ + SlackMessageRepository.MESSAGE_VISIBILITY_GUARD + "))";
 
     /** For a reader whom {@code ChannelReaders} admitted to the channel in the same transaction. */
@@ -458,7 +458,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
      */
     @Query(value = WHOLE_THREADS + """
             AND :accountId = ANY(t.participant_account_ids)
-            AND EXISTS (SELECT 1 FROM slack_message m WHERE m.workspace_id=t.workspace_id AND m.connection_id IS NOT DISTINCT FROM t.connection_id AND m.slack_team_id=t.slack_team_id
+            AND EXISTS (SELECT 1 FROM slack.message m WHERE m.workspace_id=t.workspace_id AND m.connection_id IS NOT DISTINCT FROM t.connection_id AND m.slack_team_id=t.slack_team_id
                 AND m.slack_channel_id=t.slack_channel_id AND m.deleted_at IS NULL
                 AND (m.slack_thread_ts=t.slack_thread_ts OR m.slack_ts=t.slack_thread_ts)
                 AND m.author_account_id=:accountId)

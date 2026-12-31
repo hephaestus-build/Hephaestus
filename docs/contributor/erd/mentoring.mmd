@@ -351,35 +351,37 @@ erDiagram
         TEXT subject PK
     }
 
-    SlackChannelConsentEvent {
-        BIGINT id PK,UK
+    TextSource {
+        UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
-        VARCHAR(32) slack_channel_id "NOT NULL"
-        VARCHAR(16) from_state
-        VARCHAR(16) to_state "NOT NULL"
-        BIGINT actor_account_id FK
-        TEXT reason
-        TIMESTAMPTZ created_at "NOT NULL"
+        UUID feedback_id FK
+        UUID result_id FK
+        UUID problem_id FK
+        BIGINT person_account_id FK
+        INTEGER ordinal
+        UUID composed_id FK
+        UUID basis_id UK
+        UUID entry_id FK,UK
+        UUID turn_id FK
+        VARCHAR(64) read_id UK
+        VARCHAR(32) source_kind UK "NOT NULL"
+        VARCHAR(64) source_id "NOT NULL"
+        TEXT source_revision
+        VARCHAR(16) via UK
+        VARCHAR(128) file UK
+        BIGINT practice_id
+        UUID review_id
+        VARCHAR(16) review_audience
     }
 
-    SlackMessage {
-        BIGINT id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        VARCHAR(32) slack_team_id FK,UK "NOT NULL"
-        VARCHAR(32) slack_channel_id FK,UK "NOT NULL"
-        VARCHAR(32) slack_ts UK "NOT NULL"
-        VARCHAR(32) slack_thread_ts
-        VARCHAR(32) author_slack_user_id
-        TEXT text
-        TIMESTAMPTZ edited_at
-        TIMESTAMPTZ deleted_at
-        TIMESTAMPTZ ingested_at "NOT NULL"
-        BIGINT author_account_id FK
-        BIGINT connection_id FK,UK
-        JSONB current_details
+    WorkCopyGeneration {
+        BIGINT workspace_id PK,FK
+        TEXT copy_lane PK
+        BIGINT account_id FK "NOT NULL"
+        INTEGER last_generation "NOT NULL"
     }
 
-    SlackMonitoredChannel {
+    SlackChannel {
         BIGINT id PK
         BIGINT workspace_id FK,UK "NOT NULL"
         VARCHAR(32) slack_team_id UK "NOT NULL"
@@ -410,6 +412,34 @@ erDiagram
         TIMESTAMPTZ member_left_at
         VARCHAR(16) pause_reason
         TIMESTAMPTZ archived_at
+    }
+
+    SlackChannelConsentEvent {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_channel_id "NOT NULL"
+        VARCHAR(16) from_state
+        VARCHAR(16) to_state "NOT NULL"
+        BIGINT actor_account_id FK
+        TEXT reason
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    SlackMessage {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_team_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_channel_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_ts UK "NOT NULL"
+        VARCHAR(32) slack_thread_ts
+        VARCHAR(32) author_slack_user_id
+        TEXT text
+        TIMESTAMPTZ edited_at
+        TIMESTAMPTZ deleted_at
+        TIMESTAMPTZ ingested_at "NOT NULL"
+        BIGINT author_account_id FK
+        BIGINT connection_id FK,UK
+        JSONB current_details
     }
 
     SlackParticipantConsent {
@@ -447,36 +477,6 @@ erDiagram
         VARCHAR(32) slack_team_id FK,UK
         BIGINT connection_id FK,UK
         BOOLEAN has_unstored_reply
-    }
-
-    TextSource {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID feedback_id FK
-        UUID result_id FK
-        UUID problem_id FK
-        BIGINT person_account_id FK
-        INTEGER ordinal
-        UUID composed_id FK
-        UUID basis_id UK
-        UUID entry_id FK,UK
-        UUID turn_id FK
-        VARCHAR(64) read_id UK
-        VARCHAR(32) source_kind UK "NOT NULL"
-        VARCHAR(64) source_id "NOT NULL"
-        TEXT source_revision
-        VARCHAR(16) via UK
-        VARCHAR(128) file UK
-        BIGINT practice_id
-        UUID review_id
-        VARCHAR(16) review_audience
-    }
-
-    WorkCopyGeneration {
-        BIGINT workspace_id PK,FK
-        TEXT copy_lane PK
-        BIGINT account_id FK "NOT NULL"
-        INTEGER last_generation "NOT NULL"
     }
 
     Account["Account · Accounts"]
@@ -549,18 +549,6 @@ erDiagram
     Workspace ||--o{ Session : has
     ItemNewsHead ||--o{ SessionItemRead : has
     Workspace ||--o{ SessionPerson : has
-    Account ||--o{ SlackChannelConsentEvent : has
-    Workspace ||--o{ SlackChannelConsentEvent : has
-    Membership ||--o{ SlackMessage : references
-    SlackMonitoredChannel ||--o{ SlackMessage : references
-    Workspace ||--o{ SlackMessage : has
-    Connection ||--o{ SlackMonitoredChannel : has
-    Workspace ||--o{ SlackMonitoredChannel : has
-    Workspace ||--o{ SlackParticipantConsent : has
-    Account ||--o{ SlackPersonalContextGrant : has
-    Connection ||--o{ SlackPersonalContextGrant : has
-    SlackMonitoredChannel ||--o{ SlackThread : references
-    Workspace ||--o{ SlackThread : has
     Feedback ||--o{ TextSource : references
     ConversationEntry ||--o{ TextSource : has
     Feedback ||--o{ TextSource : feedback_id
@@ -570,6 +558,18 @@ erDiagram
     Result ||--o{ TextSource : result_id
     ConversationTurn ||--o{ TextSource : has
     Workspace ||--o{ TextSource : has
+    Connection ||--o{ SlackChannel : has
+    Workspace ||--o{ SlackChannel : has
+    Account ||--o{ SlackChannelConsentEvent : has
+    Workspace ||--o{ SlackChannelConsentEvent : has
+    Membership ||--o{ SlackMessage : references
+    SlackChannel ||--o{ SlackMessage : references
+    Workspace ||--o{ SlackMessage : has
+    Workspace ||--o{ SlackParticipantConsent : has
+    Account ||--o{ SlackPersonalContextGrant : has
+    Connection ||--o{ SlackPersonalContextGrant : has
+    SlackChannel ||--o{ SlackThread : references
+    Workspace ||--o{ SlackThread : has
 
     %% Many-to-Many relationships
     Account }o--o{ PersonQuiet : has

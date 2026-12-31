@@ -40,10 +40,10 @@ import org.junit.jupiter.api.Test;
 class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
 
     /** SQL keyword immediately preceding a Slack table — precise enough to ignore job-metadata JSON keys
-     * ({@code "slack_thread_ts"}) and javadoc mentions ({@code {@code slack_thread}}). {@code \\s+} spans newlines
+     * ({@code "slack_thread_ts"}) and javadoc mentions ({@code {@code slack.thread}}). {@code \\s+} spans newlines
      * so it also catches multi-line text-block SQL. */
     private static final Pattern SLACK_TABLE_IN_SQL =
-            Pattern.compile("(?is)\\b(from|join|into|update)\\s+slack_(thread|message|monitored_channel)\\b");
+            Pattern.compile("(?is)\\b(from|join|into|update)\\s+slack\\.(thread|message|channel)\\b");
 
     private static final Path MENTOR = Path.of("src/main/java", (BASE_PACKAGE + ".mentoring").replace('.', '/'));
 
@@ -57,17 +57,17 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
         // vacuously), agentSourcesDoNotNameSlackTablesInSql would silently pass forever. This pins that the detector
         // still fires on a reintroduced raw-SQL Slack tunnel and still ignores the two things that must NOT trip it.
         assertThat(SLACK_TABLE_IN_SQL
-                        .matcher("SELECT 1 FROM slack_thread WHERE workspace_id = ?")
+                        .matcher("SELECT 1 FROM slack.thread WHERE workspace_id = ?")
                         .find())
                 .isTrue();
-        assertThat(SLACK_TABLE_IN_SQL.matcher("... JOIN slack_message m ON ...").find())
+        assertThat(SLACK_TABLE_IN_SQL.matcher("... JOIN slack.message m ON ...").find())
                 .isTrue();
         assertThat(SLACK_TABLE_IN_SQL
-                        .matcher("UPDATE slack_monitored_channel SET consent_state = 'ACTIVE'")
+                        .matcher("UPDATE slack.channel SET consent_state = 'ACTIVE'")
                         .find())
                 .isTrue();
         assertThat(SLACK_TABLE_IN_SQL
-                        .matcher("INSERT INTO slack_message (workspace_id) VALUES (?)")
+                        .matcher("INSERT INTO slack.message (workspace_id) VALUES (?)")
                         .find())
                 .isTrue();
 
@@ -77,7 +77,7 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
                         .find())
                 .isFalse();
         assertThat(SLACK_TABLE_IN_SQL
-                        .matcher(" * reads the {@code slack_thread} aggregate.")
+                        .matcher(" * reads the {@code slack.thread} aggregate.")
                         .find())
                 .isFalse();
     }
@@ -92,7 +92,7 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
         }
         assertThat(offenders)
                 .as("agent source files must not embed raw SQL against Slack's private tables "
-                        + "(slack_thread/slack_message/slack_monitored_channel) — read them through the "
+                        + "(slack.thread/slack.message/slack.channel) — read them through the "
                         + "work.chat.item SPIs implemented by mentoring.integrations.slack")
                 .isEmpty();
     }

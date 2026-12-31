@@ -386,70 +386,6 @@ erDiagram
         VARCHAR(255) native_role
     }
 
-    OutlineCollection {
-        BIGINT id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT connection_id FK,UK "NOT NULL"
-        VARCHAR(64) collection_id UK "NOT NULL"
-        VARCHAR(1024) name
-        VARCHAR(512) url_id
-        VARCHAR(32) color
-        VARCHAR(64) icon
-        VARCHAR(16) state "NOT NULL"
-        VARCHAR(16) sync_status "NOT NULL"
-        TIMESTAMPTZ documents_synced_at
-        VARCHAR(2048) last_sync_error
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ updated_at "NOT NULL"
-        INTEGER documents_upstream
-        INTEGER exports_skipped_for_budget
-        VARCHAR(2048) description
-        BIGINT version "NOT NULL"
-        TIMESTAMPTZ readers_synced_at
-        VARCHAR(16) visibility_class "NOT NULL"
-        VARCHAR(32) proof_reason "NOT NULL"
-        VARCHAR(16) proof_state "NOT NULL"
-        BIGINT proof_generation "NOT NULL"
-        BIGINT reader_lifecycle
-        BIGINT reader_credential
-        VARCHAR(64) reader_subject
-        TIMESTAMPTZ archived_at
-    }
-
-    OutlineDocument {
-        BIGINT id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT connection_id FK,UK "NOT NULL"
-        VARCHAR(64) document_id UK "NOT NULL"
-        VARCHAR(64) collection_id "NOT NULL"
-        VARCHAR(512) collection_slug
-        VARCHAR(64) parent_document_id
-        VARCHAR(1024) title
-        VARCHAR(512) slug
-        TEXT body_markdown
-        VARCHAR(64) content_hash
-        TIMESTAMPTZ outline_updated_at
-        TIMESTAMPTZ deleted_at
-        TIMESTAMPTZ last_materialized_at
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ updated_at "NOT NULL"
-        VARCHAR(64) created_by_subject
-        VARCHAR(255) created_by_name
-        VARCHAR(64) updated_by_subject
-        VARCHAR(255) updated_by_name
-        TIMESTAMPTZ outline_created_at
-        JSONB collaborator_subjects
-        TIMESTAMPTZ body_evicted_at
-        TIMESTAMPTZ archived_at
-        BIGINT version "NOT NULL"
-        BIGINT outline_revision
-        TIMESTAMPTZ published_at
-        BIGINT reader_registration
-        BIGINT reader_generation
-        JSONB outline_comments
-        JSONB outline_revisions
-    }
-
     ProviderCredentialPause {
         BIGINT connection_id PK,FK
         BIGINT workspace_id FK "NOT NULL"
@@ -738,6 +674,70 @@ erDiagram
         BOOLEAN hidden "NOT NULL"
     }
 
+    OutlineCollection {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        VARCHAR(64) collection_id UK "NOT NULL"
+        VARCHAR(1024) name
+        VARCHAR(512) url_id
+        VARCHAR(32) color
+        VARCHAR(64) icon
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(16) sync_status "NOT NULL"
+        TIMESTAMPTZ documents_synced_at
+        VARCHAR(2048) last_sync_error
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+        INTEGER documents_upstream
+        INTEGER exports_skipped_for_budget
+        VARCHAR(2048) description
+        BIGINT version "NOT NULL"
+        TIMESTAMPTZ readers_synced_at
+        VARCHAR(16) visibility_class "NOT NULL"
+        VARCHAR(32) proof_reason "NOT NULL"
+        VARCHAR(16) proof_state "NOT NULL"
+        BIGINT proof_generation "NOT NULL"
+        BIGINT reader_lifecycle
+        BIGINT reader_credential
+        VARCHAR(64) reader_subject
+        TIMESTAMPTZ archived_at
+    }
+
+    OutlineDocument {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        VARCHAR(64) document_id UK "NOT NULL"
+        VARCHAR(64) collection_id "NOT NULL"
+        VARCHAR(512) collection_slug
+        VARCHAR(64) parent_document_id
+        VARCHAR(1024) title
+        VARCHAR(512) slug
+        TEXT body_markdown
+        VARCHAR(64) content_hash
+        TIMESTAMPTZ outline_updated_at
+        TIMESTAMPTZ deleted_at
+        TIMESTAMPTZ last_materialized_at
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+        VARCHAR(64) created_by_subject
+        VARCHAR(255) created_by_name
+        VARCHAR(64) updated_by_subject
+        VARCHAR(255) updated_by_name
+        TIMESTAMPTZ outline_created_at
+        JSONB collaborator_subjects
+        TIMESTAMPTZ body_evicted_at
+        TIMESTAMPTZ archived_at
+        BIGINT version "NOT NULL"
+        BIGINT outline_revision
+        TIMESTAMPTZ published_at
+        BIGINT reader_registration
+        BIGINT reader_generation
+        JSONB outline_comments
+        JSONB outline_revisions
+    }
+
     Account["Account · Accounts"]
     Connection["Connection · Connections"]
     IdentityProvider["IdentityProvider · Accounts"]
@@ -796,12 +796,6 @@ erDiagram
     IdentityProvider ||--o{ Organization : references
     Organization ||--o{ OrganizationMembership : belongs_to
     User ||--o{ OrganizationMembership : belongs_to
-    Connection ||--o{ OutlineCollection : connection_id
-    Connection ||--o{ OutlineCollection : connection_id
-    Workspace ||--o{ OutlineCollection : has
-    Connection ||--o{ OutlineDocument : connection_id
-    Connection ||--o{ OutlineDocument : connection_id
-    Workspace ||--o{ OutlineDocument : has
     User ||--o{ PullRequestReview : reviewed
     Issue ||--o{ PullRequestReview : reviewed
     IdentityProvider ||--o{ PullRequestReview : reviewed
@@ -836,6 +830,12 @@ erDiagram
     IdentityProvider ||--o{ User : references
     Connection ||--o{ WorkspaceSyncState : has
     Workspace ||--o{ WorkspaceSyncState : has
+    Connection ||--o{ OutlineCollection : connection_id
+    Connection ||--o{ OutlineCollection : connection_id
+    Workspace ||--o{ OutlineCollection : has
+    Connection ||--o{ OutlineDocument : connection_id
+    Connection ||--o{ OutlineDocument : connection_id
+    Workspace ||--o{ OutlineDocument : has
 
     %% Many-to-Many relationships
     User }o--o{ ActivityAutomation : has

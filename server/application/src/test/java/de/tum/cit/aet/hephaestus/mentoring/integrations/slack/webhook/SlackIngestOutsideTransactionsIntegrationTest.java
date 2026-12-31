@@ -249,7 +249,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
             SELECT (SELECT count(*) FROM account WHERE display_name = ?) AS accounts,
                    (SELECT count(*) FROM identity WHERE provider_team_id = ? AND provider_user_key = 'U3') AS identities,
                    (SELECT count(*) FROM membership WHERE workspace_id = ?) AS memberships,
-                   (SELECT count(*) FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ?) AS messages
+                   (SELECT count(*) FROM slack.message WHERE workspace_id = ? AND slack_channel_id = ?) AS messages
             """, name, team, workspaceId, workspaceId, channel))
                 .containsEntry("accounts", (long) expected)
                 .containsEntry("identities", (long) expected)
@@ -270,7 +270,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
 
         assertThat(transactionOpenAtLookup).containsExactly(false);
         assertThat(jdbc.queryForObject("""
-            SELECT author_account_id IS NOT NULL FROM slack_message
+            SELECT author_account_id IS NOT NULL FROM slack.message
             WHERE workspace_id = ? AND slack_channel_id = ? AND slack_ts = ?
             """, Boolean.class, workspaceId, channel, "500.1"))
                 .isTrue();
@@ -314,7 +314,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
         assertThat(stateAndSize(edit)).isEqualTo("DONE/0");
         assertThat(stateAndSize(other)).startsWith("QUEUED/").isNotEqualTo("QUEUED/0");
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM slack_message WHERE workspace_id = ? AND text IS NOT NULL",
+                        "SELECT count(*) FROM slack.message WHERE workspace_id = ? AND text IS NOT NULL",
                         Long.class,
                         workspaceId))
                 .isZero();

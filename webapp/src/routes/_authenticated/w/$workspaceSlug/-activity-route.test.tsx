@@ -1172,6 +1172,12 @@ const countsByStatus = (request: Request): Wire<WorkCounts> => {
 };
 
 /** The counts of one type by person: Grace alone, with a number that the server sends. */
+/** The people whose name holds what the request searches. */
+function named<T extends { name: string }>(request: Request, people: T[]) {
+	const search = new URL(request.url).searchParams.get("q") ?? "";
+	return people.filter(({ name }) => name.toLowerCase().includes(search));
+}
+
 const countsByPerson = (request: Request): Wire<WorkCounts> => {
 	const byPerson = new URL(request.url).searchParams.get("by") === "person";
 	const account = exampleWireReference({ provider: "GITHUB", kind: "user", id: "8" });
@@ -1303,7 +1309,7 @@ describe("Workspace activity", () => {
 		server.use(
 			http.get("*/workspaces/acme/people", ({ request }) => {
 				record(request);
-				return HttpResponse.json({ content: [grace] });
+				return HttpResponse.json({ content: named(request, [grace]) });
 			}),
 			http.get("*/workspaces/acme/people/member.8", () => HttpResponse.json(grace)),
 		);
@@ -1319,8 +1325,18 @@ describe("Workspace activity", () => {
 		await user.type(await screen.findByRole("combobox", { name: "Search person options" }), "gra");
 		await waitFor(() => expect(readsOf("/people").at(-1)?.searchParams.get("q")).toBe("gra"));
 		await user.click(await screen.findByRole("option", { name: "Grace Hopper" }));
-		await user.keyboard("{Escape}");
 		await waitFor(() => expect(router.state.location.search.person).toBe("member.8"));
+		// The chosen person hides while a search finds nobody, so Enter cannot remove them.
+		const search = screen.getByRole("combobox", { name: "Search person options" });
+		await user.clear(search);
+		await user.type(search, "zzz");
+		await screen.findByText("No matches. Try a different search.");
+		await user.keyboard("{Enter}");
+		expect(router.state.location.search.person).toBe("member.8");
+		await user.clear(search);
+		await user.type(search, "gra");
+		await screen.findByRole("option", { name: "Grace Hopper" });
+		await user.keyboard("{Escape}");
 		await waitFor(() =>
 			expect(lastQuestionOf(readsOf("/work/counts"))).toContain("person=member.8"),
 		);

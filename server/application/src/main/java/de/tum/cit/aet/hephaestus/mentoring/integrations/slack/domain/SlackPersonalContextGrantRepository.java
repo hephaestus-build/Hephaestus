@@ -13,7 +13,7 @@ public interface SlackPersonalContextGrantRepository extends Repository<SlackPer
 
     /** The active grant's generation, share-locked; a row that a writer holds is skipped, not waited for. */
     @Query(value = """
-            SELECT generation FROM slack_personal_context_grant
+            SELECT generation FROM slack.personal_context_grant
             WHERE workspace_id = :workspaceId AND account_id = :accountId AND connection_id = :connectionId
                 AND team_id = :teamId AND slack_user_id = :slackUserId AND terms_version = :terms
                 AND revoked_at IS NULL
@@ -29,7 +29,7 @@ public interface SlackPersonalContextGrantRepository extends Repository<SlackPer
 
     /** Whether an active grant is there, by a plain read, which a held row does not stop. */
     @Query(value = """
-            SELECT EXISTS (SELECT 1 FROM slack_personal_context_grant
+            SELECT EXISTS (SELECT 1 FROM slack.personal_context_grant
             WHERE workspace_id = :workspaceId AND account_id = :accountId AND connection_id = :connectionId
                 AND team_id = :teamId AND slack_user_id = :slackUserId AND terms_version = :terms
                 AND revoked_at IS NULL)
@@ -53,29 +53,29 @@ public interface SlackPersonalContextGrantRepository extends Repository<SlackPer
      */
     @Modifying
     @Query(value = """
-            INSERT INTO slack_personal_context_grant
+            INSERT INTO slack.personal_context_grant
                 (workspace_id, account_id, connection_id, team_id, slack_user_id, generation, terms_version,
                     granted_at, revoked_at)
             VALUES (:#{#g.workspaceId()}, :#{#g.accountId()}, :#{#g.connectionId()}, :#{#g.teamId()},
                 :#{#g.slackUserId()},
-                nextval(pg_get_serial_sequence('slack_personal_context_grant', 'id')), :terms, :now, NULL)
+                nextval(pg_get_serial_sequence('slack.personal_context_grant', 'id')), :terms, :now, NULL)
             ON CONFLICT (account_id, connection_id) DO UPDATE SET team_id = excluded.team_id,
                 slack_user_id = excluded.slack_user_id,
-                generation = nextval(pg_get_serial_sequence('slack_personal_context_grant', 'id')),
+                generation = nextval(pg_get_serial_sequence('slack.personal_context_grant', 'id')),
                 terms_version = excluded.terms_version, granted_at = excluded.granted_at, revoked_at = NULL
-            WHERE slack_personal_context_grant.workspace_id = excluded.workspace_id
-                AND (slack_personal_context_grant.revoked_at IS NOT NULL
-                    OR slack_personal_context_grant.team_id <> excluded.team_id
-                    OR slack_personal_context_grant.slack_user_id <> excluded.slack_user_id
-                    OR slack_personal_context_grant.terms_version <> excluded.terms_version)
+            WHERE personal_context_grant.workspace_id = excluded.workspace_id
+                AND (personal_context_grant.revoked_at IS NOT NULL
+                    OR personal_context_grant.team_id <> excluded.team_id
+                    OR personal_context_grant.slack_user_id <> excluded.slack_user_id
+                    OR personal_context_grant.terms_version <> excluded.terms_version)
             """, nativeQuery = true)
     int grant(@Param("g") NewGrant g, @Param("terms") int terms, @Param("now") Instant now);
 
     /** Revokes one binding's grant and advances its generation in the same statement. */
     @Modifying
     @Query(value = """
-            UPDATE slack_personal_context_grant
-            SET revoked_at = :now, generation = nextval(pg_get_serial_sequence('slack_personal_context_grant', 'id'))
+            UPDATE slack.personal_context_grant
+            SET revoked_at = :now, generation = nextval(pg_get_serial_sequence('slack.personal_context_grant', 'id'))
             WHERE workspace_id = :workspaceId AND account_id = :accountId AND connection_id = :connectionId
                 AND revoked_at IS NULL
             """, nativeQuery = true)
@@ -88,8 +88,8 @@ public interface SlackPersonalContextGrantRepository extends Repository<SlackPer
     /** Revokes every grant that a member holds in the workspace they leave. */
     @Modifying
     @Query(value = """
-            UPDATE slack_personal_context_grant
-            SET revoked_at = :now, generation = nextval(pg_get_serial_sequence('slack_personal_context_grant', 'id'))
+            UPDATE slack.personal_context_grant
+            SET revoked_at = :now, generation = nextval(pg_get_serial_sequence('slack.personal_context_grant', 'id'))
             WHERE workspace_id = :workspaceId AND account_id = :accountId AND revoked_at IS NULL
             """, nativeQuery = true)
     int revokeMember(
@@ -101,8 +101,8 @@ public interface SlackPersonalContextGrantRepository extends Repository<SlackPer
     @WorkspaceAgnostic("A database restore can bring back a revoked grant in any workspace")
     @Modifying
     @Query(value = """
-            UPDATE slack_personal_context_grant
-            SET revoked_at = :now, generation = nextval(pg_get_serial_sequence('slack_personal_context_grant', 'id'))
+            UPDATE slack.personal_context_grant
+            SET revoked_at = :now, generation = nextval(pg_get_serial_sequence('slack.personal_context_grant', 'id'))
             WHERE revoked_at IS NULL
             """, nativeQuery = true)
     int revokeAll(@Param("now") Instant now);

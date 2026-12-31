@@ -81,7 +81,7 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
 
     @Override
     protected Set<String> missing() {
-        return Set.of("/work/slack/insights");
+        return Set.of();
     }
 
     /** Both members have an account in the Slack workspace, and only the reader is in the private channel. */

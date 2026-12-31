@@ -34,7 +34,7 @@ final class TableOwners {
             Map.entry("item_connection", "work"),
             Map.entry("item_stale", "work"),
             // The Slack tables of channels and messages belong to Work, whose package this still is.
-            Map.entry("slack_channel_member", "mentoring.integrations.slack.domain"),
+            Map.entry("slack.channel_member", "mentoring.integrations.slack.domain"),
             Map.entry("card_command", "mentoring"),
             // The change to the runtime copies these rows and then drops the tables.
             Map.entry("agent_sandbox", "ai"),

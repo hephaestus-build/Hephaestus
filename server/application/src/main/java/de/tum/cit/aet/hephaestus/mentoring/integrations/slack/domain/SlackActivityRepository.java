@@ -10,7 +10,7 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
     int BATCH = 100;
 
     @NativeQuery("""
-        SELECT DISTINCT connection_id FROM slack_monitored_channel
+        SELECT DISTINCT connection_id FROM slack.channel
         WHERE workspace_id=:workspaceId AND connection_id IS NOT NULL AND consent_state='ACTIVE'
         """)
     List<Long> connections(long workspaceId);
@@ -77,13 +77,13 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
 
     // Only the original send time is an occurrence. Edits and reconciliation cannot move a message into a range.
     String TURNS = """
-        FROM slack_thread t JOIN item i ON i.workspace_id=t.workspace_id
+        FROM slack.thread t JOIN item i ON i.workspace_id=t.workspace_id
           AND i.source_id=t.id AND i.kind='chat.thread' AND i.source_tool='SLACK' AND i.removed_at IS NULL
           AND i.parent_id IS NULL
-        JOIN slack_message m ON m.workspace_id=t.workspace_id AND m.connection_id=t.connection_id
+        JOIN slack.message m ON m.workspace_id=t.workspace_id AND m.connection_id=t.connection_id
           AND m.slack_team_id=t.slack_team_id AND m.slack_channel_id=t.slack_channel_id
           AND coalesce(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts
-        JOIN slack_monitored_channel c ON c.workspace_id=m.workspace_id AND c.slack_channel_id=m.slack_channel_id
+        JOIN slack.channel c ON c.workspace_id=m.workspace_id AND c.slack_channel_id=m.slack_channel_id
         WHERE t.workspace_id=:workspaceId AND t.connection_id=:connectionId
           AND t.slack_channel_id = ANY(CAST(:#{#window.opened()} AS varchar[]))
           AND (c.readers_notice_at IS NOT NULL OR :#{#window.account()} = ANY(t.participant_account_ids))

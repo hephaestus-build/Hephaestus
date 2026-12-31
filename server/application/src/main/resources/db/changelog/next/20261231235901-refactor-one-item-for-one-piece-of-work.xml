@@ -26,7 +26,8 @@ CREATE TABLE public.item_connection (
 ALTER TABLE public.item ADD CONSTRAINT uk_item_tool UNIQUE (id, workspace_id, source_tool);
 ALTER TABLE public.item_connection ADD CONSTRAINT sfk_item_connection_item FOREIGN KEY (item_id, workspace_id, source_tool)
     REFERENCES public.item (id, workspace_id, source_tool) ON DELETE CASCADE;
-CREATE INDEX idx_item_connection_connection ON public.item_connection (connection_id, workspace_id);
+CREATE INDEX idx_item_connection_connection ON public.item_connection (connection_id, workspace_id, source_tool);
+CREATE INDEX idx_item_connection_item ON public.item_connection (item_id, workspace_id, source_tool);
 ALTER TABLE public.item_connection ENABLE ROW LEVEL SECURITY;
 CREATE POLICY item_connection_owner ON public.item_connection TO hephaestus_app
     USING (workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))

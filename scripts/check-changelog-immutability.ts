@@ -110,10 +110,18 @@ function includes(xml: string): string[] {
 	});
 }
 
+/** A rename, or a move to another schema, on a line of its own. */
 const ADDED_RENAME =
-	/^[ \t]*ALTER TABLE public\.(?<from>[a-z_0-9]+) RENAME TO (?<to>[a-z_0-9]+);[ \t]*$/gmu;
+	/^[ \t]*ALTER TABLE (?<schema>[a-z_0-9]+)\.(?<from>[a-z_0-9]+) (?:RENAME TO (?<to>[a-z_0-9]+)|SET SCHEMA (?<moved>[a-z_0-9]+));[ \t]*$/gmu;
 
-/** The new name of each table that an added migration renames. A rollback renames nothing on the way forward. */
+/** The name of a table in the exception list: with its schema, unless that is `public`. */
+const listedName = (schema: string, table: string) =>
+	schema === "public" ? table : `${schema}.${table}`;
+
+/**
+ * The new name of each table that an added migration renames or moves to another schema. A later statement on the
+ * new name continues the first one. A rollback renames nothing on the way forward.
+ */
 function renamedTables(before: ChangelogSnapshot, after: ChangelogSnapshot): Map<string, string> {
 	const renamed = new Map<string, string>();
 	for (const file of after.blobs.keys()) {
@@ -127,9 +135,16 @@ function renamedTables(before: ChangelogSnapshot, after: ChangelogSnapshot): Map
 			.map((sql) => text(sql).replaceAll(/\/\*[\s\S]*?\*\//gu, ""))
 			.join("\n");
 		for (const { groups } of statements.matchAll(ADDED_RENAME)) {
-			if (groups?.from !== undefined && groups.to !== undefined) {
-				renamed.set(groups.from, groups.to);
+			const { schema, from, to, moved } = groups ?? {};
+			if (schema === undefined || from === undefined) {
+				continue;
 			}
+			const old = listedName(schema, from);
+			const first = [...renamed].find(([, current]) => current === old)?.[0] ?? old;
+			renamed.set(
+				first,
+				moved === undefined ? listedName(schema, to ?? from) : listedName(moved, from),
+			);
 		}
 	}
 	return renamed;
