@@ -149,6 +149,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // One time: how far the next redelivery run reads back in the GitHub App's delivery list.
             "github_webhook_redelivery_position",
             "identity_provider",
+            // Paths of the repositories of organizations and groups. The path of a personal repository is never stored.
+            "repository_path",
             "issue_blocking",
             "issue_label",
             "privacy_journal_backup_horizon", // Only dates from the instance backup job.
@@ -294,6 +296,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     private static final Map<String, String> NOT_A_PERSON = Map.ofEntries(
             Map.entry("git_commit.authored_by_committer", "Whether the author also committed the commit: a flag"),
             Map.entry("git_commit.signature_was_signed_by_github", "Whether GitHub signed the commit: a flag"),
+            Map.entry(
+                    "membership.listed_by_connection_ids",
+                    "The connections that list the member. The column names no person, and goes with the membership"),
             Map.entry("item_event.found_by", "How the event was found: a fixed code"),
             Map.entry(
                     "case_expectation.proven_by",

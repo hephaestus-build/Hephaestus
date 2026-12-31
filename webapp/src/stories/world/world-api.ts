@@ -16,14 +16,14 @@ import type {
 	GitHubDetail,
 	GitLabDetail,
 	LabelInfo,
-	OutlineDetail,
+	OutlineDocument,
+	OutlineDocumentPage,
 	ProviderPlace,
 	ProviderReference,
 	RepositoryInfo,
 	Reviewer,
 	SourceActivity,
 	SourceOccurrence,
-	TeamInfo,
 	UserInfo,
 	VisibleReference,
 	WorkCheckRuns,
@@ -32,8 +32,7 @@ import type {
 	WorkItem,
 	WorkRelation,
 } from "@/api/types.gen";
-import { isAvailableReference } from "@/lib/item-reference";
-import { exampleReference, exampleTeam } from "@/stories/integrations/test-data";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { changesOf, commitSha, commitsOf } from "./world-code";
 import { worldFace } from "./world-faces";
@@ -702,7 +701,7 @@ function slackDiscussion(world: World, item: WorldItem): WorkDiscussion {
 	};
 }
 
-function outlineDetail(world: World, item: WorldItem): OutlineDetail {
+function outlineDocument(world: World, item: WorldItem): OutlineDocument {
 	const random = createRandom(world.seed).fork(`document:${item.id}`);
 	const events = eventsOf(world, item.id);
 	const person = (event: WorldEvent) =>
@@ -715,7 +714,7 @@ function outlineDetail(world: World, item: WorldItem): OutlineDetail {
 				? undefined
 				: personReference(findPerson(world, item.authorId), "OUTLINE"),
 		publishedAt: events.find((event) => event.kind === "PUBLISHED")?.at,
-		revision: `${item.id}-r${item.commits}`,
+		history: events.slice(-200).map((event) => occurrence(world, item, event)),
 		revisions: events
 			.filter((event) => event.kind === "REVISED")
 			.map((event, index) => ({
@@ -855,8 +854,23 @@ export function workDetail(world: World, item: WorldItem): AdmittedWorkDetail {
 		github: scm && item.tool === "GITHUB" ? scmDetail(world, item) : undefined,
 		gitlab: scm && item.tool === "GITLAB" ? gitLabDetail(world, item) : undefined,
 		discussion: item.kind === "chat.thread" ? slackDiscussion(world, item) : undefined,
-		outline: item.kind === "docs.document" ? outlineDetail(world, item) : undefined,
 		figma: item.kind === "design.board" ? figJamDetail(world, item) : undefined,
+	};
+}
+
+/** The read of one readable document at its tool's own address. */
+export function documentPage(world: World, item: WorldItem): OutlineDocumentPage {
+	const { asOf, item: admitted, relations, outcome, results } = workDetail(world, item);
+	return {
+		work: {
+			asOf,
+			item: admitted,
+			revision: `${item.id}-r${item.commits}`,
+			relations,
+			outcome,
+			results,
+		},
+		document: outlineDocument(world, item),
 	};
 }
 
@@ -1333,34 +1347,6 @@ function placeTree(world: World, tool?: Tool): WorldPlaceNode[] {
 		.map(node);
 }
 
-function teamInfo(world: World, place: WorldPlace): TeamInfo {
-	const parent = place.parentId === undefined ? undefined : findPlace(world, place.parentId);
-	const organization = world.places.find(
-		(other) => other.kind === "scm.organization" && place.id.startsWith(`${other.id}@`),
-	);
-	const reference = placeReference(place);
-	if (!isAvailableReference(reference)) {
-		throw new Error("Cannot build a team from an unavailable place.");
-	}
-	return exampleTeam({
-		id: world.places.indexOf(place) + 1,
-		slug: place.name,
-		description: place.description,
-		hidden: false,
-		members: place.memberIds.map((personId) => userInfo(world, personId, place.tool)),
-		membershipCount: place.memberIds.length,
-		organization: organization?.name,
-		parentId: parent?.kind === "scm.team" ? world.places.indexOf(parent) + 1 : undefined,
-		privacy: place.isPrivate ? "SECRET" : "VISIBLE",
-		reference,
-		repoPermissionCount: place.repositoryIds.length,
-		repositories: place.repositoryIds
-			.map((id) => findPlace(world, id))
-			.filter((entry) => entry.readable)
-			.map((entry) => repositoryInfo(world, entry)),
-	});
-}
-
 export function selectWorkspace(world: World) {
 	const { items } = world;
 	return {
@@ -1383,9 +1369,6 @@ export function selectWorkspace(world: World) {
 		waitingForReview: waitingForReview(world),
 		waitingForFirstAnswer: waitingForFirstAnswer(world),
 		people: activityPeople(world),
-		teams: world.places
-			.filter((place) => place.kind === "scm.team" && place.readable)
-			.map((place) => teamInfo(world, place)),
 		/** Pull requests, merge requests and issues, most recently updated first. */
 		work: items.filter((item) => item.kind.startsWith("scm.")).map((item) => workItem(world, item)),
 		/** Readable work of every tool, most recently updated first. */

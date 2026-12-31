@@ -149,19 +149,13 @@ public class GitHubOrganizationSyncService {
         var first = answered.getMembersWithRole();
         if (first == null || first.getEdges() == null) return new Incomplete<>(List.of(), Stop.UNREADABLE);
         var args = new Arguments(Map.of("login", organization.getLogin()), Map.of(), new Page(LARGE_PAGE_SIZE, true));
-        var listed = reads.rest(
+        return reads.rest(
                 source,
                 MEMBERS.of("organization.databaseId", organization.getNativeId()),
                 args,
+                read,
                 first.getEdges(),
-                read.answer()
-                        .at("/organization/membersWithRole/pageInfo/hasNextPage")
-                        .isBoolean(),
                 first.getPageInfo());
-        if (listed instanceof Whole<GHOrganizationMemberEdge>(var members)
-                && read.unanswered().stream().anyMatch(gap -> gap.path().startsWith(MEMBERS.field() + ".")))
-            return new Incomplete<>(members, Stop.HIDDEN_ENTRY);
-        return listed;
     }
 
     /** Stores each listed member. Only a whole list removes the members that it does not name. */

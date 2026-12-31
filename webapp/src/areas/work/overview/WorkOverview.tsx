@@ -255,6 +255,7 @@ function OpenRequests({
 							title={entry.title}
 							lanes={entry.lanes}
 							axis={entry.axis}
+							total={entry.total}
 							query={entry.query}
 							{...links}
 						/>
@@ -329,19 +330,17 @@ interface LanesProps extends OverviewLinks {
 	title: string;
 	lanes: readonly OverviewLane[];
 	axis: string;
+	/** How many are open, as the server counts them. */
+	total: number;
 	/** The filter of the list of all of them, behind "Show all". */
 	query?: string;
 }
 
 /**
- * The open requests of one type in lanes, by their state in the tool and by how long they are
- * open. A lane's name opens its list, and "Show all" the list of all lanes.
+ * The open requests of one type in lanes, by their status in the tool and by the age of the
+ * oldest. A lane's name opens its list, and "Show all" the list of all lanes.
  */
-function Lanes({ title, lanes, axis, query, listLink, itemLink }: LanesProps) {
-	let count = 0;
-	for (const lane of lanes) {
-		count += lane.count ?? lane.items.length;
-	}
+function Lanes({ title, lanes, axis, total: count, query, listLink }: LanesProps) {
 	const all = query === undefined || count === 0 ? undefined : listLink?.(query);
 	const inSentence = `${title.charAt(0).toLowerCase()}${title.slice(1)}`;
 	return (
@@ -365,7 +364,6 @@ function Lanes({ title, lanes, axis, query, listLink, itemLink }: LanesProps) {
 					lanes={lanes}
 					axisLabel={axis}
 					laneLink={(lane) => listLink?.(lanes.find(({ key }) => key === lane.key)?.query ?? "")}
-					itemLink={(item) => itemLink?.(item.key)}
 					compact
 				/>
 			)}

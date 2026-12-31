@@ -82,12 +82,7 @@ function ToolCard({ provider, measures, waiting, span, listLink, chartLink }: To
 	const latest = [...first.buckets].reverse().find(({ count }) => (count ?? 0) > 0);
 	const figures = [
 		...others.map(({ key, label, total, query }) => ({ key, label, count: total, query })),
-		...waiting.map(({ key, label, count, items, query }) => ({
-			key: `lane:${key}`,
-			label,
-			count: count ?? items.length,
-			query,
-		})),
+		...waiting.map(({ key, label, count, query }) => ({ key: `lane:${key}`, label, count, query })),
 	];
 	return (
 		<StatTile
@@ -142,6 +137,7 @@ function ToolCard({ provider, measures, waiting, span, listLink, chartLink }: To
 					span={span}
 					name={first.label}
 					fill="var(--color-chart-3)"
+					gapsNote="over"
 				/>
 			</div>
 		</StatTile>

@@ -1,4 +1,4 @@
-import type { GetWorkItemResponse, OutlineDetail } from "@/api/types.gen";
+import type { OutlineDocument, OutlineDocumentPage } from "@/api/types.gen";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
 
@@ -53,7 +53,7 @@ Show the route without directions. Say that the route opens again on the earlies
 
 Open a saved route with one closed stop on a phone. Read the first step aloud. If it does not name the closed stop, the change is not finished.`;
 
-const detail: OutlineDetail = {
+const detail: OutlineDocument = {
 	author: lena,
 	publishedAt: daysBefore(6),
 	collectionIcon: "🧭",
@@ -100,38 +100,40 @@ const detail: OutlineDetail = {
 		{ id: "5d2b1c9a-7e43-4a8e-b0f6-91c3d2e4a7b2", author: lena, createdAt: daysBefore(3) },
 		{ id: "c8a4e2d1-3b5f-4c6a-8e9d-7f0a1b2c3d4e", author: jean, createdAt: daysBefore(1) },
 	],
-};
-
-/** A complete document: the whole text, every comment with its author, and all revisions. */
-export const documentWork = {
-	asOf: hoursBefore(1),
-	revision: "c8a4e2d1-3b5f-4c6a-8e9d-7f0a1b2c3d4e",
-	item: {
-		id: "7302",
-		kind: "docs.document",
-		lastActivityAt: daysBefore(1),
-		lastActivityKind: "REVISED",
-		reference: exampleReference({
-			...origin,
-			kind: "docs.document",
-			id: "7302",
-			itemId: "7302",
-			title: "Show a closed stop on a saved route",
-			path: "Field guides",
-			url: "https://notes.example.org/doc/show-a-closed-stop-on-a-saved-route-Qm3xV8n2Lp",
-			state: { code: "PUBLISHED", name: "Published" },
-			place: collection,
-		}),
-	},
-	outline: { ...detail, revision: "c8a4e2d1-3b5f-4c6a-8e9d-7f0a1b2c3d4e" },
 	history: [
 		{ kind: "PUBLISHED", occurredAt: daysBefore(6), actor: lena },
 		{ kind: "REVISED", occurredAt: daysBefore(3), actor: lena },
 		{ kind: "REVISED", occurredAt: daysBefore(1), actor: jean },
 	],
-	relations: [],
-} satisfies GetWorkItemResponse;
+};
 
-export const documentOrigin = documentWork.item.reference.origin;
+/** A complete document: the whole text, every comment with its author, and all revisions. */
+export const documentPage = {
+	work: {
+		asOf: hoursBefore(1),
+		revision: "c8a4e2d1-3b5f-4c6a-8e9d-7f0a1b2c3d4e",
+		item: {
+			id: "7302",
+			kind: "docs.document",
+			lastActivityAt: daysBefore(1),
+			lastActivityKind: "REVISED",
+			reference: exampleReference({
+				...origin,
+				kind: "docs.document",
+				id: "7302",
+				itemId: "7302",
+				title: "Show a closed stop on a saved route",
+				path: "Field guides",
+				url: "https://notes.example.org/doc/show-a-closed-stop-on-a-saved-route-Qm3xV8n2Lp",
+				state: { code: "PUBLISHED", name: "Published" },
+				place: collection,
+			}),
+		},
+		relations: [],
+	},
+	document: detail,
+} satisfies OutlineDocumentPage;
+
+export const documentOrigin = documentPage.work.item.reference.origin;
 export const documentCollection = collection;
 export const documentDetail = detail;

@@ -46,10 +46,11 @@ public class PeopleController {
     @GetMapping("/people")
     @Operation(
             operationId = "listPeople",
-            summary = "List members and accounts that no member linked, by name, with the memberships that you can see",
+            summary = "List members and accounts that no member linked, by name",
             description = "Workspace admins also get hidden people, and people who left if they ask for them. An"
-                    + " instance admin who is not a member of the workspace gets its members, with no places. Repeat"
-                    + " place, tool or unlinked to get the people of any of them. unlinked takes a tool and gives the"
+                    + " instance admin who is not a member of the workspace gets its members and the people whom an"
+                    + " admin hid, with only the accounts that they linked. Repeat tool or unlinked to get the people"
+                    + " of any of them. unlinked takes a tool and gives the"
                     + " members who have not linked an account on each of its connected servers; only for workspace"
                     + " admins who are members.")
     public CursorPageDTO<PersonDTO> listPeople(
@@ -69,7 +70,7 @@ public class PeopleController {
     }
 
     @GetMapping("/people/{personKey}")
-    @Operation(operationId = "getPerson", summary = "Read one person and the memberships that you can see")
+    @Operation(operationId = "getPerson", summary = "Read one person and their accounts")
     public PersonDTO getPerson(WorkspaceContext workspace, @PathVariable String personKey) {
         return people.one(workspace.id(), reader(), personKey);
     }

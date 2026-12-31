@@ -82,10 +82,10 @@ Feedback on the work and on practice pages names the recipient while they are a 
 Each row covers the page and its API. The API can return a field that the page does not show.
 Workspace admins and owners can list workspace members, and users with their teams. Instance admins can also list members when they administer a workspace.
 
-Admins can see all provider teams in team setup.
+Workspace admins also see the teams that the workspace hides.
 The team list and the team filter for members omit hidden teams and their subteams, also for the people in them.
 Members see a secret GitHub team only when they are in it, or when GitHub says that they own the organization.
-In the lists of people and places, this rule also applies to workspace admins.
+In the lists of people and teams, this rule also applies to workspace admins.
 
 The list of people gives workspace admins more than it gives members.
 They see hidden people, the role and dates of each membership, and whether the tool or an admin marked an account as automated.
@@ -102,7 +102,7 @@ This admin sees no place and no work there.
 | **Practice reviews**, **Feedback** | The recipient of feedback on the work or on a practice page | The feedback, its delivery status, and the observations from operational reviews that support it |
 | **Practice reviews** and **Practice setup** | The account that acted | Who requested a review, including a board review, confirmed a review of past work, or set up a schedule. Also who marked an observation, decided about feedback, or wrote a practice version |
 | **Review settings** | The members that the review scope can include | Name, provider login, and whether the scope includes them |
-| **Members**, **Team setup** | The members | Name, provider login, public email address, account status, role and dates of the membership. Also whether the member is hidden, and whether the review scope includes them. |
+| **Members** | The members | Name, provider login, public email address, account status, role and dates of the membership. Also whether the member is hidden, and whether the review scope includes them. |
 | **Integrations**, Slack | People whose Slack messages Hephaestus excludes | Slack user ID, the time the exclusion started, and the name of the linked account if Hephaestus knows it |
 | **Mentoring Plans** | The people whom a plan is for, and the person to ask about it. The API also names the admin who published it last | Name and account ID. To choose the people, also the provider login of each member |
 | **Workspace settings** | The admin that approved an MCP client, and the hidden people | The client. For a hidden person, the name and the provider login |

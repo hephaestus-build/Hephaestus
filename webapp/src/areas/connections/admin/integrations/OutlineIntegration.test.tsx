@@ -7,7 +7,7 @@ import { toast } from "@/lib/toast";
 import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 
 import {
-	getOutlineApiKeyStatusQueryKey,
+	getConnectionTokenStateQueryKey,
 	listOutlineCollectionsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
@@ -172,6 +172,7 @@ function serveCatalog(
 				reference: outlineRef,
 				scope: { one: "collection", many: "collections" },
 				displayName: "Outline",
+				severalConnections: false,
 				managedAtProvider: false,
 				credentialsStored: next.nextAction === "SYNC",
 				...next,
@@ -185,9 +186,7 @@ function useConnectedHandlers(collectionsRef: { current: unknown[] }) {
 		serveCatalog({ nextAction: "SYNC", connectionId: 7, connectionState: "ACTIVE" }),
 		http.get("*/workspaces/demo/connections", () => HttpResponse.json([activeOutlineConnection])),
 		http.get("*/workspaces/demo/connections/7/sync", () => HttpResponse.json(healthyStatus)),
-		http.get("*/workspaces/demo/connections/outline/api-key", () =>
-			HttpResponse.json(healthyToken),
-		),
+		http.get("*/workspaces/demo/connections/7/token", () => HttpResponse.json(healthyToken)),
 		http.get("*/workspaces/demo/outline/collections", () =>
 			HttpResponse.json(collectionsRef.current),
 		),
@@ -268,9 +267,7 @@ describe("Outline integration — connect", () => {
 					resourceCounts: { total: 0, errored: 0 },
 				}),
 			),
-			http.get("*/workspaces/demo/connections/outline/api-key", () =>
-				HttpResponse.json(healthyToken),
-			),
+			http.get("*/workspaces/demo/connections/7/token", () => HttpResponse.json(healthyToken)),
 			http.get("*/workspaces/demo/outline/collections", () => HttpResponse.json([])),
 		);
 
@@ -460,7 +457,7 @@ describe("Outline integration — token lifecycle", () => {
 		const collectionsRef = { current: [engineering] as unknown[] };
 		useConnectedHandlers(collectionsRef);
 		server.use(
-			http.get("*/workspaces/demo/connections/outline/api-key", () =>
+			http.get("*/workspaces/demo/connections/7/token", () =>
 				HttpResponse.json(
 					{ title: "Bad Gateway", status: 502, detail: "Outline did not respond" },
 					{ status: 502 },
@@ -481,7 +478,7 @@ describe("Outline integration — token lifecycle", () => {
 		"withdraws the last answer about the key ($accepted) while a new check fails",
 		async ({ accepted, verdict }) => {
 			useConnectedHandlers({ current: [engineering] });
-			const token = "*/workspaces/demo/connections/outline/api-key";
+			const token = "*/workspaces/demo/connections/7/token";
 			const answer = http.get(token, () => HttpResponse.json({ accepted }));
 			const outage = http.get(token, () =>
 				HttpResponse.json({ title: "Bad Gateway", status: 502 }, { status: 502 }),
@@ -493,7 +490,9 @@ describe("Outline integration — token lifecycle", () => {
 			server.use(outage);
 			await act(async () =>
 				queryClient.invalidateQueries({
-					queryKey: getOutlineApiKeyStatusQueryKey({ path: { workspaceSlug: "demo" } }),
+					queryKey: getConnectionTokenStateQueryKey({
+						path: { workspaceSlug: "demo", connectionId: 7 },
+					}),
 				}),
 			);
 			await screen.findByText(/couldn’t verify the outline api key/iu);
@@ -510,7 +509,7 @@ describe("Outline integration — token lifecycle", () => {
 		const collectionsRef = { current: [engineering] as unknown[] };
 		useConnectedHandlers(collectionsRef);
 		server.use(
-			http.get("*/workspaces/demo/connections/outline/api-key", () =>
+			http.get("*/workspaces/demo/connections/7/token", () =>
 				HttpResponse.json({ accepted: false }),
 			),
 		);
@@ -532,7 +531,7 @@ describe("Outline integration — token lifecycle", () => {
 					},
 				]),
 			),
-			http.get("*/workspaces/demo/connections/outline/api-key", () =>
+			http.get("*/workspaces/demo/connections/7/token", () =>
 				HttpResponse.json({ accepted: false }),
 			),
 		);
@@ -545,7 +544,9 @@ describe("Outline integration — token lifecycle", () => {
 		await waitFor(() =>
 			expect(
 				queryClient.getQueryData(
-					getOutlineApiKeyStatusQueryKey({ path: { workspaceSlug: "demo" } }),
+					getConnectionTokenStateQueryKey({
+						path: { workspaceSlug: "demo", connectionId: 7 },
+					}),
 				),
 			).toMatchObject({ accepted: false }),
 		);
@@ -563,9 +564,7 @@ describe("Outline integration — token lifecycle", () => {
 				replaced.push(await request.json());
 				const replacedToken = { ...healthyToken, last4: "c0de" };
 				server.use(
-					http.get("*/workspaces/demo/connections/outline/api-key", () =>
-						HttpResponse.json(replacedToken),
-					),
+					http.get("*/workspaces/demo/connections/7/token", () => HttpResponse.json(replacedToken)),
 				);
 				return new HttpResponse(null, { status: 204 });
 			}),
@@ -590,13 +589,13 @@ describe("Outline integration — token lifecycle", () => {
 		useConnectedHandlers({ current: [engineering] as unknown[] });
 		const oldAnswer = deferred();
 		server.use(
-			http.get("*/workspaces/demo/connections/outline/api-key", async () => {
+			http.get("*/workspaces/demo/connections/7/token", async () => {
 				await oldAnswer.promise;
 				return HttpResponse.json(healthyToken);
 			}),
 			http.put("*/workspaces/demo/connections/7/token", () => {
 				server.use(
-					http.get("*/workspaces/demo/connections/outline/api-key", () =>
+					http.get("*/workspaces/demo/connections/7/token", () =>
 						HttpResponse.json({ ...healthyToken, last4: "c0de" }),
 					),
 				);
@@ -664,7 +663,7 @@ describe("Outline integration — a server at a new address", () => {
 			"Hephaestus is still removing its webhook from the previous Outline address. This can take up to an hour. Then connect again.";
 		let asked: unknown;
 		server.use(
-			http.get("*/workspaces/demo/connections/outline/api-key", () =>
+			http.get("*/workspaces/demo/connections/7/token", () =>
 				HttpResponse.json({ title: "Bad Gateway", status: 502 }, { status: 502 }),
 			),
 			http.delete("*/workspaces/demo/connections/7", () => {

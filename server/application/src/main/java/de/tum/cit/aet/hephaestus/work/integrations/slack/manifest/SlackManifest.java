@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,6 +42,11 @@ public class SlackManifest implements SourceOperationManifest {
         return List.of(
                 new PlaceKind("WORKSPACE", new ItemDescriptor.Words("workspace", "workspaces"), Set.of()),
                 new PlaceKind("CHANNEL", new ItemDescriptor.Words("channel", "channels"), Set.of("WORKSPACE")));
+    }
+
+    @Override
+    public List<WorkType> workTypes() {
+        return List.of(new WorkType("thread", ThreadEvents.THREAD));
     }
 
     @Override

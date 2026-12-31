@@ -9,20 +9,9 @@ import { deferred } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
-const address = "/w/acme/people/member.7?place=org%3A17";
-const place = {
-	key: "org:17",
-	kind: "ORGANIZATION",
-	membersVisible: true,
-	tool: "GITHUB",
-	connections: [],
-	reference: exampleReference({
-		provider: "GITHUB",
-		kind: "ORGANIZATION",
-		id: "17",
-		title: "Atlas",
-	}),
-};
+const address = "/w/acme/people/member.7?tool=GITHUB&organization=17";
+const atlas = { id: "17", name: "Atlas", server: "github.com", membersVisible: true };
+const owner = { code: "OWNER", name: "Owner" };
 const person = {
 	key: "member.7",
 	name: "Ada",
@@ -30,7 +19,6 @@ const person = {
 		{
 			key: "actor.8",
 			automated: false,
-			places: [{ placeKey: place.key, role: "OWNER" }],
 			reference: exampleReference({
 				provider: "GITHUB",
 				kind: "USER",
@@ -50,7 +38,6 @@ beforeEach(() => {
 		),
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
-		http.get("*/workspaces/acme/places", () => HttpResponse.json([place])),
 		http.get("*/workspaces/acme/tools", () =>
 			HttpResponse.json([
 				{
@@ -58,68 +45,74 @@ beforeEach(() => {
 					name: "GitHub",
 					connected: true,
 					activities: [],
-					workKinds: [],
-					placeKinds: [
-						{
-							code: place.kind,
-							name: { one: "organization", many: "organizations" },
-							within: [],
-							roles: [{ code: "OWNER", name: "Owner" }],
-						},
-					],
+					types: [],
+					placeKinds: [],
+				},
+			]),
+		),
+		http.get("*/workspaces/acme/work/github/organizations", () => HttpResponse.json([atlas])),
+		http.get("*/workspaces/acme/work/github/teams", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/work/github/repositories", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/work/github/memberships", () =>
+			HttpResponse.json([
+				{
+					personKey: person.key,
+					accountKey: "actor.8",
+					organizations: [{ id: atlas.id, role: owner }],
+					teams: [],
 				},
 			]),
 		),
 		http.get("*/workspaces/acme/people/member.7", () => HttpResponse.json(person)),
 	);
 });
-it("opens a person by key and reads the selected organization’s roster separately", async () => {
+it("opens a person by key and reads the organization’s members at GitHub’s own address", async () => {
 	const user = userEvent.setup();
+	const everybody = vi.fn(() => HttpResponse.json({ content: [person] }));
 	const reads: URL[] = [];
 	server.use(
-		http.get("*/workspaces/acme/people", ({ request }) => {
+		http.get("*/workspaces/acme/people", everybody),
+		http.get("*/workspaces/acme/work/github/organizations/17/members", ({ request }) => {
 			reads.push(new URL(request.url));
-			return HttpResponse.json({ content: [person] });
+			return HttpResponse.json({
+				content: [{ person, memberships: [{ accountKey: "actor.8", role: owner }] }],
+			});
 		}),
 	);
 	renderRouteAtWithRouter(address);
 	await screen.findByRole("heading", { name: "Ada" }, ROUTE_RENDER_WAIT);
-	screen.getByText("Owner");
+	await screen.findByText("Owner");
 
 	expect(reads).toHaveLength(0);
 	await user.click(screen.getByRole("link", { name: /^Atlas/u }));
 	const level = within(await screen.findByRole("dialog", { name: "Atlas" }));
 	await level.findByRole("link", { name: /^Ada/u });
-	expect(reads[0]?.searchParams.get("place")).toBe(place.key);
 	expect(reads[0]?.searchParams.get("automated")).toBe("false");
+	expect(everybody).not.toHaveBeenCalled();
 });
-it("shows a Slack connection without reading or inventing a roster", async () => {
+it("shows a team whose members are not visible without reading or inventing its members", async () => {
 	const read = vi.fn(() => HttpResponse.json({ content: [] }));
 	server.use(
-		http.get("*/workspaces/acme/places", () =>
+		http.get("*/workspaces/acme/work/github/teams", () =>
 			HttpResponse.json([
 				{
-					key: "chat.1",
-					tool: "SLACK",
-					connections: [],
+					id: "42",
+					name: "Design",
+					organizationId: atlas.id,
+					server: "github.com",
 					membersVisible: false,
-					reference: exampleReference({
-						provider: "SLACK",
-						kind: "WORKSPACE",
-						title: "Design chat",
-						id: "1",
-					}),
 				},
 			]),
 		),
+		http.get("*/workspaces/acme/work/github/teams/42/members", read),
 		http.get("*/workspaces/acme/people", read),
 	);
-	renderRouteAtWithRouter("/w/acme/people?place=chat.1");
-	const heading = await screen.findByRole("heading", { name: "Design chat" }, ROUTE_RENDER_WAIT);
+	renderRouteAtWithRouter("/w/acme/people?tool=GITHUB&team=42");
+	const heading = await screen.findByRole("heading", { name: "Design" }, ROUTE_RENDER_WAIT);
 	screen.getByText("Members not visible");
 	expect(screen.queryByText("No people")).toBeNull();
 	await userEvent.click(within(heading).getByRole("link"));
-	const panel = within(await screen.findByRole("dialog", { name: "Design chat" }));
+	const panel = within(await screen.findByRole("dialog", { name: "Design" }));
 	await panel.findByText("Members not visible");
 	expect(read).not.toHaveBeenCalled();
 });
@@ -127,7 +120,7 @@ it("resolves a shared person address outside the loaded rows without adding it t
 	server.use(http.get("*/workspaces/acme/people", () => HttpResponse.json({ content: [] })));
 	renderRouteAtWithRouter("/w/acme/people?q=Bob&detail=person:member.7");
 	const panel = await screen.findByRole("dialog", { name: "Ada" }, ROUTE_RENDER_WAIT);
-	within(panel).getByText("Owner");
+	await within(panel).findByText("Owner");
 	expect(
 		within(panel).getAllByRole("link", { name: "Open as page" })[0]?.getAttribute("href"),
 	).toBe("/w/acme/people/member.7?q=Bob");
@@ -188,7 +181,7 @@ it("keeps a GitHub owner’s workspace role separate and refreshes it after a ch
 	expect(table.queryByText("Owner")).toBeNull();
 	await user.click(table.getByRole("link", { name: "Ada" }));
 	const panel = within(await screen.findByRole("dialog", { name: "Ada" }));
-	panel.getByText("Owner");
+	await panel.findByText("Owner");
 	await user.click(await panel.findByRole("combobox", { name: "Role of Ada" }));
 	await user.click(await screen.findByRole("option", { name: "Admin" }));
 	await user.click(panel.getByRole("button", { name: "Close" }));
@@ -277,7 +270,7 @@ it("keeps an owner's workspace access read-only for an admin", async () => {
 it("does not read workspace access for a regular member", async () => {
 	const read = memberDrawer("MEMBER", "MEMBER");
 	const panel = within(await screen.findByRole("dialog", { name: "Ada" }, ROUTE_RENDER_WAIT));
-	panel.getByText("Owner");
+	await panel.findByText("Owner");
 	expect(panel.queryByRole("region", { name: "Workspace access" })).toBeNull();
 	expect(read).not.toHaveBeenCalled();
 });

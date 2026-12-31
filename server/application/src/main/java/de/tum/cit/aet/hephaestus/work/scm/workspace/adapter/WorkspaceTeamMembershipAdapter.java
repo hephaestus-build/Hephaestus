@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
-import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -70,12 +69,8 @@ public class WorkspaceTeamMembershipAdapter {
         SyncedWorkspace workspace = workspaceOpt.get();
         long workspaceId = workspace.id();
         Set<Long> userIds = teamMembershipRepository.findDistinctUserIdsOfTeams(event.organizationId());
-        Set<Long> people = new HashSet<>(userIds);
-        organizations
-                .find(workspace.organizationId())
-                .ifPresent(organization ->
-                        people.addAll(organizationMembershipAdapter.grantedUsers(organization.getId())));
-        Optional<ProviderSync> sync = syncLocks.lockUsers(workspaceId, people);
+        Optional<ProviderSync> sync =
+                syncLocks.lockUsers(workspaceId, organizationMembershipAdapter.grantedUsers(event.organizationId()));
 
         Organization organization = organizations.find(event.organizationId()).orElse(null);
         if (sync.isEmpty()
@@ -94,9 +89,7 @@ public class WorkspaceTeamMembershipAdapter {
         // With the organization roster and a complete team list, a member who lost their last team and had
         // no other grant leaves now, without waiting for the next roster sync. An incomplete list can add
         // members and end an erased person's grant, but an omission alone ends no membership.
-        if (event.complete()
-                && sync.get().organizationId() != null
-                && sync.get().hasSyncedMembers()) {
+        if (event.complete() && sync.get().hasReadMembersOf(event.grant().connectionId())) {
             int members = organizationMembershipAdapter.reconcileWorkspaceMembers(
                     sync.get(), event.grant(), organization.getId());
             log.info(

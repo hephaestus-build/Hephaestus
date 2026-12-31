@@ -5,7 +5,7 @@ import { type ActivityPeriod, periodLabel } from "@/areas/work/activity/activity
 import { chartDays, chartLevelOf } from "@/areas/work/chart-level";
 import { useWorkList } from "@/areas/work/hooks/use-work-list";
 import { chartTitle } from "@/areas/work/overview/overview-order";
-import { narrow } from "@/areas/work/work-address";
+import { workQuestion } from "@/areas/work/work-question";
 import { WorkIcon } from "@/components/icons/concept-icons";
 import { DrawerBody } from "@/components/ui/drawer";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
@@ -16,6 +16,8 @@ import { LevelLoading } from "@/integrations/levels/LevelStates";
 import { ListLevelHeader } from "@/integrations/levels/ListLevelHeader";
 import type { WorkLevelAt } from "@/integrations/levels/WorkLevelStack";
 import { workTypeOfKey } from "@/integrations/registry";
+
+import { useWorkConnections } from "./-use-work-connections";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 
@@ -39,8 +41,8 @@ export function listTitle(id: string) {
 
 /**
  * The list of the open levels: what its level names, and the read of its rows. A stack holds one
- * list. Over a person it holds that person's work only. The detail of a chart counts its own
- * days, and a list of work alone counts the days of the page.
+ * list. The detail of a chart counts its own days, and a list of work alone counts the days of its
+ * query, else those of the page.
  */
 export function useListLevel(
 	workspaceSlug: string,
@@ -54,28 +56,31 @@ export function useListLevel(
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
 	const index = stack.findIndex(({ kind }) => kind === "list");
 	const open = stack[index];
-	const under = stack[index - 1];
-	const named = chartLevelOf(open?.id ?? "");
-	const level = {
-		...named,
-		query: narrow(named.query, under?.kind === "person" ? { person: [under.id] } : {}),
-	};
+	const level = chartLevelOf(open?.id ?? "");
 	const days =
 		level.chart === undefined
 			? { named: undefined, period: pagePeriod }
 			: chartDays(level, pagePeriod, today);
 	const sites = { workspace: workspace ?? NO_SITES, grants };
+	const listed =
+		open !== undefined &&
+		workspace !== undefined &&
+		// The numbers of a chart are not all work. Its rows are those of a type it names.
+		(level.chart === undefined || level.query.type !== undefined) &&
+		// A person's level has their login, and the list takes the key of a person. Asked for a
+		// login it answers that there is no work.
+		stack[index - 1]?.kind !== "person";
+	const question = listed
+		? workQuestion(level.query, {
+				own: (search.view ?? "yours") === "yours",
+				period: days.period,
+				today,
+			})
+		: undefined;
 	const list = useWorkList({
 		workspaceSlug,
-		view: search.view ?? "yours",
-		query: level.query,
-		period: days.period,
-		...sites,
-		// The numbers of a chart are not all work of code. Its rows are those of a type it names.
-		enabled:
-			open !== undefined &&
-			workspace !== undefined &&
-			(level.chart === undefined || level.query.type !== undefined),
+		question,
+		connections: (useWorkConnections(workspaceSlug) ?? []).map(({ sourceKey }) => sourceKey),
 	});
 	return { level, days, list, sites, loading: workspace === undefined };
 }

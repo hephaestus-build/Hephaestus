@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { getSourceActivitySummaryOptions } from "@/api/@tanstack/react-query.gen";
+import type { ProviderReference, WorkspaceListItem } from "@/api/types.gen";
 import {
 	type ActivityPeriod,
 	periodLabel,
@@ -11,6 +12,7 @@ import type { WorkSearch } from "@/areas/work/activity/activity-search";
 import { pageActivitySelection } from "@/areas/work/activity/activity-source";
 import type { ChartLevel } from "@/areas/work/chart-level";
 import { useActivityPeople } from "@/areas/work/hooks/use-activity";
+import { openWorkTypes, useOpenWorkCounts } from "@/areas/work/hooks/use-overview-counts";
 import { chartDetailOf, type ChartDetailData } from "@/areas/work/overview/chart-detail";
 import {
 	countsOfSources,
@@ -18,13 +20,14 @@ import {
 	overviewFromReads,
 } from "@/areas/work/overview/overview-reads";
 import { useArtworks, workType } from "@/integrations/registry";
-import { panelState, type PanelState } from "@/lib/panel-state";
+import { combineReadFailures, panelState, type PanelState } from "@/lib/panel-state";
 import { capitalise } from "@/lib/text";
 
-import type { WorkSites } from "./use-work-list";
-
-export interface ChartDetailRequest extends WorkSites {
+export interface ChartDetailRequest {
 	workspaceSlug: string;
+	/** What the reader may read: the connections of the workspace, and those of work they submitted. */
+	workspace: Pick<WorkspaceListItem, "activitySources" | "workSources">;
+	grants: readonly ProviderReference[];
 	/** The address of the page. Its view, its tool and its team scope the reads as they scope the page's. */
 	search: WorkSearch;
 	level: ChartLevel;
@@ -75,12 +78,18 @@ export function useChartDetail({
 		repo: selection.repo,
 		enabled: readsPeople,
 	});
+	// Open work is the workspace's: the reader's own page has no lanes.
+	const readsOpenWork = chart === "openRequests" && !own;
+	const openWork = useOpenWorkCounts(
+		workspaceSlug,
+		readsOpenWork ? openWorkTypes({ selection, search }) : [],
+	);
 	const artwork = useArtworks(selection.choices.map((source) => source.provider));
 
 	if (chart === undefined) {
 		return undefined;
 	}
-	const detailOf = (reads: Pick<OverviewReads, "people" | "summary" | "year">) => {
+	const detailOf = (reads: Pick<OverviewReads, "people" | "summary" | "year" | "openWork">) => {
 		const overview = overviewFromReads({
 			period: {
 				label: periodLabel(period),
@@ -111,6 +120,15 @@ export function useChartDetail({
 	}
 	if (readsPeople) {
 		return people.status === "ready" ? detailOf({ people: people.people }) : people;
+	}
+	if (readsOpenWork) {
+		const failure = combineReadFailures(openWork.reads);
+		if (failure !== undefined) {
+			return failure;
+		}
+		return openWork.reads.some((read) => read.isPending)
+			? { status: "loading" }
+			: detailOf({ openWork: openWork.openWork });
 	}
 	return detailOf({});
 }

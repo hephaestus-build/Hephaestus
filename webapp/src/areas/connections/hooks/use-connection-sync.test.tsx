@@ -345,6 +345,7 @@ function serveIntegrationPage(kind: "GITLAB" | "SLACK" | "OUTLINE") {
 				kind,
 				reference: exampleReference({ kind: "tool", provider: kind, id: "7", title: kind }),
 				displayName: kind,
+				severalConnections: kind === "GITLAB",
 				nextAction: "SYNC",
 				managedAtProvider: false,
 				credentialsStored: true,
@@ -352,7 +353,7 @@ function serveIntegrationPage(kind: "GITLAB" | "SLACK" | "OUTLINE") {
 				connectionState: "ACTIVE",
 			} satisfies IntegrationCatalogEntry,
 		],
-		"/connections/outline/api-key": () => ({ accepted: true }),
+		"/connections/7/token": () => ({ accepted: true }),
 		// No sync reads a paused collection, so it must not keep the page at 5 seconds.
 		"/outline/collections": () => [
 			{
@@ -446,7 +447,7 @@ it.each([
 		kind: "OUTLINE",
 		usePage: useOutlineIntegration,
 		syncing: [...SYNC_LISTS, "/outline/collections"],
-		idle: ["/connections", "/connections/outline/api-key"],
+		idle: ["/connections", "/connections/7/token"],
 		layout: [CATALOG],
 	},
 ] as const)(

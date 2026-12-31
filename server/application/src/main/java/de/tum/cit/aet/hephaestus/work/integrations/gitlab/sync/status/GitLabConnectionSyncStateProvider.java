@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.sync.CronSchedules;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -78,6 +79,11 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     }
 
     @Override
+    public @Nullable Duration syncInterval() {
+        return CronSchedules.interval(syncSchedulerProperties.cron(), clock);
+    }
+
+    @Override
     public ConnectionSyncDetails describe(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
         // A disconnected connection keeps its webhooks until GitLab removed them, and receives nothing.
@@ -104,7 +110,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
         return new ConnectionSyncDetails(
                 webhookRegistered,
                 CronSchedules.nextRun(syncSchedulerProperties.cron(), clock),
-                CronSchedules.interval(syncSchedulerProperties.cron(), clock),
+                syncInterval(),
                 rateLimit,
                 backfill,
                 false);

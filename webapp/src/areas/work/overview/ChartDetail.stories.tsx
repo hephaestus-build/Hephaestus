@@ -107,15 +107,20 @@ function WorldDetail({ chart, query, only, ...args }: WorldDetailProps) {
 
 /**
  * The work behind a count of one type, as the level lists it: the issues of the world that closed
- * last, in the rows of their tool.
+ * in the period, the last one first, in the rows of their tool. They are the issues that the
+ * count of the period counts.
  */
 const ISSUE_ROWS = itemsIn(WORLD, { tool: "GITHUB", readableOnly: true })
-	.filter((item) => item.kind === ITEM_KIND.issue && item.closedAt !== undefined)
-	.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
-	.slice(0, 4)
 	.flatMap((item) => {
+		const { closedAt } = item;
+		const { span } = OVERVIEW.period;
 		const reference = itemReference(WORLD, item);
-		return isVisibleReference(reference)
+		return item.kind === ITEM_KIND.issue &&
+			closedAt !== undefined &&
+			span !== undefined &&
+			closedAt >= span.from &&
+			closedAt <= span.to &&
+			isVisibleReference(reference)
 			? [
 					{
 						id: reference.itemId ?? reference.id,
@@ -124,11 +129,12 @@ const ISSUE_ROWS = itemsIn(WORLD, { tool: "GITHUB", readableOnly: true })
 						reference,
 						labels: [],
 						people: [],
-						lastEventAt: item.updatedAt,
+						lastEventAt: closedAt,
 					},
 				]
 			: [];
-	});
+	})
+	.sort((a, b) => b.lastEventAt.getTime() - a.lastEventAt.getTime());
 const issueRows = (
 	<LevelBlock title="Work">
 		<WorkList
@@ -175,7 +181,6 @@ const meta = preview.meta({
 		period: "month",
 		onPeriodChange: fn(),
 		markLink: (patch) => link(`mark:${filterText(patch)}`),
-		itemLink: (id) => link(`item:${id}`),
 	},
 });
 
@@ -229,17 +234,26 @@ export const OneType = meta.story({
 	args: { items: issueRows },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.queryByRole("button", { name: "Issues closed" })).toBeNull();
-		await expect(canvas.getByText("Last 30 days")).toBeVisible();
+		// The count of the period, the rows of the list and the days of the table are the same issues.
+		await expect(canvas.getByText("Last 30 days").nextElementSibling?.textContent).toBe(
+			String(ISSUE_ROWS.length),
+		);
 		const work = within(canvas.getByRole("region", { name: "Work" }));
 		await expect(work.getAllByRole("listitem")).toHaveLength(ISSUE_ROWS.length);
 		await userEvent.click(canvas.getByRole("button", { name: "Show as table" }));
 		const table = canvas.getByRole("table", { name: "Issues closed" });
 		await expect(table).toBeVisible();
-		await expect(canvas.getAllByRole("row")).toHaveLength(32);
+		const days = within(table).getAllByRole("row").slice(1);
+		await expect(days).toHaveLength(31);
+		let byDay = 0;
+		for (const day of days) {
+			byDay += Number(day.lastElementChild?.textContent);
+		}
+		await expect(byDay).toBe(ISSUE_ROWS.length);
 	},
 });
 
-/** The card "Open work": the lanes with the oldest item of each. A lane opens the body for that lane. */
+/** The card "Open work": the lanes with the age of the oldest request of each. A lane opens the body for that lane. */
 export const OpenWork = meta.story({
 	render: (args) => <WorldDetail {...args} chart="openRequests" />,
 	play: async ({ canvas, userEvent }) => {
@@ -248,8 +262,28 @@ export const OpenWork = meta.story({
 		if (lane === undefined) {
 			throw new Error("No lane to open");
 		}
+		await expect(lane.closest("li")).toHaveTextContent(/Review requested\s*\d+\s*Oldest \d/u);
 		await userEvent.click(lane);
-		await expect(opened).toHaveBeenCalledWith(expect.stringContaining("waits=review"));
+		await expect(opened).toHaveBeenCalledWith("mark:type=github.pull_request&status=review");
+	},
+});
+
+/** The detail of one lane: the query of the level holds the lane, so the body draws only that lane of its type. */
+export const OneLane = meta.story({
+	render: (args) => (
+		<WorldDetail
+			{...args}
+			chart="openRequests"
+			query={{ type: ["github.pull_request"], status: ["review"] }}
+		/>
+	),
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getAllByRole("heading", { level: 4 }).map((heading) => heading.textContent),
+		).toStrictEqual(["Pull requests"]);
+		await expect(
+			within(canvas.getByRole("list", { name: "Open pull requests" })).getAllByRole("listitem"),
+		).toHaveLength(1);
 	},
 });
 

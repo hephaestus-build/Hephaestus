@@ -3,18 +3,15 @@ import type {
 	ActivityWord,
 	Person,
 	PersonAccount,
-	PersonPlace,
-	PlaceKind,
-	PlaceRole,
 	Tool as WorkspaceTool,
-	WorkPlace,
 } from "@/api/types.gen";
+import type { GitHubMemberships, GitHubStructure } from "@/integrations/github/people";
+import type { GitLabMemberships, GitLabStructure } from "@/integrations/gitlab/people";
 import { isVisibleReference } from "@/lib/item-reference";
 
-import { personReference, placeIdsUnder, placeReference } from "./world-api";
+import { personReference, placeReference } from "./world-api";
 import {
 	DAY,
-	need,
 	TOOLS,
 	type Tool,
 	type World,
@@ -22,19 +19,17 @@ import {
 	type WorldPlace,
 } from "./world-types";
 
-const role = (code: string, name: string): PlaceRole => ({ code, name });
-const GITLAB_ROLES = [
-	role("OWNER", "Owner"),
-	role("MAINTAINER", "Maintainer"),
-	role("DEVELOPER", "Developer"),
-	role("REPORTER", "Reporter"),
-	role("GUEST", "Guest"),
-];
-const OUTLINE_ROLES = [
-	role("ADMIN", "Manage"),
-	role("EDITOR", "Can edit"),
-	role("VIEWER", "View only"),
-];
+const role = (code: string, name: string) => ({ code, name });
+const GITHUB_ROLES = {
+	ADMIN: role("ADMIN", "Owner"),
+	MAINTAINER: role("MAINTAINER", "Maintainer"),
+	MEMBER: role("MEMBER", "Member"),
+};
+const GITLAB_ROLES = {
+	OWNER: role("OWNER", "Owner"),
+	DEVELOPER: role("DEVELOPER", "Developer"),
+	REPORTER: role("REPORTER", "Reporter"),
+};
 const word = (
 	code: string,
 	did: string,
@@ -48,44 +43,11 @@ const word = (
 	itemKinds,
 	measure: "COUNT",
 });
-const kind = (
-	code: string,
-	one: string,
-	many: string,
-	within: string[],
-	roles: PlaceRole[] = [],
-): PlaceKind => ({
-	code,
-	name: { one, many },
-	roles,
-	within,
-});
-
-/**
- * The words of each tool for its places, roles and actions. The place kind codes are those of the
- * server's manifests. A kind without roles does not say who is in it.
- */
-const PLACE_TOOLS: Omit<WorkspaceTool, "connected" | "workKinds">[] = [
+/** The words of each tool for its actions. */
+const TOOL_WORDS: Pick<WorkspaceTool, "key" | "name" | "activities">[] = [
 	{
 		key: "GITHUB",
 		name: "GitHub",
-		placeKinds: [
-			kind(
-				"ORGANIZATION",
-				"organization",
-				"organizations",
-				[],
-				[role("ADMIN", "Owner"), role("MEMBER", "Member")],
-			),
-			kind(
-				"TEAM",
-				"team",
-				"teams",
-				["ORGANIZATION", "TEAM"],
-				[role("MAINTAINER", "Maintainer"), role("MEMBER", "Member")],
-			),
-			kind("REPOSITORY", "repository", "repositories", ["ORGANIZATION"]),
-		],
 		activities: [
 			word("PULL_REQUEST_OPENED", "opened", "pull request opened", "pull requests opened", [
 				"scm.pull_request",
@@ -104,11 +66,6 @@ const PLACE_TOOLS: Omit<WorkspaceTool, "connected" | "workKinds">[] = [
 	{
 		key: "GITLAB",
 		name: "GitLab",
-		placeKinds: [
-			kind("GROUP", "group", "groups", [], GITLAB_ROLES),
-			kind("SUBGROUP", "subgroup", "subgroups", ["GROUP", "SUBGROUP"], GITLAB_ROLES),
-			kind("PROJECT", "project", "projects", ["GROUP", "SUBGROUP"]),
-		],
 		activities: [
 			word("PULL_REQUEST_OPENED", "opened", "merge request opened", "merge requests opened", [
 				"scm.pull_request",
@@ -124,21 +81,6 @@ const PLACE_TOOLS: Omit<WorkspaceTool, "connected" | "workKinds">[] = [
 	{
 		key: "SLACK",
 		name: "Slack",
-		placeKinds: [
-			kind(
-				"WORKSPACE",
-				"workspace",
-				"workspaces",
-				[],
-				[
-					role("OWNER", "Workspace Owner"),
-					role("ADMIN", "Workspace Admin"),
-					role("MEMBER", "Member"),
-					role("GUEST", "Guest"),
-				],
-			),
-			kind("CHANNEL", "channel", "channels", ["WORKSPACE"], [role("MEMBER", "Member")]),
-		],
 		activities: [
 			word("CREATED", "started", "thread started", "threads started", ["chat.thread"]),
 			word("REPLIED", "replied", "reply", "replies", ["chat.thread"]),
@@ -147,16 +89,6 @@ const PLACE_TOOLS: Omit<WorkspaceTool, "connected" | "workKinds">[] = [
 	{
 		key: "OUTLINE",
 		name: "Outline",
-		placeKinds: [
-			kind(
-				"WORKSPACE",
-				"workspace",
-				"workspaces",
-				[],
-				[role("ADMIN", "Admin"), role("MEMBER", "Member"), role("VIEWER", "Viewer")],
-			),
-			kind("COLLECTION", "collection", "collections", ["WORKSPACE", "COLLECTION"], OUTLINE_ROLES),
-		],
 		activities: [
 			word("CREATED", "created", "document created", "documents created", ["docs.document"]),
 			word("REVISED", "revised", "revision", "revisions", ["docs.document"]),
@@ -169,191 +101,161 @@ const PLACE_TOOLS: Omit<WorkspaceTool, "connected" | "workKinds">[] = [
 	{
 		key: "FIGMA",
 		name: "Figma",
-		// The manifest of Figma names no place kinds: its places have no kind and show no people.
-		placeKinds: [],
 		activities: [
 			word("SUBMITTED", "submitted", "board submitted", "boards submitted", ["design.board"]),
 		],
 	},
 ];
 
-const KIND_CODES: Record<string, string> = {
-	"scm.organization": "ORGANIZATION",
-	"scm.team": "TEAM",
-	"chat.workspace": "WORKSPACE",
-	"chat.channel": "CHANNEL",
-	"docs.collection": "COLLECTION",
-};
-
-/** The code of the place kind in the manifest of its tool. `reference.kind` keeps the kind of the reference. */
-function kindCode(place: WorldPlace): string | undefined {
-	if (place.kind === "scm.group") {
-		return place.parentId === undefined ? "GROUP" : "SUBGROUP";
-	}
-	if (place.kind === "scm.repository") {
-		return place.tool === "GITLAB" ? "PROJECT" : "REPOSITORY";
-	}
-	return KIND_CODES[place.kind];
-}
-
-/** Whether the tool says who is in the place: not for a repository, a project, or anything in Figma. */
-function showsPeople(place: WorldPlace): boolean {
-	const tool = PLACE_TOOLS.find((entry) => entry.key === place.tool);
-	const code = kindCode(place);
-	return (tool?.placeKinds.find((entry) => entry.code === code)?.roles.length ?? 0) > 0;
-}
-
-interface Grant extends PersonPlace {
-	/** The places below get the same role as inherited from this place. */
-	spreads?: boolean;
-}
-const grant = (placeKey: string, code: string, rest: Partial<Grant> = {}): Grant => ({
-	placeKey,
-	role: code,
-	origin: "DIRECT",
-	...rest,
-});
-const places = (world: World, test: (place: WorldPlace) => boolean) =>
-	world.places.filter((place) => place.readable && test(place));
 const leads = (person: WorldPerson) => person.role === "maintainer";
-
-/** Organizations and teams. A member of a team below another team has the upper one through it. */
-function gitHubGrants(world: World, person: WorldPerson): Grant[] {
-	if (person.outside || person.kind !== "PERSON") {
-		// One contributor from outside was invited to the organization and has not answered yet.
-		return person.id === world.cast.outsider
+const open = (world: World, tool: string, kind: string) =>
+	world.places.flatMap((place) => {
+		const reference = placeReference(place);
+		return place.tool === tool &&
+			place.kind === kind &&
+			place.readable &&
+			isVisibleReference(reference)
 			? [
-					grant("gh:a", "MEMBER", {
-						origin: "INVITED",
-						expiresAt: new Date(world.now.getTime() + 5 * DAY),
-					}),
+					{
+						place,
+						listed: {
+							id: place.id,
+							name: place.name,
+							url: reference.url,
+							server: reference.origin.host,
+						},
+						avatarUrl: reference.avatarUrl,
+					},
 				]
 			: [];
-	}
-	const teams = places(
-		world,
-		(place) => place.kind === "scm.team" && place.memberIds.includes(person.id),
-	);
-	const organizations = new Set(["gh:a", ...teams.map((team) => team.id.split("@")[0] ?? "gh:a")]);
-	const direct = new Set(teams.map((team) => team.id));
-	const through = teams.filter(
-		(team) =>
-			team.parentId !== undefined && team.parentId.includes("@") && !direct.has(team.parentId),
-	);
-	return [
-		...[...organizations].map((id) => grant(id, leads(person) ? "ADMIN" : "MEMBER")),
-		...teams.map((team) => grant(team.id, leads(person) ? "MAINTAINER" : "MEMBER")),
-		...through.map((team) =>
-			grant(team.parentId ?? "", "MEMBER", { origin: "INHERITED", grantedBy: team.id }),
-		),
-	];
-}
+	});
+const organizationOf = (team: WorldPlace) => team.id.split("@")[0] ?? team.id;
 
-/** Tutors own the course group. Students develop in the group of the teams, one of them is still invited. */
-function gitLabGrants(world: World, person: WorldPerson): Grant[] {
-	if (person.role === "tutor") {
-		return [grant("gl:course", "OWNER", { spreads: true })];
-	}
-	if (person.teamPlaceId === undefined) {
-		return leads(person) ? [grant("gl:course", "REPORTER", { spreads: true })] : [];
-	}
-	if (person.id === world.cast.student) {
-		return [
-			grant("gl:course/ws26/teams", "DEVELOPER", {
-				origin: "INVITED",
-				expiresAt: new Date(world.now.getTime() + 14 * DAY),
+/** One repository was read with a gap. */
+const READ_WITH_GAP = "gh:b/harbor-plugins";
+
+/** GitHub's own lists: organizations, teams with their parent team, and repositories with their teams. */
+function gitHubStructure(world: World): Omit<GitHubStructure, "repositories"> & {
+	repositories: (GitHubStructure["repositories"][number] & { complete: boolean })[];
+} {
+	const teams = open(world, "GITHUB", "scm.team");
+	return {
+		organizations: open(world, "GITHUB", "scm.organization").map(
+			({ place, listed, avatarUrl }) => ({
+				...listed,
+				login: place.path,
+				avatarUrl,
+				membersVisible: true,
 			}),
-		];
-	}
-	return [grant("gl:course/ws26/teams", "DEVELOPER")];
+		),
+		teams: teams.map(({ place, listed }) => ({
+			...listed,
+			organizationId: organizationOf(place),
+			parentTeamId: place.parentId?.includes("@") === true ? place.parentId : undefined,
+			membersVisible: true,
+		})),
+		repositories: open(world, "GITHUB", "scm.repository").map(({ place, listed }) => ({
+			...listed,
+			organizationId: place.parentId,
+			teamIds: teams
+				.filter((team) => team.place.repositoryIds.includes(place.id))
+				.map((team) => team.place.id),
+			complete: place.id !== READ_WITH_GAP,
+		})),
+	};
 }
 
-const CHANNELS: Record<string, (person: WorldPerson) => boolean> = {
-	"sl:general": (person) => !person.outside,
-	"sl:dev-core": (person) => person.role === "maintainer" || person.role === "core",
-	"sl:dev-ui": (person) => person.role === "core" || person.role === "regular",
-	"sl:help": () => true,
-	"sl:releases": (person) => person.role === "maintainer" || person.role === "automation",
-	"sl:incidents": (person) =>
-		person.role === "maintainer" || person.role === "core" || person.role === "bot",
-	"sl:course-ws26": (person) => person.role === "tutor" || person.role === "student",
-	"sl:random": (person) => person.role === "regular" || person.role === "core",
-	"sl:ci-alerts": (person) => person.role === "maintainer" || person.role === "bot",
-};
-
-function slackRole(world: World, person: WorldPerson): string {
-	if (person.id === world.cast.maintainer) {
-		return "OWNER";
-	}
-	if (leads(person)) {
-		return "ADMIN";
-	}
-	return person.outside ? "GUEST" : "MEMBER";
+/** GitLab's own lists: groups with their parent group, and projects with their group. */
+function gitLabStructure(world: World): GitLabStructure {
+	return {
+		groups: open(world, "GITLAB", "scm.group").map(({ place, listed, avatarUrl }) => ({
+			...listed,
+			path: place.path,
+			parentGroupId: place.parentId,
+			avatarUrl,
+			membersVisible: true,
+		})),
+		projects: open(world, "GITLAB", "scm.repository").map(({ place, listed }) => ({
+			...listed,
+			path: place.path,
+			groupId: place.parentId,
+		})),
+	};
 }
 
-function slackGrants(world: World, person: WorldPerson): Grant[] {
-	const channels = places(world, (place) => CHANNELS[place.id]?.(person) === true);
-	return [
-		grant("sl:ws", slackRole(world, person)),
-		...channels.map((channel) => grant(channel.id, "MEMBER")),
-	];
+const accountKey = (person: WorldPerson, tool: Tool) => `${tool}:${person.handles[tool] ?? ""}`;
+
+/** Organizations and teams of each person with a GitHub account, as far as the reader sees them. */
+function gitHubMemberships(world: World, structure: GitHubStructure): GitHubMemberships[] {
+	const seen = new Set(structure.organizations.map((organization) => organization.id));
+	return world.people
+		.filter((person) => person.handles.GITHUB !== undefined && person.kind === "PERSON")
+		.map((person) => {
+			const teams = person.outside
+				? []
+				: structure.teams.filter((team) =>
+						world.places.some(
+							(place) => place.id === team.id && place.memberIds.includes(person.id),
+						),
+					);
+			const organizations = new Set(
+				person.outside ? [] : ["gh:a", ...teams.flatMap((team) => team.organizationId ?? [])],
+			);
+			return {
+				personKey: `p${person.id}`,
+				accountKey: accountKey(person, "GITHUB"),
+				organizations: [...organizations]
+					.filter((id) => seen.has(id))
+					.map((id) => ({ id, role: leads(person) ? GITHUB_ROLES.ADMIN : GITHUB_ROLES.MEMBER })),
+				teams: teams.map(({ id }) => ({
+					id,
+					role: leads(person) ? GITHUB_ROLES.MAINTAINER : GITHUB_ROLES.MEMBER,
+				})),
+			};
+		});
 }
 
-function outlineGrants(world: World, person: WorldPerson): Grant[] {
-	const course = person.role === "tutor";
-	const code = leads(person) ? "ADMIN" : "EDITOR";
-	return places(
-		world,
-		(place) =>
-			place.tool === "OUTLINE" &&
-			place.parentId === undefined &&
-			(place.id === "ol:course") === course,
-	).map((place) =>
-		grant(place.id, place.id === "ol:releases" && !leads(person) ? "VIEWER" : code, {
-			spreads: true,
-		}),
-	);
-}
-
-const GRANTS: Record<Tool, (world: World, person: WorldPerson) => Grant[]> = {
-	GITHUB: gitHubGrants,
-	GITLAB: gitLabGrants,
-	SLACK: slackGrants,
-	OUTLINE: outlineGrants,
-	// Figma does not say who is in a team or a project.
-	FIGMA: () => [],
-};
-
-/** The places of one account: only places that the reader may open and that show their people, each once. */
-function placesOf(world: World, person: WorldPerson, tool: Tool): PersonPlace[] {
-	const open = new Set(
-		world.places.filter((place) => place.readable && showsPeople(place)).map((place) => place.id),
-	);
-	const found = new Map<string, PersonPlace>();
-	for (const { spreads, ...direct } of GRANTS[tool](world, person)) {
-		if (open.has(direct.placeKey)) {
-			found.set(direct.placeKey, direct);
+/**
+ * Tutors own the course group. Students develop in the group of the teams, one of them is still
+ * invited. A membership that a parent group gives is not in this answer: the members of a group have it.
+ */
+function gitLabMemberships(world: World, structure: GitLabStructure): GitLabMemberships[] {
+	const seen = new Set(structure.groups.map((group) => group.id));
+	const groupsOf = (person: WorldPerson): GitLabMemberships["groups"] => {
+		if (person.role === "tutor") {
+			return [{ id: "gl:course", role: GITLAB_ROLES.OWNER, origin: "DIRECT" }];
 		}
-		const below =
-			spreads === true
-				? [...placeIdsUnder(world, direct.placeKey)].filter((id) => id !== direct.placeKey)
+		if (person.teamPlaceId === undefined) {
+			return leads(person)
+				? [{ id: "gl:course", role: GITLAB_ROLES.REPORTER, origin: "DIRECT" }]
 				: [];
-		for (const placeKey of below.filter((id) => open.has(id) && !found.has(id))) {
-			found.set(placeKey, {
-				placeKey,
-				role: direct.role,
-				origin: "INHERITED",
-				grantedBy: direct.placeKey,
-			});
 		}
-	}
-	return [...found.values()];
+		const invited = person.id === world.cast.student;
+		return [
+			{
+				id: "gl:course/ws26/teams",
+				role: GITLAB_ROLES.DEVELOPER,
+				origin: invited ? "INVITED" : "DIRECT",
+				expiresAt: invited ? new Date(world.now.getTime() + 14 * DAY) : undefined,
+			},
+		];
+	};
+	return world.people
+		.filter((person) => person.handles.GITLAB !== undefined)
+		.map((person) => ({
+			personKey: `p${person.id}`,
+			accountKey: accountKey(person, "GITLAB"),
+			groups: groupsOf(person).filter((group) => seen.has(group.id)),
+		}));
 }
 
 const HAS_ACCOUNT = new Set(["maintainer", "core", "regular", "tutor"]);
 
 /** The Hephaestus account of a person. Newcomers, visitors and a third of the students have none. */
-function memberOf(person: WorldPerson, accounts: PersonAccount[]): AccountRef | undefined {
+function memberOf(
+	person: WorldPerson,
+	accounts: Pick<PersonAccount, "reference">[],
+): AccountRef | undefined {
 	const joined = HAS_ACCOUNT.has(person.role) || (person.role === "student" && person.id % 3 !== 0);
 	if (!joined) {
 		return undefined;
@@ -367,41 +269,22 @@ function memberOf(person: WorldPerson, accounts: PersonAccount[]): AccountRef | 
 	};
 }
 
-function workPlace(world: World, place: WorldPlace): WorkPlace | undefined {
-	const reference = placeReference(place);
-	if (!isVisibleReference(reference)) {
-		return undefined;
-	}
-	// One repository was read with a gap.
-	const gap = place.id === "gh:b/harbor-plugins";
-	return {
-		key: place.id,
-		kind: kindCode(place),
-		parentKey: place.parentId,
-		connections: [reference.origin],
-		membersVisible: showsPeople(place),
-		tool: place.tool,
-		reference,
-		coverage: {
-			complete: !gap,
-			since: world.from,
-			lastReadAt: new Date(world.now.getTime() - 7 * 60_000),
-			gapFrom: gap ? need(world.weekStarts[19], "week") : undefined,
-		},
-	};
+/** The ids of the repositories whose history was read with a gap. */
+export function readWithGap(world: World): string[] {
+	return gitHubStructure(world)
+		.repositories.filter((repository) => !repository.complete)
+		.map((repository) => repository.id);
 }
 
-/** Places and people with the same keys: a `placeKey` of an account is the `key` of a place here. */
-export function selectPeople(world: World): {
-	places: WorkPlace[];
-	tools: WorkspaceTool[];
-	people: Person[];
-} {
-	const people = world.people.map((person) => {
+/**
+ * The people of the workspace, and each tool's own lists with the same ids: an id in a membership
+ * is the id of an organization, team or group here. Slack and Outline give accounts only.
+ */
+export function selectPeople(world: World) {
+	const people = world.people.map((person): Person => {
 		const accounts = TOOLS.filter((tool) => person.handles[tool] !== undefined).map((tool) => ({
-			key: `${tool}:${person.handles[tool] ?? ""}`,
+			key: accountKey(person, tool),
 			automated: person.kind !== "PERSON",
-			places: placesOf(world, person, tool),
 			reference: personReference(person, tool),
 		}));
 		return {
@@ -412,15 +295,22 @@ export function selectPeople(world: World): {
 			member: memberOf(person, accounts),
 		};
 	});
-	const visiblePlaces = world.places
-		.map((place) => workPlace(world, place))
-		.filter((place) => place !== undefined);
+	const github = gitHubStructure(world);
+	const gitlab = gitLabStructure(world);
+	const connected = new Set<string>(
+		world.places.filter((place) => place.readable).map((place) => place.tool),
+	);
 	return {
-		places: visiblePlaces,
-		tools: PLACE_TOOLS.map((tool) => ({
+		structures: { github, gitlab },
+		memberships: {
+			github: gitHubMemberships(world, github),
+			gitlab: gitLabMemberships(world, gitlab),
+		},
+		tools: TOOL_WORDS.map((tool) => ({
 			...tool,
-			connected: visiblePlaces.some((place) => place.tool === tool.key),
-			workKinds: [],
+			connected: connected.has(tool.key),
+			placeKinds: [],
+			types: [],
 		})),
 		people,
 	};

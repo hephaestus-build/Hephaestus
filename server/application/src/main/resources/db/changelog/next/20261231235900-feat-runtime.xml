@@ -1,5 +1,65 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798604671463-0" author="hephaestus">
+        <comment>Before the first change, stop if a row that stays needs a row of a repository review. Print how many repository and file practices the upgrade deletes.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL row_security = off;
+DO $$
+DECLARE
+    blocked text;
+    written bigint;
+    changed bigint;
+    unchanged bigint;
+BEGIN
+    WITH gone_review AS (
+        SELECT id FROM public.review WHERE kind = 'SCAN' OR item_kind IN ('scm.repository', 'scm.file')
+    ), gone_run AS (
+        SELECT run_id AS id FROM public.review_job WHERE review_id IN (SELECT id FROM gone_review) AND run_id IS NOT NULL
+        UNION SELECT handed_off_run_id FROM public.review_job
+        WHERE review_id IN (SELECT id FROM gone_review) AND handed_off_run_id IS NOT NULL
+    ), gone_item AS (
+        SELECT id FROM public.item WHERE kind = 'scm.file'
+    ), gone_practice AS (
+        SELECT id FROM public.practice WHERE kind IN ('scm.repository', 'scm.file')
+    ), needed (what, rows) AS (
+        SELECT 'feedback', count(*) FROM public.feedback
+        WHERE review_id IN (SELECT id FROM gone_review) OR item_id IN (SELECT id FROM gone_item)
+        UNION ALL SELECT 'conversation answers', count(*) FROM public.conversation_turn
+        WHERE run_id IN (SELECT id FROM gone_run)
+        UNION ALL SELECT 'other reviews in a run', count(*) FROM public.review_job
+        WHERE review_id NOT IN (SELECT id FROM gone_review)
+          AND (run_id IN (SELECT id FROM gone_run) OR handed_off_run_id IN (SELECT id FROM gone_run))
+        UNION ALL SELECT 'other reviews in a batch', count(*) FROM public.review
+        WHERE id NOT IN (SELECT id FROM gone_review) AND batch_id IN (
+            SELECT id FROM public.review_batch WHERE kind IN ('scm.repository', 'scm.file'))
+        UNION ALL SELECT 'results of other reviews', count(*) FROM public.result
+        WHERE review_id NOT IN (SELECT id FROM gone_review)
+          AND (item_id IN (SELECT id FROM gone_item) OR practice_id IN (SELECT id FROM gone_practice))
+        UNION ALL SELECT 'items of other reviews', count(*) FROM public.review_item
+        WHERE review_id NOT IN (SELECT id FROM gone_review)
+          AND (item_id IN (SELECT id FROM gone_item) OR practice_id IN (SELECT id FROM gone_practice))
+        UNION ALL SELECT 'practices of other reviews', count(*) FROM public.review_practice
+        WHERE review_id NOT IN (SELECT id FROM gone_review) AND practice_id IN (SELECT id FROM gone_practice)
+    )
+    SELECT string_agg(format('%s: %s', what, rows), ', ' ORDER BY what) INTO blocked FROM needed WHERE rows > 0;
+    IF blocked IS NOT NULL THEN
+        RAISE EXCEPTION 'The upgrade cannot remove the repository reviews, because other data needs them (%). It deleted nothing. Restore the verified database backup from before the upgrade, start the previous release and report these counts.', blocked;
+    END IF;
+
+    SELECT count(*) FILTER (WHERE p.catalog_slug IS NULL),
+           count(*) FILTER (WHERE p.catalog_slug IS NOT NULL AND p.catalog_base -> 'definition' IS DISTINCT FROM v.definition),
+           count(*) FILTER (WHERE p.catalog_slug IS NOT NULL AND p.catalog_base -> 'definition' IS NOT DISTINCT FROM v.definition)
+      INTO written, changed, unchanged
+    FROM public.practice p LEFT JOIN public.practice_version v ON v.id = p.current_version_id
+    WHERE p.kind IN ('scm.repository', 'scm.file');
+    IF written + changed + unchanged > 0 THEN
+        RAISE WARNING 'The upgrade deletes the practices that review only repositories or files: %. Written by an admin: %. From the catalog and changed later: %. From the catalog and unchanged: %.',
+            written + changed + unchanged, written, changed, unchanged;
+    END IF;
+END $$;
+]]></sql>
+        <rollback/>
+    </changeSet>
     <changeSet id="1798604671463-1" author="hephaestus">
         <comment>Pin workflow versions and evidence for each Review. Keep the outcome for each selected target and the receipt for each model call.</comment>
         <sql splitStatements="false"><![CDATA[

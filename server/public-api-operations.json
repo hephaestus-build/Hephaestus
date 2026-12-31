@@ -713,10 +713,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/connected-tools",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections",
 		"access": "public",
 		"callers": [
@@ -726,10 +722,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections/catalog",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/outline/api-key",
 		"access": "internal"
 	},
 	{
@@ -746,6 +738,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/sync/resources",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/token",
 		"access": "internal"
 	},
 	{
@@ -912,14 +908,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/places",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/places/{placeKey}",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-catalog/adoption",
 		"access": "internal"
 	},
@@ -1031,7 +1019,23 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/outline/{itemId}/comparison",
+		"operation": "GET /workspaces/{workspaceSlug}/work/outline/collections",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/outline/documents",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/outline/documents/{itemId}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/outline/documents/{itemId}/comparison",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/outline/insights",
 		"access": "internal"
 	},
 	{
@@ -1307,10 +1311,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/teams",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/tools",
 		"access": "internal"
 	},
@@ -1323,6 +1323,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/gitlab/memberships",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/work/items",
 		"access": "internal"
 	},
@@ -1332,6 +1336,42 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/work/durations",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/github/memberships",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/github/organizations",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/github/organizations/{id}/members",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/github/repositories",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/github/teams",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/github/teams/{id}/members",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/gitlab/groups",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/gitlab/groups/{id}/members",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/gitlab/projects",
 		"access": "internal"
 	},
 	{
@@ -1506,7 +1546,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/teams/{id}/visibility",
+		"operation": "PATCH /workspaces/{workspaceSlug}/work/github/teams/{id}",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/work/gitlab/groups/{id}",
 		"access": "internal"
 	},
 	{

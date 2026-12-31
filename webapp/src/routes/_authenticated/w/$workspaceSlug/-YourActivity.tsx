@@ -27,6 +27,8 @@ import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
 
 import { useActivityFilters } from "./-use-activity-filters";
 import { WorkLevels } from "./-WorkLevels";
+import { WorkTablePart } from "./-WorkTablePart";
+import { YourAttention } from "./-YourAttention";
 
 import { settingsLink } from "@/lib/commands/settings-pages";
 import { address } from "@/lib/external-address";
@@ -46,7 +48,6 @@ import {
 } from "@/areas/work/activity/activity-search";
 import type { activitySelection } from "@/areas/work/activity/activity-source";
 import type { GroupState } from "@/areas/work/activity/ActivityGroups";
-import type { OpenWorkState } from "@/areas/work/activity/OpenWorkSections";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
 import {
 	useActivityPerson,
@@ -54,11 +55,6 @@ import {
 	useActivityWork,
 	useOpenWork,
 } from "@/areas/work/hooks/use-activity";
-import {
-	openWorkIsCut,
-	openWorkTableState,
-	type OpenWorkReads,
-} from "@/areas/work/open-work-table";
 import {
 	type ActivityAccount,
 	ActivityPage,
@@ -70,7 +66,6 @@ import {
 	overviewFromReads,
 	type OverviewReads,
 } from "@/areas/work/overview/overview-reads";
-import { groupLink } from "@/areas/work/work-pages";
 import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
@@ -141,7 +136,7 @@ export function YourActivity() {
 	const openWork = useOpenWork({
 		workspaceSlug,
 		source: selection.sourceKey,
-		enabled: singleAccount,
+		enabled: singleAccount && view !== "overview",
 	});
 	const overview = useActivityPerson({ ...scope, enabled: singleAccount });
 	const grouped = selection.all && scope.enabled;
@@ -164,7 +159,6 @@ export function YourActivity() {
 		account,
 		sources: ownSources(groups, singleAccount ? overview : undefined, provider),
 	});
-	const openReads = openReadsOf(groups, singleAccount ? openWork : undefined);
 	const timelineRequest = {
 		...scope,
 		repo: selection.timelineRepo,
@@ -257,16 +251,8 @@ export function YourActivity() {
 				headingId={HEADING_ID}
 				charts={charts.overview}
 				chartsError={charts.failure}
-				table={openReads && openWorkTableState(openReads)}
-				tableCut={openReads?.status === "ready" && openWorkIsCut(openReads.openWork)}
-				groupings={[
-					{
-						key: "type",
-						label: "Type",
-						link: <Link {...groupLink(workspaceSlug, search, "type")} />,
-					},
-				]}
-				rowItemLink={(id) => <WorkLevelLink level={itemLevel(id)} />}
+				attention={<YourAttention workspaceSlug={workspaceSlug} />}
+				table={<WorkTablePart workspaceSlug={workspaceSlug} />}
 				listLink={(query) => <WorkLevelLink level={listLevel(query)} />}
 				placeLink={(key) => <WorkLevelLink level={placeLevel(key)} />}
 				itemLink={(id, at) => <WorkLevelLink level={itemLevel(id)} levelSearch={{ at }} />}
@@ -418,25 +404,6 @@ function ownSources(
 	return actionSeries === undefined
 		? undefined
 		: [{ provider, people: { ...single.span, actionSeries } }];
-}
-
-/** The open work that the page read: one read per connection, or the one read of a single account. */
-function openReadsOf(
-	grouped: GroupState<OwnActivitySource> | undefined,
-	single: OpenWorkState | undefined,
-): OpenWorkReads | undefined {
-	if (grouped?.status === "ready") {
-		return {
-			status: "ready",
-			openWork: grouped.groups.flatMap(({ source, openWork }) =>
-				isAvailableReference(source) ? [openWork] : [],
-			),
-		};
-	}
-	if (single?.status === "ready") {
-		return { status: "ready", openWork: [single.openWork] };
-	}
-	return grouped ?? single;
 }
 
 function accountOf(state: LoadState, hasScmIdentity: boolean, hasCode: boolean): ActivityAccount {

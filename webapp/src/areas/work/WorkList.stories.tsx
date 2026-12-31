@@ -62,7 +62,6 @@ for (const { page } of [requests, sectionRequests]) {
 			{ role: "author", person: index === 0 ? author : reviewer },
 			{ role: "reviewer", person: index === 0 ? reviewer : author },
 		];
-		item.commentCount = index * 4;
 	}
 }
 const onMore = fn();
@@ -159,7 +158,19 @@ export const Section = meta.story({
 		await expect(canvas.queryByRole("button", { name: "Show more work" })).toBeNull();
 	},
 });
-export const Empty = meta.story({ args: { state: ready([], 0) } });
+export const Empty = meta.story({
+	args: { state: ready([], 0) },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No work in this period")).toBeVisible();
+	},
+});
+/** The query names a status, not days, so the empty list names no period. */
+export const EmptyWithoutPeriod = meta.story({
+	args: { state: ready([], 0), current: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No work here")).toBeVisible();
+	},
+});
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
 export const ErrorState = meta.story({
 	name: "Error",

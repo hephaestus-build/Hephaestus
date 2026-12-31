@@ -16,6 +16,7 @@ import org.springframework.boot.autoconfigure.AbstractDependsOnBeanFactoryPostPr
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.liquibase.autoconfigure.LiquibaseAutoConfiguration;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
@@ -70,7 +71,17 @@ public class DatabaseMigration {
         // Highest precedence: the role profiles turn Liquibase off, and their order must not decide this.
         String[] arguments = Stream.concat(Arrays.stream(args), Stream.of("--spring.liquibase.enabled=true"))
                 .toArray(String[]::new);
-        var context = application.run(arguments);
+        ConfigurableApplicationContext context;
+        try {
+            context = application.run(arguments);
+        } catch (RuntimeException failure) {
+            log.atError()
+                    .addKeyValue("event.name", "database.migration.failed")
+                    .log("Database migration failed. Keep every role stopped. Correct the cause and run the migration"
+                            + " again, or restore the database backup from before the upgrade. The previous release"
+                            + " cannot run on a part of the new schema.");
+            throw failure;
+        }
         log.atInfo().addKeyValue("event.name", "database.migration.completed").log("Database migration completed");
         return SpringApplication.exit(context);
     }

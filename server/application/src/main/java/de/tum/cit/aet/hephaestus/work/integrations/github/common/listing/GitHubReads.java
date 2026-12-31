@@ -133,7 +133,15 @@ public class GitHubReads {
     }
 
     /** Where every page names the resource that holds the list, and the ID that the stored one has. */
-    public record Owner(String idPath, @Nullable Long nativeId) {}
+    public record Owner(String idPath, @Nullable Long nativeId) {
+        /** Also true where GitHub sent no resource at all: that is no other one. */
+        private boolean isIn(JsonNode root) {
+            var resource = at(root, idPath.substring(0, idPath.lastIndexOf('.')));
+            if (resource.isNull() || resource.isMissingNode()) return true;
+            var id = at(root, idPath);
+            return nativeId != null && id.isIntegralNumber() && id.canConvertToLong() && id.longValue() == nativeId;
+        }
+    }
 
     /**
      * One list of an answer. {@code entries} is the array of the connection that is read: {@code edges} where the edge
@@ -264,6 +272,45 @@ public class GitHubReads {
     }
 
     /**
+     * Continues a list whose first page came with its parent. An error there counts as it does on a page of its own.
+     *
+     * @param query a list below the field that {@code parent} read
+     * @param first the entries of that page, with null for a hidden one
+     */
+    public <T> ListRead<T> rest(
+            Grant grant,
+            ListQuery<T> query,
+            Arguments args,
+            Read<?> parent,
+            List<? extends @Nullable T> first,
+            @Nullable GHPageInfo info) {
+        var error = errorOn(query, parent.unanswered());
+        if (error == Stop.UNREADABLE) return new Incomplete<>(List.of(), error);
+        boolean endStated =
+                at(parent.answer(), query.field()).at("/pageInfo/hasNextPage").isBoolean();
+        var read = rest(grant, query, args, first, endStated, info);
+        return read instanceof Whole<T>(var items) && error != null ? new Incomplete<>(items, error) : read;
+    }
+
+    /**
+     * What an error of GitHub says of a list that came with entries.
+     *
+     * @return {@link Stop#UNREADABLE} if nothing of the list counts, {@link Stop#HIDDEN_ENTRY} if an entry is hidden
+     */
+    private static @Nullable Stop errorOn(ListQuery<?> query, List<Gap> unanswered) {
+        boolean hidden = false;
+        for (var gap : unanswered) {
+            // An error on the list or around it leaves the entries that came with it unproven.
+            if (query.field().equals(gap.path()) || query.field().startsWith(gap.path() + ".")) return Stop.UNREADABLE;
+            if (!gap.path().startsWith(query.field() + ".")) continue;
+            // Never repeat a page only because GitHub hides one of its entries.
+            if (!gap.path().startsWith(query.field() + "." + query.entries() + "[")) return Stop.UNREADABLE;
+            hidden = true;
+        }
+        return hidden ? Stop.HIDDEN_ENTRY : null;
+    }
+
+    /**
      * Hands on each page before it asks for the next one, for a list that is stored page by page. A token that was
      * renewed meanwhile reads the next page, and a reconnect ends the read.
      *
@@ -348,6 +395,8 @@ public class GitHubReads {
         var data = (GitHubContent.Data) answer;
         try {
             var root = model.mapper().readTree(data.text());
+            var owner = query.owner();
+            if (owner != null && !owner.isIn(root)) return new Stopped<>(Stop.OTHER_RESOURCE);
             var connection = at(root, query.field());
             if (connection.isNull() || connection.isMissingNode()) {
                 for (var gap : data.unanswered())
@@ -356,25 +405,9 @@ public class GitHubReads {
                 var parent = at(root, query.parent());
                 return new Stopped<>(parent.isNull() || parent.isMissingNode() ? Stop.NOT_VISIBLE : Stop.UNREADABLE);
             }
-            var owner = query.owner();
-            if (owner != null) {
-                var id = at(root, owner.idPath());
-                if (owner.nativeId() == null
-                        || !id.isIntegralNumber()
-                        || !id.canConvertToLong()
-                        || id.longValue() != owner.nativeId()) return new Stopped<>(Stop.UNREADABLE);
-            }
-            boolean hidden = false;
-            for (var gap : data.unanswered()) {
-                // An error on the list or around it leaves the entries that came with it unproven.
-                if (query.field().equals(gap.path()) || query.field().startsWith(gap.path() + "."))
-                    return new Stopped<>(Stop.UNREADABLE);
-                if (!gap.path().startsWith(query.field() + ".")) continue;
-                // Never repeat a page only because GitHub hides one of its entries.
-                if (!gap.path().startsWith(query.field() + "." + query.entries() + "["))
-                    return new Stopped<>(Stop.UNREADABLE);
-                hidden = true;
-            }
+            var error = errorOn(query, data.unanswered());
+            if (error == Stop.UNREADABLE) return new Stopped<>(error);
+            boolean hidden = error != null;
             var entries = connection.path(query.entries());
             var more = connection.at("/pageInfo/hasNextPage");
             var cursor = connection.at("/pageInfo/endCursor");

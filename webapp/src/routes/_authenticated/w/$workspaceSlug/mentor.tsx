@@ -4,7 +4,7 @@ import { useState } from "react";
 import {
 	getMentorActivityInfiniteOptions,
 	listNotesOptions,
-	listConnectedToolsOptions,
+	listToolsOptions,
 	listConversationsOptions,
 	searchMessagesInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
@@ -155,21 +155,22 @@ function Notes() {
 }
 function Tools() {
 	const path = Route.useParams();
-	const tools = useQuery({ ...listConnectedToolsOptions({ path }), ...personal });
+	const tools = useQuery({ ...listToolsOptions({ path }), ...personal });
 	if (tools.isError) {
 		return <p role="alert">We could not load connected tools.</p>;
 	}
 	if (!tools.data) {
 		return <p role="status">Loading tools…</p>;
 	}
-	if (tools.data.length === 0) {
+	const connected = tools.data.filter((tool) => tool.connected);
+	if (connected.length === 0) {
 		return <p>No connected tools.</p>;
 	}
 	return (
 		<ul className="divide-y">
-			{tools.data.map((tool) => (
-				<li key={tool.connection} className="py-3">
-					{tool.provider}
+			{connected.map((tool) => (
+				<li key={tool.key} className="py-3">
+					{tool.name}
 				</li>
 			))}
 		</ul>

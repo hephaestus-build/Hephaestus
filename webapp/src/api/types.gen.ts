@@ -553,7 +553,6 @@ export type AdmittedWorkDetail = {
 	item: AdmittedWorkItem;
 	omitted?: number;
 	outcome?: ActivityOutcome;
-	outline?: OutlineDetail;
 	relations: Array<WorkRelation>;
 	results?: Array<WorkResult>;
 	revision?: string;
@@ -1442,11 +1441,6 @@ export type ConnectSlackRequest = {
 	kind: "SLACK";
 };
 
-export type ConnectedTool = {
-	connection: string;
-	provider: string;
-};
-
 /**
  * A connection, with what is known about its token and what is wrong with it
  */
@@ -1619,6 +1613,32 @@ export type ConnectionSyncStatus = {
 	 * Whether the vendor webhook registration is present; null if not applicable/unknown
 	 */
 	webhookRegistered?: boolean;
+};
+
+/**
+ * Live state of the stored token of a connection
+ */
+export type ConnectionTokenState = {
+	/**
+	 * Whether the provider still accepts the stored token. False means revoked, expired or rejected.
+	 */
+	accepted: boolean;
+	/**
+	 * When the token expires. Absent for a token without an expiry.
+	 */
+	expiresAt?: Date;
+	/**
+	 * Last four characters of the token, as the provider reports them
+	 */
+	last4?: string;
+	/**
+	 * When the provider last saw the token used
+	 */
+	lastActiveAt?: Date;
+	/**
+	 * The token's name at the provider. Absent if the token cannot read its own description.
+	 */
+	name?: string;
 };
 
 export type ConsentStatus = {
@@ -2174,22 +2194,6 @@ export type CopyWords = {
 	summary?: string;
 };
 
-export type Coverage = {
-	/**
-	 * Whether everything the tool has here was read once
-	 */
-	complete: boolean;
-	/**
-	 * Work up to this time can be missing
-	 */
-	gapFrom?: Date;
-	lastReadAt?: Date;
-	/**
-	 * Start of what was read; absent if it is not known
-	 */
-	since?: Date;
-};
-
 export type CreateConnectionRequest =
 	| ({
 			kind: "GITHUB";
@@ -2638,8 +2642,30 @@ export type CursorPageDtoFailedEvent = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
+export type CursorPageDtoGitHubMember = {
+	content: Array<GitHubMember>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
 export type CursorPageDtoGitLabGroup = {
 	content: Array<GitLabGroup>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoGitLabMember = {
+	content: Array<GitLabMember>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -2684,6 +2710,17 @@ export type CursorPageDtoMentorMatch = {
  */
 export type CursorPageDtoMyReview = {
 	content: Array<MyReview>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoOutlineDocumentRow = {
+	content: Array<OutlineDocumentRow>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -3853,6 +3890,14 @@ export type GetStartedRequest = {
 	hidden: boolean;
 };
 
+export type GitHubAccountRole = {
+	accountKey: string;
+	/**
+	 * Absent if it is not known
+	 */
+	role?: ToolRole;
+};
+
 export type GitHubAccountType = "USER" | "ORGANIZATION";
 
 export type GitHubDetail = {
@@ -3942,6 +3987,35 @@ export type GitHubInstallationStatus = "PENDING" | "DECLINED" | "ADOPTED";
 
 export type GitHubInstallationWait = "APPROVAL" | "CONNECTION" | "DELETION";
 
+export type GitHubMember = {
+	/**
+	 * One for each account of the person in this organization or team
+	 */
+	memberships: Array<GitHubAccountRole>;
+	person: Person;
+};
+
+export type GitHubMembership = {
+	/**
+	 * The organization or the team
+	 */
+	id: string;
+	/**
+	 * Absent if it is not known
+	 */
+	role?: ToolRole;
+};
+
+/**
+ * Where one account of a person is on GitHub, as far as you can see
+ */
+export type GitHubMemberships = {
+	accountKey: string;
+	organizations: Array<GitHubMembership>;
+	personKey: string;
+	teams: Array<GitHubMembership>;
+};
+
 /**
  * What GitHub says about merging a pull request. Each null value is not known.
  */
@@ -3958,6 +4032,97 @@ export type GitHubMerge = {
 	mergeable?: boolean;
 	mergedAt?: Date;
 	mergedBy?: UserInfo;
+};
+
+export type GitHubOrganization = {
+	avatarUrl?: string;
+	id: string;
+	/**
+	 * The name in GitHub addresses
+	 */
+	login: string;
+	/**
+	 * Whether you can see who is in it
+	 */
+	membersVisible: boolean;
+	name: string;
+	/**
+	 * The host of the GitHub server, such as github.com
+	 */
+	server: string;
+	url?: string;
+};
+
+export type GitHubRepository = {
+	/**
+	 * Whether Hephaestus read all work of it once
+	 */
+	complete: boolean;
+	id: string;
+	name: string;
+	/**
+	 * Absent if you cannot see the organization
+	 */
+	organizationId?: string;
+	/**
+	 * The host of the GitHub server, such as github.com
+	 */
+	server: string;
+	/**
+	 * The teams that have this repository, only those that you can see
+	 */
+	teamIds: Array<string>;
+	/**
+	 * When Hephaestus last read its work; absent if it did not yet
+	 */
+	updatedAt?: Date;
+	url?: string;
+};
+
+export type GitHubTeam = {
+	/**
+	 * Whether an admin hid the team from the members. Only workspace admins get it
+	 */
+	hidden?: boolean;
+	id: string;
+	/**
+	 * Whether you can see who is in it
+	 */
+	membersVisible: boolean;
+	name: string;
+	/**
+	 * Absent if you cannot see the organization
+	 */
+	organizationId?: string;
+	/**
+	 * The team that contains this one, if you can see it
+	 */
+	parentTeamId?: string;
+	/**
+	 * The host of the GitHub server, such as github.com
+	 */
+	server: string;
+	url?: string;
+};
+
+export type GitLabAccountRole = {
+	accountKey: string;
+	/**
+	 * When GitLab ends the membership
+	 */
+	expiresAt?: Date;
+	/**
+	 * The group that gives the membership; absent if you cannot see it
+	 */
+	fromGroupId?: string;
+	/**
+	 * How the account came to be in the group; absent if GitLab did not say it
+	 */
+	origin?: PlaceReaderMembershipOrigin;
+	/**
+	 * Absent if it is not known
+	 */
+	role?: ToolRole;
 };
 
 export type GitLabDetail = {
@@ -4022,6 +4187,46 @@ export type GitLabGroup = {
 	 * Group web URL
 	 */
 	webUrl?: string;
+};
+
+export type GitLabMember = {
+	/**
+	 * One for each account of the person in this group
+	 */
+	memberships: Array<GitLabAccountRole>;
+	person: Person;
+};
+
+export type GitLabMembership = {
+	/**
+	 * When GitLab ends the membership
+	 */
+	expiresAt?: Date;
+	/**
+	 * The group that gives the membership; absent if you cannot see it
+	 */
+	fromGroupId?: string;
+	/**
+	 * The group
+	 */
+	id: string;
+	/**
+	 * How the account came to be in the group; absent if GitLab did not say it
+	 */
+	origin?: PlaceReaderMembershipOrigin;
+	/**
+	 * Absent if it is not known
+	 */
+	role?: ToolRole;
+};
+
+/**
+ * Where one account of a person is on GitLab, as far as you can see. A group that the account is in only because it is in a group above is left out
+ */
+export type GitLabMemberships = {
+	accountKey: string;
+	groups: Array<GitLabMembership>;
+	personKey: string;
 };
 
 /**
@@ -6252,32 +6457,6 @@ export type OutcomeVector = {
 };
 
 /**
- * Live state of the API key behind the workspace's Outline connection
- */
-export type OutlineApiKeyStatus = {
-	/**
-	 * Whether Outline still accepts the stored key. False means revoked, expired or rejected.
-	 */
-	accepted: boolean;
-	/**
-	 * When the key lapses. Absent for a key created without an expiry.
-	 */
-	expiresAt?: Date;
-	/**
-	 * Last four characters of the key, as Outline reports them
-	 */
-	last4?: string;
-	/**
-	 * When Outline last saw the key used
-	 */
-	lastActiveAt?: Date;
-	/**
-	 * The key's name in Outline. Absent when the key cannot list itself (a scoped key, or one owned by a user who cannot see it) — sync is unaffected.
-	 */
-	name?: string;
-};
-
-/**
  * A mirrored Outline collection with its sync state and live document count
  */
 export type OutlineCollection = {
@@ -6376,6 +6555,37 @@ export type OutlineCollectionCandidate = {
 
 export type OutlineCollectionMirrorState = "ENABLED" | "PAUSED" | "DELETED";
 
+export type OutlineCollectionRow = {
+	/**
+	 * Whether all documents in it were read at least once
+	 */
+	complete: boolean;
+	id: string;
+	/**
+	 * Absent if Outline gave no name
+	 */
+	name?: string;
+	state: OutlineCollectionState;
+	/**
+	 * When all documents in it were last read; absent if that did not happen yet
+	 */
+	updatedAt?: Date;
+};
+
+export type OutlineCollectionState = "ACTIVE" | "ARCHIVED";
+
+export type OutlineCollectionSummary = {
+	collectionId: string;
+	documents: WorkCount;
+	lastEditedAt: Date;
+	quiet: WorkCount;
+	reference: VisibleReference;
+	/**
+	 * Absent as in the total
+	 */
+	unresolved?: WorkCount;
+};
+
 export type OutlineCollectionSyncStatus = "PENDING" | "COMPLETE";
 
 export type OutlineComment = {
@@ -6395,15 +6605,82 @@ export type OutlineComparison = {
 	before: string;
 };
 
-export type OutlineDetail = {
+export type OutlineDay = {
+	day: Date;
+	/**
+	 * Documents with a publication or a saved revision on this day
+	 */
+	documents: WorkCount;
+};
+
+export type OutlineDocument = {
 	author?: VisibleReference;
 	collectionColor?: string;
 	collectionIcon?: string;
 	comments: Array<OutlineComment>;
+	history: Array<SourceOccurrence>;
 	publishedAt?: Date;
-	revision?: string;
 	revisions: Array<OutlineRevision>;
 	text?: string;
+};
+
+export type OutlineDocumentPage = {
+	document: OutlineDocument;
+	work: WorkItemPage;
+};
+
+export type OutlineDocumentRow = {
+	author?: VisibleReference;
+	collectionId: string;
+	id: string;
+	/**
+	 * The last edit, also if its author is not shown
+	 */
+	lastEditedAt: Date;
+	/**
+	 * Absent if the last edit has no author that you may see
+	 */
+	lastEditedBy?: VisibleReference;
+	/**
+	 * The document that contains it; absent at the top, and if you may not open that one
+	 */
+	parentDocumentId?: string;
+	publishedAt: Date;
+	reference: VisibleReference;
+	/**
+	 * Revisions that match the filter and whose author you may see
+	 */
+	revisions: number;
+	unresolvedComments: number;
+	/**
+	 * When the oldest unresolved comment was written
+	 */
+	unresolvedSince?: Date;
+};
+
+/**
+ * What happened to the documents that you may open and that match the filter. Each number has the query that lists exactly its documents
+ */
+export type OutlineInsights = {
+	asOf: Date;
+	/**
+	 * The collections with a matching document, by name
+	 */
+	collections: Array<OutlineCollectionSummary>;
+	/**
+	 * Days in UTC with a publication or a saved revision that you may see, oldest first. An edit without a saved revision shows only in lastEditedAt
+	 */
+	days: Array<OutlineDay>;
+	documents: WorkCount;
+	/**
+	 * Documents whose last edit was before quietSince
+	 */
+	quiet: WorkCount;
+	quietSince: Date;
+	/**
+	 * Documents with an unresolved comment; absent if the filter asks for documents without one
+	 */
+	unresolved?: WorkCount;
 };
 
 export type OutlineRevision = {
@@ -6602,10 +6879,6 @@ export type PersonAccount = {
 	 */
 	automatedBy?: PersonAutomatedBy;
 	key: string;
-	/**
-	 * Memberships that you can see. An empty list does not say that there are none
-	 */
-	places: Array<PersonPlace>;
 	reference: VisibleReference;
 };
 
@@ -6706,20 +6979,6 @@ export type PersonMembership = {
 	 * PROVIDER while the connected tool decides the role at each sync, PERSON after somebody set it here. An owner role is always PERSON
 	 */
 	roleSource: MembershipRoleSource;
-};
-
-export type PersonPlace = {
-	expiresAt?: Date;
-	/**
-	 * Key of the place that gives the membership; absent if it is not known
-	 */
-	grantedBy?: string;
-	origin?: PlaceReaderMembershipOrigin;
-	placeKey: string;
-	/**
-	 * A role code of the place's kind; absent if it is not known
-	 */
-	role?: string;
 };
 
 /**
@@ -10994,67 +11253,6 @@ export type SyncResourceState = {
 
 export type SyncResourceStateType = "REPOSITORY" | "CHANNEL" | "COLLECTION";
 
-/**
- * Detailed information about a team including members and repositories
- */
-export type TeamInfo = {
-	connectionId: number;
-	/**
-	 * Description of the team
-	 */
-	description?: string;
-	/**
-	 * Whether the team is hidden from workspace activity
-	 */
-	hidden: boolean;
-	host: string;
-	/**
-	 * Unique identifier of the team
-	 */
-	id: number;
-	kind: string;
-	lastSyncAt?: Date;
-	/**
-	 * Members of the team (excluding bots)
-	 */
-	members: Array<UserInfo>;
-	/**
-	 * Members listed in `members`. Hidden members and bots are neither listed nor counted, so the count gives no unnamed person back by subtraction
-	 */
-	membershipCount: number;
-	membershipUrl?: string;
-	nativeId: number;
-	/**
-	 * Organization the team belongs to
-	 */
-	organization?: string;
-	/**
-	 * ID of the parent team, if this is a sub-team
-	 */
-	parentId?: number;
-	path: string;
-	/**
-	 * Privacy level of the team (SECRET or VISIBLE)
-	 */
-	privacy?: TeamPrivacy;
-	providerId: number;
-	reference: ProviderReference;
-	/**
-	 * Count of repository permissions
-	 */
-	repoPermissionCount: number;
-	/**
-	 * Repositories the team has access to
-	 */
-	repositories: Array<RepositoryInfo>;
-	roster: Array<TeamRosterMember>;
-	/**
-	 * Stable team key for URL filters
-	 */
-	slug: string;
-	webUrl?: string;
-};
-
 export type TeamPrivacy = "SECRET" | "VISIBLE";
 
 /**
@@ -11068,13 +11266,6 @@ export type TeamRef = {
 	reference: ProviderReference;
 	requestedAt?: Date;
 	requestedBy?: UserInfo;
-};
-
-export type TeamRosterMember = {
-	nativeId: number;
-	nativeRole?: string;
-	origin?: string;
-	user: UserInfo;
 };
 
 /**
@@ -11192,16 +11383,13 @@ export type TimeBucketSize = "DAY" | "WEEK" | "MONTH";
 export type Tool = {
 	activities: Array<ActivityWord>;
 	/**
-	 * Whether you can see a place of this tool in the workspace; absent for an instance admin who is not a member
+	 * Whether your access covers a connection of this tool, or you see a place of it. You may still see no work there. False if the tool only takes work that members submit; absent for an instance admin who is not a member
 	 */
 	connected?: boolean;
 	key: IntegrationKind;
 	name: string;
 	placeKinds: Array<PlaceKind>;
-	/**
-	 * The kinds of work that you can see of this tool
-	 */
-	workKinds: Array<WorkOption>;
+	types: Array<WorkType>;
 };
 
 export type ToolCall = {
@@ -11215,6 +11403,17 @@ export type ToolCall = {
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type ToolChoiceTestError = string;
+
+/**
+ * A role that a person has in a tool. It is never a role in the workspace
+ */
+export type ToolRole = {
+	code: string;
+	/**
+	 * What the tool calls the role
+	 */
+	name: string;
+};
 
 /**
  * How many rows match
@@ -11994,16 +12193,9 @@ export type VersionWorkflow = {
 };
 
 /**
- * Whether the members of the workspace see a person or a place.
+ * Whether the members of the workspace see something, such as a person or a team.
  */
 export type Visibility = {
-	hidden: boolean;
-};
-
-/**
- * Whether a team is hidden from workspace activity.
- */
-export type VisibilityUpdate = {
 	hidden: boolean;
 };
 
@@ -12239,7 +12431,7 @@ export type WorkCount = {
 	before?: WorkCountBefore;
 	count: number;
 	/**
-	 * Pass unchanged to the list of work items. Its keys are sorted, so one question has one text
+	 * Pass unchanged to the list that belongs to these numbers: the list of work items, or the tool's own list for the numbers of one tool. Its keys are sorted, so one question has one text
 	 */
 	query: string;
 };
@@ -12512,6 +12704,25 @@ export type WorkItemList = {
 };
 
 /**
+ * What every tool's item has in common, for one reader
+ */
+export type WorkItemPage = {
+	/**
+	 * What the reader can ask Hephaestus to do with this work; absent if not known
+	 */
+	actions?: Array<WorkAction>;
+	asOf: Date;
+	item: AdmittedWorkItem;
+	outcome?: ActivityOutcome;
+	relations: Array<WorkRelation>;
+	results?: Array<WorkResult>;
+	/**
+	 * The revision that the content of the same answer shows
+	 */
+	revision?: string;
+};
+
+/**
  * One item of work with the facts its tool shows in a list
  */
 export type WorkItemRow = {
@@ -12601,55 +12812,9 @@ export type WorkNoun = {
 	one: string;
 };
 
-export type WorkOption = {
-	events: Array<WorkEvent>;
-	group: string;
-	kind: string;
-	name: WorkNoun;
-	onWork: Array<CopyCapability>;
-	part: WorkNoun;
-	peopleRoles: Array<string>;
-	provider: IntegrationKind;
-	roles: Array<AboutRole>;
-	sources: Array<ProviderReference>;
-};
-
-export type WorkOptions = {
-	kinds: Array<WorkOption>;
-};
-
 export type WorkPerson = {
 	person: PersonRef;
 	role: "author" | "assignee" | "reviewer";
-};
-
-/**
- * A place of a connected tool that you can see
- */
-export type WorkPlace = {
-	connections: Array<ProviderOrigin>;
-	/**
-	 * How far work was read; absent if this kind of place holds none
-	 */
-	coverage?: Coverage;
-	/**
-	 * Stable for one place, however many connections reach it
-	 */
-	key: string;
-	/**
-	 * A code of the tool's place kinds; absent if the connection is the place
-	 */
-	kind?: string;
-	/**
-	 * Whether you can see who is in this place
-	 */
-	membersVisible: boolean;
-	/**
-	 * The place that contains this one, if you can see it
-	 */
-	parentKey?: string;
-	reference: VisibleReference;
-	tool: IntegrationKind;
 };
 
 /**
@@ -12700,6 +12865,19 @@ export type WorkSource = {
 	usable: boolean;
 };
 
+export type WorkStatus = {
+	code: string;
+	label: string;
+	/**
+	 * Whether such work is not finished
+	 */
+	open: boolean;
+	/**
+	 * Which people of the item have the next step; absent if it waits for nobody
+	 */
+	waitsFor?: WorkTypeWaitsFor;
+};
+
 export type WorkTestReport = {
 	errors: number;
 	failed: number;
@@ -12719,6 +12897,33 @@ export type WorkTestSuite = {
 	skipped: number;
 	total: number;
 };
+
+/**
+ * One type of work as its tool has it
+ */
+export type WorkType = {
+	events: Array<WorkEvent>;
+	group: string;
+	/**
+	 * The type in addresses and filters, with its tool in front
+	 */
+	key: string;
+	/**
+	 * The stored kind of the item, which tools can share
+	 */
+	kind: string;
+	name: WorkNoun;
+	onWork: Array<CopyCapability>;
+	part: WorkNoun;
+	peopleRoles: Array<string>;
+	roles: Array<AboutRole>;
+	/**
+	 * In the tool's order. An item is in at most one; empty if the type has only activity
+	 */
+	statuses: Array<WorkStatus>;
+};
+
+export type WorkTypeWaitsFor = "AUTHOR" | "REVIEWER" | "ASSIGNEE";
 
 export type Workflow = {
 	meta: WorkflowMeta;
@@ -12934,6 +13139,59 @@ export type WorkspaceAiOption = {
 	conversationReady: boolean;
 	models: Array<WorkspaceAiModel>;
 	practiceReviewsReady: boolean;
+};
+
+export type WorkspaceGitLabGroup = {
+	avatarUrl?: string;
+	/**
+	 * Whether an admin hid the group from the members. Only workspace admins get it
+	 */
+	hidden?: boolean;
+	id: string;
+	/**
+	 * Whether you can see who is in it
+	 */
+	membersVisible: boolean;
+	name: string;
+	/**
+	 * The group that contains this subgroup, if you can see it
+	 */
+	parentGroupId?: string;
+	/**
+	 * The full path on the server
+	 */
+	path: string;
+	/**
+	 * The host of the GitLab server, such as gitlab.com
+	 */
+	server: string;
+	url?: string;
+};
+
+export type WorkspaceGitLabProject = {
+	/**
+	 * Whether Hephaestus read all work of it once
+	 */
+	complete: boolean;
+	/**
+	 * Absent if you cannot see the group
+	 */
+	groupId?: string;
+	id: string;
+	name: string;
+	/**
+	 * The full path on the server
+	 */
+	path: string;
+	/**
+	 * The host of the GitLab server, such as gitlab.com
+	 */
+	server: string;
+	/**
+	 * When Hephaestus last read its work; absent if it did not yet
+	 */
+	updatedAt?: Date;
+	url?: string;
 };
 
 /**
@@ -23574,41 +23832,6 @@ export type CountWorkspaceConfigAuditEventsResponses = {
 export type CountWorkspaceConfigAuditEventsResponse =
 	CountWorkspaceConfigAuditEventsResponses[keyof CountWorkspaceConfigAuditEventsResponses];
 
-export type ListConnectedToolsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/connected-tools";
-};
-
-export type ListConnectedToolsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListConnectedToolsError = ListConnectedToolsErrors[keyof ListConnectedToolsErrors];
-
-export type ListConnectedToolsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<ConnectedTool>;
-};
-
-export type ListConnectedToolsResponse =
-	ListConnectedToolsResponses[keyof ListConnectedToolsResponses];
-
 export type ListData = {
 	body?: never;
 	path: {
@@ -23760,50 +23983,6 @@ export type GetIntegrationCatalogResponses = {
 
 export type GetIntegrationCatalogResponse =
 	GetIntegrationCatalogResponses[keyof GetIntegrationCatalogResponses];
-
-export type GetOutlineApiKeyStatusData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/connections/outline/api-key";
-};
-
-export type GetOutlineApiKeyStatusErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no ACTIVE Outline connection
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOutlineApiKeyStatusError =
-	GetOutlineApiKeyStatusErrors[keyof GetOutlineApiKeyStatusErrors];
-
-export type GetOutlineApiKeyStatusResponses = {
-	/**
-	 * API key state returned
-	 */
-	200: OutlineApiKeyStatus;
-};
-
-export type GetOutlineApiKeyStatusResponse =
-	GetOutlineApiKeyStatusResponses[keyof GetOutlineApiKeyStatusResponses];
 
 export type ListConnectionProviderResourceCleanupsData = {
 	body?: never;
@@ -24153,6 +24332,63 @@ export type ListConnectionSyncResourcesResponses = {
 
 export type ListConnectionSyncResourcesResponse =
 	ListConnectionSyncResourcesResponses[keyof ListConnectionSyncResourcesResponses];
+
+export type GetConnectionTokenStateData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/token";
+};
+
+export type GetConnectionTokenStateErrors = {
+	/**
+	 * The account is not an admin of this workspace or needs a recent sign-in
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no active connection with this ID, or the connection has no token
+	 */
+	404: ProblemDetail;
+	/**
+	 * Hephaestus cannot read the state of a token of this integration
+	 */
+	409: ProblemDetail;
+	/**
+	 * The provider gave no answer about the token
+	 */
+	502: ProblemDetail;
+	/**
+	 * The provider limits requests; Retry-After says when to try again
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetConnectionTokenStateError =
+	GetConnectionTokenStateErrors[keyof GetConnectionTokenStateErrors];
+
+export type GetConnectionTokenStateResponses = {
+	/**
+	 * The state of the stored token
+	 */
+	200: ConnectionTokenState;
+};
+
+export type GetConnectionTokenStateResponse =
+	GetConnectionTokenStateResponses[keyof GetConnectionTokenStateResponses];
 
 export type ReplaceConnectionTokenData = {
 	body: ReplaceConnectionTokenRequest;
@@ -27910,7 +28146,6 @@ export type ListPeopleData = {
 		workspaceSlug: string;
 	};
 	query?: {
-		place?: Array<string>;
 		tool?: Array<string>;
 		q?: string;
 		member?: boolean;
@@ -28206,81 +28441,6 @@ export type ResetPersonRoleResponses = {
 };
 
 export type ResetPersonRoleResponse = ResetPersonRoleResponses[keyof ResetPersonRoleResponses];
-
-export type ListPlacesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		tool?: string;
-		kind?: string;
-		parent?: string;
-		q?: string;
-		followed?: string;
-	};
-	url: "/workspaces/{workspaceSlug}/places";
-};
-
-export type ListPlacesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListPlacesError = ListPlacesErrors[keyof ListPlacesErrors];
-
-export type ListPlacesResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<WorkPlace>;
-};
-
-export type ListPlacesResponse = ListPlacesResponses[keyof ListPlacesResponses];
-
-export type GetPlaceData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		placeKey: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/places/{placeKey}";
-};
-
-export type GetPlaceErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPlaceError = GetPlaceErrors[keyof GetPlaceErrors];
-
-export type GetPlaceResponses = {
-	/**
-	 * OK
-	 */
-	200: WorkPlace;
-};
-
-export type GetPlaceResponse = GetPlaceResponses[keyof GetPlaceResponses];
 
 export type ListAdoptablePracticesData = {
 	body?: never;
@@ -34211,74 +34371,6 @@ export type GetWorkspaceSyncProgressResponses = {
 export type GetWorkspaceSyncProgressResponse =
 	GetWorkspaceSyncProgressResponses[keyof GetWorkspaceSyncProgressResponses];
 
-export type GetAllTeamsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/teams";
-};
-
-export type GetAllTeamsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetAllTeamsError = GetAllTeamsErrors[keyof GetAllTeamsErrors];
-
-export type GetAllTeamsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<TeamInfo>;
-};
-
-export type GetAllTeamsResponse = GetAllTeamsResponses[keyof GetAllTeamsResponses];
-
-export type UpdateTeamVisibilityData = {
-	body: VisibilityUpdate;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		id: number;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/teams/{id}/visibility";
-};
-
-export type UpdateTeamVisibilityErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdateTeamVisibilityError =
-	UpdateTeamVisibilityErrors[keyof UpdateTeamVisibilityErrors];
-
-export type UpdateTeamVisibilityResponses = {
-	/**
-	 * OK
-	 */
-	200: unknown;
-};
-
 export type ListToolsData = {
 	body?: never;
 	path: {
@@ -34347,40 +34439,6 @@ export type GetUsersWithTeamsResponses = {
 
 export type GetUsersWithTeamsResponse =
 	GetUsersWithTeamsResponses[keyof GetUsersWithTeamsResponses];
-
-export type GetWorkOptionsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/work-options";
-};
-
-export type GetWorkOptionsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetWorkOptionsError = GetWorkOptionsErrors[keyof GetWorkOptionsErrors];
-
-export type GetWorkOptionsResponses = {
-	/**
-	 * OK
-	 */
-	200: WorkOptions;
-};
-
-export type GetWorkOptionsResponse = GetWorkOptionsResponses[keyof GetWorkOptionsResponses];
 
 export type GetSourceActivityData = {
 	body?: never;
@@ -34616,6 +34674,457 @@ export type GetWorkDurationsResponses = {
 
 export type GetWorkDurationsResponse = GetWorkDurationsResponses[keyof GetWorkDurationsResponses];
 
+export type ListGitHubMembershipsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query: {
+		person: Array<string>;
+	};
+	url: "/workspaces/{workspaceSlug}/work/github/memberships";
+};
+
+export type ListGitHubMembershipsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitHubMembershipsError =
+	ListGitHubMembershipsErrors[keyof ListGitHubMembershipsErrors];
+
+export type ListGitHubMembershipsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<GitHubMemberships>;
+};
+
+export type ListGitHubMembershipsResponse =
+	ListGitHubMembershipsResponses[keyof ListGitHubMembershipsResponses];
+
+export type ListGitHubOrganizationsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/github/organizations";
+};
+
+export type ListGitHubOrganizationsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitHubOrganizationsError =
+	ListGitHubOrganizationsErrors[keyof ListGitHubOrganizationsErrors];
+
+export type ListGitHubOrganizationsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<GitHubOrganization>;
+};
+
+export type ListGitHubOrganizationsResponse =
+	ListGitHubOrganizationsResponses[keyof ListGitHubOrganizationsResponses];
+
+export type ListGitHubOrganizationMembersData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: {
+		q?: string;
+		automated?: boolean;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/github/organizations/{id}/members";
+};
+
+export type ListGitHubOrganizationMembersErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitHubOrganizationMembersError =
+	ListGitHubOrganizationMembersErrors[keyof ListGitHubOrganizationMembersErrors];
+
+export type ListGitHubOrganizationMembersResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoGitHubMember;
+};
+
+export type ListGitHubOrganizationMembersResponse =
+	ListGitHubOrganizationMembersResponses[keyof ListGitHubOrganizationMembersResponses];
+
+export type ListGitHubRepositoriesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/github/repositories";
+};
+
+export type ListGitHubRepositoriesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitHubRepositoriesError =
+	ListGitHubRepositoriesErrors[keyof ListGitHubRepositoriesErrors];
+
+export type ListGitHubRepositoriesResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<GitHubRepository>;
+};
+
+export type ListGitHubRepositoriesResponse =
+	ListGitHubRepositoriesResponses[keyof ListGitHubRepositoriesResponses];
+
+export type ListGitHubTeamsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/github/teams";
+};
+
+export type ListGitHubTeamsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitHubTeamsError = ListGitHubTeamsErrors[keyof ListGitHubTeamsErrors];
+
+export type ListGitHubTeamsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<GitHubTeam>;
+};
+
+export type ListGitHubTeamsResponse = ListGitHubTeamsResponses[keyof ListGitHubTeamsResponses];
+
+export type UpdateGitHubTeamData = {
+	body: Visibility;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/github/teams/{id}";
+};
+
+export type UpdateGitHubTeamErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateGitHubTeamError = UpdateGitHubTeamErrors[keyof UpdateGitHubTeamErrors];
+
+export type UpdateGitHubTeamResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type UpdateGitHubTeamResponse = UpdateGitHubTeamResponses[keyof UpdateGitHubTeamResponses];
+
+export type ListGitHubTeamMembersData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: {
+		q?: string;
+		automated?: boolean;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/github/teams/{id}/members";
+};
+
+export type ListGitHubTeamMembersErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitHubTeamMembersError =
+	ListGitHubTeamMembersErrors[keyof ListGitHubTeamMembersErrors];
+
+export type ListGitHubTeamMembersResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoGitHubMember;
+};
+
+export type ListGitHubTeamMembersResponse =
+	ListGitHubTeamMembersResponses[keyof ListGitHubTeamMembersResponses];
+
+export type ListWorkspaceGitLabGroupsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/gitlab/groups";
+};
+
+export type ListWorkspaceGitLabGroupsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListWorkspaceGitLabGroupsError =
+	ListWorkspaceGitLabGroupsErrors[keyof ListWorkspaceGitLabGroupsErrors];
+
+export type ListWorkspaceGitLabGroupsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<WorkspaceGitLabGroup>;
+};
+
+export type ListWorkspaceGitLabGroupsResponse =
+	ListWorkspaceGitLabGroupsResponses[keyof ListWorkspaceGitLabGroupsResponses];
+
+export type UpdateGitLabGroupData = {
+	body: Visibility;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/gitlab/groups/{id}";
+};
+
+export type UpdateGitLabGroupErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateGitLabGroupError = UpdateGitLabGroupErrors[keyof UpdateGitLabGroupErrors];
+
+export type UpdateGitLabGroupResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type UpdateGitLabGroupResponse =
+	UpdateGitLabGroupResponses[keyof UpdateGitLabGroupResponses];
+
+export type ListGitLabGroupMembersData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: {
+		q?: string;
+		automated?: boolean;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/gitlab/groups/{id}/members";
+};
+
+export type ListGitLabGroupMembersErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitLabGroupMembersError =
+	ListGitLabGroupMembersErrors[keyof ListGitLabGroupMembersErrors];
+
+export type ListGitLabGroupMembersResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoGitLabMember;
+};
+
+export type ListGitLabGroupMembersResponse =
+	ListGitLabGroupMembersResponses[keyof ListGitLabGroupMembersResponses];
+
+export type ListGitLabMembershipsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query: {
+		person: Array<string>;
+	};
+	url: "/workspaces/{workspaceSlug}/work/gitlab/memberships";
+};
+
+export type ListGitLabMembershipsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitLabMembershipsError =
+	ListGitLabMembershipsErrors[keyof ListGitLabMembershipsErrors];
+
+export type ListGitLabMembershipsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<GitLabMemberships>;
+};
+
+export type ListGitLabMembershipsResponse =
+	ListGitLabMembershipsResponses[keyof ListGitLabMembershipsResponses];
+
+export type ListWorkspaceGitLabProjectsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/gitlab/projects";
+};
+
+export type ListWorkspaceGitLabProjectsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListWorkspaceGitLabProjectsError =
+	ListWorkspaceGitLabProjectsErrors[keyof ListWorkspaceGitLabProjectsErrors];
+
+export type ListWorkspaceGitLabProjectsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<WorkspaceGitLabProject>;
+};
+
+export type ListWorkspaceGitLabProjectsResponse =
+	ListWorkspaceGitLabProjectsResponses[keyof ListWorkspaceGitLabProjectsResponses];
+
 export type ListWorkItemsData = {
 	body?: never;
 	path: {
@@ -34731,6 +35240,145 @@ export type GetWorkItemResponses = {
 
 export type GetWorkItemResponse = GetWorkItemResponses[keyof GetWorkItemResponses];
 
+export type ListOutlineReadableCollectionsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/outline/collections";
+};
+
+export type ListOutlineReadableCollectionsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListOutlineReadableCollectionsError =
+	ListOutlineReadableCollectionsErrors[keyof ListOutlineReadableCollectionsErrors];
+
+export type ListOutlineReadableCollectionsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<OutlineCollectionRow>;
+};
+
+export type ListOutlineReadableCollectionsResponse =
+	ListOutlineReadableCollectionsResponses[keyof ListOutlineReadableCollectionsResponses];
+
+export type ListOutlineDocumentsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * ids of collections
+		 */
+		collection?: Array<string>;
+		/**
+		 * who published it or saved a revision in the range: keys of people, or <code>me</code>
+		 */
+		person?: Array<string>;
+		/**
+		 * the first UTC day with a publication or a saved revision that the reader may see
+		 */
+		from?: Date;
+		/**
+		 * the UTC day after the last one
+		 */
+		to?: Date;
+		/**
+		 * documents without an edit since the start of this UTC day
+		 */
+		quietSince?: Date;
+		/**
+		 * whether it has an unresolved comment
+		 */
+		unresolved?: boolean;
+		/**
+		 * words in the title
+		 */
+		q?: string;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/outline/documents";
+};
+
+export type ListOutlineDocumentsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListOutlineDocumentsError =
+	ListOutlineDocumentsErrors[keyof ListOutlineDocumentsErrors];
+
+export type ListOutlineDocumentsResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoOutlineDocumentRow;
+};
+
+export type ListOutlineDocumentsResponse =
+	ListOutlineDocumentsResponses[keyof ListOutlineDocumentsResponses];
+
+export type GetOutlineDocumentData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/outline/documents/{itemId}";
+};
+
+export type GetOutlineDocumentErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOutlineDocumentError = GetOutlineDocumentErrors[keyof GetOutlineDocumentErrors];
+
+export type GetOutlineDocumentResponses = {
+	/**
+	 * OK
+	 */
+	200: OutlineDocumentPage;
+};
+
+export type GetOutlineDocumentResponse =
+	GetOutlineDocumentResponses[keyof GetOutlineDocumentResponses];
+
 export type GetOutlineComparisonData = {
 	body?: never;
 	path: {
@@ -34744,7 +35392,7 @@ export type GetOutlineComparisonData = {
 		from: string;
 		to: string;
 	};
-	url: "/workspaces/{workspaceSlug}/work/outline/{itemId}/comparison";
+	url: "/workspaces/{workspaceSlug}/work/outline/documents/{itemId}/comparison";
 };
 
 export type GetOutlineComparisonErrors = {
@@ -34770,6 +35418,70 @@ export type GetOutlineComparisonResponses = {
 
 export type GetOutlineComparisonResponse =
 	GetOutlineComparisonResponses[keyof GetOutlineComparisonResponses];
+
+export type GetOutlineInsightsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * ids of collections
+		 */
+		collection?: Array<string>;
+		/**
+		 * who published it or saved a revision in the range: keys of people, or <code>me</code>
+		 */
+		person?: Array<string>;
+		/**
+		 * the first UTC day with a publication or a saved revision that the reader may see
+		 */
+		from?: Date;
+		/**
+		 * the UTC day after the last one
+		 */
+		to?: Date;
+		/**
+		 * documents without an edit since the start of this UTC day
+		 */
+		quietSince?: Date;
+		/**
+		 * whether it has an unresolved comment
+		 */
+		unresolved?: boolean;
+		/**
+		 * words in the title
+		 */
+		q?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/work/outline/insights";
+};
+
+export type GetOutlineInsightsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOutlineInsightsError = GetOutlineInsightsErrors[keyof GetOutlineInsightsErrors];
+
+export type GetOutlineInsightsResponses = {
+	/**
+	 * OK
+	 */
+	200: OutlineInsights;
+};
+
+export type GetOutlineInsightsResponse =
+	GetOutlineInsightsResponses[keyof GetOutlineInsightsResponses];
 
 export type GetWorkSourcesData = {
 	body?: never;

@@ -1,5 +1,6 @@
-import type { ItemEventOption, WorkOption } from "@/api/types.gen";
+import type { ItemEventOption } from "@/api/types.gen";
 import { ITEM_KIND, workKindFilterLabel, itemKindRank } from "@/lib/item-kinds";
+import type { WorkOption } from "@/lib/work-options";
 
 const ITEM_KIND_HINTS: Record<string, string> = {
 	[ITEM_KIND.pullRequest]: "Reviews a proposed code change",

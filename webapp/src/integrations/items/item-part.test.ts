@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import type { GetWorkItemResponse } from "@/api/types.gen";
+import { ownDocument } from "@/integrations/outline/items/document/own-document";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { filePart } from "./file-part";
 import { partLabel } from "./item-part";
@@ -69,17 +70,19 @@ it("names only the part that the reader received, including an id with colons", 
 
 it("only names Outline headings the passage view can open", () => {
 	const reference = exampleReference({ provider: "OUTLINE", kind: "docs.document", id: "guide" });
-	const response = {
-		item: { id: "6", kind: reference.kind, reference },
-		asOf: new Date(0),
-		history: [],
-		relations: [],
-		outline: {
+	const response = ownDocument({
+		work: {
+			item: { id: "6", kind: reference.kind, reference },
+			asOf: new Date(0),
+			relations: [],
+		},
+		document: {
 			comments: [],
 			revisions: [],
+			history: [],
 			text: "## Getting started ##\n\n~~~sh\n# private sample\n~~~",
 		},
-	};
+	});
 	expect(partLabel("passage:private sample", response)).toBeNull();
 	expect(partLabel("passage:Getting started", response)).toBe("Getting started");
 });

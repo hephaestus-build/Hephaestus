@@ -210,6 +210,9 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
                             SlackMonitoredChannelDTO.ReadersNotice.POSTING,
                             SlackMonitoredChannelDTO.ReadersNotice.NOT_POSTED);
         postReadersNotice(List.of("C2", "C-UNKNOWN")).expectStatus().isNotFound();
+        seedChannel(workspace.getId(), "C4", ConsentState.ACTIVE, Instant.now());
+        jdbc.update("UPDATE slack_monitored_channel SET connection_id=NULL WHERE slack_channel_id='C4'");
+        postReadersNotice(List.of("C2", "C4")).expectStatus().isNotFound();
         postReadersNotice(List.of()).expectStatus().isBadRequest();
 
         assertThat(jdbc.queryForList(

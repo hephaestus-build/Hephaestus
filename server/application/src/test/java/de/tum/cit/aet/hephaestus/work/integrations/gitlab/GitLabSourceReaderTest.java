@@ -185,7 +185,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         when(facts.getHeadRefOid()).thenReturn("c".repeat(40));
         assertThat(reader.read(ACCESS, pinned)).isEmpty();
         var calibration = new Access(1, 6, "calibration", "case", 1, "OPERATIONAL");
-        when(permissions.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+        when(permissions.permits(ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(true);
         var original = reader.authorize(calibration, ITEM, version.value()).orElseThrow();
         connect(HOST, 5, 2);
@@ -207,7 +207,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var grant = Optional.of(new RepositoryReadAccess.Grant(NOW.plusSeconds(5), "grant"));
         when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES))).thenReturn(grant);
         when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES, Feature.FILES))).thenReturn(grant);
-        when(permissions.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+        when(permissions.permits(ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(true);
         when(catalog.isSourceUsePermitted(any(), eq(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)))
                 .thenReturn(true);

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.people;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.RoleSource;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -89,22 +88,5 @@ public record PersonDTO(
                     description =
                             "Who says that the account is automated. Only workspace admins get it. An admin can take"
                                     + " back only ADMIN")
-            AutomatedBy automatedBy,
-
-            @NonNull
-            @Schema(description = "Memberships that you can see. An empty list does not say that there are none")
-            List<PersonPlaceDTO> places) {}
-
-    public record PersonPlaceDTO(
-            @NonNull String placeKey,
-
-            @Nullable @Schema(description = "A role code of the place's kind; absent if it is not known")
-            String role,
-
-            PlaceReader.@Nullable MembershipOrigin origin,
-
-            @Nullable @Schema(description = "Key of the place that gives the membership; absent if it is not known")
-            String grantedBy,
-
-            @Nullable Instant expiresAt) {}
+            AutomatedBy automatedBy) {}
 }

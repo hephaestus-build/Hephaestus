@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.sync.CronSchedules;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -81,6 +82,11 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     }
 
     @Override
+    public @Nullable Duration syncInterval() {
+        return CronSchedules.interval(syncSchedulerProperties.cron(), clock);
+    }
+
+    @Override
     public ConnectionSyncDetails describe(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
         // GitHub registers the webhook with the installation. A person can register one for a token connection, and
@@ -98,7 +104,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
         return new ConnectionSyncDetails(
                 webhookRegistered,
                 CronSchedules.nextRun(syncSchedulerProperties.cron(), clock),
-                CronSchedules.interval(syncSchedulerProperties.cron(), clock),
+                syncInterval(),
                 gitHub.limitOf(workspaceId, connectionId).orElse(null),
                 ScmBackfillRollup.summarize(
                         syncSchedulerProperties.backfill().enabled(),
