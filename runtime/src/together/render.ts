@@ -189,6 +189,33 @@ export const offersText = (offers: Java["offers"]["response"]["offers"]) =>
 					].join("\n"),
 				)
 				.join("\n")}`;
+type PlanOf = NonNullable<Picture["item"]>;
+function entryText(entry: PlanOf["entries"][number], problems: PlanOf["problems"]) {
+	const problem = problems.find((one) => one.id === entry.problem);
+	const place = entry.place === "work" ? "on the work" : "in private";
+	const about = [
+		...(problem?.where ?? []).map(
+			({ path, line }) => `${path}${line === undefined ? "" : `:${String(line)}`}`,
+		),
+		...(problem?.names ?? []),
+	];
+	const notes = [
+		about.length === 0 ? "" : `it is about ${about.join(", ")}`,
+		problem?.personal === true ? "for this person only" : "",
+		problem?.serious === true && entry.place === "work" && entry.state === "planned"
+			? "serious: a talk in private does not close it here and quiet does not delay it; leave it out only if it is fixed, saidThere (on this work already) or wrong (after a look at the code), and say why; what a person prefers decides how and when you say it, never whether"
+			: "",
+		problem !== undefined && problem.state !== "open" ? `the result is ${problem.state}` : "",
+		entry.owes === true ? "the result changed after it was said: a correction is owed" : "",
+		entry.unsure === true
+			? "nobody could prove that it was sent: do not write it again, a person decides"
+			: "",
+		entry.blocked === undefined ? "" : `it cannot be said here now: ${entry.blocked}`,
+		entry.because === undefined ? "" : `left out: ${entry.because}`,
+		entry.reason ?? "",
+	].filter((note) => note !== "");
+	return `- ${entry.key}: for ${entry.person} ${place}, ${entry.state}${notes.length === 0 ? "" : ` (${notes.join("; ")})`}`;
+}
 /** What runs, what is open and what was said on a matter. */
 export function pictureText(picture: Picture, session?: Address) {
 	const open = picture.open.map(
@@ -212,34 +239,7 @@ export function pictureText(picture: Picture, session?: Address) {
 			`The item is at number ${String(item.n)}, revision ${item.revision}.`,
 			...section(
 				"Feedback plan",
-				item.entries.map((entry) => {
-					const problem = item.problems.find((one) => one.id === entry.problem);
-					const place = entry.place === "work" ? "on the work" : "in private";
-					const about = [
-						...(problem?.where ?? []).map(
-							({ path, line }) => `${path}${line === undefined ? "" : `:${String(line)}`}`,
-						),
-						...(problem?.names ?? []),
-					];
-					const notes = [
-						about.length === 0 ? "" : `it is about ${about.join(", ")}`,
-						problem?.personal === true ? "for this person only" : "",
-						problem?.serious === true && entry.place === "work" && entry.state === "planned"
-							? "serious: a talk in private does not close it here and quiet does not delay it; leave it out only if it is fixed, saidThere (on this work already) or wrong (after a look at the code), and say why; what a person prefers decides how and when you say it, never whether"
-							: "",
-						problem !== undefined && problem.state !== "open"
-							? `the result is ${problem.state}`
-							: "",
-						entry.owes === true ? "the result changed after it was said: a correction is owed" : "",
-						entry.unsure === true
-							? "nobody could prove that it was sent: do not write it again, a person decides"
-							: "",
-						entry.blocked === undefined ? "" : `it cannot be said here now: ${entry.blocked}`,
-						entry.because === undefined ? "" : `left out: ${entry.because}`,
-						entry.reason ?? "",
-					].filter((note) => note !== "");
-					return `- ${entry.key}: for ${entry.person} ${place}, ${entry.state}${notes.length === 0 ? "" : ` (${notes.join("; ")})`}`;
-				}),
+				item.entries.map((entry) => entryText(entry, item.problems)),
 			),
 			...section("Findings that you can write about", findings),
 			...section(
