@@ -370,7 +370,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         UUID feedback = feedback();
         record(feedback, null, List.of(result.getId()));
         fileNote(feedback, "Ask the maintainer before you merge.");
-        shownIn(answer(UUID.randomUUID()), feedback);
         assertThat(copies.recorded(result.getWorkspaceId(), List.of(feedback)).get(feedback))
                 .containsExactly(identity().named());
         var person = mirrored(login.apply(result, feedback), "Erika Muster");
@@ -468,25 +467,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                         "composition",
                         "{readback}",
                         "[{\"status\":\"FOUND\",\"body\":\"Ask\\nErika Muster.\"}]"),
-                new Words("feedback_copy", "body", null, "Ask Erika Muster before you merge."),
-                new Words("conversation_entry", "text", null, "Ask Erika Muster before you merge."),
-                new Words(
-                        "conversation_entry",
-                        "payload",
-                        "{message,content,1,arguments,text}",
-                        "\"The change is\\nmerger-logins work.\""),
-                new Words(
-                        "conversation_entry",
-                        "payload",
-                        "{message,content,1,arguments,feedbackId}",
-                        "\"the one for merger-login\""),
-                new Words("conversation_entry", "payload", "{message,content,1,id}", "\"merger-login:0\""),
-                new Words("conversation_entry", "payload", "{message,responseId}", "\"merger-login-1\""),
-                new Words(
-                        "conversation_entry",
-                        "payload",
-                        "{message,content,0,thinkingSignature}",
-                        "\"[{\\\"type\\\":\\\"reasoning.summary\\\",\\\"summary\\\":\\\"Ask merger-login.\\\"}]\""));
+                new Words("feedback_copy", "body", null, "Ask Erika Muster before you merge."));
     }
 
     @ParameterizedTest
@@ -497,8 +478,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         UUID feedback = feedback();
         record(feedback, List.of(identity().named()), List.of(result.getId()));
         fileNote(feedback, "Ask the maintainer before you merge.");
-        UUID answer = answer(UUID.randomUUID());
-        shownIn(answer, feedback);
         boolean ofResult = Set.of("result", "problem", "sighting", "evidence").contains(words.table());
         asOwnerOfHistory(() -> assertThat(jdbc.update(
                         "UPDATE " + words.table() + " SET " + words.column() + "="
@@ -517,7 +496,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                         words.value(),
                         switch (words.table()) {
                             case "result", "problem", "sighting", "evidence" -> result.getId();
-                            case "conversation_entry" -> answer;
                             default -> feedback;
                         }))
                 .isOne());
@@ -885,74 +863,22 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(feedbackIsKept(other)).isTrue();
     }
 
-    /** A note keeps its words in the copy alone, and a card in a conversation keeps them in the answer. */
+    /** A note keeps its words in the copy alone. */
     @Test
-    void shouldDeleteFeedbackWhoseNoteOrConversationAnswerRepeatsTheName() {
+    void shouldDeleteFeedbackWhoseNoteRepeatsTheName() {
         recorded(COMPLETE);
         UUID note = feedback();
-        UUID card = feedback();
-        UUID unconfirmed = feedback();
         UUID other = feedback();
-        for (UUID each : List.of(note, card, unconfirmed, other))
+        for (UUID each : List.of(note, other))
             record(each, List.of(identity().named()), List.of(result.getId()));
         fileNote(note, "Ask Erika Muster before you merge.");
         fileNote(other, "Ask the maintainer before you merge.");
-        UUID turn = UUID.randomUUID();
-        UUID answer = answer(turn);
-        shownIn(answer, card);
-        asOwnerOfHistory(() -> {
-            jdbc.update(
-                    "UPDATE conversation_entry SET payload=jsonb_set(payload,'{message,content,1,arguments,text}',"
-                            + "to_jsonb(CAST('Ask' || chr(10) || 'Erika Muster.' AS text))) WHERE id=?",
-                    answer);
-            jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,conversation_turn_id,"
-                            + "created_at) VALUES(?,?,?,'CHAT_TURN',0,'FAILED',?,now())",
-                    UUID.randomUUID(),
-                    result.getWorkspaceId(),
-                    unconfirmed,
-                    turn);
-        });
 
         erase(mirrored("merger-login", "Erika Muster"));
 
         assertThat(feedbackIsKept(note)).isFalse();
-        assertThat(feedbackIsKept(card)).isFalse();
-        assertThat(feedbackIsKept(unconfirmed)).isFalse();
         assertThat(feedbackIsKept(other)).isTrue();
         assertThat(resultIsKept()).isTrue();
-    }
-
-    /** An answer of the turn that thinks and calls a link tool, as Pi stores it. The model can write an id in capitals. */
-    private UUID answer(UUID turn) {
-        UUID id = UUID.randomUUID();
-        asOwnerOfHistory(() -> jdbc.update(
-                "INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,turn_id,seq,kind,surface,"
-                        + "text,payload,created_at) VALUES(?,?,?,?,?,1,'ANSWER','APP','Here it is.',CAST(? AS jsonb),now())",
-                id,
-                result.getWorkspaceId(),
-                UUID.randomUUID(),
-                result.getAboutAccountId(),
-                turn,
-                """
-                {"type":"message","id":"a1b2c3d4","parentId":null,"timestamp":"2026-01-02T03:04:05.000Z","message":{
-                 "role":"assistant","api":"openai-completions","provider":"gateway","model":"served-model",
-                 "thinkingLevel":"medium","providerThinkingLevel":"high","stopReason":"toolUse","content":[
-                  {"type":"thinking","thinking":"I look at it first.","thinkingSignature":"reasoning_content"},
-                  {"type":"toolCall","id":"call_1","name":"show_feedback",
-                  "arguments":{"feedbackId":"0F8FAD5B-D9CD-469F-A165-70867728950E","text":"Look at this."}}]}}
-                """));
-        return id;
-    }
-
-    private void shownIn(UUID answer, UUID feedback) {
-        asOwnerOfHistory(() -> jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,conversation_entry_id,"
-                        + "created_at) VALUES(?,?,?,'CHAT_TURN',1,'FAILED',?,now())",
-                UUID.randomUUID(),
-                result.getWorkspaceId(),
-                feedback,
-                answer));
     }
 
     private void fileNote(UUID feedback, String body) {

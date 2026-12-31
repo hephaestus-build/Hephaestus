@@ -31,9 +31,6 @@ public enum WorkReason {
     AUTHORITY_CHANGED(Conclusion.WITHHELD),
 
     // Conversation turns
-    START_WAIT_EXPIRED(Conclusion.FAILED),
-    CONTEXT_ERASED(Conclusion.CANCELLED),
-    TURN_FAILURE_UNSPECIFIED(Conclusion.FAILED),
     DEADLINE_PASSED(Conclusion.CANCELLED),
     TIMED_OUT(Conclusion.FAILED),
     PROVIDER_UNAVAILABLE(Conclusion.FAILED),

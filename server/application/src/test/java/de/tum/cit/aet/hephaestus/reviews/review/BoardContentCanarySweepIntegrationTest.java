@@ -15,9 +15,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
@@ -493,12 +490,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
 
     /** Each reader's editor-host session, by account, opened at the first read of a host route. */
     private final Map<Long, String> hostTokens = new HashMap<>();
-
-    @Autowired
-    private ConversationService conversations;
-
-    @Autowired
-    private ConversationEntryService conversationEntries;
 
     /**
      * The source check cannot vouch for a fixture's sources, so it would withhold every text, and with it any leak. It
@@ -1137,7 +1128,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         // A person-data read needs the reader's identity: without one, the practice page answers nothing to anyone.
         for (long reader : List.of(member, removed)) identity(reader);
         var standing = standing(course, plain, scenario);
-        // The asker's own conversation is their control.
         answer(ws, plain, TWIN);
         memberships.leave(ws, removed);
 
@@ -1391,15 +1381,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 // A provider identity's key is the provider's numeric user id.
                 Long.toString(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
         assertThat(rows).as("the identity of account %d", account).isOne();
-    }
-
-    /** An answer with {@code marker} in the account's main conversation, written as its owner. */
-    private void answer(long ws, long account, String marker) {
-        transactions.executeWithoutResult(status -> {
-            ownerScope.ofJob(account);
-            var conversation = conversations.findOrCreateMain(ws, account);
-            conversationEntries.append(ws, conversation.getId(), ConversationLedgerFixtures.hephaestus(marker));
-        });
     }
 
     private long instanceAdmin() {

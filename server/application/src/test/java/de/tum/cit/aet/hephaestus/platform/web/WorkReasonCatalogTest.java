@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.metrics.WorkReason;
@@ -31,7 +30,6 @@ class WorkReasonCatalogTest {
         var registered = EnumSet.noneOf(WorkReason.class);
         register(registered, ActionStopReason.values());
         register(registered, AgentRunStopReason.values());
-        for (var reason : ConversationTurn.FailureReason.values()) registered.add(reason.workReason());
         register(registered, ReviewJobCancellationReason.values());
         // These two values describe old rows only. HistoryOnlyValuesTest keeps them out of new work.
         var currentReviewReasons = EnumSet.complementOf(
@@ -55,10 +53,6 @@ class WorkReasonCatalogTest {
     void shouldKeepRefusalsFailuresAndUnknownEffectsDistinct() {
         assertThat(WorkReason.BOARD_REVIEWS_OFF.conclusion()).isEqualTo(Conclusion.WITHHELD);
         assertThat(WorkReason.PREPARATION_FAILED.conclusion()).isEqualTo(Conclusion.FAILED);
-        assertThat(ConversationTurn.FailureReason.UNKNOWN.workReason().conclusion())
-                .isEqualTo(Conclusion.FAILED);
-        assertThat(ConversationTurn.FailureReason.CONTEXT_ERASED.workReason().conclusion())
-                .isEqualTo(Conclusion.CANCELLED);
         assertThat(WorkReason.DELIVERY_UNCONFIRMED.conclusion()).isEqualTo(Conclusion.UNKNOWN);
         assertThat(FeedbackThreadStopReason.FAILED.workReason().conclusion()).isEqualTo(Conclusion.UNKNOWN);
         assertThat(FeedbackThreadStopReason.UNAVAILABLE.workReason().conclusion())

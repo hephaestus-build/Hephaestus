@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.facts;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -12,18 +10,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLinkDTO;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
@@ -41,7 +30,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -66,47 +54,19 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.JsonNodeFactory;
 
-class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTest {
-
-    @Autowired
-    private ConversationTurnClaims claims;
-
-    @MockitoBean
+class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTest {    @MockitoBean
     MirroredThreadStateQuery mirroredThreads;
 
     @Autowired
     FeedbackHistoryQueryService history;
-
-    @Autowired
-    FeedbackConversationHistory conversationHistory;
-
-    @Autowired
-    OwnerScope owners;
-
-    @Autowired
-    ConversationRedaction redaction;
-
-    @Autowired
-    SqlStatementCounter statements;
 
     @MockitoBean(extraInterfaces = ReviewContextResults.class)
     ResultHistoryQuery permission;
 
     @MockitoBean
     ResultSourceAuthorization publicPermission;
-
-    @Autowired
-    ConversationService conversations;
-
-    @Autowired
-    ConversationTurnService turns;
-
-    @Autowired
-    ConversationTimeline timeline;
 
     @MockitoBean
     FeedbackVisibilityService visibility;
@@ -387,153 +347,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 2))
                 .extracting(FeedbackHistoryEntry::feedbackId)
                 .containsExactlyInAnyOrder(shown.getId(), also.getId());
-    }
-
-    /**
-     * The timeline names the work and practice that a problem and shown feedback are about, as the developer reads them,
-     * and shows each link as unavailable once the developer can no longer read its source.
-     */
-    @Test
-    void shouldNameTheWorkAndPracticeOfAProblemAndOfShownFeedbackInTheTimelineWhileTheDeveloperCanReadThem() {
-        var shown = piece(FeedbackDestination.CONVERSATION, FeedbackState.READY, null);
-        var proof = result();
-        bind(shown, proof);
-        authorize(proof);
-        UUID problemId = UUID.randomUUID();
-        when(permission.findOfProblem(
-                        workspace.getId(), problemId, developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .thenReturn(Optional.of(readable(proof, "describe-why")));
-        var main = conversations.findOrCreateMain(workspace.getId(), developerId);
-        var asked = turns.submit(
-                workspace.getId(),
-                main.getId(),
-                new ConversationTurnService.Question(
-                        ConversationTurn.Surface.APP,
-                        "What did the review find?",
-                        UUID.randomUUID().toString(),
-                        null,
-                        null));
-        ConversationTurn running = running(asked.turn().getId());
-        turns.end(
-                running.getWorkspaceId(),
-                running.getId(),
-                running.getAttempt(),
-                Objects.requireNonNull(running.getRunId()),
-                new ConversationTurnService.Ending(
-                        ConversationTurn.Status.DONE,
-                        List.of(
-                                ConversationLedgerFixtures.toolCall(
-                                        ConversationLedgerFixtures.piId(),
-                                        "call-problem",
-                                        "link_problem",
-                                        JsonNodeFactory.instance
-                                                .objectNode()
-                                                .put("problemId", problemId.toString())
-                                                .put("text", "The failure case has no test.")),
-                                ConversationLedgerFixtures.toolResult(
-                                        ConversationLedgerFixtures.piId(),
-                                        "call-problem",
-                                        "link_problem",
-                                        "Linked",
-                                        false),
-                                ConversationLedgerFixtures.toolCall(
-                                        ConversationLedgerFixtures.piId(),
-                                        "call-feedback",
-                                        "show_feedback",
-                                        JsonNodeFactory.instance
-                                                .objectNode()
-                                                .put("feedbackId", shown.getId().toString())
-                                                .put("text", "Say why.")),
-                                ConversationLedgerFixtures.toolResult(
-                                        ConversationLedgerFixtures.piId(),
-                                        "call-feedback",
-                                        "show_feedback",
-                                        "Shown",
-                                        false)),
-                        null));
-
-        List<ConversationLinkDTO> links = timeline.entries(workspace.getId(), developerId, null, 10).content().stream()
-                .flatMap(entry -> entry.links().stream())
-                .toList();
-
-        assertThat(links)
-                .extracting(
-                        ConversationLinkDTO::kind,
-                        ConversationLinkDTO::available,
-                        ConversationLinkDTO::text,
-                        ConversationLinkDTO::practiceSlug,
-                        ConversationLinkDTO::itemId)
-                .containsExactly(
-                        tuple(
-                                ConversationLinkDTO.Kind.PROBLEM,
-                                true,
-                                "The failure case has no test.",
-                                "describe-why",
-                                itemId),
-                        tuple(ConversationLinkDTO.Kind.FEEDBACK, true, "Say why.", "regression-tests", itemId));
-
-        // The feedback stands, but the developer can no longer read the result it rests on: as its history withholds
-        // its
-        // words, its link keeps only its kind and id.
-        when(permission.find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .thenReturn(Optional.empty());
-        assertThat(timeline.entries(workspace.getId(), developerId, null, 10).content().stream()
-                        .flatMap(entry -> entry.links().stream())
-                        .filter(link -> link.kind() == ConversationLinkDTO.Kind.FEEDBACK)
-                        .toList())
-                .containsExactly(new ConversationLinkDTO(
-                        ConversationLinkDTO.Kind.FEEDBACK, shown.getId(), false, null, null, null, null, false));
-        authorize(proof);
-
-        // B29: once the developer cannot read a source, its link keeps only its kind and id: no former words or path.
-        when(permission.findOfProblem(
-                        workspace.getId(), problemId, developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .thenReturn(Optional.empty());
-        when(visibility.withdrawn(workspace.getId(), shown.getId())).thenReturn(true);
-        when(visibility.withdrawnAt(eq(workspace.getId()), argThat(ids -> ids.contains(shown.getId()))))
-                .thenReturn(Map.of(shown.getId(), AT));
-
-        assertThat(timeline.entries(workspace.getId(), developerId, null, 10).content().stream()
-                        .flatMap(entry -> entry.links().stream())
-                        .toList())
-                .containsExactly(
-                        new ConversationLinkDTO(
-                                ConversationLinkDTO.Kind.PROBLEM, problemId, false, null, null, null, null, false),
-                        new ConversationLinkDTO(
-                                ConversationLinkDTO.Kind.FEEDBACK,
-                                shown.getId(),
-                                false,
-                                null,
-                                null,
-                                null,
-                                null,
-                                false));
-
-        // Each read checks each source again: once the developer can read them again, their words come back.
-        when(permission.findOfProblem(
-                        workspace.getId(), problemId, developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .thenReturn(Optional.of(readable(proof, "describe-why")));
-        when(visibility.withdrawn(workspace.getId(), shown.getId())).thenReturn(false);
-        when(visibility.withdrawnAt(eq(workspace.getId()), argThat(ids -> ids.contains(shown.getId()))))
-                .thenReturn(Map.of());
-
-        assertThat(timeline.entries(workspace.getId(), developerId, null, 10).content().stream()
-                        .flatMap(entry -> entry.links().stream())
-                        .toList())
-                .extracting(ConversationLinkDTO::kind, ConversationLinkDTO::available, ConversationLinkDTO::text)
-                .containsExactly(
-                        tuple(ConversationLinkDTO.Kind.PROBLEM, true, "The failure case has no test."),
-                        tuple(ConversationLinkDTO.Kind.FEEDBACK, true, "Say why."));
-    }
-
-    /** Claims turns until this one starts. A turn of another test that starts first is taken along. */
-    private ConversationTurn running(UUID turnId) {
-        while (true) {
-            ConversationTurn claimed = claims.claimNext().orElseThrow();
-            if (claimed.getId().equals(turnId)) {
-                return claimed;
-            }
-        }
     }
 
     @Test
@@ -919,110 +732,12 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     }
 
     @Test
-    void shouldReturnTheActualShownConversationWordsAndThread() {
-        var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT);
-        var proof = result();
-        bind(row, proof);
-        authorize(proof);
-        var shown = answers().show(row, "Try a focused test.");
-        var transaction = new TransactionTemplate(transactionManager);
-        var entry = history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1)
-                .getFirst();
-        assertThat(entry.body())
-                .as("the words that the answer showed, not the prepared body")
-                .isEqualTo("Try a focused test.")
-                .isNotEqualTo(row.getBody());
-        assertThat(entry.threadId()).isEqualTo(shown.conversation());
-        assertThat(entry.shownByTurnAt())
-                .as("the turn that showed the words, not the delivery")
-                .isEqualTo(Objects.requireNonNull(jdbc.queryForObject(
-                                "SELECT created_at FROM conversation_turn WHERE id=?", Timestamp.class, shown.turn()))
-                        .toInstant())
-                .isNotEqualTo(entry.deliveredAt());
-        assertThat(entry.publicHistory()).isNull();
-
-        long other =
-                Objects.requireNonNull(persistAccount("Another history owner").getId());
-        transaction.executeWithoutResult(status -> {
-            status.setRollbackOnly();
-            owners.ofJob(other);
-            assertThatThrownBy(() -> history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1))
-                    .as("a transaction bound to another owner does not read this developer's conversations")
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("Owner scope could not be set.");
-        });
-        assertThatThrownBy(() -> conversationHistory.threads(
-                        workspace.getId(),
-                        List.of(row, Feedback.builder().developerId(other).build())))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("A conversation history read requires one developer.");
-    }
-
-    @Test
-    void shouldShowTheAnswerWordsOnlyWhileTheAnswerStands() {
-        var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT);
-        var proof = result();
-        bind(row, proof);
-        authorize(proof);
-        var shown = answers().show(row, "Try a focused test.");
-        assertThat(copies.findById(FeedbackIds.copy(row.getId(), FeedbackCopyKind.CHAT_TURN, 0))
-                        .orElseThrow()
-                        .getBody())
-                .as("the receipt keeps no words; the history reads them from the answer")
-                .isNull();
-        assertThat(ownHistory(row).body()).isEqualTo("Try a focused test.");
-
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            owners.ofJob(developerId);
-            redaction.redact(List.of(shown.answer()));
-        });
-
-        var redacted = ownHistory(row);
-        assertThat(redacted.body())
-                .as("the redaction erased the only home of the words")
-                .isNull();
-        assertThat(redacted.state()).isEqualTo(FeedbackState.DELIVERED);
-        assertThat(redacted.deliveredAt()).isEqualTo(AT);
-        assertThat(feedback.findById(row.getId()).orElseThrow().getState()).isEqualTo(FeedbackState.DELIVERED);
-    }
-
-    @Test
-    void shouldReadTheWordsOfAPageOfConversationPiecesInOneQueryAsTheirDeveloper() {
-        List<Feedback> rows = new ArrayList<>();
-        for (int index = 0; index < 3; index++) {
-            var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT);
-            var proof = result();
-            bind(row, proof);
-            authorize(proof);
-            answers().show(row, "Shown words " + index + ".");
-            rows.add(row);
-        }
-
-        var measured = statements.measureOwners(
-                () -> history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 10));
-
-        assertThat(measured.value())
-                .extracting(FeedbackHistoryEntry::feedbackId, FeedbackHistoryEntry::body)
-                .containsExactlyInAnyOrder(
-                        tuple(rows.get(0).getId(), "Shown words 0."),
-                        tuple(rows.get(1).getId(), "Shown words 1."),
-                        tuple(rows.get(2).getId(), "Shown words 2."));
-        assertThat(measured.sent())
-                .filteredOn(statement -> statement.sql().contains("conversation_receipt_words"))
-                .as("one read of the words for the page, never one per piece")
-                .singleElement()
-                .satisfies(statement -> assertThat(statement.owner())
-                        .as("the words are read as the developer whose conversation holds them")
-                        .isEqualTo(developerId));
-    }
-
-    @Test
     void shouldShowTheStoredWordsOfAReceiptThatThe10UpgradeBroughtFrom0x() {
         var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT);
         var proof = result();
         bind(row, proof);
         authorize(proof);
-        answers().unbound(row, "Words that the upgrade kept on the receipt.", null);
+        ChatReceipts.insert(jdbc, row, "Words that the upgrade kept on the receipt.", null);
 
         var migrated = ownHistory(row);
         assertThat(migrated.body())
@@ -1037,7 +752,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         var proof = result();
         bind(row, proof);
         authorize(proof);
-        answers().unbound(row, null, AT.minusSeconds(5));
+        ChatReceipts.insert(jdbc, row, null, AT.minusSeconds(5));
 
         assertThat(ownHistory(row).body())
                 .as("a receipt with a write fence reads its words from the answer only")
@@ -1049,10 +764,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .filter(entry -> entry.feedbackId().equals(row.getId()))
                 .findFirst()
                 .orElseThrow();
-    }
-
-    private ShownConversationAnswers answers() {
-        return new ShownConversationAnswers(jdbc, transactionManager, owners);
     }
 
     @Test

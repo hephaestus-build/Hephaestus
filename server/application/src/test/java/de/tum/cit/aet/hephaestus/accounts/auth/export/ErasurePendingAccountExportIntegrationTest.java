@@ -16,8 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackExportAdapter;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
-import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationExportAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -38,7 +36,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.awaitility.Awaitility;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -76,9 +73,6 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
 
     @Autowired
     private FeedbackExportAdapter feedbackExport;
-
-    @Autowired
-    private ConversationExportAdapter conversations;
 
     @Autowired
     private ExportRunner runner;
@@ -294,126 +288,6 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         assertExpired(whileStopped, teammate);
     }
 
-    /** The trigger also fences the owner of a conversation whose turn a frozen conversation receipt names. */
-    @Test
-    void shouldExpireTheReadyExportOfTheConversationThatAFrozenReceiptNames() {
-        var viewer = persistUser("export-pending-viewer");
-        long viewerAccount = accountId(viewer);
-        UUID conversation = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO conversation(id,workspace_id,account_id,created_at,last_activity_at) VALUES (?,?,?,?,?)",
-                conversation,
-                workspace.getId(),
-                viewerAccount,
-                Timestamp.from(AT),
-                Timestamp.from(AT));
-        UUID turn = UUID.randomUUID();
-        UUID run = UUID.randomUUID();
-        jdbc.update(ConversationTurnRunRows.insert(run, workspace.getId(), conversation, "DONE", 1));
-        jdbc.update(
-                "INSERT INTO conversation_turn(id,workspace_id,conversation_id,account_id,request_id,status,surface,"
-                        + "attempt,run_id,created_at,finished_at) VALUES (?,?,?,?,?,'DONE','APP',1,?,?,?)",
-                turn,
-                workspace.getId(),
-                conversation,
-                viewerAccount,
-                "request-" + turn,
-                run,
-                Timestamp.from(AT),
-                Timestamp.from(AT));
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,chat_state,conversation_turn_id,"
-                        + "created_at) VALUES (?,?,?,'CHAT_TURN',1,NULL,'PLANNED',?,?)",
-                UUID.randomUUID(),
-                workspace.getId(),
-                derived,
-                turn,
-                Timestamp.from(AT));
-        long ready = readyExport(viewerAccount);
-
-        admit();
-
-        assertExpired(ready, viewerAccount);
-    }
-
-    /**
-     * An answer that showed the frozen feedback repeats its words, so a new export during a stopped erasure leaves the
-     * answer out, as the erasure's redaction will. The teammate's other messages stay.
-     */
-    @Test
-    void shouldLeaveOutTheAnswerThatShowedFrozenFeedbackWhileTheErasureIsActive() {
-        UUID conversation = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO conversation(id,workspace_id,account_id,created_at,last_activity_at) VALUES (?,?,?,?,?)",
-                conversation,
-                workspace.getId(),
-                teammate,
-                Timestamp.from(AT),
-                Timestamp.from(AT));
-        UUID turn = UUID.randomUUID();
-        UUID run = UUID.randomUUID();
-        jdbc.update(ConversationTurnRunRows.insert(run, workspace.getId(), conversation, "DONE", 1));
-        jdbc.update(
-                "INSERT INTO conversation_turn(id,workspace_id,conversation_id,account_id,request_id,status,surface,"
-                        + "attempt,run_id,created_at,finished_at) VALUES (?,?,?,?,?,'DONE','APP',1,?,?,?)",
-                turn,
-                workspace.getId(),
-                conversation,
-                teammate,
-                "request-" + turn,
-                run,
-                Timestamp.from(AT),
-                Timestamp.from(AT));
-        message(conversation, turn, 1, "USER", "How do I pin my images?");
-        UUID answer = UUID.randomUUID();
-        jdbc.update(
-                """
-                INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,turn_id,seq,kind,surface,text,
-                    payload,created_at)
-                VALUES (?,?,?,?,?,2,'ANSWER','APP',?,
-                    jsonb_build_object('type','message','id','pi-' || ?,'message',jsonb_build_object(
-                        'role','assistant','content',jsonb_build_array(
-                            jsonb_build_object('type','text','text',?),
-                            jsonb_build_object('type','toolCall','id','call-' || ?,'name','show_feedback',
-                                'arguments',jsonb_build_object('feedbackId',?,'text',?))))),?)
-                """,
-                answer,
-                workspace.getId(),
-                conversation,
-                teammate,
-                turn,
-                DERIVED,
-                answer.toString(),
-                DERIVED,
-                answer.toString(),
-                derived.toString(),
-                DERIVED,
-                Timestamp.from(AT.plusSeconds(2)));
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,chat_state,conversation_turn_id,"
-                        + "conversation_entry_id,created_at,chat_posted_at) VALUES (?,?,?,'CHAT_TURN',1,NULL,'POSTED',?,?,?,?)",
-                UUID.randomUUID(),
-                workspace.getId(),
-                derived,
-                turn,
-                answer,
-                Timestamp.from(AT),
-                Timestamp.from(AT));
-        // A turn has one question (ux_conversation_turn_stimulus), so the next message waits for no turn.
-        message(conversation, null, 3, "USER", "Thanks.");
-        UUID request = admit();
-        assertThat(request(request).getSelectionsJson())
-                .as("the erasure froze the answer that showed the feedback")
-                .contains(answer.toString());
-        fail(request);
-
-        assertThat(conversations.messages(teammate))
-                .extracting(ConversationExportAdapter.Message::text)
-                .containsExactly("How do I pin my images?", "Thanks.");
-        long fresh = readyExport(teammate);
-        assertThat(payload(fresh, teammate)).contains("Thanks.").doesNotContain(DERIVED, PIECE);
-    }
-
     /** A generation that read the text before the admission publishes first; the admission's commit expires it. */
     @Test
     void shouldExpireWhatAGenerationPublishesWhileTheAdmissionWaitsForIt() throws Exception {
@@ -477,29 +351,8 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         return request;
     }
 
-    private void fail(UUID request) {
-        new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> Objects.requireNonNull(entities.find(PersonDataRequest.class, request))
-                        .fail("TEST"));
-    }
-
     private PersonDataRequest request(UUID request) {
         return personData.get(request).request();
-    }
-
-    private void message(UUID conversation, @Nullable UUID turn, int seq, String kind, String text) {
-        jdbc.update(
-                "INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,turn_id,seq,kind,surface,text,"
-                        + "created_at) VALUES (?,?,?,?,?,?,?,'APP',?,?)",
-                UUID.randomUUID(),
-                workspace.getId(),
-                conversation,
-                teammate,
-                turn,
-                seq,
-                kind,
-                text,
-                Timestamp.from(AT.plusSeconds(seq)));
     }
 
     private UUID delivered(Result result, String body, Instant deliveredAt) {

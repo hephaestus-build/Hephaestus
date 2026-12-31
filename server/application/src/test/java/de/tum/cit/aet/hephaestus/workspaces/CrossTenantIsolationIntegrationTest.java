@@ -3,10 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunCallFixtures;
@@ -70,12 +66,6 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     private ActivityEventRepository activityEventRepository;
 
     @Autowired
-    private ConversationService conversations;
-
-    @Autowired
-    private ConversationTurnService conversationTurns;
-
-    @Autowired
     private TeamRepository teamRepository;
 
     @Autowired
@@ -136,18 +126,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         var result = modelFixtures.result(work, accountId(overlapUser), "Result in " + ws.getWorkspaceSlug());
         var feedback = modelFixtures.feedback(
                 result, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Advice in " + ws.getWorkspaceSlug());
-        Conversation main = conversations.findOrCreateMain(ws.getId(), accountId(overlapUser));
-        ConversationTurnService.Submission question = conversationTurns.submit(
-                ws.getId(),
-                main.getId(),
-                new ConversationTurnService.Question(
-                        ConversationTurn.Surface.APP,
-                        "Question in " + ws.getWorkspaceSlug(),
-                        UUID.randomUUID().toString(),
-                        null,
-                        null));
-        return new TenantData(
-                slug, result.getId(), feedback.getId(), question.turn().getId());
+        return new TenantData(slug, result.getId(), feedback.getId(), UUID.randomUUID());
     }
 
     private Organization linkSyncedOrg(Workspace ws, IdentityProvider provider) {

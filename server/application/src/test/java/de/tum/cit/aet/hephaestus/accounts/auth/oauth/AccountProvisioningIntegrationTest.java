@@ -461,7 +461,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldMoveASlackConversationWhenItsUnclaimedIdentityCompletesLinkSignIn() {
+    void shouldMoveTheKeptPlacesWhenAnUnclaimedSlackIdentityCompletesLinkSignIn() {
         String registration = "slack-claim-" + UUID.randomUUID();
         seedProvider(registration, LoginProvider.ProviderType.SLACK);
         long provider = providers.resolveProviderId("SLACK", "https://" + registration + ".example");
@@ -474,12 +474,11 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         long workspace = persistedId(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("claim-" + UUID.randomUUID()))
                 .getId());
-        UUID conversation = UUID.randomUUID();
+        String place = "https://slack.example/" + UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO conversation (id, workspace_id, account_id, created_at, last_activity_at,
-                                          slack_team_id, slack_user_id, slack_channel_id)
-                VALUES (?, ?, ?, now(), now(), 'T1', ?, 'D1')
-                """, conversation, workspace, source, subject);
+                INSERT INTO feedback_copy_location (workspace_id, copy_id, locator, recorded_at, person_account_id)
+                VALUES (?, gen_random_uuid(), ?, now(), ?)
+                """, workspace, place, source);
         var principal = new DefaultOAuth2User(
                 List.of(new SimpleGrantedAuthority("ROLE_USER")), Map.of("id", subject, "team_id", "T1"), "id");
 
@@ -488,9 +487,9 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
         assertThat(result.identityLinked()).isTrue();
         assertThat(result.account().getId()).isEqualTo(target);
-        assertThat(jdbc.queryForMap("SELECT account_id, slack_channel_id FROM conversation WHERE id = ?", conversation))
-                .containsEntry("account_id", target)
-                .containsEntry("slack_channel_id", "D1");
+        assertThat(jdbc.queryForObject(
+                        "SELECT person_account_id FROM feedback_copy_location WHERE locator = ?", Long.class, place))
+                .isEqualTo(target);
         assertThat(accountRepository.findById(source)).isEmpty();
     }
 
