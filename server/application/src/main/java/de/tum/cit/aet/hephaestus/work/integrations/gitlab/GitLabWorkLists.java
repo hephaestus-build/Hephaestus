@@ -1,0 +1,130 @@
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.ToolWork;
+import de.tum.cit.aet.hephaestus.work.activity.overview.WorkReads;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabWorkRowsDTO.GitLabIssueRowDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabWorkRowsDTO.GitLabMergeRequestRowDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabWorkRowsDTO.GitLabWorkLabelDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** The lists of GitLab: {@link WorkReads} decides what the reader may open, and the tables of GitLab add its facts. */
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@Transactional(propagation = Propagation.NEVER)
+class GitLabWorkLists {
+    static final ToolWork CHANGES = work("gitlab.merge_request", "merge_request");
+    static final ToolWork ISSUES = work("gitlab.issue", "issue");
+
+    private final WorkReads reads;
+    private final GitLabWorkRowsRepository stored;
+    private final GitLabWorkRows facts;
+
+    /** The names of labels and milestones are asked, as each project has its own rows of them. */
+    private static ToolWork work(String type, String table) {
+        return new ToolWork(
+                type,
+                Set.of("project", "group"),
+                Map.of(),
+                Map.of("label", """
+                EXISTS (SELECT 1 FROM gitlab.%1$s_label tag JOIN gitlab.label own ON own.id=tag.label_id
+                  WHERE tag.%1$s_id=i.source_id AND own.name=ANY(CAST(:label AS text[])))
+                """.formatted(table), "milestone", """
+                EXISTS (SELECT 1 FROM gitlab.%s held JOIN gitlab.milestone own ON own.id=held.milestone_id
+                  WHERE held.id=i.source_id AND NOT own.authored_text_erased
+                    AND own.title=ANY(CAST(:milestone AS text[])))
+                """.formatted(table)));
+    }
+
+    public CursorPageDTO<GitLabMergeRequestRowDTO> changes(
+            long workspaceId, PersonAct act, Map<String, List<String>> parameters, ToolWork.Paging paging) {
+        var page = reads.list(workspaceId, act, CHANGES, parameters, paging);
+        var ids = ids(page);
+        if (ids.isEmpty()) return new CursorPageDTO<>(List.of(), page.next());
+        var found = stored.findListedChanges(workspaceId, ScmItemEvents.PULL_REQUEST, ids).stream()
+                .collect(Collectors.toMap(change -> Objects.requireNonNull(change.getId()), Function.identity()));
+        var labels = facts.labels(ScmItemEvents.PULL_REQUEST, ids);
+        return new CursorPageDTO<>(
+                page.rows().stream()
+                        .map(row -> {
+                            // It was removed since the list was read.
+                            var change = found.get(row.sourceId());
+                            if (change == null) return null;
+                            var own = facts.work(change);
+                            return new GitLabMergeRequestRowDTO(
+                                    row.work(),
+                                    Long.toString(own.repositoryId()),
+                                    change.getIid(),
+                                    Boolean.TRUE.equals(own.draft()),
+                                    GitLabWorkLabelDTO.of(labels.getOrDefault(row.sourceId(), List.of())),
+                                    own.milestone(),
+                                    row.files() ? own.head() : null,
+                                    row.files() ? own.base() : null,
+                                    row.files() ? own.currentChecks() : null,
+                                    own.mergeStatus(),
+                                    change.getApproved());
+                        })
+                        .filter(Objects::nonNull)
+                        .toList(),
+                page.next());
+    }
+
+    public CursorPageDTO<GitLabIssueRowDTO> issues(
+            long workspaceId, PersonAct act, Map<String, List<String>> parameters, ToolWork.Paging paging) {
+        var page = reads.list(workspaceId, act, ISSUES, parameters, paging);
+        var ids = ids(page);
+        if (ids.isEmpty()) return new CursorPageDTO<>(List.of(), page.next());
+        var found = stored.findListedIssues(workspaceId, ScmItemEvents.ISSUE, ids).stream()
+                .collect(Collectors.toMap(issue -> Objects.requireNonNull(issue.getId()), Function.identity()));
+        var labels = facts.labels(ScmItemEvents.ISSUE, ids);
+        return new CursorPageDTO<>(
+                page.rows().stream()
+                        .map(row -> {
+                            var issue = found.get(row.sourceId());
+                            if (issue == null) return null;
+                            var own = GitLabWorkRows.work(issue);
+                            return new GitLabIssueRowDTO(
+                                    row.work(),
+                                    Long.toString(own.repositoryId()),
+                                    issue.getIid(),
+                                    GitLabWorkLabelDTO.of(labels.getOrDefault(row.sourceId(), List.of())),
+                                    own.milestone());
+                        })
+                        .filter(Objects::nonNull)
+                        .toList(),
+                page.next());
+    }
+
+    public GitLabInsightsDTO insights(long workspaceId, PersonAct act, Map<String, List<String>> parameters) {
+        var changes = reads.insights(workspaceId, act, CHANGES, "project", parameters);
+        var issues = reads.insights(workspaceId, act, ISSUES, "project", parameters);
+        var ids = new TreeSet<>(changes.places().keySet());
+        ids.addAll(issues.places().keySet());
+        return new GitLabInsightsDTO(
+                changes.total(),
+                issues.total(),
+                changes.durations(),
+                ids.stream()
+                        .map(id -> new GitLabInsightsDTO.GitLabPlaceDTO(
+                                id, changes.places().get(id), issues.places().get(id)))
+                        .toList());
+    }
+
+    private static List<Long> ids(ToolWork.Page page) {
+        return page.rows().stream().map(ToolWork.Row::sourceId).toList();
+    }
+}

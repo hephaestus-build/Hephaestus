@@ -85,6 +85,18 @@ interface GitLabPlaceRepository extends Repository<User, Long> {
         Instant getExpiresAt();
     }
 
+    @Query(value = """
+        SELECT DISTINCT p.id AS groupId,m.access_level AS accessLevel,m.origin AS origin,m.expires_at AS expiresAt,
+            source.id AS fromGroupId,
+        """ + StoredAccount.COLUMNS + """
+        FROM gitlab.connected_project c JOIN gitlab.project p ON p.provider_id=c.provider_id AND p.native_id=c.native_id
+        JOIN gitlab.project_member m ON m.project_id=p.id
+        JOIN public."user" u ON u.id=m.user_id AND u.provider_id=p.provider_id
+        LEFT JOIN gitlab."group" source ON source.provider_id=p.provider_id AND source.native_id=m.from_group_native_id
+        WHERE c.workspace_id=:workspaceId AND p.id=ANY(CAST(:projects AS bigint[]))
+          AND c.unavailable_since IS NULL AND u.type IN ('USER','BOT') AND""" + CURRENT, nativeQuery = true)
+    List<Held> projectMembers(long workspaceId, Long[] projects);
+
     /** A person can be in a group in several ways. The highest level is the one that counts, and then the direct way. */
     @Query(
             value = "WITH RECURSIVE" + " " + TREE + """

@@ -139,7 +139,11 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
                         new ItemDescriptor.Words("subgroup", "subgroups"),
                         Set.of("GROUP", "SUBGROUP"),
                         ROLES),
-                new PlaceKind("PROJECT", new ItemDescriptor.Words("project", "projects"), Set.of("GROUP", "SUBGROUP")));
+                new PlaceKind(
+                        "PROJECT",
+                        new ItemDescriptor.Words("project", "projects"),
+                        Set.of("GROUP", "SUBGROUP"),
+                        ROLES));
     }
 
     @Override

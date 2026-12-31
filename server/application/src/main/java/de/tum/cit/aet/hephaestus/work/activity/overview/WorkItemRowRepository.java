@@ -174,7 +174,11 @@ class WorkItemRowRepository {
      */
     record Admitted(long workspaceId, long accountId, Map<Source, Set<Feature>> grants) {}
 
-    record Listed(List<WorkItemRowDTO> content, @Nullable TimeIdCursor next) {}
+    /** @param stored where each item lies in the tables of its tool, by the id of its row */
+    record Listed(List<WorkItemRowDTO> content, @Nullable TimeIdCursor next, Map<String, Stored> stored) {}
+
+    /** @param files whether the reader may read the files of the work too */
+    record Stored(long sourceId, boolean files) {}
 
     /**
      * @param before the same group in the period before; null if it was not counted
@@ -204,11 +208,12 @@ class WorkItemRowRepository {
 
     private static final String ROW = "SELECT i.id,i.kind,i.source_id,i.parent_id,"
             + "(SELECT own.connection_id FROM item_source own WHERE own.item_id=i.id),i.source_tool,"
-            + STATUS + ",i.opened_at," + LAST + " ";
+            + STATUS + ",i.opened_at," + LAST + "," + ReadableItems.FILES + " ";
     // Where ROW has these columns. The first six are the reference of the item.
     private static final int ROW_STATUS = 6;
     private static final int ROW_OPENED = 7;
     private static final int ROW_CHANGED = 8;
+    private static final int ROW_FILES = 9;
 
     private Admitted admit(long workspaceId, long accountId) {
         return new Admitted(workspaceId, accountId, access.features(workspaceId, accountId));
@@ -309,7 +314,13 @@ class WorkItemRowRepository {
             next = new TimeIdCursor(
                     Objects.requireNonNull(instant(last[oldestFirst ? ROW_OPENED : ROW_CHANGED])), number(last[0]));
         }
-        return new Listed(content, next);
+        return new Listed(
+                content,
+                next,
+                rows.stream()
+                        .collect(Collectors.toMap(
+                                row -> String.valueOf(row[0]),
+                                row -> new Stored(number(row[2]), Boolean.TRUE.equals(row[ROW_FILES])))));
     }
 
     /**
@@ -381,6 +392,7 @@ class WorkItemRowRepository {
                 // A week begins on Monday.
                 case "week" -> "to_char(date_trunc('week'," + statement.moment() + " AT TIME ZONE 'UTC'),'YYYY-MM-DD')";
                 case "person" -> "acting.person";
+                case "repository", "project" -> "CAST(root.source_id AS text)";
                 default -> Objects.requireNonNull(GROUP.get(key));
             };
             expressions.add(expression);
@@ -392,11 +404,12 @@ class WorkItemRowRepository {
                 + " GROUP BY " + positions + " ORDER BY "
                 // The reader, then everybody by their latest work: a number never orders people (ADR 0202 rule 3).
                 + (person >= 0 ? "acting.person=ANY(CAST(:self AS text[])) DESC,max(" + LAST + ")" : "count(*)")
-                + " DESC," + positions + " LIMIT " + (GROUPS + 1);
-        var latest = latest(statement, expressions, join);
+                + " DESC," + positions + (asked.query().tool() == null ? " LIMIT " + (GROUPS + 1) : "");
+        Map<List<Object>, List<Latest>> latest =
+                asked.query().tool() != null && by.size() > 1 ? Map.of() : latest(statement, expressions, join);
         if (person >= 0) statement.words.put("self", new String[] {PersonKeys.ofMember(reader.accountId())});
         var rows = statement.query(session(), sql).getResultList();
-        boolean more = rows.size() > GROUPS;
+        boolean more = asked.query().tool() == null && rows.size() > GROUPS;
         if (more) rows = rows.subList(0, GROUPS);
         var groups = new ArrayList<Group>();
         for (var row : rows) {
@@ -474,6 +487,12 @@ class WorkItemRowRepository {
     public boolean offered(long workspaceId, long accountId, String type, WorkItemQuery query) {
         var reader = admit(workspaceId, accountId);
         return new Statement(reader, resolved(reader, inPlaces(query, Set.of(type)))).offered(session());
+    }
+
+    /** Whether the reader may read a repository in the places of the question, whatever work it can hold. */
+    public boolean readable(long workspaceId, long accountId, WorkItemQuery query) {
+        var reader = admit(workspaceId, accountId);
+        return new Statement(reader, resolved(reader, inPlaces(query, null))).offered(session());
     }
 
     /** Only the places of a question. The other keys of activity are of its events, and not of stored work. */
@@ -702,6 +721,8 @@ class WorkItemRowRepository {
                 text.append(" AND ").append(PLACE).append("=ANY(CAST(:places AS text[]))");
                 words.put("places", places);
             }
+            own(ToolWork::places, text);
+            own(ToolWork::facts, text);
             var chosen = filter.teams();
             if (chosen != null) {
                 text.append(" AND (")
@@ -793,6 +814,16 @@ class WorkItemRowRepository {
             }
         }
 
+        /** Adds the conditions of the filters that only the asking tool has. */
+        private void own(Function<ToolWork, Map<String, String>> conditions, StringBuilder target) {
+            if (query.tool() == null) return;
+            conditions.apply(query.tool()).forEach((key, condition) -> {
+                if (!query.has(key)) return;
+                target.append(" AND (").append(condition).append(")");
+                words.put(key, query.all(key).toArray(String[]::new));
+            });
+        }
+
         /** @param join one more join, or an empty text */
         String text(String join) {
             return ReadableItems.JOINS + join + text;
@@ -823,6 +854,8 @@ class WorkItemRowRepository {
 
         /** Whether the reader may read a repository that can hold the asked work, also if it holds none now. */
         boolean offered(Session session) {
+            var ofTool = new StringBuilder();
+            own(ToolWork::places, ofTool);
             var sql = "SELECT count(*) FROM " + ReadableItems.READABLE
                     + " JOIN item root ON root.workspace_id=:workspaceId AND root.listed"
                     + " AND root.source_id=readable.repository_id"
@@ -836,7 +869,7 @@ class WorkItemRowRepository {
                     + " OR " + OF_TEAMS.formatted("groups") + ")"
                     + " AND (NOT :onlyChanges OR granted.kind=" + PULL + ")"
                     // Without the files it is not known that the checks failed, so that is not zero.
-                    + " AND (NOT :checks OR granted.level=2)";
+                    + " AND (NOT :checks OR granted.level=2)" + ofTool;
             var asked = session.createNativeQuery(sql, Long.class)
                     .setParameter("workspaceId", values.get("workspaceId"))
                     .setParameter("onlyChanges", changes)
@@ -845,6 +878,9 @@ class WorkItemRowRepository {
                     .setParameter("places", words.get("places"), String[].class);
             for (var name : List.of("repositories", "issues", "changes", "teams", "groups"))
                 asked.setParameter(name, numbers.get(name), Long[].class);
+            if (query.tool() != null)
+                for (var name : query.tool().places().keySet())
+                    if (query.has(name)) asked.setParameter(name, words.get(name), String[].class);
             return asked.getSingleResult() > 0;
         }
 

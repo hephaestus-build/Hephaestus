@@ -62,7 +62,7 @@ public final class GitLabPeopleAnswers {
     public record GitLabMemberDTO(
             @NonNull PersonDTO person,
 
-            @NonNull @Schema(description = "One for each account of the person in this group")
+            @NonNull @Schema(description = "The memberships of the accounts of this person in the group or project")
             List<GitLabAccountRoleDTO> memberships) {}
 
     public record GitLabAccountRoleDTO(
@@ -71,7 +71,8 @@ public final class GitLabPeopleAnswers {
             @Nullable @Schema(description = "Absent if it is not known")
             ToolRoleDTO role,
 
-            @Nullable @Schema(description = "How the account came to be in the group; absent if GitLab did not say it")
+            @Nullable
+            @Schema(description = "How the account joined the group or project; absent if GitLab did not say it")
             MembershipOrigin origin,
 
             @Nullable @Schema(description = "The group that gives the membership; absent if you cannot see it")
@@ -94,7 +95,8 @@ public final class GitLabPeopleAnswers {
             @Nullable @Schema(description = "Absent if it is not known")
             ToolRoleDTO role,
 
-            @Nullable @Schema(description = "How the account came to be in the group; absent if GitLab did not say it")
+            @Nullable
+            @Schema(description = "How the account joined the group or project; absent if GitLab did not say it")
             MembershipOrigin origin,
 
             @Nullable @Schema(description = "The group that gives the membership; absent if you cannot see it")

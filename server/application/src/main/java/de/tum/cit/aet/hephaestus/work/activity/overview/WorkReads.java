@@ -29,7 +29,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader.History;
 import de.tum.cit.aet.hephaestus.work.workspace.MemberWorkSources;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -72,11 +76,131 @@ public class WorkReads {
     private final WorkTypes types;
     private final AdmittedWorkService admitted;
     private final PeopleService people;
+    private final WorkTeams teams;
     private final MemberWorkSources sources;
     private final Clock clock;
 
     static void requirePageSize(int size) {
         if (size < 1 || size > MAX_SIZE) throw new InvalidInputException("Choose a page size from 1 to 50.");
+    }
+
+    /** @return whether the oldest opening comes first, and not the latest change */
+    private static boolean oldestFirst(@Nullable String sort) {
+        if (sort != null && !Set.of("-lastEventAt", "openedAt").contains(sort))
+            throw new InvalidInputException("Sort by -lastEventAt or by openedAt.");
+        return "openedAt".equals(sort);
+    }
+
+    /**
+     * The list at the address of a tool: the same question and the same access as the list of all tools. The tool adds
+     * its own facts to the rows.
+     *
+     * @throws EntityNotFoundException for a person or a place that the reader cannot see, as for one that is not there
+     */
+    public ToolWork.Page list(
+            long workspaceId,
+            PersonAct act,
+            ToolWork tool,
+            Map<String, List<String>> parameters,
+            ToolWork.Paging paging) {
+        requirePageSize(paging.size());
+        boolean oldestFirst = oldestFirst(paging.sort());
+        var query = WorkItemQuery.parse(parameters, Set.of("sort", "cursor", "size"), tool);
+        requirePersonOfRole(query, List.of());
+        long accountId = act.requireSelf();
+        var filter = filter(accountId, query, List.of());
+        requireSeen(workspaceId, accountId, query);
+        requirePlaces(workspaceId, accountId, query);
+        var listed = rows.page(
+                workspaceId, accountId, filter, oldestFirst, TimeIdCursor.decode(paging.cursor()), paging.size());
+        return new ToolWork.Page(
+                listed.content().stream()
+                        .map(row -> {
+                            var stored = Objects.requireNonNull(listed.stored().get(row.id()));
+                            return new ToolWork.Row(row, stored.sourceId(), stored.files());
+                        })
+                        .toList(),
+                listed.next() == null ? null : listed.next().encode());
+    }
+
+    /** Count the same selection as the tool list. Group all places at once, also for the weekly series. */
+    public ToolWork.Summary insights(
+            long workspaceId, PersonAct act, ToolWork tool, String place, Map<String, List<String>> parameters) {
+        long accountId = act.requireSelf();
+        var query = WorkItemQuery.parse(parameters, Set.of(), tool);
+        if (query.has("from") && !query.has("stage")) query = query.with("stage", "opened");
+        boolean issues = tool.type().endsWith(".issue");
+        if (issues && query.changesOnly()) return new ToolWork.Summary(null, Map.of(), List.of());
+        requireSeen(workspaceId, accountId, query);
+        requirePlaces(workspaceId, accountId, query);
+        var counts = stored(workspaceId, act, query, query.previous(false), List.of(place), true, true);
+        if (counts.total() == null) return new ToolWork.Summary(null, Map.of(), List.of());
+        var durations = new ArrayList<WorkDurationsDTO>();
+        if (!issues && !query.placed() && !query.has("person") && !query.has("q")) {
+            for (var measure : query.has("measure") ? query.all("measure") : List.of("first-review", "merge"))
+                durations.add(durations(workspaceId, accountId, query.with("measure", measure), List.of()));
+        }
+        if (counts.groups().isEmpty()) return new ToolWork.Summary(counts.total(), Map.of(), durations);
+        var open = query.open(issues);
+        var active = new HashMap<String, Integer>();
+        if (open != null) {
+            var by = List.of(place);
+            for (var row : rows.counts(workspaceId, accountId, filter(accountId, open, by), null, by)
+                    .groups()) active.put(row.by().get(place), row.count());
+        }
+        var weeks = new HashMap<Map<String, String>, Integer>();
+        var period = query.with("stage", "opened");
+        if (!period.has("from")) {
+            var today = LocalDate.ofInstant(counts.asOf(), ZoneOffset.UTC);
+            period = period.with(
+                            "from",
+                            today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                                    .minusWeeks(11)
+                                    .toString())
+                    .with("to", today.plusDays(1).toString());
+        }
+        boolean opened = !query.has("stage") || "opened".equals(query.get("stage"));
+        if (opened && !query.ofTeamRequests()) {
+            var by = List.of(place, "week");
+            for (var row : rows.counts(workspaceId, accountId, filter(accountId, period, by), null, by)
+                    .groups()) weeks.put(row.by(), row.count());
+        }
+        var places = new TreeMap<String, ToolWork.WorkPlaceCountsDTO>();
+        for (var row : counts.groups()) {
+            var id = Objects.requireNonNull(row.by().get(place));
+            var series = new ArrayList<ToolWork.WorkWeekDTO>();
+            if (opened && !query.ofTeamRequests()) {
+                for (var day = period.day("from").with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+                        day.isBefore(period.day("to"));
+                        day = day.plusWeeks(1)) {
+                    var key = Map.of(place, id, "week", day.toString());
+                    var week = period.narrowed(key);
+                    series.add(new ToolWork.WorkWeekDTO(
+                            week.day("from"), new WorkCountDTO(weeks.getOrDefault(key, 0), week.text(), null)));
+                }
+            }
+            places.put(
+                    id,
+                    new ToolWork.WorkPlaceCountsDTO(
+                            new WorkCountDTO(Objects.requireNonNull(row.count()), row.query(), row.before()),
+                            open == null
+                                    ? null
+                                    : new WorkCountDTO(
+                                            active.getOrDefault(id, 0),
+                                            open.with(place, id).text(),
+                                            null),
+                            series,
+                            row.latest()));
+        }
+        return new ToolWork.Summary(counts.total(), places, durations);
+    }
+
+    private void requirePlaces(long workspaceId, long accountId, WorkItemQuery query) {
+        // A team without a repository is no unknown team, so the repositories are asked apart from the teams.
+        var repositories = query.onlyRepositories();
+        if (!teams.seen(workspaceId, accountId, query)
+                || (repositories.placed() && !rows.readable(workspaceId, accountId, repositories)))
+            throw new EntityNotFoundException("There is no such place, or you cannot open it.");
     }
 
     /** @param sort {@code -lastEventAt}, the default, or {@code openedAt} */
@@ -88,12 +212,10 @@ public class WorkReads {
             @Nullable String cursor,
             int size) {
         requirePageSize(size);
-        if (sort != null && !Set.of("-lastEventAt", "openedAt").contains(sort))
-            throw new InvalidInputException("Sort by -lastEventAt or by openedAt.");
+        boolean oldestFirst = oldestFirst(sort);
         if (NARROWING.stream().noneMatch(query::has))
             throw new InvalidInputException(
                     "Name a tool, a type, a repository or project, a team or group, a status or a person, or search for words.");
-        boolean oldestFirst = "openedAt".equals(sort);
         long accountId = act.requireSelf();
         var asked = types(query);
         if (query.ofActivity()) {

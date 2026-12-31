@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.place.StoredAccount;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ToolPlaces;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.MembershipOrigin;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -63,24 +64,44 @@ class GitLabPlaces implements ToolPlaces {
     }
 
     private static Long[] ids(Set<String> keys) {
+        return ids(keys, PREFIX);
+    }
+
+    private static Long[] ids(Set<String> keys, String prefix) {
         return keys.stream()
-                .filter(key -> key.startsWith(PREFIX))
-                .map(key -> Long.valueOf(key.substring(PREFIX.length())))
+                .filter(key -> key.startsWith(prefix))
+                .map(key -> Long.valueOf(key.substring(prefix.length())))
                 .toArray(Long[]::new);
     }
 
     @Override
     public List<Membership> members(long workspaceId, Set<String> keys) {
         var groups = ids(keys);
-        if (groups.length == 0) return List.of();
-        return stored.members(workspaceId, groups).stream()
+        var prefix = PlaceReader.key(IntegrationKind.GITLAB, "repository", "");
+        var projects = ids(keys, prefix);
+        var members = new ArrayList<Membership>();
+        if (projects.length > 0) {
+            for (var row : stored.projectMembers(workspaceId, projects)) {
+                var source = row.getFromGroupId();
+                members.add(new Membership(
+                        prefix + row.getGroupId(),
+                        row,
+                        row.getAccessLevel(),
+                        origin(row.getOrigin()),
+                        source == null ? null : PREFIX + source,
+                        row.getExpiresAt()));
+            }
+        }
+        if (groups.length == 0) return members;
+        members.addAll(stored.members(workspaceId, groups).stream()
                 .map(row -> {
                     var origin = origin(row.getOrigin());
                     var key = PREFIX + row.getGroupId();
                     return new Membership(
                             key, row, row.getAccessLevel(), origin, grantedBy(row, origin, key), row.getExpiresAt());
                 })
-                .toList();
+                .toList());
+        return members;
     }
 
     /** "This group itself" is a fact of a direct membership. */

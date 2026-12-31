@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
-import de.tum.cit.aet.hephaestus.work.item.Item;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -14,8 +14,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /** The queries of {@link GitLabWorkRows}. */
-@WorkspaceAgnostic("The stored rows of GitLab have no workspace; ToolWorkRows is asked only for admitted work")
-interface GitLabWorkRowsRepository extends Repository<Item, Long> {
+interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
     /** The issues and merge requests of these ids. The two never share a row id. */
     String WORK = """
         WITH work AS (
@@ -54,6 +53,22 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
           AND (a.id IS NULL OR FUNCTION('person_identity_erased', a.providerId, CAST(a.nativeId AS String), '') = FALSE)
         """)
     Optional<MergeRequest> findChange(long id);
+
+    @Query("""
+        SELECT w FROM GitLabIssue w JOIN FETCH w.project LEFT JOIN FETCH w.milestone
+        WHERE w.id IN :ids AND w.deletedAt IS NULL AND NOT w.authoredTextErased AND NOT w.confidential
+          AND EXISTS (SELECT 1 FROM Item admitted WHERE admitted.workspaceId=:workspaceId AND admitted.listed
+            AND admitted.sourceTool='GITLAB' AND admitted.kind=:kind AND admitted.sourceId=w.id)
+        """)
+    List<GitLabIssue> findListedIssues(long workspaceId, ItemKind kind, Collection<Long> ids);
+
+    @Query("""
+        SELECT w FROM MergeRequest w JOIN FETCH w.project LEFT JOIN FETCH w.milestone
+        WHERE w.id IN :ids AND w.deletedAt IS NULL AND NOT w.authoredTextErased
+          AND EXISTS (SELECT 1 FROM Item admitted WHERE admitted.workspaceId=:workspaceId AND admitted.listed
+            AND admitted.sourceTool='GITLAB' AND admitted.kind=:kind AND admitted.sourceId=w.id)
+        """)
+    List<MergeRequest> findListedChanges(long workspaceId, ItemKind kind, Collection<Long> ids);
 
     record PersonRow(
             String role,

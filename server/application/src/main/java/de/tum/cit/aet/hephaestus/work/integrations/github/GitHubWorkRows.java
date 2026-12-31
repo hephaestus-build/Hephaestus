@@ -50,7 +50,7 @@ class GitHubWorkRows implements ToolWorkRows {
                 : issues.findStored(sourceId).map(issue -> work(issue, null));
     }
 
-    private static Work work(GitHubWork work, @Nullable PullRequest pull) {
+    static Work work(GitHubWork work, @Nullable PullRequest pull) {
         var repository = work.getRepository();
         var milestone =
                 work.getMilestone() == null || work.getMilestone().isAuthoredTextErased() ? null : work.getMilestone();

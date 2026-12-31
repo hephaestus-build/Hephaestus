@@ -54,6 +54,16 @@ class WorkTeams {
                 Set.copyOf(keys.values()));
     }
 
+    /** Whether the reader sees one of the teams and one of the groups that the question names. */
+    boolean seen(long workspaceId, long accountId, WorkItemQuery query) {
+        if (!query.has("team") && !query.has("group")) return true;
+        var visible = places.selectable(workspaceId, accountId);
+        var withPeople =
+                visible.stream().filter(ScmPlaces.Selectable::peopleReadable).toList();
+        return (!query.has("team") || !named(withPeople, "team", query).isEmpty())
+                && (!query.has("group") || !named(visible, "group", query).isEmpty());
+    }
+
     private static Set<String> named(List<ScmPlaces.Selectable> visible, String word, WorkItemQuery query) {
         var groups = visible.stream().map(ScmPlaces.Selectable::group).toList();
         var keys = groups.stream()

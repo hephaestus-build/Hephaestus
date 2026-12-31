@@ -144,7 +144,15 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
                                 new PlaceKind.Role("MAINTAINER", "Maintainer"),
                                 new PlaceKind.Role("MEMBER", "Member"))),
                 new PlaceKind(
-                        "REPOSITORY", new ItemDescriptor.Words("repository", "repositories"), Set.of("ORGANIZATION")));
+                        "REPOSITORY",
+                        new ItemDescriptor.Words("repository", "repositories"),
+                        Set.of("ORGANIZATION"),
+                        List.of(
+                                new PlaceKind.Role("READ", "Read"),
+                                new PlaceKind.Role("TRIAGE", "Triage"),
+                                new PlaceKind.Role("WRITE", "Write"),
+                                new PlaceKind.Role("MAINTAIN", "Maintain"),
+                                new PlaceKind.Role("ADMIN", "Admin"))));
     }
 
     @Override

@@ -3,12 +3,15 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRows.SUBMITTED;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /** The queries of {@link GitHubWorkRows} and {@link GitHubWorkHistory}. */
@@ -85,6 +88,22 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
             AND (a.id IS NULL OR
         """ + KNOWN + "))")
     boolean isShown(String type, long sourceId);
+
+    @Query("""
+        SELECT p FROM PullRequest p JOIN FETCH p.repository LEFT JOIN FETCH p.milestone
+        WHERE p.id IN :ids AND p.deletedAt IS NULL AND NOT p.authoredTextErased
+          AND EXISTS (SELECT 1 FROM Item admitted WHERE admitted.workspaceId=:workspaceId AND admitted.listed
+            AND admitted.sourceTool='GITHUB' AND admitted.kind=:kind AND admitted.sourceId=p.id)
+        """)
+    List<PullRequest> findListedChanges(long workspaceId, ItemKind kind, Collection<Long> ids);
+
+    @Query("""
+        SELECT i FROM Issue i JOIN FETCH i.repository LEFT JOIN FETCH i.milestone
+        WHERE i.id IN :ids AND i.deletedAt IS NULL AND NOT i.authoredTextErased
+          AND EXISTS (SELECT 1 FROM Item admitted WHERE admitted.workspaceId=:workspaceId AND admitted.listed
+            AND admitted.sourceTool='GITHUB' AND admitted.kind=:kind AND admitted.sourceId=i.id)
+        """)
+    List<Issue> findListedIssues(long workspaceId, ItemKind kind, Collection<Long> ids);
 
     interface PersonRow extends AccountRow {
         String getRole();

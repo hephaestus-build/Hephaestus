@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.people;
 
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubAccessDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubMemberDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubMembershipsDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubOrganizationDTO;
@@ -14,13 +16,17 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -97,6 +103,23 @@ public class GitHubPeopleController {
     @Operation(operationId = "listGitHubRepositories", summary = "List the repositories that you can open")
     public List<GitHubRepositoryDTO> listGitHubRepositories(WorkspaceContext workspace) {
         return github.repositories(workspace.id());
+    }
+
+    @GetMapping("/repositories/{id}/access")
+    @Operation(operationId = "listGitHubRepositoryAccess", summary = "List the known readers of a repository")
+    @Parameter(name = "q", in = ParameterIn.QUERY, description = "Search by name")
+    public CursorPageDTO<GitHubAccessDTO> listGitHubRepositoryAccess(
+            WorkspaceContext workspace,
+            @PathVariable String id,
+            @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> parameters,
+            @RequestParam(required = false) @Nullable Boolean automated,
+            @RequestParam(required = false) @Nullable String cursor,
+            @RequestParam(defaultValue = "50") int size) {
+        if (!Set.of("q", "automated", "cursor", "size").containsAll(parameters.keySet())
+                || parameters.values().stream().anyMatch(values -> values.size() != 1))
+            throw new InvalidInputException("Choose one value for each of q, automated, cursor and size.");
+        var q = parameters.getFirst("q");
+        return github.access(workspace.id(), id, new MemberQuery(q, automated, cursor, size));
     }
 
     @GetMapping("/memberships")

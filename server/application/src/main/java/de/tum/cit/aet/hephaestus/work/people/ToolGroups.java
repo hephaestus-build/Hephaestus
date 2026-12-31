@@ -59,6 +59,31 @@ public class ToolGroups {
                     .orElseThrow(() -> new EntityNotFoundException(noun, id));
         }
 
+        /** Only this roster read includes a repository. The directory must not list all its readers. */
+        public View repository(String kind, String id) {
+            var selected = one(kind, id, of(kind), place -> storedId(place.key()));
+            var readers = seen.byReader().entrySet().stream()
+                    .collect(Collectors.toMap(
+                            entry -> entry.getKey(),
+                            entry -> entry.getValue().stream()
+                                    .map(place -> place.equals(selected)
+                                            ? new Place(
+                                                    place.key(),
+                                                    place.parentKey(),
+                                                    place.kind(),
+                                                    place.reference(),
+                                                    place.connections(),
+                                                    place.coverage(),
+                                                    true)
+                                            : place)
+                                    .toList()));
+            return new View(
+                    tool,
+                    reader,
+                    new WorkPlaces.Seen(
+                            seen.workspaceId(), seen.accountId(), seen.sources(), readers, seen.connections()));
+        }
+
         /** What contains this directly, or null if the caller does not see it. */
         public @Nullable Place parent(Place place) {
             return find(place.parentKey());
