@@ -5,9 +5,23 @@ import type { GetWorkCountsData } from "@/api/types.gen";
 import { fromDayParam } from "@/lib/date-range-search";
 
 import { type ActivityPeriod, periodUtcDays } from "./activity/activity-period";
+import type { WorkSearch } from "./activity/activity-search";
 import type { WorkQuery } from "./work-address";
+import { groupOf, queryOf } from "./work-pages";
 
 export type WorkFilters = Omit<NonNullable<GetWorkCountsData["query"]>, "by">;
+
+/** The statuses that the list of work takes. A tool can have more, which only its own page filters by. */
+export const WORK_STATUSES = [
+	"draft",
+	"changes",
+	"failed",
+	"review",
+	"merge",
+	"open",
+	"merged",
+	"closed",
+] as const;
 
 const texts = z.array(z.string()).optional();
 
@@ -16,9 +30,7 @@ const filters = z.strictObject({
 	of: z.enum(["items", "activity"]).optional(),
 	tool: texts,
 	type: texts,
-	status: z
-		.array(z.enum(["draft", "changes", "failed", "review", "merge", "open", "merged", "closed"]))
-		.optional(),
+	status: z.array(z.enum(WORK_STATUSES)).optional(),
 	person: texts,
 	role: z.enum(["author", "reviewer", "reviewed", "assignee"]).optional(),
 	from: z.string().optional(),
@@ -66,4 +78,28 @@ export function workQuestion(
 	return days === undefined
 		? { filters: asked }
 		: { filters: { ...asked, ...days, of: "activity" }, period };
+}
+
+/** The statuses of work that is finished. Every other status is one of work that is open now. */
+const FINISHED = new Set(["merged", "closed"]);
+
+/**
+ * What the table of the page asks. Open work is there whatever the period, so a filter of open
+ * statuses asks for the work as it is now. Any other fact of stored work, such as "Merged" or
+ * "Reviewed", asks for the work that changed in the period of the page.
+ */
+export function tableQuestion(
+	search: WorkSearch,
+	{ period, today }: { period: ActivityPeriod; today: Date },
+): WorkQuestion | undefined {
+	const query = queryOf(search);
+	const byStatus = groupOf(search) === "status";
+	const stored = byStatus || query.status !== undefined || query.role !== undefined;
+	const open = query.status?.every((status) => !FINISHED.has(status)) === true;
+	const days = stored && !open ? periodUtcDays(period, today) : undefined;
+	return workQuestion(
+		// The days of the page are not those of a query, which names the day after the last one.
+		{ ...query, from: days?.from, to: days?.to, rest: byStatus ? "of=items" : undefined },
+		{ own: search.view !== "workspace", period, today },
+	);
 }
