@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -97,10 +96,8 @@ class WorkOverview {
                 query.day("to"),
                 tools.stream()
                         .map(tool -> {
-                            boolean complete = visible.getOrDefault(tool, List.of()).stream()
-                                    .noneMatch(origin -> origin instanceof ProviderReference.Visible connection
-                                            && counts.incomplete()
-                                                    .contains(WorkActivity.connection(connection.origin())));
+                            boolean complete = counts.incomplete().stream()
+                                    .noneMatch(gap -> gap.tool().equals(tool));
                             boolean compared =
                                     reads.history(workspaceId, accountId, tool, query, true) == History.COMPLETE;
                             var offered = new HashMap<WorkTypes.Type, Boolean>();

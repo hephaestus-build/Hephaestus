@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelEvents;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentGate;
@@ -55,6 +56,7 @@ class SlackMessageAdmission implements EventAdmission {
     private final MessageTeams slack;
     private final SlackMonitoredChannelRepository channels;
     private final SlackMessageRepository messages;
+    private final SlackThreadRepository threads;
     private final SlackChannelConsentGate consent;
     private final SlackParticipantConsentGate participants;
     private final boolean conversationIngestEnabled;
@@ -65,6 +67,7 @@ class SlackMessageAdmission implements EventAdmission {
             MessageTeams slack,
             SlackMonitoredChannelRepository channels,
             SlackMessageRepository messages,
+            SlackThreadRepository threads,
             SlackChannelConsentGate consent,
             SlackParticipantConsentGate participants,
             @Value("${hephaestus.integration.slack.channel-messages.enabled:true}") boolean conversationIngestEnabled) {
@@ -73,6 +76,7 @@ class SlackMessageAdmission implements EventAdmission {
         this.slack = slack;
         this.channels = channels;
         this.messages = messages;
+        this.threads = threads;
         this.consent = consent;
         this.participants = participants;
         this.conversationIngestEnabled = conversationIngestEnabled;
@@ -223,9 +227,19 @@ class SlackMessageAdmission implements EventAdmission {
                 || (source.has("thread_ts")
                         && (root == null || !TIMESTAMP.matcher(root).matches() || root.compareTo(ts) > 0))
                 || (SlackChannelEvents.isEdit(event)
-                        && (edit == null || !TIMESTAMP.matcher(edit).matches() || edit.compareTo(ts) < 0))
-                || (!subtype.isEmpty() && !SlackChannelMessageHandler.CONTENT_BEARING_SUBTYPES.contains(subtype)))
+                        && (edit == null || !TIMESTAMP.matcher(edit).matches() || edit.compareTo(ts) < 0)))
             return new Answer.StoreNothing();
+        boolean reply = root != null && !root.equals(ts) && !SlackChannelEvents.isEdit(event);
+        var answer = !subtype.isEmpty() && !SlackChannelMessageHandler.CONTENT_BEARING_SUBTYPES.contains(subtype)
+                ? new Answer.StoreNothing()
+                : admitted(workspaceId, team, channelId, event);
+        // The thread keeps only that Slack has a reply which is not here.
+        if (reply && answer instanceof Answer.StoreNothing)
+            threads.markUnstoredReply(workspaceId, team, channelId, Objects.requireNonNull(root));
+        return answer;
+    }
+
+    private Answer admitted(long workspaceId, String team, String channelId, JsonNode event) {
         // The person comes before the channel, as in the storage of the message. The decision stays held until this
         // transaction ends, so an opt-out waits for the stored event and then ends it.
         if (!authorAllows(workspaceId, team, event)) return withoutConsent(workspaceId);

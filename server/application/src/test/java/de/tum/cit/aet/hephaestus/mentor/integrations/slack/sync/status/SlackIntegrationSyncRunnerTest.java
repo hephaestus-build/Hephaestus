@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.sync.SlackChannelHistorySyncService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.sync.SlackChannelHistorySyncService.WorkspaceSyncSummary;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.sync.SlackChannelMemberSync;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.sync.SlackChannelMetadataRefresher;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.sync.SlackSyncProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -42,6 +43,9 @@ class SlackIntegrationSyncRunnerTest extends BaseUnitTest {
     private SlackChannelMetadataRefresher metadata;
 
     @Mock
+    private SlackChannelMemberSync members;
+
+    @Mock
     private MessageTeams teams;
 
     @Mock
@@ -57,6 +61,7 @@ class SlackIntegrationSyncRunnerTest extends BaseUnitTest {
         runner = new SlackIntegrationSyncRunner(
                 history,
                 metadata,
+                members,
                 teams,
                 channels,
                 new SlackSyncProperties("0 0 4 * * *", 10, 15, Duration.ZERO, true, 5, true, 10));
@@ -71,6 +76,7 @@ class SlackIntegrationSyncRunnerTest extends BaseUnitTest {
         runner.reconcile(REF, handle);
 
         verify(metadata).refreshWorkspace(eq(REF), any(), any());
+        verify(members).readWorkspace(eq(REF), any());
         verify(handle).progress(eq(3), eq(3), any(SyncProgress.class));
         verify(handle, never()).reportWarnings();
     }
