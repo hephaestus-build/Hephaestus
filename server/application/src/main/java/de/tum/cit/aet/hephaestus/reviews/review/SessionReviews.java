@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -33,6 +34,13 @@ class SessionReviews implements AnotherLook {
 
     private static final String NOT_REVIEWED = "No practice reviews this item now.";
     private static final String UNREADABLE = "Hephaestus cannot read the item now.";
+    private static final String ENDED =
+            "Something that this question can rest on was removed. Look at the item again, and ask again if you still need it.";
+
+    /** An erasure ended the question while it was on its way. */
+    private static final class QuestionEnded extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
 
     private final ReviewRepository reviews;
     private final ProductItemQuery items;
@@ -42,7 +50,7 @@ class SessionReviews implements AnotherLook {
     private final PinnedEvidence evidence;
 
     @Override
-    public Answer request(Look look) {
+    public Answer request(Look look, BooleanSupplier stands) {
         if (look.question().length() > ReviewQuestion.MAX_LENGTH)
             return new Answer.Refused("The question is too long. Ask one short question.");
         var key = key(look);
@@ -80,7 +88,12 @@ class SessionReviews implements AnotherLook {
                     .practiceIds(List.of())
                     .cause(new ReviewCause(ReviewCause.Source.SESSION, look.session(), look.root()))
                     .question(new ReviewQuestion(look.question(), List.of()))
+                    .guard(() -> {
+                        if (!stands.getAsBoolean()) throw new QuestionEnded();
+                    })
                     .build()));
+        } catch (QuestionEnded ended) {
+            return new Answer.Refused(ENDED);
         } catch (ReviewRequestRejected rejected) {
             return new Answer.Refused(
                     switch (rejected.reason()) {

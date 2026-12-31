@@ -41,6 +41,7 @@ class WorkCallbacks implements SessionCallbacks {
     private final SessionModel models;
     private final SessionCalls calls;
     private final AnotherLook reviews;
+    private final OpenQuestions questions;
     private final BoardFeedbackDesk boards;
     private final OnWork work;
     private final TransactionTemplate transactions;
@@ -182,7 +183,7 @@ class WorkCallbacks implements SessionCallbacks {
         // stays open meanwhile.
         transactions.executeWithoutResult(status -> hold(workspace, session));
         var answer = JsonNodeFactory.instance.objectNode();
-        return switch (reviews.request(look)) {
+        return switch (reviews.request(look, questions.begin(workspace, session, look.key()))) {
             case AnotherLook.Answer.Asked asked ->
                 answer.put("review", asked.review().toString());
             case AnotherLook.Answer.Refused refused -> answer.put("refused", refused.reason());

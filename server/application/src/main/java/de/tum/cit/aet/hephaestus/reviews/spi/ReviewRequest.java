@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
  *     session}
  * @param cause what asked for the review, when it is not the event, the batch or the person of this request
  * @param question what the review is asked to look at again
+ * @param guard runs in the transaction that stores the review, after its locks, and throws to store nothing
  * @param audience who reads the review (ADR 0167 decision 3). By default a trial is operational and an item review is personal.
  */
 @Builder(toBuilder = true)
@@ -42,7 +43,8 @@ public record ReviewRequest(
         @Nullable ReviewAudience audience,
         @Nullable OccasionClaim claim,
         @Nullable ReviewCause cause,
-        @Nullable ReviewQuestion question) {
+        @Nullable ReviewQuestion question,
+        @Nullable Runnable guard) {
     /** The due occasion can be an older member of the window that starts this review. */
     public record OccasionClaim(UUID id, UUID token) {}
 

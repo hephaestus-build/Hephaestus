@@ -786,6 +786,13 @@ export class Journal {
 						.map((t) => t.id),
 				};
 			}
+			case "waits": {
+				return this.pending().some((turn) =>
+					turn.calls.some(
+						(call) => call.key === q.call && call.sent === true && call.result === undefined,
+					),
+				);
+			}
 			case "entries": {
 				const content: Posted[] = [];
 				for (const [, m] of this.kv.list<Posted>({ prefix: "message:", reverse: true })) {

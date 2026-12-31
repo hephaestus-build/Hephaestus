@@ -231,7 +231,8 @@ class AnotherLookIntegrationTest extends AbstractResultAdmissionIntegrationTest 
 
     private Answer ask(long item, String key, @Nullable String revision, String question) {
         return looks.request(
-                new AnotherLook.Look(workspace, item, "work:" + item, key, revision, question, "message-1"));
+                new AnotherLook.Look(workspace, item, "work:" + item, key, revision, question, "message-1"),
+                () -> true);
     }
 
     private static Answer.Asked asked(Answer answer) {

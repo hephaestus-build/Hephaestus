@@ -55,6 +55,12 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
             + " ORDER BY s.accountId")
     List<Long> findPeople(@Param("workspaceId") long workspaceId);
 
+    /** The version of the row, which stays the same until the end of the transaction. Each write makes a new one. */
+    @Query(value = """
+            SELECT CAST(xmin AS text) FROM session WHERE workspace_id = :workspaceId AND address = :address FOR SHARE
+            """, nativeQuery = true)
+    Optional<String> holdVersion(@Param("workspaceId") long workspaceId, @Param("address") String address);
+
     Optional<SessionRecord> findByWorkspaceIdAndAddress(long workspaceId, String address);
 
     /** Adds this time to what each of these sessions must still end. It leaves out a row that somebody else holds. */

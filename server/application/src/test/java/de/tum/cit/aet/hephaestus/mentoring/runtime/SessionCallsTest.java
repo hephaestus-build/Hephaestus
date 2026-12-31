@@ -66,6 +66,7 @@ class SessionCallsTest {
                     workspaces,
                     new SessionTurns(meters)),
             looks,
+            mock(OpenQuestions.class),
             mock(BoardFeedbackDesk.class),
             mock(OnWork.class),
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
@@ -185,7 +186,7 @@ class SessionCallsTest {
                         {"key":"k","item":"5","question":"Is it?","cause":{"source":"event","id":"e"}}
                         """)))
                 .isInstanceOf(SecurityException.class);
-        verify(looks, never()).request(any());
+        verify(looks, never()).request(any(), any());
         assertThatThrownBy(() -> work.pay(WORK, "reserve", route -> json.createObjectNode()))
                 .isInstanceOf(SecurityException.class);
         verify(together, never()).call(anyLong(), any(), any(), any(), any(), any());
@@ -200,7 +201,8 @@ class SessionCallsTest {
                 {"key":"k","item":"5","question":"Is the retry safe?",
                 "cause":{"source":"person","id":"7","at":"2026-12-30T12:00:00Z","root":"message-1"}}
                 """);
-        when(looks.request(new AnotherLook.Look(11, 5, "work:5", "k", null, "Is the retry safe?", "message-1")))
+        when(looks.request(
+                        eq(new AnotherLook.Look(11, 5, "work:5", "k", null, "Is the retry safe?", "message-1")), any()))
                 .thenReturn(new AnotherLook.Answer.Refused("No practice reviews this item now."));
         assertThat(work.invoke(WORK, "review", look))
                 .isEqualTo(json.readTree("{\"refused\":\"No practice reviews this item now.\"}"));
@@ -210,7 +212,7 @@ class SessionCallsTest {
         // The id of a person never becomes the root of a review.
         look.withObject("cause").remove("root");
         assertThatThrownBy(() -> work.invoke(WORK, "review", look)).isInstanceOf(IllegalArgumentException.class);
-        verify(looks).request(any());
+        verify(looks).request(any(), any());
     }
 
     @ParameterizedTest

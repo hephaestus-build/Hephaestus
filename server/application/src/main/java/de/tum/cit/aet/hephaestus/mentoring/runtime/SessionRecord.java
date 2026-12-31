@@ -20,6 +20,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * A durable session that has a store in the runtime. The store holds its words. This row only says that the store
  * exists, so that a purge, an erasure and a backup reach it.
+ *
+ * <p>Only an erasure, a purge and a move of accounts change a stored row. {@link OpenQuestions} relies on that: each
+ * change of the row ends the questions of the session that are on their way.
  */
 @Entity
 @Table(
