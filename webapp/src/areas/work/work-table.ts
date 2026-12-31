@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 
-import type { WorkCounts } from "@/api/types.gen";
+import type { IncompleteTool, WorkCounts } from "@/api/types.gen";
 import { byProvider, workTypeOfKey } from "@/integrations/registry";
 import { formatCalendarDate } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
@@ -39,8 +39,8 @@ export type WorkTableState = PanelState<{
 	current?: boolean;
 	/** The server gives only the first groups. */
 	cut?: boolean;
-	/** The keys of the connections that did not answer in full, so work of them can be missing. */
-	incomplete?: readonly string[];
+	/** The tools that did not answer in full, so work of them can be missing. */
+	incomplete?: readonly IncompleteTool[];
 	refreshFailure?: RefreshFailure;
 }>;
 
