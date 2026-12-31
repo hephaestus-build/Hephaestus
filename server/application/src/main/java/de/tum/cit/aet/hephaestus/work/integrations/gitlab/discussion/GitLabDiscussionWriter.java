@@ -176,7 +176,7 @@ public class GitLabDiscussionWriter {
     /** A discussion from before GitLab had its own tables can miss GitLab's id. Its notes name it. */
     private Discussion findOrCreate(ReadDiscussion read, MergeRequest mergeRequest) {
         return discussions
-                .find(mergeRequest.getId(), read.nativeId())
+                .find(mergeRequest.getProviderId(), mergeRequest.getId(), read.nativeId())
                 .or(() -> unnamed(read, mergeRequest))
                 .orElseGet(() -> {
                     var discussion = Discussion.on(mergeRequest);

@@ -510,7 +510,7 @@ public class GitLabDeletionSweepService {
                     .write(
                             read,
                             () -> writeAccess.mayWrite(scopeId, project)
-                                    ? apply(project.getId(), entity, changes, listedAt, safeProjectPath)
+                                    ? apply(project, entity, changes, listedAt, safeProjectPath)
                                     : null)
                     .orElse(null);
             if (tombstoned == null) {
@@ -555,17 +555,17 @@ public class GitLabDeletionSweepService {
 
     /** Writes what the complete list changes, and gives the number of items hidden. */
     private int apply(
-            long projectId, SweptEntity entity, ListedItemChanges changes, Instant listedAt, String safeProjectPath) {
+            Project project, SweptEntity entity, ListedItemChanges changes, Instant listedAt, String safeProjectPath) {
         var applied = entity == SweptEntity.ISSUE
-                ? listedItems.applyToIssues(projectId, changes, listedAt)
-                : listedItems.applyToMergeRequests(projectId, changes, listedAt);
+                ? listedItems.applyToIssues(project, changes, listedAt)
+                : listedItems.applyToMergeRequests(project, changes, listedAt);
         if (applied.shown() > 0 || applied.hidden() > 0) {
             log.info(
                     "GitLab deletion sweep changed the stored items: entity={}, projectPath={}, projectId={},"
                             + " tombstoned={}, shown={}",
                     entity.plural,
                     safeProjectPath,
-                    projectId,
+                    project.getId(),
                     applied.hidden(),
                     applied.shown());
         }

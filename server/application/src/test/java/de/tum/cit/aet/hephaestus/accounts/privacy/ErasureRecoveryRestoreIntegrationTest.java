@@ -102,6 +102,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SessionStores;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
@@ -1907,41 +1908,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /**
-     * The tables that only a complete sync fills. The restore test in {@code scripts/promises/restarts} has no row in
-     * them. An erasure deletes a person's rows in these, and empties those in {@link #KEPT_WITHOUT_THE_PERSON}.
-     */
-    private static final List<String> DELETED_WITH_THE_PERSON = List.of(
-            "commit_contributor",
-            "commit_file_change",
-            "commit_identity_change",
-            "github.issue_assignee",
-            "github.organization_member",
-            "github.requested_reviewer",
-            "github.repository_collaborator");
-
-    /** These rows stay as the work of the team, and hold this after an erasure. */
-    private static final Map<String, String> KEPT_WITHOUT_THE_PERSON = Map.of(
-            "git_commit",
-            """
-            {"author_id":null,"committer_id":null,"author_email":null,"committer_email":null,"message":"",
-             "message_body":null,"authored_text_erased":true}""",
-            "github.comment",
-            """
-            {"author_id":null,"body":null,"authored_text_erased":true}""",
-            "github.milestone",
-            """
-            {"creator_id":null,"title":"Erased work","description":null,"authored_text_erased":true}""",
-            "github.review",
-            """
-            {"author_id":null,"body":null,"authored_text_erased":true}""",
-            "github.review_comment",
-            """
-            {"author_id":null,"body":null,"authored_text_erased":true}""",
-            "github.review_thread",
-            """
-            {"resolved_by_id":null,"state":"RESOLVED"}""");
-
-    /**
      * What the feedback plan and the sessions of an item hold about a person, and the cases that an administrator saved.
      * Each row goes with the person.
      */
@@ -2057,20 +2023,95 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         System.nanoTime()));
     }
 
-    @Test
-    void shouldEraseAgainWhatOnlyACompleteSyncWritesAboutAPerson(@Autowired PeopleRegistryService people)
-            throws Exception {
-        var developer = persistUser("restore-synced-" + System.nanoTime());
-        var colleague = persistUser("restore-synced-colleague-" + System.nanoTime());
+    /**
+     * The tables of one tool that only a complete sync fills. The restore test in {@code scripts/promises/restarts} has
+     * no row in most of them.
+     *
+     * @param deleted an erasure deletes a person's rows here
+     * @param kept these rows stay as the work of the team, and hold this after an erasure
+     */
+    private record SyncedStores(List<String> deleted, Map<String, String> kept) {}
+
+    private static final String TEXT_ERASED = """
+            {"author_id":null,"body":null,"authored_text_erased":true}""";
+
+    private static final String MILESTONE_ERASED = """
+            {"creator_id":null,"title":"Erased work","description":null,"authored_text_erased":true}""";
+
+    private static final SyncedStores COMMITS = new SyncedStores(
+            List.of("commit_contributor", "commit_file_change", "commit_identity_change"), Map.of("git_commit", """
+                    {"author_id":null,"committer_id":null,"author_email":null,"committer_email":null,"message":"",
+                     "message_body":null,"authored_text_erased":true}"""));
+
+    private static final SyncedStores GITHUB_STORES = new SyncedStores(
+            List.of(
+                    "github.organization_member",
+                    "github.team_member",
+                    "github.repository_collaborator",
+                    "github.issue_assignee",
+                    "github.pull_request_assignee",
+                    "github.requested_reviewer"),
+            Map.of(
+                    "github.comment",
+                    TEXT_ERASED,
+                    "github.milestone",
+                    MILESTONE_ERASED,
+                    "github.requested_team",
+                    """
+                    {"requested_by_id":null}""",
+                    "github.review",
+                    TEXT_ERASED,
+                    "github.review_comment",
+                    TEXT_ERASED,
+                    "github.review_thread",
+                    """
+                    {"resolved_by_id":null,"state":"RESOLVED"}"""));
+
+    /** GitLab names a decision by its person, so the row goes and the merge request keeps what was decided. */
+    private static final SyncedStores GITLAB_STORES = new SyncedStores(
+            List.of(
+                    "gitlab.group_member",
+                    "gitlab.project_member",
+                    "gitlab.issue_assignee",
+                    "gitlab.merge_request_assignee",
+                    "gitlab.reviewer",
+                    "gitlab.approval"),
+            Map.of(
+                    "gitlab.discussion",
+                    """
+                    {"resolved_by_id":null,"resolved":true}""",
+                    "gitlab.merge_request",
+                    """
+                    {"author_id":null,"merge_user_id":null,"approved":true,"changes_requested":true,
+                     "authored_text_erased":true}""",
+                    "gitlab.milestone",
+                    MILESTONE_ERASED,
+                    "gitlab.note",
+                    TEXT_ERASED));
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldEraseAgainWhatOnlyACompleteSyncWritesAboutAPerson(
+            IdentityProviderType tool, @Autowired PeopleRegistryService people) throws Exception {
+        boolean gitHub = tool == IdentityProviderType.GITHUB;
+        var stores = gitHub ? GITHUB_STORES : GITLAB_STORES;
+        var developer = syncedUser(tool, "restore-synced-" + System.nanoTime());
+        var colleague = syncedUser(tool, "restore-synced-colleague-" + System.nanoTime());
         long account = signedInMember(people, developer);
         long other = signedInMember(people, colleague);
         long provider = developer.getProviderId();
         long developerId = Objects.requireNonNull(developer.getId());
         long colleagueId = Objects.requireNonNull(colleague.getId());
-        var theirs = new PersonErasureAllStoresFixture(jdbc, 970100L);
-        theirs.seedGitHub(developerId, provider, 971000L);
-        var unrelated = new PersonErasureAllStoresFixture(jdbc, 970200L);
-        unrelated.seedGitHub(colleagueId, provider, 972000L);
+        // Commits of both tools are in one table, so each tool has its own IDs.
+        long ids = gitHub ? 971000L : 973000L;
+        var theirs = new PersonErasureAllStoresFixture(jdbc, ids + 100);
+        if (gitHub) theirs.seedGitHub(developerId, provider, ids);
+        else theirs.seedGitLab(developerId, provider, ids);
+        var unrelated = new PersonErasureAllStoresFixture(jdbc, ids + 1100);
+        if (gitHub) unrelated.seedGitHub(colleagueId, provider, ids + 1000);
+        else unrelated.seedGitLab(colleagueId, provider, ids + 1000);
         var sessions = new SessionStores(beans.getBean(RuntimeClient.class), mapper);
         long elsewhere = createWorkspace(
                         "restore-elsewhere-" + System.nanoTime(),
@@ -2100,7 +2141,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         service.requestErasure(request, administrator, false, false);
         service.run(request);
         assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertErased(theirs, account);
+        assertErased(theirs, stores, account);
         assertOnlyTheWorkspaceOfTheirWorkForgot(sessions, elsewhere, other);
         String manifest = manifestAfter(mark);
         assertThat(manifest).contains("PERSON_ERASED");
@@ -2123,16 +2164,16 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             }
         });
         assertThat(theirs.snapshot()).as("the rows are back").isEqualTo(before);
-        for (String table : DELETED_WITH_THE_PERSON)
-            assertThat(theirs.left(table, mapper)).as(table).isNotEmpty();
-        for (String table : KEPT_WITHOUT_THE_PERSON.keySet())
-            assertThat(theirs.left(table, mapper)).as(table).isNotEmpty();
+        for (var held : List.of(COMMITS, stores)) {
+            for (String table : held.deleted())
+                assertThat(theirs.left(table, mapper)).as(table).isNotEmpty();
+        }
 
         sessions.saidNow(workspace.getId(), other);
 
         recover(manifest);
 
-        assertErased(theirs, account);
+        assertErased(theirs, stores, account);
         assertOnlyTheWorkspaceOfTheirWorkForgot(sessions, elsewhere, other);
         assertThat(accounts.findById(account).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
         assertThat(unrelated.snapshot()).as("the rows of the colleague").isEqualTo(othersBefore);
@@ -2163,17 +2204,29 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         return account;
     }
 
-    private void assertErased(PersonErasureAllStoresFixture person, long account) {
-        for (String table : DELETED_WITH_THE_PERSON)
-            assertThat(person.left(table, mapper)).as(table).isEmpty();
-        KEPT_WITHOUT_THE_PERSON.forEach((table, expected) -> assertThat(person.left(table, mapper))
-                .as(table)
-                .isNotEmpty()
-                .allSatisfy(row -> mapper.readTree(expected)
-                        .properties()
-                        .forEach(column -> assertThat(row.required(column.getKey()))
-                                .as(column.getKey())
-                                .isEqualTo(column.getValue()))));
+    private User syncedUser(IdentityProviderType tool, String login) {
+        if (tool == IdentityProviderType.GITHUB) return persistUser(login);
+        return userRepository.saveAndFlush(TestUserFactory.createUser(System.nanoTime(), login, gitLabProvider()));
+    }
+
+    private void assertErased(PersonErasureAllStoresFixture person, SyncedStores stores, long account) {
+        for (var held : List.of(COMMITS, stores)) {
+            for (String table : held.deleted())
+                assertThat(person.left(table, mapper)).as(table).isEmpty();
+            held.kept()
+                    .forEach((table, expected) -> assertThat(person.left(table, mapper))
+                            .as(table)
+                            // The person only co-authored one commit. Its message is the words of its author.
+                            .filteredOn(row -> !row.path("message")
+                                    .asString("")
+                                    .equals(PersonErasureAllStoresFixture.OTHER_AUTHORS_MESSAGE))
+                            .isNotEmpty()
+                            .allSatisfy(row -> mapper.readTree(expected)
+                                    .properties()
+                                    .forEach(column -> assertThat(row.required(column.getKey()))
+                                            .as(column.getKey())
+                                            .isEqualTo(column.getValue()))));
+        }
         person.assertNoPersonalContentOrReferences(account, mapper);
     }
 

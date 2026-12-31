@@ -207,6 +207,9 @@ class GitLabNoteIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     private long discussionRow() {
-        return discussions.find(change.getId(), discussionId).orElseThrow().getId();
+        return discussions
+                .find(providerId, change.getId(), discussionId)
+                .orElseThrow()
+                .getId();
     }
 }

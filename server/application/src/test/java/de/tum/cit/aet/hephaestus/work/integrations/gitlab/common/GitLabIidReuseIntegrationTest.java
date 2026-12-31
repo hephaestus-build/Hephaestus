@@ -78,13 +78,13 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
     private TransactionTemplate transactionTemplate;
 
     private void hideIssue(Instant listedAt) {
-        transactionTemplate.executeWithoutResult(status ->
-                listedItems.applyToIssues(project.getId(), new ListedItemChanges(List.of(IID), List.of()), listedAt));
+        transactionTemplate.executeWithoutResult(
+                status -> listedItems.applyToIssues(project, new ListedItemChanges(List.of(IID), List.of()), listedAt));
     }
 
     private void hideMergeRequest(Instant listedAt) {
-        transactionTemplate.executeWithoutResult(status -> listedItems.applyToMergeRequests(
-                project.getId(), new ListedItemChanges(List.of(IID), List.of()), listedAt));
+        transactionTemplate.executeWithoutResult(status ->
+                listedItems.applyToMergeRequests(project, new ListedItemChanges(List.of(IID), List.of()), listedAt));
     }
 
     @Nested

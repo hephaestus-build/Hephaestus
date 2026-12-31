@@ -19,14 +19,7 @@ interface GitLabDeletedItemRepository extends Repository<GitLabDeletedItem, GitL
 
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
-    @Query("""
-            SELECT COUNT(d) FROM GitLabDeletedItem d
-            WHERE d.projectId = :projectId AND d.kind = :kind AND d.nativeId = :nativeId
-            """)
-    long count(
-            @Param("projectId") long projectId,
-            @Param("kind") GitLabDeletedItem.Kind kind,
-            @Param("nativeId") long nativeId);
+    boolean existsById(GitLabDeletedItem.Key key);
 
     @Modifying
     @Query(value = """

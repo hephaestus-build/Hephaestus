@@ -228,7 +228,7 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
         assertThat(created.getResolvedAt()).isEqualTo(RESOLVED_AT);
         assertThat(created.getResolutionChangedAt()).isEqualTo(RESOLVED_AT);
 
-        when(discussions.find(ROW, DISCUSSION)).thenReturn(Optional.of(created));
+        when(discussions.find(PROVIDER_ID, ROW, DISCUSSION)).thenReturn(Optional.of(created));
         Instant later = READ_AT.plusSeconds(60);
         assertThat(record(later, read(false, null, null, note(601, REVIEWER, position()))))
                 .isTrue();
@@ -343,7 +343,7 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
         stored.setResolved(true);
         stored.setResolvedAt(RESOLVED_AT);
         stored.setResolvedBy(person(77L, 1L));
-        when(discussions.find(ROW, DISCUSSION)).thenReturn(Optional.of(stored));
+        when(discussions.find(PROVIDER_ID, ROW, DISCUSSION)).thenReturn(Optional.of(stored));
         return stored;
     }
 
