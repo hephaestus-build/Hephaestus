@@ -82,7 +82,10 @@ public class RunSummaries {
     private List<RunOutcomeDTO> outcomes(long workspace, UUID review, @Nullable Long person) {
         var rows = history.outcomes(workspace, review, person);
         var versions = practices.versions(
-                workspace, rows.stream().map(RunHistoryRepository.Outcome::practiceVersionId).collect(Collectors.toSet()));
+                workspace,
+                rows.stream()
+                        .map(RunHistoryRepository.Outcome::practiceVersionId)
+                        .collect(Collectors.toSet()));
         return rows.stream()
                 .map(row -> {
                     var version = versions.get(row.practiceVersionId());
