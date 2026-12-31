@@ -86,8 +86,9 @@ public class Item {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /** Only the database functions item_end and item_restore write it. */
     @Nullable
-    @Column(name = "removed_at")
+    @Column(name = "removed_at", insertable = false, updatable = false)
     private Instant removedAt;
 
     /*

@@ -221,18 +221,19 @@ public final class ScmReviewFixtures {
 
     /** A receipt can outlive the import. The upgrade retired both the unbound repository and its issues. */
     private long retired(ItemRegistration item, Instant at) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                """
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject(
+                        """
                 INSERT INTO item(workspace_id, kind, source_id, parent_id, created_at, removed_at)
                 VALUES (?, ?, ?, ?, ?, ?) RETURNING id
                 """,
-                Long.class,
-                item.workspaceId(),
-                item.kind().value(),
-                item.sourceId(),
-                item.parentId(),
-                Timestamp.from(at),
-                Timestamp.from(at)));
+                        Long.class,
+                        item.workspaceId(),
+                        item.kind().value(),
+                        item.sourceId(),
+                        item.parentId(),
+                        Timestamp.from(at),
+                        Timestamp.from(at)));
     }
 
     private void delivered(

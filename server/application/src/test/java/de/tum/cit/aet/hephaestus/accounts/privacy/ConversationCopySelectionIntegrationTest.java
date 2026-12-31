@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.adapter.ConversationToolResultCopyPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.spi.RecordedChats;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoredResults;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -44,7 +45,7 @@ class ConversationCopySelectionIntegrationTest extends AbstractWorkspaceIntegrat
         var changes = createWorkspace("copy-changes", "Changes", "copy-changes", AccountType.ORG, admin);
         var threads = createWorkspace("copy-threads", "Threads", "copy-threads", AccountType.ORG, admin);
         var other = createWorkspace("copy-other-kind", "Other", "copy-other-kind", AccountType.ORG, admin);
-        jdbc.update("""
+        PostgreSQLTestContainer.ownerJdbc().update("""
             INSERT INTO item(workspace_id,kind,source_tool,source_id,removed_at) VALUES
               (?,'scm.issue','GITHUB',818001,now()), (?,'scm.pull_request','GITHUB',818002,NULL),
               (?,'scm.repository','GITHUB',818001,NULL)
