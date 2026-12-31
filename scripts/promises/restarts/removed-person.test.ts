@@ -157,7 +157,8 @@ void test("who is removed is gone, also after a stop and after a restore", async
 		try {
 			await deleteAccount(developer);
 			await eventually("the first part of the removal", async () => {
-				const now = await places({ question: removed.question ?? "" });
+				// The answer to the feedback goes before the report. The question goes after it, with the session.
+				const now = await places({ answer: removed.answer ?? "" });
 				return now.size === 0 ? true : undefined;
 			});
 			await stop("SIGKILL");
