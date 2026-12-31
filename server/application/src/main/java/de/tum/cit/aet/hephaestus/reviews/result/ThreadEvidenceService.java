@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.reviews.problem.ProblemStates;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -19,15 +18,6 @@ import org.springframework.stereotype.Service;
 class ThreadEvidenceService implements ThreadEvidence {
     private final ResultRepository results;
     private final ProblemRecords problems;
-
-    @Override
-    public Optional<Owner> owner(long workspaceId, UUID resultId) {
-        // The lookup by id can be answered from the persistence context; a lookup scoped to the workspace would issue
-        // other SQL. The workspace check follows it at once.
-        return results.findById(resultId)
-                .filter(row -> row.getWorkspaceId() == workspaceId)
-                .map(row -> new Owner(row.getAboutAccountId(), row.getItemId()));
-    }
 
     @Override
     public List<ResultFacts> basis(long workspaceId, UUID feedbackId) {

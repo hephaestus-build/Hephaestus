@@ -33,7 +33,6 @@ class FeedbackSendQueueTest {
             mock(CommentWishes.class),
             mock(FeedbackVisibilityService.class),
             mock(Evidence.class),
-            mock(FeedbackBasisRepository.class),
             generations);
 
     @BeforeEach

@@ -50,6 +50,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -67,6 +68,9 @@ import tools.jackson.databind.node.JsonNodeFactory;
 class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     private static final String WORDS = "Add a focused regression test.";
+
+    @Autowired
+    ApplicationContext context;
 
     @Autowired
     private SqlReadMeasurement reads;
@@ -175,7 +179,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         copy(onWork, FeedbackCopyKind.FILE_NOTE, 2, FeedbackCopyState.PLANNED);
         bind(onWork, result);
         Instant deadline = AT.plus(Duration.ofHours(2));
-        sendQueue.queueBySeal(onWork, deadline);
+        queueWithDeadline(onWork, deadline);
 
         var card = read(page);
 
@@ -197,7 +201,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         String quoted = "Close the reader.\n\n```java\nopen(path);\n```";
         jdbc.update("UPDATE feedback SET body=? WHERE id=?", quoted, onWork.getId());
         jdbc.update("UPDATE feedback_copy SET body=? WHERE feedback_id=? AND kind='LINE_NOTE'", quoted, onWork.getId());
-        sendQueue.queueBySeal(onWork, AT.plus(Duration.ofHours(2)));
+        queueWithDeadline(onWork, AT.plus(Duration.ofHours(2)));
 
         var words = read(page).path("words");
 
@@ -218,7 +222,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.PLANNED);
         bind(onWork, result);
         Instant deadline = AT.plus(Duration.ofHours(2));
-        sendQueue.queueBySeal(onWork, deadline);
+        queueWithDeadline(onWork, deadline);
 
         var card = read(page);
 
@@ -227,6 +231,10 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(card.path("words").path("summary").isMissingNode()).isTrue();
         assertThat(card.path("words").path("notes").isEmpty()).isTrue();
         assertThat(card.path("problems").isEmpty()).isTrue();
+    }
+
+    private void queueWithDeadline(Feedback onWork, Instant deadline) {
+        EarlierFeedback.queuePost(context, onWork, deadline);
     }
 
     @Test

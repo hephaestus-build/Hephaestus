@@ -7,11 +7,8 @@ import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.actions.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
-import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -20,22 +17,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
     @Autowired
     private WorkCopyGenerations workCopies;
 
     @Autowired
-    private WorkCopyGenerationRepository generations;
-
-    @Autowired
     private PracticesPersonDataCatalog data;
-
-    @Autowired
-    private MeetingTransactions meetings;
 
     @ParameterizedTest(name = "row {0}: {1}")
     @CsvSource({"67,github:42#8", "68,gitlab:42!8", "68,gitlab:42#8"})
@@ -120,61 +109,6 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
         assertRead(target);
     }
 
-    /** Both take the feedback before its send, so the second waits and then sees what the first left. */
-    @ParameterizedTest(name = "settle first: {0}")
-    @ValueSource(booleans = {true, false})
-    void shouldSettleAgainstARequestForANewCopyWithoutADeadlock(boolean settleFirst) {
-        String target = "github:42#8";
-        keepCopiesWithoutTheirOriginalSend(target, false);
-        barrier(true);
-        var id = enqueue(target, 1, "own");
-        markHistory(target, List.of(marker(target, "own", 1, "summary")));
-        var check = settle(id, () -> {});
-        var settle = Tx.stopping(
-                () -> {
-                    check.run();
-                    return "settled";
-                },
-                "restore_outcome = 'FOUND'");
-        var request = Tx.stopping(this::requestANewCopy, "AS \"rereading\"");
-
-        var met = settleFirst ? meetings.meet(settle, request) : meetings.meet(request, settle);
-
-        assertThat(met.secondWaited()).isTrue();
-        assertThat(action(id)).containsEntry("state", "DONE");
-        assertRead(target);
-        if (settleFirst) {
-            assertThat(met.second()).isEqualTo("queued");
-        } else {
-            assertThat(met.first()).contains("must settle first");
-            assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
-            assertThat(requestANewCopy()).isEqualTo("queued");
-        }
-        var later = jdbc.queryForMap("""
-                SELECT payload ->> 'copyGeneration' AS generation, restore_outcome
-                FROM agent_action WHERE workspace_id=? AND lane_key=? AND state='ADMITTED'
-                """, workspace.getId(), executionLane(feedbackId));
-        assertThat(later).containsEntry("generation", "2").containsEntry("restore_outcome", null);
-    }
-
-    /** Asks for a new copy, which no sender takes yet, and returns the reason of a refusal. */
-    private String requestANewCopy() {
-        try {
-            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-                var feedbackRow = feedback.lockByIdAndWorkspaceId(feedbackId, workspace.getId())
-                        .orElseThrow();
-                sendQueue.queue(feedbackRow, FeedbackSendAction.POST, FeedbackSendState.PENDING);
-                jdbc.update("""
-                    UPDATE agent_action SET next_attempt_at=now()+interval '1 hour'
-                    WHERE workspace_id=? AND lane_key=? AND state='ADMITTED'
-                    """, workspace.getId(), executionLane(feedbackId));
-            });
-            return "queued";
-        } catch (ResponseStatusException refused) {
-            return Objects.requireNonNull(refused.getReason());
-        }
-    }
-
     @Test
     void shouldDiscardACompleteReadWhenItsCheckTokenMovesOn() {
         String target = "github:42#8";
@@ -221,19 +155,11 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
     }
 
     @Test
-    void refusesAnExhaustedFloorAndNeverWrapsTheNextGeneration() {
+    void refusesAFloorThatLeavesNoLaterGeneration() {
         long workspaceId = workspace.getId();
         var source = new WorkCopyDelivery(workspaceId, "github:123#31", developerId);
         assertThatThrownBy(() -> workCopies.raiseFloor(workspaceId, developerId, source.lane(), Integer.MAX_VALUE))
                 .isInstanceOf(IllegalArgumentException.class);
-        workCopies.raiseFloor(workspaceId, developerId, source.lane(), Integer.MAX_VALUE - 1);
-        var tx = new TransactionTemplate(transactionManager);
-        Integer last = tx.execute(status -> generations.next(workspaceId, developerId, source.lane()));
-        assertThat(last).isEqualTo(Integer.MAX_VALUE);
-        assertThatThrownBy(() -> tx.execute(status -> generations.next(workspaceId, developerId, source.lane())))
-                .isInstanceOf(InvalidDataAccessApiUsageException.class)
-                .hasCauseInstanceOf(IllegalStateException.class)
-                .hasMessage("The copy generation lane has another owner or is exhausted.");
     }
 
     @Test

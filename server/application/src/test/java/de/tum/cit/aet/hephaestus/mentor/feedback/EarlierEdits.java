@@ -117,13 +117,7 @@ final class EarlierEdits {
                                     .toList(),
                             List.of(),
                             null,
-                            null,
-                            context.getBean(FeedbackPublicationContext.class)
-                                    .issue(
-                                            workspaceId,
-                                            Objects.requireNonNull(edited.getItemId()),
-                                            reviewId,
-                                            List.of(edited.getDeveloperId())));
+                            null);
                     context.getBean(JdbcTemplate.class)
                             .update(
                                     "UPDATE review SET checks = jsonb_set(checks, '{feedbackComposition}',"

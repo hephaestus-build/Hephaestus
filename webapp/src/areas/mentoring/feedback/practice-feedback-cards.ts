@@ -99,8 +99,8 @@ export function toFeedbackCard(
 	const group = groups.find((candidate) => candidate.slug === feedback.groupSlug);
 	const { withdrawn } = feedback;
 	const closure = withdrawn ? undefined : closureOf(feedback);
-	// Practice-page feedback rests only on Not met observations (the server's
-	// `PracticePageFeedbackRouter`), so every piece of its evidence needed attention.
+	// Practice-page feedback rests only on Not met observations, so every piece of its evidence
+	// needed attention.
 	const reviewedWork: ReviewedWorkOutcome[] = feedback.evidence.map((evidence) => ({
 		ref: evidence.item,
 		date: evidence.recordedAt,

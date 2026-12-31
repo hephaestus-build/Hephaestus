@@ -26,14 +26,6 @@ public class FeedbackTargetResolver {
     private final ItemSourceRegistry sources;
     private final Evidence evidence;
 
-    public CommentTarget resolve(Feedback feedback) {
-        return resolve(feedback, false);
-    }
-
-    public CommentTarget resolveExisting(Feedback feedback) {
-        return resolve(feedback, true);
-    }
-
     /**
      * The same target at the place that Work knows now. Ask directly before a write that follows a wait or a call to the
      * provider: in between, the repository can get a new path, or the workspace can stop monitoring it.
@@ -49,7 +41,8 @@ public class FeedbackTargetResolver {
                 .orElse(null));
     }
 
-    private CommentTarget resolve(Feedback feedback, boolean existing) {
+    /** The work that carries the comments of the feedback, whatever its version is now. */
+    public CommentTarget resolve(Feedback feedback) {
         long itemId = Objects.requireNonNull(feedback.getItemId());
         var rows = work.items(feedback.getWorkspaceId(), Set.of(itemId));
         if (rows.size() != 1 || rows.getFirst().removedAt() != null)
@@ -68,8 +61,7 @@ public class FeedbackTargetResolver {
         var version = new ItemVersion(Objects.requireNonNull(review.itemVersion()), review.baseVersion());
         try {
             var source = sources.sourceFor(item);
-            // An edit, a retraction or a readback acts on the copy already on the work, whatever its version is now.
-            var snapshot = source.pin(item, existing ? null : version);
+            var snapshot = source.pin(item, null);
             // A board came through no connection. Its feedback is board feedback and never reaches this resolver.
             var integration = snapshot.integration();
             if (integration == null)

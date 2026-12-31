@@ -144,7 +144,7 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
                 .map(FeedbackCopy::getId)
                 .toList();
         assertThat(owner.fence()
-                        .beginWrite(() -> transactions.fence(workspace.getId(), feedbackId, owner, copyIds, List.of())))
+                        .beginWrite(() -> EarlierFeedback.startWrite(context, workspace.getId(), feedbackId, copyIds)))
                 .isTrue();
         ActionTestSupport.expireLease(jdbc, executionLane(feedbackId));
         barrier(false);
