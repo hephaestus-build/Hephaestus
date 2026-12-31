@@ -311,7 +311,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 /** The same with an AI client of the owner, on a server that has the tools for one. An address finds the work here. */
 export async function everyRecordWithClient() {
 	const base = await everyRecord({ gitlab: GITLAB });
-	const { owner, developer } = base.people;
+	const { owner } = base.people;
 	await stoppedProject(base.workspace);
 	const client = await AiClient.of(owner, base.workspace);
 	const [grant] = asArray(await owner.json("GET", `${base.place}/mcp-grants`), "grants");
@@ -327,11 +327,7 @@ export async function everyRecordWithClient() {
 		grant: idOf(asRecord(grant, "grant")),
 		setup: idOf(asRecord(setup, "started setup")),
 		call: await storedCall(asString(base.values.workReview, "work review")),
-		privateCall: await storedCall(asString(base.values.review, "developer's review"), {
-			reader: await accountOf(developer),
-			result: asString(base.values.result, "developer's result"),
-			text: base.secrets.practicePage,
-		}),
+		privateCall: await storedCall(asString(base.values.review, "developer's review")),
 	};
 	return { ...base, values, client };
 }

@@ -696,46 +696,15 @@ export async function storedRun(result: string, marker: string) {
 	return { run: String(found.run), target: String(found.target), detail };
 }
 
-/** A stored call of a review. A feedback call holds the result that the developer can read. */
-export async function storedCall(
-	reviewId: string,
-	privateCall?: { reader: string; result: string; text: string },
-): Promise<string> {
-	const content = privateCall
-		? {
-				answer: privateCall.text,
-				feedbackReader: {
-					person: privateCall.reader,
-					place: "PAGE",
-					results: [privateCall.result],
-					history: [],
-				},
-			}
-		: { answer: "The plan has no owner." };
+/** A model call that the run of a review made. The review has its run from `finishReview` or `finishedWorkReview`. */
+export async function storedCall(reviewId: string): Promise<string> {
 	return insert(
-		`WITH run AS (
-			INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, stop_reason, attempt, lease_epoch,
-				started_at, ended_at)
-			SELECT gen_random_uuid(), workspace_id, 'REVIEW', 'INTERACTIVE', 'review:' || id, 'ENDED', 'COMPLETED', 1, 1,
-				now(), now()
-			FROM review WHERE id = $1
-			RETURNING id
-		), job AS (
-			INSERT INTO review_job (id, review_id, workspace_id, submitted_at, status, processing_status, trace_id, input,
-				config_snapshot, run_id, attempt, started_at, completed_at)
-			SELECT gen_random_uuid(), r.id, r.workspace_id, now(), 'COMPLETED', 'DONE', replace(r.id::text, '-', ''),
-				jsonb_build_object('itemId', r.item_id, 'assignments', '[]'::jsonb), '{}'::jsonb, run.id, 0, now(), now()
-			FROM review r CROSS JOIN run WHERE r.id = $1
-			RETURNING id, workspace_id, run_id, attempt
-		)
-		INSERT INTO review_step (id, workspace_id, job_id, call_key, kind, evidence_copy_id, job_attempt, run_id, lease_epoch,
-			status, asked_at, started_at, ended_at, content, content_bytes, reader_id, reader_key, model)
-		SELECT gen_random_uuid(), workspace_id, id, $2, CASE WHEN $4::bigint IS NULL THEN 'WORKFLOW' ELSE 'AGENT' END,
-			gen_random_uuid(), attempt, run_id, 1, 'SUCCEEDED', now(), now(), now(), $3::jsonb, octet_length($3::text),
-			$4::bigint, CASE WHEN $4::bigint IS NOT NULL THEN gen_random_uuid() END,
-			CASE WHEN $4::bigint IS NOT NULL THEN 'STRONG' END
-		FROM job`,
-		[reviewId, sha256("check"), JSON.stringify(content), privateCall?.reader ?? null],
+		`INSERT INTO llm_usage_event (id, workspace_id, job_type, source_type, source_id, review_id, model_kind, model,
+			started_at, dispatched_at, ended_at, occurred_at, runtime_call, runtime_attempt)
+		SELECT gen_random_uuid(), workspace_id, 'RUNTIME_REVIEW', 'REVIEW_JOB', run_id, review_id, 'CHAT', 'own',
+			now(), now(), now(), now(), 'call-' || gen_random_uuid(), '{"end":"usable"}'
+		FROM review_assignment WHERE review_id = $1 LIMIT 1`,
+		[reviewId],
 	);
 }
 

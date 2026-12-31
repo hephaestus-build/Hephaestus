@@ -86,7 +86,6 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 			runs: "workRun",
 		},
 	],
-	[/^\/practice-drafts\//u, { practices: "practice" }],
 	[
 		/^\/runs(?:\/|$)/u,
 		{ run: "workRun", id: "runTarget", path: "workDetail", reviewId: "workReview" },
@@ -287,6 +286,7 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 			"POST /calibration/workflow version",
 			"GET /calibration/tests version",
 			"POST /calibration/tests version",
+			"PUT /practice-drafts/{practiceSlug} practices",
 		],
 	"This suite does not open a calibration session.": ["sessionId"],
 	"The two accounts have no saved notes.": [
@@ -309,7 +309,7 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"The evidence of the stored runs is gone. So a run has no events to read, and each step and target answers the same.":
 		/^GET \/workspaces\/\{workspaceSlug\}\/(?:my-reviews\/\{review\}\/)?runs\/\{run\}\/(?:events path (?:run|review)|steps\/\{path\} path path|evidence\/\{id\} path id)$/u,
 	"No workspace here has a workflow package, so no saved case has a test.":
-		/\/calibration\/(?:cases\/\{caseId\}\/reports (?:path caseId|query practiceVersion)|tests query cases)$/u,
+		/\/calibration\/(?:cases\/\{caseId\}\/reports query practiceVersion|tests query cases)$/u,
 	"The person has no activity at the provider.": /\/activity\/people\/\{userId\}\S* path userId$/u,
 	"The workspace has no Outline connection or document revisions.":
 		/\/work\/outline\/documents\/\{itemId\}(?:\/comparison)? path itemId$/u,
