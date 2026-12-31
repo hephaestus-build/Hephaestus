@@ -109,8 +109,12 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
         var tokens = service((request, _) -> {
             String uri = request.url().getPath();
             requests.add(uri);
+            if (uri.equals("/user/102")) {
+                assertThat(request.headers().containsHeader(HttpHeaders.AUTHORIZATION))
+                        .isFalse();
+                return Mono.just(account(102, "current", type));
+            }
             assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer app-jwt");
-            if (uri.equals("/user/102")) return Mono.just(account(102, "current", type));
             return Mono.just(json("{\"id\":505,\"account\":{\"id\":102}}"));
         });
 
@@ -146,9 +150,39 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> tokens.installedOnAccount(102)).isInstanceOf(UncheckedIOException.class);
     }
 
+    @Test
+    void shouldConfirmAbsenceWhenGitHubHasNoAccountWithThatId() {
+        var requests = new ArrayList<String>();
+        var tokens = service((request, _) -> {
+            requests.add(request.url().getPath());
+            return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+        });
+
+        assertThat(tokens.installedOnAccount(102)).isFalse();
+        assertThat(requests).containsExactly("/user/102");
+    }
+
+    @Test
+    void shouldRespectThePublicReadLimitWithoutBlockingSignedCalls() {
+        var requests = new ArrayList<String>();
+        var tokens = service((request, _) -> {
+            String path = request.url().getPath();
+            requests.add(path);
+            if (path.equals("/app/installations/11")) return Mono.just(installation(false));
+            return Mono.just(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, "60")
+                    .build());
+        });
+
+        assertThatThrownBy(() -> tokens.installedOnAccount(102)).isInstanceOf(UncheckedIOException.class);
+        assertThatThrownBy(() -> tokens.installedOnAccount(103)).isInstanceOf(UncheckedIOException.class);
+        assertThat(tokens.installation(11).id()).isEqualTo(11);
+        assertThat(requests).containsExactly("/user/102", "/app/installations/11");
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"missing", "other", "unknown", "invalid"})
-    void shouldLeaveAbsenceUnconfirmedWithoutTheAccount(String reply) {
+    @ValueSource(strings = {"incomplete", "other", "unknown", "invalid"})
+    void shouldLeaveAbsenceUnconfirmedWhenTheAccountIsInvalid(String reply) {
         var tokens = service((request, _) -> {
             if (!request.url().getPath().equals("/user/102")) {
                 return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
@@ -158,7 +192,7 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
                         case "other" -> account(999, "team", "Organization");
                         case "unknown" -> account(102, "team", "Enterprise");
                         case "invalid" -> account(102, "", "User");
-                        default -> ClientResponse.create(HttpStatus.NOT_FOUND).build();
+                        default -> ClientResponse.create(HttpStatus.NO_CONTENT).build();
                     });
         });
 

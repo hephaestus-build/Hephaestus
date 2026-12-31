@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig.InstallationHistory;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubConnectionStrategy;
@@ -79,6 +80,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
@@ -86,6 +88,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -658,8 +661,18 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {200, 401, 403, 429, 502})
-    void shouldKeepTheWorkspaceUntilGitHubConfirmsAbsenceOnTheNextRun(int status) throws Exception {
+    @CsvSource({
+        "installation, 200",
+        "installation, 401",
+        "installation, 403",
+        "installation, 429",
+        "installation, 502",
+        "account, 401",
+        "account, 403",
+        "account, 429",
+        "account, 502"
+    })
+    void shouldKeepTheWorkspaceUntilGitHubConfirmsAbsenceOnTheNextRun(String lookup, int status) throws Exception {
         long installationId = newInstallationId();
         Workspace workspace = installedWorkspace(installationId);
         handle(installations, installationEvent("installation.deleted", installationId));
@@ -670,13 +683,14 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         var calls = GitHubAppCallsFixture.over(
                 (request, _) -> {
                     String path = request.url().getPath();
-                    if (path.equals("/user/" + accountId)) {
+                    boolean account = path.equals("/user/" + accountId);
+                    if (account && lookup.equals("installation")) {
                         return Mono.just(ClientResponse.create(HttpStatus.OK)
                                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                                 .body("{\"id\":" + accountId + ",\"login\":\"renamed\",\"type\":\"Organization\"}")
                                 .build());
                     }
-                    if (path.equals("/orgs/renamed/installation")
+                    if ((account || path.equals("/orgs/renamed/installation"))
                             && clock.instant().isBefore(retry)) {
                         var response = ClientResponse.create(HttpStatus.valueOf(status));
                         if (status == 429) response.header(HttpHeaders.RETRY_AFTER, "60");
@@ -688,11 +702,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
                     return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
                 },
                 clock);
-        var tokens = new GitHubAppTokenService(calls, mock(ConnectionProblemRecorder.class));
-        jdbc.update(
-                "UPDATE connection SET github_app_id = ? WHERE workspace_id = ?", tokens.appId(), workspace.getId());
-        var asked = new GitHubAppInstallations(tokens, calls, gitHubInstallations);
-        var job = new GitHubClosedWorkspaceErasure(closedWorkspaces, history, tokens, asked, organizationService);
+        var job = erasure(workspace, calls);
 
         job.eraseDue(due);
         assertThat(workspaceStatus(workspace)).isEqualTo("SUSPENDED");
@@ -701,6 +711,34 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         clock.advance(Duration.ofDays(1));
         job.eraseDue(due.plus(Duration.ofDays(1)));
         assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
+    }
+
+    @Test
+    void shouldKeepTheWorkspaceWhenTheAccountIsRenamedDuringTheLookup() throws Exception {
+        long installationId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        handle(installations, installationEvent("installation.deleted", installationId));
+        Instant due = scheduleErasure(workspace).plusSeconds(1);
+        long accountId = accountId(workspace);
+        var renamed = new AtomicBoolean();
+        var calls = GitHubAppCallsFixture.over((request, _) -> {
+            String path = request.url().getPath();
+            if (path.equals("/user/" + accountId)) {
+                String login = renamed.get() ? "current" : "former";
+                return Mono.just(ClientResponse.create(HttpStatus.OK)
+                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                        .body("{\"id\":" + accountId + ",\"login\":\"" + login + "\",\"type\":\"Organization\"}")
+                        .build());
+            }
+            if (path.equals("/orgs/former/installation")) renamed.set(true);
+            return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+        });
+
+        erasure(workspace, calls).eraseDue(due);
+
+        assertThat(renamed).isTrue();
+        assertThat(workspaceStatus(workspace)).isEqualTo("SUSPENDED");
+        assertThat(eraseAfter(workspace)).isNotNull();
     }
 
     @Test
@@ -850,6 +888,14 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
                 "SELECT count(*) FROM github.connected_repository WHERE workspace_id = ?",
                 Long.class,
                 workspace.getId()));
+    }
+
+    private GitHubClosedWorkspaceErasure erasure(Workspace workspace, GitHubAppCalls calls) {
+        var tokens = new GitHubAppTokenService(calls, mock(ConnectionProblemRecorder.class));
+        jdbc.update(
+                "UPDATE connection SET github_app_id = ? WHERE workspace_id = ?", tokens.appId(), workspace.getId());
+        var asked = new GitHubAppInstallations(tokens, calls, gitHubInstallations);
+        return new GitHubClosedWorkspaceErasure(closedWorkspaces, history, tokens, asked, organizationService);
     }
 
     private GitHubClosedWorkspaceErasure erasure() {

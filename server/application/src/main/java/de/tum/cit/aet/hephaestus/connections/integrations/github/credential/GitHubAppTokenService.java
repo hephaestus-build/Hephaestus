@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.concurrent.TimeoutException;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -281,7 +282,8 @@ public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
 
     /**
      * Asks for this App's installation directly. A deletion can move an installation to an earlier page while the
-     * App lists its installations. Only a 404 for the current login can confirm absence.
+     * App lists its installations. A deleted account has no installation. For a live account, the login must stay
+     * the same across a 404 for the installation.
      *
      * @throws UncheckedIOException if GitHub gives no answer or the account changes during the lookup
      */
@@ -290,7 +292,7 @@ public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
             throw new IllegalStateException("GitHub App credentials not configured.");
         }
         try {
-            return installedOn(readAccount(accountId));
+            return findAccount(accountId).filter(this::installedOn).isPresent();
         } catch (RuntimeException e) {
             throw new UncheckedIOException(new IOException("Could not verify the GitHub account installation", e));
         }
@@ -314,24 +316,29 @@ public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
             return true;
         } catch (WebClientResponseException.NotFound absent) {
             // A rename between the two requests also gives a 404 for the old login.
-            if (!account.equals(readAccount(account.id()))) {
+            var current = findAccount(account.id());
+            if (current.isPresent() && !account.equals(current.get())) {
                 throw new IllegalStateException("GitHub account changed during installation lookup", absent);
             }
             return false;
         }
     }
 
-    private AccountIdentity readAccount(long accountId) {
-        var answer = app.read(LONGEST, AccountIdentity.class, "/user/{id}", accountId);
-        AccountIdentity account = answer.getBody();
-        if (answer.getStatusCode().value() != 200
-                || account == null
-                || account.id() != accountId
-                || accountId <= 0
-                || !account.login().matches("[A-Za-z0-9][A-Za-z0-9_-]*")) {
-            throw new IllegalStateException("GitHub did not identify the account");
+    private Optional<AccountIdentity> findAccount(long accountId) {
+        if (accountId <= 0) throw new IllegalArgumentException("Invalid GitHub account ID");
+        try {
+            var answer = app.readPublicAccount(LONGEST, AccountIdentity.class, accountId);
+            AccountIdentity account = answer.getBody();
+            if (answer.getStatusCode().value() != 200
+                    || account == null
+                    || account.id() != accountId
+                    || !account.login().matches("[A-Za-z0-9][A-Za-z0-9_-]*")) {
+                throw new IllegalStateException("GitHub did not identify the account");
+            }
+            return Optional.of(account);
+        } catch (WebClientResponseException.NotFound deleted) {
+            return Optional.empty();
         }
-        return account;
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

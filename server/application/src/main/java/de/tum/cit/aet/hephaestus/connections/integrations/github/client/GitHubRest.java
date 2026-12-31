@@ -56,6 +56,16 @@ class GitHubRest {
         return new Calls(credential, refused);
     }
 
+    <T> ResponseEntity<T> readPublicAccount(Duration longest, Class<T> body, long accountId) {
+        URI address = address("/user/{id}", accountId);
+        String limit = GitHubLimits.unauthenticated();
+        return reads.read(
+                "GitHub REST",
+                longest,
+                () -> limits.check(limit, Count.REST),
+                left -> exchange(limit, left, body, HttpStatusCode::isError, get(address, GitHubRestApi.JSON)));
+    }
+
     final class Calls implements GitHubCalls.Rest {
         private final Function<Duration, GitHubCredential> credential;
         private final Consumer<GitHubCredential> refused;
@@ -133,19 +143,32 @@ class GitHubRest {
             Class<T> body,
             Predicate<HttpStatusCode> refuses,
             WebClient.RequestHeadersSpec<?> request) {
+        request.headers(headers -> headers.setBearerAuth(credential.token()));
+        try {
+            return exchange(credential.limit(), left, body, refuses, request);
+        } catch (WebClientResponseException.Unauthorized refusal) {
+            refused.accept(credential);
+            throw refusal;
+        }
+    }
+
+    private <T> ResponseEntity<T> exchange(
+            String limit,
+            Duration left,
+            Class<T> body,
+            Predicate<HttpStatusCode> refuses,
+            WebClient.RequestHeadersSpec<?> request) {
         Instant askedAt = limits.now();
         try {
-            var answer = Objects.requireNonNull(request.headers(headers -> headers.setBearerAuth(credential.token()))
-                    .retrieve()
+            var answer = Objects.requireNonNull(request.retrieve()
                     .onStatus(refuses, ClientResponse::createException)
                     .toEntity(body)
                     .block(left));
-            limits.accepted(credential.limit(), Count.REST, askedAt, answer.getHeaders());
+            limits.accepted(limit, Count.REST, askedAt, answer.getHeaders());
             return answer;
         } catch (WebClientResponseException refusal) {
-            var limited = limits.answered(credential.limit(), Count.REST, askedAt, ProviderReply.signalOf(refusal));
+            var limited = limits.answered(limit, Count.REST, askedAt, ProviderReply.signalOf(refusal));
             if (limited != null) throw limited;
-            if (refusal instanceof WebClientResponseException.Unauthorized) refused.accept(credential);
             throw refusal;
         }
     }
