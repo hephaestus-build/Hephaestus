@@ -34,6 +34,7 @@
             "connections::integrations",
             "connections::spi",
             "platform::counts",
+            "platform::egress",
             "platform::errors",
             "platform::evaluation",
             "platform::events",

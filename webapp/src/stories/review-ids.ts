@@ -96,6 +96,7 @@ export const reviewIds: Readonly<Record<string, string>> = {
 	EditDeleteActions: "PT-26",
 	FormErrorSummary: "PT-27",
 	SettingGroup: "PT-28",
+	SettingField: "PT-93",
 	TimeZoneSelect: "PT-29",
 	ConfirmAccessDialog: "PT-30",
 	DataTableHeader: "PT-31",

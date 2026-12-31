@@ -333,7 +333,7 @@ export function exampleReview({
 		return {
 			id: plan.id,
 			name: plan.name,
-			version: plan.version,
+			version: member ? undefined : plan.version,
 			state: state === "queued" ? "queued" : runState,
 			reason: runState === "failed" ? "The time limit was reached." : undefined,
 			span:

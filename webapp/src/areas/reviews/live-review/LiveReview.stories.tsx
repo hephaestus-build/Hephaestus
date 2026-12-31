@@ -436,7 +436,7 @@ export const MergeRequest = meta.story({
 	},
 });
 
-/** A reader who may not cancel or repeat, and who sees no cost. */
+/** A reader who may not cancel or repeat, and who sees no cost and no version of the workflow. */
 export const ReadOnly = meta.story({
 	args: {
 		state: ready(exampleReview({ at: 128, member: true })),
@@ -446,6 +446,8 @@ export const ReadOnly = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Cancel review" })).toBeNull();
 		await expect(canvas.queryByText("Cost")).toBeNull();
+		const runs = within(canvas.getByRole("table", { name: "Workflow runs" }));
+		await expect(runs.queryByText("Version")).toBeNull();
 	},
 });
 

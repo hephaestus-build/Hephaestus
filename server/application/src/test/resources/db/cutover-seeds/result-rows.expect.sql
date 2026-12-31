@@ -78,6 +78,14 @@ BEGIN
                           ORDER BY review_id, subject)
             FROM review_item_copied_identity WHERE workspace_id = 981700)::text,
             ARRAY['09/both/f/t', '09/named/f/f', '09/writer/f', '10/named/f']::text),
+        ('A comment that stands must be in the plan with its receipt, so that nobody is told twice',
+            (SELECT array_agg(concat_ws('/', right(problem_id::text, 2), place, state, receipt, reason) ORDER BY place)
+            FROM feedback_plan WHERE workspace_id = 981700)::text,
+            ARRAY['34/PRIVATE/CLOSED/told on the work', '34/WORK/SAID/provider:34']::text),
+        ('The plan must not keep words of the problem',
+            (SELECT array_agg(concat_ws('/', right(problem_id::text, 2), state, places::text, names::text))
+            FROM feedback_plan_problem WHERE workspace_id = 981700)::text,
+            ARRAY['34/OPEN/{}/{}']::text),
         ('An open erasure must not name the store that went',
             (SELECT jsonb_build_array(selections_json::jsonb, counts_json::jsonb, completed_json::jsonb) FROM person_data_request
             WHERE id = '00000000-0000-4000-8000-000000981753')::text,

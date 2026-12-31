@@ -4,6 +4,7 @@
 -- words to an erasure. Result 20 could not decide. An erasure deleted the result that replaced result 24 of other work.
 -- Review 16 has no result left: it still says when it recorded its first one. Problem 34 has a blank identity.
 -- The receipts of jobs 71 and 72 say whose words reviews 9 and 10 copied. One of job 71 never ended, one of job 72 is erased.
+-- A comment about problem 34 stands on the work. Only the receipt of job 71 says whose words result 19 copied.
 -- A release that has the change set stores problems by item. It has nothing to convert, so it gets no rows.
 CREATE FUNCTION pg_temp.put(target text, record jsonb) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
@@ -28,6 +29,7 @@ DO $$
 DECLARE
     revision text;
     reviewed jsonb;
+    standing jsonb;
     base constant jsonb := '{"workspace_id": 981700}';
     work constant jsonb := base || '{"item_id": 981706, "item_kind": "chat.thread"}';
     judged constant jsonb := work || jsonb_build_object('practice_id', 981704, 'practice_version_id', 981705,
@@ -61,7 +63,7 @@ BEGIN
         revision := CASE n WHEN 11 THEN 'v1' WHEN 15 THEN 'v1' WHEN 14 THEN 'v3' ELSE CASE WHEN n < 11 THEN 'v0' ELSE 'v2' END END;
         PERFORM pg_temp.put('review', reviewed || jsonb_build_object('id', pg_temp.key(n), 'item_version', revision,
             'kind', CASE WHEN n = 13 AND trials THEN 'TRIAL' ELSE 'ITEM' END, 'origin', CASE n WHEN 13 THEN 'TRIAL' ELSE 'REQUEST' END,
-            'audience', CASE n WHEN 13 THEN 'OPERATIONAL' ELSE 'PERSONAL' END, 'version_kind', 'ITEM_REVISION',
+            'audience', CASE WHEN n IN (9, 13) THEN 'OPERATIONAL' ELSE 'PERSONAL' END, 'version_kind', 'ITEM_REVISION',
             'status', 'COMPLETE', 'ordered_at', now() + make_interval(secs => n), 'completed_at', now(),
             'sealed_at', CASE WHEN n <> 13 THEN now() - interval '2 hours' END,
             'report', CASE n WHEN 13 THEN '{"candidates": [{"practiceId": 981704, "itemVersion": "v2",
@@ -147,6 +149,18 @@ BEGIN
     PERFORM pg_temp.put(CASE WHEN to_regclass('public.text_source') IS NULL THEN 'feedback_basis' ELSE 'text_source' END,
         base || jsonb_build_object('id', pg_temp.key(52), 'feedback_id', pg_temp.key(51), 'result_id', pg_temp.key(22),
             'problem_id', pg_temp.key(33), 'person_account_id', 981703, 'ordinal', 0));
+    PERFORM pg_temp.put('feedback', work || jsonb_build_object('id', pg_temp.key(54), 'review_id', pg_temp.key(9),
+        'person_account_id', 981703, 'destination', 'ON_WORK', 'state', 'DELIVERED', 'delivered_at', now()));
+    PERFORM pg_temp.put(CASE WHEN to_regclass('public.text_source') IS NULL THEN 'feedback_basis' ELSE 'text_source' END,
+        base || jsonb_build_object('id', pg_temp.key(55), 'feedback_id', pg_temp.key(54), 'result_id', pg_temp.key(19),
+            'problem_id', pg_temp.key(34), 'person_account_id', 981703, 'ordinal', 0));
+    -- A release without the second table keeps where the comment stands in the first one.
+    standing := base || jsonb_build_object('state', 'POSTED', 'write_started_at', now(), 'posted_at', now(),
+        'external_ref', 'provider:34', 'write_key', 'key:981754');
+    PERFORM pg_temp.put('feedback_copy', standing || jsonb_build_object('id', pg_temp.key(56),
+        'feedback_id', pg_temp.key(54), 'kind', 'SUMMARY', 'position', 0));
+    PERFORM pg_temp.put('comment_placement', standing || jsonb_build_object('copy_id', pg_temp.key(56),
+        'owner_id', pg_temp.key(54), 'wanted', 'PRESENT', 'seen', 'PRESENT'));
     -- An erasure that waits for its next pass names the store that goes.
     PERFORM pg_temp.put('person_data_request', jsonb_build_object('id', pg_temp.key(53), 'state', 'FAILED', 'version', 0,
         'created_at', now(), 'expires_at', now() + interval '30 days',

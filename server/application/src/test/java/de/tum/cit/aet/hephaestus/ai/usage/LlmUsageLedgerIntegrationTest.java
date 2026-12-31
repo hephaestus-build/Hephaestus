@@ -375,7 +375,15 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldPersistReviewIdentitySeparatelyFromTheRuntimeSourceAndPreserveUsageFields() {
         var workspace = setupWorkspace("ledger-review-identity");
-        UUID review = UUID.randomUUID();
+        UUID review = Objects.requireNonNull(jdbc.queryForObject("""
+                WITH work AS (
+                    INSERT INTO item(workspace_id, kind, source_tool, source_id)
+                    VALUES (?, 'scm.pull_request', 'GITHUB', 1) RETURNING id, workspace_id, kind)
+                INSERT INTO review(id, workspace_id, item_id, item_kind, kind, item_version, origin, ordered_at,
+                    version_kind, audience)
+                SELECT gen_random_uuid(), workspace_id, id, kind, 'ITEM', 'version', 'EVENT', now(), 'ITEM_REVISION',
+                    'PERSONAL' FROM work RETURNING id
+                """, UUID.class, workspace.getId()));
         UUID run = UUID.randomUUID();
         record(
                 workspace.getId(),

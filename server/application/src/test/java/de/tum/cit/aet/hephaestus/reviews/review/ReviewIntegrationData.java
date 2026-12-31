@@ -659,7 +659,7 @@ public class ReviewIntegrationData {
     }
 
     /**
-     * A started review of {@code practices} practices, queued again while its job waits for its next attempt, after
+     * A started review of {@code practices} practices, queued again while it waits for its next attempt, after
      * earlier attempts ended the first {@code ended} of them.
      */
     @Transactional
@@ -701,13 +701,6 @@ public class ReviewIntegrationData {
                     .state(ReviewItemState.LISTED)
                     .build());
         }
-        var job = UUID.randomUUID();
-        // The first attempt bound every practice to the job; the attempts since ended the first `ended` of them.
-        jdbc.sql("UPDATE review_item SET job_id=:job WHERE workspace_id=:ws AND review_id=:review")
-                .param("job", job)
-                .param("ws", s.workspace().getId())
-                .param("review", review.getId())
-                .update();
         jdbc.sql("""
             UPDATE review_item SET state='WITHHELD',reason='NOT_RUN',attempted_at=now() WHERE workspace_id=:ws AND review_id=:review AND practice_id IN (
               SELECT practice_id FROM review_item WHERE workspace_id=:ws AND review_id=:review
@@ -720,29 +713,10 @@ public class ReviewIntegrationData {
         return review;
     }
 
-    /**
-     * A queued review of one person's work whose job lists its assignments, as a real job does, so the queue can tell
-     * whose work waits.
-     */
+    /** A queued review of one person's work with two practices, so the queue can tell whose work waits. */
     @Transactional
     public Review queuedReviewOfOnePerson(Scenario s, long developer) {
-        var review = continuingReview(s, developer, 0, 2);
-        var assignments = jdbc.sql(
-                        "SELECT practice_id, item_id FROM review_item WHERE workspace_id=:ws AND review_id=:review")
-                .param("ws", s.workspace().getId())
-                .param("review", review.getId())
-                .query((row, index) -> Map.of(
-                        "reviewId", review.getId().toString(),
-                        "practiceId", row.getLong(1),
-                        "itemId", row.getLong(2)))
-                .list();
-        jdbc.sql("UPDATE review_job SET input = jsonb_set(input, '{assignments}', CAST(:assignments AS jsonb))"
-                        + " WHERE workspace_id=:ws AND review_id=:review")
-                .param("assignments", json.writeValueAsString(assignments))
-                .param("ws", s.workspace().getId())
-                .param("review", review.getId())
-                .update();
-        return review;
+        return continuingReview(s, developer, 0, 2);
     }
 
     /** The same, on the review that recorded {@code result}. */

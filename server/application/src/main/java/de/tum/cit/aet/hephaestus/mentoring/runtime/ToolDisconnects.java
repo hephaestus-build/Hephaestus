@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSessionDeletions;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -37,7 +36,7 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
-public class ToolDisconnects implements RestoredSessionDeletions {
+public class ToolDisconnects {
     /** A look that began before the erasure commits can still show the source. */
     private static final Duration OPEN_LOOKS = Duration.ofMinutes(5);
 
@@ -73,7 +72,7 @@ public class ToolDisconnects implements RestoredSessionDeletions {
             @ContentFree @Nullable String message,
             Instant through) {}
 
-    @Override
+    /** A restore brought back a conversation, or one message of it, that the person had deleted. */
     public void deleteAgain(
             long workspaceId, long accountId, String conversation, @Nullable String message, Instant through) {
         events.publishEvent(new DeleteAgain(

@@ -35,4 +35,12 @@ class ConnectableToolTest extends BaseUnitTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("SLACK declares the webhook path " + path + ", which is not /webhooks/slack or below it");
     }
+
+    /** The erasure of one connection would take the rows of the others with it. */
+    @Test
+    void shouldRefuseSeveralConnectionsForAToolWhoseRowsDoNotNameTheirs() {
+        assertThatThrownBy(() -> new ConnectableTool(IntegrationKind.SLACK, true, Set.of(), null, false, false, true))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("SLACK allows several connections, but its stored rows do not name their connection");
+    }
 }

@@ -5,7 +5,7 @@
 --   item 920113: !6 "Tidy the README", by ext-developer. The `e2e-dev` account owns two provider
 --     identities: a GitHub sign-in (920004) and, linked later, the GitLab ext-developer (920003). !6 is
 --     authored by the second, so own work is resolved through any of an account's identities;
---   two reviews of !4 that never run: 7d5e0c3a-…-000000000001 is QUEUED with a far `available_at`, and
+--   two reviews of !4 that never run: 7d5e0c3a-…-000000000001 is QUEUED without a run, and
 --     7d5e0c3a-…-000000000002 FAILED while processing. This suite neither cancels nor retries them.
 --     Neither has output, and the fixture origin does not resolve;
 --   workspace `ext-e2e-alternate` (21) monitors ext/choice with ext-e2e: issue #1 is item 922110 in
@@ -229,12 +229,9 @@ VALUES ('7d5e0c3a-1b2c-4d3e-8f40-000000000001', 923101, 20, 923101, 'QUEUED', NU
   ('7d5e0c3a-1b2c-4d3e-8f40-000000000002', 923101, 20, 923101, 'FAILED', 'PROCESSING_FAILED')
 ON CONFLICT (review_id, practice_id) DO UPDATE SET status = EXCLUDED.status, reason = EXCLUDED.reason;
 
-INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_kind, item_version, state, job_id)
-SELECT 20, j.review_id, 923101, 920110, 'scm.pull_request', pg_temp.pull_request_version(4, 'Add the login screen'), 'LISTED', j.job_id
-FROM (VALUES
-  ('7d5e0c3a-1b2c-4d3e-8f40-000000000001'::uuid, '7d5e0c3a-1b2c-4d3e-8f41-000000000001'::uuid),
-  ('7d5e0c3a-1b2c-4d3e-8f40-000000000002'::uuid, '7d5e0c3a-1b2c-4d3e-8f41-000000000002'::uuid)
-) AS j(review_id, job_id)
+INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_kind, item_version, state, attempted_at)
+SELECT 20, r.id, 923101, 920110, 'scm.pull_request', r.item_version, 'LISTED', r.completed_at
+FROM review r WHERE r.id IN ('7d5e0c3a-1b2c-4d3e-8f40-000000000001', '7d5e0c3a-1b2c-4d3e-8f40-000000000002')
 ON CONFLICT DO NOTHING;
 
 -- Recorded on-work comment scenarios, confined to this disposable fixture origin. These rows simulate
@@ -259,7 +256,6 @@ DECLARE
   reader bigint;
   other bigint;
   this_review uuid;
-  this_job uuid;
   this_feedback uuid;
   this_result uuid;
   version text;
@@ -274,7 +270,6 @@ BEGIN
       (6, 920113, 'Tidy the README', 'e2e-dev@dev.invalid')) AS targets(number, item_id, title, email) LOOP
     SELECT id INTO reader FROM account WHERE primary_email = target.email;
     this_review := format('8f1e2026-%s-4a00-8000-000000000001', lpad(target.number::text, 4, '0'))::uuid;
-    this_job := format('8f1e2026-%s-4a10-8000-000000000001', lpad(target.number::text, 4, '0'))::uuid;
     version := pg_temp.pull_request_version(target.number, target.title);
     page_url := format('https://gitlab.example.test/ext/demo/-/merge_requests/%s', target.number);
     note_base := 920000 + target.number * 1000;
@@ -291,9 +286,9 @@ BEGIN
       VALUES (this_review, 923100 + f.ordinal, 20, 923100 + f.ordinal, 'DONE')
       ON CONFLICT DO NOTHING;
       -- The assignment exists before its result, then records it; custody is retained on it.
-      INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_kind, item_version, state, job_id,
+      INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_kind, item_version, state,
         attempted_at, detail)
-      VALUES (20, this_review, 923100 + f.ordinal, target.item_id, 'scm.pull_request', version, 'LISTED', this_job, fixture_time,
+      VALUES (20, this_review, 923100 + f.ordinal, target.item_id, 'scm.pull_request', version, 'LISTED', fixture_time,
         '{"custody":{"complete":true,"copiedIdentities":[],"repositoryIds":[],"sourceJobIds":[]}}'::jsonb)
       ON CONFLICT DO NOTHING;
       INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, revision,
