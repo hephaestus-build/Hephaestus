@@ -290,10 +290,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
                             authorId,
                             commentId,
                             repository.getNativeId(),
-                            repository.getNameWithOwner(),
-                            issue.getNumber(),
-                            issue.getNativeId(),
-                            null,
+                            replyAddress(repository, issue.getNumber()),
                             dto.createdAt()));
                 }
             }
@@ -305,6 +302,11 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         }
 
         return saved;
+    }
+
+    /** Where an answer to a comment goes: the conversation of the pull request, which has no threads. */
+    static String replyAddress(Repository repository, int number) {
+        return repository.getNameWithOwner() + "#" + number;
     }
 
     /**

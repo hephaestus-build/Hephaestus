@@ -1,25 +1,30 @@
 package de.tum.cit.aet.hephaestus.mentor.scm;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.PullRequestItems;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewCommandStored;
 import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
+/**
+ * Asks for the review that a comment on a pull request or merge request requests. Both listeners run in the transaction
+ * that stores the comment, so the comment and the request are saved together or not at all.
+ */
 @Component
 @RequiredArgsConstructor
-public class ReviewCommandPublisher {
-    private static final Logger log = LoggerFactory.getLogger(ReviewCommandPublisher.class);
+class ReviewCommands {
+    private static final Logger log = LoggerFactory.getLogger(ReviewCommands.class);
 
     private final Optional<StoredEvents> inbox;
     private final Removals removals;
@@ -27,7 +32,28 @@ public class ReviewCommandPublisher {
     private final ApplicationEventPublisher events;
     private final RepositoryMonitors monitors;
 
-    public boolean canRecover(SyncedReviewCommand command) {
+    /** A comment that the tool sent. Work has made every check of the comment itself. */
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void onStored(ReviewCommandStored command) {
+        request(command);
+    }
+
+    /** A comment that a sync found first. */
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void onSynced(SyncedReviewCommand command) {
+        if (!canRecover(command)) return;
+        request(new ReviewCommandStored(
+                command.kind(),
+                command.workspaceId(),
+                command.connectionId(),
+                command.providerId(),
+                command.pullRequestId(),
+                command.authorId(),
+                command.commentId(),
+                command.replyAddress()));
+    }
+
+    private boolean canRecover(SyncedReviewCommand command) {
         String reason;
         if (inbox.isEmpty() || inbox.get().isTooLateToRespond(command.createdAt())) reason = "tooLate";
         else if (!monitors.workspacesMonitoring(command.providerId(), command.repositoryNativeId())
@@ -41,17 +67,7 @@ public class ReviewCommandPublisher {
         return false;
     }
 
-    public record Command(
-            IntegrationKind kind,
-            long workspaceId,
-            long connectionId,
-            long providerId,
-            long pullRequestId,
-            long authorId,
-            long commentId,
-            @Nullable String address) {}
-
-    public void publish(Command command) {
+    private void request(ReviewCommandStored command) {
         if (removals.isRemoved(command.providerId(), Long.toString(command.authorId()), null)) return;
         var item = items.find(command.workspaceId(), command.connectionId(), command.pullRequestId())
                 .orElse(null);
@@ -70,6 +86,6 @@ public class ReviewCommandPublisher {
                 command.providerId(),
                 command.authorId(),
                 command.commentId(),
-                command.address()));
+                command.replyAddress()));
     }
 }

@@ -38,11 +38,6 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
         this.egressGuard = egressGuard;
     }
 
-    /** The reply address of a comment on pull request {@code number} of {@code nameWithOwner}. */
-    public static String address(String nameWithOwner, int number) {
-        return nameWithOwner + "#" + number;
-    }
-
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.GITHUB;

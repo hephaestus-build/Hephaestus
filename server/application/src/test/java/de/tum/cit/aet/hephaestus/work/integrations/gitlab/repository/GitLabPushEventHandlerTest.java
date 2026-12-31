@@ -167,7 +167,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     void shouldSkipAProjectAdmissionDoesNotAdmit() {
         var projectInfo = createProjectInfo(42L, "org/proj");
         Project repo = activeLocalGitProject(projectInfo);
-        when(routeWrites.admitRepository(ROUTE, repo)).thenReturn(false);
+        when(routeWrites.admitProject(ROUTE, repo)).thenReturn(false);
 
         onRoute(createPushEvent(projectInfo));
 
@@ -441,7 +441,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
                 .when(projects.findByProviderIdAndPathWithNamespace(PROVIDER_ID, path))
                 .thenReturn(Optional.of(repository));
         lenient().when(projects.findById(repository.getId())).thenReturn(Optional.of(repository));
-        lenient().when(routeWrites.admitRepository(ROUTE, repository)).thenReturn(true);
+        lenient().when(routeWrites.admitProject(ROUTE, repository)).thenReturn(true);
         lenient().when(routeWrites.holdActive(ROUTE)).thenReturn(true);
         return GitLabAdmissionTestFixtures.permit(projectAdmission, 7L, repository, 7L);
     }

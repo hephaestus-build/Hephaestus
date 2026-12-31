@@ -23,10 +23,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
@@ -153,13 +152,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                 new Connection.Root(42L, AccountType.ORG, Objects.requireNonNull(workspace.getAccountLogin()), null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
-        var connected = new ConnectedProject();
-        connected.setWorkspaceId(workspace.getId());
-        connected.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
-        connected.setProviderId(providerId);
-        connected.setPathWithNamespace(project.getPathWithNamespace());
-        connected.setNativeId(project.getNativeId());
-        connectedProjects.saveAndFlush(connected);
+        connectedProjects.saveAndFlush(ConnectedProjectFixtures.connected(workspace.getId(), project));
 
         this.workspace = workspace;
     }
