@@ -65,6 +65,7 @@ export function WorkItem({
 	const query = useQuery({ ...options, staleTime: 0, gcTime: 0 });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	const artwork = useArtwork(query.data?.item.reference.origin.provider);
+	const requestReview = query.data?.actions?.find(({ kind }) => kind === "REQUEST_REVIEW");
 	// A closing reference identifies the issue but may omit its state. Closing a
 	// request does not imply the issue was closed.
 	const peers =
@@ -157,7 +158,11 @@ export function WorkItem({
 						</h2>
 						<CollapsibleContent>
 							<Suspense fallback={<LevelLoading label="Loading reviews…" />}>
-								<WorkReviewRead workspaceSlug={workspaceSlug} itemId={itemId} />
+								<WorkReviewRead
+									workspaceSlug={workspaceSlug}
+									itemId={itemId}
+									requestReview={requestReview}
+								/>
 							</Suspense>
 						</CollapsibleContent>
 					</Collapsible>
