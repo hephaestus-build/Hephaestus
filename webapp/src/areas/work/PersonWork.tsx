@@ -7,8 +7,7 @@ import { SourceLabel } from "@/integrations/items/SourceLabel";
 import type { PanelState } from "@/lib/panel-state";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 import { periodLabel, type ActivityPeriod } from "./activity/activity-period";
-import { toolOptions } from "./activity/ActivityToolFilter";
-import { personWorkGroups } from "./person-work";
+import { personWorkGroups, sourceLabels } from "./person-work";
 import { WorkList, type WorkListProps } from "./WorkList";
 
 export interface PersonWorkProps extends Pick<
@@ -26,7 +25,7 @@ export function PersonWork({ period, state, more, ...links }: PersonWorkProps) {
 		return <WorkList state={state} />;
 	}
 	const groups = personWorkGroups(state.items);
-	const sources = toolOptions(groups.map((group) => group.origin));
+	const sources = sourceLabels(groups.map((group) => group.origin));
 	const unavailable =
 		state.items.length >
 		groups.reduce((sum, group) => sum + group.open.content.length + group.recent.content.length, 0);
@@ -40,12 +39,12 @@ export function PersonWork({ period, state, more, ...links }: PersonWorkProps) {
 				<QueryErrorAlert title="We could not refresh work" {...more.refreshFailure} />
 			)}
 			{groups.map(({ origin, open, recent }) => {
-				const source = sources.find((choice) => choice.value === origin.sourceKey);
+				const source = sources.get(origin.sourceKey);
 				return (
 					<section key={origin.sourceKey} className="min-w-0 space-y-2">
 						{source && (
 							<h4>
-								<SourceLabel source={source.source} />
+								<SourceLabel source={source} />
 							</h4>
 						)}
 						{open.content.length > 0 && (

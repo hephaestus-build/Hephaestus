@@ -200,9 +200,6 @@ function chartOf(
 				providers: reviewing.map(({ provider }) => provider),
 			};
 		}
-		case "trends": {
-			return { providers: [] };
-		}
 	}
 }
 

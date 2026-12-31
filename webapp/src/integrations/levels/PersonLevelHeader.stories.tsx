@@ -10,7 +10,7 @@ import { expectNoPanelOverflow } from "@/stories/reflow";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
 import { GitHubIcon } from "@/stories/tool-marks";
 
-import { personLevel, placeLevel } from "./level-kinds";
+import { personLevel, structureLevel } from "./level-kinds";
 import { LevelActions } from "./LevelActions";
 import type { PersonIdentity } from "./person-header-parts";
 import { PersonLevelHeader } from "./PersonLevelHeader";
@@ -36,7 +36,7 @@ const ILSE: PersonIdentity = {
 	],
 	places: ["ingest", "maintainers", "release-captains", "course/ws26/teams"].map((name) => ({
 		name,
-		link: <WorkLevelLink level={placeLevel(name)} />,
+		link: <WorkLevelLink level={structureLevel(`github.team.${name}`)} />,
 	})),
 	lastEvent: hoursBefore(2),
 	isYou: true,
@@ -109,7 +109,12 @@ export const NotConnected = meta.story({
 		name: "tidewater-ci[bot]",
 		avatarUrl: undefined,
 		accounts: [{ provider: "GITHUB", name: "tidewater-ci[bot]" }],
-		places: [{ name: "tidewater", link: <WorkLevelLink level={placeLevel("gh:a/tidewater")} /> }],
+		places: [
+			{
+				name: "tidewater",
+				link: <WorkLevelLink level={structureLevel("github.team.tidewater")} />,
+			},
+		],
 		placesLabel: "Repositories",
 		isYou: false,
 		unlinked: true,
@@ -143,7 +148,10 @@ export const LongNames = meta.story({
 			"helm-charts",
 			"#dev-core",
 			"Engineering / Architecture",
-		].map((name) => ({ name, link: <WorkLevelLink level={placeLevel(name)} /> })),
+		].map((name) => ({
+			name,
+			link: <WorkLevelLink level={structureLevel(`github.team.${name}`)} />,
+		})),
 		placesLabel: "Repositories and channels",
 		lastEvent: daysBefore(41),
 		isYou: false,
