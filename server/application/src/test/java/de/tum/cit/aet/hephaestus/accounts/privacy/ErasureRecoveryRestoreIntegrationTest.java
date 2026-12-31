@@ -3377,8 +3377,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     /** The connections that read the import now. */
     private List<Long> readersOf(long item) {
-        return jdbc.queryForList(
-                "SELECT connection_id FROM item_connection WHERE item_id = ? AND ended_at IS NULL", Long.class, item);
+        return jdbc.query(
+                "SELECT connection_id FROM item_connection WHERE item_id = ? AND ended_at IS NULL",
+                (row, number) -> row.getLong(1),
+                item);
     }
 
     /** An earlier release recorded the receipt as the entry ID and omitted the connection. */
