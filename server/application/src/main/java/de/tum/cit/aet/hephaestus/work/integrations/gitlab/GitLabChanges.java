@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
@@ -24,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -45,12 +48,38 @@ class GitLabChanges {
     private static final Set<String> ENDED = Set.of("SUCCESS", "FAILED", "CANCELED", "SKIPPED", "MANUAL");
 
     private final PullRequestRepository pulls;
+    private final IssueRepository issues;
     private final ChangeDiscussion discussions;
     private final LinkedIssues linked;
     private final ScmItemService items;
     private final ScmItemSourceAccess permissions;
     private final ClasspathSourceCatalogRegistry catalog;
     private final ObjectMapper mapper;
+
+    /**
+     * When the work was opened, closed and merged.
+     *
+     * @param mergedByAuthor null if the work did not merge, or if one of the two people is not known
+     */
+    record Life(
+            Issue.State state,
+            @Nullable Instant openedAt,
+            @Nullable Instant closedAt,
+            @Nullable Instant mergedAt,
+            @Nullable Boolean mergedByAuthor) {}
+
+    /** @param source the row of a merge request or of an issue that the caller has admitted */
+    Optional<Life> life(long source) {
+        return issues.findById(source).map(work -> {
+            var pull = work instanceof PullRequest request && request.getState() == Issue.State.MERGED ? request : null;
+            return new Life(
+                    work.getState(),
+                    work.getCreatedAt(),
+                    work.getClosedAt(),
+                    pull == null ? null : pull.getMergedAt(),
+                    pull == null ? null : ChangeDiscussion.same(pull.getMergedBy(), pull.getAuthor()));
+        });
+    }
 
     /**
      * The caller has admitted {@code item} and its connection for this purpose.
@@ -132,8 +161,8 @@ class GitLabChanges {
     }
 
     /** The same for the same content on each server. */
-    String digest(Merge merge) {
-        return ScmVersion.contentHash(mapper.writeValueAsBytes(merge));
+    String digest(Object read) {
+        return ScmVersion.contentHash(mapper.writeValueAsBytes(read));
     }
 
     boolean readsRepository() {

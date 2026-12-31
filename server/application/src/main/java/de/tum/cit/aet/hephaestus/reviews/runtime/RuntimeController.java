@@ -114,21 +114,34 @@ class RuntimeController {
             sameRun(op, body, binding.run().toString());
             return object().put("ok", true).set("value", operations.invoke(binding, op, body));
         } catch (SecurityException denied) {
-            return refused(op, "denied");
+            return refused(op, "denied", denied);
         } catch (IllegalArgumentException | DateTimeParseException | JacksonException invalid) {
             String message = invalid.getMessage();
-            return refused(op, message != null && REFUSALS.contains(message) ? message : "invalid");
+            return refused(op, message != null && REFUSALS.contains(message) ? message : "invalid", invalid);
         }
     }
 
     /** The engine takes a refusal as an answer, so this line is its only trace here. */
-    private static JsonNode refused(String op, String reason) {
+    private static JsonNode refused(String op, String reason, RuntimeException cause) {
         log.atInfo()
                 .addKeyValue("event.name", "runtime.call.refused")
                 .addKeyValue("runtime.operation", op)
                 .addKeyValue("runtime.refusal", reason)
+                .addKeyValue("runtime.rule", rule(cause))
                 .log("Refused a call of the engine");
         return object().put("ok", false).put("reason", reason);
+    }
+
+    /** The place in this package that refused. The message of a parser can quote the call, so it is not in the log. */
+    private static String rule(RuntimeException cause) {
+        for (var frame : cause.getStackTrace()) {
+            String type = frame.getClassName();
+            if (type.startsWith(RuntimeController.class.getPackageName() + ".")
+                    && !frame.getMethodName().equals("require"))
+                return type.substring(type.lastIndexOf('.') + 1) + "." + frame.getMethodName() + ":"
+                        + frame.getLineNumber();
+        }
+        return "unknown";
     }
 
     private static void sameRun(String op, JsonNode body, String run) {

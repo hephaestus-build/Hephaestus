@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
@@ -63,6 +64,7 @@ class GitLabActivity {
     /**
      * @param author who wrote the title and the description
      * @param merge null for an issue
+     * @param token the connection that this snapshot was admitted on
      */
     record Snapshot(
             GitLabWorkRepository.Origin origin,
@@ -70,6 +72,8 @@ class GitLabActivity {
             PersonIdentity author,
             Proof proof,
             String grant,
+            GitLabChanges.Life life,
+            ConnectionFencingToken token,
             @Nullable Merge merge) {}
 
     /**
@@ -148,6 +152,8 @@ class GitLabActivity {
                 || current.getTitle() == null
                 || current.getTitle().isBlank()
                 || current.getTitle().length() > 4096) return Optional.empty();
+        var life = changes.life(source).orElse(null);
+        if (life == null) return Optional.empty();
         Merge merge = null;
         var accounts = new TreeSet<Long>(List.of(author.id()));
         var dependencies = new LinkedHashSet<String>();
@@ -210,6 +216,7 @@ class GitLabActivity {
         dependencies.add(place);
         var content = new CanonicalDigest();
         dependencies.forEach(content::add);
+        content.add(changes.digest(life));
         if (merge != null) content.add(changes.digest(merge));
         return Optional.of(new Snapshot(
                 origin,
@@ -217,6 +224,8 @@ class GitLabActivity {
                 identity,
                 new Proof(grant.expiresAt(), List.copyOf(dependencies), List.copyOf(accounts), content.hex()),
                 grant.dependency(),
+                life,
+                active.fencingToken(),
                 merge));
     }
 
