@@ -18,10 +18,9 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
 
-import { type CopiedList, copyCount } from "./work-log-markdown";
+import { type CopiedList, copyCount } from "./work-copy";
 
-/** `tooLong`: the range holds more than the server lists at once, so nothing is copied. */
-export type WorkCopyState = PanelState<{ copy: CopiedList }> | { status: "tooLong" };
+export type WorkCopyState = PanelState<{ copy: CopiedList }>;
 
 export interface CopyWorkActionProps {
 	open: boolean;
@@ -31,7 +30,7 @@ export interface CopyWorkActionProps {
 }
 
 /**
- * A work log's section action: a preview of the text for a standup note or a report. The dialog
+ * The action of a list of work: a preview of the text for a standup note or a report. The dialog
  * shows exactly what will be pasted, with its range and what is missing, before anything is copied.
  */
 export function CopyWorkAction({ open, onOpenChange, state, onCopy }: CopyWorkActionProps) {
@@ -82,18 +81,11 @@ function WorkCopyBody({ state }: Pick<CopyWorkActionProps, "state">) {
 				/>
 			);
 		}
-		case "tooLong": {
-			return (
-				<p className="text-sm">
-					This period has more than 1,000 items. Choose a shorter period to copy them.
-				</p>
-			);
-		}
 		case "ready": {
 			return state.copy.count === 0 ? (
 				<p className="text-sm">No activity in this period.</p>
 			) : (
-				<CodeBlock size="sm">
+				<CodeBlock data-agent-hidden size="sm">
 					<CodeBlockContent wrap aria-label="Text to copy">
 						{state.copy.text}
 					</CodeBlockContent>

@@ -13,7 +13,6 @@ export const WORK_LEVEL_KINDS = [
 	"place",
 	"person",
 	"list",
-	"activity",
 	"item",
 	"part",
 	"result",
@@ -37,11 +36,6 @@ export function personLevel(key: string): WorkLevel<"person"> {
 /** The items behind a number or a mark of a picture, by the query that made it. */
 export function listLevel(query: string): WorkLevel<"list"> {
 	return { kind: "list", id: query };
-}
-
-/** One category of a person's work: the short form of a list that Work already uses. */
-export function activityLevel(category: string): WorkLevel<"activity"> {
-	return { kind: "activity", id: category };
 }
 
 const ITEM_TYPE = /^[a-z_]+\.[a-z_]+$/u;
@@ -104,7 +98,6 @@ const SLOT = {
 	place: CONTEXT,
 	person: CONTEXT,
 	list: CONTEXT,
-	activity: CONTEXT,
 	item: WORK,
 	part: EXACT,
 	result: EXACT,
@@ -113,12 +106,10 @@ const SLOT = {
 
 /**
  * The one context that may stand over another, by the kind it stands over: a person in a place is
- * another answer than the person or the place alone, and a category or a list narrows a person
- * the same way. No other two contexts stack, which is what keeps a stack at four levels.
+ * another answer than the person or the place alone, and a list narrows a person the same way. No other two contexts stack, which is what keeps a stack at four levels.
  */
 const NARROWS: Partial<Record<WorkLevelKind, WorkLevelKind>> = {
 	person: "place",
-	activity: "person",
 	list: "person",
 };
 

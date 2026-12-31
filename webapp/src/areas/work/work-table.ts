@@ -37,7 +37,7 @@ export type WorkTableState = PanelState<{
 	current?: boolean;
 	/** The server gives only the first groups. */
 	cut?: boolean;
-	/** The names of the connections that did not answer in full, so work of them can be missing. */
+	/** The keys of the connections that did not answer in full, so work of them can be missing. */
 	incomplete?: readonly string[];
 	refreshFailure?: RefreshFailure;
 }>;
