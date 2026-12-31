@@ -81,7 +81,11 @@ public record ConversationTurnDTO(
         RUNNING,
         DONE,
         FAILED,
-        STOPPED,
+        STOPPED;
+
+        public boolean isTerminal() {
+            return this != QUEUED && this != RUNNING;
+        }
     }
 
     public enum Phase {
