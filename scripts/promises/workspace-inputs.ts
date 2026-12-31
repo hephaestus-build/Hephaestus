@@ -314,7 +314,6 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 		/\/work\/slack\/(?:(?:threads|insights|memberships) query person|threads\/\{itemId\}(?:\/messages)? path itemId)$/u,
 	"The item of this suite is no submitted board.":
 		/\/work\/figma\/boards\/\{itemId\} path itemId$/u,
-	"The item of this suite is no submitted board.": /\/work\/figma\/boards\/\{itemId\} path itemId$/u,
 	"The workspace gets its work from GitLab, so it has no organization, team or account on GitHub.":
 		/\/work\/github\/(?:memberships query person|(?:organizations|teams)\/\{id\}\/members path id)$/u,
 	"A general review comment has no inline discussion to open for the problem.":
