@@ -126,6 +126,26 @@ class WorkDoorTest extends BaseUnitTest {
         assertThat(proposal.causeAt()).isEqualTo(REVIEWED);
     }
 
+    @Test
+    void shouldGiveNoWordsForAFindingThatSilentModeHeldBack() {
+        var old = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
+        var before = REVIEWED.minusSeconds(60);
+        when(points.read(eq(WS), any()))
+                .thenReturn(new Points(
+                        Map.of(
+                                entry,
+                                new Point(said(review, REVIEWED), "Handles errors"),
+                                old,
+                                new Point(said(UUID.randomUUID(), before), "Handles errors")),
+                        Map.of()));
+        when(actions.heldBack(before)).thenReturn(true);
+
+        var view = door.view(WS, ITEM, picture());
+
+        assertThat(view.findings()).containsOnlyKeys(entry.problem());
+        assertThat(view.blocked()).containsExactly(Map.entry(old, WorkDoor.HELD_BACK));
+    }
+
     /** Silent mode can have held back the text of the older result, and a newer result must not carry it along. */
     @Test
     void shouldNameTheOldestResultThatTheTextTellsAsTheCause() {

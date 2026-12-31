@@ -165,6 +165,12 @@ public class DeclaredActions {
         return offers;
     }
 
+    /** Whether {@link #propose} refuses each action for this cause now, because silent mode is on or was on after it. */
+    @Transactional(readOnly = true)
+    public boolean heldBack(Instant causeAt) {
+        return !silentMode.allowsSendFor(causeAt);
+    }
+
     /**
      * Saves the intent of one action and gives it to the outbox, in one transaction with the caller's change. It checks
      * what needs no call to the tool: the declaration, the setting, the connection and the inputs. The outbox asks the
@@ -199,7 +205,7 @@ public class DeclaredActions {
             return new Proposed.Refused("The key names an action that was forgotten. A new action needs a new key.");
         if (!connections.shareActive(target.workspaceId(), target.connectionId()))
             return new Proposed.Refused(NOT_CONNECTED);
-        if (!silentMode.allowsSendFor(proposal.causeAt())) return new Proposed.Refused(HELD_BACK);
+        if (heldBack(proposal.causeAt())) return new Proposed.Refused(HELD_BACK);
         var policy = FeedbackTextPolicy.suppliedBy(proposal.quotes());
         Map<String, String> inputs = new LinkedHashMap<>();
         @Nullable String targetKey = null;

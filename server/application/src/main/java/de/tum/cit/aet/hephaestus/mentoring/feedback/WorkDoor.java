@@ -71,6 +71,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
 
     static final String NO_BOARD_FEEDBACK = "NO_BOARD_FEEDBACK";
 
+    static final String HELD_BACK = "silent mode held this back, and what it held back is not sent later";
+
     /** Later, the reason that no review started may no longer be true, and nobody waits for it. */
     private static final Duration ANSWERABLE = Duration.ofMinutes(30);
 
@@ -100,8 +102,13 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     public View view(long workspaceId, long itemId, Picture plan) {
         var read = points.read(workspaceId, open(plan));
         Map<UUID, Finding> words = new LinkedHashMap<>();
-        read.allowed().forEach((key, point) -> words.put(key.problem(), finding(point)));
-        return new View(words, read.refused());
+        Map<EntryKey, String> blocked = new LinkedHashMap<>(read.refused());
+        // The session has to see this before it writes: a text with one such finding is refused as a whole.
+        read.allowed().forEach((key, point) -> {
+            if (actions.heldBack(point.said().reviewedAt())) blocked.put(key, HELD_BACK);
+            else words.put(key.problem(), finding(point));
+        });
+        return new View(words, blocked);
     }
 
     private static List<EntryKey> open(Picture plan) {
