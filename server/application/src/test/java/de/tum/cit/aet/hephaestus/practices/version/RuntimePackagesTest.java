@@ -37,12 +37,13 @@ class RuntimePackagesTest {
     void shouldTryAnUnadoptedVersionOnlyForItsOwnPracticeAndWorkspace() {
         var choice = mock(WorkflowVersionRepository.Selection.class);
         when(choice.getWorkflowKey()).thenReturn("demo");
-        when(versions.active(1, 3)).thenReturn(Optional.of(choice));
+        when(choice.getPracticeVersionId()).thenReturn(3L);
+        when(versions.active(1, Set.of(3L))).thenReturn(List.of(choice));
         var source = JsonNodeFactory.instance.objectNode().put("source", "draft");
         source.putArray("dependencies");
         var published = new RuntimePackages.Published(8, "demo", source);
         when(versions.published(1, 8)).thenReturn(Optional.of(published));
-        assertThat(packages.active(1, 3).version()).isEmpty();
+        assertThat(active()).isEmpty();
         assertThat(packages.trial(1, 3, "demo", 8)).contains(published);
         assertThat(packages.trial(2, 3, "demo", 8)).isEmpty();
         assertThat(packages.trial(1, 3, "other", 8)).isEmpty();
@@ -53,27 +54,32 @@ class RuntimePackagesTest {
     void shouldPinOnlyExactReferencesToPublishedDependenciesOfThisWorkspace() {
         var selected = mock(WorkflowVersionRepository.Selection.class);
         when(selected.getVersionId()).thenReturn(7L);
-        when(versions.active(1, 3)).thenReturn(Optional.of(selected));
+        when(selected.getPracticeVersionId()).thenReturn(3L);
+        when(versions.active(1, Set.of(3L))).thenReturn(List.of(selected));
         var source = JsonNodeFactory.instance.objectNode().put("source", "main");
         var root = new RuntimePackages.Published(7, "root", source);
         var child = new RuntimePackages.Published(
                 8, "child", JsonNodeFactory.instance.objectNode().put("source", "one"));
-        when(versions.published(1, 7)).thenReturn(Optional.of(root));
+        when(versions.publishedIn(1, Set.of(7L))).thenReturn(List.of(root));
         when(versions.publishedIn(2, Set.of(8L))).thenReturn(List.of(child));
 
         var dependencies = source.putArray("dependencies");
         dependencies.add(child.version());
-        assertThat(packages.active(1, 3).version()).isEmpty();
+        assertThat(active()).isEmpty();
         when(versions.publishedIn(1, Set.of(8L))).thenReturn(List.of(child));
-        assertThat(packages.active(1, 3).version()).contains(root);
+        assertThat(active()).contains(root);
 
         dependencies.set(0, child.version().put("source", "extra"));
-        assertThat(packages.active(1, 3).version()).isEmpty();
+        assertThat(active()).isEmpty();
         dependencies.set(0, child.version().put("digest", "0".repeat(64)));
-        assertThat(packages.active(1, 3).version()).isEmpty();
+        assertThat(active()).isEmpty();
         dependencies.set(0, child.version().put("id", "invalid"));
-        assertThat(packages.active(1, 3).version()).isEmpty();
+        assertThat(active()).isEmpty();
         source.put("dependencies", "invalid");
-        assertThat(packages.active(1, 3).version()).isEmpty();
+        assertThat(active()).isEmpty();
+    }
+
+    private Optional<RuntimePackages.Published> active() {
+        return Objects.requireNonNull(packages.active(1, Set.of(3L)).get(3L)).version();
     }
 }
