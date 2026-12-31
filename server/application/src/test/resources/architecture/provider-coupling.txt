@@ -3,21 +3,6 @@
 # item kind ("scm.*") or a provider (GITHUB, GITLAB, SLACK, OUTLINE, FIGMA) in a literal or an identifier.
 # Format: <file under src/main/java> <name> | <reason for a new name>.
 # Use the item kind's descriptor for its traits (ADR 0095). Remove a line with its last use.
-de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.java GITHUB
-de/tum/cit/aet/hephaestus/work/activity/overview/OpenWorkService.java GITLAB
-de/tum/cit/aet/hephaestus/work/activity/overview/WorkItemQueryRepository.java scm.domain
-de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java OUTLINE
-de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java OUTLINE
-de/tum/cit/aet/hephaestus/mentoring/feedback/PinnedInlineAnchors.java scm.pull | Moved from mentor/handler/composition. The anchor must be on a changed line of the pinned diff.
-de/tum/cit/aet/hephaestus/mentoring/feedback/PinnedInlineAnchors.java scm.repository | Moved from mentor/handler/composition. A tree citation must match a side of the pinned diff.
-de/tum/cit/aet/hephaestus/mentoring/conversation/ConversationEntry.java SLACK
-de/tum/cit/aet/hephaestus/mentoring/conversation/ConversationEntryRepository.java SLACK
-de/tum/cit/aet/hephaestus/mentoring/conversation/ConversationEntryService.java SLACK
-de/tum/cit/aet/hephaestus/mentoring/conversation/ConversationEntryViews.java SLACK
-de/tum/cit/aet/hephaestus/mentoring/conversation/ConversationSlackMessages.java SLACK
-de/tum/cit/aet/hephaestus/mentoring/conversation/ConversationSlackReplies.java SLACK
-de/tum/cit/aet/hephaestus/mentoring/conversation/ConversationTurn.java SLACK
-de/tum/cit/aet/hephaestus/actions/action/DeliveryKeys.java SLACK | The module got its new name; the line is as old as the class.
 de/tum/cit/aet/hephaestus/accounts/auth/config/AuthSecurityConfig.java GITHUB
 de/tum/cit/aet/hephaestus/accounts/auth/config/AuthSecurityConfig.java OUTLINE
 de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProvider.java FIGMA | Read the new login type and keep registration disabled until linking is supported.
@@ -35,6 +20,17 @@ de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderService.java GITHU
 de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderService.java GITLAB
 de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderService.java OUTLINE
 de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderService.java SLACK
+de/tum/cit/aet/hephaestus/accounts/identity/IdentityProvider.java OUTLINE
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java FIGMA
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITHUB
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITLAB
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java OUTLINE
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java SLACK
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java FIGMA | Declare the submission provider with its provider type.
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB | Names the provider type of GitHub sign-ins, which no longer names its kind.
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITLAB | Names the provider type of GitLab sign-ins, which no longer names its kind.
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java OUTLINE | Names the provider type of Outline links, which no longer names its kind.
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK | Names the provider type of Slack sign-ins, which no longer names its kind.
 de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java SLACK
 de/tum/cit/aet/hephaestus/accounts/privacy/PersonDataRecovery.java GITHUB
 de/tum/cit/aet/hephaestus/accounts/privacy/PersonDataRecovery.java GITLAB
@@ -45,7 +41,43 @@ de/tum/cit/aet/hephaestus/accounts/privacy/spi/PersonCopyIdentity.java GITLAB
 de/tum/cit/aet/hephaestus/accounts/privacy/spi/PersonCopyIdentity.java OUTLINE
 de/tum/cit/aet/hephaestus/accounts/privacy/spi/PersonCopyIdentity.java SLACK
 de/tum/cit/aet/hephaestus/accounts/privacy/spi/PersonSourceNamespace.java FIGMA | No workspace source namespace exists for a member grant (ADR 0185).
+de/tum/cit/aet/hephaestus/actions/action/DeliveryKeys.java SLACK | The module got its new name; the line is as old as the class.
+de/tum/cit/aet/hephaestus/mentoring/adapter/CopiedIdentityMatch.java OUTLINE
+de/tum/cit/aet/hephaestus/mentoring/conversation/ConversationEntry.java SLACK
+de/tum/cit/aet/hephaestus/mentoring/conversation/ConversationEntryRepository.java SLACK
+de/tum/cit/aet/hephaestus/mentoring/conversation/ConversationEntryService.java SLACK
+de/tum/cit/aet/hephaestus/mentoring/conversation/ConversationEntryViews.java SLACK
+de/tum/cit/aet/hephaestus/mentoring/conversation/ConversationSlackMessages.java SLACK
+de/tum/cit/aet/hephaestus/mentoring/conversation/ConversationSlackReplies.java SLACK
+de/tum/cit/aet/hephaestus/mentoring/conversation/ConversationTurn.java SLACK
+de/tum/cit/aet/hephaestus/mentoring/feedback/FeedbackQueryRepository.java GITHUB
+de/tum/cit/aet/hephaestus/mentoring/feedback/FeedbackQueryRepository.java GITLAB
+de/tum/cit/aet/hephaestus/mentoring/feedback/PinnedInlineAnchors.java scm.pull | Moved from mentor/handler/composition. The anchor must be on a changed line of the pinned diff.
+de/tum/cit/aet/hephaestus/mentoring/feedback/PinnedInlineAnchors.java scm.repository | Moved from mentor/handler/composition. A tree citation must match a side of the pinned diff.
+de/tum/cit/aet/hephaestus/mentoring/feedback/delivery/FeedbackSendService.java scm.pull_request
+de/tum/cit/aet/hephaestus/mentoring/feedback/thread/FeedbackThreadMeters.java GITHUB
+de/tum/cit/aet/hephaestus/mentoring/feedback/thread/FeedbackThreadMeters.java GITLAB
+de/tum/cit/aet/hephaestus/mentoring/spi/FeedbackLocation.java GITHUB
+de/tum/cit/aet/hephaestus/mentoring/spi/FeedbackLocation.java GITLAB
+de/tum/cit/aet/hephaestus/mentoring/spi/Transport.java SLACK
+de/tum/cit/aet/hephaestus/operations/productfeedback/GitHubLogins.java GITHUB
 de/tum/cit/aet/hephaestus/platform/security/ScmEgressProperties.java scm.egress
+de/tum/cit/aet/hephaestus/practices/version/PracticeFiles.java scm.pull_request
+de/tum/cit/aet/hephaestus/practices/version/RepositoryPracticeRemovalCounts.java scm.file | The change set names the kinds whose practices it deletes.
+de/tum/cit/aet/hephaestus/practices/version/RepositoryPracticeRemovalCounts.java scm.repository | The change set names the kinds whose practices it deletes.
+de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java OUTLINE
+de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java OUTLINE
+de/tum/cit/aet/hephaestus/reviews/mcp/ListRepositoriesTool.java scm.repository
+de/tum/cit/aet/hephaestus/reviews/profile/PracticeProfileReviewService.java scm.pull_request
+de/tum/cit/aet/hephaestus/reviews/profile/PracticeProfileReviewService.java scm.pull_request_review
+de/tum/cit/aet/hephaestus/reviews/review/ProductItemQuery.java scm.issue
+de/tum/cit/aet/hephaestus/reviews/review/ProductItemQuery.java scm.pull_request
+de/tum/cit/aet/hephaestus/reviews/review/ReviewPlanner.java scm.pull_request
+de/tum/cit/aet/hephaestus/reviews/review/ReviewWriters.java scm.pull_request_review | Moved from ReviewPlanner, which reads it here: the reviewer wrote a submitted review.
+de/tum/cit/aet/hephaestus/reviews/review/dto/MemberReviewReadinessDTO.java scm.pull_request
+de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.java GITHUB
+de/tum/cit/aet/hephaestus/work/activity/overview/OpenWorkService.java GITLAB
+de/tum/cit/aet/hephaestus/work/activity/overview/WorkItemQueryRepository.java scm.domain
 de/tum/cit/aet/hephaestus/work/evidence/EvidenceCollection.java scm.general
 de/tum/cit/aet/hephaestus/work/evidence/EvidenceCollection.java scm.inline
 de/tum/cit/aet/hephaestus/work/evidence/EvidenceCollection.java scm.pull
@@ -53,40 +85,11 @@ de/tum/cit/aet/hephaestus/work/evidence/EvidenceCollection.java scm.review
 de/tum/cit/aet/hephaestus/work/evidence/SourceFingerprint.java scm.pull
 de/tum/cit/aet/hephaestus/work/evidence/SourceFingerprint.java scm.repository
 de/tum/cit/aet/hephaestus/work/evidence/SourceKind.java scm.pull
-de/tum/cit/aet/hephaestus/accounts/identity/IdentityProvider.java OUTLINE
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java FIGMA
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITHUB
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITLAB
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java OUTLINE
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java SLACK
 de/tum/cit/aet/hephaestus/work/item/SourceItemsAdapter.java scm.issue | The person's issue ids include issues and pull requests.
 de/tum/cit/aet/hephaestus/work/item/SourceItemsAdapter.java scm.pull_request | The person's issue ids include issues and pull requests.
-de/tum/cit/aet/hephaestus/work/itemevent/ItemEventLedgerProperties.java scm.pull_request
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java FIGMA | Declare the submission provider with its provider type.
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB | Names the provider type of GitHub sign-ins, which no longer names its kind.
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITLAB | Names the provider type of GitLab sign-ins, which no longer names its kind.
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java OUTLINE | Names the provider type of Outline links, which no longer names its kind.
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK | Names the provider type of Slack sign-ins, which no longer names its kind.
-de/tum/cit/aet/hephaestus/mentoring/spi/Transport.java SLACK
-de/tum/cit/aet/hephaestus/practices/version/PracticeFiles.java scm.pull_request
-de/tum/cit/aet/hephaestus/mentoring/adapter/CopiedIdentityMatch.java OUTLINE
-de/tum/cit/aet/hephaestus/mentoring/feedback/FeedbackQueryRepository.java GITHUB
-de/tum/cit/aet/hephaestus/mentoring/feedback/FeedbackQueryRepository.java GITLAB
-de/tum/cit/aet/hephaestus/mentoring/feedback/delivery/FeedbackSendService.java scm.pull_request
-de/tum/cit/aet/hephaestus/mentoring/feedback/thread/FeedbackThreadMeters.java GITHUB
-de/tum/cit/aet/hephaestus/mentoring/feedback/thread/FeedbackThreadMeters.java GITLAB
-de/tum/cit/aet/hephaestus/reviews/mcp/ListRepositoriesTool.java scm.repository
-de/tum/cit/aet/hephaestus/reviews/profile/PracticeProfileReviewService.java scm.pull_request
-de/tum/cit/aet/hephaestus/reviews/profile/PracticeProfileReviewService.java scm.pull_request_review
-de/tum/cit/aet/hephaestus/reviews/review/ProductItemQuery.java scm.issue
-de/tum/cit/aet/hephaestus/reviews/review/ProductItemQuery.java scm.pull_request
-de/tum/cit/aet/hephaestus/work/item/WorkItemReads.java scm.repository | Work now resolves the repository and its active items in place of ProductItemRepository in Reviews.
-de/tum/cit/aet/hephaestus/reviews/review/ReviewPlanner.java scm.pull_request
 de/tum/cit/aet/hephaestus/work/item/WorkItemReads.java scm.pull_request | Work now identifies the merge event in place of ReviewTimingRepository in Reviews.
-de/tum/cit/aet/hephaestus/reviews/review/ReviewWriters.java scm.pull_request_review | Moved from ReviewPlanner, which reads it here: the reviewer wrote a submitted review.
-de/tum/cit/aet/hephaestus/reviews/review/dto/MemberReviewReadinessDTO.java scm.pull_request
-de/tum/cit/aet/hephaestus/mentoring/spi/FeedbackLocation.java GITHUB
-de/tum/cit/aet/hephaestus/mentoring/spi/FeedbackLocation.java GITLAB
-de/tum/cit/aet/hephaestus/operations/productfeedback/GitHubLogins.java GITHUB
+de/tum/cit/aet/hephaestus/work/item/WorkItemReads.java scm.repository | Work now resolves the repository and its active items in place of ProductItemRepository in Reviews.
+de/tum/cit/aet/hephaestus/work/itemevent/ItemEventLedgerProperties.java scm.pull_request
+de/tum/cit/aet/hephaestus/work/spi/ItemKind.java scm.repository | The kind says which item holds the others, so that no caller compares the name.
 de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceDTO.java GITHUB
 de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceDTO.java GITLAB
