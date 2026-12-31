@@ -27,7 +27,7 @@ public record ConversationEntryDTO(
         @NonNull Kind kind,
 
         @Schema(description = "Where the message was written")
-        ConversationEntry.@NonNull Surface surface,
+        @NonNull Surface surface,
 
         @Schema(description = "The developer's words or Hephaestus's answer; empty when the message was deleted")
         @NonNull
@@ -44,7 +44,7 @@ public record ConversationEntryDTO(
         UUID turnId,
 
         @Schema(description = "The status of the turn this question asked; only on the developer's messages")
-        ConversationTurn.@Nullable Status turnStatus,
+        ConversationTurnDTO.@Nullable Status turnStatus,
 
         @Schema(
                 description =
@@ -63,13 +63,13 @@ public record ConversationEntryDTO(
                                 + " Slack does not show the whole reply: it is not there, or a stream showed only part of it"
                                 + " before Slack or Silent Mode refused the rest; the full reply is in the app. UNCERTAIN means"
                                 + " Slack cannot tell.")
-        ConversationEntry.@Nullable SlackDelivery slackDelivery,
+        @Nullable SlackDelivery slackDelivery,
 
         @Schema(description = "The message was deleted; its text is gone", requiredMode = RequiredMode.REQUIRED)
         boolean deleted,
 
         @Schema(description = "The developer's vote; only on Hephaestus's messages")
-        ConversationEntry.@Nullable Vote vote,
+        @Nullable Vote vote,
 
         @Schema(description = "The results, problems and prepared feedback Hephaestus showed in this message, in order")
         @NonNull
@@ -94,5 +94,32 @@ public record ConversationEntryDTO(
     public enum Kind {
         USER,
         ANSWER,
+    }
+
+    /** Where a message was written. */
+    public enum Surface {
+        APP,
+        SLACK,
+        /** Written by the server, not by the developer or by Hephaestus on their behalf. */
+        SYSTEM;
+
+        /** The session says only that a connected tool carried it. One tool has a direct message to the Mentor. */
+        public static Surface ofSession(String surface) {
+            return "TOOL".equals(surface) ? SLACK : valueOf(surface);
+        }
+    }
+
+    public enum SlackDelivery {
+        PENDING,
+        DELIVERED,
+        /** The post may have reached Slack; a read of the Slack history decides. */
+        UNCERTAIN,
+        /** Slack refused the post, there was nothing to post, or complete history proved it absent. */
+        FAILED,
+    }
+
+    public enum Vote {
+        HELPFUL,
+        NOT_HELPFUL,
     }
 }

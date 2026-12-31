@@ -29,7 +29,7 @@ interface FeedbackCopyLocationRepository extends Repository<FeedbackCopyLocation
         @Nullable
         String getLocator();
 
-        /** A conversation copy that a receipt posted, or settled without proving it absent (#5447, #5440). */
+        /** A conversation copy with a known place in Slack that a receipt posted, or did not prove absent (#5447, #5440). */
         boolean getSettledAnswer();
 
         @Nullable
@@ -45,7 +45,7 @@ interface FeedbackCopyLocationRepository extends Repository<FeedbackCopyLocation
               THEN COALESCE(NULLIF(btrim(cp.edited_url), ''), NULLIF(btrim(cp.edited_ref), '')) END) AS locator,
           (c.kind = 'CHAT_TURN' AND coalesce(cp.readback,c.chat_readback) IS DISTINCT FROM 'ABSENT'
             AND (coalesce(cp.posted_at,c.chat_posted_at) IS NOT NULL OR coalesce(cp.last_error,c.chat_last_error) IS NOT NULL)
-            AND (c.conversation_turn_id IS NOT NULL OR c.chat_locator IS NOT NULL) AND coalesce(cp.write_started_at,c.chat_write_started_at) IS NOT NULL) AS "settledAnswer",
+            AND c.chat_locator IS NOT NULL AND coalesce(cp.write_started_at,c.chat_write_started_at) IS NOT NULL) AS "settledAnswer",
           c.chat_locator AS "slackReply", c.chat_earlier AS earlier, c.feedback_id AS "feedbackId",
           (coalesce(cp.write_started_at,c.chat_write_started_at) IS NOT NULL AND coalesce(cp.posted_at,c.chat_posted_at) IS NULL AND coalesce(cp.readback,c.chat_readback) IS DISTINCT FROM 'ABSENT') AS uncertain
         FROM feedback_copy c LEFT JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id WHERE c.workspace_id = :workspaceId AND c.id = ANY(CAST(:ids AS uuid[])) ORDER BY c.id

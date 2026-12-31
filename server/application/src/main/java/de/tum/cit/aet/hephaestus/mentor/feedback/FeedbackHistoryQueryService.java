@@ -54,7 +54,6 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
     private final FeedbackVisibilityService visibility;
     private final ResultFactsQuery results;
     private final ResultHistoryQuery history;
-    private final FeedbackConversationHistory conversationHistory;
     private final FeedbackPublicHistory publicHistoryReader;
     private final AccountMembershipQuery memberships;
 
@@ -150,8 +149,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
 
     /**
      * What the facts of a page of rows read, read once for the page: their basis, support, the support's decisions,
-     * copies with the mirrored state of their provider threads, withdrawals, incorrectness, responses and conversation
-     * threads. Each row's facts are then decided from it, as one row's facts were decided alone.
+     * copies with the mirrored state of their provider threads, withdrawals, incorrectness, and responses. Each row's facts are then decided from it, as one row's facts were decided alone.
      */
     private final class Page {
         private final long viewerAccountId;
@@ -166,9 +164,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
         private final Set<UUID> incorrect = new HashSet<>();
         private final Set<UUID> incorrectCopies = new HashSet<>();
         private final Map<UUID, FeedbackResponse> responsesOf = new HashMap<>();
-        private final Map<UUID, UUID> threads = new HashMap<>();
         private final Map<UUID, String> shownWords = new HashMap<>();
-        private final Map<UUID, Instant> shownByTurnAt = new HashMap<>();
         private final Map<UUID, String> identities = new HashMap<>();
         private final Map<String, NoteThreadState> threadStates = new HashMap<>();
         private final boolean answers;
@@ -267,24 +263,15 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                             && row.getDeveloperId() == viewerAccountId
                             && row.getDestination() == FeedbackDestination.CONVERSATION)
                     .toList();
-            if (!ownConversation.isEmpty()) {
-                conversationHistory.threads(workspaceId, ownConversation).forEach(thread -> {
-                    threads.put(thread.getFeedbackId(), thread.getConversationId());
-                    if (thread.getWords() != null) shownWords.put(thread.getFeedbackId(), thread.getWords());
-                    if (thread.getTurnAt() != null) shownByTurnAt.put(thread.getFeedbackId(), thread.getTurnAt());
-                });
-                // The 1.0 upgrade brought a 0.x receipt over with its words and without its answer or write fence:
-                // its copy is the only home of those words. A receipt of this release always has a write fence.
-                for (var row : ownConversation)
-                    copiesOf.getOrDefault(row.getId(), List.of()).stream()
-                            .filter(copy -> copy.getKind() == FeedbackCopyKind.CHAT_TURN
-                                    && copy.getPostedAt() != null
-                                    && copy.getConversationEntryId() == null
-                                    && copy.getWriteStartedAt() == null
-                                    && copy.getBody() != null)
-                            .findFirst()
-                            .ifPresent(copy -> shownWords.putIfAbsent(row.getId(), copy.getBody()));
-            }
+            // Only a receipt from 0.x has its words in its copy. A later one was told in a conversation that is gone.
+            for (var row : ownConversation)
+                copiesOf.getOrDefault(row.getId(), List.of()).stream()
+                        .filter(copy -> copy.getKind() == FeedbackCopyKind.CHAT_TURN
+                                && copy.getPostedAt() != null
+                                && copy.getWriteStartedAt() == null
+                                && copy.getBody() != null)
+                        .findFirst()
+                        .ifPresent(copy -> shownWords.put(row.getId(), copy.getBody()));
         }
 
         private List<UUID> resultIds(UUID feedbackId) {
@@ -418,12 +405,10 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                                     .sorted()
                                     .toList()
                             : List.of(),
-                    threads.get(row.getId()),
                     complete,
                     publicHistory,
                     textAllowed,
-                    row.isCopiedIdentitiesRecorded(),
-                    shownByTurnAt.get(row.getId()));
+                    row.isCopiedIdentitiesRecorded());
             return new Facts(visible, support, authorized, withdrawn);
         }
     }

@@ -21,8 +21,6 @@ public class EntityNotFoundException extends RuntimeException {
             Map.entry("LlmConnection", "AI provider"),
             Map.entry("LlmModel", "AI model"),
             Map.entry("Conversation", "conversation"),
-            Map.entry("ConversationEntry", "message"),
-            Map.entry("ConversationTurn", "message"),
             Map.entry("Outline collection", "Outline collection"),
             Map.entry("Outline connection", "Outline connection"),
             Map.entry("PracticeGroup", "practice group"),

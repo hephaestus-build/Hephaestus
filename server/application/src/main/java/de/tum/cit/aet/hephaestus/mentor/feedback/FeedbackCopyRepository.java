@@ -43,14 +43,6 @@ public class FeedbackCopyRepository {
          AND NOT (coalesce(cp.state,c.chat_state) IN ('FAILED','WITHHELD') AND coalesce(cp.readback,c.chat_readback) IS NOT DISTINCT FROM 'ABSENT')
          AND NOT (c.kind = 'CHAT_TURN' AND coalesce(cp.last_error,c.chat_last_error) IS NOT NULL))
         """;
-    /** A conversation copy of feedback: the turn that claimed it and the answer that a receipt bound, where known. */
-    public interface ChatCopy {
-        @Nullable
-        UUID getTurn();
-
-        @Nullable
-        UUID getEntry();
-    }
 
     public record CopyCount(UUID feedbackId, FeedbackCopyState state, long count, long bodyCount) {}
 
@@ -228,10 +220,6 @@ public class FeedbackCopyRepository {
 
     public List<FeedbackCopy> lockByFeedbackId(long workspaceId, UUID feedbackId) {
         return withReceipts(workspaceId, rows.lockByFeedbackId(workspaceId, feedbackId), true);
-    }
-
-    public List<ChatCopy> chatCopiesOf(long workspaceId, UUID[] feedbackIds) {
-        return rows.chatCopiesOf(workspaceId, feedbackIds);
     }
 
     public List<UUID> lockCopiesAndFindHeld(long workspaceId, UUID[] feedbackIds) {

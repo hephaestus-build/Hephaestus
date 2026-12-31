@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
@@ -464,7 +463,6 @@ class AgentPersonDataCatalogDatabaseTest {
                 jdbc,
                 mapper,
                 mock(FeedbackCopyCleanupCustody.class),
-                mock(PersonFeedbackAnswerRedaction.class),
                 mock(FeedbackCopyLocations.class),
                 new PersonBindings(
                         mock(PersonIdentityResolver.class),

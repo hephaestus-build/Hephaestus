@@ -5,12 +5,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationCopySource;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
@@ -99,10 +97,7 @@ import tools.jackson.databind.node.ObjectNode;
             @PersonDataStores.Dependent(table = "evidence", store = "result")
         })
 public class PracticesPersonDataCatalog
-        implements PersonDataCatalog.MentorStores,
-                PersonConversationCopySource,
-                PersonalConversations,
-                MentorAccountErasure {
+        implements PersonDataCatalog.MentorStores, PersonalConversations, MentorAccountErasure {
     private static final String THREAD_RESOLUTION_COLUMNS =
             "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,"
                     + "resolve_written,stop_reason,changed_at";
@@ -191,23 +186,19 @@ public class PracticesPersonDataCatalog
                     + EvidenceVersion.MIGRATED + " AND NOT " + resultsOfItems(RECORDED) + " AND "
                     + heldWithoutRecord("result", PracticesPersonDataCatalog::resultHolds) + ")";
 
-    /** As {@link #resultHolds}, for one feedback, its notes and the answers that show it. */
+    /** As {@link #resultHolds}, for one feedback and its notes. */
     private static String feedbackHolds(String workspace, String id, String names) {
         return "(EXISTS(SELECT 1 FROM feedback held WHERE held.workspace_id=" + workspace + " AND held.id=" + id
                 + " AND " + SearchedText.FEEDBACK.holds("held", names)
-                + " OFFSET 0) OR EXISTS(SELECT 1 FROM feedback_copy c LEFT JOIN conversation_entry e"
-                + " ON e.workspace_id=c.workspace_id AND (e.id=c.conversation_entry_id"
-                + " OR (e.turn_id=c.conversation_turn_id AND e.kind='ANSWER'))"
-                + " WHERE c.workspace_id=" + workspace + " AND c.feedback_id=" + id + " AND ("
-                + SearchedText.FEEDBACK_COPY.holds("c", names) + " OR "
-                + SearchedText.CONVERSATION_ENTRY.holds("e", names) + ") OFFSET 0))";
+                + " OFFSET 0) OR EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id=" + workspace
+                + " AND c.feedback_id=" + id + " AND "
+                + SearchedText.FEEDBACK_COPY.holds("c", names) + " OFFSET 0))";
     }
 
     /**
      * The feedback whose composition read the person's words: its own record decides. A record that is not complete
      * names everyone whose words the piece may contain. Feedback whose record only names the person goes when it repeats
-     * their name. Its words are also in its copies: a note keeps them there alone, and a copy in a conversation keeps
-     * them in the answer, which it names only by its turn while the receipt is not confirmed. OFFSET 0 keeps PostgreSQL
+     * their name. Its words are also in its copies: a note keeps them there alone. OFFSET 0 keeps PostgreSQL
      * from reading the text of every feedback once instead. Feedback without a complete record goes by its text too,
      * because the people of its record need not include one whom a quote mentions.
      */
@@ -308,7 +299,6 @@ public class PracticesPersonDataCatalog
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final FeedbackCopyCleanupCustody custody;
-    private final PersonFeedbackAnswerRedaction answers;
     private final FeedbackCopyLocations locations;
     private final PersonBindings bindings;
     private final FeedbackResultErasure lateFeedback;
@@ -325,15 +315,7 @@ public class PracticesPersonDataCatalog
                 "SELECT DISTINCT review_id FROM feedback WHERE person_account_id=:account",
                 parameters,
                 (row, n) -> Objects.requireNonNull(row.getObject(1, UUID.class)));
-        var turns = jdbc.query(
-                """
-            SELECT t.id,t.workspace_id FROM conversation_turn t JOIN conversation c
-              ON (c.id,c.workspace_id)=(t.conversation_id,t.workspace_id)
-            WHERE c.account_id=:account
-            """,
-                parameters,
-                (row, n) -> new Turn(Objects.requireNonNull(row.getObject(1, UUID.class)), row.getLong(2)));
-        return new Found(Set.copyOf(reviews), Set.copyOf(turns));
+        return new Found(Set.copyOf(reviews), Set.of());
     }
 
     @Override
@@ -344,33 +326,10 @@ public class PracticesPersonDataCatalog
     }
 
     @Override
-    public List<ConversationCopy> conversationCopies(PersonScope person) {
-        var selected = contributors().stream()
-                .filter(s -> s.store().equals("feedback_copy"))
-                .findFirst()
-                .orElseThrow()
-                .select(person);
-        if (selected.rows().isEmpty()) return List.of();
-        return jdbc.query(
-                """
-                SELECT DISTINCT c.workspace_id,c.conversation_entry_id FROM feedback_copy c
-                WHERE c.conversation_entry_id IS NOT NULL AND EXISTS(SELECT 1 FROM jsonb_populate_recordset(NULL::feedback_copy,CAST(:keys AS jsonb)) s WHERE s.id=c.id AND s.workspace_id=c.workspace_id)
-                ORDER BY c.workspace_id,c.conversation_entry_id
-                """,
-                Map.of(
-                        "keys",
-                        mapper.writeValueAsString(selected.rows().stream()
-                                .map(PersonDataSelection.RowKey::columns)
-                                .toList())),
-                (rs, n) -> new ConversationCopy(rs.getLong(1), rs.getObject(2, UUID.class)));
-    }
-
-    @Override
     public List<PersonDataContributor> contributors() {
         var places = new FeedbackCopyLocationPersonDataStore(jdbc, mapper, bindings);
         var copies = new ExternalFeedbackPersonDataStore(
                 custody,
-                answers,
                 locations,
                 context,
                 places,
@@ -381,7 +340,7 @@ public class PracticesPersonDataCatalog
                 "feedback_copy",
                 "t.feedback_id",
                 FEEDBACK_IDS,
-                "id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,removal_asked_at,conversation_turn_id,conversation_entry_id,created_at");
+                "id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,removal_asked_at,created_at");
         return List.<PersonDataContributor>of(
                         new LiveJdbcPersonDataStore(
                                 jdbc,
