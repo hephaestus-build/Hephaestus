@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import com.github.benmanes.caffeine.cache.Cache;
-import de.tum.cit.aet.hephaestus.work.evidence.HiddenCharacters;
+import de.tum.cit.aet.hephaestus.platform.security.HiddenCharacters;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import java.util.ArrayList;
