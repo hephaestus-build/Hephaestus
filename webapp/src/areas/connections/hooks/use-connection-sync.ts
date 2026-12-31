@@ -45,6 +45,8 @@ export interface ConnectionSyncOptions extends Pick<
 	connectionReads: Parameters<typeof combineReadFailures>[0];
 	/** What a cancelled run finishes before it stops, when that is not one resource. */
 	cancelsAfter?: string;
+	/** False where the level lists what the connection reads itself. */
+	readsResources?: boolean;
 	/** A detail route can follow the returned run in place of success toasts. */
 	onJobReceived?: (job: SyncJob, path: TriggerSyncJobData["path"]) => void;
 	/** Provider-owned queries a sync run also changes; invalidated together with status, jobs and resources. */
@@ -66,6 +68,7 @@ export function useConnectionSync({
 	entry,
 	expectedClassKeys,
 	cancelsAfter: cancelUnit,
+	readsResources = true,
 	onJobReceived,
 	invalidateAlso,
 }: ConnectionSyncOptions) {
@@ -86,7 +89,7 @@ export function useConnectionSync({
 	const resourcesOptions = listConnectionSyncResourcesOptions({ path });
 	const resourcesQuery = useQuery({
 		...resourcesOptions,
-		enabled: hasConnection,
+		enabled: hasConnection && readsResources,
 		refetchInterval: syncPollInterval(hasActiveJob),
 	});
 	useQueryReadRefusal(resourcesOptions.queryKey, resourcesQuery.isError, resourcesQuery.error);

@@ -1,4 +1,5 @@
-// A conversation that no longer fits: the older part becomes a summary, and the person gets an answer.
+// The two limits of a turn. A conversation that no longer fits: the older part becomes a summary, and the
+// person gets an answer. A model that never ends its turn: the turn ends.
 
 import assert from "node:assert/strict";
 
@@ -50,3 +51,26 @@ console.log("ok a model with a small context");
 // The bytes of one request end before the tokens of this model do.
 await long(1_000_000, 11);
 console.log("ok a model with a large context");
+
+{
+	await using world = new World({
+		workspace: "17",
+		members: ["7"],
+		admins: [],
+		places: {},
+		items: {},
+		history: {},
+	});
+	world.script = () => ({ name: "practices", arguments: {} });
+	await world.open();
+	await accepted(world.say("7", "Is this fine?"));
+	await world.settled("the end of a turn that never decides", world.mentor("7"));
+	assert.equal(world.prompts.length, 40, "it is not tried again");
+	assert.deepEqual(await world.answers("7"), []);
+	world.script = () => ({ name: "reply", arguments: { text: "Yes." } });
+	await accepted(world.say("7", "And now?"));
+	await world.settled("the answer to the next question", world.mentor("7"));
+	const answers = await world.answers("7");
+	assert.equal(answers.at(-1), "Yes.");
+}
+console.log("ok a model that never ends its turn");

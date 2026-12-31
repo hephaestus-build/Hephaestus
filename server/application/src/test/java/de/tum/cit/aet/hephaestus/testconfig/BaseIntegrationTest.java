@@ -42,7 +42,6 @@ import tools.jackson.databind.ObjectMapper;
     HttpInTransactionCheck.class,
     AuditedEchoController.class,
     ApiWebTestClient.class,
-    EmptyMentorHistory.HistoryRuntime.class,
     TestSecurityConfig.class,
     TestAsyncConfiguration.class,
     SharedEventRecorder.class,

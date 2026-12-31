@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Performed;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -170,7 +169,7 @@ final class DeclaredActionAdapter implements ActionAdapter {
                 .properties()
                 .forEach(input -> inputs.put(input.getKey(), input.getValue().asString()));
         return new Call(
-                new Target(workspaceId, payload.connectionId(), new ItemKind(payload.itemKind()), payload.item()),
+                new Target(workspaceId, payload.connectionId(), payload.itemKind(), payload.item()),
                 deliveryKey,
                 payload.as(),
                 payload.personAccountId(),

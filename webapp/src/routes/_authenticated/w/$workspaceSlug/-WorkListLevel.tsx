@@ -24,8 +24,6 @@ const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 // The charts and the table load when a list level opens, not with the page.
 const WorkListBody = lazyRouteComponent(async () => import("./-WorkListBody"), "WorkListBody");
 
-const NO_SITES = { activitySources: [], workSources: [] };
-
 /**
  * A list level in words: the types that its query names, as their tools call them, else the
  * title of its chart.
@@ -50,7 +48,6 @@ export function useListLevel(
 	pagePeriod: ActivityPeriod,
 ) {
 	const search = Route.useSearch();
-	const { grants } = Route.useRouteContext();
 	const { workspaces } = useActiveWorkspaceSlug();
 	const today = new Date(useNow());
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
@@ -60,7 +57,6 @@ export function useListLevel(
 		level.chart === undefined
 			? { named: undefined, period: pagePeriod }
 			: chartDays(level, pagePeriod, today);
-	const sites = { workspace: workspace ?? NO_SITES, grants };
 	const listed =
 		open !== undefined &&
 		workspace !== undefined &&
@@ -78,7 +74,7 @@ export function useListLevel(
 		question,
 		connections: (useWorkConnections(workspaceSlug) ?? []).map(({ sourceKey }) => sourceKey),
 	});
-	return { level, days, list, sites, loading: workspace === undefined };
+	return { level, days, list, workspace, loading: workspace === undefined };
 }
 
 export type ListLevelRead = ReturnType<typeof useListLevel>;

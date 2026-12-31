@@ -22,15 +22,15 @@ import {
 	TableSkeleton,
 } from "@/components/ui/table";
 import type { LibraryAdapter } from "@/integrations/define-integration";
-import { personLevel, placeLevel } from "@/integrations/levels/level-kinds";
+import { personLevel, structureLevel } from "@/integrations/levels/level-kinds";
 import { LevelLoading } from "@/integrations/levels/LevelStates";
 import { PersonRow } from "@/integrations/levels/PersonRow";
-import { PlaceRow } from "@/integrations/levels/PlaceRow";
+import { StructureRow } from "@/integrations/levels/StructureRow";
 import { useWorkTrail } from "@/integrations/levels/work-trail";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { WorkLevelStack } from "@/integrations/levels/WorkLevelStack";
 import { allPlaces, type PeoplePlace } from "@/integrations/places/people";
-import { Where, PlacePicture } from "@/integrations/places/Where";
+import { Where, StructurePicture } from "@/integrations/places/Where";
 import type { LoadState } from "@/lib/panel-state";
 import { WORKSPACE_ROLE_LABELS, type WorkspaceRole } from "@/lib/workspace-roles";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
@@ -39,7 +39,10 @@ import { peopleKinds, peopleStack } from "./people-address";
 
 const PersonDrawer = lazyRouteComponent(async () => import("./PersonDrawer"), "PersonDrawer");
 const PersonPage = lazyRouteComponent(async () => import("./PersonPage"), "PersonPage");
-const PlaceDrawer = lazyRouteComponent(async () => import("./PlaceDrawer"), "PlaceDrawer");
+const StructureDrawer = lazyRouteComponent(
+	async () => import("./StructureDrawer"),
+	"StructureDrawer",
+);
 
 function LoadingDrawer({ nested, title }: { nested: boolean; title: string }) {
 	return (
@@ -122,11 +125,11 @@ function Places({ places, entry }: { places: PeoplePlace[]; entry: DirectoryEntr
 							][index],
 						)}
 					>
-						<PlaceRow
-							place={place}
+						<StructureRow
+							structure={place}
 							link={
 								<WorkLevelLink
-									level={placeLevel(place.key)}
+									level={structureLevel(place.key)}
 									aria-label={`${place.tool.name} ${place.name}`}
 								/>
 							}
@@ -213,27 +216,27 @@ export function PeopleDirectory({
 			labelOf={labelOf}
 			trail={trail.map((entry) => {
 				const person = entry.kind === "person" ? peopleById.get(entry.id) : undefined;
-				const place = entry.kind === "place" ? placeByKey.get(entry.id) : undefined;
+				const place = entry.kind === "structure" ? placeByKey.get(entry.id) : undefined;
 				return {
 					label: labelOf(entry),
 					personal: entry.kind === "person",
 					mark: person ? (
 						<PersonAvatar person={person} size="sm" />
 					) : (
-						place && <PlacePicture place={place} />
+						place && <StructurePicture structure={place} />
 					),
 				};
 			})}
 			onBackTo={backTo}
 			levels={{
-				place: (entry, at) => {
+				structure: (entry, at) => {
 					const place = placeByKey.get(entry.id);
 					return (
 						<Suspense fallback={<LoadingDrawer nested={at.nested} title="Membership" />}>
-							<PlaceDrawer
+							<StructureDrawer
 								setup={place?.tool.people?.places.get(place.kind)?.hides === true && setup?.(place)}
 								{...at}
-								place={place}
+								structure={place}
 								onSelect={choose}
 								places={places}
 								roster={place?.membersVisible === true ? placeRoster(place.key) : undefined}
@@ -243,7 +246,7 @@ export function PeopleDirectory({
 				},
 				person: (entry, at) => {
 					const person = peopleById.get(entry.id);
-					const parent = at.context.place;
+					const parent = at.context.structure;
 					const context = parent === undefined ? undefined : placeByKey.get(parent);
 					const index = at.nested || subject ? -1 : rows.findIndex((row) => row.id === entry.id);
 					return (
@@ -305,17 +308,17 @@ export function PeopleDirectory({
 							{selected && (
 								<div className="space-y-3">
 									{path && (
-										<InlineLink render={<WorkLevelLink level={placeLevel(path.key)} />}>
+										<InlineLink render={<WorkLevelLink level={structureLevel(path.key)} />}>
 											{path.name}
 										</InlineLink>
 									)}
 									<div className="flex flex-wrap items-center gap-3">
-										<PlacePicture place={selected} size="lg" />
+										<StructurePicture structure={selected} size="lg" />
 										<div className="min-w-0 grow basis-32">
 											<h2 className="text-lg font-semibold wrap-anywhere">
 												<InlineLink
 													tone="inherit"
-													render={<WorkLevelLink level={placeLevel(selected.key)} />}
+													render={<WorkLevelLink level={structureLevel(selected.key)} />}
 												>
 													{selected.name}
 												</InlineLink>
@@ -340,7 +343,7 @@ export function PeopleDirectory({
 											{selected.children.map((child) => (
 												<InlineLink
 													key={child.key}
-													render={<WorkLevelLink level={placeLevel(child.key)} />}
+													render={<WorkLevelLink level={structureLevel(child.key)} />}
 												>
 													{child.name}
 												</InlineLink>

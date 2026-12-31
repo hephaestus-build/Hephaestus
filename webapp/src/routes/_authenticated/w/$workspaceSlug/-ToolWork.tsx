@@ -31,9 +31,10 @@ function pageOf(tool: string) {
 	return page && PAGES[page];
 }
 
-/** Whether the tool has a page. Without one, the frame shows the shared list. */
-export function hasToolWork(tool: string): boolean {
-	return pageOf(tool) !== undefined;
+/** The one chosen tool, where it has a page of its own. Without one, the frame shows the shared list. */
+export function toolPageOf(tools: readonly string[] = []): string | undefined {
+	const [tool, ...more] = tools;
+	return tool !== undefined && more.length === 0 && pageOf(tool) !== undefined ? tool : undefined;
 }
 
 /** The page of one tool under Work, inside the frame that all tools share. */
