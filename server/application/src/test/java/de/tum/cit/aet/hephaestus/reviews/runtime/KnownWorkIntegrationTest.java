@@ -89,10 +89,13 @@ class KnownWorkIntegrationTest extends AbstractResultAdmissionIntegrationTest {
     void shouldEndARunThatGotTheWordsOfAnErasedPersonFromAnEarlierReview() {
         var writer = new PersonIdentity(4, "42", null);
         var first = data.result(scenario, ResultOutcome.NOT_MET, Instant.now().minusSeconds(60));
-        jdbc.update(
-                "UPDATE evidence SET quote='Words of the writer',writer_keys=ARRAY[?] WHERE result_id=?",
-                SourceDependencies.writer(writer),
-                first.getId());
+        assertThat(jdbc.update("""
+                INSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(e) || jsonb_build_object(
+                    'id',gen_random_uuid(),'ordinal',e.ordinal+1,'quote','Words of the writer',
+                    'writer_keys',jsonb_build_array(?::text)))).*
+                FROM evidence e WHERE e.result_id=?
+                """, SourceDependencies.writer(writer), first.getId()))
+                .isOne();
         var told = running(scenario);
         var other = running(data.onOtherWork(scenario));
 
