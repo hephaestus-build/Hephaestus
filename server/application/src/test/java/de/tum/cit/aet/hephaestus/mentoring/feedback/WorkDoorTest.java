@@ -255,9 +255,7 @@ class WorkDoorTest extends BaseUnitTest {
                         "44"));
 
         // The retry of a decision finds the send.
-        when(sends.find(WS, "asked:GITHUB:44"))
-                .thenReturn(
-                        Optional.of(new Saved(ITEM, intent(send(Intent.Kind.TELL, List.of(), List.of("thread:44"))))));
+        when(sends.find(WS, "asked:GITHUB:44")).thenReturn(Optional.of(new Saved(ITEM, Intent.Kind.TELL, List.of())));
         door.answer(WS, ITEM, "asked:GITHUB:44", true);
 
         assertThat(door.asked(WS, ITEM).requests()).isEmpty();
@@ -426,6 +424,16 @@ class WorkDoorTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldWriteNoEndOfASendThatAnErasureDeletedBeforeTheLock() {
+        saved();
+        when(sends.hold(WS, ITEM, "w1")).thenReturn(Optional.empty());
+
+        door.ended(receipt("w1", ActionOutcome.CONFIRMED, "9", null));
+
+        verify(sends, never()).receipt(anyLong(), anyLong(), any(), any(), any());
+    }
+
+    @Test
     void shouldOfferTheFeedbackOfABoardOnlyWhileAReviewWaits() {
         when(actions.address(WS, ITEM)).thenReturn(Optional.empty());
         assertThat(door.offers(WS, ITEM)).isEmpty();
@@ -580,8 +588,10 @@ class WorkDoorTest extends BaseUnitTest {
     }
 
     private void saved() {
-        when(sends.find(WS, "w1"))
-                .thenReturn(Optional.of(new Saved(ITEM, intent(send(Intent.Kind.TELL, List.of(entry), List.of())))));
+        when(sends.find(WS, "w1")).thenReturn(Optional.of(new Saved(ITEM, Intent.Kind.TELL, List.of(entry))));
+        lenient()
+                .when(sends.hold(WS, ITEM, "w1"))
+                .thenReturn(Optional.of(intent(send(Intent.Kind.TELL, List.of(entry), List.of()))));
     }
 
     private static Send send(Intent.Kind kind, List<EntryKey> covers, List<String> grounds) {

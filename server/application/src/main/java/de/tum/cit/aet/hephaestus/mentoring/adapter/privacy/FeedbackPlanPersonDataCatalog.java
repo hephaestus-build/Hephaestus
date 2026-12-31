@@ -150,12 +150,15 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorSt
         }
     }
 
-    /** The sends. What a send wrote stays in the tool, so the request lists its place. */
+    /**
+     * The sends. What a send wrote stays in the tool, so the request lists its place. A person who only said whether a text
+     * was sent gets the row in their export and loses their name in it. The text is about others, so it is not listed.
+     */
     private final class Sends extends Rows {
         Sends() {
             super(
                     "send_intent",
-                    "workspace_id,item_id,intent_key",
+                    "workspace_id,item_id,intent_key,only_settled",
                     "item_id,workspace_id,intent_key,kind,state,reason,receipt,settled_at");
         }
 
@@ -163,6 +166,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorSt
         public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
             return selection.rows().stream()
                     .map(PersonDataSelection.RowKey::columns)
+                    .filter(row -> !Boolean.parseBoolean(row.get("only_settled")))
                     .flatMap(row -> places
                             .of(
                                     Long.parseLong(Objects.requireNonNull(row.get("workspace_id"))),

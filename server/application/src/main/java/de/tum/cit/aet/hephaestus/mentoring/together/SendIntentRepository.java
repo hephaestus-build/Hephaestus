@@ -19,7 +19,22 @@ interface SendIntentRepository extends Repository<SendIntent, SendIntent.Id> {
     @Query("SELECT s FROM SendIntent s WHERE s.workspaceId = :workspaceId AND s.id.itemId = :itemId")
     List<SendIntent> of(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
-    /** The key of a send is the key of its action, which is unique in the workspace. */
-    @Query("SELECT s FROM SendIntent s WHERE s.workspaceId = :workspaceId AND s.id.key = :key")
-    Optional<SendIntent> findByKey(@Param("workspaceId") long workspaceId, @Param("key") String key);
+    /**
+     * The key of a send is the key of its action, which is unique in the workspace. It gives values and no entity: the
+     * caller has no lock yet, and an entity that it loads now would hide from a later {@link #find} what a step changed
+     * in between.
+     */
+    @Query("""
+            SELECT s.id.itemId AS itemId, s.kind AS kind, s.covers AS covers FROM SendIntent s
+            WHERE s.workspaceId = :workspaceId AND s.id.key = :key
+            """)
+    Optional<Values> values(@Param("workspaceId") long workspaceId, @Param("key") String key);
+
+    interface Values {
+        long getItemId();
+
+        Intent.Kind getKind();
+
+        String[] getCovers();
+    }
 }

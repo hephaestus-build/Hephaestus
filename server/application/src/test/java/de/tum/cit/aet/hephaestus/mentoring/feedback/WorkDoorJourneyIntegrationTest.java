@@ -5,13 +5,18 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionOutcome;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionReceipts.Receipt;
 import de.tum.cit.aet.hephaestus.actions.declared.StampIntegration;
 import de.tum.cit.aet.hephaestus.actions.declared.StampIntegration.StampTool;
 import de.tum.cit.aet.hephaestus.actions.spi.ActionTargets;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.FeedbackPlanPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.PointsOnWork.Points;
 import de.tum.cit.aet.hephaestus.mentoring.provenance.ProvenanceVerifier;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
@@ -22,10 +27,12 @@ import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Result;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
-import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.together.People;
 import de.tum.cit.aet.hephaestus.mentoring.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -35,15 +42,19 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A decision of a work session goes through the plan, the outbox, the tool and the receipt, and the plan ends it. The
@@ -51,12 +62,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  */
 class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String TEXT = "The upload has no error path.";
+    /** Each step on a plan reads this row first, and holds it until its end. */
+    private static final String PLAN_LOCK = "item_news_head";
 
     @MockitoBean
     private PointsOnWork points;
 
     @Autowired
-    private OnWork door;
+    private WorkDoor door;
 
     @Autowired
     private ProvenanceVerifier provenance;
@@ -85,7 +98,20 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private Widgets widgets;
 
+    @Autowired
+    private FeedbackPlanPersonDataCatalog catalog;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private MeetingTransactions meetings;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
     private long ws;
+    private long author;
     private long item;
     private long connection;
     private EntryKey entry;
@@ -122,8 +148,9 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         tool.reset();
         when(points.hold(anyLong(), any())).thenReturn(new Points(Map.of(), Map.of()));
         when(points.read(anyLong(), any())).thenReturn(new Points(Map.of(), Map.of()));
-        User author = persistUser("door-author");
-        ws = createWorkspace("door", "Door", "door-org", AccountType.ORG, author)
+        User person = persistUser("door-author");
+        author = accountId(person);
+        ws = createWorkspace("door", "Door", "door-org", AccountType.ORG, person)
                 .getId();
         connection = Objects.requireNonNull(
                 connections.saveAndFlush(StampIntegration.connection(ws)).getId());
@@ -132,7 +159,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "INSERT INTO item(workspace_id, kind, source_tool, source_id) VALUES (?, 'scm.pull_request', 'GITHUB', 7001) RETURNING id",
                 Long.class,
                 ws));
-        entry = new EntryKey(UUID.randomUUID(), People.person(accountId(author)), Place.WORK);
+        entry = new EntryKey(UUID.randomUUID(), People.person(author), Place.WORK);
         plans.reviewCompleted(
                 ws,
                 item,
@@ -197,6 +224,97 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(entry()).extracting(Entry::state, Entry::held).containsExactly(Entry.State.PLANNED, null);
     }
 
+    /** Both looked at the send before either could decide. The second one waits, and then it changes nothing. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheFirstOfTwoOppositeDecisions(boolean sentFirst) {
+        unproven();
+
+        var met = meetings.meet(Tx.stopping(settling(sentFirst), PLAN_LOCK), Tx.running(settling(!sentFirst)));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(intent("w1").state()).isEqualTo(sentFirst ? Intent.State.CONFIRMED : Intent.State.NOT_ATTEMPTED);
+        assertThat(entry().state()).isEqualTo(sentFirst ? Entry.State.SAID : Entry.State.PLANNED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheReceiptThatArrivesWhileAPersonSaysThatNothingWasSent(boolean receiptFirst) {
+        unproven();
+        var receipt = Tx.stopping(ending(), PLAN_LOCK);
+        var decision = Tx.stopping(settling(false), PLAN_LOCK);
+
+        var met = receiptFirst
+                ? meetings.meet(receipt, Tx.running(settling(false)))
+                : meetings.meet(decision, Tx.running(ending()));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(intent("w1"))
+                .extracting(Intent::state, Intent::receipt)
+                .containsExactly(Intent.State.CONFIRMED, "stamp-9");
+        assertThat(entry().state()).isEqualTo(receiptFirst ? Entry.State.SAID : Entry.State.PLANNED);
+        // After the decision the entry is free, so the late comment is news that stops the next send.
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList("SELECT what FROM item_news WHERE item_id = ?", String.class, item)
+                        .contains("sent after all"))
+                .isEqualTo(!receiptFirst);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLetAnErasureAndAReceiptEndTheSameSend(boolean erasureFirst) {
+        unproven();
+
+        var met = erasureFirst
+                ? meetings.meet(Tx.stopping(this::erase, "erase_person_plan_rows"), Tx.running(ending()))
+                : meetings.meet(Tx.stopping(ending(), PLAN_LOCK), Tx.running(this::erase));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(sends.find(ws, "w1")).isEmpty();
+        assertThat(tool.writes).hasValue(0);
+    }
+
+    private void unproven() {
+        say("w1");
+        sends.attempt(ws, item, "w1");
+        sends.uncertain(ws, item, "w1");
+    }
+
+    /** The page of the plan looks up the send first, in the same transaction. */
+    private Supplier<Long> settling(boolean sent) {
+        return () -> Objects.requireNonNull(transactions.execute(_ -> {
+            assertThat(sends.find(ws, "w1")).isPresent();
+            return sends.settle(ws, item, "w1", author, sent);
+        }));
+    }
+
+    private Supplier<Boolean> ending() {
+        return () -> Objects.requireNonNull(transactions.execute(_ -> {
+            door.ended(new Receipt(
+                    ws,
+                    "w1",
+                    StampIntegration.TOOL,
+                    StampIntegration.STAMP,
+                    ActionOutcome.CONFIRMED,
+                    "stamp-9",
+                    null,
+                    List.of()));
+            return true;
+        }));
+    }
+
+    private Long erase() {
+        var person = new PersonScope(author, List.of(), List.of());
+        return Objects.requireNonNull(transactions.execute(_ -> {
+            owners.ofJob(author);
+            var store = catalog.contributors().stream()
+                    .filter(one -> one.store().equals("send_intent"))
+                    .findFirst()
+                    .orElseThrow();
+            return store.erase(store.select(person), person);
+        }));
+    }
+
     private Answer<Intent> say(String key) {
         return door.say(
                 ws,
@@ -223,7 +341,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Intent intent(String key) {
-        return sends.find(ws, key).orElseThrow().intent();
+        return sends.hold(ws, item, key).orElseThrow();
     }
 
     private Entry entry() {
