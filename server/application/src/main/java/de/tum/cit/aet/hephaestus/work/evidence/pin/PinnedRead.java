@@ -48,7 +48,12 @@ record PinnedRead(
                 .findFirst()
                 .orElse(new SourceOperations.Section(request.scope(), "unsupported", List.of(), List.of()));
         var tree = section.tree();
-        if (tree != null && RepositoryRead.answers(request)) {
+        if (tree != null
+                && RepositoryRead.answers(request)
+                // The names of another commit say nothing about this one.
+                && (!request.op().equals("references")
+                        || Set.of(tree.revision(), snapshot.revision())
+                                .contains(query.path("index").asString()))) {
             var asked = new Asked(workspaceId, binding, query);
             var known = repositoryReads == null ? null : repositoryReads.getIfPresent(asked);
             if (known != null) return known;

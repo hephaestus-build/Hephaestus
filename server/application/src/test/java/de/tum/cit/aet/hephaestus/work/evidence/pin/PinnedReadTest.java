@@ -204,6 +204,40 @@ class PinnedReadTest {
     }
 
     @Test
+    void shouldFindEachUseOfAWholeNameInTheReviewedCommitToItsEnd() {
+        var commit = new Commit();
+        for (int i = 0; i < 150; i++) commit.texts.put("src/Caller%03d.java".formatted(i), "reader.read();\n");
+        commit.texts.put("src/Longer.java", "reader.readAll(); unread(); read_it();\n");
+        commit.texts.put("src/ZLast.java", "reader.readAll(read);\n");
+        var work = repository(commit);
+        var query = JSON.createObjectNode()
+                .put("op", "references")
+                .put("symbol", "read")
+                .put("index", "head");
+        var paths = new ArrayList<String>();
+        for (JsonNode read = work.read(query); ; read = work.read(query)) {
+            read.path("pages")
+                    .valueStream()
+                    .forEach(page -> paths.add(page.path("path").asString()));
+            if (!read.path("receipt").has("cursor")) {
+                assertThat(read.at("/receipt/status").asString()).isEqualTo("complete");
+                break;
+            }
+            query.put("cursor", read.at("/receipt/cursor").asString());
+        }
+        assertThat(paths)
+                .hasSize(152)
+                .doesNotHaveDuplicates()
+                .contains("src/Reader.java", "src/ZLast.java")
+                .doesNotContain("src/Longer.java");
+        query.remove("cursor");
+        assertThat(work.read(query.put("index", "another commit"))
+                        .at("/receipt/status")
+                        .asString())
+                .isEqualTo("unsupported");
+    }
+
+    @Test
     void shouldNameTheOneFileThatASearchCouldNotRead() {
         var commit = new Commit();
         commit.texts.put("data/huge.sql", "");
@@ -547,8 +581,8 @@ class PinnedReadTest {
         var commit = new SourceOperations.Entry(
                 "h",
                 "older",
-                "src/Q",
-                "history",
+                "item/commits/older.json",
+                "{\"files\":[{\"path\":\"src/New\",\"oldPath\":\"src/Q\"}]}",
                 null,
                 null,
                 null,
@@ -579,6 +613,10 @@ class PinnedReadTest {
                         .at("/pages/0/revision")
                         .asString())
                 .isEqualTo("older");
+        assertThat(work.read(JSON.createObjectNode().put("op", "history").put("path", "src/Other"))
+                        .at("/receipt/matches")
+                        .asInt())
+                .isZero();
         assertThat(fixture(1, "complete")
                         .read(JSON.createObjectNode().put("op", "list").put("root", "src"))
                         .at("/pages/0/text")
