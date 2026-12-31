@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.domain.common.PostgresStringUti
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
 import java.time.Instant;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
