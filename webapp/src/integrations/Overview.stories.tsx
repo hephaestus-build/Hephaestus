@@ -10,7 +10,7 @@ import type { Board, Prefix, PieceId } from "./define-integration";
 const steps = [
 	[
 		"2 min",
-		"Compare five tools",
+		"Compare four tools",
 		"overview--across-tools",
 		"See how a review, a reply and a finished task differ.",
 	],
@@ -38,7 +38,6 @@ const selections = {
 	GH: ["GH-10", "GH-11"],
 	GL: ["GL-38", "GL-210"],
 	SL: ["SL-82", "SL-08"],
-	OL: ["OL-08", "OL-09"],
 	FG: ["FG-08", "FG-09", "FG-26"],
 } satisfies Record<Prefix, PieceId[]>;
 
@@ -151,7 +150,7 @@ function Overview() {
 			<header className="grid gap-3">
 				<h1 className="text-3xl type-display sm:text-4xl">Providers</h1>
 				<p className="max-w-prose text-base">
-					Explore {ready && `${formatNumber(pieces.length)} `}examples in five tools. Open a board
+					Explore {ready && `${formatNumber(pieces.length)} `}examples in four tools. Open a board
 					to compare light and dark, try a phone width or find an example by ID.
 				</p>
 				<p className="max-w-3xl text-sm text-muted-foreground">
