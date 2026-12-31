@@ -94,7 +94,8 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldSayInThePlanThatASessionDidNotFinishAndKeepThePointsOpen() {
         String look = "{'session':'%s','matter':{'kind':'item','id':'%d'}}";
-        long before = call(work, "look", look, work, item).path("item").path("n").asLong();
+        long before =
+                call(work, "look", look, work, item).path("item").path("n").asLong();
 
         together.unfinished(ws, work, "The turn took too long.", List.of());
 

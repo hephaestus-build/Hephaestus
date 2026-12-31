@@ -146,7 +146,8 @@ class Together implements TogetherCalls {
         }
         Long own = itemOf(session);
         // In one order, so two Mentors that end at the same time do not wait for each other.
-        for (long item : own == null ? new TreeSet<>(items.stream().map(Long::valueOf).toList()) : Set.of(own)) {
+        for (long item :
+                own == null ? new TreeSet<>(items.stream().map(Long::valueOf).toList()) : Set.of(own)) {
             plans.unfinished(workspaceId, item, session, reason);
         }
     }
