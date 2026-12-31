@@ -32,6 +32,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * The workspaces where the sessions of other people can repeat this person's work. A session keeps its words in the
@@ -103,10 +104,18 @@ public class SessionLooksPersonDataCatalog implements PersonDataCatalog.WorkStor
             return new PersonDataSelection(List.of());
         }
 
-        /** The words are in the conversations of other people, so the person's export does not have them. */
+        /** The words are in the conversations of other people, so the export has only what the selection names. */
         @Override
         public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
-            return List.of();
+            return selection.rows().stream()
+                    .<JsonNode>map(row -> JsonNodeFactory.instance
+                            .objectNode()
+                            .put(
+                                    "workspace_id",
+                                    Long.parseLong(
+                                            Objects.requireNonNull(row.columns().get("workspace_id"))))
+                            .put("since", row.columns().get("since")))
+                    .toList();
         }
 
         @Override
