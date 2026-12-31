@@ -14,8 +14,8 @@ src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitContributor
 # src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/issuetype/IssueTypeRepository.java:14 OrganizationIdAndNativeId
 src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/issuetype/IssueTypeRepository.java | OrganizationIdAndNativeId | db186c748f453597a562a5784fe0a2ae01f9a447714690623c9e41816c15697a
 
-# src/main/java/de/tum/cit/aet/hephaestus/mentor/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java:50 i.subject=
-src/main/java/de/tum/cit/aet/hephaestus/mentor/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | fb19e679abe062f9c2e714d7daffaa355b0e0db2da908cc54b4fb8d07dfc72af
+# src/main/java/de/tum/cit/aet/hephaestus/mentoring/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java:50 i.subject=
+src/main/java/de/tum/cit/aet/hephaestus/mentoring/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | fb19e679abe062f9c2e714d7daffaa355b0e0db2da908cc54b4fb8d07dfc72af
 
 # src/main/resources/db/changelog/next/20261222145050-fix-connection-columns.xml:291 h.native_id = p_native_id
 # A delivery names a hook before its tool is known. Each caller of ConnectionWebhooks.holders binds the tool:
@@ -35,6 +35,6 @@ src/main/resources/db/changelog/next/20261222210100-refactor-connection-names.xm
 # The rollback restores the function of 20261222145050-fix-connection-columns.xml.
 src/main/resources/db/changelog/next/20261222210100-refactor-connection-names.xml | h.native_id = p_native_id | 3ca0c2ab948ac24eda9987c1f4cb9561407e935a43c478c81bc0a24ca3c30b0e
 
-# src/main/java/de/tum/cit/aet/hephaestus/mentor/together/ClaimedPersonRepository.java:76 subject = :before
+# src/main/java/de/tum/cit/aet/hephaestus/mentoring/together/ClaimedPersonRepository.java:76 subject = :before
 # The subject is the name of an account in a feedback plan. No provider gives it.
-src/main/java/de/tum/cit/aet/hephaestus/mentor/together/ClaimedPersonRepository.java | subject = | 8e89c4eb953fff20e962ce19e5daedaecb6468558b4a8f71fe8f6817824ce3c8
+src/main/java/de/tum/cit/aet/hephaestus/mentoring/together/ClaimedPersonRepository.java | subject = | 8e89c4eb953fff20e962ce19e5daedaecb6468558b4a8f71fe8f6817824ce3c8

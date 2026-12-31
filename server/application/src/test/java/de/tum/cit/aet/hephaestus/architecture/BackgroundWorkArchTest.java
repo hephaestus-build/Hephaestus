@@ -57,7 +57,7 @@ class BackgroundWorkArchTest extends HephaestusArchitectureTest {
      * posts to a provider, is background work.
      */
     private static final Map<String, String> REQUEST_WORK = Map.of(
-            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline$PartialAnswersConfiguration.conversationPartialAnswers",
+            "de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationTimeline$PartialAnswersConfiguration.conversationPartialAnswers",
             "keeps the partial answers of running turns, which conversation reads and live streams return");
 
     private static final Set<String> THREAD_OWNERS = Set.of(

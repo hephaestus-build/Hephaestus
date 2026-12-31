@@ -33,8 +33,8 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
 
     private static final Pattern PROVIDER = Pattern.compile("(?i).*(?:slack|github|gitlab|outline|figma).*");
 
-    private static final String MENTOR = BASE_PACKAGE + ".mentor";
-    private static final String CONVERSATION = BASE_PACKAGE + ".mentor.conversation";
+    private static final String MENTOR = BASE_PACKAGE + ".mentoring";
+    private static final String CONVERSATION = BASE_PACKAGE + ".mentoring.conversation";
 
     @Test
     void shouldAddNoNewMentorInboxWriter() {

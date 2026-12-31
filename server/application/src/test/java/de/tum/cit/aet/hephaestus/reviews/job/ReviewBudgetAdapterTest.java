@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
-import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetDecision;
+import de.tum.cit.aet.hephaestus.ai.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetBlockReason;
+import de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetDecision;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
 

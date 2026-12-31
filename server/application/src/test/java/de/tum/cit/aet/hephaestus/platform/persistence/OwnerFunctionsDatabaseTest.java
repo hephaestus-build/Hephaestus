@@ -6,8 +6,8 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RowSweepRule;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
-import de.tum.cit.aet.hephaestus.mentor.conversation.DueWorkKind;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationEntryRepository;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.DueWorkKind;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
