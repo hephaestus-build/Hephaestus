@@ -2,11 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { listGitHubRepositoriesOptions } from "@/api/@tanstack/react-query.gen";
-import type { WorkSearch } from "@/areas/work/activity/activity-search";
 import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect";
 import { nonEmpty } from "@/lib/search-params";
 
-import { facetStatus } from "./-facet-status";
+import { facetStatus, type ToolFilterProps } from "./-facet-status";
 
 const NONE: readonly string[] = [];
 
@@ -18,11 +17,7 @@ export function WorkRepositoryFilter({
 	workspaceSlug,
 	selected = NONE,
 	onChange,
-}: {
-	workspaceSlug: string;
-	selected?: readonly string[];
-	onChange: (repository: WorkSearch["repository"]) => void;
-}) {
+}: ToolFilterProps) {
 	const [opened, setOpened] = useState(false);
 	const repositories = useQuery({
 		...listGitHubRepositoriesOptions({ path: { workspaceSlug } }),

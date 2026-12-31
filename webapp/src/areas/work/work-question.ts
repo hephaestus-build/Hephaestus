@@ -7,7 +7,7 @@ import { fromDayParam } from "@/lib/date-range-search";
 import { type ActivityPeriod, periodUtcDays } from "./activity/activity-period";
 import type { WorkSearch } from "./activity/activity-search";
 import type { WorkQuery } from "./work-address";
-import { groupOf, narrowsPlace, queryOf } from "./work-pages";
+import { groupOf, narrowsTool, queryOf } from "./work-pages";
 
 export type WorkFilters = Omit<NonNullable<GetWorkCountsData["query"]>, "by">;
 
@@ -95,7 +95,7 @@ export function tableQuestion(
 	const query = queryOf(search);
 	const byStatus = groupOf(search) === "status";
 	const stored =
-		byStatus || query.status !== undefined || query.role !== undefined || narrowsPlace(query);
+		byStatus || query.status !== undefined || query.role !== undefined || narrowsTool(search);
 	const open = query.status?.every((status) => !FINISHED.has(status)) === true;
 	const days = stored && !open ? periodUtcDays(period, today) : undefined;
 	return workQuestion(

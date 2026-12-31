@@ -1,5 +1,13 @@
 import type { FacetStatus } from "@/components/patterns/results/FacetMultiSelect";
 
+/** What Work gives a filter by a noun of one tool, such as its repositories. */
+export interface ToolFilterProps {
+	workspaceSlug: string;
+	/** The ids of the tool that the address names. */
+	selected?: readonly string[];
+	onChange: (choices: string[] | undefined) => void;
+}
+
 /** The state of a filter whose choices load as it opens. `noun` is the plural of what it lists. */
 export function facetStatus(
 	{ isError, isPending }: { isError: boolean; isPending: boolean },

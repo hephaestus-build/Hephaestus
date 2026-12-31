@@ -1,12 +1,33 @@
 import { linkOptions } from "@tanstack/react-router";
 
+import type { WorkFilter } from "@/integrations/define-integration";
+import { byProvider } from "@/integrations/registry";
+
 import type { WorkGroup, WorkSearch } from "./activity/activity-search";
 import { NO_OUTLINE_FILTER } from "./outline/outline-filter";
 import { parseWorkQuery, toolKey, type WorkQuery } from "./work-address";
 
 /** What the controls of the Work page change in its address. The rest of the address stays. */
 
-type GroupFilters = Pick<WorkSearch, "type" | "status" | "role" | "repository" | "project">;
+type GroupFilters = Pick<WorkSearch, "tool" | "type" | "status" | "role" | WorkFilter>;
+
+const NO_TOOL_FILTER = {
+	repository: undefined,
+	project: undefined,
+} satisfies Record<WorkFilter, undefined>;
+
+/** The filters of the one tool that an address names. Several or every tool have none in common. */
+export function toolFilters({ tool = [] }: Pick<WorkSearch, "tool">): readonly WorkFilter[] {
+	const [one, ...more] = tool;
+	const adapter =
+		one === undefined || more.length > 0 ? undefined : byProvider.get(one.toUpperCase());
+	return adapter?.workFilters ?? [];
+}
+
+/** Whether an address shows only a part of the work of its tool, such as one repository. */
+export function narrowsTool(search: Pick<WorkSearch, "tool" | WorkFilter>) {
+	return toolFilters(search).some((filter) => search[filter] !== undefined);
+}
 
 /**
  * The groups that the filters of an address offer, the first as their own. Only the activity of one
@@ -18,19 +39,9 @@ export function groupsOf(search: GroupFilters): readonly [WorkGroup, ...WorkGrou
 	if (type?.length !== 1 || status?.length === 1) {
 		return ["type"];
 	}
-	return status === undefined && role === undefined && !narrowsPlace(search)
+	return status === undefined && role === undefined && !narrowsTool(search)
 		? ["week", "type", "status"]
 		: ["type", "status"];
-}
-
-/** Whether an address shows the work of some repositories or projects only. */
-export function narrowsPlace({ repository, project }: Pick<WorkSearch, "repository" | "project">) {
-	return repository !== undefined || project !== undefined;
-}
-
-/** The one tool that an address names, `undefined` for several or every tool. */
-export function onlyTool({ tool: [one, ...more] = [] }: Pick<WorkSearch, "tool">) {
-	return more.length === 0 ? one : undefined;
 }
 
 /** The group of an address: the one it names when its filters offer that group, else their first. */
@@ -41,16 +52,15 @@ export function groupOf(search: GroupFilters & Pick<WorkSearch, "by">): WorkGrou
 
 /**
  * The query of an address: the filters that its keys name. The reader's own view is about nobody
- * else, a role is always that of a person, and a repository or a project is one of its tool.
+ * else, a role is always that of a person, and only one tool has the filters of its nouns.
  */
 export function queryOf(search: WorkSearch): WorkQuery {
 	const own = search.view !== "workspace";
-	const tool = onlyTool(search);
 	return parseWorkQuery({
 		...search,
+		...NO_TOOL_FILTER,
+		...Object.fromEntries(toolFilters(search).map((filter) => [filter, search[filter]])),
 		person: own ? undefined : search.person,
-		repository: tool === "github" ? search.repository : undefined,
-		project: tool === "gitlab" ? search.project : undefined,
 		role: own || search.person !== undefined ? search.role : undefined,
 	});
 }
@@ -72,13 +82,12 @@ export function toolSearch(
 		tool === undefined || type?.every((key) => toolKey(key.split(".")[0] ?? "") === tool) === true;
 	return {
 		...NO_OUTLINE_FILTER,
+		...NO_TOOL_FILTER,
 		tool: tool === undefined ? undefined : [tool],
 		type: kept ? type : undefined,
 		status: kept ? status : undefined,
 		role: kept ? role : undefined,
 		place: undefined,
-		repository: undefined,
-		project: undefined,
 		detail: undefined,
 	};
 }

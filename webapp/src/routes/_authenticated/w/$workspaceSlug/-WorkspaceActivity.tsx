@@ -31,7 +31,7 @@ import {
 	sourcesOf,
 } from "@/areas/work/overview/overview-reads";
 import { WorkCharts } from "@/areas/work/overview/WorkCharts";
-import { narrowsPlace, queryOf } from "@/areas/work/work-pages";
+import { narrowsTool, queryOf } from "@/areas/work/work-pages";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useNow } from "@/hooks/use-now";
@@ -91,10 +91,10 @@ export function WorkspaceActivity() {
 
 /** The work in the tools that share one list. */
 function SharedWork({ workspaceSlug, frame }: { workspaceSlug: string; frame: WorkFrameOf }) {
-	const query = queryOf(Route.useSearch());
+	const search = Route.useSearch();
 	return frame({
 		// The charts count all work of everyone, not that of a chosen person, repository or project.
-		insights: query.person === undefined && !narrowsPlace(query) && (
+		insights: queryOf(search).person === undefined && !narrowsTool(search) && (
 			<WorkspaceCharts workspaceSlug={workspaceSlug} />
 		),
 		list: <WorkTablePart workspaceSlug={workspaceSlug} />,

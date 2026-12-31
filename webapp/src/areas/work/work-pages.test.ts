@@ -82,7 +82,7 @@ describe("the group of the table", () => {
 		// The activity of a period has no status, no role and no repository.
 		expect(groupOf({ ...one, status: ["open"] })).toBe("type");
 		expect(groupOf({ ...one, role: "reviewed" })).toBe("type");
-		expect(groupOf({ ...one, repository: ["19"] })).toBe("type");
+		expect(groupOf({ ...one, tool: ["github"], repository: ["19"] })).toBe("type");
 	});
 
 	it("can be the status of one type, unless one status is chosen", () => {

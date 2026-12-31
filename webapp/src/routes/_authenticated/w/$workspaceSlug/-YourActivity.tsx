@@ -23,7 +23,7 @@ import {
 	overviewFromReads,
 } from "@/areas/work/overview/overview-reads";
 import { WorkCharts } from "@/areas/work/overview/WorkCharts";
-import { narrowsPlace, queryOf } from "@/areas/work/work-pages";
+import { narrowsTool } from "@/areas/work/work-pages";
 import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { buttonVariants } from "@/components/ui/button";
@@ -103,7 +103,7 @@ function OwnWork({ workspaceSlug, frame }: { workspaceSlug: string; frame: WorkF
 			<>
 				<YourAttention workspaceSlug={workspaceSlug} />
 				{/* The charts count all your work, not that of a chosen repository or project. */}
-				{!narrowsPlace(queryOf(search)) && (
+				{!narrowsTool(search) && (
 					<OwnCharts workspaceSlug={workspaceSlug} sources={sources} details={details} />
 				)}
 			</>
