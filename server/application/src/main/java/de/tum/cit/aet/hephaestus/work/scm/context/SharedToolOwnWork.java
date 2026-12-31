@@ -49,7 +49,7 @@ class SharedToolOwnWork implements ToolOwnWork {
 
     @Override
     public Set<IntegrationKind> tools() {
-        return Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB);
+        return Set.of(IntegrationKind.GITHUB);
     }
 
     @Override
