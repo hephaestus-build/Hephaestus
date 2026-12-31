@@ -79,7 +79,7 @@ describe("groupsOfCounts", () => {
 		expect(table.map(({ name }) => name)).toStrictEqual(["Draft", "Unknown status"]);
 	});
 
-	it("keeps people in the order of the server, with their page and without a trend", () => {
+	it("keeps people in the order of the server, with their page and without a number", () => {
 		const table = groupsOfCounts(
 			{ groups: [person("member.7", "Ada Lovelace", 2), person("member.8", "Grace Hopper", 9)] },
 			{
@@ -91,8 +91,8 @@ describe("groupsOfCounts", () => {
 		expect(
 			table.map(({ name, nameLink, count, weeks }) => [name, nameLink?.key, count?.count, weeks]),
 		).toStrictEqual([
-			["Ada Lovelace", "member.7", 2, undefined],
-			["Grace Hopper", "member.8", 9, undefined],
+			["Ada Lovelace", "member.7", undefined, undefined],
+			["Grace Hopper", "member.8", undefined, undefined],
 		]);
 	});
 

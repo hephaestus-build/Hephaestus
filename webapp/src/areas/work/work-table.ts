@@ -32,7 +32,7 @@ export interface WorkTableGroup {
 	items: readonly WorkItem[];
 	latest?: Date;
 	weeks?: readonly number[];
-	/** Absent where the tool did not answer in full, which is not zero. */
+	/** Absent for a person, and where the tool did not answer in full, which is not zero. */
 	count?: GroupCount;
 }
 
@@ -73,6 +73,8 @@ export function groupsOfCounts(
 	counts: Pick<WorkCounts, "groups">,
 	{ by, listLink, personLink, statusName }: CountedBy,
 ): WorkTableGroup[] {
+	// The table shows what a person worked on. Their numbers never stand beside those of others.
+	const numbered = by !== "person";
 	return counts.groups.flatMap((group) => {
 		const key = group.by[by];
 		if (key === undefined) {
@@ -95,10 +97,9 @@ export function groupsOfCounts(
 				showAllLink: listLink(group.query),
 				items: group.latest.map((item) => itemOfLatest(item)),
 				latest: group.at,
-				// The table shows what a person worked on, not how much from week to week.
-				weeks: by === "person" ? undefined : group.weeks?.slice(-WEEKS),
+				weeks: numbered ? group.weeks?.slice(-WEEKS) : undefined,
 				count:
-					type && group.count !== undefined
+					numbered && type && group.count !== undefined
 						? {
 								tool: type.provider,
 								kind: type.kind,
