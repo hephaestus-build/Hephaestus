@@ -9,8 +9,6 @@ const ASKED = new Date("2026-07-28T09:00:00Z");
 const after = (minutes: number) => new Date(ASKED.getTime() + minutes * 60_000);
 
 const { startedBy } = reviewDetailCompleted;
-const [job] = reviewDetailCompleted.runtime?.jobs ?? [];
-assert(job);
 assert(startedBy);
 
 const reviewAt = (startedMinutes: number): ReviewDetail => ({
@@ -18,10 +16,7 @@ const reviewAt = (startedMinutes: number): ReviewDetail => ({
 	createdAt: ASKED,
 	completedAt: after(60),
 	startedBy: { ...startedBy, occurredAt: after(-2) },
-	runtime: {
-		firstStartedAt: null,
-		jobs: [{ ...job, attempt: 0, startedAt: after(startedMinutes), completedAt: after(60) }],
-	},
+	firstStartedAt: after(startedMinutes),
 });
 
 /** The trace of the review, with one delivery at each of these minutes. */
@@ -87,21 +82,14 @@ describe("the history of a review", () => {
 			...reviewAt(5),
 			status: "QUEUED",
 			completedAt: null,
-			runtime: {
-				firstStartedAt: null,
-				jobs: [{ ...job, status: "QUEUED", startedAt: null, completedAt: null }],
-			},
+			firstStartedAt: null,
 		};
 		expect(reviewNow(queued, after(12))).toBe("It has waited 12 min in the queue so far.");
 		expect(reviewNow(queued, after(45))).toBe(
 			"It has waited 45 min in the queue so far, a long wait.",
 		);
 		expect(reviewNow({ ...queued, contentState: "HIDDEN" }, after(45))).toBeUndefined();
-		const retry = {
-			...queued,
-			runtime: { firstStartedAt: null, jobs: [{ ...job, attempt: 1, startedAt: null }] },
-		};
-		expect(reviewNow(retry, after(45))).toBeUndefined();
+		expect(reviewNow({ ...queued, firstStartedAt: after(5) }, after(45))).toBeUndefined();
 		expect(reviewNow(personalReview(queued), after(45))).toBeUndefined();
 	});
 });

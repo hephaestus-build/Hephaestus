@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -103,7 +102,6 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         repository.setName("repo");
         repository.setNameWithOwner("example/repo");
         repository.setHtmlUrl("https://example.com/repo");
-        repository.setPushedAt(Instant.now());
         repositories.saveAndFlush(repository);
         connect(workspace, providerType, provider.getServerUrl());
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
@@ -185,7 +183,6 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
             comment.setIssue(positive);
             comment.setBody("A captured comment");
             comment.setHtmlUrl("https://example.com/repo/issues/1#comment-" + nativeId);
-            comment.setAuthorAssociation(AuthorAssociation.NONE);
             comment.setCreatedAt(now);
             comment.setUpdatedAt(now);
             comments.saveAndFlush(comment);
@@ -225,7 +222,6 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
                 updatedAt,
                 null,
                 repository.getId(),
-                null,
                 null,
                 null,
                 null,

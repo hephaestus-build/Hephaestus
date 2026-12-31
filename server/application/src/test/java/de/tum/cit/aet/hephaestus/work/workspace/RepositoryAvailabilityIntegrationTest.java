@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabP
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository.FeatureAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -38,7 +37,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
     private RepositoryToMonitorRepository monitors;
 
     @Autowired
-    private RepositorySyncTargets provider;
+    private SyncTargetProvider provider;
 
     @Autowired
     private GitLabProjectProcessor gitLabProjects;

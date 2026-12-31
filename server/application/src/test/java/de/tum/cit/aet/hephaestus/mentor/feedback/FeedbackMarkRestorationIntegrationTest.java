@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
@@ -665,7 +666,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                         Integer.class,
                         workspace.getId()))
                 .isZero();
-        assertThat(mapper.writeValueAsString(staff.detail(workspace.getId(), feedbackId)))
+        assertThat(mapper.writeValueAsString(staff.detail(workspace.getId(), feedbackId, QuoteAccess.CLOSED)))
                 .doesNotContainIgnoringCase("disagree")
                 .doesNotContainIgnoringCase("removal");
 
@@ -1216,7 +1217,9 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         mark(supportingResult.getId());
         sendUntilItEnds();
         assertThat(provider.physical).doesNotContainValue("This feedback was withdrawn.");
-        assertThat(staff.detail(workspace.getId(), feedbackId).markedComment()).isEqualTo(MarkedCommentState.ON_WORK);
+        assertThat(staff.detail(workspace.getId(), feedbackId, QuoteAccess.CLOSED)
+                        .markedComment())
+                .isEqualTo(MarkedCommentState.ON_WORK);
 
         provider.otherAccount = false;
         providerRefuses(false);
@@ -1225,7 +1228,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
         assertThat(provider.physical.values()).containsExactly("This feedback was withdrawn.");
         assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(staff.detail(workspace.getId(), feedbackId).markedComment())
+        assertThat(staff.detail(workspace.getId(), feedbackId, QuoteAccess.CLOSED)
+                        .markedComment())
                 .isEqualTo(MarkedCommentState.TAKEN_BACK);
     }
 
@@ -1255,7 +1259,9 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         String afterItEnded = refusedRetry();
 
         assertThat(List.of(whileTheRemovalRuns, afterItEnded)).containsOnly(neverAsked);
-        assertThat(staff.detail(workspace.getId(), feedbackId).markedComment()).isNull();
+        assertThat(staff.detail(workspace.getId(), feedbackId, QuoteAccess.CLOSED)
+                        .markedComment())
+                .isNull();
     }
 
     @Test
@@ -1283,7 +1289,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     private String detail() {
-        return mapper.writeValueAsString(staff.detail(workspace.getId(), feedbackId));
+        return mapper.writeValueAsString(staff.detail(workspace.getId(), feedbackId, QuoteAccess.CLOSED));
     }
 
     /** The first note rests on a marked result. The developer asked to remove the second. Neither left the work. */
@@ -1409,7 +1415,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         });
         assertThat(children()).extracting(FeedbackCopy::getSeen).containsExactly("PRESENT", "GONE");
         assertThat(children().getLast().getExternalUrl()).isNull();
-        var detail = staff.detail(ws, feedbackId);
+        var detail = staff.detail(ws, feedbackId, QuoteAccess.CLOSED);
         assertThat(detail.copies())
                 .extracting(copy -> copy.state())
                 .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.RETRACTED);

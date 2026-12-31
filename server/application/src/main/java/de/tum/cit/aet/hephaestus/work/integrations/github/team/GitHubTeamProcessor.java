@@ -7,18 +7,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,17 +27,14 @@ public class GitHubTeamProcessor {
     private final TeamRepository teamRepository;
     private final OrganizationRepository organizationRepository;
     private final IdentityProviderLookup providers;
-    private final ApplicationEventPublisher eventPublisher;
 
     public GitHubTeamProcessor(
             TeamRepository teamRepository,
             OrganizationRepository organizationRepository,
-            IdentityProviderLookup providers,
-            ApplicationEventPublisher eventPublisher) {
+            IdentityProviderLookup providers) {
         this.teamRepository = teamRepository;
         this.organizationRepository = organizationRepository;
         this.providers = providers;
-        this.eventPublisher = eventPublisher;
     }
 
     /** The stored GitHub organization with this login. A GitLab group can have the same login (ADR 0012). */
@@ -63,8 +54,7 @@ public class GitHubTeamProcessor {
      * Stores the team as one of {@code organization}, whose ID GitHub named together with the team.
      */
     @Transactional
-    public @Nullable Team process(
-            GitHubTeamEventDTO.GitHubTeamDTO dto, Organization organization, @NonNull EventContext context) {
+    public @Nullable Team process(GitHubTeamEventDTO.GitHubTeamDTO dto, Organization organization) {
         if (dto == null || dto.id() == null) {
             log.warn("Skipped team processing: reason=nullOrMissingId");
             return null;
@@ -106,11 +96,8 @@ public class GitHubTeamProcessor {
 
         Team saved = teamRepository.save(team);
         if (isNew) {
-            eventPublisher.publishEvent(new ScmDomainEvent.TeamCreated(ScmEventPayload.TeamData.from(saved), context));
             log.debug("Created team: teamId={}, teamSlug={}", saved.getId(), saved.getName());
         } else {
-            eventPublisher.publishEvent(new ScmDomainEvent.TeamUpdated(
-                    ScmEventPayload.TeamData.from(saved), Set.of("name", "description"), context));
             log.debug("Updated team: teamId={}, teamSlug={}", saved.getId(), saved.getName());
         }
 
@@ -127,10 +114,9 @@ public class GitHubTeamProcessor {
      *
      * @param nativeId the team's native provider ID
      * @param providerId the provider that issued the native ID
-     * @param context event context with scope information
      */
     @Transactional
-    public void delete(Long nativeId, long providerId, @NonNull EventContext context) {
+    public void delete(Long nativeId, long providerId) {
         if (nativeId == null) {
             return;
         }
@@ -144,7 +130,6 @@ public class GitHubTeamProcessor {
             team.getRepoPermissions().clear();
 
             teamRepository.delete(team);
-            eventPublisher.publishEvent(new ScmDomainEvent.TeamDeleted(teamId, teamName, context));
             log.info("Deleted team: teamId={}, teamSlug={}", teamId, teamName);
         });
     }

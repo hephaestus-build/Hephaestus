@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabIss
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.metrics.GitLabMetrics;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -765,7 +764,6 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         comment.setIssue(parent);
         comment.setBody("Note " + id);
         comment.setHtmlUrl("https://gitlab.com/note/" + id);
-        comment.setAuthorAssociation(AuthorAssociation.NONE);
         comment.setCreatedAt(Instant.now().minus(Duration.ofHours(1)));
         return comments.save(comment);
     }

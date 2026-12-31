@@ -25,9 +25,9 @@ import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.Credential;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.RepositoryReads;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.Credential;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.RepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
@@ -150,8 +150,18 @@ public class WorkspaceRepositoryMonitorService {
 
     public void addRepositoryToMonitor(String slug, long connectionId, String nameWithOwner)
             throws RepositoryAlreadyMonitoredException, EntityNotFoundException {
+        addRepositoryToMonitor(slug, connectionId, nameWithOwner, null);
+    }
+
+    /**
+     * @param expectedNativeId the repository that the admin chose; another one at this path is refused. Null if the path
+     *     alone names it
+     */
+    public void addRepositoryToMonitor(
+            String slug, long connectionId, String nameWithOwner, @Nullable Long expectedNativeId)
+            throws RepositoryAlreadyMonitoredException, EntityNotFoundException {
         SyncedWorkspace workspace = requireWorkspace(slug);
-        RepositoryToMonitor monitor = manualAdds.add(workspace, connectionId, nameWithOwner);
+        RepositoryToMonitor monitor = manualAdds.add(workspace, connectionId, nameWithOwner, expectedNativeId);
         log.info(
                 "Added repository to monitor: nameWithOwner={}, workspaceId={}",
                 LoggingUtils.sanitizeForLog(nameWithOwner),
@@ -165,6 +175,16 @@ public class WorkspaceRepositoryMonitorService {
     }
 
     public void removeRepositoryFromMonitor(String slug, long connectionId, String nameWithOwner)
+            throws EntityNotFoundException {
+        removeRepositoryFromMonitor(slug, connectionId, nameWithOwner, null);
+    }
+
+    /**
+     * @param expectedMonitorId the selection that the admin decided on; a later one of the same path is refused. Null if
+     *     any current one may go
+     */
+    public void removeRepositoryFromMonitor(
+            String slug, long connectionId, String nameWithOwner, @Nullable Long expectedMonitorId)
             throws EntityNotFoundException {
         transactionTemplate.executeWithoutResult(status -> {
             SyncedWorkspace workspace = requireWorkspace(slug);
@@ -191,6 +211,9 @@ public class WorkspaceRepositoryMonitorService {
                         LoggingUtils.sanitizeForLog(nameWithOwner),
                         workspace.id());
                 throw new EntityNotFoundException("Repository", nameWithOwner);
+            }
+            if (expectedMonitorId != null && !expectedMonitorId.equals(repositoryToMonitor.getId())) {
+                throw new RepositorySelectionChangedException();
             }
 
             log.info(

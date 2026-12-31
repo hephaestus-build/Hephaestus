@@ -6,16 +6,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,11 +41,9 @@ public class GitHubLabelProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitHubLabelProcessor.class);
 
     private final LabelRepository labelRepository;
-    private final ApplicationEventPublisher eventPublisher;
 
-    public GitHubLabelProcessor(LabelRepository labelRepository, ApplicationEventPublisher eventPublisher) {
+    public GitHubLabelProcessor(LabelRepository labelRepository) {
         this.labelRepository = labelRepository;
-        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -122,14 +116,9 @@ public class GitHubLabelProcessor {
 
         Label saved = labelRepository.save(label);
 
-        // Publish domain event with DTO payload (safe for async handling)
-        ScmEventPayload.LabelData labelData = ScmEventPayload.LabelData.from(saved);
-        EventContext eventContext = EventContext.from(context);
         if (isNew) {
-            eventPublisher.publishEvent(new ScmDomainEvent.LabelCreated(labelData, eventContext));
             log.debug("Created label: labelId={}, labelName={}", saved.getId(), saved.getName());
         } else {
-            eventPublisher.publishEvent(new ScmDomainEvent.LabelUpdated(labelData, eventContext));
             log.debug("Updated label: labelId={}, labelName={}", saved.getId(), saved.getName());
         }
 
@@ -148,15 +137,14 @@ public class GitHubLabelProcessor {
      * constraint violations or stale references in the persistence context.
      *
      * @param labelId the label database ID (synthetic PK)
-     * @param context processing context with scope information
      */
     @Transactional
-    public void delete(@Nullable Long labelId, ProcessingContext context) {
+    public void delete(@Nullable Long labelId) {
         if (labelId == null) {
             return;
         }
 
-        labelRepository.findById(labelId).ifPresent(label -> deleteLabel(label, context));
+        labelRepository.findById(labelId).ifPresent(label -> deleteLabel(label));
     }
 
     /**
@@ -174,17 +162,15 @@ public class GitHubLabelProcessor {
 
         labelRepository
                 .findByNativeIdAndProviderId(nativeId, Objects.requireNonNull(context.providerId()))
-                .ifPresent(label -> deleteLabel(label, context));
+                .ifPresent(label -> deleteLabel(label));
     }
 
-    private void deleteLabel(Label label, ProcessingContext context) {
+    private void deleteLabel(Label label) {
         // CRITICAL: Remove from all referencing Issues before deletion
         // to sync bidirectional ManyToMany relationship
         label.removeAllIssues();
 
         labelRepository.delete(label);
-        eventPublisher.publishEvent(
-                new ScmDomainEvent.LabelDeleted(label.getId(), label.getName(), EventContext.from(context)));
         log.info("Deleted label: labelId={}, labelName={}", label.getId(), label.getName());
     }
 }

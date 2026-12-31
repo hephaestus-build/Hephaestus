@@ -1,29 +1,24 @@
-import { expect, fn, screen, within } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { loadActivityLists } from "@/areas/work/activity/activity-lists";
 
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
 import {
 	AUTOMATION,
-	elodie,
 	gitLabMergeRequest,
 	gitLabUser,
 	LARGE_PEOPLE,
 	lastWorkOn,
-	longTitlePullRequest,
 	PEOPLE,
 	peopleOf,
 	pipelinesProject,
 	readyPeople,
 	REPOSITORIES,
 	TEAMS,
-	WORKSPACE_WORK_LOG,
 } from "@/stories/activity-story-data";
 import { trendBlocks } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import { merge, pull } from "@/stories/integrations/examples";
-import { settledPopup } from "@/stories/overlay";
 import {
 	CHAT,
 	CHAT_SUMMARY,
@@ -45,16 +40,8 @@ import { overviewWorld, worldOverview } from "@/stories/world-overview";
 import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
 import { activitySources } from "@/areas/work/activity/activity-source";
 import { ActivityToolFilter } from "@/areas/work/activity/ActivityToolFilter";
-import type { CopyWorkActionProps } from "@/areas/work/activity/CopyWorkAction";
 import { WorkScopeControl } from "@/areas/work/WorkScopeControl";
 import { WorkspaceActivityPage } from "./WorkspaceActivityPage";
-
-const copy: CopyWorkActionProps = {
-	open: false,
-	onOpenChange: fn(),
-	state: { status: "loading" },
-	onCopy: fn(),
-};
 
 const NORMAL_PEOPLE = peopleOf(PEOPLE, { automation: AUTOMATION });
 /** The read by connection of a workspace with two code tools: each has its own people and words. */
@@ -90,8 +77,6 @@ const chatSource = activitySources([
 ]);
 
 const meta = preview.meta({
-	// The plays read a list at once. The stories of `LazyActivityLists` show the wait for its code.
-	loaders: [loadActivityLists],
 	component: WorkspaceActivityPage,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [390, 1440] } },
 	decorators: [
@@ -111,7 +96,6 @@ const meta = preview.meta({
 	tags: ["page"],
 	args: {
 		headingId: "workspace-activity-heading",
-		view: "overview",
 		table: tableExample,
 		period: { kind: "preset", preset: "90d" },
 		onPeriodChange: fn(),
@@ -119,40 +103,21 @@ const meta = preview.meta({
 		onTeamChange: fn(),
 		repo: [],
 		onRepoChange: fn(),
-		byName: false,
-		onByNameChange: fn(),
 		people: readyPeople(NORMAL_PEOPLE),
 		overview: overviewOf({
-			people: NORMAL_PEOPLE,
 			summary: CHAT_SUMMARY,
 			years: CHAT_YEAR,
 		}),
 		listLink: (query) => <DetailStackLink entry={{ kind: "list", id: query }} />,
-		personLink: (key) => <DetailStackLink entry={{ kind: "person", id: key }} />,
 		toolFilter: <ActivityToolFilter choices={chatSource} onChange={fn()} />,
 		// All tools are chosen, so the bar has no filter of one tool.
 		facets: { teams: TEAMS, repositories: [] },
-		timeline: {
-			status: "ready",
-			stale: false,
-			period: { kind: "preset", preset: "90d" },
-			workspaceSlug: "acme",
-			items: WORKSPACE_WORK_LOG,
-			hasMore: false,
-			isLoadingMore: false,
-			onLoadMore: fn(),
-			copy,
-		},
 	},
 	argTypes: {
 		toolFilter: { control: false },
 		overview: { control: false },
 		listLink: { control: false },
 		table: { control: false },
-		personLink: { control: false },
-		placeLink: { control: false },
-		itemLink: { control: false },
-		placesLink: { control: false },
 	},
 	render: (args, { id }) => (
 		<StatefulPatch
@@ -160,7 +125,6 @@ const meta = preview.meta({
 				team: args.team,
 				repo: args.repo,
 				period: args.period,
-				byName: args.byName,
 			}}
 		>
 			{(filters, update) => (
@@ -180,10 +144,6 @@ const meta = preview.meta({
 						onPeriodChange={(period) => {
 							update({ period });
 							args.onPeriodChange(period);
-						}}
-						onByNameChange={(byName) => {
-							update({ byName });
-							args.onByNameChange(byName);
 						}}
 					/>
 				</ActivityProvider>
@@ -286,7 +246,6 @@ export const OneTool = meta.story({
 		),
 		facets: { teams: TEAMS, repositories: REPOSITORIES },
 		overview: overviewOf({
-			people: NORMAL_PEOPLE,
 			sources: codeSources.slice(0, 1).map(({ provider }) => ({ provider, people: NORMAL_PEOPLE })),
 		}),
 	},
@@ -309,35 +268,6 @@ export const OneToolAllCharts = meta.story({
 	},
 });
 
-/** The complete table behind "Show all" of the people: its search, its order by name, and the automation apart from the people. */
-export const AllPeople = meta.story({
-	args: { view: "people" },
-	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("searchbox", { name: "Search people" })).toBeVisible();
-		const people = canvas.getByRole("table", { name: "People" });
-		await expect(within(people).queryByText("dependabot[bot]")).toBeNull();
-		await expect(canvas.getByText("Automation · 2")).toBeVisible();
-		await expect(canvas.queryByRole("heading", { name: "Trends" })).toBeNull();
-		await userEvent.click(canvas.getByRole("button", { name: "How contributions are counted" }));
-		await expect(await screen.findByText(/Contributions total/u)).toBeVisible();
-	},
-});
-
-/** All of the work behind "Show all": it keeps the filters and the period, and has the copy as text. */
-export const AllWork = meta.story({
-	args: { view: "all-work" },
-	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.queryByRole("heading", { name: "Trends" })).toBeNull();
-		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
-		await expect(canvas.getByText(/^History since .* for 2 of 2 repositories\.$/u)).toBeVisible();
-		await userEvent.click(canvas.getByRole("combobox", { name: "Team" }));
-		await userEvent.click(
-			within(await settledPopup()).getByRole("option", { name: "Platform / Payments" }),
-		);
-		await expect(args.onTeamChange).toHaveBeenCalledWith("payments");
-	},
-});
-
 /** Part of the history is not in yet. The period line says since when and for how many, once. */
 export const PartialHistory = meta.story({
 	args: (() => {
@@ -345,7 +275,7 @@ export const PartialHistory = meta.story({
 			...NORMAL_PEOPLE,
 			coverage: { since: daysBefore(40), completeRepositories: 1, totalRepositories: 2 },
 		};
-		return { people: readyPeople(people), overview: overviewOf({ people }) };
+		return { people: readyPeople(people), overview: overviewOf({}) };
 	})(),
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/^Data since /u)).toBeVisible();
@@ -354,34 +284,16 @@ export const PartialHistory = meta.story({
 	},
 });
 
-/** The read cannot answer the filters of the bar: all of the work has no list and no copy. */
-export const AllWorkWithoutList = meta.story({
-	args: { view: "all-work", timeline: undefined, team: "platform" },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("combobox", { name: "Team" })).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
-		await expect(canvas.queryByRole("list")).toBeNull();
-	},
-});
-
-/** Nobody contributed in the period: the people say so once. */
+/** Nobody contributed in the period: no charts of nothing, and the table stays. */
 export const Empty = meta.story({
 	args: {
 		people: readyPeople(peopleOf([])),
-		overview: overviewOf({ people: peopleOf([]) }),
-		timeline: {
-			status: "ready",
-			stale: false,
-			items: [],
-			hasMore: false,
-			isLoadingMore: false,
-			onLoadMore: fn(),
-			copy,
-		},
+		overview: overviewOf({}),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No activity in this period")).toBeVisible();
+		await expect(canvas.getByRole("table", { name: "Work" })).toBeVisible();
 		await expect(canvas.queryByRole("heading", { name: "Overview" })).toBeNull();
+		await expect(canvas.queryByRole("heading", { name: "Trends" })).toBeNull();
 		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("Everyone");
 	},
 });
@@ -392,7 +304,6 @@ export const Loading = meta.story({
 		people: { status: "loading" },
 		overview: overviewOf({}),
 		facets: undefined,
-		timeline: { status: "loading" },
 	},
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvasElement.querySelector('[data-slot="skeleton"]')).not.toBeNull();
@@ -402,7 +313,7 @@ export const Loading = meta.story({
 
 const retry = fn();
 
-/** The people read failed. The table says so once and offers the retry, and the trends of the same read are absent. */
+/** The people read failed. The page says so once and offers the retry, and the trends of the same read are absent. */
 export const Failed = meta.story({
 	args: {
 		people: { status: "error", pending: false, onRetry: retry, error: new Error("Unavailable") },
@@ -417,60 +328,15 @@ export const Failed = meta.story({
 	},
 });
 
-/** A read of the charts failed, so some are missing. The page says that, and the people stay. */
+/** A read of the charts failed, so some are missing. The page says that, and the table stays. */
 export const OverviewReadFailed = meta.story({
 	args: {
-		overview: overviewOf({ people: NORMAL_PEOPLE }),
+		overview: overviewOf({}),
 		overviewError: { pending: false, onRetry: fn(), error: new Error("Unavailable") },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load all charts")).toBeVisible();
 		await expect(canvas.getByRole("table", { name: "Work" })).toBeVisible();
-	},
-});
-
-/** 250 people: the complete table shows them in pages. */
-export const ManyPeople = meta.story({
-	args: {
-		view: "people",
-		...(() => {
-			const people = peopleOf(LARGE_PEOPLE);
-			return { people: readyPeople(people), overview: overviewOf({ people }) };
-		})(),
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("status", { name: "Results" })).toHaveTextContent("250 people");
-		await expect(canvas.getByRole("button", { name: "Go to next page" })).toBeVisible();
-	},
-});
-
-const longName = {
-	...elodie,
-	reference: {
-		...elodie.reference,
-		title: "Élodie-Marguerite Brière de la Fontaine-Lindqvist van der Westhuizen",
-	},
-};
-
-/** A long name and a long title wrap or cut inside their cell. Nothing pushes the page sideways. */
-export const LongNames = meta.story({
-	args: (() => {
-		const people = peopleOf(
-			PEOPLE.map((row) =>
-				row.person.id === elodie.id
-					? {
-							...row,
-							person: longName,
-							lastWork: lastWorkOn(longTitlePullRequest, daysBefore(2)),
-						}
-					: row,
-			),
-		);
-		return { people: readyPeople(people), overview: overviewOf({ people, summary: CHAT_SUMMARY }) };
-	})(),
-	play: async ({ canvas }) => {
-		await expect(canvas.getAllByText(/Fontaine-Lindqvist/u)[0]).toBeVisible();
-		await expectNoPageOverflow();
 	},
 });
 

@@ -197,7 +197,6 @@ export const Activity = meta.story({
 			0,
 		);
 		await expect(canvas.getByRole("heading", { name: "Data from" })).toBeVisible();
-		await expect(canvas.queryByRole("heading", { name: /^By /u })).toBeNull();
 		await expect(canvas.queryByRole("heading", { name: "Work" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Show as table" })).toBeNull();
 	},
@@ -287,7 +286,7 @@ export const OneLane = meta.story({
 	},
 });
 
-/** Slack and Outline without code: their own counts and places, and no part of a code tool. */
+/** Slack and Outline without code: their own counts, and no part of a code tool. */
 export const SlackAndOutline = meta.story({
 	render: (args) => <WorldDetail {...args} chart="measures" only={NO_CODE} />,
 	play: async ({ canvas }) => {
@@ -297,28 +296,7 @@ export const SlackAndOutline = meta.story({
 		await expect(
 			canvas.getAllByRole("heading").map((heading) => heading.textContent),
 		).toStrictEqual(["Data from"]);
-		await expect(canvas.getByText(/channels/u)).toBeVisible();
 		await expect(canvas.getByText(/^Updated/u)).toBeVisible();
-	},
-});
-
-const places = ready("places").detail.breakdowns ?? [];
-const people = ready("newcomers").detail.breakdowns ?? [];
-
-/** Two cuts of the same data under one switch. The people stand by name. */
-export const ByPlaceOrPerson = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			detail: { period: OVERVIEW.period, breakdowns: [...places, ...people] },
-		},
-		period: undefined,
-	},
-	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("heading", { name: /^By place/u })).toBeVisible();
-		await expect(canvas.queryByRole("radio", { name: "Type" })).toBeNull();
-		await userEvent.click(canvas.getByRole("radio", { name: "Person" }));
-		await expect(canvas.getByRole("heading", { name: /^By person/u })).toBeVisible();
 	},
 });
 
@@ -398,6 +376,18 @@ export const Year = meta.story({
 		await expect(canvas.getByRole("heading", { name: "Merge requests", level: 4 })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Threads", level: 4 })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Data from" })).toBeVisible();
+	},
+});
+
+/** The code reviews: the merged requests of each tool with a review of a person, and those without. */
+export const CodeReviews = meta.story({
+	args: { state: ready("reviewing", {}, overviewOf("quarter")) },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Merged pull requests")).toBeVisible();
+		await expect(canvas.getByText("Merged merge requests")).toBeVisible();
+		await expect(
+			canvas.getAllByRole("button", { name: /Reviewed by a person$/u })[0],
+		).toBeVisible();
 	},
 });
 

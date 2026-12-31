@@ -1860,6 +1860,100 @@ CREATE UNIQUE INDEX uq_connection_one_outline_per_workspace ON public.connection
         </sql></rollback>
     </changeSet>
 
+    <changeSet id="1798560698824-42" author="hephaestus">
+        <comment>No code reads these facts of a provider or these settings of the removed public activity pages. The function that stores a repository no longer writes the last push. This change edits the current text of the function instead of repeating it, and stops if it finds another text. The rollback brings the columns and the table back without their values.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DO $edit$
+DECLARE
+    definition text := pg_get_functiondef('public.store_repository_observation(bigint,bigint,bigint,bigint,bigint,bigint,timestamptz,text,text,jsonb,boolean,timestamptz,boolean)'::regprocedure);
+    edits text[][] := ARRAY[
+        [$t$                    pushed_at, last_sync_at, metadata_observed_at
+$t$, $t$                    last_sync_at, metadata_observed_at
+$t$],
+        [$t$                    COALESCE(candidate.pushed_at, candidate.created_at, statement_timestamp()),
+                    candidate.last_sync_at, p_observed_at
+$t$, $t$                    candidate.last_sync_at, p_observed_at
+$t$],
+        [$t$                    pushed_at = candidate.pushed_at, last_sync_at = candidate.last_sync_at,
+$t$, $t$                    last_sync_at = candidate.last_sync_at,
+$t$]];
+BEGIN
+    FOR i IN 1..array_length(edits, 1) LOOP
+        IF strpos(definition, edits[i][1]) = 0 THEN
+            RAISE EXCEPTION 'Unexpected text of store_repository_observation at edit %. Do not start the previous release: restore the database backup first.', i;
+        END IF;
+        definition := replace(definition, edits[i][1], edits[i][2]);
+    END LOOP;
+    EXECUTE definition;
+END
+$edit$;
+ALTER TABLE public.connection_activity DROP COLUMN last_event_type;
+ALTER TABLE public.issue DROP COLUMN sub_issues_percent_completed;
+ALTER TABLE public.issue_comment DROP COLUMN author_association;
+ALTER TABLE public.milestone DROP COLUMN closed_issues_count, DROP COLUMN open_issues_count;
+ALTER TABLE public.pull_request_review DROP COLUMN author_can_push_to_repository;
+ALTER TABLE public.pull_request_review_comment DROP COLUMN author_association;
+ALTER TABLE public.pull_request_review_thread DROP COLUMN collapsed, DROP COLUMN original_commit_sha;
+ALTER TABLE public.repository DROP COLUMN pushed_at;
+ALTER TABLE public.workspace DROP CONSTRAINT ck_workspace_personal_private,
+    DROP COLUMN public_activity_enabled, DROP COLUMN public_activity_search_engines,
+    DROP COLUMN public_activity_contributors_without_account;
+ALTER TABLE public.membership DROP COLUMN public_activity_seen;
+DROP TABLE public.public_activity_policy;
+        ]]></sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE TABLE public.public_activity_policy (
+    id bigint CONSTRAINT "public_activity_policyPK" PRIMARY KEY,
+    allowed boolean,
+    version bigint DEFAULT 0 NOT NULL,
+    CONSTRAINT ck_public_activity_policy_singleton CHECK (id = 1)
+);
+ALTER TABLE public.membership ADD COLUMN public_activity_seen boolean DEFAULT false NOT NULL;
+ALTER TABLE public.workspace ADD COLUMN public_activity_enabled boolean DEFAULT false NOT NULL,
+    ADD COLUMN public_activity_search_engines boolean DEFAULT false NOT NULL,
+    ADD COLUMN public_activity_contributors_without_account boolean DEFAULT false NOT NULL,
+    ADD CONSTRAINT ck_workspace_personal_private CHECK (((kind)::text = 'TEAM'::text) OR (NOT public_activity_enabled));
+ALTER TABLE public.repository ADD COLUMN pushed_at timestamp with time zone;
+ALTER TABLE public.pull_request_review_thread ADD COLUMN collapsed boolean,
+    ADD COLUMN original_commit_sha character varying(64);
+ALTER TABLE public.pull_request_review_comment ADD COLUMN author_association character varying(255)
+    CONSTRAINT ck_pull_request_review_comment_author_association CHECK ((author_association)::text = ANY ((ARRAY['COLLABORATOR'::character varying, 'CONTRIBUTOR'::character varying, 'FIRST_TIMER'::character varying, 'FIRST_TIME_CONTRIBUTOR'::character varying, 'MANNEQUIN'::character varying, 'MEMBER'::character varying, 'NONE'::character varying, 'OWNER'::character varying])::text[]));
+ALTER TABLE public.pull_request_review ADD COLUMN author_can_push_to_repository boolean;
+ALTER TABLE public.milestone ADD COLUMN closed_issues_count integer DEFAULT 0 NOT NULL,
+    ADD COLUMN open_issues_count integer DEFAULT 0 NOT NULL;
+ALTER TABLE public.milestone ALTER COLUMN closed_issues_count DROP DEFAULT, ALTER COLUMN open_issues_count DROP DEFAULT;
+ALTER TABLE public.issue_comment ADD COLUMN author_association character varying(255)
+    CONSTRAINT ck_issue_comment_author_association CHECK ((author_association)::text = ANY ((ARRAY['COLLABORATOR'::character varying, 'CONTRIBUTOR'::character varying, 'FIRST_TIMER'::character varying, 'FIRST_TIME_CONTRIBUTOR'::character varying, 'MANNEQUIN'::character varying, 'MEMBER'::character varying, 'NONE'::character varying, 'OWNER'::character varying])::text[]));
+ALTER TABLE public.issue ADD COLUMN sub_issues_percent_completed integer;
+ALTER TABLE public.connection_activity ADD COLUMN last_event_type character varying(128);
+DO $edit$
+DECLARE
+    definition text := pg_get_functiondef('public.store_repository_observation(bigint,bigint,bigint,bigint,bigint,bigint,timestamptz,text,text,jsonb,boolean,timestamptz,boolean)'::regprocedure);
+    edits text[][] := ARRAY[
+        [$t$                    last_sync_at, metadata_observed_at
+$t$, $t$                    pushed_at, last_sync_at, metadata_observed_at
+$t$],
+        [$t$                    candidate.last_sync_at, p_observed_at
+$t$, $t$                    COALESCE(candidate.pushed_at, candidate.created_at, statement_timestamp()),
+                    candidate.last_sync_at, p_observed_at
+$t$],
+        [$t$                    last_sync_at = candidate.last_sync_at,
+$t$, $t$                    pushed_at = candidate.pushed_at, last_sync_at = candidate.last_sync_at,
+$t$]];
+BEGIN
+    FOR i IN 1..array_length(edits, 1) LOOP
+        IF strpos(definition, edits[i][1]) = 0 THEN
+            RAISE EXCEPTION 'Unexpected text of store_repository_observation at edit %', i;
+        END IF;
+        definition := replace(definition, edits[i][1], edits[i][2]);
+    END LOOP;
+    EXECUTE definition;
+END
+$edit$;
+        ]]></sql></rollback>
+    </changeSet>
     <changeSet id="1798560698824-44" author="hephaestus">
         <comment>Outline can archive a collection. Store the time that Outline gives. An empty time means that the collection is not archived or was not read yet.</comment>
         <sql><![CDATA[

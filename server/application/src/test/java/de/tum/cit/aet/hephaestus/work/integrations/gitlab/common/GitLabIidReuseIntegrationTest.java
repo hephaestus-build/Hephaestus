@@ -113,7 +113,6 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
         project.setNameWithOwner("acme/widgets");
         project.setHtmlUrl(host.getServerUrl() + "/acme/widgets");
         project.setVisibility(Repository.Visibility.PRIVATE);
-        project.setPushedAt(CREATED);
         project.setCreatedAt(CREATED);
         project.setUpdatedAt(CREATED);
         project.setProviderId(Objects.requireNonNull(host.getId()));
@@ -463,7 +462,6 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
                     updatedAt,
                     null,
                     repository.getId(),
-                    null,
                     null,
                     null,
                     null,

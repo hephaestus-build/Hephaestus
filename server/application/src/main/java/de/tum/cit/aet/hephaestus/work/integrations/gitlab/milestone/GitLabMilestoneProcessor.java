@@ -12,9 +12,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -26,7 +23,6 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,7 +52,6 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
     private final IdentityProviderLookup identityProviders;
     private final MilestoneRepository milestoneRepository;
     private final IssueRepository issueRepository;
-    private final ApplicationEventPublisher eventPublisher;
 
     public GitLabMilestoneProcessor(
             GitLabUserService gitLabUserService,
@@ -64,13 +59,11 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
             LabelRepository labelRepository,
             IdentityProviderLookup identityProviders,
             MilestoneRepository milestoneRepository,
-            IssueRepository issueRepository,
-            ApplicationEventPublisher eventPublisher) {
+            IssueRepository issueRepository) {
         super(gitLabUserService, userRepository, labelRepository);
         this.identityProviders = identityProviders;
         this.milestoneRepository = milestoneRepository;
         this.issueRepository = issueRepository;
-        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -131,8 +124,8 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
 
         // A late webhook would restore an older title, state or due date (sync-lifecycle.mdx).
         Instant incomingUpdatedAt = ProviderStateVersion.atStoredPrecision(parseGitLabTimestamp(dto.updatedAt()));
-        // A sync read that began after the last write may settle an equal version, because issue counts change
-        // without moving updated_at. Identity is not versioned: a refused write still records the real id above.
+        // A sync read that began after the last write may settle an equal version. Identity is not versioned:
+        // a refused write still records the real id above.
         if (!fresh
                 && ProviderStateVersion.refuses(
                         incomingUpdatedAt,
@@ -186,12 +179,6 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
             milestone.setDueOn(null);
         }
 
-        // Issue counts (only from GraphQL, not webhooks)
-        if (dto.totalIssuesCount() != null && dto.closedIssuesCount() != null) {
-            milestone.setOpenIssuesCount(dto.totalIssuesCount() - dto.closedIssuesCount());
-            milestone.setClosedIssuesCount(dto.closedIssuesCount());
-        }
-
         // Timestamps
         if (dto.createdAt() != null) {
             milestone.setCreatedAt(parseGitLabTimestamp(dto.createdAt()));
@@ -205,13 +192,9 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
 
         Milestone saved = milestoneRepository.save(milestone);
 
-        ScmEventPayload.MilestoneData milestoneData = ScmEventPayload.MilestoneData.from(saved);
-        EventContext eventContext = EventContext.from(context);
         if (isNew) {
-            eventPublisher.publishEvent(new ScmDomainEvent.MilestoneCreated(milestoneData, eventContext));
             log.debug("Created milestone: milestoneId={}, milestoneNumber={}", saved.getId(), saved.getNumber());
         } else {
-            eventPublisher.publishEvent(new ScmDomainEvent.MilestoneUpdated(milestoneData, eventContext));
             log.debug("Updated milestone: milestoneId={}, milestoneNumber={}", saved.getId(), saved.getNumber());
         }
 
@@ -244,8 +227,6 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
                 parseState(Objects.requireNonNullElse(dto.state(), "active")).name(),
                 Objects.requireNonNullElse(buildHtmlUrl(dto, repository), ""),
                 null,
-                0,
-                0,
                 repository.getId(),
                 null,
                 null,
@@ -275,10 +256,9 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
      * Deletes a milestone by its number and repository, cleaning up issue references first.
      *
      * @param milestoneId the milestone database PK
-     * @param context     processing context with scope information
      */
     @Transactional
-    public void delete(@Nullable Long milestoneId, ProcessingContext context) {
+    public void delete(@Nullable Long milestoneId) {
         if (milestoneId == null) {
             return;
         }
@@ -290,8 +270,6 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
             }
 
             milestoneRepository.delete(milestone);
-            eventPublisher.publishEvent(
-                    new ScmDomainEvent.MilestoneDeleted(milestoneId, milestone.getTitle(), EventContext.from(context)));
             log.info("Deleted milestone: milestoneId={}, milestoneNumber={}", milestoneId, milestone.getNumber());
         });
     }

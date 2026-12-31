@@ -121,7 +121,7 @@ gradle.projectsEvaluated {
     private static org.slf4j.spi.LoggingEventBuilder event() { return logger.atWarn(); }
     public void log(String accountLogin, String workspaceSlug,
             de.tum.cit.aet.hephaestus.workspaces.Workspace workspace,
-            de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession session) {
+            de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncSession session) {
         logger.info("Scope {}", workspace.getAccountLogin());
         logger.info("Scope {}", session.accountLogin());
         logger.info("Scope {}", session.slug());

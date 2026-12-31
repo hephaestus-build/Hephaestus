@@ -69,8 +69,8 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
         restrict(provider, ERASED_NATIVE_ID);
         repository = Objects.requireNonNull(jdbc.queryForObject("""
                 INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
-                  html_url,pushed_at,visibility)
-                VALUES (961890002,?,'repo','erasure/commits',false,false,false,'https://example.com/repo',now(),'PUBLIC')
+                  html_url,visibility)
+                VALUES (961890002,?,'repo','erasure/commits',false,false,false,'https://example.com/repo','PUBLIC')
                 RETURNING id
                 """, Long.class, provider));
         new SchemaRowSeeder(jdbc).insert("git_commit", Map.of("id", COMMIT_ID, "repository_id", repository));

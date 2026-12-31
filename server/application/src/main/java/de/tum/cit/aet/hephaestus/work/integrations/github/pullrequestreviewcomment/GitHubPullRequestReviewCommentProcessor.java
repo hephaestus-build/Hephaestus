@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubMisfiledW
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
@@ -26,7 +25,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Set;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -230,11 +228,6 @@ public class GitHubPullRequestReviewCommentProcessor {
                     comment.setBody(dto.body());
                     comment.setUpdatedAt(dto.updatedAt());
                     PullRequestReviewComment saved = commentRepository.save(comment);
-                    eventPublisher.publishEvent(new ScmDomainEvent.ReviewCommentEdited(
-                            ScmEventPayload.ReviewCommentData.from(saved),
-                            prId,
-                            Set.of("body"),
-                            EventContext.from(context)));
                     log.debug("Updated review comment: commentId={}", dto.id());
                     return saved;
                 })
@@ -302,7 +295,6 @@ public class GitHubPullRequestReviewCommentProcessor {
         // The current location can move independently of the original review.
         comment.setCommitId(dto.commitId());
         if (dto.originalCommitId() != null) comment.setOriginalCommitId(dto.originalCommitId());
-        comment.setAuthorAssociation(mapAuthorAssociation(dto.authorAssociation()));
         comment.setLine(dto.line() != null ? dto.line() : 0);
         if (dto.originalLine() != null) comment.setOriginalLine(dto.originalLine());
 
@@ -436,30 +428,6 @@ public class GitHubPullRequestReviewCommentProcessor {
                     thread.setUpdatedAt(dto.updatedAt());
                     return threadRepository.save(thread);
                 });
-    }
-
-    /**
-     * Maps string author association to enum.
-     */
-    private AuthorAssociation mapAuthorAssociation(String value) {
-        if (value == null) {
-            log.debug("Author association is null, using NONE");
-            return AuthorAssociation.NONE;
-        }
-        return switch (value.toUpperCase(Locale.ROOT)) {
-            case "COLLABORATOR" -> AuthorAssociation.COLLABORATOR;
-            case "CONTRIBUTOR" -> AuthorAssociation.CONTRIBUTOR;
-            case "FIRST_TIMER" -> AuthorAssociation.FIRST_TIMER;
-            case "FIRST_TIME_CONTRIBUTOR" -> AuthorAssociation.FIRST_TIME_CONTRIBUTOR;
-            case "MANNEQUIN" -> AuthorAssociation.MANNEQUIN;
-            case "MEMBER" -> AuthorAssociation.MEMBER;
-            case "NONE" -> AuthorAssociation.NONE;
-            case "OWNER" -> AuthorAssociation.OWNER;
-            default -> {
-                log.warn("Unknown author association '{}', using NONE", value);
-                yield AuthorAssociation.NONE;
-            }
-        };
     }
 
     /**
