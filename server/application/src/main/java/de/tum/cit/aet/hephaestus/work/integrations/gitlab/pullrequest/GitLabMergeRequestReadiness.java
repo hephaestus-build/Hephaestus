@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
@@ -55,6 +56,7 @@ public class GitLabMergeRequestReadiness {
     private final GitLabUserService gitLabUserService;
     private final ApplicationEventPublisher eventPublisher;
     private final Removals removals;
+    private final ItemIndexService items;
 
     /**
      * Records what GitLab said about merging merge request {@code iid}, read after a webhook with the read begun at
@@ -96,19 +98,17 @@ public class GitLabMergeRequestReadiness {
                     facts.updatedAt(),
                     facts.diffRefs(),
                     read);
-            return (!isSettling(facts.detailedMergeStatus())
-                            && recoverStandingApprovalDates(
-                                    mergeRequest,
-                                    facts.headSha(),
-                                    facts.approvers(),
-                                    facts.approvalRows(),
-                                    requestedAt))
-                    || filled;
+            boolean dated = !isSettling(facts.detailedMergeStatus())
+                    && recoverStandingApprovalDates(
+                            mergeRequest, facts.headSha(), facts.approvers(), facts.approvalRows(), requestedAt);
+            if (filled || dated) refresh(mergeRequest);
+            return filled || dated;
         }
         boolean settling = isSettling(facts.detailedMergeStatus());
         facts.headPipeline().observeOn(mergeRequest, requestedAt);
         if (!mergeRequest.takesReviewSnapshotAt(requestedAt)) {
             log.debug("Kept reviews stored after the readiness read began: mergeRequestId={}", mergeRequest.getId());
+            refresh(mergeRequest);
             return true;
         }
         // Accept diff refs only from a current read; an absent pair cannot replace the stored pair.
@@ -121,6 +121,7 @@ public class GitLabMergeRequestReadiness {
         updateSyncReviewers(facts.reviewers(), mergeRequest, read);
         recordReviewSnapshot(mergeRequest, settling ? null : facts.approved(), facts.detailedMergeStatus());
         if (!settling) reconcileApprovals(facts.approvers(), mergeRequest, read, facts.approvalRows());
+        refresh(mergeRequest);
         if (basePaired) {
             // The change lets occasions recorded at this head pin their version.
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
@@ -136,13 +137,14 @@ public class GitLabMergeRequestReadiness {
         if (facts.projectNativeId() != project.getNativeId()) return;
         mergeRequests
                 .lock(project.getId(), iid)
-                .ifPresent(mergeRequest -> fillMissingDiffBase(
+                .filter(mergeRequest -> fillMissingDiffBase(
                         mergeRequest,
                         facts.mergeRequestNativeId(),
                         facts.state(),
                         facts.updatedAt(),
                         facts.diffRefs(),
-                        context));
+                        context))
+                .ifPresent(this::refresh);
     }
 
     /**
@@ -338,7 +340,15 @@ public class GitLabMergeRequestReadiness {
             log.debug("Skipped merge facts: mergeRequestId={}, reason={}", mergeRequest.getId(), reason);
             return false;
         }
-        return fillUnknownMerge(mergeRequest, merge.user(), merge.mergedAt(), merge.commitSha());
+        boolean changed = fillUnknownMerge(mergeRequest, merge.user(), merge.mergedAt(), merge.commitSha());
+        if (changed) refresh(mergeRequest);
+        return changed;
+    }
+
+    /** The index of items reads the rows, so they are written first. */
+    private void refresh(MergeRequest mergeRequest) {
+        mergeRequests.flush();
+        items.refresh(mergeRequest.itemKind(), List.of(mergeRequest.getId()));
     }
 
     /** Keeps readiness unknown after a review event until a read gives the whole of it. */
