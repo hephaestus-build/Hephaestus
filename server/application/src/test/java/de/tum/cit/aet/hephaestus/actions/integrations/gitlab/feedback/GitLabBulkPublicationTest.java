@@ -140,8 +140,8 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
         for (var copy : posted)
             assertThat(writer.words(TARGET, copy).orElseThrow())
-                    .startsWith("Other words.")
-                    .contains("key=" + key, edit);
+                    .contains("Other words.", "key=" + key, edit)
+                    .doesNotContain("Close the stream.", "Two remarks.");
         assertThat(writer.findPosted(TARGET, texts)).hasSize(3).allMatch(CopyReceipt::acknowledged);
         assertThat(writer.delete(TARGET, posted)).allMatch(update -> update.kind() == CopyUpdateKind.GONE);
         assertThat(writer.words(TARGET, posted.getFirst())).isEmpty();

@@ -95,12 +95,12 @@ class EvidenceAdapterTest extends BaseUnitTest {
                 .thenReturn(Optional.of((PullRequest) work(new PullRequest())));
         var item = new ItemRef(WORKSPACE, ITEM, ScmItemEvents.PULL_REQUEST, WORK, PARENT, 5L, tool);
         when(index.findOnConnection(WORKSPACE, 5L, "scm.pull_request", WORK)).thenReturn(Optional.of(item));
-        assertThat(evidence.place(WORKSPACE, 5L, address.kind(), address.item()))
-                .contains(new ActionTargets.Place(ITEM, SERVER, subject, 8720));
+        assertThat(evidence.locate(WORKSPACE, 5L, address.kind(), address.item()))
+                .contains(new ActionTargets.Located(ITEM, SERVER, subject, 8720));
 
         when(repositories.isMonitoredOnConnection(WORKSPACE, 5L, REPOSITORY)).thenReturn(false);
         assertThat(evidence.address(WORKSPACE, ITEM)).isEmpty();
-        assertThat(evidence.place(WORKSPACE, 5L, address.kind(), address.item()))
+        assertThat(evidence.locate(WORKSPACE, 5L, address.kind(), address.item()))
                 .isEmpty();
     }
 
@@ -110,8 +110,8 @@ class EvidenceAdapterTest extends BaseUnitTest {
         stored(false);
 
         assertThat(evidence.address(WORKSPACE, ITEM)).isEmpty();
-        assertThat(evidence.place(WORKSPACE, 5L, "scm.issue", "5151#23")).isEmpty();
-        assertThat(evidence.place(WORKSPACE, 5L, "scm.pull_request", "group/project#23"))
+        assertThat(evidence.locate(WORKSPACE, 5L, "scm.issue", "5151#23")).isEmpty();
+        assertThat(evidence.locate(WORKSPACE, 5L, "scm.pull_request", "group/project#23"))
                 .isEmpty();
     }
 

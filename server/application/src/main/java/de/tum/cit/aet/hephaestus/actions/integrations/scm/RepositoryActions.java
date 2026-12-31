@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Account;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Allowed;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.declared.ToolRefusals;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.CommentText;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentFormatter;

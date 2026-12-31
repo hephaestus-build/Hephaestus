@@ -241,7 +241,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     @Query(value = """
         SELECT r.id FROM repository r JOIN repository_to_monitor rtm ON rtm.name_with_owner=r.name_with_owner
             JOIN repository_proof proof ON proof.monitor_id=rtm.id AND proof.workspace_id=rtm.workspace_id
-            WHERE r.native_id=:nativeId AND rtm.workspace_id=:workspaceId AND rtm.connection_id=:connectionId
+            WHERE rtm.native_id=:nativeId AND rtm.workspace_id=:workspaceId AND rtm.connection_id=:connectionId
               AND rtm.unavailable_since IS NULL AND proof.is_current AND
         """ + MonitoredRepositoryScope.NATIVE_RTM_R, nativeQuery = true)
     Optional<Long> findMonitoredOnConnection(long workspaceId, long connectionId, long nativeId);

@@ -12,7 +12,7 @@ public interface ActionTargets {
     Optional<Address> address(long workspaceId, long itemId);
 
     /** The work that an action names, at the place that it has now. Empty in the same cases as {@link #address}. */
-    Optional<Place> place(long workspaceId, long connectionId, String kind, String item);
+    Optional<Located> locate(long workspaceId, long connectionId, String kind, String item);
 
     /**
      * @param kind the kind of the work, as a declaration names it
@@ -26,5 +26,5 @@ public interface ActionTargets {
      * @param subject the path and the number of the work, as the tool writes them
      * @param nativeId the tool's own id of the work, which proves that the number still names it
      */
-    record Place(long itemId, String serverUrl, String subject, long nativeId) {}
+    record Located(long itemId, String serverUrl, String subject, long nativeId) {}
 }

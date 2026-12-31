@@ -46,6 +46,9 @@ public class StampIntegration {
         /** The next write arrives, and its answer does not. */
         public volatile boolean losesAnswer;
 
+        /** What the next writes answer without a stamp. */
+        volatile ActionPerformer.@Nullable Performed answers;
+
         volatile @Nullable String refuses;
         volatile @Nullable String forbids;
         /** Runs while the tool is asked, between the claim of an action and the start of its write. */
@@ -55,6 +58,7 @@ public class StampIntegration {
             stamps.clear();
             writes.set(0);
             losesAnswer = false;
+            answers = null;
             refuses = null;
             forbids = null;
             whenAsked = () -> {};
@@ -174,6 +178,8 @@ public class StampIntegration {
 
         @Override
         public Performed perform(Call call) {
+            Performed answers = tool.answers;
+            if (answers != null) return answers;
             String refuses = tool.refuses;
             if (refuses != null) return new Performed.Refused(refuses);
             String id = "stamp-" + tool.writes.incrementAndGet();

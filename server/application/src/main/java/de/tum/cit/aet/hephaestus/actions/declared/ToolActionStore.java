@@ -27,6 +27,10 @@ class ToolActionStore {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean mayStart(long workspaceId, String key) {
+        return wanted(workspaceId, key);
+    }
+
+    private boolean wanted(long workspaceId, String key) {
         if (!gates.stream().allMatch(gate -> gate.mayStart(workspaceId, key))) return false;
         return rows.lock(workspaceId, key)
                 .filter(action -> action.outcome == ActionOutcome.PENDING)
@@ -42,7 +46,7 @@ class ToolActionStore {
     /** Whether an action that prepared its texts may publish them now. It asks what {@link #mayStart} asks. */
     @Transactional
     public boolean mayPublish(long workspaceId, String key) {
-        return mayStart(workspaceId, key);
+        return wanted(workspaceId, key);
     }
 
     /** Keeps how the tool names what the action wrote, when the outbox row cannot hold it. {@link #end} uses it. */

@@ -446,8 +446,8 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
 
         for (var copy : posted)
             assertThat(editing.words(TARGET, copy).orElseThrow())
-                    .startsWith("Other words.")
-                    .contains("key=" + key, edit);
+                    .contains("Other words.", "key=" + key, edit)
+                    .doesNotContain("Close the stream.", "Two remarks.");
         assertThat(writer.findPosted(TARGET, texts)).hasSize(3).allMatch(CopyReceipt::acknowledged);
 
         var summary = posted.stream()
@@ -488,6 +488,9 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
             if (request.document().equals("GetPullRequestNodeId"))
                 return Mono.just(GraphQlResponses.of(
                         Map.of("repository", Map.of("pullRequest", Map.of("id", "PR_42"))), List.of()));
+            if (!request.document().equals("UpdateFeedbackReview")
+                    && !request.document().contains("$id:ID!"))
+                return Mono.just(answer(request.document(), new HashMap<>(request.variables())));
             String id = request.text("id");
             var review = reviews.stream()
                     .filter(candidate -> id.equals(candidate.get("id")))
@@ -514,13 +517,12 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         });
         when(access.graphQl(any())).thenReturn(client);
         when(access.graphQl(any(), any())).thenReturn(client);
-        var editing = new GitHubLineNoteWriter(
+        return new GitHubLineNoteWriter(
                 gitHub,
                 new GitHubPrNodeIdResolver(),
                 guard,
                 ScmFeedbackFixtures.resolver(),
                 ScmFeedbackFixtures.formatter());
-        return editing;
     }
 
     private static String earlierFooter(String body) {

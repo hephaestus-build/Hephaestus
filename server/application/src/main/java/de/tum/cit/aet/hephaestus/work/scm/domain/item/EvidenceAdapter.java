@@ -109,7 +109,7 @@ class EvidenceAdapter implements Evidence, ActionTargets {
     }
 
     @Override
-    public Optional<ActionTargets.Place> place(long workspaceId, long connectionId, String kind, String item) {
+    public Optional<ActionTargets.Located> locate(long workspaceId, long connectionId, String kind, String item) {
         var key = ACTION_ITEM.matcher(item);
         if (!kind.equals(ScmItemEvents.PULL_REQUEST.value()) || !key.matches()) return Optional.empty();
         return repositories
@@ -119,7 +119,7 @@ class EvidenceAdapter implements Evidence, ActionTargets {
                 .flatMap(work ->
                         items.findOnConnection(workspaceId, connectionId, ScmItemEvents.PULL_REQUEST, work.getId()))
                 .flatMap(this::monitored)
-                .map(found -> new ActionTargets.Place(
+                .map(found -> new ActionTargets.Located(
                         found.item().itemId(),
                         found.serverUrl(),
                         found.subject(),

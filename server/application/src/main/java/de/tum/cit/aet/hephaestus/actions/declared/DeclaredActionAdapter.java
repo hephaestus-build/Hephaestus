@@ -108,6 +108,8 @@ final class DeclaredActionAdapter implements ActionAdapter {
         ActionPerformer performer = session.performer();
         Call call = call(workspaceId, payload, attempt.deliveryKey());
         boolean readable = !(declaration.proof() instanceof Proof.None);
+        // The lookup of an earlier write can have to delete what it prepared, so it waits until deliveries go again.
+        if (attempt.writeStarted() && !egress.deliveryAllowed(EGRESS_OPERATION)) return new ActionResult.Defer(REREAD);
         if (readable && (attempt.writeStarted() || attempt.lookFirst())) {
             switch (find(performer, call)) {
                 case Found.Present present -> {
@@ -154,7 +156,12 @@ final class DeclaredActionAdapter implements ActionAdapter {
                 store.note(workspaceId, payload.key(), refused.reason());
                 yield new ActionResult.Failed(ActionStopReason.REJECTED);
             }
+            case Performed.NotWanted notWanted -> refuse(workspaceId, payload, notWanted.reason());
             case Performed.NotNow notNow -> new ActionResult.NotWritten(notNow.after());
+            case Performed.Again again -> {
+                store.note(workspaceId, payload.key(), again.reason());
+                yield new ActionResult.Retry(again.after());
+            }
             case Performed.Unknown _ ->
                 readable
                         ? new ActionResult.Reread(REREAD)
@@ -163,9 +170,14 @@ final class DeclaredActionAdapter implements ActionAdapter {
     }
 
     private ActionResult done(long workspaceId, Payload payload, String nativeId) {
-        if (nativeId.length() <= MAX_OUTBOX_REF) return new ActionResult.Done(nativeId);
+        return new ActionResult.Done(outboxRef(workspaceId, payload, nativeId));
+    }
+
+    /** What the outbox row keeps of the native id. The own row of the action keeps one that is too long for it. */
+    private @Nullable String outboxRef(long workspaceId, Payload payload, String nativeId) {
+        if (nativeId.length() <= MAX_OUTBOX_REF) return nativeId;
         store.wrote(workspaceId, payload.key(), nativeId);
-        return new ActionResult.Done(null);
+        return null;
     }
 
     /** Ends an action of which nothing was written, and keeps why. */
@@ -224,9 +236,10 @@ final class DeclaredActionAdapter implements ActionAdapter {
         var declared = catalog.find(payload.tool(), kind.name()).orElse(null);
         if (declared == null || !(declared.declaration().asked() instanceof Asked.BySession session))
             return new CheckResult.Unprovable("not-declared");
-        Call call = call(Objects.requireNonNull(check.workspaceId()), payload, check.deliveryKey());
+        long workspaceId = Objects.requireNonNull(check.workspaceId());
+        Call call = call(workspaceId, payload, check.deliveryKey());
         return switch (find(session.performer(), call)) {
-            case Found.Present present -> new CheckResult.Found(present.nativeId());
+            case Found.Present present -> new CheckResult.Found(outboxRef(workspaceId, payload, present.nativeId()));
             case Found.Absent _ ->
                 check.mayHaveWritten() && !declared.declaration().proof().absenceProvable()
                         ? new CheckResult.Unprovable("not-found-after-write")
