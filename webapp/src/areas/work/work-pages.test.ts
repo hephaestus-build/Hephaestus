@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { workSearchSchema } from "./activity/activity-search";
-import { filterLink, groupLink, groupOf, personWorkLink, queryOf, typeLink } from "./work-pages";
+import { filterLink, groupLink, groupOf, queryOf, typeLink } from "./work-pages";
 
 const yours = workSearchSchema.parse({ view: "yours", range: "30d" });
 const workspace = workSearchSchema.parse({ view: "workspace", team: "core" });
@@ -186,13 +186,5 @@ describe("the links of the Work page", () => {
 		expect(groupLink("acme", one, "type").search.by).toBe("type");
 		expect(groupLink("acme", { ...one, by: "type" }, "week").search.by).toBeUndefined();
 		expect(groupLink("acme", { ...workspace, by: "week" }, "type").search.by).toBeUndefined();
-	});
-
-	it("open the level of a person by their key in People, over the workspace's view", () => {
-		expect(personWorkLink("acme", "member.7")).toStrictEqual({
-			to: "/w/$workspaceSlug/work",
-			params: { workspaceSlug: "acme" },
-			search: { view: "workspace", detail: ["person:member.7"] },
-		});
 	});
 });

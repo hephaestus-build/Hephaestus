@@ -47,16 +47,15 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.spi.BackfillStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncPass;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncSession;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.io.Serial;
 import java.time.Duration;
@@ -158,7 +157,6 @@ public class GitHubHistoricalBackfillService {
     private static final String DISCUSSIONS = "local:discussions";
 
     private final SyncTargetProvider syncTargetProvider;
-    private final BackfillStateProvider backfillStateProvider;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final GitHubSyncProperties syncProperties;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
@@ -181,7 +179,6 @@ public class GitHubHistoricalBackfillService {
 
     public GitHubHistoricalBackfillService(
             SyncTargetProvider syncTargetProvider,
-            BackfillStateProvider backfillStateProvider,
             SyncSchedulerProperties syncSchedulerProperties,
             GitHubSyncProperties syncProperties,
             GitHubGraphQlClientProvider graphQlClientProvider,
@@ -202,7 +199,6 @@ public class GitHubHistoricalBackfillService {
             GitHubBackfillRepair backfillRepair,
             GitHubTimelineRecorder timelines) {
         this.syncTargetProvider = syncTargetProvider;
-        this.backfillStateProvider = backfillStateProvider;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.syncProperties = syncProperties;
         this.graphQlClientProvider = graphQlClientProvider;
@@ -552,8 +548,8 @@ public class GitHubHistoricalBackfillService {
                 issueCheckpoint = 0;
             }
 
-            backfillStateProvider.updateIssueBackfillState(
-                    syncTargetId, issueHighWaterMark, issueCheckpoint, Instant.now());
+            syncTargetProvider.updateBackfillState(
+                    syncTargetId, SyncCursorKind.ISSUE, issueHighWaterMark, issueCheckpoint, Instant.now());
 
             if (!issueResult.hasMore()) {
                 log.info(
@@ -563,7 +559,7 @@ public class GitHubHistoricalBackfillService {
             }
         } else if (!issueResult.hasMore() && isIssueFirstBatch) {
             // No issues found at all - mark issue backfill as complete with 0
-            backfillStateProvider.updateIssueBackfillState(syncTargetId, 0, 0, Instant.now());
+            syncTargetProvider.updateBackfillState(syncTargetId, SyncCursorKind.ISSUE, 0, 0, Instant.now());
             log.info("No issues to backfill: repo={}", safeRepoName);
         }
 
@@ -626,8 +622,9 @@ public class GitHubHistoricalBackfillService {
                 enteredDiscussionPhase = next > 0;
                 pullRequestsComplete = next == 0;
             } else if (pullRequestsProcessed > 0) {
-                backfillStateProvider.updatePullRequestBackfillState(
+                syncTargetProvider.updateBackfillState(
                         syncTargetId,
+                        SyncCursorKind.PULL_REQUEST,
                         isPullRequestFirstBatch ? result.maxNumber() : null,
                         result.minNumber(),
                         Instant.now());
@@ -662,9 +659,10 @@ public class GitHubHistoricalBackfillService {
     private void saveDiscussionProgress(SourceGrant grant, SyncTarget target, int next, int highest) {
         int highWater = Math.max(Objects.requireNonNullElse(target.pullRequestBackfillHighWaterMark(), highest), next);
         sourceWrites.write(grant, () -> {
-            backfillStateProvider.updateSyncCursor(
+            syncTargetProvider.updateSyncCursor(
                     target.id(), SyncCursorKind.PULL_REQUEST, next == 0 ? null : DISCUSSIONS);
-            backfillStateProvider.updatePullRequestBackfillState(target.id(), highWater, next, Instant.now());
+            syncTargetProvider.updateBackfillState(
+                    target.id(), SyncCursorKind.PULL_REQUEST, highWater, next, Instant.now());
             return null;
         });
     }
@@ -1263,7 +1261,7 @@ public class GitHubHistoricalBackfillService {
 
             // Persist cursor INSIDE the same transaction as data processing.
             // This ensures atomicity: either both data AND cursor are saved, or neither.
-            backfillStateProvider.updateSyncCursor(syncTargetId, SyncCursorKind.ISSUE, nextCursor);
+            syncTargetProvider.updateSyncCursor(syncTargetId, SyncCursorKind.ISSUE, nextCursor);
 
             // Normalize min/max if no items were processed
             if (issueCount == 0) {
@@ -1413,9 +1411,10 @@ public class GitHubHistoricalBackfillService {
             // phase even if the caller never gets to save its batch result.
             int pending = nextCursor == null ? nextDiscussion(repositoryId) : 0;
             if (pending > 0) {
-                backfillStateProvider.updatePullRequestBackfillState(syncTargetId, null, pending, Instant.now());
+                syncTargetProvider.updateBackfillState(
+                        syncTargetId, SyncCursorKind.PULL_REQUEST, null, pending, Instant.now());
             }
-            backfillStateProvider.updateSyncCursor(
+            syncTargetProvider.updateSyncCursor(
                     syncTargetId, SyncCursorKind.PULL_REQUEST, pending > 0 ? DISCUSSIONS : nextCursor);
 
             // Normalize min/max if no items were processed

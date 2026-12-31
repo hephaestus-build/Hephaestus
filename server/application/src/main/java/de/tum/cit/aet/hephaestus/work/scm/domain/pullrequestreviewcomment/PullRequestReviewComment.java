@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
@@ -80,10 +79,6 @@ public class PullRequestReviewComment extends BaseGitServiceEntity {
 
     @NonNull
     private String htmlUrl;
-
-    // Nullable: GitLab does not have the concept of author association.
-    @Enumerated(EnumType.STRING)
-    private @Nullable AuthorAssociation authorAssociation;
 
     // The first line of the range for a multi-line comment.
     private Integer startLine;

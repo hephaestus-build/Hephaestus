@@ -54,8 +54,7 @@ export function useListLevel(
 	const { workspaces } = useActiveWorkspaceSlug();
 	const today = new Date(useNow());
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
-	const index = stack.findIndex(({ kind }) => kind === "list");
-	const open = stack[index];
+	const open = stack.find(({ kind }) => kind === "list");
 	const level = chartLevelOf(open?.id ?? "");
 	const days =
 		level.chart === undefined
@@ -66,10 +65,7 @@ export function useListLevel(
 		open !== undefined &&
 		workspace !== undefined &&
 		// The numbers of a chart are not all work. Its rows are those of a type it names.
-		(level.chart === undefined || level.query.type !== undefined) &&
-		// A person's level has their login, and the list takes the key of a person. Asked for a
-		// login it answers that there is no work.
-		stack[index - 1]?.kind !== "person";
+		(level.chart === undefined || level.query.type !== undefined);
 	const question = listed
 		? workQuestion(level.query, {
 				own: (search.view ?? "yours") === "yours",

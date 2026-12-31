@@ -9,13 +9,13 @@ import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.RepositoryReads;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.RepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -63,11 +63,11 @@ public class GitLabProjectAdmission {
     private final RepositoryMonitorSources monitorSources;
     private final WorkspaceSyncStates states;
     private final TransactionTemplate transactions;
-    private final RepositoryReadersProvider repositoryReaders;
+    private final SyncTargetProvider syncTargetProvider;
     private final IdentityProviderLookup providers;
 
     public RepositoryReads beginRepositoryReads(ConnectionRead connection) {
-        return repositoryReaders.beginRepositoryReads(
+        return syncTargetProvider.beginRepositoryReads(
                 connection.workspaceId(), connection.providerId(), connection.connectionId());
     }
 

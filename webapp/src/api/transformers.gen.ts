@@ -87,6 +87,7 @@ import type {
 	GetActivityWorkResponse,
 	GetBoardEvidenceResponse,
 	GetConnectionCollectionResponse,
+	GetConnectionRepositoryResponse,
 	GetConnectionSyncStatusResponse,
 	GetConnectionTokenStateResponse,
 	GetConversationResponse,
@@ -156,9 +157,11 @@ import type {
 	GetWorkspaceResponse,
 	GrantSlackPersonalContextResponse,
 	IncludeConnectionCollectionsResponse,
+	IncludeConnectionRepositoriesResponse,
 	KeepMyProductFeedbackPrivateResponse,
 	ListConnectionCollectionsResponse,
 	ListConnectionProviderResourceCleanupsResponse,
+	ListConnectionRepositoriesResponse,
 	ListConnectionSyncJobsResponse,
 	ListConnectionSyncResourcesResponse,
 	ListConversationEntriesResponse,
@@ -277,6 +280,7 @@ import type {
 	TriggerSyncJobResponse,
 	UpdateAccountAiChoiceResponse,
 	UpdateConnectionCollectionResponse,
+	UpdateConnectionRepositoryResponse,
 	UpdateConnectionSyncJobResponse,
 	UpdateConversationTurnStatusResponse,
 	UpdatedLaterCard,
@@ -2069,6 +2073,65 @@ export const listConnectionProviderResourceCleanupsResponseTransformer = async (
 	data: any,
 ): Promise<ListConnectionProviderResourceCleanupsResponse> => {
 	data = offsetPageDtoProviderResourceCleanupSchemaResponseTransformer(data);
+	return data;
+};
+
+const connectionRepositorySchemaResponseTransformer = (data: any) => {
+	if (data.updatedAt) {
+		data.updatedAt = new Date(data.updatedAt);
+	}
+	return data;
+};
+
+const connectionRepositoryListSchemaResponseTransformer = (data: any) => {
+	data.repositories = data.repositories.map((item: any) =>
+		connectionRepositorySchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const listConnectionRepositoriesResponseTransformer = async (
+	data: any,
+): Promise<ListConnectionRepositoriesResponse> => {
+	data = connectionRepositoryListSchemaResponseTransformer(data);
+	return data;
+};
+
+const includedRepositorySchemaResponseTransformer = (data: any) => {
+	if (data.repository) {
+		data.repository = connectionRepositorySchemaResponseTransformer(data.repository);
+	}
+	return data;
+};
+
+const includedRepositoriesSchemaResponseTransformer = (data: any) => {
+	data.results = data.results.map((item: any) => includedRepositorySchemaResponseTransformer(item));
+	return data;
+};
+
+export const includeConnectionRepositoriesResponseTransformer = async (
+	data: any,
+): Promise<IncludeConnectionRepositoriesResponse> => {
+	data = includedRepositoriesSchemaResponseTransformer(data);
+	return data;
+};
+
+const connectionRepositoryDetailSchemaResponseTransformer = (data: any) => {
+	data.repository = connectionRepositorySchemaResponseTransformer(data.repository);
+	return data;
+};
+
+export const getConnectionRepositoryResponseTransformer = async (
+	data: any,
+): Promise<GetConnectionRepositoryResponse> => {
+	data = connectionRepositoryDetailSchemaResponseTransformer(data);
+	return data;
+};
+
+export const updateConnectionRepositoryResponseTransformer = async (
+	data: any,
+): Promise<UpdateConnectionRepositoryResponse> => {
+	data = connectionRepositorySchemaResponseTransformer(data);
 	return data;
 };
 
@@ -5868,36 +5931,17 @@ export const getReviewTimingResponseTransformer = async (
 	return data;
 };
 
-const reviewJobSchemaResponseTransformer = (data: any) => {
-	data.availableAt = new Date(data.availableAt);
-	if (data.completedAt) {
-		data.completedAt = new Date(data.completedAt);
-	}
-	if (data.startedAt) {
-		data.startedAt = new Date(data.startedAt);
-	}
-	return data;
-};
-
-const reviewRuntimeSchemaResponseTransformer = (data: any) => {
-	if (data.firstStartedAt) {
-		data.firstStartedAt = new Date(data.firstStartedAt);
-	}
-	data.jobs = data.jobs.map((item: any) => reviewJobSchemaResponseTransformer(item));
-	return data;
-};
-
 const reviewDetailSchemaResponseTransformer = (data: any) => {
 	if (data.completedAt) {
 		data.completedAt = new Date(data.completedAt);
 	}
 	data.createdAt = new Date(data.createdAt);
+	if (data.firstStartedAt) {
+		data.firstStartedAt = new Date(data.firstStartedAt);
+	}
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	data.orderedAt = new Date(data.orderedAt);
 	data.runs = data.runs.map((item: any) => runSummarySchemaResponseTransformer(item));
-	if (data.runtime) {
-		data.runtime = reviewRuntimeSchemaResponseTransformer(data.runtime);
-	}
 	if (data.sealedAt) {
 		data.sealedAt = new Date(data.sealedAt);
 	}
@@ -5997,9 +6041,6 @@ const reviewTraceContentSchemaResponseTransformer = (data: any) => {
 	data.feedback = reviewTraceFeedbackSchemaResponseTransformer(data.feedback);
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	data.results = reviewTraceResultsSchemaResponseTransformer(data.results);
-	if (data.runtime) {
-		data.runtime = reviewRuntimeSchemaResponseTransformer(data.runtime);
-	}
 	if (data.startedBy) {
 		data.startedBy = itemEventSchemaResponseTransformer(data.startedBy);
 	}

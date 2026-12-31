@@ -30,7 +30,7 @@ public class ToolWorkTypes {
         var contribution = manifest.reviewContribution();
         var events = descriptor.events().stream()
                 .filter(event -> event.trigger() == ItemEventDefinition.Trigger.SCHEDULED
-                        || contribution.raises().containsKey(event.name()))
+                        || contribution.raises().contains(event.name()))
                 .map(event -> new WorkEventDTO(event.name().value(), event.displayName(), event.versionScheme()))
                 .toList();
         var copies = contribution.delivers().getOrDefault(type.kind(), Set.of()).stream()

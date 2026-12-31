@@ -73,15 +73,12 @@ describe("the path a pinned node draws strong", () => {
 				expect(richReviewFixture.problemsById.get(basis.problemId)?.resultId).toBe(basis.resultId);
 			}
 		}
-		const { runtime } = richReviewFixture.review;
-		assert(runtime !== null);
-		const [run] = runtime.jobs;
-		assert(run !== undefined);
-		assert(run.startedAt !== null);
-		assert(run.completedAt !== null);
+		const [run] = richReviewFixture.review.runs;
+		assert(run?.startedAt !== undefined);
+		assert(run.endedAt !== undefined);
 		for (const result of richReviewFixture.results) {
 			expect(result.recordedAt.getTime()).toBeGreaterThanOrEqual(run.startedAt.getTime());
-			expect(result.recordedAt.getTime()).toBeLessThanOrEqual(run.completedAt.getTime());
+			expect(result.recordedAt.getTime()).toBeLessThanOrEqual(run.endedAt.getTime());
 		}
 	});
 

@@ -3,6 +3,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { getWorkCountsOptions, getWorkDurationsOptions } from "@/api/@tanstack/react-query.gen";
 import type { Tool } from "@/api/types.gen";
 import { periodUtcDays } from "@/areas/work/activity/activity-period";
+import { codeReviewsOf, mergedQuery, reviewedQuery } from "@/areas/work/overview/code-reviews";
 import { MERGE_MEASURES, mergeTimeQuery, mergeTimesOf } from "@/areas/work/overview/merge-times";
 import { type CountedType, openWorkOf, openWorkQuery } from "@/areas/work/overview/open-work";
 import type { Noun } from "@/areas/work/overview/work-overview";
@@ -125,6 +126,38 @@ export function useMergeTimes(
 					? mergeTimesOf(type, Object.fromEntries(answers))
 					: undefined;
 			return flow === undefined ? [] : [flow];
+		}),
+	};
+}
+
+/**
+ * How many requests of each of these types merged in these days, and how many of them a person
+ * reviewed: two counts per type. A page without days, which is all of the history, asks nothing.
+ */
+export function useCodeReviews(
+	workspaceSlug: string,
+	types: readonly NamedType[],
+	days: { from: string; to: string } | undefined,
+) {
+	const reads = useQueries({
+		queries: types.flatMap(({ key }) =>
+			days === undefined
+				? []
+				: [mergedQuery(key, days), reviewedQuery(key, days)].map((query) =>
+						getWorkCountsOptions({ path: { workspaceSlug }, query }),
+					),
+		),
+	});
+	return {
+		reads,
+		reviewing: types.flatMap((type, index) => {
+			const merged = reads[index * 2]?.data;
+			const reviewed = reads[index * 2 + 1]?.data;
+			const entry =
+				merged === undefined || reviewed === undefined
+					? undefined
+					: codeReviewsOf(type, merged, reviewed);
+			return entry === undefined ? [] : [entry];
 		}),
 	};
 }

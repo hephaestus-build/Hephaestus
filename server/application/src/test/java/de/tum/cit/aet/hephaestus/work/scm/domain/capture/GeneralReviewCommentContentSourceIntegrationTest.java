@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -87,7 +86,6 @@ class GeneralReviewCommentContentSourceIntegrationTest extends BaseIntegrationTe
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         repository = repositoryRepository.save(repository);
     }
 
@@ -227,7 +225,6 @@ class GeneralReviewCommentContentSourceIntegrationTest extends BaseIntegrationTe
         comment.setBody(body);
         comment.setHtmlUrl(
                 "https://github.com/acme/repo/pull/" + pullRequest.getNumber() + "#c" + comment.getNativeId());
-        comment.setAuthorAssociation(AuthorAssociation.MEMBER);
         comment.setCreatedAt(createdAt);
         comment.setIssue(pullRequest);
         comment.setAuthor(author);

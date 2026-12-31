@@ -23,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import org.springframework.context.ApplicationEventPublisher;
 
 @Tag("unit")
 class SlackParticipantRecoveryAdapterTest extends BaseUnitTest {
@@ -41,11 +42,11 @@ class SlackParticipantRecoveryAdapterTest extends BaseUnitTest {
     private SlackParticipantRecoveryAdapter adapter;
 
     @BeforeEach
-    void setUp() {
+    void createAdapter() {
         adapter = new SlackParticipantRecoveryAdapter(
                 mock(SlackParticipantConsentRepository.class),
                 mock(SlackChannelEvents.class),
-                event -> {},
+                mock(ApplicationEventPublisher.class),
                 messages,
                 mock(SlackThreadRepository.class),
                 mock(ConversationFeedbackErasure.class),

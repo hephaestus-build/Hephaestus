@@ -145,8 +145,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         providerId = Objects.requireNonNull(
                 providers.saveAndFlush(new IdentityProvider(type, serverUrl)).getId());
         repositoryId = Objects.requireNonNull(jdbc.queryForObject("""
-            INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,pushed_at,visibility)
-            VALUES (1,?,'repo',?,false,false,false,'https://example.com/repo',now(),'PUBLIC') RETURNING id
+            INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
+            VALUES (1,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
             """, Long.class, providerId, "repair/" + unique));
         var workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces,
@@ -250,7 +250,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var reconciler = new GitLabReviewReconciler(reviews, pullRequests, publisher, mock(Removals.class));
         var discussion = "gid://gitlab/Discussion/abcdef1234567890";
         var thread = new GitLabPullRequestReviewThreadProcessor.ThreadData(
-                discussion, null, null, "file.java", 1, null, null, null, null, null, at, null);
+                discussion, null, null, "file.java", 1, null, null, null, null, at, null);
         var write = new TransactionTemplate(transactions);
         long reviewId = Objects.requireNonNull(write.execute(status -> {
             var pr = pullRequests.findById(prId).orElseThrow();
@@ -829,7 +829,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
             var review = Objects.requireNonNull(reconciler.findOrCreateCommentedReview(
                     pr, editor, new GitLabReviewReconciler.Discussion(discussion, at, null), provider, null));
             var thread = new GitLabPullRequestReviewThreadProcessor.ThreadData(
-                    discussion, null, null, "file.java", 1, null, null, null, null, null, at, null);
+                    discussion, null, null, "file.java", 1, null, null, null, null, at, null);
             assertThat(comments.findOrCreateComment(
                             diffNote(30L),
                             new GitLabPullRequestReviewCommentProcessor.CommentContext(

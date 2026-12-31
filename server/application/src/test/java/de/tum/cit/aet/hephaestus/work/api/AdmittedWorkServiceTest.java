@@ -85,7 +85,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         });
         when(manifest.kind()).thenReturn(TOOL);
         when(manifest.reviewContribution())
-                .thenReturn(new IntegrationManifest.ReviewContribution(Set.of(KIND), Map.of(), Map.of()));
+                .thenReturn(new IntegrationManifest.ReviewContribution(Set.of(KIND), Set.of(), Map.of()));
         var manifests = new IntegrationManifestRegistry(List.of(manifest));
         admission = new WorkAdmission(manifests, words, List.of(reader));
         work = new AdmittedWorkService(

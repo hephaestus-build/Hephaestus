@@ -1,4 +1,4 @@
-import type { ActivityPeople, SourceActivitySummary } from "@/api/types.gen";
+import type { SourceActivitySummary } from "@/api/types.gen";
 import { activitySources } from "@/areas/work/activity/activity-source";
 import { type OverviewReads, overviewFromReads } from "@/areas/work/overview/overview-reads";
 import { adapters, byProvider, workType } from "@/integrations/registry";
@@ -112,7 +112,6 @@ export const noCodeSources = activitySources(
 
 /** The overview as the route makes it from its reads, with each tool's words as the tool gives them. */
 export function overviewOf(reads: {
-	people?: ActivityPeople;
 	summary?: SourceActivitySummary;
 	years?: OverviewReads["years"];
 	sources?: OverviewReads["sources"];

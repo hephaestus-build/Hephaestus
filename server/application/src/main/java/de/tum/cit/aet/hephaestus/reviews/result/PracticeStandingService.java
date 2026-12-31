@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -80,10 +81,25 @@ public class PracticeStandingService {
     private final ReviewPracticeQueries practiceQueries;
     private final PracticeTrendService practiceTrendService;
     private final Clock clock;
+    private final QuotesInText quotes;
 
+    /** @param access which quoted work the developer may open now, for the words of the delivered feedback */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
-    public List<PracticeStandingDTO> getStandings(Long workspaceId) {
-        return getStandingSnapshot(workspaceId).dtos();
+    public List<PracticeStandingDTO> getStandings(Long workspaceId, QuoteAccess access) {
+        return currentDeveloperLookup
+                .currentDeveloperId()
+                .map(developerId -> visibilityPolicy
+                        .asOneRead(
+                                workspaceId,
+                                () -> readStandingSnapshots(
+                                        workspaceId,
+                                        List.of(clock.instant()),
+                                        history(workspaceId, developerId, practiceTrendService.horizon()),
+                                        SourceReadAudience.HUMAN_RECORDED_STANDING,
+                                        access))
+                        .getFirst())
+                .orElse(StandingSnapshot.EMPTY)
+                .dtos();
     }
 
     public StandingSnapshot getStandingSnapshot(Long workspaceId) {
@@ -116,7 +132,8 @@ public class PracticeStandingService {
     public List<StandingSnapshot> getStandingSnapshots(Long workspaceId, List<Instant> edges, History history) {
         return visibilityPolicy.asOneRead(
                 workspaceId,
-                () -> readStandingSnapshots(workspaceId, edges, history, SourceReadAudience.HUMAN_RECORDED_STANDING));
+                () -> readStandingSnapshots(
+                        workspaceId, edges, history, SourceReadAudience.HUMAN_RECORDED_STANDING, null));
     }
 
     /**
@@ -226,11 +243,17 @@ public class PracticeStandingService {
                                 developerId,
                                 practiceTrendService.horizon(),
                                 SourceUsePurpose.CONVERSATIONAL_MENTORING),
-                        SourceReadAudience.PROCESSING));
+                        SourceReadAudience.PROCESSING,
+                        null));
     }
 
+    /** @param access null for a read that shows no words of delivered feedback: it does not read them */
     private List<StandingSnapshot> readStandingSnapshots(
-            Long workspaceId, List<Instant> edges, History history, SourceReadAudience audience) {
+            Long workspaceId,
+            List<Instant> edges,
+            History history,
+            SourceReadAudience audience,
+            @Nullable QuoteAccess access) {
         // One instant for the evidence and the trend, so no result lies inside the read but before the trend.
         Instant since = practiceTrendService.horizon();
         Instant until = Collections.max(edges);
@@ -239,12 +262,15 @@ public class PracticeStandingService {
                         && !view.result().recordedAt().isAfter(until))
                 .toList();
         Set<UUID> visible = history.permitted;
-        Map<UUID, String> deliveredGuidance = deliveredGuidanceByResult(
-                workspaceId,
-                window.stream()
-                        .map(view -> view.result().id())
-                        .filter(visible::contains)
-                        .collect(Collectors.toSet()));
+        Map<UUID, String> deliveredGuidance = access == null
+                ? Map.of()
+                : deliveredGuidanceByResult(
+                        workspaceId,
+                        window.stream()
+                                .map(view -> view.result().id())
+                                .filter(visible::contains)
+                                .collect(Collectors.toSet()),
+                        access);
         Eligibility eligibility = eligibility(workspaceId);
 
         return edges.stream()
@@ -853,11 +879,23 @@ public class PracticeStandingService {
     }
 
     // Practice-page feedback covers several items and cannot describe guidance for one result.
-    private Map<UUID, String> deliveredGuidanceByResult(Long ws, Set<UUID> ids) {
+    private Map<UUID, String> deliveredGuidanceByResult(Long ws, Set<UUID> ids, QuoteAccess access) {
         if (ids.isEmpty()) return Map.of();
-        return results.deliveredGuidance(ws, ids).stream()
+        var delivered = results.deliveredGuidance(ws, ids);
+        var words = quotes.of(
+                ws,
+                delivered.stream()
+                        .collect(Collectors.toMap(
+                                ResultRepository.DeliveredGuidance::getResultId,
+                                guidance -> Arrays.stream(guidance.getBasis().split(","))
+                                        .map(UUID::fromString)
+                                        .toList())),
+                access);
+        return delivered.stream()
                 .collect(Collectors.toMap(
-                        ResultRepository.DeliveredGuidance::getResultId, ResultRepository.DeliveredGuidance::getBody));
+                        ResultRepository.DeliveredGuidance::getResultId,
+                        guidance -> Objects.requireNonNull(words.get(guidance.getResultId()))
+                                .shown(guidance.getBody())));
     }
 
     private static final int UNRANKED = Integer.MAX_VALUE;
