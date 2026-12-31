@@ -1,0 +1,217 @@
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest;
+
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWord;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabel;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestone;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
+import jakarta.persistence.Converter;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
+import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
+
+/** A merge request of a project. A row without a title was only named by another item and waits for its first read. */
+@Entity
+@Table(schema = "gitlab", name = "merge_request")
+@Getter
+@Setter
+@NoArgsConstructor
+@ToString(callSuper = true)
+public class MergeRequest extends BaseGitServiceEntity {
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "project_id", foreignKey = @ForeignKey(name = "fk_merge_request_project"))
+    @ToString.Exclude
+    private Project project;
+
+    private int iid;
+
+    @Column(length = 1024)
+    private @Nullable String title;
+
+    @Column(columnDefinition = "TEXT")
+    private @Nullable String description;
+
+    @Column(columnDefinition = "TEXT")
+    private @Nullable String webUrl;
+
+    @Convert(converter = StateWord.class)
+    @Column(length = 16)
+    private @Nullable State state;
+
+    private @Nullable Instant stateObservedAt;
+
+    @Column(nullable = false)
+    @ColumnDefault("false")
+    private boolean draft;
+
+    /** GitLab's answer whether the required approvals are there. Null when GitLab did not say it. */
+    private @Nullable Boolean approved;
+
+    /** GitLab's own word, in lower case. Null when GitLab did not say it. */
+    @Column(length = 48)
+    private @Nullable String detailedMergeStatus;
+
+    private @Nullable String sourceBranch;
+    private @Nullable String targetBranch;
+
+    @Column(length = 64)
+    private @Nullable String headSha;
+
+    @Column(length = 64)
+    private @Nullable String baseSha;
+
+    @Column(length = 64)
+    private @Nullable String startSha;
+
+    @Column(length = 64)
+    private @Nullable String mergeCommitSha;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "author_id", foreignKey = @ForeignKey(name = "fk_merge_request_author"))
+    @ToString.Exclude
+    private @Nullable User author;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "merge_user_id", foreignKey = @ForeignKey(name = "fk_merge_request_merge_user"))
+    @ToString.Exclude
+    private @Nullable User mergeUser;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "closed_by_id", foreignKey = @ForeignKey(name = "fk_merge_request_closed_by"))
+    @ToString.Exclude
+    private @Nullable User closedBy;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "milestone_id", foreignKey = @ForeignKey(name = "fk_merge_request_milestone"))
+    @ToString.Exclude
+    private @Nullable GitLabMilestone milestone;
+
+    private @Nullable Integer additions;
+    private @Nullable Integer deletions;
+    private @Nullable Integer changedFiles;
+    private @Nullable Integer commits;
+    private @Nullable Integer userNotesCount;
+
+    @Column(length = 64)
+    private @Nullable String headPipelineSha;
+
+    @Column(length = 32)
+    private @Nullable String headPipelineStatus;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private @Nullable HeadPipelineDetails headPipeline;
+
+    private @Nullable Instant headPipelineObservedAt;
+    private @Nullable Instant reviewersObservedAt;
+    private @Nullable Instant discussionsObservedAt;
+
+    private @Nullable Boolean discussionsReadWhole;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private @Nullable UnstoredNotes discussionsUnstoredNotes;
+
+    /** The head whose commits are stored whole. */
+    @Column(length = 64)
+    private @Nullable String commitsReadHead;
+
+    /** The head whose list of commits GitLab did not give whole. */
+    @Column(length = 64)
+    private @Nullable String commitsUnlistedHead;
+
+    /** The database sets and keeps it. A writer cannot take it back. */
+    @Column(nullable = false, insertable = false, updatable = false)
+    @ColumnDefault("false")
+    private boolean authoredTextErased;
+
+    private @Nullable Instant mergedAt;
+    private @Nullable Instant closedAt;
+    private @Nullable Instant readWholeAt;
+    private @Nullable Instant lastSyncAt;
+    private @Nullable Instant deletedAt;
+
+    @ManyToMany
+    @JoinTable(
+            schema = "gitlab",
+            name = "merge_request_assignee",
+            joinColumns = @JoinColumn(name = "merge_request_id"),
+            foreignKey = @ForeignKey(name = "fk_merge_request_assignee_merge_request"),
+            inverseJoinColumns = @JoinColumn(name = "user_id"),
+            inverseForeignKey = @ForeignKey(name = "fk_merge_request_assignee_user"))
+    @ToString.Exclude
+    private Set<User> assignees = new HashSet<>();
+
+    @ManyToMany
+    @JoinTable(
+            schema = "gitlab",
+            name = "merge_request_label",
+            joinColumns = @JoinColumn(name = "merge_request_id"),
+            foreignKey = @ForeignKey(name = "fk_merge_request_label_merge_request"),
+            inverseJoinColumns = @JoinColumn(name = "label_id"),
+            inverseForeignKey = @ForeignKey(name = "fk_merge_request_label_label"))
+    @ToString.Exclude
+    private Set<GitLabLabel> labels = new HashSet<>();
+
+    @ManyToMany
+    @JoinTable(
+            schema = "gitlab",
+            name = "merge_request_closing_issue",
+            joinColumns = @JoinColumn(name = "merge_request_id"),
+            foreignKey = @ForeignKey(name = "fk_merge_request_closing_issue_merge_request"),
+            inverseJoinColumns = @JoinColumn(name = "issue_id"),
+            inverseForeignKey = @ForeignKey(name = "fk_merge_request_closing_issue_issue"))
+    @ToString.Exclude
+    private Set<GitLabIssue> closingIssues = new HashSet<>();
+
+    @ManyToMany
+    @JoinTable(
+            schema = "gitlab",
+            name = "merge_request_commit",
+            joinColumns = @JoinColumn(name = "merge_request_id"),
+            foreignKey = @ForeignKey(name = "fk_merge_request_commit_merge_request"),
+            inverseJoinColumns = @JoinColumn(name = "commit_id"),
+            inverseForeignKey = @ForeignKey(name = "fk_merge_request_commit_commit"))
+    @ToString.Exclude
+    private Set<Commit> listedCommits = new HashSet<>();
+
+    public enum State {
+        OPENED,
+        CLOSED,
+        LOCKED,
+        MERGED,
+    }
+
+    @Converter
+    static class StateWord extends GitLabWord<State> {
+        StateWord() {
+            super(State.class);
+        }
+    }
+}
