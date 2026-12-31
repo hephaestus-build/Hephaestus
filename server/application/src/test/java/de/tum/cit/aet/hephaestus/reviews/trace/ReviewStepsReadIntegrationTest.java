@@ -348,9 +348,11 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
         assertThat(ok(ownStep(review, call)).toString()).contains(WORDS);
         assertThat(portableFeedbackCalls(reader).toString()).contains("Quote for reader " + reader);
 
-        PostgreSQLTestContainer.ownerJdbc().update("""
-                UPDATE person_evidence_copy SET state='ERASED' WHERE workspace_id=? AND job_id=?
-                """, workspace(scenario), source.job());
+        assertThat(PostgreSQLTestContainer.ownerJdbc().update("""
+                UPDATE review_item SET detail=jsonb_set(detail,'{custody,refused}','true')
+                WHERE workspace_id=? AND review_id=?
+                """, workspace(scenario), source.review()))
+                .isOne();
 
         assertThat(ok(ownSteps(review))
                         .path("calls")
@@ -441,7 +443,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
         assertThat(portableFeedbackCalls(reader).toString()).contains("Quote for reader " + reader);
     }
 
-    private record ReadResult(UUID result, UUID review, UUID job) {}
+    private record ReadResult(UUID result, UUID review) {}
 
     private ReadResult recordResultRead(UUID call, Scenario of) {
         var source = recordedResult(of);
@@ -462,7 +464,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
                 """, job, workspace, result.getReviewId(), result.getItemId());
         data.recordCustody(result, new HistoryCustody(true, false, List.of(), List.of(), List.of()));
         ReviewStepFixtures.copied(workspace, job, "[]", "[]");
-        return new ReadResult(result.getId(), result.getReviewId(), job);
+        return new ReadResult(result.getId(), result.getReviewId());
     }
 
     private void holdForErasure(long erased, String store, UUID id) {
