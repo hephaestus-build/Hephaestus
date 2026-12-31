@@ -56,9 +56,11 @@ public class SlackChannelMessageHandler extends MentorEventHandling<JsonNode> {
         String channelId = event.path("channel").asString("");
 
         if ("message_deleted".equals(subtype)) {
-            String deletedTs = event.path("deleted_ts")
-                    .asString(event.path("previous_message").path("ts").asString(""));
-            ingestService.tombstoneMessage(teamId, channelId, deletedTs, attempt);
+            JsonNode previous = event.path("previous_message");
+            var deleted = new SlackIngestService.Deletion(
+                    event.path("deleted_ts").asString(previous.path("ts").asString("")),
+                    previous.path("thread_ts").asString(null));
+            ingestService.tombstoneMessage(teamId, channelId, deleted, attempt);
             return;
         }
         if ("message_changed".equals(subtype)) {

@@ -385,7 +385,9 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                             CHANNEL,
                             new SlackIngestService.ChannelMessage("100.1", null, null, "late message"),
                             EventSteps.untracked());
-                case DELETION -> ingestService.tombstoneMessage(TEAM, CHANNEL, "100.1", EventSteps.untracked());
+                case DELETION ->
+                    ingestService.tombstoneMessage(
+                            TEAM, CHANNEL, new SlackIngestService.Deletion("100.1", null), EventSteps.untracked());
             }
         }));
         purge.commitAfter(late, () -> assertThat(late).isNotDone());

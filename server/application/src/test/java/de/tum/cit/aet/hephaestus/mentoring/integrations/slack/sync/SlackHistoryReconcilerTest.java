@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -226,11 +227,12 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
         Set<String> removed = new HashSet<>();
         lenient()
                 .doAnswer(call -> {
-                    removed.add(call.getArgument(2));
+                    removed.add(call.getArgument(2, SlackIngestService.Deletion.class)
+                            .ts());
                     return null;
                 })
                 .when(ingest)
-                .tombstoneMessage(eq(TEAM), eq(CHANNEL), anyString(), any());
+                .tombstoneMessage(eq(TEAM), eq(CHANNEL), any(), any());
         storedInWindow(row(AFTER_WATERMARK), row(AFTER_WATERMARK_2));
         Message kept = inSlack(AFTER_WATERMARK);
         when(slack.fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(WATERMARK), anyString(), any(), anyInt()))
@@ -258,8 +260,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         syncWorkspace();
 
-        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(AFTER_WATERMARK_2), any());
-        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(AFTER_WATERMARK), any());
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), deletionOf(AFTER_WATERMARK_2), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), deletionOf(AFTER_WATERMARK), any());
     }
 
     @Test
@@ -322,8 +324,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         syncWorkspace();
 
-        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
-        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_TWO), any());
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), deletionOf(DAY_ONE), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), deletionOf(DAY_TWO), any());
         verify(ingest, never()).ingestChannelMessage(any(), any(), any(), any(), any());
         verify(ingest, never()).editMessage(any(), any(), any(), any(), any());
         verify(channels).completeHistoryCheck(WS, CHANNEL, DATABASE_NOW);
@@ -372,7 +374,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         verify(channels).recordHistoryCheckCursor(WS, CHANNEL, DAY_TWO_START);
         verify(channels, never()).completeHistoryCheck(anyLong(), anyString(), any());
-        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_TWO), any());
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), deletionOf(DAY_TWO), any());
         verifyOlderReads(0);
         assertThat(summary.budgetExhausted())
                 .as("a pass that covers part of the history each night is planned, not a warning")
@@ -387,8 +389,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         syncWorkspace();
 
-        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
-        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_TWO), any());
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), deletionOf(DAY_ONE), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), deletionOf(DAY_TWO), any());
         verify(channels).recordHistoryCheckCursor(WS, CHANNEL, DAY_ONE_START);
         verify(channels).completeHistoryCheck(WS, CHANNEL, DATABASE_NOW);
     }
@@ -402,7 +404,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         syncWorkspace();
 
-        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), deletionOf(DAY_ONE), any());
         verify(channels, never()).recordHistoryCheckCursor(WS, CHANNEL, DAY_ONE_START);
     }
 
@@ -446,11 +448,11 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         var summary = syncWorkspace();
 
-        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
-        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_TWO), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), deletionOf(DAY_ONE), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), deletionOf(DAY_TWO), any());
         verifyOlderReads(0);
         verify(channels).recordHistorySyncError(WS, CHANNEL, "Deletion check failed (not_in_channel)");
-        verify(ingest).tombstoneMessage(eq(TEAM), eq(OTHER_CHANNEL), eq(DAY_ONE), any());
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(OTHER_CHANNEL), deletionOf(DAY_ONE), any());
         assertThat(summary.failed()).isEqualTo(1);
     }
 
@@ -466,8 +468,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         syncWorkspace();
 
-        verify(ingest).tombstoneMessage(eq(TEAM), eq(OTHER_CHANNEL), eq(DAY_ONE), any());
-        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(OTHER_CHANNEL), deletionOf(DAY_ONE), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), deletionOf(DAY_ONE), any());
     }
 
     @Test
@@ -491,8 +493,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         syncWorkspace();
 
-        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
-        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE_LATER), any());
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), deletionOf(DAY_ONE), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), deletionOf(DAY_ONE_LATER), any());
         verify(slack, never()).fetchRepliesPage(any(), any(), any(), any(), any(), anyInt());
     }
 
@@ -511,7 +513,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         syncWorkspace();
 
-        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE_LATEST), any());
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), deletionOf(DAY_ONE_LATEST), any());
         verify(ingest, times(1)).tombstoneMessage(any(), any(), any(), any());
     }
 
@@ -526,7 +528,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         verify(channels).recordHistoryCheckCursor(WS, CHANNEL, DAY_TWO_START);
         verify(channels, never()).recordHistoryCheckCursor(WS, CHANNEL, DAY_ONE_START);
-        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE_LATER), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), deletionOf(DAY_ONE_LATER), any());
     }
 
     @Test
@@ -537,8 +539,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         syncWorkspace();
 
-        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
-        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE_LATER), any());
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), deletionOf(DAY_ONE), any());
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), deletionOf(DAY_ONE_LATER), any());
     }
 
     @Test
@@ -588,5 +590,9 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
         verify(slack).fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(WATERMARK), anyString(), any(), anyInt());
 
         verify(messages, never()).findLiveInThreadRange(WS, "T1", CHANNEL, OLDER_FROM, WATERMARK);
+    }
+
+    private static SlackIngestService.Deletion deletionOf(String ts) {
+        return argThat(deletion -> deletion.ts().equals(ts));
     }
 }
