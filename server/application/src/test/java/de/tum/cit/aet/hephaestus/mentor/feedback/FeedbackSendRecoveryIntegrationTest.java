@@ -896,7 +896,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     @Test
     void shouldReadBackACrashAfterTheFenceBeforeAnyProviderCall() {
         prepare(false);
-        var owner = claimSend(feedbackId);
+        claimSend(feedbackId);
         var copyId = children().getFirst().getId();
         assertThat(EarlierFeedback.startWrite(context, workspace.getId(), feedbackId, List.of(copyId)))
                 .isTrue();
@@ -931,7 +931,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     @Test
     void shouldOnlyReadBackAnUnknownCopyAndWithholdUnrequestedSiblingsDuringRecovery() {
         prepare(true);
-        var owner = claimSend(feedbackId);
+        claimSend(feedbackId);
         var summary = children().getFirst();
         EarlierFeedback.startWrite(context, workspace.getId(), feedbackId, List.of(summary.getId()));
         provider.physical.put(summary.getId(), current().getBody());
