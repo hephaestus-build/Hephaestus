@@ -1780,7 +1780,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
-    void shouldReplayAnOldRemovalOnlyOnTheImportThatItsItemNamesWhenTwoGroupsShareAServer() throws Exception {
+    void shouldReplayARemovalOnlyForItsOwnGroupWhenAnotherGroupReadsTheProject() throws Exception {
         var restored = gitLabWorkspace();
         long workspaceId = restored.getId();
         long owner = gitLabStops(restored).connectionId();
@@ -1792,26 +1792,35 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long item = items.findOnConnection(workspaceId, owner, ScmItemEvents.REPOSITORY.value(), project.id())
                 .orElseThrow()
                 .itemId();
-        long kept = items.importRoot(
-                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.id(), null), peer)
-                .itemId();
+        assertThat(items.importRoot(
+                                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.id(), null), peer)
+                        .itemId())
+                .as("one item for the project, and two connections that read it")
+                .isEqualTo(item);
         UUID receipt = UUID.randomUUID();
 
-        // Without the item, a later reader listing could make the restored monitor usable again.
-        String ambiguous = stoppedProjectRemoved(
-                receipt, restored, project.id(), project.nativeId(), above(JournalIdSequence.ITEM));
-        assertThatThrownBy(() -> recover(ambiguous)).hasStackTraceContaining("ERASURE_INCOMPLETE");
-        assertThat(connectedProjects.findById(monitor)).isPresent();
+        // A fact of an earlier release names no connection. No item, or an item that both groups read, does not name it
+        // either, and a later reader listing could make the restored monitor usable again.
+        for (long named : new long[] {above(JournalIdSequence.ITEM), item}) {
+            String ambiguous = stoppedProjectRemoved(receipt, restored, project.id(), project.nativeId(), named);
+            assertThatThrownBy(() -> recover(ambiguous)).hasStackTraceContaining("ERASURE_INCOMPLETE");
+            assertThat(connectedProjects.findById(monitor)).isPresent();
+            assertThat(readersOf(item)).containsExactlyInAnyOrder(owner, peer);
+        }
 
-        String manifest = stoppedProjectRemoved(receipt, restored, project.id(), project.nativeId(), item);
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"entryId":"%s","kind":"REPOSITORY_REMOVED",
+                  "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d,"nativeId":%d,"connectionId":%d}}]}
+                """.formatted(receipt, workspaceId, project.id(), item, project.nativeId(), owner);
         for (int attempt = 0; attempt < 2; attempt++) {
             var events = recovering(manifest);
             assertThat(completionValue(events, "person_data.recovery.repository_stops.skipped"))
                     .isEqualTo(0);
             assertThat(connectedProjects.findById(monitor)).isEmpty();
-            assertThat(items.find(workspaceId, item).orElseThrow().removed()).isTrue();
             assertThat(gitLabStops(restored).excludes(project.nativeId())).isTrue();
-            assertThat(items.find(workspaceId, kept).orElseThrow().removed()).isFalse();
+            assertThat(items.find(workspaceId, item).orElseThrow().removed()).isFalse();
+            assertThat(readersOf(item)).containsExactly(peer);
             assertThat(stoppedProjects(workspaceId, peer)).isEmpty();
         }
     }
@@ -3348,6 +3357,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 connections,
                 WorkspaceTestFixtures.gitLabPatWorkspace(slug).withSlug(slug),
                 GITLAB_URL);
+    }
+
+    /** The connections that read the import now. */
+    private List<Long> readersOf(long item) {
+        return jdbc.queryForList(
+                "SELECT connection_id FROM item_connection WHERE item_id = ? AND ended_at IS NULL", Long.class, item);
     }
 
     /** An earlier release recorded the receipt as the entry ID and omitted the connection. */
