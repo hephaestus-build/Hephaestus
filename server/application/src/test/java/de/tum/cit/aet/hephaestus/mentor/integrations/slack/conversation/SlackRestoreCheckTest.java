@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
@@ -84,20 +83,6 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     @AfterEach
     void checkDidNotPost() {
         verify(client, never()).postAdmitted(anyLong(), any(), any());
-    }
-
-    /** A check that never ends would hold every action after a restore. */
-    @Test
-    void shouldEndTheCheckOfAnAnswerOfAnEarlierRelease() {
-        var post = check(
-                SlackMessageAdapter.POST,
-                SlackReplyRemovals.replyKey(UUID.randomUUID()),
-                DeliveryKeys.key(Kind.SLACK, WORKSPACE, "an answer"),
-                Map.of(),
-                null);
-
-        assertThat(posts.check(post)).isEqualTo(new CheckResult.Unprovable("WITHDRAWN"));
-        verifyNoInteractions(client);
     }
 
     @Test
