@@ -16,6 +16,16 @@ import {
 	PracticeProfilePage,
 	type PracticeProfilePageProps,
 } from "@/areas/mentoring/feedback/PracticeProfilePage";
+import {
+	PRACTICE_PROFILE_INTRO,
+	PRACTICE_PROFILE_TITLE,
+	PracticeProfilePageHeader,
+} from "@/areas/mentoring/feedback/PracticeProfilePageHeader";
+import {
+	AiChoiceStopsReviews,
+	firstRunApplies,
+	ProfileFirstRun,
+} from "@/areas/mentoring/feedback/ProfileFirstRun";
 import { useOwnCopyOnTheWork } from "@/areas/mentoring/hooks/use-own-copy-on-the-work";
 import {
 	type PracticeGroupDetail,
@@ -37,36 +47,27 @@ import { usePracticeStandings } from "@/areas/reviews/hooks/use-practice-standin
 import { isFocusSwitchStep } from "@/areas/reviews/practice-focus/practice-focus";
 import { ProfileFocusFooter } from "@/areas/reviews/practice-focus/profile-focus-footer";
 import { usePracticeFocusSwitch } from "@/areas/reviews/practice-focus/use-practice-focus-switch";
-import { AllPracticeGroupsTable } from "@/areas/reviews/practice-profile/AllPracticeGroupsTable";
+import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
+import { AllPracticeGroupsTable } from "@/areas/reviews/standing/AllPracticeGroupsTable";
 import {
 	type ObservationFilter,
 	listedResultOf,
 	type SelectedObservationState,
-} from "@/areas/reviews/practice-profile/observation-filter";
-import { isNeverApplied, NEVER_APPLIED } from "@/areas/reviews/practice-profile/practice-folds";
+} from "@/areas/reviews/standing/observation-filter";
+import { isNeverApplied, NEVER_APPLIED } from "@/areas/reviews/standing/practice-folds";
 import {
 	practiceObservationsTab,
 	practiceTimeframe,
-} from "@/areas/reviews/practice-profile/practice-level-slots";
+} from "@/areas/reviews/standing/practice-level-slots";
 import {
 	REVIEW_SELECTION_CLEARED,
 	reviewRangeStart,
-} from "@/areas/reviews/practice-profile/practice-profile-search";
-import { PracticeGroupDetailLevel } from "@/areas/reviews/practice-profile/PracticeGroupDetailLevel";
-import {
-	PRACTICE_PROFILE_INTRO,
-	PRACTICE_PROFILE_TITLE,
-	PracticeProfilePageHeader,
-} from "@/areas/reviews/practice-profile/PracticeProfilePageHeader";
-import { PracticeStandingChips } from "@/areas/reviews/practice-profile/PracticeStandingChips";
-import {
-	AiChoiceStopsReviews,
-	firstRunApplies,
-	ProfileFirstRun,
-} from "@/areas/reviews/practice-profile/ProfileFirstRun";
-import { ProfileReviewLevel } from "@/areas/reviews/practice-profile/ProfileReviewLevel";
-import { ProfileReviewsLevel } from "@/areas/reviews/practice-profile/ProfileReviewsLevel";
-import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
+} from "@/areas/reviews/standing/practice-profile-search";
+import { PracticeGroupDetailLevel } from "@/areas/reviews/standing/PracticeGroupDetailLevel";
+import { PracticeStandingChips } from "@/areas/reviews/standing/PracticeStandingChips";
+import { PracticeStandingSummary } from "@/areas/reviews/standing/PracticeStandingSummary";
+import { ProfileReviewLevel } from "@/areas/reviews/standing/ProfileReviewLevel";
+import { ProfileReviewsLevel } from "@/areas/reviews/standing/ProfileReviewsLevel";
 import { sortPracticeGroups } from "@/areas/reviews/vocabulary/practice-group-list-order";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";
@@ -272,9 +273,14 @@ export function YourPractices() {
 			<PracticeProfilePageHeader
 				latestReview={composed.latestReview}
 				attempt={firstRun?.activeReview ?? firstRun?.finishedWithoutObservations}
-				counts={countPracticeStandings(practiceStandings)}
-				practiceCount={practiceStandings.length}
-				groupCount={groups.length}
+				standing={
+					<PracticeStandingSummary
+						counts={countPracticeStandings(practiceStandings)}
+						practiceCount={practiceStandings.length}
+						groupCount={groups.length}
+						loading={page.status === "loading"}
+					/>
+				}
 				loading={page.status === "loading"}
 			/>
 		),

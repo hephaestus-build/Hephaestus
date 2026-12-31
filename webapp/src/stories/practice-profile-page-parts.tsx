@@ -3,12 +3,13 @@ import {
 	PRACTICE_PROFILE_INTRO,
 	PRACTICE_PROFILE_TITLE,
 	PracticeProfilePageHeader,
-} from "@/areas/reviews/practice-profile/PracticeProfilePageHeader";
+} from "@/areas/mentoring/feedback/PracticeProfilePageHeader";
 import {
 	AiChoiceStopsReviews,
 	firstRunApplies,
 	ProfileFirstRun,
-} from "@/areas/reviews/practice-profile/ProfileFirstRun";
+} from "@/areas/mentoring/feedback/ProfileFirstRun";
+import { PracticeStandingSummary } from "@/areas/reviews/standing/PracticeStandingSummary";
 import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import type { FirstReviewInput } from "@/integrations/items/first-review";
@@ -35,9 +36,14 @@ export function practiceProfilePageParts({
 			<PracticeProfilePageHeader
 				latestReview={latestReview}
 				attempt={firstRun?.activeReview ?? firstRun?.finishedWithoutObservations}
-				counts={countPracticeStandings(practices)}
-				practiceCount={practices.length}
-				groupCount={groups.length}
+				standing={
+					<PracticeStandingSummary
+						counts={countPracticeStandings(practices)}
+						practiceCount={practices.length}
+						groupCount={groups.length}
+						loading={loading}
+					/>
+				}
 				loading={loading}
 			/>
 		),

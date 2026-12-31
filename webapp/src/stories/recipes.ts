@@ -128,7 +128,7 @@ export const recipes = [
 			{ label: "Filter toolbar", href: patternDocs("results", "FilterToolbar") },
 			{
 				label: "Practice observations",
-				href: "./?path=/docs/product-reviews-practice-profile-practiceobservations--docs",
+				href: "./?path=/docs/product-reviews-standing-practiceobservations--docs",
 			},
 		],
 	},
