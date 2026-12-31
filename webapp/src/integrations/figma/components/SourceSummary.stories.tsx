@@ -5,7 +5,7 @@ import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { SourceSummary } from "./SourceSummary";
-import { boardPage } from "./work-example";
+import { boardPage } from "./work-fixtures";
 
 const project = exampleReference({
 	provider: "FIGMA",

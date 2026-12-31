@@ -1,10 +1,9 @@
-import type { UserInfo, WorkItem } from "@/api/types.gen";
+import type { WorkItem } from "@/api/types.gen";
 import { useArtwork } from "@/integrations/artwork";
 import { isAvailableReference } from "@/lib/item-reference";
 
-export type ReferencedWork = Pick<WorkItem, "reference"> & {
-	author?: Pick<UserInfo, "reference">;
-} & (Pick<WorkItem, "state" | "isDraft"> | { state?: never; isDraft?: never });
+export type ReferencedWork = Pick<WorkItem, "reference"> &
+	(Pick<WorkItem, "state" | "isDraft"> | { state?: never; isDraft?: never });
 
 /** The reference can omit the current state even when the work supplies it. */
 export function useWorkReference({ reference, state, isDraft }: ReferencedWork) {

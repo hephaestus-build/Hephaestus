@@ -1,18 +1,11 @@
 import type { WorkNoun, ProviderOrigin } from "@/api/types.gen";
-import {
-	isAvailableReference,
-	isVisibleReference,
-	type Fact,
-	refKey,
-	type ProviderReference,
-} from "@/lib/item-reference";
+import { isVisibleReference, refKey, type ProviderReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
-import { andList, hasText } from "@/lib/text";
+import { andList } from "@/lib/text";
 import { count, countable } from "@/lib/work-nouns";
 import {
 	describeText,
 	isNumbered,
-	placeName,
 	referenceScope,
 	unavailableText,
 	type NumberedRef,
@@ -191,39 +184,6 @@ export type SentencePart = string | ProviderReference | Mention | GroupPart;
 /** A single stream of words, references and punctuation for the page and the plain writer. */
 export function sentence(...parts: SentencePart[]) {
 	return parts;
-}
-
-/** The descriptor supplies a past-tense verb for this event, independent of the current lifecycle. */
-export function activity(actor: ProviderReference, verb: Fact, target: ProviderReference) {
-	if (!isVisibleReference(target) || !isVisibleReference(actor)) {
-		return sentence(unavailableText);
-	}
-	const place =
-		isAvailableReference(target.place) && hasText(placeName(target)) ? ["in", target.place] : [];
-	if (!hasText(target.nativeLabel) && hasText(target.title)) {
-		return sentence(actor, verb.name, "“", target, "”", ...place);
-	}
-	if (place.length > 0 && hasText(target.nativeLabel)) {
-		const work = isNumbered(target) ? mention(target, "number") : mention(target, "short");
-		return sentence(actor, verb.name, work, ...place);
-	}
-	return sentence(actor, verb.name, target);
-}
-
-/** Pass the pending checks from the read, without inferring their state from another revision. */
-export function waitingFor(checks: readonly ProviderReference[], target: ProviderReference) {
-	if (!isVisibleReference(target) || checks.some((check) => !isVisibleReference(check))) {
-		return sentence(unavailableText);
-	}
-	if (checks.length === 0) {
-		return sentence();
-	}
-	return sentence(
-		"Waiting for",
-		group(checks, { variant: "count" }),
-		"on",
-		isNumbered(target) ? mention(target, "number") : target,
-	);
 }
 
 export function planSentence(parts: readonly SentencePart[]) {

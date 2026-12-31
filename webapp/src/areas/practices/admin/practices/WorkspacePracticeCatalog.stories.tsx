@@ -196,19 +196,19 @@ const meta = preview.meta({
 						args.onFocusFilterChange(focusFilter);
 						patch({ focusFilter });
 					}}
-					onSetGroupVisual={(slug, visual) => {
-						args.onSetGroupVisual(slug, visual);
+					onSetGroupVisual={(changed, visual) => {
+						args.onSetGroupVisual(changed, visual);
 						patch({
 							groups: view.groups.map((group) =>
-								group.slug === slug ? { ...group, ...visual } : group,
+								group.slug === changed.slug ? { ...group, ...visual } : group,
 							),
 						});
 					}}
-					onSetGroupShownToDevelopers={(slug, shownToPeople) => {
-						args.onSetGroupShownToDevelopers(slug, shownToPeople);
+					onSetGroupShownToDevelopers={(changed, shownToPeople) => {
+						args.onSetGroupShownToDevelopers(changed, shownToPeople);
 						patch({
 							groups: view.groups.map((group) =>
-								group.slug === slug ? { ...group, shownToPeople } : group,
+								group.slug === changed.slug ? { ...group, shownToPeople } : group,
 							),
 						});
 					}}
@@ -279,7 +279,7 @@ export const ArrowsInTheColorGridSaveNothing = meta.story({
 
 		await userEvent.keyboard("{Enter}");
 		await expect(args.onSetGroupVisual).toHaveBeenCalledOnce();
-		await expect(args.onSetGroupVisual).toHaveBeenCalledWith(longNamedGroup.slug, { color: "sky" });
+		await expect(args.onSetGroupVisual).toHaveBeenCalledWith(longNamedGroup, { color: "sky" });
 	},
 });
 
@@ -569,7 +569,7 @@ export const GroupLeavesWithItsFocusedActions = meta.story({
 					<WorkspacePracticeCatalog
 						{...args}
 						{...view}
-						onDeleteGroup={(slug) => {
+						onDeleteGroup={({ slug }) => {
 							patch({ pending: { ...args.pending, groupSlugs: new Set([slug]) } });
 							void standInRequest().then(() =>
 								patch({

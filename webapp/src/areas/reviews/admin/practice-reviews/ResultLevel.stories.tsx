@@ -11,7 +11,7 @@ import {
 import { FEEDBACK_DECISION_DEFS } from "@/areas/reviews/vocabulary/feedback-decision-defs";
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
-import { first as recordedDiff } from "@/integrations/citations/reviewed-examples";
+import { first as recordedDiff } from "@/integrations/citations/reviewed-fixtures";
 import { formatDate, formatTime } from "@/lib/dates";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";

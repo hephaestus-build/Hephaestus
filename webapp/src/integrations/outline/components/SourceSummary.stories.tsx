@@ -5,7 +5,7 @@ import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { SourceSummary } from "./SourceSummary";
-import { documentPage } from "./work-example";
+import { documentPage } from "./work-fixtures";
 
 const { reference } = documentPage.work.item;
 const author = exampleReference({

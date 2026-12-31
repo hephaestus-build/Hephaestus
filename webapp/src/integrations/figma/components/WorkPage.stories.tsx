@@ -6,7 +6,7 @@ import { ownBoard } from "@/integrations/figma/items/board/own-board";
 import { itemPageParts, itemPageReview } from "@/stories/integrations/item-page-parts";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { boardPage } from "./work-example";
+import { boardPage } from "./work-fixtures";
 import { WorkPage } from "./WorkPage";
 
 const { reference } = boardPage.work.item;

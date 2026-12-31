@@ -1,9 +1,9 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import * as d from "@/integrations/outline/foundations/day";
-import { examples } from "@/integrations/outline/foundations/examples";
-import { referenceExample } from "@/integrations/outline/foundations/reference-example";
+import { examples } from "@/integrations/outline/foundations/component-fixtures";
+import * as d from "@/integrations/outline/foundations/fixtures";
+import { referenceExample } from "@/integrations/outline/foundations/reference-fixtures";
 import { NativeEvidence } from "@/integrations/outline/items/document/Preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
 

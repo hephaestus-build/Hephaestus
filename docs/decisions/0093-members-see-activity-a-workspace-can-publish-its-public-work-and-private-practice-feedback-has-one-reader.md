@@ -145,4 +145,4 @@ The public activity page of a workspace is under `/w/<slug>` on the instance hos
 
 ## Update — 2026-12-31: Work puts no number beside a person
 
-[ADR 0205](0205-work-shows-the-work-and-puts-no-number-beside-a-person.md) replaces rules 4 and 5, and rule 2 for a table of people. Positions are gone, so rule 14 has none to compute.
+[ADR 0205](0205-work-shows-the-work-and-puts-no-number-beside-a-person.md) replaces rules 4 and 5, and rule 2 for a table of people. It also ends the weekly limit of rule 3: a chart can count by day. Positions are gone, so rule 14 has none to compute.

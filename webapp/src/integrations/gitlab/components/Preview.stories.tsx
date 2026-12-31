@@ -1,12 +1,34 @@
+import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import { preview as sample } from "@/integrations/gitlab/foundations/Lifecycle/examples";
-import { GuideSample } from "@/integrations/gitlab/foundations/Lifecycle/GuideSample";
+import type { Register } from "@/integrations/define-integration";
+import { GitLabPreview } from "@/integrations/gitlab/components/Preview";
+import * as x from "@/integrations/gitlab/foundations/fixtures";
+import { preview as sample } from "@/integrations/gitlab/foundations/fixtures";
+import { referenceExample } from "@/integrations/gitlab/foundations/reference-fixtures";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { NativePreview } from "./Preview";
 
-import { expect } from "storybook/test";
-
-import { referenceExample } from "@/integrations/gitlab/foundations/Lifecycle/reference-example";
-import { ItemReference } from "@/integrations/items/ItemReference";
+const mergeRequestExample = (r: Register) => (
+	<GitLabPreview
+		to={x.preview.to}
+		register={r}
+		facts={{
+			...x.preview.facts,
+			checks: [
+				{
+					availability: "AVAILABLE",
+					origin: x.preview.to.origin,
+					id: "1843",
+					kind: "scm.pipeline",
+					nativeLabel: "#1843",
+					title: "Pipeline",
+					noun: { one: "pipeline", many: "pipelines" },
+					state: { code: "RUNNING", name: "Running" },
+				},
+			],
+		}}
+	/>
+);
 
 /** Preview a GitLab merge request without leaving the current page. */
 const meta = preview.meta({
@@ -21,7 +43,7 @@ export const Dark = meta.story({ globals: { theme: "dark" } });
 export const Phone = meta.story({ globals: { viewport: { value: "reflow" } } });
 
 export const MergeRequest = meta.story({
-	render: () => <GuideSample id="GL-231" />,
+	render: () => mergeRequestExample("native"),
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Merge request")).toBeVisible();
 		await expect(canvas.getByText("harbor/catalog!42")).toBeVisible();
@@ -34,9 +56,11 @@ export const MergeRequest = meta.story({
 });
 export const MergeRequestPhone = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
-	render: () => <GuideSample id="GL-231" register="compact" />,
+	render: () => mergeRequestExample("compact"),
 });
-export const JobFailed = meta.story({ render: () => <GuideSample id="GL-214" /> });
+export const JobFailed = meta.story({
+	render: () => <GitLabPreview {...x.preview} register="native" />,
+});
 
 export const ConfidentialTask = meta.story({
 	render: () => (

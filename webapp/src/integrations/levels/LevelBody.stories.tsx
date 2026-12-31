@@ -6,7 +6,7 @@ import type { VisibleReference } from "@/api/types.gen";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { Button } from "@/components/ui/button";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { openPull } from "@/integrations/items/token-examples";
+import { openPull } from "@/integrations/items/token-fixtures";
 import { refKey } from "@/lib/item-reference";
 import { withPageBehind } from "@/stories/decorators";
 import { board, issue, merge, notes, thread } from "@/stories/integrations/examples";
@@ -15,7 +15,7 @@ import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 
 import { LevelBlock, LevelBody } from "./LevelBody";
-import { LevelEmpty, LevelError, LevelLoading } from "./LevelStates";
+import { LevelError, LevelLoading } from "./LevelStates";
 
 const noop = () => undefined;
 
@@ -121,17 +121,6 @@ export const Default = meta.story({
 		await expect(level.getByRole("heading", { name: "Review requested 3" })).toBeVisible();
 		await expect(level.getByRole("heading", { name: "Open work 6" })).toBeVisible();
 		await expect(level.getByRole("button", { name: "Copy link" })).toBeVisible();
-	},
-});
-
-export const Empty = meta.story({
-	args: {
-		children: (
-			<LevelEmpty
-				title="No work here this week"
-				description="Work appears here after somebody opens, reviews or merges something in api."
-			/>
-		),
 	},
 });
 

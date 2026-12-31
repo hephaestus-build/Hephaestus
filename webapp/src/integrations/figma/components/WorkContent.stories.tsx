@@ -2,7 +2,7 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { FigJamNode, FigJamNoteNode } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { boardPage } from "./work-example";
+import { boardPage } from "./work-fixtures";
 import { WorkContent } from "./WorkContent";
 
 const { board } = boardPage;

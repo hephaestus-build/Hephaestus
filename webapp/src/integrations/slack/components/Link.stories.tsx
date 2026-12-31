@@ -1,23 +1,24 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import { sources } from "@/integrations/slack/foundations/Brand/sources";
-import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
+import { slackSurface } from "@/stories/integrations/slack-surface";
 import { Link } from "./Link";
+
+const threads = "https://slack.com/help/articles/115000769927";
 
 const meta = preview.meta({
 	component: Link,
 	args: { text: "River route" },
-	decorators: [sampleSurface],
-	parameters: { layout: "padded", docs: partDocs("Link") },
+	decorators: [slackSurface],
+	parameters: { layout: "padded" },
 });
 export const Default = meta.story();
 export const Destination = meta.story({
-	args: { text: "Use threads in Slack", href: sources.thread },
+	args: { text: "Use threads in Slack", href: threads },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.tab();
 		const link = canvas.getByRole("link", { name: /Use threads in Slack/u });
 		await expect(link).toHaveFocus();
-		await expect(link).toHaveAttribute("href", sources.thread);
+		await expect(link).toHaveAttribute("href", threads);
 	},
 });
 export const NoDestination = meta.story({ args: { href: "/local" } });

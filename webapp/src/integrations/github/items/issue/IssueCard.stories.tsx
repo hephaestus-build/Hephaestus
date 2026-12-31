@@ -1,22 +1,31 @@
-import { expect } from "storybook/test";
+import { BlockedIcon } from "@primer/octicons-react";
+import { cn } from "cn";
 import preview from "#.storybook/preview";
-import { Sample } from "@/integrations/github/foundations/Samples";
+import { GitHubReference } from "@/integrations/github/components/Reference";
+import { issues } from "@/integrations/github/components/states";
+import * as f from "@/integrations/github/foundations/fixtures";
+import { GitHubHeading } from "@/integrations/github/items/pull-request/Work";
+import s from "@/integrations/github/foundations/Primer.module.css";
 
 const meta = preview.meta({ parameters: { layout: "padded" } });
-
-/** Show the type, labels and people on one issue. */
-export const Default = meta.story({
-	render: () => <Sample ids={[251]} />,
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Bug")).toBeVisible();
-		await expect(canvas.getByText("help wanted")).toBeVisible();
-		await expect(canvas.queryByText("bug")).toBeNull();
-	},
+export const Issue = meta.story({
+	render: () => (
+		<GitHubHeading
+			work={{
+				title: f.issue.title,
+				reference: "#317",
+				state: issues.OPEN,
+				repository: f.repository,
+			}}
+		/>
+	),
 });
-export const Issue = meta.story({ render: () => <Sample ids={[11]} /> });
-export const Types = meta.story({ render: () => <Sample ids={[12, 13, 14, 15]} /> });
-export const Dependencies = meta.story({ render: () => <Sample ids={[17]} /> });
-export const Phone = meta.story({
-	globals: { viewport: { value: "reflow" } },
-	render: () => <Sample ids={[251]} register="compact" />,
+export const Dependencies = meta.story({
+	render: () => (
+		<div className={cn(s.base, s.group)}>
+			<BlockedIcon />
+			Blocked by <GitHubReference place={{ kind: "number", number: 320 }} />{" "}
+			<bdi>{f.subIssues[2].title}</bdi>
+		</div>
+	),
 });

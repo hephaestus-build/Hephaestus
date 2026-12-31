@@ -1,11 +1,9 @@
 import preview from "#.storybook/preview";
-import { caption } from "@/integrations/figma/foundations/caption";
 import { DevStatus } from "./Design";
 
 const meta = preview.meta({
 	component: DevStatus,
 	parameters: { layout: "padded" },
-	decorators: [caption("DevStatus")],
 	args: { handoff: { status: "READY_FOR_DEV", changed: true } },
 });
 export const Default = meta.story({});

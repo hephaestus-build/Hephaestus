@@ -5,7 +5,7 @@ import { expectSettledVisible, settledPopup } from "@/stories/overlay";
 import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { ItemReference, ItemScope } from "./ItemReference";
-import { articleRef, facts, merge, mirror, pull, sam, unavailable } from "./token-examples";
+import { articleRef, facts, merge, mirror, pull, sam, unavailable } from "./token-fixtures";
 
 /** The preview loads its code when it opens. */
 const LOADED = { timeout: 3000 };

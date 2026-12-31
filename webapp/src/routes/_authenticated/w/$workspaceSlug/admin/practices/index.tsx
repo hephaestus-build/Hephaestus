@@ -254,9 +254,6 @@ function PracticeCatalogRoute() {
 				parseAs: "blob",
 				throwOnError: true,
 			});
-			if (!(data instanceof Blob)) {
-				throw new Error("The download did not return a ZIP archive.");
-			}
 			saveBlobFile(data, `${practiceSlug}.zip`);
 		},
 		onError: () =>
@@ -410,14 +407,29 @@ function PracticeCatalogRoute() {
 		scope: practiceCatalogStructureScope(workspaceSlug),
 	});
 
-	// Closes only the practice level, so the reader lands back in the catalog they were working through.
-	const adoptReviewedPractice = async (depth: number) => {
-		const entry = detailStack[depth];
-		const query = levelQueries[depth];
-		const preview = practiceAdoptionAt(query);
-		if (!entry || !query || !preview) {
-			return;
+	// A 412 means that the preview no longer holds. The level reads it again and asks for a new
+	// confirmation; when that read fails, the level shows the failure with Retry.
+	const adoptGroup = async (preview: GroupAdoptionPreview, entry: LevelEntry, depth: number) => {
+		setStaleLevelKey(null);
+		try {
+			await adoptCatalogGroup.mutateAsync({
+				path: { workspaceSlug, slug: entry.id },
+				headers: { "If-Match": preview.etag },
+			});
+		} catch (error) {
+			if (problemStatusOf(error) === 412) {
+				await levelQueries[depth]?.refetch();
+				setStaleLevelKey(detailStackKey(entry));
+			}
 		}
+	};
+
+	// Closes only the practice level, so the reader lands back in the catalog they were working through.
+	const adoptPractice = async (
+		preview: PracticeAdoptionPreview,
+		entry: LevelEntry,
+		depth: number,
+	) => {
 		setStaleLevelKey(null);
 		try {
 			const adopted = await adoptCatalogPractice.mutateAsync({
@@ -435,18 +447,13 @@ function PracticeCatalogRoute() {
 				toast.error("We could not add the practice. Try again.");
 				return;
 			}
-			const refreshed = await query.refetch();
-			const current = practiceAdoptionAt(refreshed);
-			if (current?.availability === "ADOPTED") {
+			const refreshed = practiceAdoptionAt(await levelQueries[depth]?.refetch());
+			if (refreshed?.availability === "ADOPTED") {
 				await invalidateCatalogQueries();
 				toast.info("This practice is already in the workspace");
 				stackControls.close(depth);
-			} else if (current) {
-				setStaleLevelKey(detailStackKey(entry));
 			} else {
-				toast.error(
-					"The catalog changed, and we could not reload the preview. Reopen the practice, then try again.",
-				);
+				setStaleLevelKey(detailStackKey(entry));
 			}
 		}
 	};
@@ -456,15 +463,13 @@ function PracticeCatalogRoute() {
 	const treeFailure = readFailure([groupsQuery, practicesQuery]);
 	let catalogTree: ReactNode;
 	if (treeFailure?.refused !== true && groups !== undefined && practices !== undefined) {
-		const updateGroup = async (groupSlug: string, patch: Partial<UpdatePracticeGroupRequest>) => {
-			const group = groups.find(({ slug }) => slug === groupSlug);
-			return group
-				? catalog.updateGroup.mutateAsync({
-						path: { workspaceSlug, groupSlug },
-						body: groupDetails(group, patch),
-					})
-				: Promise.reject(new Error(`No group ${groupSlug}`));
-		};
+		// The patch fills only what the reader edited. The rest comes from the newest list, because a
+		// dialog keeps the group it opened with. A group that is gone goes to the server, which refuses it.
+		const updateGroup = async (group: PracticeGroup, patch: Partial<UpdatePracticeGroupRequest>) =>
+			catalog.updateGroup.mutateAsync({
+				path: { workspaceSlug, groupSlug: group.slug },
+				body: groupDetails(groups.find(({ slug }) => slug === group.slug) ?? group, patch),
+			});
 		catalogTree = (
 			<>
 				{treeFailure !== undefined && (
@@ -523,28 +528,28 @@ function PracticeCatalogRoute() {
 							return false;
 						}
 					}}
-					onUpdateGroup={async (groupSlug, details) => {
+					onUpdateGroup={async (group, details) => {
 						try {
-							await updateGroup(groupSlug, details);
+							await updateGroup(group, details);
 							return true;
 						} catch {
 							return false;
 						}
 					}}
-					onSetGroupShownToDevelopers={(groupSlug, shownToPeople) => {
-						void updateGroup(groupSlug, { shownToPeople }).catch(() => undefined);
+					onSetGroupShownToDevelopers={(group, shownToPeople) => {
+						void updateGroup(group, { shownToPeople }).catch(() => undefined);
 					}}
 					removedFocusId={HEADING_ID}
-					onDeleteGroup={(groupSlug) => {
+					onDeleteGroup={(group) => {
 						groupDeleted.current = false;
-						setDeletingGroup(groups.find((group) => group.slug === groupSlug) ?? null);
+						setDeletingGroup(group);
 					}}
 					onResetGroup={(groupSlug) => catalogReset.open({ kind: "group", slug: groupSlug })}
 					onReorderGroups={(slugs) =>
 						catalog.reorderGroups.mutate({ path: { workspaceSlug }, body: { slugs } })
 					}
-					onSetGroupVisual={(groupSlug, patch) => {
-						void updateGroup(groupSlug, patch).catch(() => undefined);
+					onSetGroupVisual={(group, patch) => {
+						void updateGroup(group, patch).catch(() => undefined);
 					}}
 					onDeletePractice={setDeletingPractice}
 					onStopPractice={stopPractice}
@@ -707,32 +712,6 @@ function PracticeCatalogRoute() {
 		const levelPending = query === undefined || query.isPending;
 		if (entry.kind === "catalog-group") {
 			const groupPreview = groupAdoptionAt(query);
-			const adoptGroup = async () => {
-				const preview = groupAdoptionAt(query);
-				if (!query || !preview) {
-					return;
-				}
-				setStaleLevelKey(null);
-				try {
-					await adoptCatalogGroup.mutateAsync({
-						path: { workspaceSlug, slug: entry.id },
-						headers: { "If-Match": preview.etag },
-					});
-				} catch (error) {
-					// Same failure as a practice's, so the same recovery: refresh in place.
-					if (problemStatusOf(error) !== 412) {
-						return;
-					}
-					const refreshed = await query.refetch();
-					if (refreshed.isSuccess) {
-						setStaleLevelKey(detailStackKey(entry));
-					} else {
-						toast.error(
-							"The catalog changed, and we could not reload the group plan. Reopen the group, then try again.",
-						);
-					}
-				}
-			};
 			const failure = readFailure([query]);
 			let state: GroupAdoptionState;
 			if (failure !== undefined) {
@@ -757,8 +736,8 @@ function PracticeCatalogRoute() {
 					onOpenPractice={(catalogSlug) =>
 						stackControls.open({ kind: "catalog-practice", id: catalogSlug })
 					}
-					onConfirm={() => {
-						void adoptGroup();
+					onConfirm={(preview) => {
+						void adoptGroup(preview, entry, level.depth);
 					}}
 				/>
 			);
@@ -840,8 +819,8 @@ function PracticeCatalogRoute() {
 				nested={level.nested}
 				path={pathAt(level)}
 				state={state}
-				onAdopt={() => {
-					void adoptReviewedPractice(level.depth);
+				onAdopt={(preview) => {
+					void adoptPractice(preview, entry, level.depth);
 				}}
 			/>
 		);

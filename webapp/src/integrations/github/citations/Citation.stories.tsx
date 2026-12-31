@@ -1,20 +1,31 @@
 import { cn } from "cn";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import type { Register } from "@/integrations/define-integration";
+import { GitHubComment } from "@/integrations/github/components/Comment";
 import { GitHubDiff } from "@/integrations/github/components/Diff";
-import { referenceExample } from "@/integrations/github/components/example";
 import { NativeEvidence } from "@/integrations/github/components/Preview";
+import { referenceExample } from "@/integrations/github/components/reference-fixtures";
+import * as f from "@/integrations/github/foundations/fixtures";
 import {
 	diff,
 	log,
 	previewData,
 	thread,
 	reviewer,
-} from "@/integrations/github/foundations/examples";
-import { Sample } from "@/integrations/github/foundations/Samples";
+} from "@/integrations/github/foundations/fixtures";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import s from "@/integrations/github/foundations/Primer.module.css";
+
+const patchExample = (r: Register) => (
+	<NativeEvidence
+		register={r}
+		to={f.previewData.to}
+		facts={{ evidence: { kind: "diff", text: f.diff.text, location: f.diff.location } }}
+	/>
+);
+
 /** Read the lines, comment or log that support a review. */
 const meta = preview.meta({
 	component: ItemReference,
@@ -41,13 +52,31 @@ export const Phone = meta.story({
 		await expectNoPageOverflow();
 	},
 });
-export const Patch = meta.story({ render: () => <Sample ids={[242]} /> });
-export const Comment = meta.story({ render: () => <Sample ids={[243]} /> });
-export const Log = meta.story({ render: () => <Sample ids={[244]} /> });
-export const NoDescription = meta.story({ render: () => <Sample ids={[245]} /> });
+export const Patch = meta.story({ render: () => patchExample("native") });
+export const Comment = meta.story({
+	render: () => (
+		<NativeEvidence
+			to={f.previewData.to}
+			facts={{
+				evidence: { kind: "comment", text: f.response.body, location: "src/service-day.ts" },
+			}}
+		/>
+	),
+});
+export const Log = meta.story({
+	render: () => (
+		<NativeEvidence
+			to={f.previewData.to}
+			facts={{ evidence: { kind: "log", text: f.log.text, location: f.log.location } }}
+		/>
+	),
+});
+export const NoDescription = meta.story({
+	render: () => <GitHubComment comment={{ author: f.author, when: "yesterday", body: "" }} />,
+});
 export const Compact = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	render: () => <Sample ids={[242]} register="compact" />,
+	render: () => patchExample("compact"),
 });
 export const SelectedOldAndNewLines = meta.story({
 	render: () => (

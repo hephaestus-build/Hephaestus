@@ -1,6 +1,0 @@
-.clearance {
-	display: inline-flex;
-	padding: var(--space);
-	outline: var(--gh-1) dashed var(--gh-muted);
-	background: var(--gh-subtle);
-}

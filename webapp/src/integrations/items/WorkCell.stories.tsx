@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { minutesBefore } from "@/stories/story-clock";
-import { merge, sam } from "./token-examples";
+import { merge, sam } from "./token-fixtures";
 import { columns as fields } from "./work-columns";
 import type { WorkListItem } from "./work-list-item";
 import { WorkCell, workColumns } from "./WorkCell";

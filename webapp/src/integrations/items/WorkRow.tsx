@@ -1,5 +1,5 @@
 import { Suspense, use, type ReactElement, type ReactNode } from "react";
-import type { ProviderReference, VisibleReference, WorkItem } from "@/api/types.gen";
+import type { ProviderReference, VisibleReference } from "@/api/types.gen";
 import { MetaRow } from "@/components/patterns/content/MetaRow";
 import { WorkLink, WorkWorkspace } from "@/components/patterns/details/WorkLink";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -7,7 +7,6 @@ import { useArtwork } from "@/integrations/artwork";
 import type { ItemLinks, NativeWorkProps, WorkReason } from "@/integrations/define-integration";
 import { ItemReference, useRefScope } from "@/integrations/items/ItemReference";
 import { describeRef, richDetails } from "@/integrations/items/ladder";
-import { type ReferencedWork, useWorkReference } from "@/integrations/items/work-reference";
 import { typeOfReference } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
 import { capitalise, hasText } from "@/lib/text";
@@ -15,8 +14,8 @@ import { capitalise, hasText } from "@/lib/text";
 import type { WorkListItem } from "./work-list-item";
 
 export interface WorkRowProps extends Pick<ItemLinks, "itemLink" | "personLink" | "placeLink"> {
-	/** The work with as much as the read gives: a listed item, the item, or only its reference. */
-	item: WorkListItem | WorkItem | ReferencedWork | VisibleReference;
+	/** A listed item, or only the reference where the read gives no more. */
+	item: WorkListItem | VisibleReference;
 	/** The item's address, where the read gives one that the reference does not carry. */
 	itemId?: string | null;
 	/** The list or the group around the row already names the place. */
@@ -29,17 +28,6 @@ export interface WorkRowProps extends Pick<ItemLinks, "itemLink" | "personLink" 
 	aside?: ReactNode;
 }
 
-function isWorkItem(item: WorkRowProps["item"]): item is WorkItem {
-	return "type" in item && "isDraft" in item && "id" in item;
-}
-
-function authorOf(item: WorkRowProps["item"]): ProviderReference | undefined {
-	if ("tool" in item) {
-		return item.people.find(({ role }) => role === "author")?.person.account;
-	}
-	return "reference" in item ? item.author?.reference : undefined;
-}
-
 function Summary({
 	item,
 	itemId,
@@ -48,12 +36,7 @@ function Summary({
 	...props
 }: WorkRowProps & Pick<NativeWorkProps, "size">) {
 	const listed = "tool" in item ? item : undefined;
-	const work = isWorkItem(item) ? item : undefined;
-	const stated = "reference" in item && !("tool" in item) ? item : undefined;
-	const original = "reference" in item ? item.reference : item;
-	const reference = useWorkReference(
-		work ? { ...work, reference: original } : (stated ?? { reference: original }),
-	);
+	const reference = "tool" in item ? item.reference : item;
 	const artwork = useArtwork(
 		isAvailableReference(reference) ? reference.origin.provider : undefined,
 	);
@@ -89,7 +72,7 @@ function Summary({
 		) : (
 			<Plain
 				reference={reference}
-				author={authorOf(item)}
+				author={listed?.people.find(({ role }) => role === "author")?.person.account}
 				title={
 					given ? (
 						<InlineLink render={given}>
@@ -106,9 +89,8 @@ function Summary({
 		);
 	// The tool draws work that is there. The reference says in its own words what is not.
 	let summary = plain;
-	const code = listed ?? work;
-	if (active && code && View) {
-		summary = <View {...shared} item={code} />;
+	if (active && listed && View) {
+		summary = <View {...shared} item={listed} />;
 	} else if (active && Source) {
 		summary = <Source {...shared} listed={listed} />;
 	}

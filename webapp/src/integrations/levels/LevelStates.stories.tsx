@@ -3,13 +3,12 @@ import { expect, fn, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
-import { Button } from "@/components/ui/button";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 
 import { LevelBody } from "./LevelBody";
-import { LevelEmpty, LevelError, LevelLoading, LevelNotAvailable } from "./LevelStates";
+import { LevelError, LevelLoading, LevelNotAvailable } from "./LevelStates";
 
 const noop = () => undefined;
 
@@ -36,11 +35,10 @@ function PlaceLevelExample({ children }: { children: ReactNode }) {
 }
 
 const onRetry = fn();
-const onClear = fn();
 
 const meta = preview.meta({
 	component: LevelLoading,
-	subcomponents: { LevelEmpty, LevelError, LevelNotAvailable },
+	subcomponents: { LevelError, LevelNotAvailable },
 	tags: ["drawer-level"],
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [
@@ -68,33 +66,6 @@ export const Loading = meta.story({
 
 /** The caller knows how many rows come, so the level does not jump when they arrive. */
 export const LoadingTwelveRows = meta.story({ args: { rows: 12 } });
-
-export const Empty = meta.story({
-	render: () => (
-		<LevelEmpty
-			title="No work here this week"
-			description="Work appears here after somebody opens, reviews or merges something in api."
-		/>
-	),
-});
-
-export const EmptyWithAction = meta.story({
-	render: () => (
-		<LevelEmpty
-			title="No work matches your filters"
-			action={
-				<Button variant="outline" onClick={onClear}>
-					Clear filters
-				</Button>
-			}
-		/>
-	),
-	play: async ({ userEvent }) => {
-		const level = within(await settledDrawerPanel());
-		await userEvent.click(level.getByRole("button", { name: "Clear filters" }));
-		await expect(onClear).toHaveBeenCalledOnce();
-	},
-});
 
 export const ErrorState = meta.story({
 	name: "Error",

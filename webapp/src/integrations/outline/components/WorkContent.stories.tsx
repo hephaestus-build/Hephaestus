@@ -10,7 +10,7 @@ import {
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore } from "@/stories/story-clock";
-import { documentDetail, documentOrigin } from "./work-example";
+import { documentDetail, documentOrigin } from "./work-fixtures";
 import { WorkContent, DocumentRevisions } from "./WorkContent";
 
 const author = exampleReference({
