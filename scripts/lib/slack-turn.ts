@@ -104,13 +104,13 @@ export function receivedCalls(text: string): ReceivedCall[] {
 	});
 }
 
-/** What the server records of the drill's one Slack turn and of the outbox post of its reply. */
+/** What the owner sees of the drill's one Slack turn, and the receipt that the outbox keeps of its reply. */
 export interface SlackTurnState {
 	status: string;
 	answer: string;
 	/** The `ts` that Slack gave the posted reply, once the server settled it. */
 	replyTs: string | null;
-	/** The state of the reply, with its stop reason: `DONE`, `FAILED:REJECTED`; null before one exists. */
+	/** The delivery that the owner sees on the question (`SlackDelivery`); null before the server names one. */
 	post: string | null;
 }
 
@@ -121,9 +121,17 @@ export function slackReplyTs(receipt: string): string | null {
 		: asString(asRecord(parseJson(receipt), "Slack receipt").ts, "Slack receipt ts");
 }
 
+/** The owner sees this delivery once Slack confirmed the post. */
+const SLACK_DELIVERED = "DELIVERED";
+
+/** The owner sees the reply as delivered, and `reply` is the post whose `ts` the outbox confirmed. */
+export function slackReplyConfirmed(reply: ReceivedCall, turn: SlackTurnState | null): boolean {
+	return turn?.post === SLACK_DELIVERED && reply.ts !== null && reply.ts === turn.replyTs;
+}
+
 /**
- * Why the server gave up on the Slack reply: the turn failed or stopped, or the outbox post ended `FAILED`,
- * `CANCELLED` or `UNCERTAIN`, before or after Slack accepted it. Null while neither shows a failure.
+ * Why the server gave up on the Slack reply: the turn failed or stopped, or the owner sees a delivery that is neither
+ * `PENDING` nor `DELIVERED`, before or after Slack accepted the post. Null while neither shows a failure.
  */
 export function slackDeliveryFailure(state: SlackTurnState | null): string | null {
 	if (state === null) {
@@ -132,11 +140,8 @@ export function slackDeliveryFailure(state: SlackTurnState | null): string | nul
 	if (state.status === "FAILED" || state.status === "STOPPED") {
 		return `the Slack turn is ${state.status}`;
 	}
-	if (
-		state.post !== null &&
-		["FAILED", "CANCELLED", "UNCERTAIN"].includes(state.post.split(":")[0] ?? "")
-	) {
-		return `the server's Slack post is ${state.post}`;
+	if (state.post !== null && state.post !== "PENDING" && state.post !== SLACK_DELIVERED) {
+		return `the owner sees the Slack delivery ${state.post}`;
 	}
 	return null;
 }
@@ -163,10 +168,11 @@ function summary(calls: readonly ReceivedCall[]): string {
 const isPost = (call: ReceivedCall) => call.method === "chat.postMessage";
 
 /**
- * Waits until the fake accepted the reply's `chat.postMessage` and the outbox committed that post's `ts` for the
- * answer of this turn. The fake answers the moment a call arrives. After each wait the server's record is read, so a
- * failed turn, a failed, cancelled or uncertain post, and a post that the fake refused, each end the wait at once,
- * before and after the fake accepted a post.
+ * Waits until the fake accepted the reply's `chat.postMessage`, the outbox committed that post's `ts` for the answer of
+ * this turn, and the owner sees the delivery as confirmed. The confirmation reaches the owner after the outbox has the
+ * `ts`. The fake answers the moment a call arrives. After each wait the server's record is read, so a failed turn, a
+ * failed or uncertain delivery, and a post that the fake refused, each end the wait at once, before and after the fake
+ * accepted a post.
  *
  * The deadline bounds every call: each gets the time left as a signal that aborts it, which kills the process behind
  * it, and the wait returns at the deadline even for a call that ignores its signal. No call starts when no time is
@@ -229,10 +235,12 @@ export async function awaitSlackReply(
 			if (failure !== null) {
 				throw new Error(`turn roll: the Slack reply failed: ${failure}`);
 			}
-			const replyTs = state?.status === "DONE" ? state.replyTs : null;
-			const mine = replyTs === null ? undefined : posts.find((post) => post.ts === replyTs);
-			if (state !== null && mine !== undefined) {
-				return { reply: mine, turn: state };
+			if (state?.status === "DONE") {
+				const turn = state;
+				const mine = posts.find((post) => slackReplyConfirmed(post, turn));
+				if (mine !== undefined) {
+					return { reply: mine, turn };
+				}
 			}
 		}
 	} finally {

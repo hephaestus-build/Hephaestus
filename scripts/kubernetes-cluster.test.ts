@@ -808,21 +808,20 @@ await test("the drill ends its wait for the Slack reply when the server records 
 	for (const state of [
 		turn("QUEUED", null),
 		turn("RUNNING", null),
-		turn("DONE", "ADMITTED"),
-		turn("DONE", "EXECUTING"),
-		turn("DONE", "DONE", "1.2"),
+		turn("DONE", "PENDING"),
+		turn("DONE", "PENDING", "1.2"),
+		turn("DONE", "DELIVERED", "1.2"),
 	]) {
 		assert.equal(slackDeliveryFailure(state), null, JSON.stringify(state));
 	}
 	assert.equal(slackDeliveryFailure(turn("FAILED", null)), "the Slack turn is FAILED");
 	assert.equal(slackDeliveryFailure(turn("STOPPED", null)), "the Slack turn is STOPPED");
-	for (const post of [
-		"FAILED:REJECTED",
-		"CANCELLED:RECIPIENT_UNAVAILABLE",
-		"UNCERTAIN:WRITE_UNCONFIRMED",
-		"FAILED",
-	]) {
-		assert.equal(slackDeliveryFailure(turn("DONE", post)), `the server's Slack post is ${post}`);
+	// "DONE" is a state of the outbox row, which the owner never sees.
+	for (const post of ["FAILED", "UNCERTAIN", "DONE"]) {
+		assert.equal(
+			slackDeliveryFailure(turn("DONE", post)),
+			`the owner sees the Slack delivery ${post}`,
+		);
 	}
 });
 
@@ -869,14 +868,10 @@ function clocked(
 }
 
 await test("the drill's wait fails at once when the post that the fake accepted ends UNCERTAIN", async () => {
-	const { watch, waits, clock } = clocked(
-		1000,
-		[[accepted]],
-		[turn("DONE", "UNCERTAIN:WRITE_UNCONFIRMED", null)],
-	);
+	const { watch, waits, clock } = clocked(1000, [[accepted]], [turn("DONE", "UNCERTAIN", null)]);
 	await assert.rejects(
 		awaitSlackReply(1000 + 300_000, watch),
-		/the Slack reply failed: the server's Slack post is UNCERTAIN:WRITE_UNCONFIRMED/u,
+		/the Slack reply failed: the owner sees the Slack delivery UNCERTAIN/u,
 	);
 	assert.equal(waits.length, 1);
 	assert.equal(clock(), 1000, "it did not wait for its deadline");
@@ -939,7 +934,11 @@ await test("the drill's wait returns once the fake accepted the post and the ser
 	const { watch, waits } = clocked(
 		0,
 		[[], [accepted], []],
-		[turn("RUNNING", null), turn("DONE", "DONE", null), turn("DONE", "DONE", accepted.ts)],
+		[
+			turn("RUNNING", "PENDING"),
+			turn("DONE", "PENDING", null),
+			turn("DONE", "DELIVERED", accepted.ts),
+		],
 	);
 	const settled = await awaitSlackReply(300_000, watch);
 	assert.deepEqual(settled.reply, accepted);
@@ -959,7 +958,7 @@ await test("no wait of the drill outlasts its deadline", async () => {
 	await assert.rejects(awaitSlackReply(40_000, late.watch), /did not settle by the deadline/u);
 	assert.deepEqual(late.waits, []);
 	// A post that the server never settles ends at the deadline too, with a wait that is clamped to what is left.
-	const unsettled = clocked(0, [[accepted]], [turn("DONE", "DONE", null)]);
+	const unsettled = clocked(0, [[accepted]], [turn("DONE", "DELIVERED", null)]);
 	await assert.rejects(awaitSlackReply(1200, unsettled.watch), /did not settle by the deadline/u);
 	assert.deepEqual(unsettled.waits, [1200, 500, 500, 200]);
 	assert.equal(unsettled.clock(), 1200);
@@ -990,7 +989,7 @@ await test("a call that outlasts the deadline ends the wait, and every call's si
 		signals.every((signal) => signal.aborted),
 		"every call's signal is aborted once the wait has settled",
 	);
-	snapshot.resolve(turn("DONE", "DONE", accepted.ts));
+	snapshot.resolve(turn("DONE", "DELIVERED", accepted.ts));
 
 	const receive = Promise.withResolvers<ReceivedCall[]>();
 	const slowReceive: SlackWatch = {
@@ -1019,7 +1018,7 @@ await test("a wait that returns aborts the signals of its calls", async () => {
 		},
 		snapshot: async (signal) => {
 			signals.push(signal);
-			return turn("DONE", "DONE", accepted.ts);
+			return turn("DONE", "DELIVERED", accepted.ts);
 		},
 	};
 	const settled = await awaitSlackReply(300_000, watch);
@@ -1072,6 +1071,22 @@ await test("only the post whose ts the outbox holds settles the turn, also when 
 	assert.equal(settled.reply, labelled);
 });
 
+await test("a reply whose receipt is committed first waits until the owner sees it delivered, and no longer than the deadline", async () => {
+	const pending = turn("DONE", "PENDING", accepted.ts);
+	const confirmed = turn("DONE", "DELIVERED", accepted.ts);
+	const delayed = clocked(0, [[accepted]], [pending, pending, confirmed]);
+	const settled = await awaitSlackReply(300_000, delayed.watch);
+	assert.deepEqual(settled, { reply: accepted, turn: confirmed });
+	assert.deepEqual(delayed.waits, [5000, 500, 500]);
+	const never = clocked(0, [[accepted]], []);
+	never.watch.snapshot = async () => pending;
+	await assert.rejects(
+		awaitSlackReply(1200, never.watch),
+		/did not settle by the deadline.*"post":"PENDING"/u,
+	);
+	assert.equal(never.clock(), 1200);
+});
+
 const failedSlackChecks = (call: ReceivedCall, state: SlackTurnState) =>
 	slackTurnChecks(call, state).filter((check) => check.failure !== undefined).length;
 
@@ -1087,6 +1102,7 @@ await test("the Slack turn needs the answer in the blocks and in the notificatio
 	assert.equal(failedSlackChecks({ ...reply, text: "You have an answer." }, delivered), 1);
 	assert.equal(failedSlackChecks(reply, turn("DONE", "DELIVERED", null)), 1);
 	assert.equal(failedSlackChecks(reply, turn("DONE", "DELIVERED", "1.2")), 1);
+	assert.equal(failedSlackChecks(reply, turn("DONE", "PENDING", accepted.ts)), 1);
 });
 
 await test("the drill reads the local port that kubectl port-forward reports", () => {
