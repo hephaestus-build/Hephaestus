@@ -45,7 +45,8 @@ public final class SlackConsentBlocks {
                     + "They must link their account from this Slack workspace and must not have opted out.",
             "Hephaestus shows a thread only if Slack confirms the reader can open this channel. It checks every time, "
                     + "including for admins. Guests and anyone reading a private channel must be channel members.",
-            "Hephaestus stores channel messages and replies. It may use them in reviews and answers for those readers. "
+            "Hephaestus stores channel messages and replies. It may use them in answers for those readers "
+                    + "and in reviews for people who wrote in the thread. "
                     + "It also stores which channel members use Hephaestus and linked their Slack account, "
                     + "and shows that list to those readers. "
                     + "It does not reply here.");
