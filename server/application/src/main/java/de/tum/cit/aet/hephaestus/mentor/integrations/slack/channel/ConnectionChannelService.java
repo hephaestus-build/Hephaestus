@@ -44,11 +44,10 @@ public class ConnectionChannelService {
 
     public ConnectionChannelListDTO list(long workspaceId, long connectionId) {
         var source = source(workspaceId, connectionId);
-        boolean active = isActive(source);
         return new ConnectionChannelListDTO(
                 channels.findByWorkspaceIdAndConsentStateNot(workspaceId, ConsentState.REVOKED).stream()
                         .filter(channel -> belongsTo(source, channel))
-                        .map(channel -> ConnectionChannelDTO.from(channel, active))
+                        .map(channel -> ConnectionChannelDTO.from(channel, source))
                         .sorted(Comparator.comparing(ConnectionChannelDTO::name, String.CASE_INSENSITIVE_ORDER))
                         .toList());
     }
@@ -56,7 +55,7 @@ public class ConnectionChannelService {
     public ConnectionChannelDetailDTO one(long workspaceId, long connectionId, String nativeId) {
         var source = source(workspaceId, connectionId);
         return new ConnectionChannelDetailDTO(
-                ConnectionChannelDTO.from(requireIncluded(source, nativeId), isActive(source)),
+                ConnectionChannelDTO.from(requireIncluded(source, nativeId), source),
                 new ChannelEndingDTO(
                         List.of("slack.thread"),
                         List.of("The messages stay in Slack.", "The history of the consent for this channel stays.")));
@@ -92,7 +91,7 @@ public class ConnectionChannelService {
             return refused(nativeId);
         }
         return findIncluded(source, nativeId)
-                .map(channel -> new IncludedChannelDTO(nativeId, ConnectionChannelDTO.from(channel, true), null))
+                .map(channel -> new IncludedChannelDTO(nativeId, ConnectionChannelDTO.from(channel, source), null))
                 // Another admin can have ended it since.
                 .orElseGet(() -> refused(nativeId));
     }
@@ -113,7 +112,7 @@ public class ConnectionChannelService {
         var source = requireActive(workspaceId, connectionId);
         requireIncluded(source, nativeId);
         consent.transition(workspaceId, nativeId, target.state(), reason);
-        return ConnectionChannelDTO.from(requireIncluded(source, nativeId), true);
+        return ConnectionChannelDTO.from(requireIncluded(source, nativeId), source);
     }
 
     /** One channel that is not included refuses the request, so that no channel gets a notice that the admin did not see. */
@@ -123,7 +122,7 @@ public class ConnectionChannelService {
         consent.postReadersNotice(workspaceId, nativeIds);
         return new ConnectionChannelListDTO(nativeIds.stream()
                 .distinct()
-                .map(nativeId -> ConnectionChannelDTO.from(requireIncluded(source, nativeId), true))
+                .map(nativeId -> ConnectionChannelDTO.from(requireIncluded(source, nativeId), source))
                 .toList());
     }
 
