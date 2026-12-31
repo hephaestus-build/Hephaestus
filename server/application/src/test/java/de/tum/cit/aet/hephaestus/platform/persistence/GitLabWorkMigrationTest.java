@@ -45,11 +45,22 @@ class GitLabWorkMigrationTest {
                     (103, 'PULL_REQUEST', 0, '2026-02-02', 1, 'REVIEW_REQUIRED'), (106, 'PULL_REQUEST', 0, '2026-02-02', 1, 'CHANGES_REQUESTED'), (104, 'ISSUE', NULL, NULL, NULL, NULL), (105, 'ISSUE', 0, NULL, NULL, NULL))
                     AS work(id, type, notes, read, commits, decision);
                 INSERT INTO pull_request_review(id, native_id, provider_id, pull_request_id, state, submitted_at, is_dismissed, authored_text_erased)
-                VALUES (201, 201, 2, 102, 'APPROVED', '2026-02-01', false, false);
+                VALUES (201, 201, 2, 102, 'APPROVED', '2026-02-01', false, false),
+                       (202, 202, 2, 101, 'APPROVED', '2026-02-01', false, false),
+                       (203, 203, 2, 101, 'COMMENTED', '2026-02-01', false, false);
+                UPDATE pull_request_review SET author_id = 11 WHERE id IN (202, 203);
+                INSERT INTO pull_request_review_thread(id, native_id, provider_id, pull_request_id, state)
+                VALUES (202, 302, 2, 101, 'RESOLVED'), (203, 303, 2, 101, 'UNRESOLVED');
+                INSERT INTO pull_request_review_comment(id, native_id, provider_id, pull_request_id, thread_id, author_id, body, html_url,
+                    line, original_line, created_at, updated_at)
+                SELECT id, id, 2, 101, thread, 11, 'In thread ' || thread, 'https://gitlab.com/note/' || id, 1, 1, '2026-02-01', '2026-02-01'
+                FROM (VALUES (402, 202), (403, 203)) AS note(id, thread);
                 INSERT INTO item(id, workspace_id, kind, source_id, source_tool) VALUES (1, 1, 'scm.repository', 1, 'GITLAB');
                 INSERT INTO item_connection(item_id, workspace_id, connection_id, source_tool) VALUES (1, 1, 20, 'GITLAB');
                 INSERT INTO item(id, workspace_id, kind, parent_id, source_id, source_tool)
                 SELECT id, 1, CASE issue_type WHEN 'ISSUE' THEN 'scm.issue' ELSE 'scm.pull_request' END, 1, id, 'GITLAB' FROM issue;
+                INSERT INTO item(id, workspace_id, kind, parent_id, source_id, source_tool)
+                VALUES (2, 1, 'scm.pull_request_review', 101, 202, 'GITLAB'), (3, 1, 'scm.pull_request_review', 101, 203, 'GITLAB');
                 SET session_replication_role = 'origin';
                 """);
 
@@ -79,5 +90,21 @@ class GitLabWorkMigrationTest {
                                 database,
                                 "SELECT concat_ws(' ', kind, iid, last_attempt_at = 'epoch') FROM gitlab.item_retry ORDER BY iid"))
                 .containsExactly("MERGE_REQUEST 101 t", "ISSUE 104 t");
+
+        // The review 202 and the thread 202 were two things, as were the review 203 and the thread 203. The item of the
+        // approval still names it, and no discussion takes the place of a review that went.
+        assertThat(PracticeMigrationFixture.column(database, """
+                        SELECT concat_ws(' ', i.id, i.source_id, a.merge_request_id, i.removed_at IS NOT NULL)
+                        FROM item i LEFT JOIN gitlab.approval a ON a.id = i.source_id
+                        WHERE i.kind = 'scm.pull_request_review' ORDER BY i.id
+                        """)).containsExactly("2 202 101 f", "3 203 t");
+        assertThat(PracticeMigrationFixture.column(database, """
+                        SELECT concat_ws(' ', n.native_id, n.body, d.resolved, d.merge_request_id)
+                        FROM gitlab.discussion d JOIN gitlab.note n ON n.discussion_id = d.id
+                        WHERE NOT EXISTS (SELECT FROM item i WHERE i.kind = 'scm.pull_request_review' AND i.source_id = d.id)
+                            AND NOT EXISTS (SELECT FROM gitlab.approval a WHERE a.id = d.id)
+                        ORDER BY d.id
+                        """))
+                .containsExactly("402 In thread 202 t 101", "403 In thread 203 f 101");
     }
 }

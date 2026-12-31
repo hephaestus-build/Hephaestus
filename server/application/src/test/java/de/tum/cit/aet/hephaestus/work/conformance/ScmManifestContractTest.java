@@ -228,6 +228,16 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                         "ISSUE_CLOSED");
     }
 
+    /** The number is of work, so its name must not read as a number of comments. */
+    @Test
+    void shouldNameACountOfCommentsAsWorkWithComments() {
+        assertThat(manifest().activityWords().stream()
+                        .filter(word -> Set.of("COMMENTED", "CODE_COMMENTED").contains(word.code())))
+                .isNotEmpty()
+                .allSatisfy(word -> assertThat(word.counted().many())
+                        .matches("(pull requests|merge requests|issues) with (code )?comments"));
+    }
+
     @Test
     void shouldDeliverNothingOnAnIssueAndKeepPullRequestCopies() {
         var delivers = manifest().reviewContribution().delivers();

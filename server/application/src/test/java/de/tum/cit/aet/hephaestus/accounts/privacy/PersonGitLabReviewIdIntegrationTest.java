@@ -56,7 +56,7 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Test
-    void shouldRemoveTheErasedReviewersLinksAndKeepTheColleaguesApproval() {
+    void shouldRemoveTheErasedReviewersLinksAndKeepTheColleaguesApprovalAndRequest() {
         databaseTestUtils.cleanDatabase();
         var provider = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.review-id.example.test"));
@@ -92,6 +92,9 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
             var changes = new Reviewer(request, reviewer);
             changes.setState(Reviewer.State.REQUESTED_CHANGES);
             entities.persist(changes);
+            var asked = new Reviewer(request, colleague);
+            asked.setRequestedBy(reviewer);
+            entities.persist(asked);
             var discussion = Discussion.on(request);
             discussion.setNativeId(DISCUSSION);
             discussion.setResolvedBy(reviewer);
@@ -127,8 +130,11 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForList("SELECT user_id FROM gitlab.approval", Long.class))
                 .containsExactly(colleague.getId());
-        assertThat(jdbc.queryForList("SELECT user_id FROM gitlab.reviewer", Long.class))
-                .isEmpty();
+        assertThat(jdbc.queryForList("SELECT user_id FROM gitlab.reviewer WHERE requested_by_id IS NULL", Long.class))
+                .as("the colleague is still asked, and nothing says by whom")
+                .containsExactly(colleague.getId());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM gitlab.reviewer", Long.class))
+                .isOne();
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM gitlab.note WHERE native_id=6209 AND author_id IS NULL"
                                 + " AND authored_text_erased AND coalesce(body,'')=''",

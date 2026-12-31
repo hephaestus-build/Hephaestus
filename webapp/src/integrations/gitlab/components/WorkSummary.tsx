@@ -8,7 +8,6 @@ import { workMetadata } from "@/integrations/items/work-list-links";
 import { adapter } from "@/integrations/gitlab/artwork";
 import { capitalise, firstNonBlank, hasText } from "@/lib/text";
 import { Badge } from "./Badge";
-import { Label as GitLabLabel } from "./Label";
 import { issue, mergeRequest, review } from "./states";
 import { Age } from "./Timestamp";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
@@ -28,8 +27,7 @@ const reasons = {
 
 function rowState({ item, reference }: NativeWorkProps) {
 	const pull = reference.kind === "scm.pull_request";
-	const value =
-		item.state === "opened" ? "OPEN" : (item.state?.toUpperCase() ?? reference.state?.code);
+	const value = reference.state?.code;
 	const phase = pull && value === "OPEN" && item.draft === true ? "DRAFT" : value;
 	const status = phase === undefined ? undefined : adapter.state(reference.kind, phase);
 	const Icon = status?.icon ?? (pull ? mergeRequest.OPEN.icon : issue.OPEN.icon);
@@ -42,7 +40,7 @@ function rowState({ item, reference }: NativeWorkProps) {
  * It names a person only by the name that the tool sent.
  */
 export function WorkSummary(props: NativeWorkProps) {
-	const { item, reference, link, reason, aside, size } = props;
+	const { reference, link, reason, aside, size } = props;
 
 	const { status, Icon, noun } = rowState(props);
 	const number = reference.nativeLabel;
@@ -75,16 +73,9 @@ export function WorkSummary(props: NativeWorkProps) {
 			</InlineLink>
 		);
 	}
-	const { address, attribution, extra, requested } = workMetadata(
-		props,
-		title,
-		(name) => (
-			<bdi dir="ltr">
-				<code>{name}</code>
-			</bdi>
-		),
-		(when) => <Age at={when} />,
-	);
+	const { address, attribution, extra, requested } = workMetadata(props, title, (when) => (
+		<Age at={when} />
+	));
 	return (
 		<div className={cn(css.base, "@container/work-row")}>
 			<div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-2 py-2.5">
@@ -96,9 +87,6 @@ export function WorkSummary(props: NativeWorkProps) {
 								<bdi>{title}</bdi>
 							</b>
 						</InlineLink>
-						{item.labels.map((label) => (
-							<GitLabLabel key={label.name} label={label} register="compact" />
-						))}
 					</div>
 					<div className={cn(css.row, css.subtle)}>
 						{address}

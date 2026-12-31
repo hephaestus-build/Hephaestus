@@ -13,7 +13,7 @@ import { capitalise, hasText } from "@/lib/text";
 
 import type { WorkListItem } from "./work-list-item";
 
-export interface WorkRowProps extends Pick<ItemLinks, "itemLink" | "personLink" | "placeLink"> {
+export interface WorkRowProps extends Pick<ItemLinks, "itemLink" | "personLink"> {
 	/** A listed item, or only the reference where the read gives no more. */
 	item: WorkListItem | VisibleReference;
 	/** The item's address, where the read gives one that the reference does not carry. */

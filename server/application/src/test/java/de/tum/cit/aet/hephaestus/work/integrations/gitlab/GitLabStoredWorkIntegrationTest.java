@@ -175,6 +175,10 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
                 .containsExactlyInAnyOrder(
                         tuple(approval.getId(), StoredReview.State.APPROVED),
                         tuple(theirs.getId(), StoredReview.State.COMMENTED));
+        assertThat(stored.review(approval.getId()))
+                .hasValueSatisfying(review -> assertThat(review.state()).isEqualTo(StoredReview.State.APPROVED));
+        assertThat(stored.review(theirs.getId()))
+                .hasValueSatisfying(review -> assertThat(review.state()).isEqualTo(StoredReview.State.COMMENTED));
     }
 
     /** GitLab keeps the request on the reviewer. The review of the change must still see that somebody asked for changes. */

@@ -13,7 +13,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.calibration.cases.Expectations.Expectat
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.TrialViewDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.TryVersionDTO;
+import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCases;
 import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory;
@@ -236,13 +236,24 @@ class TestCaseOperationsTest {
     }
 
     @Test
+    void shouldAnswerLikeAnUnknownVersionWhenThisWorkspaceDoesNotHaveTheVersion() {
+        var save = new StartTrialRequestDTO("tests", "9", "99", null);
+        var answer = new CalibrationDTO.ExpectationRequestDTO("99", null, ResultOutcome.MET, "why", 0);
+
+        assertThatThrownBy(() -> operations.saveTestCase(WS, ADMIN, save)).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> operations.setExpectation(WS, ADMIN, FIRST, answer))
+                .isInstanceOf(EntityNotFoundException.class);
+        verify(expectations, never()).write(anyLong(), anyLong(), any(), any());
+    }
+
+    @Test
     void shouldRefuseAnExpectedAnswerWhenNoTestOfTheCaseJudgedThatContribution() {
         var body = new CalibrationDTO.ExpectationRequestDTO(
                 "51", new CalibrationDTO.AboutDTO("99", "AUTHOR"), ResultOutcome.MET, "why", 0);
         when(expectations.write(anyLong(), anyLong(), any(), any())).thenReturn(new Expectations.Written(false, null));
 
         assertThatThrownBy(() -> operations.setExpectation(WS, ADMIN, FIRST, body))
-                .isInstanceOf(InvalidInputException.class);
+                .isInstanceOf(EntityNotFoundException.class);
         when(history.tested(WS, FIRST, 5, 99, "AUTHOR")).thenReturn(true);
         operations.setExpectation(WS, ADMIN, FIRST, body);
 
