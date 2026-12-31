@@ -215,7 +215,7 @@ public abstract class BaseGitLabProcessor {
                 // Try webhook format
                 return OffsetDateTime.parse(timestamp, GITLAB_WEBHOOK_TIMESTAMP).toInstant();
             } catch (DateTimeParseException e2) {
-                log.warn("Could not parse GitLab timestamp: value={}", timestamp);
+                log.warn("Could not parse GitLab timestamp: length={}", timestamp.length());
                 return null;
             }
         }
