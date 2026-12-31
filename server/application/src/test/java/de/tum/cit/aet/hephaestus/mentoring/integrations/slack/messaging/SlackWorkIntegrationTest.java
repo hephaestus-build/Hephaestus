@@ -181,6 +181,22 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectBody()
                 .jsonPath("$.detail")
                 .isEqualTo("This work is unavailable.");
+        get(reader, INSIGHTS)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.threads.count")
+                .isEqualTo(1)
+                .jsonPath("$.channels.length()")
+                .isEqualTo(1);
+        get(former, INSIGHTS)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.threads.count")
+                .isEqualTo(0)
+                .jsonPath("$.channels")
+                .isEmpty();
         verify(slack, atLeastOnce()).standing(grant, "U2");
 
         String happened = "?of=activity&from=2026-12-29&to=2026-12-30";
