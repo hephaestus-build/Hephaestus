@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it, vi } from "vitest";
 import { z } from "zod";
-import type { FeedbackPlanEntry, RunSummary } from "@/api/types.gen";
+import type { FeedbackPlanEntry, RunEvent, RunSummary } from "@/api/types.gen";
 import { reviewDetail } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import closed from "@/areas/reviews/admin/workflows/closed-issue.fixture.json";
 import graph from "@/areas/reviews/admin/workflows/default.fixture.json";
@@ -18,6 +18,8 @@ const root = "/w/acme/admin/runs";
 const run = "9449e7ad-c954-4f34-8397-0ec7575a92bd";
 const review = reviewDetail();
 const route = `${root}/${review.id}/${run}`;
+const memberRun = `/w/acme/my-reviews/${review.id}/runs/${run}`;
+const personalRun = `*/workspaces/acme/my-reviews/${review.id}/runs/${run}`;
 const start = new Date("2026-03-21T08:20:00.000Z");
 const end = new Date("2026-03-21T08:20:03.000Z");
 const summary = {
@@ -37,7 +39,7 @@ const summary = {
 	costUsd: 0.03,
 } satisfies RunSummary;
 beforeAll(async () => {
-	await loadRouteCode(root, route);
+	await loadRouteCode(root, route, memberRun);
 	// The live page loads these two outside the route chunks: the record when a reader opens a check
 	// or step, and the form when the reader reaches for its button.
 	await import("@/routes/_authenticated/w/$workspaceSlug/-LiveReviewRecord");
@@ -728,7 +730,6 @@ it("keeps Guidance in the same session through a stop and resume", async () => {
 const refused = () => HttpResponse.json({ status: 500 }, { status: 500 });
 
 it("reads personal steps from the member route without an admin request", async () => {
-	const memberRun = `/w/acme/my-reviews/${review.id}/runs/${run}`;
 	/** Whether each read of the run offered to stop it. */
 	const offers: boolean[] = [];
 	let progress = { status: "RUNNING", stopping: false };
@@ -752,20 +753,20 @@ it("reads personal steps from the member route without an admin request", async 
 			},
 		],
 	});
-	const endpoint = `*/workspaces/acme/my-reviews/${review.id}/runs/${run}`;
+
 	const cursors: (string | null)[] = [];
 	const repeated = "b9de9d01-715d-4c5a-acdd-6cffb15268f0";
 	server.use(
 		// The first cancel and the first repeat are refused, and the reader presses again.
-		http.post(`${endpoint}/stop`, refused, { once: true }),
-		http.post(`${endpoint}/targets/mine/again`, refused, { once: true }),
-		http.post(`${endpoint}/stop`, () => {
+		http.post(`${personalRun}/stop`, refused, { once: true }),
+		http.post(`${personalRun}/targets/mine/again`, refused, { once: true }),
+		http.post(`${personalRun}/stop`, () => {
 			stopped = true;
 			progress = { status: "RUNNING", stopping: true };
 			return new HttpResponse(null, { status: 204 });
 		}),
-		http.post(`${endpoint}/targets/mine/again`, () => HttpResponse.json({ reviewId: repeated })),
-		http.get(`${endpoint}/page`, () => {
+		http.post(`${personalRun}/targets/mine/again`, () => HttpResponse.json({ reviewId: repeated })),
+		http.get(`${personalRun}/page`, () => {
 			offers.push(!stopped);
 			return HttpResponse.json({
 				canStop: !stopped,
@@ -781,7 +782,7 @@ it("reads personal steps from the member route without an admin request", async 
 		http.get(`*/workspaces/acme/my-reviews/${review.id}`, () => HttpResponse.json(trace())),
 		http.get("*/workspaces/acme/my-reviews", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/practices/items/:item/own-trace", () => HttpResponse.json(trace())),
-		http.get(`${endpoint}/events`, ({ request }) => {
+		http.get(`${personalRun}/events`, ({ request }) => {
 			const cursor = new URL(request.url).searchParams.get("cursor");
 			cursors.push(cursor);
 
@@ -832,7 +833,7 @@ it("reads personal steps from the member route without an admin request", async 
 				[startPage(1), startPage(2), resultPage, undefined, { content: [] }][Number(cursor)],
 			);
 		}),
-		http.get(`${endpoint}/steps/private`, () =>
+		http.get(`${personalRun}/steps/private`, () =>
 			HttpResponse.json({ state: "available", value: "Read the personal record." }),
 		),
 		...reviewHandlers(),
@@ -1312,4 +1313,99 @@ it("loads the later activity of the Mentor on request", async () => {
 	await userEvent.click(await screen.findByRole("button", { name: "More recent activity" }));
 	await screen.findByText("No message sent");
 	expect(cursors.slice(0, 2)).toStrictEqual([null, "1"]);
+});
+
+const recordedStep = {
+	position: 1,
+	kind: "progress",
+	node: "judge",
+	operation: "agent",
+	path: ["judge", "1"],
+	state: "finished",
+	at: end,
+	ids: [],
+	sourcePath: [],
+	attempts: [],
+};
+function openPersonalRun(page: () => Response, content: RunEvent[]) {
+	server.use(
+		...personalHandlers(),
+		http.get(`*/workspaces/acme/my-reviews/${review.id}`, () =>
+			HttpResponse.json({
+				review,
+				item: review.item,
+				live: { ...review.live, status: "COMPLETE" },
+				events: [],
+				results: [],
+				runs: [summary, { ...summary, run: "other", workflow: "Another workflow" }],
+				outcomes: [],
+			}),
+		),
+		http.get(`${personalRun}/page`, page),
+		http.get(`${personalRun}/events`, () => HttpResponse.json({ content })),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(memberRun);
+}
+const availablePage = () =>
+	HttpResponse.json({
+		availability: "available",
+		canStop: false,
+		graph: {
+			name: "Personal workflow",
+			sequence: [{ id: "judge", kind: "agent", label: "Check the change", body: [] }],
+		},
+	});
+it("retries a temporary history failure without calling the unread step skipped", async () => {
+	openPersonalRun(refused, [recordedStep]);
+	await screen.findByText("Couldn’t load the workflow runs", {}, ROUTE_RENDER_WAIT);
+	expect(screen.queryByText("Skipped")).toBeNull();
+	server.use(http.get(`${personalRun}/page`, availablePage));
+	await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+	await waitFor(
+		() =>
+			expect(
+				FakeEventSource.instances.some((source) => source.url.endsWith(`/runs/${run}/live`)),
+			).toBe(true),
+		ROUTE_RENDER_WAIT,
+	);
+	await userEvent.click(
+		await screen.findByRole("rowheader", { name: /Check the change/u }, ROUTE_RENDER_WAIT),
+	);
+	await screen.findByText("The full record of an answer was not kept.", {}, ROUTE_RENDER_WAIT);
+	expect(screen.queryByText("Another workflow")).toBeNull();
+	expect(screen.queryByText("Cost")).toBeNull();
+	expect(screen.queryByRole("link", { name: /Open workflow/u })).toBeNull();
+});
+
+it("opens the rejected answer before a later note and explains which linked work was unread", async () => {
+	server.use(
+		http.get(`${personalRun}/steps/bad`, () =>
+			HttpResponse.json({
+				state: "available",
+				failure: { reason: "INVALID_ANSWER", field: "problems", answer: "An incomplete reply" },
+				unread: [{ reference: "issue 42", reason: "NO_ACCESS" }],
+			}),
+		),
+		http.get(`${personalRun}/steps/note`, () => HttpResponse.json({ state: "expired" })),
+	);
+	openPersonalRun(availablePage, [
+		{ ...recordedStep, state: "failed", detailId: "bad", reason: "INVALID_ANSWER" },
+		{ ...recordedStep, position: 2, operation: "log", detailId: "note", path: ["judge", "2"] },
+	]);
+	await userEvent.click(
+		within(await screen.findByLabelText("Steps", {}, ROUTE_RENDER_WAIT)).getByRole("rowheader", {
+			name: /Personal workflow/u,
+		}),
+	);
+	const details = within(await screen.findByRole("region", { name: "Details" }));
+	await userEvent.click(details.getByRole("button", { name: "Check the change" }));
+	await details.findByText("An incomplete reply", {}, ROUTE_RENDER_WAIT);
+	details.getByText("problems");
+	details.getByText("issue 42 · Hephaestus has no access to it.");
+	await userEvent.click(details.getByRole("combobox", { name: "Recorded details" }));
+	await userEvent.click(await screen.findByRole("option", { name: "Note" }));
+	await details.findByText("The evidence expired.");
+	expect(details.queryByText("An incomplete reply")).toBeNull();
+	expect(details.queryByText(/issue 42/u)).toBeNull();
 });

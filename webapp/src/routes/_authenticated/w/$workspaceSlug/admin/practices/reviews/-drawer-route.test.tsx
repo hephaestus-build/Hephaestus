@@ -36,6 +36,10 @@ import {
 	storyLineage,
 } from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
 import {
+	agentCall,
+	failedCall,
+	workflowCall,
+	threadCall,
 	answeredCall,
 	callJournal,
 	reviewCalls,
@@ -840,7 +844,73 @@ it("shows the answer of this practice test only while the trial read allows it",
 	expect(requestsTo(`/practice-trials/${id}`)).toHaveLength(2);
 });
 
+async function openCall(detail: typeof agentCall) {
+	const reviewId = reviewDetailCompleted.id;
+	const base = `*/workspaces/acme/practices/reviews/${reviewId}/calls`;
+	const call = { ...detail, id: "inspection", parentId: null, label: "Inspect the work" };
+	server.use(
+		http.get(base, () => HttpResponse.json(callJournal(reviewId, [call]))),
+		http.get(`${base}/${call.id}`, () => HttpResponse.json(call)),
+	);
+	renderRouteAtWithRouter(`${REVIEWS}?detail=review:${reviewId}`);
+	await userEvent.click(
+		await screen.findByRole(
+			"button",
+			{ name: "Call details for Inspect the work" },
+			ROUTE_RENDER_WAIT,
+		),
+	);
+}
+
 describe("the calls of a review", () => {
+	it("distinguishes a refused answer from the answer and its quoted work", async () => {
+		await openCall(agentCall);
+		await screen.findByText("What happens after a timeout?", {}, ROUTE_RENDER_WAIT);
+		screen.getByText(/The answer has no quote./u);
+		screen.getByText("It waits.");
+		screen.getByText(/The next attempt waits/u);
+		expect(screen.queryByText("return retryAfter;")).not.toBeNull();
+	});
+
+	it("shows a failed call’s location without inventing an answer", async () => {
+		await openCall(failedCall);
+		await screen.findByText(/The queue did not respond.*workflow.ts:18:4/u, {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText("Answer")).toBeNull();
+	});
+
+	it("lists unread files separately from failed agents and uncaptured work", async () => {
+		await openCall(workflowCall);
+		await userEvent.click(await screen.findByText("Read 38 of 40 files", {}, ROUTE_RENDER_WAIT));
+		await screen.findByText("src/queue.ts");
+		screen.getByText("src/clock.ts");
+		screen.getByText("1 of 25 agents failed");
+		expect(screen.queryByText("12 pictures were not captured")).not.toBeNull();
+	});
+
+	it("keeps each person's answer and the quoted message when opening the raw record", async () => {
+		await openCall(threadCall);
+		await screen.findByText("The decision is clear.", {}, ROUTE_RENDER_WAIT);
+		screen.getByText("The reply confirms the decision.");
+		screen.getByText("We will retry once.");
+		expect(screen.queryByText(/"person":/u)).toBeNull();
+		await userEvent.click(screen.getByText("Raw JSON"));
+		const raw = await screen.findByText(/"person":/u);
+		expect(raw.textContent).toContain("bee-5");
+	});
+
+	it("hides the internal step address when the linked answer has expired", async () => {
+		const run = "9449e7ad-c954-4f34-8397-0ec7575a92bd";
+		const detailId = "a".repeat(64);
+		server.use(
+			http.get(`*/workspaces/acme/runs/${run}/steps/${detailId}`, () =>
+				HttpResponse.json({ state: "expired" }),
+			),
+		);
+		await openCall({ ...answeredCall, answer: { run, detailId } });
+		await screen.findByText("Step details", {}, ROUTE_RENDER_WAIT);
+		screen.getByText("These details are unavailable.");
+		expect(screen.queryByText(new RegExp(detailId, "u"))).toBeNull();
+	});
 	it("reads the nested journal and opens call details only while they are available", async () => {
 		const reviewId = reviewDetailCompleted.id;
 		const path = { workspaceSlug: "acme", reviewId, callId: answeredCall.id };

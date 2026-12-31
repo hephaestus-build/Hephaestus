@@ -2473,3 +2473,73 @@ it("keeps the stream, messages, sends and draft in the selected conversation", a
 	);
 	expect(stream.closed).toBe(true);
 });
+
+it("keeps unavailable sources out of the links and separates failed reads from opened sources", async () => {
+	const fake = new ConversationFake("acme");
+	fake.add({
+		kind: "ANSWER",
+		text: "Look at your review.",
+		used: {
+			recorded: true,
+			cited: true,
+			refs: [
+				{ kind: "GOAL", available: true },
+				{ kind: "WORK_ITEM", available: false },
+				{ kind: "GOAL", available: false },
+				{ kind: "FUTURE_SOURCE", available: true },
+			],
+			read: [
+				{ kind: "FILES", count: 2 },
+				{ kind: "CONVERSATION_SEARCH", count: 1 },
+			],
+			couldNotCheck: [
+				{ kind: "REPOSITORY", count: 1 },
+				{ kind: "FUTURE_SOURCE", count: 1 },
+			],
+		},
+	});
+	serve(fake);
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await userEvent.click(
+		await screen.findByRole("button", { name: /What Hephaestus used/u }, ROUTE_RENDER_WAIT),
+	);
+	const sources = within(await screen.findByRole("region", { name: "Sources" }));
+	expect(sources.getAllByRole("link").map((link) => link.getAttribute("href"))).toStrictEqual([
+		"/our-work",
+	]);
+	expect(sources.getAllByRole("listitem").map((row) => row.textContent)).toStrictEqual([
+		"Your goal",
+		"A version of your work, no longer available",
+		"A goal that you have since deleted",
+		"A source",
+	]);
+	const read = within(screen.getByRole("region", { name: "Read" }));
+	read.getByText("2 files");
+	read.getByText("A search of earlier messages");
+	const failed = within(screen.getByRole("region", { name: "Could not check" }));
+	failed.getByText("One repository");
+	failed.getByText("Other sources");
+	expect(read.queryByText("One repository")).toBeNull();
+});
+
+it.each([
+	[true, "Hephaestus opened nothing beyond this conversation."],
+	[false, "Hephaestus did not record what this answer used."],
+] as const)(
+	"distinguishes an empty source list from a missing record when recorded is %s",
+	async (recorded, message) => {
+		const fake = new ConversationFake("acme");
+		fake.add({
+			kind: "ANSWER",
+			text: "No further context.",
+			used: { recorded, cited: false, refs: [], read: [], couldNotCheck: [] },
+		});
+		serve(fake);
+		renderRouteAtWithRouter("/w/acme/conversation");
+		await userEvent.click(
+			await screen.findByRole("button", { name: /What Hephaestus used/u }, ROUTE_RENDER_WAIT),
+		);
+		await screen.findByText(message);
+		expect(screen.queryByRole("region", { name: "Sources" })).toBeNull();
+	},
+);
