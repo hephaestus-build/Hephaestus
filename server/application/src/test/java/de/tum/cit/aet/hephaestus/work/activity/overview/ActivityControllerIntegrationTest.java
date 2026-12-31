@@ -745,7 +745,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
             var path = project.getNameWithOwner();
             assertThat(repositoryKeys()).filteredOn(path::equals).hasSize(2);
-            var own = own(second);
+            var own = ownOf(second);
             assertThat(own.counts().contributions()).isEqualTo(2);
             assertSource(own.person().reference(), second);
             assertThat(own.repositories())
@@ -812,7 +812,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .people();
         }
 
-        private ActivityPersonDetailDTO own(long connection) {
+        private ActivityPersonDetailDTO ownOf(long connection) {
             return own().stream()
                     .filter(row -> isOf(row.source(), connection))
                     .findFirst()
