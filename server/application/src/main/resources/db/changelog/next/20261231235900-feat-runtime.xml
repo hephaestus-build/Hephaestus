@@ -3344,7 +3344,7 @@ ORDER BY p.item_id, p.id, f.person_account_id, place, COALESCE(c.strength, 1) DE
 -- What the newest result that nobody marked as incorrect says about each of these problems. The order is the one of -10.
 CREATE TABLE public.conversion_said_of AS
 WITH looked AS (
-    SELECT s.workspace_id, s.problem_id, s.result_id, s.seen, s.severity, r.item_version,
+    SELECT s.workspace_id, s.problem_id, s.result_id, s.seen, s.severity, r.revision AS item_version,
         EXISTS (SELECT FROM public.result_mark m WHERE m.workspace_id = r.workspace_id AND m.result_id = r.id
             AND m.kind = 'INCORRECT' AND m.removed_at IS NULL) AS marked,
         row_number() OVER (PARTITION BY s.problem_id ORDER BY v.ordered_at DESC, r.recorded_at DESC, v.id::text DESC, r.id::text DESC) AS age
