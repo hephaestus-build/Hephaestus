@@ -28,6 +28,7 @@ import { useNow } from "@/hooks/use-now";
 import { useArtworks, workType } from "@/integrations/registry";
 import { combineReadFailures, panelState, type PanelState } from "@/lib/panel-state";
 import { capitalise } from "@/lib/text";
+import { useWorkspaceTools } from "@/lib/workspace-tools";
 
 export interface ChartDetailRequest {
 	workspaceSlug: string;
@@ -87,8 +88,9 @@ export function useChartDetail({
 	// The open work and the time to merge are the workspace's: the reader's own page has neither.
 	const readsOpenWork = chart === "openRequests" && !own;
 	const readsFlows = chart === "flows" && !own;
+	const { tools } = useWorkspaceTools();
 	const requestTypes =
-		readsOpenWork || readsFlows ? countedRequestTypes({ selection, search }) : [];
+		readsOpenWork || readsFlows ? countedRequestTypes({ tools, selection, search }) : [];
 	const openWork = useOpenWorkCounts(workspaceSlug, readsOpenWork ? requestTypes : []);
 	const mergeTimes = useMergeTimes(
 		workspaceSlug,

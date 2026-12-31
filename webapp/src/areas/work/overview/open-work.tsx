@@ -6,57 +6,75 @@ import {
 	GitPullRequestDraftIcon,
 	MessageSquareDiffIcon,
 } from "lucide-react";
+import type { ReactNode } from "react";
+import { z } from "zod";
 
-import type { GetWorkCountsData, WorkCounts } from "@/api/types.gen";
+import type { GetWorkCountsData, WorkCounts, WorkStatus } from "@/api/types.gen";
 
 import type { OverviewOpenWork } from "./work-overview";
 
+type Query = NonNullable<GetWorkCountsData["query"]>;
+
+/** A type of work whose items the page counts: its key and its tool, with the tool's own words for it. */
+export interface CountedType {
+	key: string;
+	/** The type as its tool names it: "Pull requests", "Merge requests". */
+	label: string;
+	provider: string;
+	kind: string;
+	/** The statuses of the type in the tool's order, each with the tool's word. */
+	statuses: readonly WorkStatus[];
+}
+
+/** The statuses that the count takes as a filter. A status that this client does not know is not asked for. */
+const counted = z.enum([
+	"draft",
+	"changes",
+	"failed",
+	"review",
+	"merge",
+	"open",
+	"merged",
+	"closed",
+]) satisfies z.ZodType<NonNullable<Query["status"]>[number]>;
+
 const ICON = "size-4 shrink-0 text-muted-foreground";
 
+/** The mark of a status in a lane. The word and the order are the tool's; a status without a mark has none. */
+const ICONS: Partial<Record<string, ReactNode>> = {
+	review: <EyeIcon aria-hidden className={ICON} />,
+	open: <CircleDashedIcon aria-hidden className={ICON} />,
+	changes: <MessageSquareDiffIcon aria-hidden className={ICON} />,
+	merge: <GitMergeIcon aria-hidden className={ICON} />,
+	failed: <CircleXIcon aria-hidden className={ICON} />,
+	draft: <GitPullRequestDraftIcon aria-hidden className={ICON} />,
+};
+
+const openStatuses = (type: Pick<CountedType, "statuses">) =>
+	type.statuses.filter(({ open }) => open);
+
 /**
- * The statuses of an open request as the server names them, in the order of the lanes. The order
- * is fixed, and never that of the counts. `/tools` gives each tool its own words for them: until
- * the page reads it, one set of words stands here for every tool.
+ * What the count of the open work of one type asks: every status of the type that is open, by
+ * status. A type without such a status has no open work to count, and no question.
  */
-const OPEN_STATUSES = [
-	{ status: "review", label: "Review requested", icon: <EyeIcon aria-hidden className={ICON} /> },
-	{
-		status: "open",
-		label: "No review requested",
-		icon: <CircleDashedIcon aria-hidden className={ICON} />,
-	},
-	{
-		status: "changes",
-		label: "Changes requested",
-		icon: <MessageSquareDiffIcon aria-hidden className={ICON} />,
-	},
-	{ status: "merge", label: "Approved", icon: <GitMergeIcon aria-hidden className={ICON} /> },
-	{ status: "failed", label: "Checks failing", icon: <CircleXIcon aria-hidden className={ICON} /> },
-	{
-		status: "draft",
-		label: "Draft",
-		icon: <GitPullRequestDraftIcon aria-hidden className={ICON} />,
-	},
-] as const;
-
-export type OpenStatus = (typeof OPEN_STATUSES)[number]["status"];
-
-/** What the count of the open work of one type asks: every open status of the type, by status. */
-export function openWorkQuery(type: string) {
-	return {
-		type: [type],
-		status: OPEN_STATUSES.map(({ status }) => status),
-		by: ["status"],
-	} satisfies GetWorkCountsData["query"];
+export function openWorkQuery(type: Pick<CountedType, "key" | "statuses">) {
+	const status = openStatuses(type).flatMap(({ code }) => {
+		const known = counted.safeParse(code);
+		return known.success ? [known.data] : [];
+	});
+	return status.length === 0
+		? undefined
+		: ({ type: [type.key], status, by: ["status"] } satisfies Query);
 }
 
 /**
  * The open work of one type from its count by status. The total and each lane are the server's
- * numbers and carry the server's queries. A type without a total is work that this reader can
- * read nowhere: it has no entry, and no zero.
+ * numbers and carry the server's queries. The lanes stand in the tool's order of its statuses,
+ * with the tool's words, and never in the order of the counts. A type without a total is work
+ * that this reader can read nowhere: it has no entry, and no zero.
  */
 export function openWorkOf(
-	type: { key: string; label: string; provider: string },
+	type: CountedType,
 	counts: Pick<WorkCounts, "total" | "groups">,
 ): OverviewOpenWork | undefined {
 	const { total, groups } = counts;
@@ -70,15 +88,15 @@ export function openWorkOf(
 		axis: "Open for",
 		total: total.count,
 		query: total.query,
-		lanes: OPEN_STATUSES.flatMap(({ status, label, icon }) => {
-			const group = groups.find(({ by }) => by.status === status);
+		lanes: openStatuses(type).flatMap(({ code, label }) => {
+			const group = groups.find(({ by }) => by.status === code);
 			return group?.count === undefined
 				? []
 				: [
 						{
-							key: status,
+							key: code,
 							label,
-							icon,
+							icon: ICONS[code],
 							count: group.count,
 							oldest: group.oldest,
 							query: group.query,

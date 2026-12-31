@@ -125,6 +125,7 @@ describe("overviewFromReads", () => {
 			coverage: undefined,
 			newcomers: undefined,
 			openWork: undefined,
+			flows: undefined,
 			measures: undefined,
 			years: undefined,
 		});
