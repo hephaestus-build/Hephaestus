@@ -35,6 +35,11 @@ public class SlackNoticeActions {
     /** Only the key of an answer of the Mentor has this part. */
     static final String MENTOR = ":mentor:";
 
+    /** The start of an answer's name in its session. */
+    private static final String ANSWER = "reply:";
+
+    private static final String LOCK = "slack-answer:";
+
     private final AgentActions actions;
     private final ActionRevisions revisions;
     private final ObjectMapper mapper;
@@ -45,9 +50,50 @@ public class SlackNoticeActions {
     @Transactional
     public void reply(long workspaceId, String teamId, String userId, @Nullable Long accountId, SlackNotice notice) {
         String source = teamId + ":" + notice.channelId() + ":" + notice.messageTs();
-        var mentor = notice.mentor();
-        if (mentor != null) source += MENTOR + mentor.account() + ":" + mentor.key();
         actions.enqueue(request(workspaceId, teamId, userId, accountId, notice, source));
+    }
+
+    /** Where an answer of the Mentor goes. {@code name} is its {@link #answerName}. */
+    record Answer(String team, String user, long account, String name) {}
+
+    /** @return false when the session removed the answer before it arrived here */
+    @Transactional
+    public boolean answer(long workspaceId, Answer to, SlackNotice notice) {
+        var mentor = Objects.requireNonNull(notice.mentor());
+        actions.lockName(workspaceId, LOCK + to.name());
+        if (replies.refusesMentorAnswer(workspaceId, to.name())) return false;
+        String source = to.team() + ":" + notice.channelId() + ":" + notice.messageTs() + MENTOR + to.account() + ":"
+                + mentor.key() + ":" + to.name();
+        actions.enqueue(request(workspaceId, to.team(), to.user(), to.account(), notice, source));
+        return true;
+    }
+
+    /**
+     * An answer as the outbox names it: the person whose Mentor wrote it, and its number there. So it keeps its name when
+     * the Mentor of another account takes it over.
+     *
+     * @param message the name in the session of {@code account}, as {@code SessionReplies.Reply} gives it
+     * @return null for a message that is not an answer
+     */
+    static @Nullable String answerName(long account, String message) {
+        if (!message.startsWith(ANSWER)) return null;
+        String rest = message.substring(ANSWER.length());
+        return rest.contains(":") ? rest.replace(':', '/') : account + "/" + rest;
+    }
+
+    /**
+     * The session removed an answer: one that waits is not sent, and one that Slack can have is taken out of the direct
+     * message. The call that brings the answer can still be on its way, so an unknown one is refused later.
+     *
+     * @param canArrive whether an answer of this person can go to Slack at all. An answer in the app is unknown here too
+     */
+    @Transactional
+    public void takeBackAnswer(long workspaceId, long account, String name, boolean canArrive, Instant deletedAt) {
+        actions.lockName(workspaceId, LOCK + name);
+        var answer = actions.newestOfAccount(workspaceId, account, SlackMessageAdapter.NOTICE, ":" + name)
+                .orElse(null);
+        if (answer != null) takeBack(workspaceId, account, answer, answer.idempotencyKey(), deletedAt);
+        else if (canArrive) replies.refuseMentorAnswer(workspaceId, account, name);
     }
 
     /** The key keeps its original owner across a verified claim. The subject follows the claim. */
@@ -83,6 +129,12 @@ public class SlackNoticeActions {
                             .orElse(null);
         var subject = mentorSubject(workspaceId, answer.id());
         if (subject == null) return null;
+        takeBack(workspaceId, subject, answer, prefix, deletedAt);
+        return subject;
+    }
+
+    private void takeBack(long workspaceId, long subject, LaneAction found, String prefix, Instant deletedAt) {
+        var answer = found;
         actions.withdrawWithKeyPrefix(workspaceId, prefix);
         if (live(answer.state())) {
             answer = actions.newestWithKeyPrefix(workspaceId, prefix).orElse(answer);
@@ -92,14 +144,19 @@ public class SlackNoticeActions {
             var notice = actions.payload(workspaceId, answer.id())
                     .map(sent -> mapper.readValue(sent, SlackNotice.class))
                     .orElse(null);
+            var key = answer.idempotencyKey().split(":", -1);
             replies.removeMentorAnswer(
                     workspaceId,
                     subject,
                     answer.id(),
                     new SlackReplyRemovals.Removal(
-                            team, channel, notice == null ? null : notice.threadTs(), ts, postedAt(answer), deletedAt));
+                            key[2],
+                            key[3],
+                            notice == null ? null : notice.threadTs(),
+                            key[4],
+                            postedAt(answer),
+                            deletedAt));
         }
-        return subject;
     }
 
     /** One that still runs can be sending. Its removal waits for the end. */

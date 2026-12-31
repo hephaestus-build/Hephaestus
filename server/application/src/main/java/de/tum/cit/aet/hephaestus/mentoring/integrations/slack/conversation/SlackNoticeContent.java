@@ -99,7 +99,7 @@ class SlackNoticeContent {
         if (!ended.idempotencyKey().contains(SlackNoticeActions.MENTOR)) return;
         long workspace = Objects.requireNonNull(ended.workspaceId());
         var key = ended.idempotencyKey().split(":", -1);
-        if (key.length != 8
+        if (key.length != 9
                 || !"slack_notice".equals(key[0])
                 || !Long.toString(workspace).equals(key[1])
                 || !"mentor".equals(key[5])) throw new IllegalStateException("Invalid mentor notice key");

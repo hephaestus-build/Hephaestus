@@ -17,6 +17,8 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
@@ -89,6 +91,15 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // Another session has its own reading.
         assertThat(call(mentor, "inbox", "{'session':'%s'}", mentor).path("news"))
                 .hasSize(1);
+    }
+
+    /** The session waits with every turn until this call has an answer. */
+    @ParameterizedTest
+    @ValueSource(strings = {"reply:7", "1700000000.000001", "00000000-0000-0000-0000-000000000009"})
+    void shouldTakeTheEndOfAMessageWithAnyName(String message) {
+        String removed = "{'session':'%s','conversation':'main','message':'%s'}";
+        assertThat(call(mentor, "removed", removed, mentor, message).path("ok").asBoolean())
+                .isTrue();
     }
 
     @Test

@@ -103,6 +103,7 @@ class MentorSlackTest {
     private void answered(@Nullable Long subject, @Nullable String receipt) {
         var row = mock(LaneAction.class);
         when(row.id()).thenReturn(ANSWER);
+        when(row.idempotencyKey()).thenReturn(PREFIX + "7:answer-1:7/4");
         when(row.state()).thenReturn(ActionState.DONE);
         when(row.receipt()).thenReturn(receipt);
         when(actions.newestWithKeyPrefix(11, PREFIX)).thenReturn(Optional.of(row));
@@ -159,6 +160,7 @@ class MentorSlackTest {
     void shouldAskForTheRemovalOfAnAnswerThatSlackDidNotConfirm(ActionState state) {
         var row = mock(LaneAction.class);
         when(row.id()).thenReturn(ANSWER);
+        when(row.idempotencyKey()).thenReturn(PREFIX + "7:answer-1:7/4");
         when(row.state()).thenReturn(state);
         when(actions.newestWithKeyPrefix(11, PREFIX)).thenReturn(Optional.of(row));
         when(actions.subjectAccount(11, ANSWER)).thenReturn(Optional.of(7L));
@@ -183,7 +185,7 @@ class MentorSlackTest {
     void shouldTellTheSessionOnceHowAWithdrawnAnswerEnded(ActionState end, String told) {
         var row = mock(LaneAction.class);
         when(row.id()).thenReturn(ANSWER);
-        when(row.idempotencyKey()).thenReturn(PREFIX + "7:answer-1");
+        when(row.idempotencyKey()).thenReturn(PREFIX + "7:answer-1:7/4");
         when(row.state()).thenReturn(ActionState.ADMITTED).thenReturn(end);
         when(actions.newestWithKeyPrefix(11, PREFIX)).thenReturn(Optional.of(row));
         when(actions.subjectAccount(11, ANSWER)).thenReturn(Optional.of(7L));
@@ -292,14 +294,14 @@ class MentorSlackTest {
 
     @Test
     void shouldSendAnAnswerOnlyToTheSamePersonInTheirDirectMessage() {
-        slack.reply(11, 7, new Reply(KEY, "T", "D", TS, null, "Look at the test log."));
+        slack.reply(11, 7, new Reply("reply:4", KEY, "T", "D", TS, null, "Look at the test log."));
         verify(actions).enqueue(any());
 
-        assertThatThrownBy(() -> slack.reply(11, 7, new Reply(KEY, "T", "C", TS, null, "Text")))
+        assertThatThrownBy(() -> slack.reply(11, 7, new Reply("reply:4", KEY, "T", "C", TS, null, "Text")))
                 .isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> slack.reply(11, 7, new Reply(KEY, "T", "D", "not a time", null, "Text")))
+        assertThatThrownBy(() -> slack.reply(11, 7, new Reply("reply:4", KEY, "T", "D", "not a time", null, "Text")))
                 .isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> slack.reply(11, 8, new Reply(KEY, "T", "D", TS, null, "Text")))
+        assertThatThrownBy(() -> slack.reply(11, 8, new Reply("reply:4", KEY, "T", "D", TS, null, "Text")))
                 .isInstanceOf(SecurityException.class);
         var waiting =
                 new SlackNotice("D", null, TS, "Text", false, null, new SlackNotice.MentorSource("T", "U", 7, KEY));

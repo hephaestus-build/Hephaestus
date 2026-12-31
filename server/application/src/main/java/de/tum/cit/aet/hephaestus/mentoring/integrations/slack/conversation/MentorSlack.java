@@ -231,6 +231,8 @@ public class MentorSlack implements SessionReplies {
         String team = reply.connection();
         if (SlackTs.toInstant(reply.answers()) == null
                 || (reply.thread() != null && SlackTs.toInstant(reply.thread()) == null)) throw new SecurityException();
+        String name = SlackNoticeActions.answerName(account, reply.message());
+        if (name == null) throw new IllegalArgumentException("invalid");
         String user = identities.resolveSlackUserId(account, team).orElseThrow(SecurityException::new);
         var notice = new SlackNotice(
                 reply.channel(),
@@ -241,7 +243,19 @@ public class MentorSlack implements SessionReplies {
                 null,
                 new SlackNotice.MentorSource(team, user, account, reply.key()));
         if (!current(workspace, notice)) throw new SecurityException();
-        delivery.reply(workspace, team, user, account, notice);
-        return JsonNodeFactory.instance.objectNode().put("state", "pending").put("reason", "Waiting for Slack");
+        var answer = JsonNodeFactory.instance.objectNode();
+        return delivery.answer(workspace, new SlackNoticeActions.Answer(team, user, account, name), notice)
+                ? answer.put("state", "pending").put("reason", "Waiting for Slack")
+                : answer.put("state", "refused").put("reason", "The message was deleted");
+    }
+
+    @Override
+    public void removed(long workspace, long account, String message) {
+        String name = SlackNoticeActions.answerName(account, message);
+        if (name == null) return;
+        boolean linked = teams.findActive(workspace)
+                .flatMap(team -> identities.resolveSlackUserId(account, team.teamId()))
+                .isPresent();
+        delivery.takeBackAnswer(workspace, account, name, linked, clock.instant());
     }
 }

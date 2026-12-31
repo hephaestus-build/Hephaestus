@@ -589,6 +589,32 @@ console.log("ok a direct message, a closed history and erasure");
 		),
 	);
 	assert.deepEqual(await world.answers("6"), ["You said: In the app"]);
+	// The next direct message finds the deleted words nowhere, and also nothing of the app.
+	const looked: string[][] = [];
+	world.script = (view, owner) => {
+		if (view.asked !== "What is left?") {
+			return script(view, owner);
+		}
+		looked.push(view.results);
+		const page = '{"op":"messages","conversation":"main","message":"ts-7","before":9,"after":0}';
+		return (
+			[
+				{ name: "history", arguments: { request: '{"op":"search","query":"the"}' } },
+				{ name: "history", arguments: { request: page } },
+			][view.results.length] ?? script(view, owner)
+		);
+	};
+	const deleted = world.prompts.length;
+	await accepted(write("ts-8", "What is left?", { surface }));
+	await replies(2);
+	const after = world.prompts.slice(deleted).map(({ raw }) => raw);
+	assert.equal(after.length, 3);
+	for (const raw of after) {
+		assert.doesNotMatch(raw, /In the tool|You said: Again|In the app|in the app again|the audit/u);
+	}
+	const [matches, page] = looked.at(-1) ?? [];
+	assert.deepEqual(matches?.match(/"nativeId":"[^"]+"/gu), ['"nativeId":"ts-7"']);
+	assert.match(page ?? "", /Again in the tool/u);
 	world.script = script;
 }
 console.log("ok a direct message knows only what was said there");

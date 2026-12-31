@@ -109,6 +109,21 @@ public class AgentActions {
         return store.newestWithKeyPrefix(workspaceId, prefix);
     }
 
+    /** The newest action of the kind about this person whose key ends with {@code suffix}. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<LaneAction> newestOfAccount(long workspaceId, long account, ActionKind kind, String suffix) {
+        return store.newestOfAccount(workspaceId, account, kind, suffix);
+    }
+
+    /**
+     * Holds a name in the workspace until the transaction ends, also when no action has it yet. So of two callers, the
+     * second sees what the first did.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockName(long workspaceId, String name) {
+        store.lockName(workspaceId, name);
+    }
+
     /**
      * {@link #newestWithKeyPrefix} among the actions whose key does not end with {@code suffix}, and that were created
      * before this time of the database's clock if there is one.

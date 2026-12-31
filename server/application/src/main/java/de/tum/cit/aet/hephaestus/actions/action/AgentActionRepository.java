@@ -335,6 +335,21 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     Optional<LaneRow> newestWithKeyPrefix(long workspaceId, String prefix);
 
     @Query(value = LANE + """
+              FROM agent_action
+             WHERE subject_account_id = :account AND workspace_id = :workspaceId AND kind = :kind
+               AND right(idempotency_key, length(:suffix)) = :suffix
+             ORDER BY created_at DESC, id DESC LIMIT 1
+            """, nativeQuery = true)
+    Optional<LaneRow> newestOfAccount(long workspaceId, long account, String kind, String suffix);
+
+    /** Reads no table. */
+    @Query(
+            value =
+                    "SELECT true FROM pg_advisory_xact_lock(hashtextextended('agent-action:' || CAST(:workspaceId AS text) || ':' || :name, 0))",
+            nativeQuery = true)
+    boolean lockName(long workspaceId, String name);
+
+    @Query(value = LANE + """
               FROM agent_action WHERE workspace_id = :workspaceId AND starts_with(idempotency_key, :prefix)
                 AND right(idempotency_key, length(:suffix)) <> :suffix
                 AND (CAST(:before AS timestamptz) IS NULL OR created_at < CAST(:before AS timestamptz))

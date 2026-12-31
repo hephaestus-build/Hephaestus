@@ -113,7 +113,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
     @Test
     void shouldKeepConfirmedAndUncertainRepliesForTheCurrentOwnerEvenWithoutTheRuntime() {
         when(actions.subjectAccount(WORKSPACE, ACTION)).thenReturn(Optional.of(17L));
-        var key = "slack_notice:42:T1:D9:100.1:mentor:8:3";
+        var key = "slack_notice:42:T1:D9:100.1:mentor:8:3:8/1";
         var ref = mapper.writeValueAsString(new SlackMessageContent.Receipt(CHANNEL, "102.2", null));
         adapter.ended(new ActionEnded(
                 ACTION,
@@ -147,7 +147,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
                 ACTION,
                 WORKSPACE,
                 SlackMessageAdapter.NOTICE,
-                "slack_notice:42:T1:D9:100.1:mentor:8:3",
+                "slack_notice:42:T1:D9:100.1:mentor:8:3:8/1",
                 Wanted.PRESENT,
                 ActionState.FAILED,
                 ActionStopReason.REJECTED,

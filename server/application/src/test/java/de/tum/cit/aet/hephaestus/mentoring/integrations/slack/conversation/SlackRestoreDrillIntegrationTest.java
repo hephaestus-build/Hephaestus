@@ -306,13 +306,13 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     /** The session answers the question, as its call does in the transaction that holds the person. */
     private UUID answer(String key) {
-        transactions.executeWithoutResult(status ->
-                mentor.reply(workspace, account, new Reply(key, TEAM, DM, question, null, "Start with the rename.")));
+        transactions.executeWithoutResult(status -> mentor.reply(
+                workspace, account, new Reply("reply:4", key, TEAM, DM, question, null, "Start with the rename.")));
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM agent_action WHERE workspace_id = ? AND idempotency_key LIKE ?",
                 UUID.class,
                 workspace,
-                "slack_notice:%:mentor:" + account + ":" + key));
+                "slack_notice:%:mentor:" + account + ":" + key + ":" + account + "/4"));
     }
 
     private SlackMessageService.History place() {
@@ -328,7 +328,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         posted.setMetadata(SlackConversationPosts.noticeMetadata(DeliveryKeys.key(
                 Kind.NOTIFY,
                 workspace,
-                "slack:" + TEAM + ":" + DM + ":" + question + ":mentor:" + account + ":" + key,
+                "slack:" + TEAM + ":" + DM + ":" + question + ":mentor:" + account + ":" + key + ":" + account + "/4",
                 DM)));
         history().thenAnswer(call -> {
             Predicate<Message> match = call.getArgument(2);

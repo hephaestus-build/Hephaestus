@@ -268,8 +268,14 @@ class Together implements TogetherCalls {
     }
 
     private ObjectNode removed(long workspaceId, JsonNode request) {
-        appearances.forget(
-                workspaceId, UUID.fromString(request.required("message").asString()));
+        UUID message;
+        try {
+            message = UUID.fromString(request.required("message").asString());
+        } catch (IllegalArgumentException _) {
+            // An answer of the session and a message of a tool have other names. No row has one as its source.
+            return PlanJson.ok();
+        }
+        appearances.forget(workspaceId, message);
         return PlanJson.ok();
     }
 

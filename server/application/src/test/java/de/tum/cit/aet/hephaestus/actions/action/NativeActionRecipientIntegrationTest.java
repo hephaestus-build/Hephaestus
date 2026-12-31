@@ -80,7 +80,8 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Test
     void shouldWaitOnlyForTheOwnersMentorReplyAndReportAnOverdueWrite(@Autowired RunningActions running) {
-        String key = "slack_notice:" + workspace.getId() + ":T1:D9:100.1:mentor:" + ownerAccountId + ":1";
+        String key = "slack_notice:" + workspace.getId() + ":T1:D9:100.1:mentor:" + ownerAccountId + ":1:"
+                + ownerAccountId + "/1";
         var payload = mapper.createObjectNode().put("channelId", "D9").put("messageTs", "100.1");
         payload.putObject("mentor").put("team", "T1");
         actions.enqueue(ActionRequest.keyedByIdempotency(
