@@ -2,12 +2,14 @@ import {
 	ChecklistIcon,
 	CommentDiscussionIcon,
 	FileDiffIcon,
+	GitCommitIcon,
+	MilestoneIcon,
 	RepoIcon,
 } from "@primer/octicons-react";
 import { cn } from "cn";
 import { useState } from "react";
 import { flushSync } from "react-dom";
-import type { GitHubDetail, ProviderReference, WorkChanges } from "@/api/types.gen";
+import type { GitHubDetail, ProviderReference, UserInfo, WorkChanges } from "@/api/types.gen";
 import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	UntrustedMarkdown,
@@ -27,19 +29,22 @@ import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { ReviewLines, type LineNotes } from "@/integrations/items/scm-conversation";
 import { reviewThreads, useReviewLines } from "@/integrations/items/ScmContent";
 import { displayHost } from "@/integrations/registry";
+import { formatCalendarDate } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import { isAvailableReference, isRemovedReference } from "@/lib/item-reference";
+import { formatNumber } from "@/lib/numbers";
 import { firstNonBlank, hasText } from "@/lib/text";
 import { GitHubComment } from "./Comment";
 import { Counter } from "./Counter";
 import { GitHubDiff, GitHubDiffStat, GitHubReviewThread } from "./Diff";
-import { GitHubAvatars, type GitHubActor } from "./Identity";
+import { GitHubAvatars, GitHubIdentity, type GitHubActor } from "./Identity";
 import { GitHubBranch, GitHubReference } from "./Reference";
 import { RepositoryLabel } from "./RepositoryLabel";
 import { State } from "./State";
-import { decisions, pulls, unseen } from "./states";
+import { decisions, merge as mergeStates, pulls, unseen } from "./states";
 import { Timestamp } from "./Timestamp";
-import { sidebarParts } from "./work-sidebar";
+import { accountOf, sidebarParts } from "./work-sidebar";
+import { CommitsPanel } from "./WorkCommits";
 import layout from "@/integrations/items/item-page.module.css";
 
 import p from "./WorkPage.module.css";
@@ -164,57 +169,111 @@ export interface WorkPageProps extends ItemParts {
 }
 type Shown = Pick<WorkPageProps, "detail" | "reference"> & { now: Date };
 
-/** GitHub words it by state. The tool does not report who merged, so the author keeps the verb. */
-function StateLine({ detail, reference, now }: Shown) {
-	const { work, sourceBranch, targetBranch } = detail;
-	const author = work.author?.reference;
-	const login = isAvailableReference(author)
-		? firstNonBlank(author.nativeLabel, author.title, work.author?.login)
-		: undefined;
-	const who = login !== undefined && (
-		<ProviderLink href={isAvailableReference(author) ? author.url : undefined}>
-			<bdi className={s.at}>{login}</bdi>
-		</ProviderLink>
+function Account({ user }: { user: UserInfo | undefined }) {
+	const known = accountOf(user);
+	return (
+		known && (
+			<ProviderLink href={known.href}>
+				<bdi className={s.at}>{known.actor.login}</bdi>
+			</ProviderLink>
+		)
 	);
-	if (work.type !== "PULL_REQUEST") {
-		return who === false ? null : (
-			<span className={cn(s.line, s.muted)}>
-				{who} opened this issue
-				{work.createdAt && <Timestamp at={work.createdAt} asOf={now} />}
-			</span>
-		);
+}
+
+/** The state from the page's own read of the work. Without that read, the state of the reference. */
+function stateCode({ work }: GitHubDetail, reference: ProviderReference) {
+	if (isAvailableReference(work.reference)) {
+		return work.state;
 	}
-	const code = reference.state?.code;
-	let verb = code === "CLOSED" ? "wanted to merge" : "wants to merge";
-	if (code === "MERGED") {
-		verb = "opened this pull request, which was merged";
-	}
-	const hasSource = hasText(sourceBranch);
-	const hasTarget = hasText(targetBranch);
-	const branches = hasSource || hasTarget;
-	if (who === false && !branches) {
+	return isAvailableReference(reference) ? reference.state?.code : undefined;
+}
+
+/** Who closed the work and when, as far as the tool reported it. */
+function Closing({ detail, now }: Pick<Shown, "detail" | "now">) {
+	const { closedAt, closedBy } = detail;
+	const named = accountOf(closedBy) !== undefined;
+	if (!named && !closedAt) {
 		return null;
 	}
 	return (
 		<span className={cn(s.line, s.muted)}>
-			{who}
-			{who !== false && (branches ? ` ${verb} ` : " opened this pull request")}
-			{branches && (
-				<span className={p.branches}>
-					{hasTarget && (
-						<>
-							into <GitHubBranch name={targetBranch} />
-						</>
+			{named && <Account user={closedBy} />}
+			{named ? "closed this" : "Closed"}
+			{closedAt && <Timestamp at={closedAt} asOf={now} />}
+		</span>
+	);
+}
+
+/** GitHub words it by state. Without the person who merged, the author keeps the verb. */
+function StateLine({ detail, reference, now }: Shown) {
+	const { work, sourceBranch, targetBranch, merge, commits } = detail;
+	const code = stateCode(detail, reference);
+	const mergedBy = code === "MERGED" ? accountOf(merge?.mergedBy) : undefined;
+	const person = mergedBy ? merge?.mergedBy : work.author;
+	const who = accountOf(person) !== undefined && <Account user={person} />;
+	const closing = code === "CLOSED" && <Closing detail={detail} now={now} />;
+	if (work.type !== "PULL_REQUEST") {
+		return (
+			<>
+				{who !== false && (
+					<span className={cn(s.line, s.muted)}>
+						{who} opened this issue
+						{work.createdAt && <Timestamp at={work.createdAt} asOf={now} />}
+					</span>
+				)}
+				{closing}
+			</>
+		);
+	}
+	let verb = code === "CLOSED" ? "wanted to merge" : "wants to merge";
+	if (code === "MERGED") {
+		verb = mergedBy ? "merged" : "opened this pull request, which was merged";
+	}
+	const total = commits?.total;
+	if (total !== undefined && total > 0 && (code !== "MERGED" || mergedBy)) {
+		verb += ` ${formatNumber(total)} ${total === 1 ? "commit" : "commits"}`;
+	}
+	const hasSource = hasText(sourceBranch);
+	const hasTarget = hasText(targetBranch);
+	const branches = hasSource || hasTarget;
+	const alone = mergedBy ? " merged this pull request" : " opened this pull request";
+	const mergedAt = code === "MERGED" ? merge?.mergedAt : undefined;
+	const sha = code === "MERGED" ? merge?.mergeCommitSha : undefined;
+	return (
+		<>
+			{(who !== false || branches) && (
+				<span className={cn(s.line, s.muted)}>
+					{who}
+					{who !== false && (branches ? ` ${verb} ` : alone)}
+					{branches && (
+						<span className={p.branches}>
+							{hasTarget && (
+								<>
+									into <GitHubBranch name={targetBranch} />
+								</>
+							)}
+							{hasSource && (
+								<>
+									{" "}
+									from <GitHubBranch name={sourceBranch} />
+								</>
+							)}
+						</span>
 					)}
-					{hasSource && (
-						<>
-							{" "}
-							from <GitHubBranch name={sourceBranch} />
-						</>
-					)}
+					{mergedAt && <Timestamp at={mergedAt} asOf={now} />}
 				</span>
 			)}
-		</span>
+			{hasText(sha) && (
+				<span className={cn(s.line, s.muted)}>
+					Merge commit
+					<ProviderLink href={merge?.mergeCommitUrl}>
+						<GitHubReference place={{ kind: "commit", sha: sha.slice(0, 7) }} />
+					</ProviderLink>
+					<CopyButton value={sha} aria-label="Copy merge commit hash" />
+				</span>
+			)}
+			{closing}
+		</>
 	);
 }
 
@@ -233,10 +292,12 @@ function Header({
 		? firstNonBlank(place.nativeLabel, place.title)
 		: undefined;
 	const kind = work.type === "PULL_REQUEST" ? "scm.pull_request" : "scm.issue";
-	const draft = work.type === "PULL_REQUEST" && work.isDraft && stored?.code === "OPEN";
+	const code = stateCode(detail, reference);
+	const draft = work.type === "PULL_REQUEST" && work.isDraft && code === "OPEN";
 	const state = draft
 		? pulls.DRAFT
-		: stored && (adapter.state(kind, stored.code) ?? { ...unseen, label: stored.name });
+		: ((code === undefined ? undefined : adapter.state(kind, code)) ??
+			(stored && { ...unseen, label: stored.name }));
 	return (
 		<header className={s.stack}>
 			<div className={cn(s.group, s.muted)}>
@@ -275,8 +336,17 @@ function Aside({ detail, level, links }: Pick<WorkPageProps, "detail" | "level" 
 	const participants = people(detail);
 	const Heading = `h${level}` as const;
 	const reviewers = side?.people ?? [];
+	const assignees = side?.assignees ?? [];
 	const labels = side?.labels ?? [];
-	if (reviewers.length === 0 && labels.length === 0 && participants.length === 0 && !links) {
+	const milestone = side?.milestone;
+	if (
+		reviewers.length === 0 &&
+		assignees.length === 0 &&
+		labels.length === 0 &&
+		!milestone &&
+		participants.length === 0 &&
+		!links
+	) {
 		return null;
 	}
 	return (
@@ -285,6 +355,18 @@ function Aside({ detail, level, links }: Pick<WorkPageProps, "detail" | "level" 
 			className={cn(c.sidebar, s.stack)}
 		>
 			{reviewers.length > 0 && <GitHubReviewers people={reviewers} level={level} />}
+			{assignees.length > 0 && (
+				<div className={s.stack}>
+					<Heading className={r.title}>Assignees</Heading>
+					{assignees.map(({ actor, href }) => (
+						<div key={actor.login}>
+							<ProviderLink href={href}>
+								<GitHubIdentity actor={actor} />
+							</ProviderLink>
+						</div>
+					))}
+				</div>
+			)}
 			{labels.length > 0 && (
 				<div className={s.stack}>
 					<Heading className={r.title}>Labels</Heading>
@@ -292,6 +374,21 @@ function Aside({ detail, level, links }: Pick<WorkPageProps, "detail" | "level" 
 						{labels.map(({ id, ...label }) => (
 							<RepositoryLabel key={id} label={label} />
 						))}
+					</div>
+				</div>
+			)}
+			{milestone && (
+				<div className={s.stack}>
+					<Heading className={r.title}>Milestone</Heading>
+					<div className={s.line}>
+						<MilestoneIcon aria-hidden />
+						<ProviderLink href={milestone.url}>
+							<bdi className={s.at}>{milestone.title}</bdi>
+						</ProviderLink>
+						{milestone.state === "CLOSED" && <span>Closed</span>}
+						{milestone.state !== "CLOSED" && milestone.dueOn && (
+							<span>Due by {formatCalendarDate(milestone.dueOn)}</span>
+						)}
 					</div>
 				</div>
 			)}
@@ -306,14 +403,26 @@ function Aside({ detail, level, links }: Pick<WorkPageProps, "detail" | "level" 
 	);
 }
 
-/** Review decision and checks, as GitHub ends the timeline of an open pull request. */
+/** What GitHub reports about the merge. A state that says nothing to act on stays out. */
+function mergeState({ mergeable, mergeStateStatus }: NonNullable<GitHubDetail["merge"]>) {
+	if (mergeable === false || mergeStateStatus === "DIRTY") {
+		return mergeStates.DIRTY;
+	}
+	if (mergeStateStatus === "BLOCKED" || mergeStateStatus === "BEHIND") {
+		return mergeStates[mergeStateStatus];
+	}
+	return mergeable === true || mergeStateStatus === "CLEAN" ? mergeStates.CLEAN : undefined;
+}
+
+/** Review decision, checks and merge state, as GitHub ends the timeline of an open pull request. */
 function MergeBox({ detail, reference }: Pick<WorkPageProps, "detail" | "reference">) {
 	const { type, checks, reviewDecision } = detail.work;
-	if (type !== "PULL_REQUEST" || reference.state?.code !== "OPEN") {
+	if (type !== "PULL_REQUEST" || stateCode(detail, reference) !== "OPEN") {
 		return null;
 	}
 	const overall = checks && adapter.state("scm.check_rollup", checks);
-	if (!reviewDecision && !overall) {
+	const merging = detail.merge && mergeState(detail.merge);
+	if (!reviewDecision && !overall && !merging) {
 		return null;
 	}
 	return (
@@ -326,6 +435,11 @@ function MergeBox({ detail, reference }: Pick<WorkPageProps, "detail" | "referen
 			{overall && (
 				<div className={s.stack}>
 					<State state={overall} />
+				</div>
+			)}
+			{merging && (
+				<div className={s.stack}>
+					<State state={merging} />
 				</div>
 			)}
 		</div>
@@ -411,6 +525,10 @@ export function WorkPage({
 	const changes = work.type === "PULL_REQUEST" ? detail.changes : undefined;
 	const side = sidebarParts(detail);
 	const hasChecks = side?.snapshot !== undefined || side?.latestCommit !== undefined;
+	const commits =
+		work.type === "PULL_REQUEST" && isAvailableReference(work.reference)
+			? detail.commits
+			: undefined;
 	const Heading = `h${level}` as const;
 	const aside = <Aside detail={detail} level={level} links={links} />;
 	const conversation = (
@@ -459,6 +577,13 @@ export function WorkPage({
 								<CommentDiscussionIcon aria-hidden />
 								Conversation
 							</TabsTrigger>
+							{commits && commits.commits.length > 0 && (
+								<TabsTrigger value="commits">
+									<GitCommitIcon aria-hidden />
+									Commits
+									{commits.total !== undefined && <Counter count={commits.total} />}
+								</TabsTrigger>
+							)}
 							{hasChecks && (
 								<TabsTrigger value="checks">
 									<ChecklistIcon aria-hidden />
@@ -485,6 +610,11 @@ export function WorkPage({
 					<TabsContent value="conversation" keepMounted>
 						{conversation}
 					</TabsContent>
+					{commits && commits.commits.length > 0 && (
+						<TabsContent value="commits" keepMounted className={s.stack}>
+							<CommitsPanel commits={commits} now={now} />
+						</TabsContent>
+					)}
 					{hasChecks && (
 						<TabsContent value="checks" keepMounted className={s.stack}>
 							<ChecksPanel detail={detail} />

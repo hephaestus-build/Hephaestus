@@ -38,6 +38,26 @@ const labels = [bug, routeEditor];
 const headSha = "d8be241fd1b37e592f8b1b79782be0f2c4662879";
 const routeFile = "src/route-editor/route.ts";
 const testFile = "src/route-editor/route.test.ts";
+const commit = (sha: string, title: string, hours: number, user?: typeof author) => ({
+	sha,
+	title,
+	authoredAt: hoursBefore(hours),
+	author: user,
+	url: `${web}/commit/${sha}`,
+});
+export const mergedBy = casey;
+export const mergeCommit = commit(
+	"7c31f0a9d2e4b5868790a1b2c3d4e5f60718293a",
+	"Save the last stop (#18)",
+	1,
+	casey,
+);
+export const milestone = {
+	title: "Route editor 2",
+	state: "OPEN",
+	dueOn: new Date("2027-03-12T08:00:00Z"),
+	url: `${web}/milestone/2`,
+};
 const emptyRoute = {
 	id: "1",
 	anchor: {
@@ -130,6 +150,22 @@ export const pullRequestDetail = {
 	},
 	sourceBranch: "fix/save-last-stop",
 	targetBranch: "main",
+	assignees: [author],
+	milestone,
+	commits: {
+		total: 2,
+		partial: false,
+		commits: [
+			commit(
+				"31c0de9a75b2f4e6d8091a2b3c4d5e6f70812934",
+				"Test the last stop of a route",
+				26,
+				author,
+			),
+			commit(headSha, "Save every stop of the route", 3, author),
+		],
+	},
+	merge: { mergeable: true, mergeStateStatus: "CLEAN" },
 	labels,
 	body: "The route editor dropped the last stop when you saved a route without a return trip. It now saves every stop in the order you added it.\n\n## How to check\n\n1. Add two stops and select **Save route**.\n2. Reload the page. Both stops should still be on the map.",
 	discussions: {
@@ -230,6 +266,8 @@ export const issueDetail = {
 		createdAt: hoursBefore(2),
 	},
 	discussions: { partial: false, threads: [] },
+	assignees: [author, casey],
+	milestone,
 	labels,
 	sourceBranch: pullRequestDetail.sourceBranch,
 	targetBranch: pullRequestDetail.targetBranch,
@@ -244,6 +282,12 @@ export const partialDetail = {
 		runs: [
 			{ name: "Lint", state: "in_progress", finished: false, url: "/relative/check" },
 			{ name: "Analysis", state: "unrecognized", finished: false },
+		],
+	},
+	commits: {
+		partial: true,
+		commits: [
+			commit("31c0de9a75b2f4e6d8091a2b3c4d5e6f70812934", "Test the last stop of a route", 26),
 		],
 	},
 	discussions: {
