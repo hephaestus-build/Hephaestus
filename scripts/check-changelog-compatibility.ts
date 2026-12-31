@@ -434,8 +434,9 @@ export interface StoreInventory {
 }
 
 /**
- * Reads every `@PersonDataStores` annotation in `sources`, a map from a Java file to its text. An element is a string
- * literal or a `Type.NAME` constant, which `constant` resolves to its value. An element that resolves to nothing is
+ * Reads every `@PersonDataStores` annotation in `sources`, a map from a Java file to its text: the stores of `value`, and
+ * the `table` and the `store` of each `Dependent`. An element is a string literal or a `Type.NAME` constant, which
+ * `constant` resolves to its value. An element that resolves to nothing is
  * unreadable, so the guard never compares an inventory that it read only in part. So is a file in `sources` in which
  * no annotation parses, for example a fully qualified one.
  */
@@ -446,13 +447,21 @@ export function personDataStores(
 	const stores = new Set<string>();
 	const unreadable: string[] = [];
 	for (const [file, source] of sources) {
-		const annotations = [...source.matchAll(/@PersonDataStores\(\s*\{?(?<body>[^})]*)\}?\s*\)/gu)];
+		const annotations = [
+			...source.matchAll(/@PersonDataStores\((?<body>(?:[^()]|\([^()]*\))*)\)/gu),
+		];
 		if (annotations.length === 0) {
 			unreadable.push(`${file}: names @PersonDataStores, but the guard reads no annotation there`);
 		}
 		for (const match of annotations) {
-			for (const element of (match.groups?.body ?? "").split(",")) {
-				const value = element.trim();
+			const elements = (match.groups?.body ?? "")
+				.replaceAll(/@(?:PersonDataStores\.)?Dependent\b|[(){}]/gu, "")
+				.split(",");
+			for (const element of elements) {
+				const value = element
+					.trim()
+					.replace(/^(?:(?:value|dependents|table|store)\s*=\s*)+/u, "")
+					.trim();
 				if (value === "") {
 					continue;
 				}

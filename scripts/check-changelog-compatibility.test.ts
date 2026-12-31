@@ -679,6 +679,45 @@ void test("reads the store names of single, listed and constant @PersonDataStore
 	assert.deepEqual(read.unreadable, []);
 });
 
+void test("reads the table and the store of each dependent", () => {
+	const read = personDataStores(
+		new Map([
+			[
+				"One.java",
+				`@PersonDataStores(
+        value = {"case", "file"},
+        dependents = @PersonDataStores.Dependent(table = "answer", store = "case"))`,
+			],
+			[
+				"Many.java",
+				`@PersonDataStores(
+        value = "artifact",
+        dependents = {
+            @Dependent(table = "basis", store = "artifact"),
+            @PersonDataStores.Dependent(table = B.EDGE, store = "artifact")
+        })`,
+			],
+			[
+				"Lost.java",
+				'@PersonDataStores(value = "lost", dependents = @Dependent(table = B.GONE, store = "lost"))',
+			],
+		]),
+		(type, name) => (type === "B" && name === "EDGE" ? "edge" : undefined),
+	);
+	assert.deepEqual([...read.stores].toSorted(), [
+		"answer",
+		"artifact",
+		"basis",
+		"case",
+		"edge",
+		"file",
+		"lost",
+	]);
+	assert.deepEqual(read.unreadable, [
+		"Lost.java: the @PersonDataStores element B.GONE names no store that the guard can read",
+	]);
+});
+
 void test("names an element that it cannot resolve, instead of reading the inventory in part", () => {
 	const read = personDataStores(
 		new Map([["C.java", "@PersonDataStores({Other.MISSING})"]]),
