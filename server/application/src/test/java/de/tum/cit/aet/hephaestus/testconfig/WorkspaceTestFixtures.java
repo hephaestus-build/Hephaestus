@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
@@ -410,7 +410,7 @@ public final class WorkspaceTestFixtures {
                 """, Long.class, workspaceId));
     }
 
-    /** Seeds the exclusive link after its workspace and source have committed. */
+    /** Links an organization of GitHub. Seeds the exclusive link after its workspace and source have committed. */
     public static void linkOrganization(Workspace workspace, long organizationId) {
         var jdbc = PostgreSQLTestContainer.ownerJdbc();
         var sources = jdbc.queryForList("""
@@ -420,7 +420,7 @@ public final class WorkspaceTestFixtures {
         long connectionId = sources.isEmpty() ? retainedSource(workspace.getId()) : sources.getFirst();
         designate(workspace, connectionId);
         jdbc.update("""
-                INSERT INTO github.workspace_organization(workspace_id,connection_id,organization_id) VALUES (?,?,?)
+                INSERT INTO github.workspace_organization AS stored(workspace_id,connection_id,organization_id) VALUES (?,?,?)
                 ON CONFLICT(workspace_id,connection_id) DO UPDATE SET organization_id=excluded.organization_id
                 """, workspace.getId(), connectionId, organizationId);
     }
@@ -470,7 +470,6 @@ public final class WorkspaceTestFixtures {
                 """, Long.class, workspaceId));
     }
 
-    /** Binds both parts of a source, including for monitors that outlive a disconnect. */
     /** The host that this connection reads from. */
     public static long providerOf(long workspaceId, long connectionId) {
         var jdbc = monitorJdbc();
@@ -486,6 +485,7 @@ public final class WorkspaceTestFixtures {
                 """, Long.class, connectionId, workspaceId));
     }
 
+    /** Binds both parts of a source, including for monitors that outlive a disconnect. */
     public static void bindMonitor(RepositoryToMonitor monitor, long connectionId) {
         monitor.setConnectionId(connectionId);
         monitor.setProviderId(providerOf(monitor.getWorkspaceId(), connectionId));

@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
  * fails when a name here is not a module, so a rename cannot empty the rules that read this list.
  */
 final class MentoringModules {
-    static final List<String> LAYERS = List.of("mentor");
+    static final List<String> LAYERS = List.of("mentoring");
 
     /** Instance, the highest module: it asks the Mentor for its figures, and the Mentor asks it nothing. */
     static final String INSTANCE = "operations";
@@ -27,7 +27,7 @@ final class MentoringModules {
      * code before the move, so they pass over it until it leaves the Mentor or follows them. The list must become empty,
      * and the debt gate refuses a new name.
      */
-    private static final Set<String> ARRIVED = LegacyBoundaryBaseline.listed("moved-mentor-packages");
+    private static final Set<String> ARRIVED = LegacyBoundaryBaseline.listed("moved-mentoring-packages");
 
     /**
      * The package of the Mentor's adapters of the privacy SPI of Accounts. They export and erase a person's rows with
@@ -35,13 +35,13 @@ final class MentoringModules {
      * pass over the package by this role, except the rules for its telemetry. {@link MentorPrivacyArchitectureTest}
      * admits only these adapters and their helpers to the package, and lets no other class call into it.
      */
-    static final String PRIVACY = "mentor.adapter.privacy";
+    static final String PRIVACY = "mentoring.adapter.privacy";
 
     /**
      * The tool folders that the rules for the Mentor's own code pass over, because they arrived with the moves. Do not add
      * one: the rules cover a new tool folder from its first day.
      */
-    static final Set<String> INTEGRATIONS = Set.of("mentor.integrations.outline", "mentor.integrations.slack");
+    static final Set<String> INTEGRATIONS = Set.of("mentoring.integrations.outline", "mentoring.integrations.slack");
 
     static final DescribedPredicate<JavaClass> PERSON_DATA_ADAPTER =
             resideInAPackage(BASE_PACKAGE + "." + PRIVACY + "..");

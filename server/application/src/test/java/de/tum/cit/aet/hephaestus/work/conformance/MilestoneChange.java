@@ -1,31 +1,24 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.work.conformance.InboundDeliveryContract.Change;
 import de.tum.cit.aet.hephaestus.work.conformance.InboundDeliveryContract.Delivery;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** The title of one milestone, which both code hosts send with the time of its last update. */
-record MilestoneChange(JdbcTemplate jdbc, Place place, Sender sender) implements Change {
+/**
+ * The title of the only milestone of a repository or project, which both code hosts send with the time of its last
+ * update.
+ *
+ * @param rows the milestones in the tables of the tool, up to the id of the repository or project
+ */
+record MilestoneChange(JdbcTemplate jdbc, String rows, long id, Sender sender) implements Change {
+    static final String GITHUB = " FROM github.milestone WHERE repository_id = ?";
+    static final String GITLAB = " FROM gitlab.milestone WHERE project_id = ?";
+
     /** Signs the delivery {@code id} of a milestone with this title and update time. */
     interface Sender {
         Delivery send(String title, String updatedAt, String id);
-    }
-
-    /** Stores the repository or project that the workspace takes under {@code nativeId}. */
-    static MilestoneChange inPlace(
-            JdbcTemplate jdbc, IdentityProvider provider, long nativeId, String path, Sender sender) {
-        return new MilestoneChange(jdbc, StoredWorkFixtures.place(jdbc, provider, path, nativeId, "PRIVATE"), sender);
-    }
-
-    private String ofPlace() {
-        return place.gitHub()
-                ? " FROM github.milestone WHERE repository_id = ?"
-                : " FROM gitlab.milestone WHERE project_id = ?";
     }
 
     @Override
@@ -40,7 +33,7 @@ record MilestoneChange(JdbcTemplate jdbc, Place place, Sender sender) implements
 
     @Override
     public @Nullable String stored() {
-        return jdbc.queryForList("SELECT title" + ofPlace(), String.class, place.id()).stream()
+        return jdbc.queryForList("SELECT title" + rows, String.class, id).stream()
                 .map(Objects::requireNonNull)
                 .findFirst()
                 .orElse(null);
@@ -48,6 +41,6 @@ record MilestoneChange(JdbcTemplate jdbc, Place place, Sender sender) implements
 
     @Override
     public void undo() {
-        jdbc.update("DELETE" + ofPlace(), place.id());
+        jdbc.update("DELETE" + rows, id);
     }
 }

@@ -52,7 +52,8 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
                 """, source.getId());
         var monitor = new ConnectedRepository();
         monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        monitor.setProviderId(WorkspaceTestFixtures.providerOf(workspace.getId(), monitor.getConnectionId()));
         monitor.setNameWithOwner("course/project");
         monitor.setNativeId(123L);
         monitor.setIssueBackfillCheckpoint(17);

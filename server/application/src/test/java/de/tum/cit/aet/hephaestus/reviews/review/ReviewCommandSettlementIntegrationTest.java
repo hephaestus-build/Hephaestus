@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.actions.integrations.gitlab.feedback.ScriptedGitLabNotes;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;

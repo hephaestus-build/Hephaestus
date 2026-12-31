@@ -3,16 +3,17 @@ import {
 	isAvailableReference,
 	isVisibleReference,
 	type Fact,
+	refKey,
 	type ProviderReference,
 } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { andList, hasText } from "@/lib/text";
+import { count, countable } from "@/lib/work-nouns";
 import {
 	describeText,
 	isNumbered,
 	placeName,
 	referenceScope,
-	refKey,
 	unavailableText,
 	type NumberedRef,
 	type RefFacts,
@@ -33,27 +34,6 @@ export type RefGroupProps = {
 	| { items: readonly NumberedRef[]; variant?: "list"; level: "number" }
 	| { items: readonly ProviderReference[]; variant: "count" | "stack"; level?: never }
 );
-
-export function countable(noun: WorkNoun) {
-	return noun.one === "work" && noun.many === "work"
-		? { one: "piece of work", many: "pieces of work" }
-		: noun;
-}
-
-export function count(n: number, noun: WorkNoun) {
-	const { one, many } = countable(noun);
-	return `${formatNumber(n)} ${n === 1 ? one : many}`;
-}
-
-/** Keep an explicit pronunciation for an acronym the descriptor reads as a word. */
-export function article(noun: WorkNoun, pronunciation?: "a" | "an") {
-	const { one } = countable(noun);
-	const initials = /^[A-Z]{2,}\b/u.test(one);
-	const vowelSound = initials
-		? /^[AEFHILMNORSX]/u.test(one)
-		: /^(?:[aeio]|u(?!ser|se|ni[ftv])|honest|honor|hour|heir)/iu.test(one);
-	return `${pronunciation ?? (vowelSound ? "an" : "a")} ${one}`;
-}
 
 /** Keep a source's identity even when two installations share a display name and host. */
 function sourceLabel(origin: ProviderOrigin, sources: ProviderOrigin[]) {

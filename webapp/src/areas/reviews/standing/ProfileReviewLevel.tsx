@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
-import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
+import {
+	feedbackSentence,
+	feedbackSentenceAfterEarlyEnd,
+} from "@/areas/reviews/vocabulary/withholding-defs";
 
 import type { GroupRef, ProfileReviewDetail, ResultList } from "@/api/types.gen";
 import { ReviewOrdinalTag, ReviewOriginTag } from "@/areas/reviews/practice-trace/review-tags";
@@ -11,14 +14,17 @@ import {
 import { DetailDrawerHeader } from "@/components/patterns/details/drawer/DetailDrawerHeader";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import {
+	endedEarly,
 	isActiveReview,
 	shownReviewStatusDef,
 	OWN_REVIEW_STATUS_DEFS,
+	type ReviewStatus,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 
 import { DrawerBody, DrawerTitle } from "@/components/ui/drawer";
 
@@ -47,6 +53,15 @@ export interface ProfileReviewLevelProps {
 }
 
 const SKELETON_ROWS = 4;
+
+function emptyMessage(status: ReviewStatus): string {
+	if (isActiveReview(status)) {
+		return "Observations appear here as the review reaches each practice.";
+	}
+	return endedEarly(status)
+		? "There is no observation to show."
+		: "This review recorded no observations about your work.";
+}
 
 export function ProfileReviewLevel({
 	nested,
@@ -90,11 +105,7 @@ export function ProfileReviewLevel({
 				onOpenPractice={onOpenPractice}
 				observationLink={observationLink}
 				openedObservationId={openedObservationId}
-				emptyMessage={
-					isActiveReview(review.status)
-						? "Observations appear here as the review reaches each practice."
-						: "This review recorded no observations about your work."
-				}
+				emptyMessage={emptyMessage(review.status)}
 			/>
 		);
 	}
@@ -146,8 +157,10 @@ function ReviewHead({ detail, positionOnWork, totalOnWork, inline }: ReviewHeadP
 	) : (
 		"Review"
 	);
-	const work = feedbackSentence(review?.feedbackAfterReview, "work");
-	const personal = feedbackSentence(review?.feedbackAfterReview, "personal");
+	const early = review !== undefined && endedEarly(review.status);
+	const sentence = early ? feedbackSentenceAfterEarlyEnd : feedbackSentence;
+	const work = sentence(review?.feedbackAfterReview, "work");
+	const personal = sentence(review?.feedbackAfterReview, "personal");
 	const at = review?.completedAt ?? review?.createdAt;
 	return (
 		<div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -187,6 +200,11 @@ function ReviewHead({ detail, positionOnWork, totalOnWork, inline }: ReviewHeadP
 				)}
 				<ReviewOrdinalTag position={positionOnWork} total={totalOnWork} />
 			</div>
+			{early && (
+				<p className="text-sm">
+					{definitionFor(OWN_REVIEW_STATUS_DEFS, review.status).description}
+				</p>
+			)}
 			{work !== undefined && <p className="text-sm">{work}</p>}
 			{personal !== undefined && <p className="text-sm">{personal}</p>}
 		</div>

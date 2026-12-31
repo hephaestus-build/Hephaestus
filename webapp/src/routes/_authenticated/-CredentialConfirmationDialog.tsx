@@ -29,6 +29,8 @@ export default function CredentialConfirmationDialog({
 			open
 			state={state}
 			contentRef={contentRef}
+			// The button that asked for the write is gone, and the drawer behind would take focus instead.
+			finalFocus={() => document.getElementById(returnFocusId)}
 			maxAgeSeconds={maxAgeSeconds}
 			onOpenChange={(open) => {
 				if (!open) {

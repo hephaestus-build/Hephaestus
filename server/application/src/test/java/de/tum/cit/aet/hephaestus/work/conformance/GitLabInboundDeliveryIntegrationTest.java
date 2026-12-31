@@ -21,6 +21,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabP
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookSecretToken;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.text.ParseException;
@@ -49,7 +51,10 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private ConnectedProjectRepository monitors;
+    private ProjectRepository projects;
+
+    @Autowired
+    private ConnectedProjectRepository connected;
 
     @Override
     IntegrationKind kind() {
@@ -107,17 +112,21 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         var workspace = workspace(connection);
         long nativeId = Objects.requireNonNull(workspace.getId());
         String path = workspace.getAccountLogin() + "/app";
-        monitors.saveAndFlush(ConnectedProjectFixtures.connected(
-                nativeId, Objects.requireNonNull(connection.getId()), path, nativeId));
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, serverUrl(connection))
                 .orElseGet(() -> providers.saveAndFlush(
                         new IdentityProvider(IdentityProviderType.GITLAB, serverUrl(connection))));
-        return MilestoneChange.inPlace(
+        connected.saveAndFlush(ConnectedProjectFixtures.connected(
+                nativeId, Objects.requireNonNull(connection.getId()), path, nativeId));
+        var project = new Project();
+        project.setProviderId(Objects.requireNonNull(provider.getId()));
+        project.setNativeId(nativeId);
+        project.setPathWithNamespace(path);
+        project.setWebUrl(provider.getServerUrl() + "/" + path);
+        return new MilestoneChange(
                 jdbc,
-                provider,
-                nativeId,
-                path,
+                MilestoneChange.GITLAB,
+                projects.saveAndFlush(project).getId(),
                 (title, updatedAt, id) -> signed(presentKey, connection, "Milestone Hook", id, """
                         {"object_kind":"milestone","event_type":"milestone","action":"update",
                          "project":{"id":%d,"name":"app","path_with_namespace":"%s"},

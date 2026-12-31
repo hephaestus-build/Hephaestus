@@ -1,5 +1,5 @@
 import type { ProviderReference } from "@/api/types.gen";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 
 /**
  * The name of one connection among those of its tool: the account, group, or site that it reads.

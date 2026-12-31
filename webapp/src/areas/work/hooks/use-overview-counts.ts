@@ -1,29 +1,26 @@
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 
-import { getWorkCountsOptions, getWorkDurationsOptions } from "@/api/@tanstack/react-query.gen";
-import type { Tool } from "@/api/types.gen";
-import { periodUtcDays } from "@/areas/work/activity/activity-period";
-import { codeReviewsOf, mergedQuery, reviewedQuery } from "@/areas/work/overview/code-reviews";
-import { MERGE_MEASURES, mergeTimeQuery, mergeTimesOf } from "@/areas/work/overview/merge-times";
-import { type CountedType, openWorkOf, openWorkQuery } from "@/areas/work/overview/open-work";
-import type { Noun } from "@/areas/work/overview/work-overview";
 import {
-	yearDaysQuery,
-	yearOf,
-	yearTypesOf,
-	yearWeeksQuery,
-} from "@/areas/work/overview/year-calendars";
+	getWorkCountsOptions,
+	getWorkDurationsOptions,
+	getWorkOverviewOptions,
+} from "@/api/@tanstack/react-query.gen";
+import type { ProviderOrigin, Tool } from "@/api/types.gen";
+import { periodUtcDays } from "@/areas/work/activity/activity-period";
+import { codeReviewsOf } from "@/areas/work/overview/code-reviews";
+import { MERGE_MEASURES, mergeTimeQuery, mergeTimesOf } from "@/areas/work/overview/merge-times";
+import type { CountedType } from "@/areas/work/overview/open-work";
+import type { OverviewCharts } from "@/areas/work/overview/WorkOverview";
+import { yearQuery, yearsOf } from "@/areas/work/overview/year-calendars";
 import { toolKey } from "@/areas/work/work-address";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { capitalise } from "@/lib/text";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-/** A counted type with its tool's word for one and for many in a sentence. */
-interface NamedType extends CountedType {
-	noun: Noun;
-}
+import { readPerConnection } from "./read-per-connection";
 
 /** The types of work that a page counts, in the order and the words of their tools: those of the chosen tools, else all. */
-export function countedTypes(tools: readonly Tool[], chosen?: readonly string[]): NamedType[] {
+export function countedTypes(tools: readonly Tool[], chosen?: readonly string[]): CountedType[] {
 	return tools
 		.filter(({ key }) => chosen === undefined || chosen.includes(toolKey(key)))
 		.flatMap((tool) =>
@@ -38,139 +35,131 @@ export function countedTypes(tools: readonly Tool[], chosen?: readonly string[])
 		);
 }
 
+/**
+ * The charts behind "Show all charts" as the overview takes them, with these reads of theirs. They
+ * are offered when the counts of the period are here, and a page asks for them only when they are open.
+ */
+export function allCharts(
+	{ open, onOpenChange }: Omit<OverviewCharts, "rest">,
+	reads: readonly Pick<UseQueryResult, "isError" | "isPending">[],
+): OverviewCharts {
+	if (!open) {
+		return { open, onOpenChange, rest: "unread" };
+	}
+	if (reads.some(({ isError }) => isError)) {
+		return { open, onOpenChange, rest: "failed" };
+	}
+	return {
+		open,
+		onOpenChange,
+		rest: reads.some(({ isPending }) => isPending) ? "loading" : undefined,
+	};
+}
+
 /** The requests among the types of a page: the only ones that merge. */
-export const requestTypesOf = (types: readonly NamedType[]) =>
+export const requestTypesOf = (types: readonly CountedType[]) =>
 	types.filter(({ kind }) => kind === ITEM_KIND.pullRequest);
 
 /**
- * The open work of each of these types by status: one count per type, as no number adds two
- * types. A type is on the page when its count has answered. The reads go back for the one
- * failure of the page.
+ * What each tool of these types counted in these days, and in as many days before: one read for
+ * all of them, and again when the connections of the reader change.
  */
-export function useOpenWorkCounts(workspaceSlug: string, types: readonly CountedType[]) {
-	const asked = types.flatMap((type) => {
-		const query = openWorkQuery(type);
-		return query === undefined ? [] : [{ type, query }];
+export function usePeriodCounts(
+	workspaceSlug: string,
+	types: readonly CountedType[],
+	days: { from: string; to: string },
+	{ own, connections }: { own: boolean; connections: readonly ProviderOrigin[] },
+) {
+	const tool = [...new Set(types.map(({ provider }) => toolKey(provider)))];
+	const asked = tool.length > 0;
+	const options = getWorkOverviewOptions({
+		path: { workspaceSlug },
+		query: {
+			tool,
+			person: own ? ["me"] : undefined,
+			from: days.from,
+			to: days.to,
+			// The page has its own list of the work, so it asks for the shortest one here.
+			size: 1,
+		},
 	});
-	const reads = useQueries({
-		queries: asked.map(({ query }) => getWorkCountsOptions({ path: { workspaceSlug }, query })),
+	const read = useQuery({
+		...options,
+		queryKeyHashFn: readPerConnection(connections.map(({ sourceKey }) => sourceKey)),
+		enabled: asked,
 	});
-	return {
-		reads,
-		openWork: asked.flatMap(({ type }, index) => {
-			const counts = reads[index]?.data;
-			const open = counts === undefined ? undefined : openWorkOf(type, counts);
-			return open === undefined ? [] : [open];
-		}),
-	};
+	useQueryReadRefusal(options.queryKey, read.isError, read.error);
+	return { reads: asked ? [read] : [], counts: asked ? read.data : undefined };
 }
 
 /**
- * How long the requests of each of these types that merged in these days took to their first
- * review and to their merge: one read per type and step. A type is on the page when all its
- * steps have answered, so its table never stands with half its rows. A page without days, which
- * is all of the history, asks nothing.
+ * The requests of each of these types that merged in these days: how long they took to their first
+ * review and to their merge, and how many of them had a review. One read per type and step serves
+ * both charts. A type is on the page when all its steps have answered, so its table never stands
+ * with half its rows.
  */
-export function useMergeTimes(
+export function useMergedRequests(
 	workspaceSlug: string,
 	types: readonly CountedType[],
-	days: { from: string; to: string } | undefined,
+	days: { from: string; to: string },
 ) {
-	const asked =
-		days === undefined
-			? []
-			: types.flatMap((type) =>
-					MERGE_MEASURES.map(({ measure }) => ({
-						type,
-						measure,
-						query: mergeTimeQuery(type.key, days, measure),
-					})),
-				);
+	const asked = types.flatMap((type) =>
+		MERGE_MEASURES.map(({ measure }) => ({
+			type,
+			measure,
+			query: mergeTimeQuery(type.key, days, measure),
+		})),
+	);
 	const reads = useQueries({
 		queries: asked.map(({ query }) => getWorkDurationsOptions({ path: { workspaceSlug }, query })),
 	});
-	return {
-		reads,
-		flows: types.flatMap((type) => {
-			const answers = asked.flatMap((one, index) => {
-				const durations = reads[index]?.data;
-				return one.type === type && durations !== undefined
-					? [[one.measure, durations] as const]
-					: [];
-			});
-			const flow =
-				answers.length === MERGE_MEASURES.length
-					? mergeTimesOf(type, Object.fromEntries(answers))
-					: undefined;
-			return flow === undefined ? [] : [flow];
-		}),
-	};
-}
-
-/**
- * How many requests of each of these types merged in these days, and how many of them a person
- * reviewed: two counts per type. A page without days, which is all of the history, asks nothing.
- */
-export function useCodeReviews(
-	workspaceSlug: string,
-	types: readonly NamedType[],
-	days: { from: string; to: string } | undefined,
-) {
-	const reads = useQueries({
-		queries: types.flatMap(({ key }) =>
-			days === undefined
-				? []
-				: [mergedQuery(key, days), reviewedQuery(key, days)].map((query) =>
-						getWorkCountsOptions({ path: { workspaceSlug }, query }),
-					),
-		),
+	const answered = types.flatMap((type) => {
+		const answers = asked.flatMap((one, index) => {
+			const durations = reads[index]?.data;
+			return one.type === type && durations !== undefined
+				? [[one.measure, durations] as const]
+				: [];
+		});
+		return answers.length === MERGE_MEASURES.length ? [{ type, answers: new Map(answers) }] : [];
 	});
 	return {
 		reads,
-		reviewing: types.flatMap((type, index) => {
-			const merged = reads[index * 2]?.data;
-			const reviewed = reads[index * 2 + 1]?.data;
-			const entry =
-				merged === undefined || reviewed === undefined
-					? undefined
-					: codeReviewsOf(type, merged, reviewed);
-			return entry === undefined ? [] : [entry];
-		}),
+		flows: answered.flatMap(
+			({ type, answers }) => mergeTimesOf(type, Object.fromEntries(answers)) ?? [],
+		),
+		reviewing: answered.flatMap(
+			({ type, answers }) =>
+				codeReviewsOf(
+					type,
+					answers.get("merge")?.groups[0]?.n,
+					answers.get("first-review")?.groups[0]?.n,
+				) ?? [],
+		),
 	};
 }
 
 /**
- * The last year of each of these types: one count for the weeks of all types of their
- * tools, then one for the days of each type that had activity. The days are the reader's own page's when `own`. It
- * counts the last year, whatever period the page counts.
+ * The last year of each of these types: one count for the weeks and the days of all of them. The
+ * days are the reader's own on the reader's own page. It counts the last year, whatever period the
+ * page counts.
  */
 export function useYears(
 	workspaceSlug: string,
-	types: readonly NamedType[],
+	types: readonly CountedType[],
 	{ own, today }: { own: boolean; today: Date },
 ) {
 	const days = periodUtcDays({ kind: "preset", preset: "1y" }, today);
-	const scope = { days, own };
-	const path = { workspaceSlug };
-	const weeks = useQuery({
+	const tools = [...new Set(types.map(({ provider }) => toolKey(provider)))];
+	const asked = tools.length > 0;
+	const read = useQuery({
 		...getWorkCountsOptions({
-			path,
-			query: yearWeeksQuery([...new Set(types.map(({ provider }) => toolKey(provider)))], scope),
+			path: { workspaceSlug },
+			query: yearQuery(tools, { days, own }),
 		}),
-		enabled: types.length > 0,
-	});
-	const active = weeks.data === undefined ? [] : yearTypesOf(types, weeks.data);
-	const reads = useQueries({
-		queries: active.map(({ type }) =>
-			getWorkCountsOptions({ path, query: yearDaysQuery(type.key, scope) }),
-		),
+		enabled: asked,
 	});
 	return {
-		reads: types.length === 0 ? [] : [weeks, ...reads],
-		years: active.flatMap((type, index) => {
-			const answer = reads[index]?.data;
-			const year = answer === undefined ? undefined : yearOf(type, answer);
-			return year === undefined ? [] : [year];
-		}),
+		reads: asked ? [read] : [],
+		years: asked && read.data ? yearsOf(types, read.data) : [],
 	};
 }

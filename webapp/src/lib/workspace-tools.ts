@@ -17,6 +17,13 @@ export function useWorkspaceTools() {
 	return use(WorkspaceToolsContext);
 }
 
+/**
+ * Whether the first import of a tool still runs, so its work and its counts can be missing. The
+ * server also sends `importing` for each later update, which leaves nothing out: then `updatedAt` is there.
+ */
+export const isFirstImport = ({ importing, updatedAt }: Tool) =>
+	importing === true && updatedAt === undefined;
+
 /** The type with this key, such as `github.pull_request`, and the tool that has it. */
 export function workTypeOf(
 	tools: readonly Tool[],

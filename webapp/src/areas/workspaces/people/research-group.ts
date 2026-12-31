@@ -1,5 +1,6 @@
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import type { Structure, StructureMembership } from "@/integrations/people/structure";
+import { structureView } from "@/integrations/people/structure-tree";
 import { byProvider } from "@/integrations/registry";
 import { storyAvatar } from "@/stories/people-story-data";
 import type { DirectoryData, DirectoryEntry } from "./PeopleDirectory";
@@ -65,7 +66,7 @@ function structure(
 	kind: string,
 	children: Structure[] = [],
 ): Structure {
-	const info = adapter.people?.structures.get(kind);
+	const info = structureView({ tool: adapter, kind });
 	return {
 		key,
 		name,

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 import { loginProvider } from "@/integrations/login";
 import { SETTINGS } from "@/lib/commands/settings-pages";
 import { asDate, formatDate } from "@/lib/dates";

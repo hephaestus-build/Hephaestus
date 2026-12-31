@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -10,15 +9,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationBinding;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThread;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
@@ -87,13 +84,16 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private ConnectedRepositoryRepository repositoryToMonitorRepository;
+    private ConnectedRepositoryRepository connected;
 
     @Autowired
     private RepositoryMonitors monitorCommands;
 
     @Autowired
     private RepositoryRepository repositoryRepository;
+
+    @Autowired
+    private de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository storedRepositories;
 
     @Autowired
     private IssueRepository issueRepository;
@@ -254,7 +254,8 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                         properties, locks, layout, GitTransportFixtures.guarded(), new SimpleMeterRegistry()),
                 locks,
                 layout,
-                repositoryRepository,
+                monitorCommands,
+                storedRepositories,
                 properties,
                 new SimpleMeterRegistry());
     }
@@ -304,13 +305,12 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .extracting(Issue::getTitle)
                 .isEqualTo("shared issue");
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantB.getId()))
+        assertThat(connected.findByWorkspaceId(tenantB.getId()))
                 .singleElement()
                 .extracting(ConnectedRepository::getNameWithOwner)
                 .isEqualTo(SHARED_REPO);
 
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
-                .isEmpty();
+        assertThat(connected.findByWorkspaceId(tenantA.getId())).isEmpty();
         assertThat(repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO)).isEmpty();
     }
 
@@ -322,10 +322,8 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(repositoryRepository.count()).isZero();
         assertThat(issueRepository.count()).isZero();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
-                .isEmpty();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantB.getId()))
-                .isEmpty();
+        assertThat(connected.findByWorkspaceId(tenantA.getId())).isEmpty();
+        assertThat(connected.findByWorkspaceId(tenantB.getId())).isEmpty();
     }
 
     @Test
@@ -337,8 +335,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         eraser.eraseWorkspaceScmMirror(tenantA.getId());
 
         assertThat(repositoryRepository.count()).isEqualTo(repositoriesAfterFirst);
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
-                .isEmpty();
+        assertThat(connected.findByWorkspaceId(tenantA.getId())).isEmpty();
     }
 
     @Test
@@ -383,53 +380,17 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(scmWorkspacePurgeAdapter.getOrder()).isEqualTo(-200);
         scmWorkspacePurgeAdapter.deleteWorkspaceData(tenantA.getId());
 
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
-                .isEmpty();
+        assertThat(connected.findByWorkspaceId(tenantA.getId())).isEmpty();
         assertThat(repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO)).isEmpty();
         assertThat(repositoryRepository.findByNameWithOwner(SHARED_REPO)).isPresent();
 
         // Trigger A — the GitHub disconnect's local erase.
         disconnect(tenantB);
 
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
-                .isEmpty();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantB.getId()))
-                .isEmpty();
+        assertThat(connected.findByWorkspaceId(tenantA.getId())).isEmpty();
+        assertThat(connected.findByWorkspaceId(tenantB.getId())).isEmpty();
         assertThat(repositoryRepository.count()).isZero();
         assertThat(issueRepository.count()).isZero();
-    }
-
-    @Test
-    @DisplayName("GitLab disconnect erases the mirror too — its only erase trigger")
-    void gitlabDisconnect_erasesTheMirror() {
-        String server = "https://gitlab.example.com";
-        IdentityProvider gitLab = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, server)
-                .orElseGet(() -> gitProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, server)));
-        var shared = StoredWorkFixtures.place(jdbcTemplate, gitLab, SHARED_REPO, 9101L, "PRIVATE");
-        var exclusive = StoredWorkFixtures.place(jdbcTemplate, gitLab, EXCLUSIVE_REPO, 9102L, "PRIVATE");
-        for (var tenant : List.of(tenantA, tenantB)) {
-            clearMonitors(tenant.getId());
-            var previous = source(tenant);
-            ConnectionFixtures.reachState(previous, ConnectionState.DISCONNECTED);
-            connectionRepository.saveAndFlush(previous);
-            WorkspaceTestFixtures.connectGitLab(connectionRepository, tenant, server);
-            StoredWorkFixtures.connect(
-                    jdbcTemplate, tenant.getId(), WorkspaceTestFixtures.sourceId(tenant.getId()), shared);
-        }
-        StoredWorkFixtures.connect(
-                jdbcTemplate, tenantA.getId(), WorkspaceTestFixtures.sourceId(tenantA.getId()), exclusive);
-
-        disconnect(tenantA);
-
-        assertThat(jdbcTemplate.queryForList(
-                        "SELECT workspace_id FROM gitlab.connected_project WHERE native_id IN (9101, 9102)",
-                        Long.class))
-                .containsExactly(tenantB.getId());
-        assertThat(jdbcTemplate.queryForList(
-                        "SELECT id FROM gitlab.project WHERE id IN (?, ?)", Long.class, shared.id(), exclusive.id()))
-                .as("another workspace still takes the shared project")
-                .containsExactly(shared.id());
     }
 
     @Test
@@ -453,8 +414,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(closed.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
         assertThat(closed.getClosingAt()).isNotNull();
         assertThat(countRows("slack_thread")).isEqualTo(slackThreadsBefore);
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
-                .isNotEmpty();
+        assertThat(connected.findByWorkspaceId(tenantA.getId())).isNotEmpty();
         assertThat(repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO)).isPresent();
         assertThat(teamsFor(organization)).isNotEmpty();
         assertThat(workspaceRepository.findById(tenantB.getId()).orElseThrow().getStatus())
@@ -571,8 +531,13 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void persistMonitor(Workspace workspace, Repository repository) {
-        repositoryToMonitorRepository.save(
-                connectedRepository(workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        var row = new ConnectedRepository();
+        row.setWorkspaceId(workspace.getId());
+        row.setConnectionId(Objects.requireNonNull(workspace.getMembershipConnectionId()));
+        row.setProviderId(repository.getProviderId());
+        row.setNameWithOwner(repository.getNameWithOwner());
+        row.setNativeId(repository.getNativeId());
+        connected.save(row);
     }
 
     private Connection source(Workspace tenant) {

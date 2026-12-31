@@ -168,7 +168,8 @@
 .compare.compare {
 	gap: var(--gl-space-2) var(--gl-space-4);
 }
-.fileIndex li {
+.fileIndex li,
+.commits li {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -176,8 +177,14 @@
 	gap: var(--gl-space-1) var(--gl-space-4);
 	padding: var(--gl-inset) var(--gl-padding);
 }
-.fileIndex li + li {
+.fileIndex li + li,
+.commits li + li {
 	border-block-start: 1px solid var(--gl-border);
+}
+.commits li {
+	flex-wrap: nowrap;
+	align-items: flex-start;
+	overflow-wrap: anywhere;
 }
 .target,
 .lineThread {

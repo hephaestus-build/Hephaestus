@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange.ChangeType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.CommitSignature;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -106,6 +107,7 @@ class GitRepositoryManagerTest extends BaseUnitTest {
                         manager,
                         locks,
                         layout,
+                        mock(RepositoryMonitors.class),
                         mock(RepositoryRepository.class),
                         properties,
                         new SimpleMeterRegistry()));

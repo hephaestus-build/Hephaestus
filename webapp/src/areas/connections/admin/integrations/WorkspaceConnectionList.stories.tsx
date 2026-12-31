@@ -3,7 +3,7 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ConnectionDetail, ConnectionProgress } from "@/api/types.gen";
-import { setupSource } from "@/areas/connections/lib/settings";
+import { toolSource } from "@/integrations/tools";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysAfter, daysBefore, minutesBefore } from "@/stories/story-clock";
@@ -48,7 +48,7 @@ function row(
 			kind,
 			family: "SCM",
 			reference: exampleReference({ provider: kind, kind: "tool", id: String(id), title }),
-			displayName: setupSource(kind).name,
+			displayName: toolSource(kind).name,
 			state: "ACTIVE",
 			nextAction: "SYNC",
 			managedAtProvider: kind === "GITHUB",
@@ -72,7 +72,7 @@ function tool(
 	connections: WorkspaceConnectionRow[],
 	offered = true,
 ): WorkspaceConnectionTool {
-	const { name, mark } = setupSource(kind);
+	const { name, mark } = toolSource(kind);
 	return {
 		kind,
 		name,
@@ -137,6 +137,18 @@ export const NoConnections = meta.story({
 		await expect(canvas.queryByRole("listitem")).toBeNull();
 		await expect(canvas.getByRole("link", { name: "Add group to GitLab" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Connect Slack" })).toBeVisible();
+	},
+});
+
+/** Two Outline servers. Each is its own row, and one more can be connected. */
+export const TwoOutlineConnections = meta.story({
+	args: {
+		tools: [tool("OUTLINE", [wiki, row("OUTLINE", 7, "Acme Handbook", 2)])],
+	},
+	play: async ({ canvas }) => {
+		const outline = within(canvas.getByRole("region", { name: "Outline" }));
+		await expect(outline.getAllByRole("listitem")).toHaveLength(2);
+		await expect(outline.getByRole("link", { name: "Connect Outline" })).toBeVisible();
 	},
 });
 

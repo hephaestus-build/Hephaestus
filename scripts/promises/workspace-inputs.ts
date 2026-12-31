@@ -72,7 +72,7 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 		},
 	],
 	[/^\/connections$/u, { connectionId: "reconnect" }],
-	[/^\/connections\//u, { id: "connection" }],
+	[/^\/connections\//u, { id: "connection", groupId: "groupAtProvider" }],
 	[/^\/conversations\//u, { id: "conversation" }],
 	[/^\/calibration\/setting$/u, { id: "caseRef" }],
 	[
@@ -217,6 +217,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"DELETE /admin/mentoring-plans/{planId} revision",
 		"DELETE /connections/{connectionId}/channels/{nativeId} version",
 		"DELETE /connections/{connectionId}/collections/{nativeId} version",
+		"DELETE /connections/{connectionId}/projects/{nativeId} version",
 		"DELETE /connections/{connectionId}/repositories/{nativeId} version",
 		"DELETE /admin/mentoring-plans/{planId}/contact revision",
 		"PATCH /admin/mentoring-plans/{planId}/status revision",

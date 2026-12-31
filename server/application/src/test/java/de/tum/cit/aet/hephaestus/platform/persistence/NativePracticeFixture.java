@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -33,13 +34,13 @@ final class NativePracticeFixture {
 
     static TestDatabase resultParent(String context) {
         var database = database(context);
-        seed(database, "result-parent.sql");
+        seedParent(database);
         return database;
     }
 
     static TestDatabase resultParentAfterUpgrade(String context) throws Exception {
         var database = PracticeMigrationFixture.migratedDatabase(context);
-        seed(database, "result-parent.sql");
+        seedParent(database);
         return database;
     }
 
@@ -56,8 +57,21 @@ final class NativePracticeFixture {
 
     /** Seeds the feedback parent rows into an existing database. */
     static void seedFeedbackParent(TestDatabase database) {
-        seed(database, "result-parent.sql");
+        seedParent(database);
         seedFeedback(database);
+    }
+
+    private static void seedParent(TestDatabase database) {
+        try {
+            var sql = PracticeMigrationFixture.withTheToolOfItems(
+                    database,
+                    new ClassPathResource("db/practice-native/result-parent.sql")
+                            .getContentAsString(StandardCharsets.UTF_8));
+            new ResourceDatabasePopulator(new ByteArrayResource(sql.getBytes(StandardCharsets.UTF_8)))
+                    .execute(new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
     }
 
     // A conversion test also uses this fixture on the schema before the sources moved.

@@ -15,11 +15,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustodyQuery;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationLedgerFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
@@ -248,6 +248,13 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/connections/{connectionId}/channels/{nativeId}/consent-events",
                     "A Slack channel's consent events; no review content."),
             Map.entry(W + "/connections/{connectionId}/opt-outs", "Senders who opted out; no review content."),
+            Map.entry(W + "/connections/{connectionId}/projects", "Project paths and states; no review content."),
+            Map.entry(
+                    W + "/connections/{connectionId}/projects/available",
+                    "Projects that GitLab shows; no review content."),
+            Map.entry(
+                    W + "/connections/{connectionId}/projects/{nativeId}",
+                    "The path and state of a project; no review content."),
             Map.entry(
                     W + "/connections/{connectionId}/repositories", "Repository names and states; no review content."),
             Map.entry(

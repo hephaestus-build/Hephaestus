@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.lang.ref.Reference;
@@ -35,6 +36,9 @@ class GitMirrorRetentionTest extends BaseUnitTest {
 
     @TempDir
     private Path fabric;
+
+    @Mock
+    private RepositoryMonitors monitors;
 
     @Mock
     private RepositoryRepository repositories;
@@ -205,7 +209,14 @@ class GitMirrorRetentionTest extends BaseUnitTest {
 
     private GitMirrorRetention retentionOf(long volume, GitMirrorRetention.NodeDisk node) {
         return new GitMirrorRetention(
-                manager(), locks, new FabricLayout(fabric.toString()), repositories, properties(volume), meters, node);
+                manager(),
+                locks,
+                new FabricLayout(fabric.toString()),
+                monitors,
+                repositories,
+                properties(volume),
+                meters,
+                node);
     }
 
     /** The mirrors on the volume, read with meters of their own, so that the asserted meters stay those of the pass. */
@@ -214,6 +225,7 @@ class GitMirrorRetentionTest extends BaseUnitTest {
                 manager(),
                 locks,
                 new FabricLayout(fabric.toString()),
+                monitors,
                 repositories,
                 properties(VOLUME),
                 new SimpleMeterRegistry(),

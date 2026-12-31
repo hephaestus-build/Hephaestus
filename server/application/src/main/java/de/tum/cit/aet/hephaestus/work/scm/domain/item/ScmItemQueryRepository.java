@@ -315,29 +315,6 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         """)
     List<MonitorItemRow> itemsByMonitor(long workspaceId, String repositoryKind);
 
-    /** Repository items that the active connection reads and no longer monitors, also after a rename. */
-    @Query(value = """
-                SELECT i.id AS item_id, r.id AS repository_id, r.native_id, r.name_with_owner, p.server_url
-                FROM item_connection c JOIN item i ON i.workspace_id=c.workspace_id AND i.id=c.item_id
-                JOIN repository r ON r.id=i.source_id
-                JOIN identity_provider_view p ON p.id=r.provider_id
-                JOIN workspace_source_provider s ON s.workspace_id=c.workspace_id
-                  AND s.connection_id=c.connection_id AND s.provider_id=r.provider_id
-                WHERE c.workspace_id=:workspaceId AND c.connection_id=:connectionId AND c.ended_at IS NULL
-                  AND i.kind=:repositoryKind AND i.parent_id IS NULL
-                  AND i.removed_at IS NULL AND i.source_tool=p.type AND p.type=:providerType
-                  AND NOT EXISTS (SELECT 1 FROM
-        """ + ACTIVE_MONITORS + """
-                    m WHERE m.workspace_id=c.workspace_id AND m.connection_id=c.connection_id
-                      AND m.provider_id=r.provider_id AND m.native_id=r.native_id)
-                ORDER BY r.name_with_owner, i.id
-        """, nativeQuery = true)
-    List<UnmonitoredRow> unmonitored(
-            @Param("workspaceId") long workspaceId,
-            @Param("connectionId") long connectionId,
-            @Param("repositoryKind") String repositoryKind,
-            @Param("providerType") String providerType);
-
     @WorkspaceAgnostic("Reads native SCM mirror facts after the container repository passes workspace authorization")
     @Query(value = """
         SELECT id AS source_id, NULL::bigint AS parent_source_id, repository_id
@@ -432,18 +409,6 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         long getItemId();
 
         long getMonitorId();
-
-        String getNameWithOwner();
-
-        String getServerUrl();
-    }
-
-    interface UnmonitoredRow {
-        long getItemId();
-
-        long getRepositoryId();
-
-        long getNativeId();
 
         String getNameWithOwner();
 

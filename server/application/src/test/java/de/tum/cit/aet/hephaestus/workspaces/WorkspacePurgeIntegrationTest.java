@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpClientGrantRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
@@ -25,25 +26,25 @@ import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabTokenCheck;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThread;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackRetentionSweeper;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationEntryRepository;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationLedgerFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationRepository;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopy;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionSweeper;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -65,8 +66,8 @@ import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
@@ -77,6 +78,8 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -106,7 +109,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             "sync_job",
             "connection_activity",
             "activity_automation",
-            "workspace_team_settings",
+            "github.workspace_team",
+            "gitlab.workspace_group_settings",
             "slack_channel_consent_event",
             "work_copy_generation",
             "review_feedback",
@@ -167,13 +171,16 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private RepositoryMonitors repositoryMonitors;
 
     @Autowired
-    private ConnectedProjectRepository connectedProjects;
+    private RepositoryToMonitorRepository repositoryToMonitorRepository;
 
     @Autowired
     private WorkspaceSlugHistoryRepository workspaceSlugHistoryRepository;
 
     @Autowired
     private ActivityEventRepository activityEventRepository;
+
+    @Autowired
+    private GroupRepository groups;
 
     @Autowired
     private ConversationService conversations;
@@ -243,9 +250,13 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace workspace =
                 createGitLabTokenWorkspace(slug, "Purge Test " + slug, slug + "-group", "glpat-purge-" + slug, owner);
 
-        // Add a connected project
-        connectedProjects.save(ConnectedProjectFixtures.connected(
-                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), slug + "-group/my-repo", 1L));
+        // Add a monitored repository (saved directly — purge reloads workspace with EAGER fetch)
+        RepositoryToMonitor monitor = new RepositoryToMonitor();
+        monitor.setNativeId(1L);
+        monitor.setNameWithOwner(slug + "-group/my-repo");
+        monitor.setWorkspaceId(workspace.getId());
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
+        repositoryToMonitorRepository.save(monitor);
 
         // Add slug history entry
         WorkspaceSlugHistory slugHistory = new WorkspaceSlugHistory();
@@ -266,14 +277,14 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "pull_request",
                 1L);
 
-        Long group = jdbcTemplate.queryForObject(
-                "INSERT INTO gitlab.\"group\" (provider_id, native_id, full_path, name) VALUES (?, ?, ?, ?) RETURNING id",
-                Long.class,
-                ensureGitLabProvider().getId(),
-                workspace.getId(),
-                slug + "-group",
-                "Test Org " + slug);
-        WorkspaceTestFixtures.linkGroup(workspace, Objects.requireNonNull(group));
+        IdentityProvider provider = ensureGitLabProvider();
+        var group = new Group();
+        group.setNativeId(workspace.getId());
+        group.setProviderId(Objects.requireNonNull(provider.getId()));
+        group.setFullPath(slug + "-group");
+        group = groups.save(group);
+        workspace = workspaceRepository.save(workspace);
+        WorkspaceTestFixtures.linkGroup(workspace, group.getId());
 
         // Ensure OWNER membership for the "admin" test user (for HTTP endpoint tests)
         ensureOwnerMembership(workspace);
@@ -496,12 +507,13 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldLeaveNoFollowedRepositoryWhenAPurgeAndASyncMeet() {
         Workspace syncedFirst = createGitLabWorkspaceWithData("sync-then-purge");
         var purgeWaits = meetings.meet(
-                Tx.stopping(() -> followAsASyncDoes(syncedFirst), "insert into gitlab.connected_project"),
+                Tx.stopping(() -> followAsASyncDoes(syncedFirst), "insert into repository_to_monitor"),
                 Tx.running(() -> workspaceLifecycleService.purgeWorkspace(syncedFirst.getWorkspaceSlug())));
 
         assertThat(purgeWaits.secondWaited()).isTrue();
         assertThat(purgeWaits.first()).isTrue();
-        assertThat(connectedProjects.findAllByWorkspaceId(syncedFirst.getId())).isEmpty();
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(syncedFirst.getId()))
+                .isEmpty();
 
         Workspace purgedFirst = createGitLabWorkspaceWithData("purge-then-sync");
         var syncWaits = meetings.meet(
@@ -513,7 +525,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // A sync does not wait for a purge that holds the workspace. It gives up and follows nothing.
         assertThat(syncWaits.secondWaited()).isFalse();
         assertThat(syncWaits.second()).isFalse();
-        assertThat(connectedProjects.findAllByWorkspaceId(purgedFirst.getId())).isEmpty();
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(purgedFirst.getId()))
+                .isEmpty();
     }
 
     private boolean stopProject(Workspace workspace) {
@@ -677,15 +690,22 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User user = persistUser("automation-" + workspaceId);
         jdbcTemplate.update(
                 "INSERT INTO activity_automation(workspace_id, user_id) VALUES (?, ?)", workspaceId, user.getId());
-        // Leave the team outside the workspace mirror so its deletion cannot clear the setting.
-        jdbcTemplate.update("""
+        // No connection of the workspace holds the team or the group, so only the purge itself reaches the settings.
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
                 WITH t AS (
                     INSERT INTO github.team(provider_id, native_id, name, organization_missing_since)
                     VALUES (?, ?, 'team', now()) RETURNING id
                 )
-                INSERT INTO github.workspace_team(workspace_id, team_id, hidden)
-                SELECT ?, t.id, true FROM t
+                INSERT INTO github.workspace_team(workspace_id, team_id, hidden) SELECT ?, t.id, true FROM t
                 """, user.getProviderId(), user.getNativeId(), workspaceId);
+        owner.update("""
+                WITH g AS (
+                    INSERT INTO gitlab."group"(provider_id, native_id, full_path) VALUES (?, ?, 'settings-of-a-group')
+                    ON CONFLICT (provider_id, native_id) DO UPDATE SET full_path = excluded.full_path RETURNING id
+                )
+                INSERT INTO gitlab.workspace_group_settings(workspace_id, group_id, hidden) SELECT ?, g.id, true FROM g
+                """, ensureGitLabProvider().getId(), user.getNativeId(), workspaceId);
     }
 
     private void recordActivity(long workspaceId, long connectionId) {
@@ -770,9 +790,14 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     "cleanup-ws", "Cleanup Test", "cleanup-group", "glpat-cleanup-token", owner);
             Long workspaceId = workspace.getId();
 
-            // Add a connected project
-            connectedProjects.save(ConnectedProjectFixtures.connected(
-                    workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), "cleanup-group/repo", 1L));
+            // Add a monitored repository (saved directly — purge reloads workspace with EAGER
+            // fetch)
+            RepositoryToMonitor monitor = new RepositoryToMonitor();
+            monitor.setNativeId(1L);
+            monitor.setNameWithOwner("cleanup-group/repo");
+            monitor.setWorkspaceId(workspace.getId());
+            WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
+            repositoryToMonitorRepository.save(monitor);
 
             // Add slug history
             WorkspaceSlugHistory slugHistory = new WorkspaceSlugHistory();
@@ -804,7 +829,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             workspaceId.toString()))
                     .containsExactly("WORKSPACE_PURGED");
 
-            assertThat(connectedProjects.findAllByWorkspaceId(workspaceId)).isEmpty();
+            assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspaceId))
+                    .isEmpty();
             assertThat(workspaceSlugHistoryRepository.findByWorkspaceOrderByChangedAtDesc(purged))
                     .isEmpty();
             assertThat(workspaceMembershipRepository.findByWorkspace_Id(workspaceId))
@@ -882,27 +908,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             .orElseThrow()
                             .getStatus())
                     .isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-        }
-    }
-
-    @Nested
-    class SharedEntityProtection {
-        private static final String LINKED = "SELECT group_id FROM gitlab.workspace_group WHERE workspace_id = ?";
-
-        @Test
-        void purgeKeepsTheGitLabGroup() {
-            Workspace workspace = createGitLabWorkspaceWithData("org-protect");
-            Long workspaceId = workspace.getId();
-            var owner = PostgreSQLTestContainer.ownerJdbc();
-            assertThat(owner.queryForList(LINKED, Long.class, workspaceId)).hasSize(1);
-
-            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
-
-            assertThat(owner.queryForList(LINKED, Long.class, workspaceId)).isEmpty();
-            assertThat(owner.queryForList(
-                            "SELECT id FROM gitlab.\"group\" WHERE full_path = 'org-protect-group'", Long.class))
-                    .as("the group itself stays")
-                    .hasSize(1);
         }
     }
 

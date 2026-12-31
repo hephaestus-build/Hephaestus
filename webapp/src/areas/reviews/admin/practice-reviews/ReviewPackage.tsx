@@ -15,7 +15,7 @@ import {
 	AccordionItem,
 	AccordionTrigger,
 } from "@/components/ui/accordion";
-import { useWorkGlyph } from "@/integrations/registry";
+import { useWorkGlyph } from "@/integrations/artwork";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { isAvailableReference } from "@/lib/item-reference";
 

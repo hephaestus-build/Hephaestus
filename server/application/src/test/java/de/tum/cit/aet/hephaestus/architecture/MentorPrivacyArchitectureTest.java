@@ -20,7 +20,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * The rules for the Mentor's own code pass over {@code mentor.adapter.privacy} by its role, except the rules for its
+ * The rules for the Mentor's own code pass over {@code mentoring.adapter.privacy} by its role, except the rules for its
  * telemetry (ADR 0188). The package holds adapters that implement the privacy SPI of Accounts, their direct
  * helpers, classes that read the stores through {@link OwnedStores}, and their nested classes. No other class
  * calls into it. The SPI reaches the adapters, and other Mentor code follows the rules in full.

@@ -454,6 +454,44 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @Test
+    void shouldRemoveOnlyTheRestoredGitLabApprovalOfThePersonWhenItReplaysTheirErasure() throws Exception {
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        String origin = "https://gitlab.restored-review.example.test";
+        var provider = beans.getBean(IdentityProviderRepository.class)
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin));
+        long providerId = Objects.requireNonNull(provider.getId());
+        var author = beans.getBean(UserRepository.class)
+                .saveAndFlush(TestUserFactory.createUser(4242L, "restored-reviewer", provider));
+        var colleague = beans.getBean(UserRepository.class)
+                .saveAndFlush(TestUserFactory.createUser(4243L, "restored-colleague", provider));
+        long project = 996959L;
+        long change = 996960L;
+        var rows = new SchemaRowSeeder(jdbc);
+        rows.insert("gitlab.project", Map.of("id", project, "native_id", 776L, "provider_id", providerId));
+        rows.insert(
+                "gitlab.merge_request",
+                Map.of("id", change, "native_id", 777L, "provider_id", providerId, "project_id", project));
+        for (var approver : List.of(author, colleague))
+            rows.insert("gitlab.approval", Map.of("merge_request_id", change, "user_id", approver.getId()));
+        Path manifest = factsManifest(administratorId, """
+                {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITLAB",
+                 "serverUrl":"%s","subject":"4242"}],"externalCopiesRemoved":false}}
+                """.formatted(origin));
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+
+        assertThat(jdbc.queryForList(
+                        "SELECT user_id FROM gitlab.approval WHERE merge_request_id=?", Long.class, change))
+                .containsExactly(colleague.getId());
+    }
+
     /** #4968 B1: a delivered copy waits for an administrator, as a live erasure does, and startup goes on. */
     @Test
     void shouldStartWhileAnErasureWaitsForAnAdministratorToRemoveADeliveredCopy() throws Exception {

@@ -8,11 +8,11 @@ import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-orig
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DotSeparator } from "@/components/ui/separator";
-import { hasText } from "@/lib/text";
+import { hasText, countOf } from "@/lib/text";
 
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { TermSentence } from "./GlossaryTerm";
-import { countOf, lineageRecords, stageCounts } from "./lineage-chain";
+import { lineageRecords, stageCounts } from "./lineage-chain";
 import {
 	type RailItem,
 	type RailStage,

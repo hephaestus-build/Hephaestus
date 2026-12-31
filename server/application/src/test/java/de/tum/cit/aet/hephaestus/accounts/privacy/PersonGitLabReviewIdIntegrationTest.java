@@ -92,7 +92,7 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
             var changes = new Reviewer(request, reviewer);
             changes.setState(Reviewer.State.REQUESTED_CHANGES);
             entities.persist(changes);
-            var discussion = new Discussion(request);
+            var discussion = Discussion.on(request);
             discussion.setNativeId(DISCUSSION);
             discussion.setResolvedBy(reviewer);
             discussion.setCreatedAt(Instant.now());

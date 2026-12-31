@@ -93,6 +93,7 @@ public class QuotesInText {
      * @param opened the quotes from sources that the reader may open
      * @param closed the quotes from the others, as far as they are known
      */
+    @NamedInterface(name = "result", propagate = false)
     public record Words(boolean open, List<String> opened, List<String> closed) {
         private static final Words UNKNOWN = new Words(false, List.of(), List.of());
 

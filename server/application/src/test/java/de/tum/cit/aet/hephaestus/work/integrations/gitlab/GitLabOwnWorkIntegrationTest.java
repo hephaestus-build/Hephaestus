@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ApprovalRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Reviewer;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ReviewerRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
@@ -26,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Reader;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -60,6 +63,9 @@ class GitLabOwnWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ApprovalRepository approvals;
+
+    @Autowired
+    private ReviewerRepository reviewers;
 
     @Autowired
     private DiscussionRepository discussions;
@@ -166,6 +172,70 @@ class GitLabOwnWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(own.change(space, reader, notFollowed.getId())).isEmpty();
         assertThat(own.change(space, readerOf(tutor, project), merged.getId())).isEmpty();
         assertThat(own.change(space + 1, reader, merged.getId())).isEmpty();
+    }
+
+    /** GitLab states no verdict on an older server, so there a standing approval ends the wait. */
+    @Test
+    void shouldCountAReviewAsAwaitedUntilTheReviewerGaveAVerdict() {
+        var asked = asked(Reviewer.State.UNREVIEWED);
+        var commented = asked(Reviewer.State.REVIEWED);
+        var unstated = asked(null);
+        asked(Reviewer.State.APPROVED);
+        asked(Reviewer.State.REQUESTED_CHANGES);
+        approve(asked(null), null);
+        var withdrawn = asked(null);
+        approve(withdrawn, TEN);
+        var draft = asked(Reviewer.State.UNREVIEWED);
+        draft.setDraft(true);
+        mergeRequests.saveAndFlush(draft);
+        var reader = readerOf(tutor, project);
+
+        assertThat(own.pendingReviewRequests(space, reader))
+                .extracting(review -> review.id())
+                .containsExactlyInAnyOrder(asked.getId(), commented.getId(), unstated.getId(), withdrawn.getId());
+        assertThat(own.counts(space, reader, TEN, TEN, TEN).pendingReviewRequests())
+                .isEqualTo(4);
+    }
+
+    @Test
+    void shouldCountOnlyOpenDiscussionsOnTheCodeAndAMergeByItsTime() {
+        var open = change(project);
+        note(open, discussion(open, false), tutor, "Open.", TEN);
+        note(open, discussion(open, true), tutor, "Resolved.", TEN);
+        note(open, null, tutor, "General note.", TEN);
+        discussion(open, false);
+        for (int day : List.of(2, 9, 20)) {
+            var merged = change(project);
+            merged.setState(MergeRequest.State.MERGED);
+            merged.setMergedAt(TEN.minus(Duration.ofDays(day)));
+            mergeRequests.saveAndFlush(merged);
+        }
+
+        var counts =
+                own.counts(space, reader(project), TEN.minus(Duration.ofDays(14)), TEN.minus(Duration.ofDays(7)), TEN);
+
+        assertThat(counts.unresolvedThreads()).isOne();
+        assertThat(counts.openPRs()).isOne();
+        assertThat(counts.mergedThisWeek()).isOne();
+        assertThat(counts.mergedLastWeek()).isOne();
+    }
+
+    /** A merge request that waits for the tutor. */
+    private MergeRequest asked(Reviewer.@Nullable State state) {
+        var change = change(project);
+        var reviewer = new Reviewer(change, tutor);
+        reviewer.setState(state);
+        reviewers.saveAndFlush(reviewer);
+        return change;
+    }
+
+    private void approve(MergeRequest change, @Nullable Instant withdrawnAt) {
+        var approval = new Approval();
+        approval.setMergeRequest(change);
+        approval.setUser(tutor);
+        approval.setApprovedAt(TEN);
+        approval.setWithdrawnAt(withdrawnAt);
+        approvals.saveAndFlush(approval);
     }
 
     private Reader reader(Project... readable) {

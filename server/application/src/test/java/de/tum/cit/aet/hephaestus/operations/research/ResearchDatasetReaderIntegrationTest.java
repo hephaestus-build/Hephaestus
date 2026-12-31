@@ -11,9 +11,9 @@ import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.consent.ResearchConsentTestSupport;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures;
-import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.BasisRow;
-import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.FeedbackRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures;
+import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.BasisRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.FeedbackRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchPseudonyms.Kind;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchPractice;

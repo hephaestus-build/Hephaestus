@@ -56,6 +56,37 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
             """)
     List<ConnectedProject> findActive(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
+    interface KeptRow {
+        long getItemId();
+
+        long getProjectId();
+
+        long getNativeId();
+
+        String getPath();
+
+        String getServerUrl();
+    }
+
+    /** The projects whose work the workspace keeps on this current source though it no longer takes them from it. */
+    @NativeQuery("""
+            SELECT i.id AS item_id, p.id AS project_id, p.native_id, p.path_with_namespace AS path, server.server_url
+            FROM public.item_connection c
+            JOIN public.item i ON i.workspace_id = c.workspace_id AND i.id = c.item_id
+            JOIN gitlab.project p ON p.id = i.source_id
+            JOIN public.identity_provider_view server ON server.id = p.provider_id
+            JOIN public.workspace_source_provider s ON s.workspace_id = c.workspace_id
+                AND s.connection_id = c.connection_id AND s.provider_id = p.provider_id
+            WHERE c.workspace_id = :workspaceId AND c.connection_id = :connectionId AND c.ended_at IS NULL
+                AND i.kind = 'scm.repository' AND i.source_tool = 'GITLAB' AND i.parent_id IS NULL
+                AND i.removed_at IS NULL
+                AND NOT EXISTS (SELECT FROM gitlab.connected_project m WHERE m.workspace_id = c.workspace_id
+                    AND m.connection_id = c.connection_id AND m.provider_id = p.provider_id
+                    AND m.native_id = p.native_id)
+            ORDER BY p.path_with_namespace, i.id
+            """)
+    List<KeptRow> findKept(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
+
     @WorkspaceAgnostic("A correction of a commit reaches every workspace that connects its project, by GitLab's id")
     @NativeQuery("""
             SELECT m.* FROM gitlab.connected_project m

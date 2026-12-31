@@ -13,8 +13,8 @@ import {
 import { CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import { EvidenceExcerpt } from "@/integrations/citations/EvidenceFrame";
 import type { Artwork } from "@/integrations/define-integration";
-import { adapter as figma } from "@/integrations/figma/artwork";
-import { boardWork } from "@/integrations/figma/components/work-example";
+import { boardPage } from "@/integrations/figma/components/work-example";
+import { ownBoard } from "@/integrations/figma/items/board/own-board";
 import { adapter as github } from "@/integrations/github/artwork";
 import { pullRequestDetail as pullDetail } from "@/integrations/github/components/work-examples";
 import { adapter as gitlab } from "@/integrations/gitlab/artwork";
@@ -22,11 +22,11 @@ import { mergeRequestDetail as detail } from "@/integrations/gitlab/components/w
 import { merge } from "@/integrations/items/token-examples";
 import { documentPage } from "@/integrations/outline/components/work-example";
 import { ownDocument } from "@/integrations/outline/items/document/own-document";
-import { adapter as slack } from "@/integrations/slack/artwork";
-import { threadWork, threadPeople } from "@/integrations/slack/items/thread/work-example";
+import { ownThread } from "@/integrations/slack/items/thread/own-thread";
+import { threadPage } from "@/integrations/slack/items/thread/work-example";
 import { isAvailableReference } from "@/lib/item-reference";
 import { withPageBehind, withStandardPage } from "@/stories/decorators";
-import { issue, pull, thread } from "@/stories/integrations/examples";
+import { issue, pull } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPageOverflow, expectNoPanelOverflow } from "@/stories/reflow";
@@ -277,58 +277,6 @@ export const InDrawer = meta.story({
 	},
 });
 
-const stamp = (minutes: number) => (minutesBefore(minutes).getTime() / 1000).toFixed(6);
-const part = {
-	status: "ready",
-	reference: { ...thread, url: undefined },
-	asOf: minutesBefore(1),
-	links: [],
-	discussion: {
-		threadTs: stamp(19),
-		partial: true,
-		messages: [
-			{
-				ts: stamp(17),
-				url: "https://acme.slack.com/archives/C123/p1760000000000017",
-				sentAt: minutesBefore(17),
-				reply: true,
-				edited: true,
-				author: "Kim",
-				text: "The last stop disappears when I reload the map.",
-				details: {
-					observedAt: minutesBefore(2),
-					reactions: { eyes: 2 },
-					files: [{ type: "png", bytes: 860 }],
-				},
-			},
-			{
-				ts: stamp(16),
-				sentAt: minutesBefore(16),
-				reply: true,
-				edited: false,
-				author: "Ali",
-				text: "I can reproduce it offline.",
-			},
-		],
-	},
-} satisfies WorkItemState;
-
-export const PartialDiscussion = meta.story({
-	args: { state: part },
-	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
-		const messages = await canvas.findByRole("region", { name: "Thread" }, { timeout: 3000 });
-		await expect(within(messages).getByText("Partial thread · 2 messages shown")).toBeVisible();
-		await expect(canvas.getByText("Kim")).toBeVisible();
-		await expect(canvas.queryByRole("link", { name: /Open in Slack/u })).toBeNull();
-		await expect(canvas.getByText("I can reproduce it offline.")).toBeVisible();
-		await expect(canvas.getByRole("img", { name: "eyes" })).toBeVisible();
-		await expect(canvas.getByText("860 bytes · png")).toBeVisible();
-		await expect(canvas.queryByText("Hephaestus review")).toBeNull();
-		await expectNoPageOverflow();
-	},
-});
-
 function reviewWithFinding(piece: EvidencePiece, explanation: string) {
 	return {
 		recordedAt: minutesBefore(23),
@@ -348,34 +296,31 @@ function reviewWithFinding(piece: EvidencePiece, explanation: string) {
 		],
 	} satisfies NonNullable<Extract<WorkItemState, { status: "ready" }>["review"]>;
 }
-const { discussion } = threadWork;
-const reply = discussion.messages[1];
-const jonas = threadPeople[1];
-if (!reply || !jonas || !reply.text) {
+const threadReference = threadPage.work.item.reference;
+const reply = threadPage.thread.messages[1];
+if (!reply?.author) {
 	throw new Error("The example needs a reply with a known author.");
 }
 const messageFinding = "Say who will update the saved route and when riders will see the change.";
 const conversation = {
-	...slack.workDetail(threadWork),
+	...ownThread(threadPage).detail(2),
 	status: "ready",
-	reference: threadWork.item.reference,
-	asOf: threadWork.asOf,
+	reference: threadReference,
+	asOf: threadPage.work.asOf,
 	links: [],
-	discussion,
-	discussionActors: threadPeople,
 	review: reviewWithFinding(
 		{
 			kind: "MESSAGE",
-			source: threadWork.item.reference,
+			source: threadReference,
 			selected: 0,
 			omissions: [],
 			turns: [
 				{
-					author: jonas,
+					author: reply.author,
 					message: exampleReference({
-						...threadWork.item.reference.origin,
+						...threadReference.origin,
 						kind: "chat.message",
-						id: `${threadWork.item.reference.id}/${reply.ts}`,
+						id: `${threadReference.id}/${reply.id}`,
 					}),
 					text: reply.text,
 					sentAt: reply.sentAt,
@@ -395,11 +340,11 @@ export const ThreadLink = meta.story({
 		).toHaveAttribute("href", conversation.reference.url);
 		await expect(
 			await canvas.findByRole("link", { name: "View message" }, { timeout: 5000 }),
-		).toHaveAttribute("href", `#message:${reply.ts}`);
+		).toHaveAttribute("href", `#message:${reply.id}`);
 		await expect(
 			canvas
 				.getByRole("region", { name: "Thread messages" })
-				.querySelector(`a[href="#message:${reply.ts}"]`),
+				.querySelector(`a[href="#message:${reply.id}"]`),
 		).toBeVisible();
 		await expect(canvas.getByText(/I would keep the stop/u)).toAppearBefore(
 			canvas.getByText(messageFinding),
@@ -408,7 +353,7 @@ export const ThreadLink = meta.story({
 	},
 });
 export const OneMessage = meta.story({
-	args: { state: conversation, part: `message:${reply.ts}` },
+	args: { state: conversation, part: `message:${reply.id}` },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText(/I would keep the stop/u)).toBeVisible();
 		await expect(canvas.queryByText(/I drew the closed state/u)).toBeNull();
@@ -494,23 +439,23 @@ const submission = "4481";
 const selectedId = `${submission}/12:22`;
 const boardFinding = "Who will check the reopening date with the operator?";
 const boardState = {
-	...figma.workDetail(boardWork),
+	...ownBoard(boardPage).detail(2),
 	status: "ready",
-	reference: boardWork.item.reference,
-	asOf: boardWork.asOf,
+	reference: boardPage.work.item.reference,
+	asOf: boardPage.work.asOf,
 	revision: submission,
 	links: [],
 	review: reviewWithFinding(
 		{
 			kind: "SECTION",
-			source: boardWork.item.reference,
+			source: boardPage.work.item.reference,
 			selectedId,
 			version: submission,
 			omissions: [],
 			nodes: [
 				{
 					element: exampleReference({
-						...boardWork.item.reference.origin,
+						...boardPage.work.item.reference.origin,
 						kind: "design.sticky",
 						id: selectedId,
 					}),

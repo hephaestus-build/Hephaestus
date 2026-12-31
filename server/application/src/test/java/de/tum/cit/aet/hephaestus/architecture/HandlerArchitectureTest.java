@@ -46,7 +46,7 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
                     .resideInAPackage("..reviews.handler.spi..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAnyPackage("..reviews.handler", "..mentor.handler")
+                    .resideInAnyPackage("..reviews.handler", "..mentoring.handler")
                     .because("SPI must not reference implementation details")
                     .check(classes);
         }
@@ -59,7 +59,7 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void handlersShouldNotDependOnKubernetesInternals() {
             noClasses()
                     .that()
-                    .resideInAnyPackage("..reviews.handler..", "..mentor.handler..")
+                    .resideInAnyPackage("..reviews.handler..", "..mentoring.handler..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("io.fabric8..")
@@ -71,10 +71,10 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void handlersShouldNotDependOnPracticeAgent() {
             noClasses()
                     .that()
-                    .resideInAnyPackage("..reviews.handler..", "..mentor.handler..")
+                    .resideInAnyPackage("..reviews.handler..", "..mentoring.handler..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..agentruns.practice..")
+                    .resideInAPackage("..ai.practice..")
                     .because("Handlers and the practice agent are independent modules — the executor bridges them")
                     .check(classes);
         }

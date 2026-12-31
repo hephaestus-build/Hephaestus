@@ -46,9 +46,10 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -122,7 +123,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private RepositoryToMonitorRepository monitorRows;
+    private ConnectedProjectRepository connected;
 
     @Autowired
     private WorkspaceRepositoryMonitorService monitorService;
@@ -638,9 +639,11 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
             providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, ORIGIN));
         }
         var workspace = workspaces.findById(owner.getWorkspaceId()).orElseThrow();
-        monitorRows.saveAllAndFlush(List.of(
-                WorkspaceTestFixtures.repositoryMonitor(workspace, "group/kept", 7L),
-                WorkspaceTestFixtures.repositoryMonitor(workspace, "group/stopped", 8L)));
+        long workspaceId = workspace.getId();
+        long source = WorkspaceTestFixtures.sourceId(workspaceId);
+        connected.saveAllAndFlush(List.of(
+                ConnectedProjectFixtures.connected(workspaceId, source, "group/kept", 7L),
+                ConnectedProjectFixtures.connected(workspaceId, source, "group/stopped", 8L)));
         when(client.listGroupWebhooks(anyLong(), anyLong(), anyLong()))
                 .thenThrow(WebClientResponseException.create(
                         404, "Not Found", HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8));
