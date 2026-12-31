@@ -760,7 +760,9 @@ A proof of `State` that a complete read can refute also lets an absent effect wa
 - `offered` returns the actions of a tool for one item and one account. It asks the workspace's setting and the performer.
 - `propose` saves the intent as an outbox action and a `tool_action` row under the caller's key. A second proposal with the same key returns the first. It refuses a `TEXT` or `NOTES` input that breaks `FeedbackTextPolicy`, so no proposer can miss that check. A link must be in a quote that the proposer gives.
 - `find` and `on` read the outcome: `PENDING`, `CONFIRMED`, `FAILED`, `UNCERTAIN`, `NOT_ATTEMPTED`, `REMOVED` or `UNDONE`.
-- `takeBack` removes or undoes an own action for the server, also when the workspace's setting is off.
+- `written` returns what each action wrote or edited, and whether the tool declares its removal.
+- `takeBack` removes or undoes an own action for the server, also when the workspace's setting is off. After a removal that ended without a proof, the next call tries again under a new key.
+  `AuthorRemovals` calls it when the author of the work wants a comment removed. No session decides about that removal, and no news stops it. The work session reads the result as news.
 - `forget` deletes the rows of the given keys. A later proposal under one of these keys is refused while the outbox still holds the key.
 
 The generic `DeclaredActionAdapter` carries out each proposed action. Before the one write, it asks the setting and the performer again.
