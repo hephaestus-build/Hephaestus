@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabCommitMer
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuetype.GitLabIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupMemberSyncService;
@@ -148,7 +147,6 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     private @Nullable GitLabMergeRequestSyncService mergeRequestSyncService;
     private @Nullable GitLabCollaboratorSyncService collaboratorSyncService;
     private @Nullable GitLabGroupMemberSyncService groupMemberSyncService;
-    private @Nullable GitLabIssueTypeSyncService issueTypeSyncService;
     private @Nullable GitLabCommitMergeRequestLinker mergeRequestLinker;
     private @Nullable GitLabSubIssueSyncService subIssueSyncService;
     private @Nullable GitLabTeamSyncService teamSyncService;
@@ -1105,23 +1103,6 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         verifyWarning(SyncPhase.CONNECTION, "Sync eligibility check did not complete.");
     }
 
-    /** An issue type failure warns, and the team phase after it still runs. */
-    @Test
-    void shouldWarnOnAnIssueTypeFailureAndStillSyncTheTeams() {
-        var issueTypes = mock(GitLabIssueTypeSyncService.class);
-        var teams = mock(GitLabTeamSyncService.class);
-        issueTypeSyncService = issueTypes;
-        teamSyncService = teams;
-        when(issueTypes.syncIssueTypesForGroup(WORKSPACE_ID, "my-group"))
-                .thenThrow(new IllegalStateException("Issue types unavailable"));
-        when(teams.syncTeamsForGroup(WORKSPACE_ID, "my-group")).thenReturn(new GitLabTeamSyncService.Result(2, true));
-
-        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
-
-        verify(teams).syncTeamsForGroup(WORKSPACE_ID, "my-group");
-        verifyWarning(SyncPhase.ISSUES, "Issue type sync did not complete.");
-    }
-
     /** The place of the whole project stays, because one of its listings can miss what the renewal refused. */
     @Test
     void shouldRecordEachKindThatStartsAfterTheTokenWasRenewed() {
@@ -1433,7 +1414,6 @@ class GitLabScopeSyncTest extends BaseUnitTest {
                 repositorySync,
                 groupSyncService,
                 groupMemberSyncService,
-                issueTypeSyncService,
                 teamSyncService,
                 membershipProjection);
     }

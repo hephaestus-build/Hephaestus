@@ -15,6 +15,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -91,8 +92,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLooku
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabDescendantGroupResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuetype.GitLabIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabRepositorySelectionService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupMemberSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSyncResult;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
@@ -237,12 +238,12 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         return executor;
     }
 
-    // Discovery and issue types are the only GitLab sync services that the scope sync uses here.
+    // Discovery and group members are the only GitLab sync services that the scope sync uses here.
     @MockitoBean
     private GitLabGroupSyncService groupSync;
 
-    @MockitoBean
-    private GitLabIssueTypeSyncService issueTypeSync;
+    // A plain mock: every other bean keeps the real service.
+    private final GitLabGroupMemberSyncService groupMemberSync = mock(GitLabGroupMemberSyncService.class);
 
     @MockitoBean
     private GitLabWebhookClient gitLabWebhookClient;
@@ -2940,10 +2941,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     private void holdFullSync() {
-        when(issueTypeSync.syncIssueTypesForGroup(anyLong(), anyString())).thenAnswer(invocation -> {
+        when(groupMemberSync.connectedOrganization(anyLong(), anyString())).thenAnswer(invocation -> {
             syncBlocked.countDown();
             releaseSync.await();
-            return 0;
+            return Optional.empty();
         });
     }
 
@@ -2952,7 +2953,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         syncStatusService.triggerSync(target.getId(), connectionId(target), SyncJobType.RECONCILIATION, null);
     }
 
-    /** The scope sync with discovery and issue types, and no other GitLab sync service. */
+    /** The scope sync with discovery and group members, and no other GitLab sync service. */
     private GitLabScopeSync scopeSyncWithoutRepositoryServices() {
         SyncTargetProvider syncTargets = beans.getBean(SyncTargetProvider.class);
         RepositorySources repositorySources = beans.getBean(RepositorySources.class);
@@ -2985,8 +2986,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 beans.getBean(WorkspaceLookup.class),
                 repositorySync,
                 groupSync,
-                null,
-                issueTypeSync,
+                groupMemberSync,
                 null,
                 null);
     }

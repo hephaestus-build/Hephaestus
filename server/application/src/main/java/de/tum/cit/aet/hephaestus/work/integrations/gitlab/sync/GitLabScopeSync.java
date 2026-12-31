@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuetype.GitLabIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupMemberSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSelectedMembershipProjection;
@@ -56,7 +55,6 @@ public class GitLabScopeSync {
     private final GitLabRepositorySync repositorySync;
     private final @Nullable GitLabGroupSyncService groupSync;
     private final @Nullable GitLabGroupMemberSyncService groupMemberSync;
-    private final @Nullable GitLabIssueTypeSyncService issueTypeSync;
     private final @Nullable GitLabTeamSyncService teamSync;
     private final @Nullable GitLabSelectedMembershipProjection selectedMembershipProjection;
 
@@ -70,7 +68,6 @@ public class GitLabScopeSync {
             GitLabRepositorySync repositorySync,
             @Nullable GitLabGroupSyncService groupSync,
             @Nullable GitLabGroupMemberSyncService groupMemberSync,
-            @Nullable GitLabIssueTypeSyncService issueTypeSync,
             @Nullable GitLabTeamSyncService teamSync,
             @Nullable GitLabSelectedMembershipProjection selectedMembershipProjection) {
         this.syncTargetProvider = syncTargetProvider;
@@ -82,7 +79,6 @@ public class GitLabScopeSync {
         this.repositorySync = repositorySync;
         this.groupSync = groupSync;
         this.groupMemberSync = groupMemberSync;
-        this.issueTypeSync = issueTypeSync;
         this.teamSync = teamSync;
         this.selectedMembershipProjection = selectedMembershipProjection;
     }
@@ -183,7 +179,6 @@ public class GitLabScopeSync {
             if (waiting == null && !reachedProjects(session.syncTargets(), handle.startedAt())) {
                 if (discover) syncGroupProjects(session, handle);
                 syncGroupMembers(session, handle);
-                syncIssueTypes(session, handle);
                 // Group milestones must exist before a project can link its issues to them.
                 repositorySync.syncGroupMilestones(session, handle);
             }
@@ -370,25 +365,6 @@ public class GitLabScopeSync {
                     SyncResult.Status.ABORTED_ERROR,
                     SyncPhase.ORGANIZATION,
                     "Group membership sync",
-                    session.accountLogin());
-        }
-    }
-
-    private void syncIssueTypes(SyncSession session, @Nullable SyncExecutionHandle handle) {
-        if (issueTypeSync == null) return;
-
-        try {
-            int count = issueTypeSync.syncIssueTypesForGroup(session.scopeId(), session.accountLogin());
-            log.info("GitLab issue type sync: scopeId={}, types={}", session.scopeId(), count);
-        } catch (SyncRunLostException lost) {
-            throw lost;
-        } catch (Exception e) {
-            log.error("Failed GitLab issue type sync: scopeId={}", session.scopeId(), e);
-            GitLabSyncReports.warn(
-                    handle,
-                    SyncResult.Status.ABORTED_ERROR,
-                    SyncPhase.ISSUES,
-                    "Issue type sync",
                     session.accountLogin());
         }
     }
