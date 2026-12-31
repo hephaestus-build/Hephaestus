@@ -8399,8 +8399,6 @@ export type ProblemSummary = {
  */
 export type ProblemType = string;
 
-export type ProcessingStatus = "NONE" | "PENDING" | "DONE" | "FAILED";
-
 /**
  * An erased report's GitHub issue that only a maintainer can finish removing.
  */
@@ -9638,15 +9636,15 @@ export type ReviewDetail = {
 	createdAt: string;
 	feedback: ReviewFeedbackCounts;
 	feedbackAfterReview: FeedbackAfterReview | null;
+	/**
+	 * When the first run of the review started. Null before the first start, for a personal review, and for a review that did not keep it
+	 */
+	firstStartedAt: string | null;
 	id: string;
 	item: ItemRef;
 	itemVersion: string | null;
 	jobCount: number;
 	kind: ReviewKind;
-	/**
-	 * Issues of other repositories that the review did not read, while the capture is available.
-	 */
-	linkedIssueNotes: Array<string>;
 	live: ReviewLive;
 	model: string | null;
 	orderedAt: string;
@@ -9663,10 +9661,6 @@ export type ReviewDetail = {
 	 */
 	results: ReviewResultCounts | null;
 	runs: Array<RunSummary>;
-	/**
-	 * The jobs of the review; null for a personal review, whose attempts can show what it observed, and after the jobs expired
-	 */
-	runtime: ReviewRuntime | null;
 	/**
 	 * When the review recorded its first observation. Null while it has none.
 	 */
@@ -9800,18 +9794,6 @@ export type ReviewHealthProblem = {
 };
 
 export type ReviewHealthSeverity = "CRITICAL" | "WARNING";
-
-export type ReviewJob = {
-	attempt: number;
-	availableAt: string;
-	completedAt: string | null;
-	errorMessage: string | null;
-	id: string;
-	processingStatus: ProcessingStatus;
-	startedAt: string | null;
-	status: ReviewJobStatus;
-	traceId: string;
-};
 
 export type ReviewJobStatus =
 	| "QUEUED"
@@ -10232,14 +10214,6 @@ export type ReviewResultDetail = {
 	unverifiableReason: UnverifiableReason | null;
 };
 
-export type ReviewRuntime = {
-	/**
-	 * When the review first started. A later attempt does not change it, but replaces the start of its job. Null before the first start, and for a review that did not keep it
-	 */
-	firstStartedAt: string | null;
-	jobs: Array<ReviewJob>;
-};
-
 export type ReviewSchedule = {
 	cadence: ReviewCadence;
 	createdAt: string;
@@ -10478,10 +10452,6 @@ export type ReviewTraceContent = {
 	 */
 	practices: Array<ReviewPractice>;
 	results: ReviewTraceResults;
-	/**
-	 * The attempts to run the review
-	 */
-	runtime: ReviewRuntime | null;
 	/**
 	 * The event that started the review. Null when no event did.
 	 */
@@ -11803,14 +11773,15 @@ export type Trial = {
 };
 
 /**
- * Where a trial's candidate cites the work, and the quoted text: text from the reviewed work.
+ * Where a trial's candidate cites the work, and the quoted text: text from the reviewed work. A quote has no lines
+ * when the file does not hold it on the side that the quote names, such as a removed line.
  */
 export type TrialCitation = {
-	endLine: number;
+	endLine?: number;
 	path: string;
 	quote: string;
 	source: string;
-	startLine: number;
+	startLine?: number;
 };
 
 /**
