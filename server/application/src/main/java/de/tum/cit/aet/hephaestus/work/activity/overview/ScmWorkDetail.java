@@ -33,8 +33,11 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestReportDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestSuiteDTO;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceOrganizationRepository;
+import java.text.Collator;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -49,6 +52,12 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ScmWorkDetail {
+    private static final Collator NAMES = Collator.getInstance(Locale.ROOT);
+
+    private static final Comparator<ReviewerDTO> LISTED = Comparator.comparing(ReviewerDTO::state)
+            .thenComparing(reviewer -> reviewer.user().displayName(), NAMES)
+            .thenComparing(reviewer -> reviewer.user().login(), NAMES);
+
     private static final int LIMIT = 100;
     private final ScmItemReferences items;
     private final ScmReferences references;
@@ -105,7 +114,7 @@ public class ScmWorkDetail {
                         ReviewerDTO.ReviewerState.valueOf(reviewer.standing().name()),
                         reviewer.requestedAt(),
                         user(page, provider, reviewer.requestedBy())))
-                .sorted(OpenWorkService.LISTED)
+                .sorted(LISTED)
                 .toList();
     }
 

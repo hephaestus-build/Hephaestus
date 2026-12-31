@@ -2,9 +2,7 @@ package de.tum.cit.aet.hephaestus.work.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -19,9 +17,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleRangeParams;
-import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityTeamAccess;
-import de.tum.cit.aet.hephaestus.work.api.SourceActivityService.Filters;
 import de.tum.cit.aet.hephaestus.work.api.WorkDirectoryRepository.Candidate;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
@@ -30,12 +25,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemActions;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Preview;
-import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
-import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Entry;
-import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import java.time.Clock;
@@ -347,93 +338,5 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 .singleElement()
                 .satisfies(item -> assertThat(item.reference().title()).isEqualTo("Earlier"));
         assertThat(work.list(4, person, null, null, null, 20).content()).isEmpty();
-    }
-
-    @Test
-    void shouldCountEveryAdmittedDayBeyondTheHistoryAndPageLimitsAndSeparateThePreviousPeriod() {
-        var end = Instant.parse("2026-03-10T00:00:00Z");
-        var range = new ActivityPeopleRangeParams("30d", null, end);
-        var source = mock(SourceActivityReader.class);
-        var latest = new SourceOccurrenceDTO("REVISED", end.minusSeconds(1), null, null);
-        var earlier = new SourceOccurrenceDTO("PUBLISHED", end.minusSeconds(86401), null, null);
-        var previous = new SourceOccurrenceDTO("PUBLISHED", end.minusSeconds(30 * 86400 + 1), null, null);
-        when(source.activity(any())).thenAnswer(call -> {
-            SourceActivityReader.Query query = call.getArgument(0);
-            assertThat(query.own()).isTrue();
-            assertThat(query.source()).isEqualTo("7");
-            assertThat(query.daily()).isTrue();
-            if (query.range().to().equals(end)) {
-                if (query.before() != null)
-                    return List.of(new Entry(row(3, null).ref(), null, List.of(earlier)));
-                return LongStream.range(0, query.limit())
-                        .mapToObj(n -> new Entry(
-                                row(110 - n, null).ref(),
-                                null,
-                                List.of(latest),
-                                Map.of("REVISED", 21),
-                                null,
-                                Map.of(SourceActivityReader.Day.of(latest), 21),
-                                null))
-                        .toList();
-            }
-            assertThat(query.range().to()).isEqualTo(end.minusSeconds(30 * 86400));
-            return List.of(new Entry(row(3, null).ref(), null, List.of(previous)));
-        });
-        when(reader.preview(eq(4L), eq(9L), anyList())).thenAnswer(call -> {
-            List<ItemRef> refs = call.getArgument(2);
-            var found = new HashMap<Long, Preview>();
-            for (var ref : refs) found.put(ref.itemId(), preview(7));
-            return found;
-        });
-        var service = new SourceActivityService(
-                mock(ActivityTeamAccess.class), List.of(source), List.of(), index, work, admission, Clock.systemUTC());
-        var summary = service.summary(4, person, new Filters(range, true, "7"));
-        assertThat(summary.current().counts())
-                .extracting(row -> row.count())
-                .containsExactly(1L, 21L * WorkDirectoryIndex.BATCH);
-        assertThat(Objects.requireNonNull(summary.previous()).counts())
-                .singleElement()
-                .satisfies(count -> {
-                    assertThat(count.kind()).isEqualTo("PUBLISHED");
-                    assertThat(count.count()).isEqualTo(1L);
-                });
-        assertThatThrownBy(
-                        () -> new Entry(row(3, null).ref(), null, List.of(latest), Map.of("REVISED", 21)).dailyCounts())
-                .isInstanceOf(IllegalStateException.class);
-    }
-
-    @Test
-    void shouldNotCountWithdrawnWorkOrAnEventOutsideTheRange() {
-        var end = Instant.parse("2026-03-10T00:00:00Z");
-        var range = new ActivityPeopleRangeParams("all", null, end);
-        var visible = row(9, null);
-        var withdrawn = row(8, null);
-        var source = mock(SourceActivityReader.class);
-        var latest = new SourceOccurrenceDTO("PUBLISHED", end.minusSeconds(1), null, null);
-        when(source.activity(any()))
-                .thenReturn(List.of(
-                        new Entry(
-                                row(12, null).ref(), null, List.of(new SourceOccurrenceDTO("FUTURE", end, null, null))),
-                        new Entry(row(11, null).ref(), null, List.of()),
-                        new Entry(row(10, null).ref(), null, List.of(latest), "old"),
-                        new Entry(visible.ref(), null, List.of(latest)),
-                        new Entry(withdrawn.ref(), null, List.of(latest))));
-        when(reader.preview(eq(4L), eq(9L), anyList()))
-                .thenReturn(Map.of(10L, preview(7), 9L, preview(7), 8L, preview(7)));
-        when(index.current(
-                        eq(4L),
-                        eq(person),
-                        argThat(ids -> ids != null && Set.copyOf(ids).equals(Set.of(8L, 9L)))))
-                .thenReturn(Map.of(9L, visible));
-        var service = new SourceActivityService(
-                mock(ActivityTeamAccess.class), List.of(source), List.of(), index, work, admission, Clock.systemUTC());
-        assertThat(service.summary(4, person, new Filters(range, false, null))
-                        .current()
-                        .counts())
-                .singleElement()
-                .satisfies(count -> {
-                    assertThat(count.kind()).isEqualTo("PUBLISHED");
-                    assertThat(count.count()).isEqualTo(1L);
-                });
     }
 }

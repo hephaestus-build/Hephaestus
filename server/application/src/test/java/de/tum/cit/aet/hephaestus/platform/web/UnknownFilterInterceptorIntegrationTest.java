@@ -15,9 +15,9 @@ class UnknownFilterInterceptorIntegrationTest extends AbstractWorkspaceIntegrati
     private WebTestClient http;
 
     @Test
-    void shouldRefuseAnUnknownFilterAtTheAddressesOfWorkActivityPeopleAndTools() {
+    void shouldRefuseAnUnknownFilterAtTheAddressesOfWorkPeopleAndTools() {
         createWorkspace("unknown-filters", "Filters", "unknown-filters", AccountType.ORG, persistUser("testuser"));
-        for (var address : List.of("/work/items", "/activity/by-source", "/people", "/tools"))
+        for (var address : List.of("/work/items", "/work/counts", "/people", "/tools"))
             http.get()
                     .uri("/workspaces/unknown-filters" + address + "?nothing=1")
                     .headers(TestAuthUtils.withCurrentUser())

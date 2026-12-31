@@ -1,117 +1,57 @@
 ---
-title: Activity people aggregate
-description: Contributor scope and query contracts for activity reads.
+title: Counts of activity
+description: How Work counts what happened in each tool, for which reader, and what it says when a number is not known.
 ---
 
-[ADR 0052](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0052-activity-sorts-by-contributions-and-can-be-public.md) defines the contribution counts and visibility policy.
-The activity ledger owns the counts.
-The people response has one row per contributor with activity in the selected range.
-The browser sorts these rows.
-The server does not rank or page them.
+[ADR 0201](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md) defines what the overview shows.
+It counts work and never ranks people.
 
-## Shown kinds
+## Source of the numbers
 
-`ActivityKind` is the one list of the kinds that Activity shows.
-The server records an event of these kinds only.
-Seven earlier kinds stay in `activity_event`.
-They record changes to a pull request's open or draft state, an issue reopening, a review dismissal, or a review thread resolution or reopening.
-The shared filter selects the ten kinds that Activity shows.
-Thus, a stored event of another kind gives no count, no date, no repository filter and no access to a page.
-The export and the erasure of a person read every kind.
+Hephaestus stores no separate log of activity.
+Each tool implements `WorkActivityReader` and reads what happened from its own tables.
+The answer is a list of events. Each event has an item, a kind, a time, and a person if the tool names one.
+`WorkActivity` groups these events. It does not know which tool gave them.
 
-## Scope and access
+A merge belongs to the person who merged. A close belongs to the person who closed.
+If the tool does not name this person, the event has no person. It never belongs to the author instead.
 
-The table includes all contributors, not only workspace members.
-Provider bots and accounts classified as automation appear in a separate list.
-Hidden members and hidden former members are absent from both lists.
-A signed-in member can still read their own detail and work list.
-Every activity endpoint requires sign-in and workspace membership.
+## Reads
 
-A team or group has the key that the pages of People use, such as `github.team.12`.
-Two tools can give the same number, so the key contains the tool.
-`/activity/by-source` gives one answer for each connection.
-Repository keys use the full provider path, such as `ls1intum/Artemis`.
-The full path distinguishes repositories with the same name.
-The response supplies keys and display names.
-`ScmPlaces` supplies the teams and groups that the reader can see. The selected one includes everything inside it.
-The key of a team that is unknown, hidden or secret from the reader is rejected.
-A team keeps only its own repositories and its own members. On another connection it keeps the linked accounts of these members.
+| Address | Answer |
+|---|---|
+| `GET /work/overview` | The counts of each tool in a period, with its open work |
+| `GET /work/counts` | The same counts, grouped by the keys that the request names |
+| `GET /work/items` with `of=activity` | The items behind a count |
 
-Aggregate, detail and work reads use one repeatable-read snapshot per request.
-Counts, metadata and coverage cannot mix states from concurrent repository changes or backfill commits.
-The identifiers of the readable repositories constrain range counts, first-contribution dates, earliest history and coverage.
-An empty repository scope returns no repository activity.
-First-contribution highlights require complete coverage of these repositories and a range start after its known start.
-Their lifetime lookup uses the same team and repository filters as the range counts.
+All three use `WorkReads`, so they have the same access rules and the same filters.
+The query beside a number lists the items that the number counts.
 
-An admin can classify an account, or hide a person from activity, if the admin can open the person at `/people/{personKey}`.
+## Access
 
-An automation classification grants no membership or permission.
-An admin can set or reset it.
-A provider bot remains automation after a reset.
-Classification has its own configuration-audit subject.
-The classification and its audit subject participate in person erasure and workspace purge.
-Writes take capture admission and the native-identity write fence before the workspace lock.
-Erasure admission and failed erasure requests block new associations.
+The caller must be a member of the workspace.
+A tool counts only items that the reader can open. The access is part of its query.
+Work that the reader cannot open changes no number and gives no hint.
 
-## Ranges and response shape
+An event of a hidden person is absent for other readers, also if the request names this person together with others.
+A hidden person still sees their own work.
+A request for one person that the reader cannot see gets the answer for a person who does not exist.
+An account that an admin marked as automation is named as automation.
 
-Ranges are half-open: `[from, to)`.
-The default is 90 days.
-The other presets are 30 days, 365 days and all available history.
-Custom ranges have explicit start and end bounds.
-All time serves full history; there is no range-width cap.
-The OpenAPI contract enumerates the accepted preset values.
+`ScmPlaces` supplies the teams and groups that a reader can choose.
+A team that is unknown, hidden or not visible to the reader gives the same answer.
 
-The list carries headline counts, each person's last work, and a sparse UTC weekly contribution series.
-The last work uses the same event read as the counts. An automation has none.
-The browser puts equal values in name order.
-It does not carry per-type or per-repository breakdowns.
-`/activity/me/by-source` supplies the weekly counts and the breakdowns by type and repository of the reader.
-Headline fields and type-breakdown fields have separate homes.
-A reader with no activity in the range has zero counts and empty lists.
+## Unknown numbers
 
-`/work/items` with `of=activity` lists the work of a period. It reads the tables of each tool, not this aggregate.
-Workspace views share one current aggregate and at most one previous-period aggregate.
-The tables of each tool resolve the key of a team, not another activity aggregate.
+Do not show zero for a number that is not known.
 
-## Query structure
+- `missing` says why a count has no total: the tool gave no answer, the answer is not whole, or the reader has no access.
+- `complete` is false if a tool could not prove the access to all its work.
+- `historyComplete` says if the stored history covers the whole period. It is absent if the tool cannot say it.
+- `before` is present only if the stored history covers the period before, too.
 
-The people query deduplicates ledger targets once with `DISTINCT ON`.
-Window markers identify distinct reviewed pull requests and helped authors, in the range and per week.
-Filtered row counts replace repeated distinct aggregates.
-The list groups by person and by person-week.
-Only a one-person detail request also groups by repository.
-First-contribution dates aggregate the same scoped lifetime ledger once for the people active in the range.
-They have no range bounds: returning people retain their earlier contribution date.
-Each person is looked up in `person_view` by provider and user key.
-The `ix_identity_person` index serves this lookup, also for a link that the person removed.
+## Periods
 
-The latest-work selection still reads the range; there is no rollup table.
-The review join excludes self-reviews and retains reviews whose author is unknown.
-Performance measurements belong in the pull request body, not this contract.
-
-The covering index has the keys `(workspace_id, occurred_at)`.
-It includes actor, event type, target type, target identifier and repository identifier.
-The workspace-and-actor index serves first-contribution reads.
-The workspace-and-target index serves ledger repair.
-The global actor and target indexes serve other ledger operations.
-`idx_activity_event_repository_first` has the keys `(repository_id, workspace_id, event_type, occurred_at)`.
-It serves the search for the first date of each repository and kind.
-The earliest of these dates starts all time. For the coverage, only the complete repositories count.
-Two baseline indexes are redundant and dropped.
-The covering index has the keys of the workspace-and-time index, and `idx_activity_event_repository_first` starts with the column of `idx_activity_event_repository_id`.
-Liquibase's Hibernate comparison does not retain `INCLUDE` columns.
-The covering index is excluded from that comparison by its exact name.
-The production schema contract verifies its keys, included columns and removal of the workspace-and-time index.
-
-## Sources
-
-- [PostgreSQL: SELECT and grouping sets](https://www.postgresql.org/docs/18/sql-select.html).
-- [PostgreSQL: window functions](https://www.postgresql.org/docs/18/functions-window.html).
-- [PostgreSQL: execution plans](https://www.postgresql.org/docs/current/using-explain.html).
-- [PostgreSQL: covering indexes](https://www.postgresql.org/docs/current/indexes-index-only-scans.html).
-- [PostgreSQL: CTE materialization](https://www.postgresql.org/docs/current/queries-with.html#QUERIES-WITH-CTE-MATERIALIZATION).
-- [PostgreSQL: transaction isolation](https://www.postgresql.org/docs/current/transaction-iso.html).
-- [Spring Data: native projections](https://docs.spring.io/spring-data/jpa/reference/repositories/projections.html).
-- [Liquibase: object filters](https://docs.liquibase.com/community/user-guide-5-0/how-do-i-include-and-exclude-database-objects).
+A range starts at `from` and ends before `to`. Both are days in UTC, and a range has at most 400 days.
+The overview counts by day up to 92 days, and by week for a longer period.
+An item counts once in each day or week in which it had an event.

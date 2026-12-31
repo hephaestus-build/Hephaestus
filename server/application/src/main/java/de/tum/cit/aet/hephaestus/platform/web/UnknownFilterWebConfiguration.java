@@ -5,7 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/** The addresses of work, activity, people and tools answer only what they were asked. */
+/** The addresses of work, people and tools answer only what they were asked. */
 @Configuration
 @ConditionalOnServerRole
 class UnknownFilterWebConfiguration implements WebMvcConfigurer {
@@ -14,10 +14,6 @@ class UnknownFilterWebConfiguration implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new UnknownFilterInterceptor())
-                .addPathPatterns(
-                        WORKSPACE + "/work/**",
-                        WORKSPACE + "/activity/**",
-                        WORKSPACE + "/people/**",
-                        WORKSPACE + "/tools");
+                .addPathPatterns(WORKSPACE + "/work/**", WORKSPACE + "/people/**", WORKSPACE + "/tools");
     }
 }
