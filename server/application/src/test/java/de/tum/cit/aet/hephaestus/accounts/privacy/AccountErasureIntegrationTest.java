@@ -2314,7 +2314,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     }
 
     @Test
-    void shouldSuppressSelectedJobsAndRevokeCredentialsWhenErasureFinishes() {
+    void shouldHoldTheSelectedFeedbackAndRevokeCredentialsWhenErasureFinishes() {
         var fixture = externalInspectionFixture("https://privacy-gitlab.example.com/team/repo/-/merge_requests/19");
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
@@ -2324,12 +2324,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var preview = personData.preview(
                 fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
         personData.requestErasure(preview.request().getId(), fixture.administratorId(), true, false);
-        assertThat(removals.held(Removals.Held.REVIEW_JOB, Set.of(fixture.jobId())))
-                .containsExactly(fixture.jobId());
+        assertThat(removals.held(Removals.Held.FEEDBACK, Set.of(fixture.feedbackId())))
+                .containsExactly(fixture.feedbackId());
         personData.run(preview.request().getId());
         assertThat(personData.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(removals.held(Removals.Held.REVIEW_JOB, Set.of(fixture.jobId())))
+        assertThat(removals.held(Removals.Held.FEEDBACK, Set.of(fixture.feedbackId())))
                 .isEmpty();
         assertThat(agentJobRepository.findById(fixture.jobId())).isEmpty();
     }
