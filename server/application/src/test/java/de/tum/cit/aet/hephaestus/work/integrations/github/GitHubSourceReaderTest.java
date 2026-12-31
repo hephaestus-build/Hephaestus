@@ -272,7 +272,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         int missing = comments.size() - section.entries().size();
         assertThat(missing).isPositive();
         assertThat(section.omissions())
-                .containsExactly("The newest " + missing + " comments, beyond the size that one review reads");
+                .containsExactly("The " + missing + " newest comments, beyond the size that one review reads");
     }
 
     private static ChangeSections.Place place(GitHubActivity.Snapshot current) {
