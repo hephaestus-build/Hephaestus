@@ -69,7 +69,7 @@ public class SharedToolStoredWork implements ToolStoredWork, ToolStoredRepositor
                 .filter(issue -> issue.getRepository() != null)
                 .sorted(Comparator.comparing(
                                 (Issue issue) -> issue.requireRepository().getId())
-                        .thenComparing(Issue::getNumber))
+                        .thenComparingInt(Issue::getNumber))
                 .map(this::stored)
                 .toList();
     }
