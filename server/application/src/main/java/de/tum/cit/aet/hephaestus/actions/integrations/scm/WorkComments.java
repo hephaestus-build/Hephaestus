@@ -282,7 +282,8 @@ public class WorkComments {
                 .changeWords(
                         target,
                         List.of(receipt(part)),
-                        posted -> footer.edited(posted, text, part.name().equals(SUMMARY), marker));
+                        posted ->
+                                footer.edited(posted, text, part.name().equals(SUMMARY), marker, call.record("text")));
         return outcome(changed, false, List.of(part));
     }
 
@@ -358,19 +359,26 @@ public class WorkComments {
         if (text != null) {
             parts.put(id(SUMMARY), SUMMARY);
             summary = new SummaryComment(
-                    id(SUMMARY), text, call.key() + ":" + SUMMARY, DeliveryKeys.actionMarker(call.key(), SUMMARY));
+                    id(SUMMARY),
+                    text,
+                    call.key() + ":" + SUMMARY,
+                    DeliveryKeys.actionMarker(call.key(), SUMMARY),
+                    null,
+                    call.record("text"));
         }
         List<InlineComment> notes = new ArrayList<>();
         String given = call.optional("notes");
         for (ActionNote note : given == null ? List.<ActionNote>of() : ActionNote.read(mapper, given)) {
             String name = "n" + notes.size();
+            String provenance = call.record(Call.note("notes", notes.size()));
             parts.put(id(name), name);
             notes.add(new InlineComment(
                     id(name),
                     new CommentAnchor(note.path(), note.start(), note.line(), side(note.side())),
                     note.text(),
                     call.key() + ":" + name,
-                    DeliveryKeys.actionMarker(call.key(), name)));
+                    DeliveryKeys.actionMarker(call.key(), name),
+                    provenance));
         }
         if (parts.isEmpty()) throw new Invalid("The comment has neither a text nor notes.");
         return new Batch(new CommentBatch(summary, notes), parts);

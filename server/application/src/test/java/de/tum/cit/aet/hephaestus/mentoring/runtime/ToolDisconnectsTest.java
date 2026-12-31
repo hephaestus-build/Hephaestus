@@ -6,9 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.DeleteAgain;
@@ -39,11 +42,15 @@ class ToolDisconnectsTest {
     private final SessionRecordRepository sessions = mock(SessionRecordRepository.class);
     private final DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
     private final List<Object> events = new ArrayList<>();
+    private final OwnerScope owners = mock(OwnerScope.class);
+    private final ExportSources exports = mock(ExportSources.class);
+    private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final ToolDisconnects disconnects = new ToolDisconnects(
             new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
             sessions,
-            mock(OwnerScope.class),
-            new TransactionTemplate(mock(PlatformTransactionManager.class)),
+            owners,
+            exports,
+            new TransactionTemplate(transactions),
             events::add,
             Clock.fixed(at, ZoneOffset.UTC));
 
@@ -118,6 +125,23 @@ class ToolDisconnectsTest {
         events.forEach(event -> disconnects.forget((DeleteAgain) event));
         String to = "session:mentor:11/7 " + through + " {\"kind\":\"deleted\",\"conversation\":\"main\"";
         assertThat(told).containsExactly(to + ",\"message\":\"m-1\"}", to + "}");
+    }
+
+    @Test
+    void shouldPublishADeletionOfARestoreBeforeItsOwnCommitAndEndTheExport() {
+        var published = new ArrayList<Integer>();
+        doAnswer(commit -> {
+                    published.add(events.size());
+                    return null;
+                })
+                .when(transactions)
+                .commit(any());
+        disconnects.deleteAgain(11, 7, "main", null, at);
+        assertThat(published).containsExactly(1);
+        var order = inOrder(owners, exports, transactions);
+        order.verify(owners).ofJob(7);
+        order.verify(exports).changed(7);
+        order.verify(transactions).commit(any());
     }
 
     @Test

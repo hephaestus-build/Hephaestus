@@ -2,7 +2,6 @@ import type { ConversationTool } from "@/integrations/items/conversation";
 import { tool } from "./tool";
 
 export const conversation = {
-	documents: { SLACK_CONVERSATIONS: `${tool.name} threads you took part in` },
 	messages: {
 		provider: tool.provider,
 		deleteMessage:

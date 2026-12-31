@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
@@ -78,7 +80,7 @@ class SessionCallsTest {
     void shouldActAsTheSessionThatTheDoorChecked() {
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
         var answer = json.createObjectNode().put("ok", true);
-        when(together.call(eq(11L), eq("work:5"), eq("inbox"), eq("one"), any()))
+        when(together.call(eq(11L), eq("work:5"), eq("inbox"), eq("one"), any(), isNull()))
                 .thenReturn(answer);
         assertThat(work.invoke(WORK, "together", call("inbox"))).isEqualTo(answer);
         when(together.opens(eq(11L), eq("work:5"), any(), any())).thenReturn(List.of(true, false));
@@ -96,10 +98,30 @@ class SessionCallsTest {
     @Test
     void shouldNameTheOperationsThatASessionCanAskFor() {
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        when(models.find(eq(11L), any(), any(), any())).thenReturn(Optional.of(mock(ModelRoute.class)));
         when(models.describe(any())).thenReturn(json.createObjectNode().put("id", "instance:3"));
         when(together.operations()).thenReturn(Set.of("look"));
         assertThat(work.invoke(WORK, "model", json.createObjectNode()))
                 .isEqualTo(json.readTree("{\"id\":\"instance:3\",\"operations\":[\"look\"]}"));
+    }
+
+    /** Without a model the session cannot write a new text, and a repeated call still gets its first answer. */
+    @Test
+    void shouldNameTheModelOfTheSessionForATextOnly() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        when(together.call(eq(11L), eq("work:5"), any(), eq("one"), any(), any()))
+                .thenReturn(json.createObjectNode());
+
+        work.invoke(WORK, "together", call("say"));
+        var route = mock(ModelRoute.class);
+        when(models.find(eq(11L), any(), any(), any())).thenReturn(Optional.of(route));
+        when(models.name(route)).thenReturn(Optional.of("writer-1"));
+        work.invoke(WORK, "together", call("say"));
+        work.invoke(WORK, "together", call("inbox"));
+
+        verify(together).call(eq(11L), eq("work:5"), eq("say"), eq("one"), any(), isNull());
+        verify(together).call(eq(11L), eq("work:5"), eq("say"), eq("one"), any(), eq("writer-1"));
+        verify(together).call(eq(11L), eq("work:5"), eq("inbox"), eq("one"), any(), isNull());
     }
 
     @ParameterizedTest
@@ -166,8 +188,9 @@ class SessionCallsTest {
         verify(looks, never()).request(any());
         assertThatThrownBy(() -> work.pay(WORK, "reserve", route -> json.createObjectNode()))
                 .isInstanceOf(SecurityException.class);
-        verify(together, never()).call(anyLong(), any(), any(), any(), any());
+        verify(together, never()).call(anyLong(), any(), any(), any(), any(), any());
         verify(models, never()).route(anyLong(), any(), any(), any());
+        verify(models, never()).find(anyLong(), any(), any(), any());
     }
 
     @Test
@@ -194,7 +217,8 @@ class SessionCallsTest {
     @ValueSource(strings = {"read", "spoken", "removed"})
     void shouldTakeAnEndThatIsOwedAlsoWhenTheSessionMayNotGoOn(String end) {
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
-        when(together.call(eq(11L), eq("work:5"), eq(end), eq("one"), any())).thenReturn(json.createObjectNode());
+        when(together.call(eq(11L), eq("work:5"), eq(end), eq("one"), any(), isNull()))
+                .thenReturn(json.createObjectNode());
         assertThat(work.invoke(WORK, "together", call(end)).isObject()).isTrue();
     }
 

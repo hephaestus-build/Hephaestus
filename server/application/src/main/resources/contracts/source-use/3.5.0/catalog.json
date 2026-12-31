@@ -1,5 +1,5 @@
 {
-	"version": "3.4.0",
+	"version": "3.5.0",
 	"sources": [
 		{
 			"kind": "scm.pull-request.core",
@@ -362,19 +362,19 @@
 		{
 			"kind": "scm.linked-work-items",
 			"displayName": "Linked work items",
-			"description": "Issues the pull request refers to by number in its description, branch name or commit subjects, as this repository stores them.",
+			"description": "Issues that the provider closes with the pull request, and issues that its description, branch name or commit subjects name by number, as Hephaestus stores them. Complete only when the provider confirmed its list and each named number was resolved.",
 			"selectionScope": "Every permitted linked work items record in the job workspace, without record-count or history-window caps. Existing visibility, consent, withdrawal, tenancy, processor, retention and erasure checks apply before rendering.",
 			"itemKinds": [
 				"scm.pull_request",
 				"scm.pull_request_review"
 			],
 			"defaultRequirement": false,
-			"authority": "LOSSY_DERIVATION",
+			"authority": "SYNCHRONIZED_MIRROR",
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
 			"completeness": {
-				"supportsComplete": false,
+				"supportsComplete": true,
 				"supportsPartial": true,
 				"supportsEmpty": true
 			},

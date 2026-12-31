@@ -6,42 +6,14 @@ import type {
 	ConversationUsedSource,
 } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { conversationDocuments } from "@/integrations/items/conversation";
 
 import {
 	AnswerUseDisclosure,
 	UseGroup,
 } from "@/components/patterns/conversation/AnswerUseDisclosure";
 
-/** The documents that Hephaestus prepares about the person's work, in the person's terms. */
-const DOCUMENT_LABELS: Readonly<Record<string, string>> = {
-	USER: "Counts of your recent and open work",
-	WORKSPACE: "Issues assigned to you and reviews you owe",
-	RECENT_AUTHORED_WORK: "Your recent work and issues",
-	ACTIVITY: "What you did in the last 14 days",
-	MERGE_READINESS: "Your open work in detail",
-	REVIEW_ATTEMPTS: "Practice review runs on your work",
-	RESULTS_HISTORY: "Observations of your work",
-	DELIVERED_FEEDBACK: "Practice feedback delivered to you",
-	PREPARED_CONVERSATION_FEEDBACK: "Practice feedback prepared for this conversation",
-	PRACTICE_PROFILE: "Your Practices page",
-	PRACTICE_CATALOG: "The workspace’s practices and their guidance",
-	...conversationDocuments,
-};
-
 function times(count: number, one: string, many: string): string {
 	return count === 1 ? one : `${count} ${many}`;
-}
-
-/** The name of a known document. Any other string, from a newer server or not, gets the neutral name. */
-function documentLabel(document: string | undefined, count: number): string {
-	const known =
-		document !== undefined && Object.hasOwn(DOCUMENT_LABELS, document)
-			? DOCUMENT_LABELS[document]
-			: undefined;
-	return (
-		known ?? times(count, "Another document about your work", "other documents about your work")
-	);
 }
 
 /**
@@ -50,17 +22,11 @@ function documentLabel(document: string | undefined, count: number): string {
  */
 export function usedSourceLabel(source: ConversationUsedSource): string {
 	switch (source.kind) {
-		case "CONTEXT_DOCUMENT": {
-			return documentLabel(source.document, source.count);
-		}
 		case "REPOSITORY": {
 			return times(source.count, "One repository", "repositories");
 		}
 		case "FILES": {
 			return times(source.count, "One file", "files");
-		}
-		case "COMMAND": {
-			return times(source.count, "One command", "commands");
 		}
 		case "CONVERSATION_SEARCH": {
 			return times(source.count, "A search of earlier messages", "searches of earlier messages");

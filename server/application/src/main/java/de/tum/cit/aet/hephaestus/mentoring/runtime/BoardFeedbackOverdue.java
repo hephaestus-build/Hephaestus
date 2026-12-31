@@ -1,0 +1,66 @@
+package de.tum.cit.aet.hephaestus.mentoring.runtime;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.OpenBoardFeedback;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.OverdueFeedback;
+import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLog;
+import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLogEvent;
+import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLogField;
+import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLogKey;
+import de.tum.cit.aet.hephaestus.mentoring.review.board.BoardSilence;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.Objects;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** Ends the feedback on a board that no work session decided about in time. For example, the runtime was away. */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
+class BoardFeedbackOverdue implements OverdueFeedback {
+    private static final MentoringLog LOG = MentoringLog.of(BoardFeedbackOverdue.class);
+
+    /** The session tries again after a failure, so this is longer than a few turns. */
+    static final Duration OVERDUE = Duration.ofHours(1);
+
+    private final OwnerScope owners;
+    private final Workspaces workspaces;
+    private final ReviewProducerPin reviews;
+    private final OpenBoardFeedback open;
+    private final BoardFeedbackPort records;
+    private final TransactionTemplate transactions;
+    private final Clock clock;
+
+    /** The lock on the review lets one server end a wait, once. */
+    @Override
+    @WorkspaceAgnostic("Feedback is overdue by the clock in every workspace; each ends inside its own workspace")
+    public void end() {
+        var before = clock.instant().minus(OVERDUE);
+        for (long workspace : workspaces.allIds()) {
+            var overdue = Objects.requireNonNull(transactions.execute(_ -> {
+                owners.ofWorkspaceJob(workspace);
+                return open.dueSince(workspace, before);
+            }));
+            for (var review : overdue)
+                transactions.executeWithoutResult(_ -> {
+                    owners.ofWorkspaceJob(workspace);
+                    if (reviews.holdBoardReview(workspace, review).isEmpty()
+                            || open.among(workspace, Set.of(review)).isEmpty()) return;
+                    records.withheld(workspace, review, BoardSilence.TIMED_OUT);
+                    LOG.warn(
+                            MentoringLogEvent.BOARD_FEEDBACK_OVERDUE,
+                            MentoringLogField.of(MentoringLogKey.WORKSPACE_ID, workspace),
+                            MentoringLogField.of(MentoringLogKey.REVIEW_ID, review));
+                });
+        }
+    }
+}

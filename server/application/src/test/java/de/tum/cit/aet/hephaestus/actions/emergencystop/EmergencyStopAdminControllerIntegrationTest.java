@@ -10,9 +10,12 @@ import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,7 +54,7 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
         adminId = Objects.requireNonNull(
                 persistInstanceAdmin("Emergency stop admin").getId());
         admin = "mock-jwt-admin-" + adminId;
-        jdbc.update("DELETE FROM emergency_stop");
+        jdbc.update("DELETE FROM emergency_stop WHERE id = 1");
         SilentModeRows.turnOff(jdbc);
     }
 
@@ -148,21 +151,31 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
                 .isFalse();
     }
 
-    /** Work that starts at the same time: the stop waits for it, so its time is later than that start. */
+    /**
+     * Work that starts at the same time: the stop waits for it, so its time is later than that start. The database
+     * gives both times, so the clock of a server does not change their order.
+     */
     @Test
     void shouldWaitForWorkThatStartsAndRefuseTheWorkAfterIt() throws Exception {
         body(send(
                 HttpMethod.DELETE,
                 admin,
                 body(send(HttpMethod.PUT, admin, null)).etag()));
+        var startedAt = new AtomicReference<Instant>();
         var starting = HeldTransaction.holdIn(
-                transactions, jdbc, () -> assertThat(stop.holdOff()).isTrue());
+                transactions, jdbc, () -> startedAt.set(stop.holdOff().orElseThrow()));
 
         var on = CompletableFuture.supplyAsync(() -> body(send(HttpMethod.PUT, admin, null)));
         starting.commitAfter(on);
 
         assertThat(on.get().engaged()).isTrue();
-        assertThat(transactions.<Boolean>execute(_ -> stop.holdOff())).isFalse();
+        var stoppedAt = Objects.requireNonNull(on.get().stoppedAt());
+        assertThat(stoppedAt).isAfterOrEqualTo(startedAt.get());
+        assertThat(transactions.<Optional<Instant>>execute(_ -> stop.holdOff())).isEmpty();
+        body(send(HttpMethod.DELETE, admin, on.get().etag()));
+        assertThat(transactions.<Optional<Instant>>execute(_ -> stop.holdOff()))
+                .as("work after the release")
+                .hasValueSatisfying(at -> assertThat(at).isAfter(stoppedAt));
     }
 
     private static EmergencyStopDTO body(WebTestClient.ResponseSpec response) {

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
+import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.mentoring.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentoring.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentoring.spi.AuthorityScope;
@@ -34,7 +35,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -418,21 +419,27 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(Recheck.STALE);
     }
 
+    /** The writer commits when the first guard reads busy, so the next read sees what it stored. */
     private Recheck holdMemberWhileAWriterCommits(Runnable write) {
         var writing = HeldTransaction.holdIn(transactions, jdbc, write);
-        var reads = new AtomicInteger();
-        var watched = mock(Members.class);
-        when(watched.tryHold(workspaceId(), account)).thenAnswer(invocation -> {
-            var answer = members.tryHold(workspaceId(), account);
-            if (reads.getAndIncrement() == 0) {
-                assertThat(answer).isEqualTo(WorkspaceLocks.Hold.BUSY);
+        var committed = new AtomicBoolean();
+        var watchedAccounts = mock(AccountGenerations.class);
+        when(watchedAccounts.holdActive(account)).thenAnswer(invocation -> {
+            var answer = accountGenerations.holdActive(account);
+            if (answer instanceof Hold.Busy<Long> && committed.compareAndSet(false, true))
                 writing.commitAfter(CompletableFuture.completedFuture(null));
-            }
             return answer;
         });
-        var reader = new LocalMentorAuthorization(accountGenerations, workspaceGenerations, watched, meters);
+        var watchedMembers = mock(Members.class);
+        when(watchedMembers.tryHold(workspaceId(), account)).thenAnswer(invocation -> {
+            var answer = members.tryHold(workspaceId(), account);
+            if (answer == WorkspaceLocks.Hold.BUSY && committed.compareAndSet(false, true))
+                writing.commitAfter(CompletableFuture.completedFuture(null));
+            return answer;
+        });
+        var reader = new LocalMentorAuthorization(watchedAccounts, workspaceGenerations, watchedMembers, meters);
         var answer = inTransaction(() -> reader.holdMember(account, workspaceId()));
-        assertThat(reads).hasValue(2);
+        assertThat(committed).as("the first read met the writer").isTrue();
         return answer;
     }
 

@@ -1055,7 +1055,7 @@ export class Journal {
 		this.kv.delete(`status:${turn.id}`);
 		this.settle(turn);
 	}
-	private news(cause: Cause, body: Change<"wake">, at: string) {
+	private wakeUp(cause: Cause, body: Change<"wake">, at: string) {
 		if (!this.room(this.standing.id)) {
 			this.open(this.standing.id);
 		}
@@ -1105,7 +1105,7 @@ export class Journal {
 				break;
 			}
 			case "wake": {
-				this.news(cause, body, at);
+				this.wakeUp(cause, body, at);
 				break;
 			}
 			case "erase": {
@@ -1204,22 +1204,46 @@ export class Journal {
 		return this.remove(named, message === undefined, message === undefined ? room : undefined);
 	}
 	private deleteAgain({ conversation, message }: Change<"deleted">, at: string) {
-		const rooms = [
+		if (message !== undefined) {
+			const named = this.messages(conversation).filter(
+				(m) => m.nativeId === message && m.sender !== self,
+			);
+			if (named.length > 0) {
+				this.remove(named, false);
+			}
+			return;
+		}
+		const rooms = new Set([
 			conversation,
 			...this.rooms().flatMap(({ id }) =>
 				this.kv.get(`parent:${id}`) === conversation ? [id] : [],
 			),
-		];
-		const named = rooms
-			.flatMap((room) => this.messages(room))
-			.filter((m) =>
-				message === undefined
-					? Date.parse(m.at) <= Date.parse(at)
-					: m.conversation === conversation && m.nativeId === message && m.sender !== self,
-			);
-		if (named.length > 0) {
-			this.remove(named, message === undefined);
+		]);
+		const before = (time: string) => Date.parse(time) <= Date.parse(at);
+		const messages = [...rooms].flatMap((room) => this.messages(room));
+		const kept = messages.filter((m) => !before(m.at));
+		if (kept.length === 0) {
+			this.conversation({ kind: "conversation", op: "erase", id: conversation });
+			return;
 		}
+		// A note has no time. It stays only if it names a message that stays.
+		for (const { id, sources } of this.memory.current()) {
+			if (
+				sources.some((from) => from.kind === "conversation" && rooms.has(from.id)) &&
+				!sources.some((from) => from.kind === "message" && kept.some((m) => m.nativeId === from.id))
+			) {
+				this.memory.end(id, "source gone");
+			}
+		}
+		for (const [id, entry] of this.kv.list<Entry>({ prefix: "entry:" })) {
+			if ("conversation" in entry.body && rooms.has(entry.body.conversation) && before(entry.at)) {
+				this.kv.delete(id);
+			}
+		}
+		this.remove(
+			messages.filter((m) => before(m.at)),
+			true,
+		);
 	}
 	// `whole` removes the rows of the named messages too. Without it a message of a person keeps
 	// its place. `gone` is a conversation that ends with them.

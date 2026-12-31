@@ -84,7 +84,8 @@ class AdmittedSourceOperations implements SourceOperations {
                 before = resolve(access, work, asOf).flatMap(current -> authorize(access, current, exact));
                 if (before.isEmpty()) return Optional.empty();
             }
-            var sections = operation.admit(operation.reader().read(access, pin));
+            var sections =
+                    operation.admit(access.workspaceId(), operation.reader().read(access, pin));
             if (sections.isEmpty()) return Optional.empty();
 
             // The adapter can do I/O. Re-read the workspace, item and all grants after that window.

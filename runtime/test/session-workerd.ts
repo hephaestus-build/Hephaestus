@@ -125,8 +125,7 @@ function onWake(view: View, person: string): Call {
 			([key, one]) =>
 				one.place === "private" &&
 				one.person === person &&
-				// A turn that was stopped after it took the point still holds it, and takes it again.
-				((/^p[89]\|/u.test(key) && (one.state === "planned" || one.state === "saying")) ||
+				((/^p[89]\|/u.test(key) && one.state === "planned") ||
 					(waits && key.startsWith("p4|") && one.state === "planned")),
 		);
 		return mine.length === 0

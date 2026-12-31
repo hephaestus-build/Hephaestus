@@ -1513,6 +1513,28 @@ export const zFeedbackOfResultsState = z.enum([
 	"FAILED",
 ]);
 
+export const zFeedbackPlanEntryState = z.enum(["PLANNED", "SAYING", "SAID", "CLOSED"]);
+
+export const zFeedbackPlanEntry = z.object({
+	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	decidedBy: z.string().optional(),
+	person: z.int().optional(),
+	problemId: z.uuid(),
+	reason: z.string().optional(),
+	sendKey: z.string().optional(),
+	state: zFeedbackPlanEntryState,
+	unsure: z.boolean(),
+});
+
+/**
+ * What Hephaestus plans to say on a piece of work, and what it said there.
+ */
+export const zFeedbackPlan = z.object({
+	canDecide: z.boolean(),
+	entries: z.array(zFeedbackPlanEntry),
+	n: z.int(),
+});
+
 export const zFeedbackPreference = z.object({
 	id: z.uuid(),
 	onId: z.string().optional(),
@@ -6211,6 +6233,13 @@ export const zAdoption = z.object({
 	runs: z.array(z.uuid()),
 	setting: zSetting,
 	to: z.string(),
+});
+
+/**
+ * What a person saw on the work.
+ */
+export const zSettleFeedbackSendRequest = z.object({
+	posted: z.boolean(),
 });
 
 export const zSeverity = z.enum(["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"]);

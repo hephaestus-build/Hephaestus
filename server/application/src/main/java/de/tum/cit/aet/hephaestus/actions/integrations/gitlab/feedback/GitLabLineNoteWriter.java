@@ -139,7 +139,16 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
             String reviewedRequest,
             String reviewed,
             boolean checkSourceBranch) {
-        var request = mergeRequestHead(client, mr, checkSourceBranch);
+        var request = graphQl(
+                client,
+                "GetFeedbackMergeRequestHead",
+                Map.of(
+                        "fullPath",
+                        mr.projectPath(),
+                        "iid",
+                        String.valueOf(mr.iid()),
+                        "checkSourceBranch",
+                        checkSourceBranch));
         if (request == null) return LiveHead.READ_FAILED;
         // Without an ID nothing proves which request the number names: the send waits for a read that does.
         String id = request.field("project.mergeRequest.id").getValue();
@@ -170,20 +179,6 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
         if (branchHead == null || branchHead.isBlank())
             return readLiveHead(client, mr, reviewedRequest, reviewed, true);
         return branchHead.equalsIgnoreCase(reviewed) ? LiveHead.CURRENT : LiveHead.MOVED;
-    }
-
-    private @Nullable ClientGraphQlResponse mergeRequestHead(
-            HttpGraphQlClient client, MrCoordinates mr, boolean checkSourceBranch) {
-        return graphQl(
-                client,
-                "GetFeedbackMergeRequestHead",
-                Map.of(
-                        "fullPath",
-                        mr.projectPath(),
-                        "iid",
-                        String.valueOf(mr.iid()),
-                        "checkSourceBranch",
-                        checkSourceBranch));
     }
 
     private @Nullable ClientGraphQlResponse graphQl(

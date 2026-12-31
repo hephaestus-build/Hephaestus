@@ -91,6 +91,18 @@ interface FeedbackCopyLocationRepository extends Repository<FeedbackCopyLocation
             nativeQuery = true)
     long deleteUntil(@Param("workspaceId") long workspaceId, @Param("cutoff") Instant cutoff);
 
+    /**
+     * Deletes what a purged workspace holds of every person, by the closed rule {@code WORKSPACE_PURGE}. The purge must
+     * be admitted in this transaction.
+     *
+     * @return how many rows it deleted
+     */
+    @Query(
+            value = "SELECT public.person_row_sweep('WORKSPACE_PURGE', :workspaceId, CAST(NULL AS bigint),"
+                    + " CAST(NULL AS timestamptz))",
+            nativeQuery = true)
+    int purgeWorkspace(@Param("workspaceId") long workspaceId);
+
     @WorkspaceAgnostic("Retention selects only the workspace ids of locations whose retention period has passed")
     @Query(
             value = "SELECT public.workspaces_with_expired_copy_locations(CAST(:cutoff AS timestamptz))",

@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.WorkDoor;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentActions;
@@ -113,6 +114,9 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Autowired
     private StampTool stamps;
+
+    @Autowired
+    private WorkDoor sessions;
 
     @Autowired
     private ConnectionRepository connections;
@@ -297,6 +301,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     private String stamp(long workspaceId) {
         SilentModeRows.turnOff(jdbc);
         stamps.reset();
+        StampIntegration.agree(sessions);
         long connectionId = Objects.requireNonNull(connections
                 .saveAndFlush(StampIntegration.connection(workspaceId))
                 .getId());
@@ -308,6 +313,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 null,
                 Map.of("text", "Seen"),
                 List.of(),
+                text -> "record of " + text,
                 "stamp",
                 Instant.now()));
         assertThat(proposed).isEqualTo(new Proposed.Accepted("stamp", ActionOutcome.PENDING));

@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.WorkDoor;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -91,6 +92,9 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
     private DeclaredActionPurge purge;
 
     @Autowired
+    private WorkDoor sessions;
+
+    @Autowired
     private WebTestClient http;
 
     private Workspace workspace;
@@ -104,6 +108,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
         jdbc.update("DELETE FROM emergency_stop");
         SilentModeRows.turnOff(jdbc);
         tool.reset();
+        StampIntegration.agree(sessions);
         receipts.ended.clear();
         receipts.losesNext = false;
         gate.stopped.clear();
@@ -705,6 +710,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
                 null,
                 Map.of("text", "Seen"),
                 List.of(),
+                text -> "record of " + text,
                 key,
                 cause));
     }
@@ -718,13 +724,23 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
                 null,
                 Map.of("text", text),
                 quotes,
+                words -> "record of " + words,
                 key,
                 Instant.now()));
     }
 
     private Proposed propose(ActionName name, Map<String, String> inputs, String key, Target target) {
         return actions.propose(new Proposal(
-                target, StampIntegration.TOOL, name, Account.APP, null, inputs, List.of(), key, Instant.now()));
+                target,
+                StampIntegration.TOOL,
+                name,
+                Account.APP,
+                null,
+                inputs,
+                List.of(),
+                text -> "record of " + text,
+                key,
+                Instant.now()));
     }
 
     private Setting setting(String action) {

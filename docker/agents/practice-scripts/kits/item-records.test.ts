@@ -107,7 +107,7 @@ void test("a pull request record dated at capture parses beside a retained recor
 for (const { resource: file, schema } of [
 	...Object.values(records),
 	{
-		resource: "contracts/source-use/3.4.0/pull-request-checks.schema.json",
+		resource: "contracts/source-use/3.5.0/pull-request-checks.schema.json",
 		schema: pullRequestChecksRecordSchema,
 	},
 ]) {
