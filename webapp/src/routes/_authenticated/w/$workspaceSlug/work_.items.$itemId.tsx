@@ -2,9 +2,11 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { WORK_ITEM_ID } from "@/areas/work/items/work-item-id";
 import { entryLabel } from "@/lib/navigation-labels";
 import { pageHead } from "@/lib/page-title";
+import { itemSearch } from "./-detail-address";
 import { WorkItem } from "./-WorkItem";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work_/items/$itemId")({
+	validateSearch: itemSearch,
 	remountDeps: ({ params }) => params,
 	loader: ({ params }) => {
 		if (!WORK_ITEM_ID.test(params.itemId)) {
@@ -16,5 +18,5 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work_/ite
 });
 
 function WorkItemRoute() {
-	return <WorkItem {...Route.useParams()} />;
+	return <WorkItem {...Route.useParams()} type={Route.useSearch().type} />;
 }

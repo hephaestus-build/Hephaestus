@@ -1,7 +1,7 @@
 import { FilterIcon, Maximize2Icon } from "lucide-react";
 import type { ReactElement } from "react";
 
-import { WorkIcon } from "@/components/icons/concept-icons";
+import { ConversationIcon, WorkIcon } from "@/components/icons/concept-icons";
 import type { Glyph } from "@/components/patterns/status/status-def";
 import { Button } from "@/components/ui/button";
 import { OutboundMark } from "@/components/ui/inline-link";
@@ -9,6 +9,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { address } from "@/lib/external-address";
 
 export interface LevelActionsProps {
+	/** Opens the conversation with this record as the subject of the next question. */
+	onAsk?: () => void;
 	/** The Work page with this record as its filter: a link without content. */
 	work?: ReactElement;
 	/** Shows only this record in the list under the level. */
@@ -25,16 +27,19 @@ export interface LevelActionsProps {
 
 /**
  * The actions of a level, at the end of its path row. Each level takes those that its record has,
- * and they stand in one order: Work, Show only this, Open in the tool, Open as page. A wide header
+ * and they stand in one order: Ask Hephaestus, Work, Show only this, Open in the tool, Open as page. A wide header
  * shows each in words. A narrow header shows the icons, and each icon has its words as a label.
  *
  * The width is the header's: the nearest container, `drawer-heading` in a level and `page-header`
  * on a page.
  */
-export function LevelActions({ work, only, tool, page }: LevelActionsProps) {
+export function LevelActions({ onAsk, work, only, tool, page }: LevelActionsProps) {
 	const href = address(tool?.href)?.href;
 	return (
 		<>
+			{onAsk !== undefined && (
+				<Action label="Ask Hephaestus" icon={ConversationIcon} onSelect={onAsk} />
+			)}
 			{work !== undefined && <Action label="Work" icon={WorkIcon} render={work} />}
 			{only !== undefined && (
 				<Action label={`Show only this ${only.kind}`} icon={FilterIcon} onSelect={only.onSelect} />

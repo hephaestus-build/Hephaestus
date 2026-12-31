@@ -2,6 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -37,6 +41,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -46,6 +51,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -53,6 +59,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -117,6 +124,19 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
 
     @Autowired
     private ReviewRequestTransactions transactions;
+
+    /** Whether the admin can open the work in its tool. The tests of each tool prove the answer itself. */
+    @Autowired
+    private OpenWork openWork;
+
+    @BeforeEach
+    void openEveryWork() {
+        doReturn(true).when(opens()).opens(anyLong(), any(), anyLong());
+    }
+
+    private OpenWork opens() {
+        return AopTestUtils.getUltimateTargetObject(openWork);
+    }
 
     private static final String EXPECTED = "/workspaces/{slug}/practice-trials/cases/{id}/expected";
 
@@ -291,6 +311,31 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
             purge();
             assertThat(storedCases(tried)).isZero();
         }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Kind.class)
+    void shouldKeepASavedCaseWithoutItsWorkForAnAdminWhoCannotOpenTheWorkAnyMore(Kind kind) throws Exception {
+        var tried = tried(kind);
+        var saved = save(tried);
+
+        doReturn(false)
+                .when(opens())
+                .opens(eq(tried.workspace()), any(), eq(tried.item().itemId()));
+
+        assertThat(cases.list(PersonActFixture.self(tried.admin()), tried.workspace(), null, 10)
+                        .content())
+                .containsExactly(saved.withoutWork());
+        for (var path : List.of("", "/cases"))
+            client.post()
+                    .uri("/workspaces/{slug}/practice-trials" + path, tried.slug())
+                    .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                    .header("Idempotency-Key", UUID.randomUUID().toString())
+                    .bodyValue(path.isEmpty() ? target(tried) : Map.of("trial", target(tried)))
+                    .exchange()
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
     }
 
     /** An edit keeps the message, as for a comment on a pull request. */

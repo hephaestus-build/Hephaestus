@@ -3,6 +3,7 @@
 -- problem and saw the second one again. The work changed after it. Result 19 is from before the evidence rules and lost its
 -- words to an erasure. Result 20 could not decide. An erasure deleted the result that replaced result 24 of other work.
 -- Review 16 has no result left: it still says when it recorded its first one. Problem 34 has a blank identity.
+-- The receipts of jobs 71 and 72 say whose words reviews 9 and 10 copied. One of job 71 never ended, one of job 72 is erased.
 -- A release that has the change set stores problems by item. It has nothing to convert, so it gets no rows.
 CREATE FUNCTION pg_temp.put(target text, record jsonb) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
@@ -19,6 +20,9 @@ CREATE FUNCTION pg_temp.key(n integer) RETURNS uuid LANGUAGE sql IMMUTABLE
     AS $$ SELECT ('00000000-0000-4000-8000-0000009817' || lpad(n::text, 2, '0'))::uuid $$;
 CREATE FUNCTION pg_temp.quote(source text, words text, more jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE
     AS $$ SELECT jsonb_build_array(jsonb_build_object('sourceKind', source, 'sourcePath', 'description.md', 'quote', words) || more) $$;
+CREATE FUNCTION pg_temp.person(who text, made boolean) RETURNS jsonb LANGUAGE sql IMMUTABLE
+    AS $$ SELECT jsonb_strip_nulls(jsonb_build_object('providerType', 'GITHUB', 'providerOrigin', 'https://github.com',
+        'subject', who, 'teamId', NULL, 'madeChange', made)) $$;
 
 DO $$
 DECLARE
@@ -64,9 +68,28 @@ BEGIN
                 "developerId": 981703, "outcome": "MET"}]}'::jsonb END));
         PERFORM pg_temp.put('review_practice', base || jsonb_build_object('review_id', pg_temp.key(n), 'practice_id', 981704,
             'practice_version_id', 981705, 'status', 'DONE', 'level', 'ITEM', 'about', 'AUTHOR'));
+        IF n < 11 THEN
+            PERFORM pg_temp.put('agent_run', base || jsonb_build_object('id', pg_temp.key(n + 72), 'kind', 'REVIEW',
+                'band', 'BATCH', 'concurrency_key', 'result-rows:' || n, 'state', 'ENDED', 'lease_epoch', 1,
+                'stop_reason', 'COMPLETED', 'started_at', now(), 'ended_at', now()));
+            PERFORM pg_temp.put('review_job', base || jsonb_build_object('id', pg_temp.key(n + 62), 'review_id', pg_temp.key(n),
+                'run_id', pg_temp.key(n + 72), 'submitted_at', now(), 'status', 'COMPLETED', 'processing_status', 'DONE',
+                'completed_at', now(), 'trace_id', lpad(n::text, 32, '0'), 'input', '{}'::jsonb,
+                'config_snapshot', '{}'::jsonb));
+        END IF;
         PERFORM pg_temp.put('review_item', reviewed || jsonb_build_object('review_id', pg_temp.key(n), 'practice_id', 981704,
-            'item_version', revision));
+            'item_version', revision, 'job_id', CASE WHEN n < 11 THEN pg_temp.key(n + 62) END));
     END LOOP;
+    INSERT INTO person_evidence_copy (id, workspace_id, job_id, state, payload)
+    VALUES (pg_temp.key(91), 981700, pg_temp.key(71), 'READY', jsonb_build_object('dependencies', 'COMPLETE',
+            'identities', jsonb_build_array(pg_temp.person('named', false), pg_temp.person('both', false)),
+            'writers', jsonb_build_array(pg_temp.person('writer', NULL), pg_temp.person('both', true)),
+            'repositories', '[7, 7]'::jsonb, 'copiedJobs', jsonb_build_array(pg_temp.key(79)))),
+        (pg_temp.key(92), 981700, pg_temp.key(71), 'CAPTURING', jsonb_build_object(
+            'identities', jsonb_build_array(pg_temp.person('unfinished', NULL)))),
+        (pg_temp.key(93), 981700, pg_temp.key(72), 'READY', jsonb_build_object('dependencies', 'COMPLETE',
+            'identities', jsonb_build_array(pg_temp.person('named', NULL)))),
+        (pg_temp.key(94), 981700, pg_temp.key(72), 'ERASED', '{}');
 
     -- No new result can have the version of the first releases, so the row goes in without the guard.
     PERFORM set_config('session_replication_role', 'replica', true);

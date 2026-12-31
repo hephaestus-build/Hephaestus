@@ -57,12 +57,14 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
     List<RunStatistics.Active> active(long workspaceId);
 
     @Query(value = """
-        SELECT a.review_id,CASE WHEN a.ended_at IS NOT NULL THEN
+        SELECT a.review_id,CASE WHEN e.event->>'kind'='historicalRun' THEN e.event->'job'->>'status'
+          WHEN a.ended_at IS NOT NULL THEN
           CASE e.event->>'state' WHEN 'failed' THEN 'FAILED' WHEN 'canceled' THEN 'CANCELLED' ELSE 'COMPLETED' END
           WHEN a.start_ack_at IS NULL OR e.event->'progress'->>'state'='waiting' THEN 'QUEUED'
           ELSE 'RUNNING' END,count(*)
         """ + LAST + """
-        WHERE a.workspace_id=:workspaceId AND a.review_id=ANY(cast(:reviews as uuid[])) AND a.job_id IS NULL
+        WHERE a.workspace_id=:workspaceId AND a.review_id=ANY(cast(:reviews as uuid[]))
+          AND (a.job_id IS NULL OR e.event->'job'->>'status' IS NOT NULL)
         GROUP BY 1,2
         """, nativeQuery = true)
     List<RunStatistics.Count> counts(long workspaceId, UUID[] reviews);

@@ -2,6 +2,7 @@ query GetMergeRequestReviewers($fullPath: ID!, $iid: String!, $first: Int!, $aft
     project(fullPath: $fullPath) {
         mergeRequests(iids: [$iid]) {
             nodes {
+                id
                 reviewers(first: $first, after: $after) {
                     count
                     pageInfo {

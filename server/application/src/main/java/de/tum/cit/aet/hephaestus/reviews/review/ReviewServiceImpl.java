@@ -308,12 +308,7 @@ public class ReviewServiceImpl implements ReviewService {
                 pinned,
                 admitted.checkBudget(planner.plan(request, workspace(request), admitted.item(), pinned, currentness))
                         .gatedDefinitions()));
-        var submittedVersion = pinned.item().kind().isCapturedWork() ? pinned.version() : null;
-        return new ReviewSourceReads.UnlockedRead(
-                currentness,
-                kinds,
-                items.read(pinned.item(), kinds, occasion(request), submittedVersion)
-                        .fingerprints());
+        return sourceReads.read(pinned, kinds, occasion(request), currentness);
     }
 
     static @Nullable UUID occasion(ReviewRequest request) {
@@ -376,7 +371,7 @@ public class ReviewServiceImpl implements ReviewService {
             throw new InvalidInputException("Use positive item ids and distinct practices.");
         if ((r.origin() == ReviewOrigin.EVENT && r.eventId() == null)
                 || ((r.origin() == ReviewOrigin.REQUEST || r.origin() == ReviewOrigin.TRIAL)
-                        && r.requestedById() == null)
+                        && (r.requestedById() == null) != r.bySession())
                 || (r.kind() == ReviewKind.TRIAL) != (r.origin() == ReviewOrigin.TRIAL)
                 || (r.kind() == ReviewKind.TRIAL
                         && (r.practiceIds().size() != 1
@@ -385,7 +380,12 @@ public class ReviewServiceImpl implements ReviewService {
                                 || r.commentAnswer() != null))
                 || (r.origin() != ReviewOrigin.TRIAL && r.practiceVersionId() != null)
                 || ((r.origin() == ReviewOrigin.SCHEDULE || r.origin() == ReviewOrigin.BACKFILL) && r.batchId() == null)
-                || ((r.cause() != null || r.question() != null) && r.requestedById() == null))
+                || (r.bySession()
+                        ? r.origin() != ReviewOrigin.REQUEST
+                                || r.version() == null
+                                || r.question() == null
+                                || r.requestDigest() == null
+                        : (r.cause() != null || r.question() != null) && r.requestedById() == null))
             throw new IllegalArgumentException("The review origin requires its recorded link.");
     }
 }

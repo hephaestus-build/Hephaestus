@@ -64,7 +64,7 @@ const webappInputsOfTheExtension = [
 	/^webapp\/src\/components\/icons\/(?:gitlab-icons\.tsx|concept-icons\.ts)$/u,
 	/^webapp\/src\/components\/practice-vocabulary\//u,
 	/^webapp\/src\/components\/patterns\/status\/status-def\.ts$/u,
-	/^webapp\/src\/lib\/(?:avatar|dates|external-address|item-kinds|item-reference|numbers|sign-in-providers|text)\.ts$/u,
+	/^webapp\/src\/lib\/(?:avatar|dates|external-address|item-kinds|item-reference|numbers|sign-in-providers|text|work-options)\.ts$/u,
 	/^webapp\/src\/integrations\//u,
 	/^webapp\/src\/stories\/integrations\/test-data\.ts$/u,
 	/^webapp\/src\/test\/to-wire\.ts$/u,
@@ -126,7 +126,7 @@ export function isMigrationFragment(file: string): boolean {
 function toolingScopes(file: string, scopes: Set<Scope>) {
 	scopes.add("agents");
 	if (
-		/^runtime\/(?:package\.json|src\/.*|[^/]+\.capnp|build\.ts|test\/(?:review|workers)\.ts)$/u.test(
+		/^runtime\/(?:package\.json|src\/.*|[^/]+\.capnp|build\.ts|test\/(?:review|state|workers)\.ts)$/u.test(
 			file,
 		)
 	) {

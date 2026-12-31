@@ -40,9 +40,9 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabHeadPipeline;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadinessReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreview.GitLabReviewReconciler;
@@ -1227,7 +1227,7 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .orElseThrow()
                     .setHeadRefOid(head));
             PullRequest stored = pullRequestRepository.findById(savedPr.getId()).orElseThrow();
-            var approver = new GitLabMergeRequestProcessor.SyncUserData(
+            var approver = new GitLabUserLookup(
                     "gid://gitlab/User/" + NATIVE_USER_ID,
                     FIXTURE_AUTHOR_LOGIN,
                     FIXTURE_AUTHOR_LOGIN,

@@ -27,6 +27,7 @@ function offer(kind: string, displayName: string): Wire<IntegrationCatalogEntry>
 		kind,
 		displayName,
 		reference: exampleWireReference({ provider: kind, kind: "tool", id: kind, title: displayName }),
+		severalConnections: kind === "GITHUB" || kind === "GITLAB",
 		nextAction: "CONNECT",
 		managedAtProvider: false,
 		credentialsStored: false,
@@ -60,9 +61,7 @@ function serveNewWorkspace() {
 		http.get("*/workspaces/design-studio/connections/catalog", () =>
 			HttpResponse.json([offer("GITHUB", "GitHub"), offer("SLACK", "Slack")]),
 		),
-		http.get("*/workspaces/design-studio/members/join-link", () =>
-			HttpResponse.json({ available: true }),
-		),
+		http.get("*/workspaces/design-studio/members/join-link", () => HttpResponse.json({})),
 	);
 	return { created };
 }
@@ -90,6 +89,7 @@ describe("creating a workspace", () => {
 		]);
 		await user.click(await screen.findByRole("link", { name: "Add organization to GitHub" }));
 		await waitFor(() => expect(router.state.location.search.detail).toBe("add:GITHUB"));
+		await screen.findByRole("dialog", { name: "Add organization" });
 		await user.keyboard("{Escape}");
 		await waitFor(() => expect(router.state.location.search.detail).toBeUndefined());
 

@@ -130,7 +130,7 @@
         "jobCount": 1,
         "activeJobCount": 0,
         "model": "review-model",
-        "runtime": null,
+        "firstStartedAt": null,
         "cost": {
           "costUsd": "0.42",
           "priced": true,
@@ -158,7 +158,6 @@
         },
         "runs": [],
         "outcomes": [],
-        "linkedIssueNotes": [],
         "requestedBy": null
       }
     },
@@ -244,7 +243,7 @@
         "jobCount": 1,
         "activeJobCount": 0,
         "model": "review-model",
-        "runtime": null,
+        "firstStartedAt": null,
         "cost": {
           "costUsd": "0.42",
           "priced": true,
@@ -271,7 +270,6 @@
         },
         "runs": [],
         "outcomes": [],
-        "linkedIssueNotes": [],
         "requestedBy": null
       }
     },
@@ -357,7 +355,7 @@
         "jobCount": 1,
         "activeJobCount": 0,
         "model": null,
-        "runtime": null,
+        "firstStartedAt": null,
         "cost": {
           "costUsd": null,
           "priced": true,
@@ -384,7 +382,6 @@
         },
         "runs": [],
         "outcomes": [],
-        "linkedIssueNotes": [],
         "requestedBy": null
       }
     }

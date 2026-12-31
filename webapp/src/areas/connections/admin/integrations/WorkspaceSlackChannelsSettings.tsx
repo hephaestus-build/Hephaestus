@@ -1,4 +1,4 @@
-import { PlusIcon } from "lucide-react";
+import { PlusIcon, UsersIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { setupSource, slackRegistrationName } from "@/areas/connections/lib/settings";
 import { ItemScope } from "@/integrations/items/ItemReference";
@@ -7,6 +7,7 @@ import { useScopeGlyph } from "@/integrations/registry";
 import type { SlackChannelCandidate, SlackMonitoredChannel } from "@/api/types.gen";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -30,6 +31,11 @@ import { ActivateChannelDialog } from "./slack-channels/ActivateChannelDialog";
 import { AddChannelDialog, type AddChannelDialogProps } from "./slack-channels/AddChannelDialog";
 import { type ChannelHistory, ChannelHistorySheet } from "./slack-channels/ChannelHistorySheet";
 import type { SlackConsentTarget } from "./slack-channels/consent-terms";
+import {
+	needsReadersNotice,
+	ReadersNoticeDialog,
+	type ReadersNoticeText,
+} from "./slack-channels/ReadersNoticeDialog";
 import { RemoveChannelAlertDialog } from "./slack-channels/RemoveChannelAlertDialog";
 import { SlackChannelRow } from "./slack-channels/SlackChannelRow";
 import { swallow } from "./swallow";
@@ -77,6 +83,14 @@ export interface WorkspaceSlackChannelsSettingsProps {
 	}) => Promise<void> | void;
 	/** Terminal revoke + erase. Resolves on success, rejects to keep the dialog open. */
 	onRemoveChannel: (input: { slackChannelId: string; reason?: string }) => Promise<void> | void;
+	/** The notice about who can read a channel: the channels its dialog is open for, and its words. */
+	readersNotice: {
+		selection: readonly string[] | null;
+		text: ReadersNoticeText;
+		onOpen: (slackChannelIds: readonly string[]) => void;
+		onOpenChange: (open: boolean) => void;
+		onPost: (slackChannelIds: readonly string[]) => Promise<void> | void;
+	};
 	/** The consent history of the channel whose sheet is open, or was last open. */
 	consentHistory: ChannelHistory;
 	/** A channel's consent history sheet opens or closes. The route reads it while it is open. */
@@ -135,10 +149,12 @@ export function WorkspaceSlackChannelsSettings({
 	onRegisterChannel,
 	onUpdateConsent,
 	onRemoveChannel,
+	readersNotice,
 	consentHistory,
 	onHistoryOpenChange,
 }: WorkspaceSlackChannelsSettingsProps) {
 	const [addOpen, setAddOpen] = useState(false);
+	const unnoticed = channels.filter(needsReadersNotice);
 	const activate = useChannelDialog(channels);
 	const remove = useChannelDialog(channels);
 	const history = useChannelDialog(channels);
@@ -187,6 +203,30 @@ export function WorkspaceSlackChannelsSettings({
 						hasChannels={channels.length > 0}
 						onAddChannel={() => setAddOpen(true)}
 					>
+						{unnoticed.length > 0 && (
+							<Alert>
+								<UsersIcon />
+								<AlertTitle>
+									{unnoticed.length === 1
+										? "1 channel has no notice about who can read it"
+										: `${unnoticed.length} channels have no notice about who can read them`}
+								</AlertTitle>
+								<AlertDescription>
+									Until the notice is posted, only the people who wrote in a thread can read it.
+								</AlertDescription>
+								<AlertAction>
+									<Button
+										size="sm"
+										variant="outline"
+										onClick={() =>
+											readersNotice.onOpen(unnoticed.map((channel) => channel.slackChannelId))
+										}
+									>
+										Post notice…
+									</Button>
+								</AlertAction>
+							</Alert>
+						)}
 						<ItemScope items={channels.map((channel) => channel.reference)}>
 							<Table aria-label="Slack channels">
 								<ChannelsTableHeader />
@@ -221,6 +261,7 @@ export function WorkspaceSlackChannelsSettings({
 													}),
 												)
 											}
+											onPostReadersNotice={(c) => readersNotice.onOpen([c.slackChannelId])}
 											onViewHistory={(viewed) => {
 												history.open(viewed);
 												onHistoryOpenChange(viewed.slackChannelId, true);
@@ -261,6 +302,14 @@ export function WorkspaceSlackChannelsSettings({
 					removedFocusId={CHANNELS_HEADING_ID}
 				/>
 			)}
+
+			<ReadersNoticeDialog
+				selection={unnoticed.length > 0 ? readersNotice.selection : null}
+				channels={unnoticed}
+				text={readersNotice.text}
+				onOpenChange={readersNotice.onOpenChange}
+				onPost={readersNotice.onPost}
+			/>
 
 			{history.dialog && (
 				<ChannelHistorySheet

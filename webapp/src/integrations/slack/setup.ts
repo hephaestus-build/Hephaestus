@@ -1,12 +1,12 @@
 import { article } from "@/integrations/items/phrasing";
 import type { Setup } from "@/integrations/setup";
 import { TOKEN } from "@/integrations/setup-words";
-import { adapter } from "./integration";
+import { tool } from "./tool";
 
 export const setup = {
-	source: adapter,
+	source: tool,
 	scope: { one: "channel", many: "channels" },
-	add: { label: "Connect", rest: adapter.name },
+	add: { label: "Connect", rest: tool.name },
 	select: (noun, name) => `Choose ${article(noun)} to monitor in ${name}.`,
 	credentials: {
 		...TOKEN,
@@ -20,7 +20,7 @@ export const setup = {
 	},
 	disconnect: {
 		SLACK: {
-			name: adapter.name,
+			name: tool.name,
 			erasesAllPotentialAnswers: true,
 			stops: "Hephaestus stops reading and answering in Slack.",
 			again: "Add and activate each channel again. Erased results and feedback do not come back.",

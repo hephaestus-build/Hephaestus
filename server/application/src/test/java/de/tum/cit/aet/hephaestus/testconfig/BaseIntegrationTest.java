@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
@@ -68,8 +69,9 @@ import tools.jackson.databind.ObjectMapper;
     QuillroomConnection.Stored.class,
     StampIntegration.class,
 })
-// Webhook tests observe the handoff from HTTP to the inbox. Spring resets the spy after each test.
-@MockitoSpyBean(types = ProviderEventReceiver.class)
+// Webhook tests observe the handoff from HTTP to the inbox. Tests of a trial say whether the admin can open the work.
+// Spring resets the spies after each test.
+@MockitoSpyBean(types = {ProviderEventReceiver.class, OpenWork.class})
 @Tag("integration")
 @TestPropertySource(
         properties = {

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -66,7 +67,7 @@ class SchemaVocabularyTest {
         return PracticeMigrationFixture.column(database, """
             SELECT table_name || '.' || column_name
             FROM information_schema.columns
-            WHERE table_schema='public'
+            WHERE table_schema::regnamespace::oid IN""" + OwnSchemas.OIDS + """
               AND column_name ~* '(^|_)developer'
             ORDER BY table_name,column_name
             """);

@@ -8,6 +8,7 @@ import { inputsOf, OPERATIONS, type Input, type Operation } from "./api-descript
 const KIND: Readonly<Record<string, string>> = {
 	accountId: "account",
 	accountIds: "account",
+	accountKey: "accountKey",
 	caseId: "caseRef",
 	conversation: "conversation",
 	actorId: "owner",
@@ -24,7 +25,6 @@ const KIND: Readonly<Record<string, string>> = {
 	itemId: "item",
 	itemUrl: "address",
 	jobId: "job",
-	labelId: "label",
 	login: "login",
 	milestone: "milestone",
 	nameWithOwner: "project",
@@ -32,8 +32,6 @@ const KIND: Readonly<Record<string, string>> = {
 	person: "personKey",
 	personKey: "personKey",
 	place: "placeKey",
-	placeKey: "placeKey",
-	parent: "placeKey",
 	planId: "plan",
 	practiceIds: "practiceId",
 	practiceSlug: "practice",
@@ -41,12 +39,12 @@ const KIND: Readonly<Record<string, string>> = {
 	practiceVersion: "practiceVersion",
 	problemId: "problem",
 	repo: "project",
-	repositoryId: "repository",
 	repositoryItemId: "repositoryItem",
 	requiredConnectionIds: "connection",
 	resultId: "result",
 	reviewId: "review",
 	scheduleId: "schedule",
+	setupId: "setup",
 	slugs: "group",
 	source: "source",
 	sourceKey: "source",
@@ -62,7 +60,8 @@ const KIND: Readonly<Record<string, string>> = {
 /** The kinds below a part of the API, where the same name means another thing. The first entry that fits counts. */
 const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = [
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
-	[/^\/teams\//u, { id: "teamAtProvider", teamId: "teamAtProvider" }],
+	[/^\/work\/gitlab\/groups\//u, { id: "groupAtProvider" }],
+	[/^\/work\/github\//u, { id: "teamAtProvider" }],
 	[/^\/connections$/u, { connectionId: "reconnect" }],
 	[/^\/connections\//u, { id: "connection" }],
 	[/^\/conversations\//u, { id: "conversation" }],
@@ -156,7 +155,6 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"name",
 		"note",
 		"normalizer",
-		"pageContext",
 		"pagePath",
 		"priceNote",
 		"q",
@@ -190,6 +188,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"status",
 		"tool",
 		"type",
+		"unlinked",
 	],
 	"A place in a list or a period.": ["cursor", "month", "at", "from", "to", "olderThan"],
 	"The caller's own key for the request.": ["Idempotency-Key", "requestId", "requestKey"],
@@ -206,8 +205,10 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"PUT /calibration/test-cases/{caseId}/expectation revision",
 		"replacesId",
 		"DELETE /admin/mentoring-plans/{planId} revision",
+		"DELETE /connections/{connectionId}/collections/{nativeId} version",
 		"DELETE /admin/mentoring-plans/{planId}/contact revision",
 		"PATCH /admin/mentoring-plans/{planId}/status revision",
+		"POST /conversation/turns revision",
 		"PUT /admin/mentoring-plans/{planId}/audience revision",
 		"PUT /admin/mentoring-plans/{planId}/contact revision",
 		"PUT /admin/mentoring-plans/{planId}/draft revision",
@@ -227,6 +228,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	],
 	"A digest of what the caller has seen.": ["identityHash", "textDigest"],
 	"The version of the words that the caller has seen.": ["wordingVersion"],
+	"A place inside the item that the request names.": ["part"],
 	"A place inside the repository that the request names.": [
 		"baseBranches",
 		"directory",
@@ -250,11 +252,12 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 /** Inputs that name a thing which no test here can make yet, by the reason. This is work that is left. */
 const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 	"The server of this suite runs without Outline.": [
-		"collectionId",
-		"GET /work/outline/{itemId}/comparison from",
-		"GET /work/outline/{itemId}/comparison to",
+		"collection",
+		"nativeId",
+		"GET /work/outline/documents/{itemId}/comparison from",
+		"GET /work/outline/documents/{itemId}/comparison to",
 	],
-	"No test connects a Slack channel yet.": ["slackChannelId"],
+	"No test connects a Slack channel yet.": ["slackChannelId", "slackChannelIds"],
 	"Only an event of a provider that the server could not process leaves one behind.": [
 		"POST /failed-events/{id}/replays id",
 	],
@@ -295,7 +298,9 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 		/^GET \/workspaces\/\{workspaceSlug\}\/(?:my-reviews\/\{review\}\/)?runs\/\{run\}\/events path (?:run|review)$/u,
 	"The person has no activity at the provider.": /\/activity\/people\/\{userId\}\S* path userId$/u,
 	"The workspace has no Outline connection or document revisions.":
-		/\/work\/outline\/\{itemId\}\/comparison path itemId$/u,
+		/\/work\/outline\/documents\/\{itemId\}(?:\/comparison)? path itemId$/u,
+	"The connection of the workspace is to another tool, and only the tool of the address answers there.":
+		/\/connections\/\{connectionId\}\/collections\S* path connectionId$/u,
 	"A general review comment has no inline discussion to open for the problem.":
 		/\/practices\/results\/\{resultId\}\/evidence\/\{piece\} query problemId$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":

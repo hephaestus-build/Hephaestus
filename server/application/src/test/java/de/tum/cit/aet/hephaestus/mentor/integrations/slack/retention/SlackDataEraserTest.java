@@ -133,6 +133,8 @@ class SlackDataEraserTest extends BaseUnitTest {
     @Test
     void shouldEraseTheRowsUnderTheFenceThatConnectionsHolds() {
         when(contextFence.heldExclusively(42L)).thenReturn(true);
+        Instant firstRead = Instant.parse("2026-01-01T00:00:00Z");
+        when(consentEvents.findFirstActiveTime(42L)).thenReturn(Optional.of(firstRead));
 
         eraser.erase(REF);
 
@@ -142,6 +144,7 @@ class SlackDataEraserTest extends BaseUnitTest {
         verify(contextFence, never()).exclude(any());
         verify(actions).eraseKinds(eq(42L), anyList());
         verify(mentors).forgetTool(42L, "T1");
+        verify(mentors).forgetLooks(42L, firstRead);
     }
 
     @Test

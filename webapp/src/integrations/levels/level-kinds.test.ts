@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { adapters } from "@/integrations/registry";
+
 import {
 	itemLevel,
+	itemOfLevel,
 	levelContextAt,
 	listLevel,
 	parseWorkLevels,
@@ -17,6 +20,38 @@ import {
 
 const refusesItemsWithoutANumber = (level: WorkLevel): boolean =>
 	level.kind !== "item" || /^\d+$/u.test(level.id);
+
+describe("itemLevel", () => {
+	it("writes the type before the id, and reads both back", () => {
+		const level = itemLevel("482", "github.pull_request");
+		expect(level).toStrictEqual({ kind: "item", id: "github.pull_request:482" });
+		expect(itemOfLevel(level.id)).toStrictEqual({ id: "482", type: "github.pull_request" });
+	});
+
+	it("reads an address from before the types as the id alone", () => {
+		expect(itemLevel("482")).toStrictEqual({ kind: "item", id: "482" });
+		expect(itemOfLevel("482")).toStrictEqual({ id: "482" });
+	});
+
+	it("keeps an id with a colon whole, with a type and without one", () => {
+		expect(itemOfLevel("T01:C02:1700000000.000100")).toStrictEqual({
+			id: "T01:C02:1700000000.000100",
+		});
+		expect(itemOfLevel(itemLevel("T01:C02", "slack.thread").id)).toStrictEqual({
+			id: "T01:C02",
+			type: "slack.thread",
+		});
+	});
+
+	it("reads back every type that a tool names", () => {
+		const types = adapters.flatMap(({ activityMeasures = [] }) =>
+			activityMeasures.map(({ key }) => key),
+		);
+		expect(types.map((type) => itemOfLevel(itemLevel("482", type).id))).toStrictEqual(
+			types.map((type) => ({ id: "482", type })),
+		);
+	});
+});
 
 describe("parseWorkLevels", () => {
 	it("opens the deepest path: a person in a place, their item, and the exact part", () => {

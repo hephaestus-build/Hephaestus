@@ -388,7 +388,6 @@ export const DisconnectByKeyboard = meta.story({
 export const UnrecognizedNextAction = meta.story({
 	args: {
 		connection: undefined,
-		// @ts-expect-error A value that a newer server could send.
 		nextAction: "MIGRATE",
 	},
 	play: async ({ canvas }) => {

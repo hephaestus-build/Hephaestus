@@ -25,6 +25,21 @@ public record SavedCaseDTO(
 
         @JsonInclude(JsonInclude.Include.ALWAYS) @JsonProperty(required = true) @Nullable
         ExpectedAnswerDTO expected) {
+    /** For an admin who cannot open the work now: the case stays usable, without the title and link of the work. */
+    SavedCaseDTO withoutWork() {
+        return new SavedCaseDTO(
+                caseRef,
+                itemId,
+                ProviderReference.UNAVAILABLE,
+                itemVersion,
+                capturedAt,
+                expiresAt,
+                limitations,
+                note,
+                noteEditedAt,
+                expected);
+    }
+
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record ExpectedAnswerDTO(
             @NonNull ResultOutcome outcome,

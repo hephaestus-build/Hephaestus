@@ -20,8 +20,8 @@ import { pullRequestDetail as pullDetail } from "@/integrations/github/component
 import { adapter as gitlab } from "@/integrations/gitlab/artwork";
 import { mergeRequestDetail as detail } from "@/integrations/gitlab/components/work-examples";
 import { merge } from "@/integrations/items/token-examples";
-import { adapter as outline } from "@/integrations/outline/artwork";
-import { documentWork } from "@/integrations/outline/components/work-example";
+import { documentPage } from "@/integrations/outline/components/work-example";
+import { ownDocument } from "@/integrations/outline/items/document/own-document";
 import { adapter as slack } from "@/integrations/slack/artwork";
 import { threadWork, threadPeople } from "@/integrations/slack/items/thread/work-example";
 import { isAvailableReference } from "@/lib/item-reference";
@@ -419,28 +419,28 @@ export const OneMessage = meta.story({
 		).toHaveAttribute("href", reply.url);
 	},
 });
-const documentPage = outline.workDetail(documentWork, 2);
+const documentNative = ownDocument(documentPage).detail(2);
 const quote = "The directions skip a closed stop.";
 const passageFinding = "What should the rider do if this stop is the destination?";
 const documentState = {
-	...documentPage,
+	...documentNative,
 	status: "ready",
-	reference: documentWork.item.reference,
-	asOf: documentWork.asOf,
-	revision: documentWork.revision,
+	reference: documentPage.work.item.reference,
+	asOf: documentPage.work.asOf,
+	revision: documentPage.work.revision,
 	links: [],
 	history: (
 		<WorkHistory
-			events={documentWork.history}
-			historyDetails={documentPage?.historyDetails}
+			events={documentPage.document.history}
+			historyDetails={documentNative.historyDetails}
 			provider="OUTLINE"
 		/>
 	),
 	review: reviewWithFinding(
 		{
 			kind: "PASSAGE",
-			source: documentWork.item.reference,
-			version: documentWork.revision,
+			source: documentPage.work.item.reference,
+			version: documentPage.work.revision,
 			headings: ["What the directions do"],
 			text: quote,
 			quote,
@@ -475,16 +475,13 @@ export const RepeatedPassage = meta.story({
 	args: {
 		state: {
 			...documentState,
-			...outline.workDetail(
-				{
-					...documentWork,
-					outline: {
-						...documentWork.outline,
-						text: `# Other heading\n\n${quote}\n\n# What the directions do\n\n${quote}`,
-					},
+			...ownDocument({
+				...documentPage,
+				document: {
+					...documentPage.document,
+					text: `# Other heading\n\n${quote}\n\n# What the directions do\n\n${quote}`,
 				},
-				2,
-			),
+			}).detail(2),
 		},
 		part: "passage:What the directions do",
 	},

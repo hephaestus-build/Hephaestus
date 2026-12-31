@@ -1,15 +1,26 @@
-import { useInfiniteQuery, useQuery, useQueries } from "@tanstack/react-query";
+import {
+	useInfiniteQuery,
+	useMutation,
+	useQueries,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useId } from "react";
-import {
-	getWorkspaceOptions,
-	getPersonOptions,
-	listPlacesOptions,
-	listToolsOptions,
-} from "@/api/@tanstack/react-query.gen";
+import { getPersonOptions, getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import type { Person } from "@/api/types.gen";
-import { directoryData, type PlaceList } from "@/areas/workspaces/people/directory";
-import { peopleStack } from "@/areas/workspaces/people/people-address";
+import { ActivityVisibility } from "@/areas/workspaces/people/ActivityVisibility";
+import {
+	directoryData,
+	structureTrees,
+	type ToolStructure,
+} from "@/areas/workspaces/people/directory";
+import {
+	chosenIn,
+	peopleStack,
+	searchFor,
+	type StructureSearch,
+} from "@/areas/workspaces/people/people-address";
 import {
 	PeopleDirectory,
 	PeopleTable,
@@ -21,58 +32,167 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PageHeaderSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { teamSetupLabel } from "@/integrations/items/team-noun";
-import { allPlaces } from "@/integrations/places/people";
+import {
+	allPlaces,
+	parseStructureKey,
+	type PeoplePlace,
+	type VisibilityWrite,
+} from "@/integrations/places/people";
+import { peopleReads } from "@/integrations/places/people-reads";
 import {
 	combinePanelStates,
 	combineReadFailures,
 	queryLoadState,
 	type LoadState,
 } from "@/lib/panel-state";
+import { problemDetailOf } from "@/lib/problem-detail";
+import { toast } from "@/lib/toast";
 import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/lib/workspace-roles";
+import { useWorkspaceTools } from "@/lib/workspace-tools";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
-import { retainedRead } from "@/runtime/tanstack-query/retained-read";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
-import { peopleRead } from "./-people-read";
+import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
+import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
+import { retainedRead, retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
+import {
+	useQueriesReadRefusal,
+	useQueryReadRefusal,
+} from "@/runtime/tanstack-query/use-query-read-refusal";
+import { connectedReads, listRead, PEOPLE_PAGE, readsOf } from "./-people-read";
 
 const MemberAccess = lazy(async () => import("./-MemberAccess"));
 
-function usePeople(workspaceSlug: string, place?: string, q?: string, enabled = true) {
-	const options = peopleRead(workspaceSlug, place, q);
-	const query = useInfiniteQuery({ ...options, enabled });
-	useQueryReadRefusal(options.queryKey, query.isError, query.error);
-	const paused = usePausedNextPage(options.queryKey, query.fetchStatus);
-	return infiniteListState(
+/** What each tool says about the people on the page: one read per tool for each page of people. */
+function useMemberships(
+	workspaceSlug: string,
+	structures: readonly ToolStructure[],
+	keys: readonly string[],
+) {
+	const pages: string[][] = [];
+	for (let start = 0; start < keys.length; start += PEOPLE_PAGE) {
+		pages.push(keys.slice(start, start + PEOPLE_PAGE));
+	}
+	const reads = useQueries({
+		queries: structures.flatMap(({ tool }) => {
+			const tools = peopleReads.get(tool.provider);
+			return tools ? pages.map((page) => tools.memberships(workspaceSlug, page)) : [];
+		}),
+	});
+	return { facts: reads.flatMap((read) => read.data ?? []), failure: combineReadFailures(reads) };
+}
+
+/**
+ * The rows of the list: everybody, or the members of the chosen organization, team or group, with
+ * what each tool says about where they belong.
+ */
+function useRows(
+	workspaceSlug: string,
+	structures: readonly ToolStructure[],
+	chosen: string | undefined,
+	q: string | undefined,
+	enabled: boolean,
+	extra: readonly Person[] = [],
+) {
+	const read = listRead(workspaceSlug, chosen, q);
+	const query = useInfiniteQuery({ ...read, enabled });
+	useQueryReadRefusal(read.queryKey, query.isError, query.error);
+	const state = infiniteListState(
 		query,
-		(pages) => ({ people: pages.flatMap((page) => page.content) }),
-		paused,
+		(pages) => ({ rows: pages.flatMap((page) => page.content) }),
+		usePausedNextPage(read.queryKey, query.fetchStatus),
 	);
+	const rows = enabled && state.status === "ready" ? state.rows : [];
+	const shown = new Set(rows.map(({ person }) => person.key));
+	const people = [
+		...rows.map(({ person }) => person),
+		...extra.filter((person) => !shown.has(person.key)),
+	];
+	const memberships = useMemberships(
+		workspaceSlug,
+		structures,
+		people.map((person) => person.key),
+	);
+	// The members of the chosen one come first: only they hold inherited memberships.
+	const said = chosen === undefined ? [] : (readsOf(chosen)?.memberFacts(chosen, rows) ?? []);
+	const data = directoryData(
+		structures,
+		people,
+		[...said, ...memberships.facts],
+		useAuth().getUserId(),
+	);
+	return { state, data, shown, membershipFailure: memberships.failure };
 }
 
 function Roster({
 	workspaceSlug,
-	filters,
-	placeKey,
+	structures,
+	chosen,
 }: {
 	workspaceSlug: string;
-	filters: PlaceList;
-	placeKey: string;
+	structures: readonly ToolStructure[];
+	chosen: string;
 }) {
-	const state = usePeople(workspaceSlug, placeKey);
-	const data = directoryData(filters, state.status === "ready" ? state.people : []);
-	const selected = allPlaces(data.places).find((place) => place.key === placeKey);
+	const { state, data, membershipFailure } = useRows(
+		workspaceSlug,
+		structures,
+		chosen,
+		undefined,
+		true,
+	);
 	return (
-		<PeopleTable
-			state={state}
-			more={state.status === "ready" ? state : undefined}
-			rows={data.people}
-			selected={selected}
+		<>
+			{membershipFailure && (
+				<QueryErrorAlert title="Couldn’t load memberships" {...membershipFailure} />
+			)}
+			<PeopleTable
+				state={state}
+				more={state.status === "ready" ? state : undefined}
+				rows={data.people}
+				selected={allPlaces(data.places).find((place) => place.key === chosen)}
+			/>
+		</>
+	);
+}
+
+/** For workspace admins: leave a team or group out of workspace activity, or show it again. */
+function StructureVisibility({
+	workspaceSlug,
+	place,
+}: {
+	workspaceSlug: string;
+	place: PeoplePlace;
+}) {
+	const queryClient = useQueryClient();
+	const reads = peopleReads.get(place.tool.provider);
+	const id = parseStructureKey(place.key)?.id ?? "";
+	const key = ["people", workspaceSlug, "activity-visibility", place.tool.provider] as const;
+	const pending = usePendingMutationIds(key, (variables) => pathString(variables, "id")).has(id);
+	const write = useMutation({
+		mutationKey: key,
+		mutationFn: async (variables: VisibilityWrite) => reads?.hide(variables),
+		onSuccess: async (_data, { path }) =>
+			invalidateWorkspaceReads(
+				queryClient,
+				path.workspaceSlug,
+				new Set([...MEMBER_VISIBILITY_READS, ...(reads?.hides ?? [])]),
+			),
+		onError: (error, { path }) => {
+			toast.error(`We could not update ${place.name}`, {
+				description: `${problemDetailOf(error)} In workspace ${path.workspaceSlug}.`,
+			});
+		},
+	});
+	return (
+		<ActivityVisibility
+			name={place.name}
+			hidden={place.hidden === true}
+			pending={pending}
+			onChange={(hidden) => write.mutate({ path: { workspaceSlug, id }, body: { hidden } })}
 		/>
 	);
 }
@@ -82,21 +202,23 @@ function Directory({
 	hasRoster,
 	retryRef,
 	workspaceSlug,
-	filters,
+	structures,
 	person,
 	search,
 }: ScreenProps & {
-	filters: PlaceList;
+	structures: readonly ToolStructure[];
 	adminRole?: WorkspaceRole;
 	hasRoster?: boolean;
 	retryRef: React.Ref<HTMLButtonElement>;
 }) {
 	const navigate = useNavigate();
-	const { place, q } = search;
+	const { q } = search;
+	const chosen = chosenIn(search);
 	const readable =
-		place === undefined || filters.places.some((node) => node.key === place && node.membersVisible);
-	const rows = usePeople(workspaceSlug, place, q, person === undefined && readable);
-	const list = rows.status === "ready" && person === undefined && readable ? rows.people : [];
+		chosen === undefined ||
+		allPlaces(structureTrees(structures)).some(
+			(node) => node.key === chosen && node.membersVisible,
+		);
 	const keys = new Set(
 		peopleStack(search)
 			.filter((entry) => entry.kind === "person")
@@ -105,19 +227,16 @@ function Directory({
 	if (person !== undefined) {
 		keys.add(person);
 	}
-	for (const row of list) {
-		keys.delete(row.key);
-	}
-	const missing = [...keys];
+	const opened = [...keys];
 	const reads = useQueries({
-		queries: missing.map((personKey) => ({
+		queries: opened.map((personKey) => ({
 			...getPersonOptions({ path: { workspaceSlug, personKey } }),
 			gcTime: 0,
 		})),
 	});
 	const states = new Map<string, LoadState>();
 	const extra: Person[] = [];
-	for (const [index, key] of missing.entries()) {
+	for (const [index, key] of opened.entries()) {
 		const read = reads[index];
 		if (read) {
 			states.set(key, queryLoadState(read));
@@ -126,66 +245,65 @@ function Directory({
 			}
 		}
 	}
-	const data = directoryData(filters, [...list, ...extra], useAuth().getUserId());
-	const visible = new Set(list.map((row) => row.key));
+	const { state, data, shown, membershipFailure } = useRows(
+		workspaceSlug,
+		structures,
+		readable ? chosen : undefined,
+		q,
+		person === undefined && readable,
+		extra,
+	);
 	return (
-		<PeopleDirectory
-			memberAccess={
-				adminRole &&
-				((accountId) => (
-					<Suspense key={accountId} fallback={<Skeleton className="h-16 w-full" />}>
-						<MemberAccess
-							workspaceSlug={workspaceSlug}
-							accountId={accountId}
-							readerRole={adminRole}
-							hasRoster={hasRoster}
-						/>
-					</Suspense>
-				))
-			}
-			teamSetup={
-				adminRole &&
-				((team) => (
-					<InlineLink
-						render={
-							<Link
-								to="/w/$workspaceSlug/admin/teams"
-								params={{ workspaceSlug }}
-								search={{ q: team.name }}
-							/>
-						}
-					>
-						{teamSetupLabel}
-					</InlineLink>
-				))
-			}
-			retryRef={retryRef}
-			data={data}
-			workspaceSlug={workspaceSlug}
-			view={{ place, q, person }}
-			visiblePeople={data.people.filter((entry) => visible.has(entry.id))}
-			state={rows}
-			more={rows.status === "ready" ? rows : undefined}
-			personStates={states}
-			placeRoster={(placeKey) => (
-				<Roster workspaceSlug={workspaceSlug} filters={filters} placeKey={placeKey} />
+		<>
+			{membershipFailure && (
+				<QueryErrorAlert title="Couldn’t load memberships" {...membershipFailure} />
 			)}
-			onChange={(next) => {
-				void navigate({
-					to: "/w/$workspaceSlug/people",
-					params: { workspaceSlug },
-					search: { q: next.q, place: next.place },
-					replace: q !== next.q && place === next.place,
-					resetScroll: false,
-				});
-			}}
-		/>
+			<PeopleDirectory
+				memberAccess={
+					adminRole &&
+					((accountId) => (
+						<Suspense key={accountId} fallback={<Skeleton className="h-16 w-full" />}>
+							<MemberAccess
+								workspaceSlug={workspaceSlug}
+								accountId={accountId}
+								readerRole={adminRole}
+								hasRoster={hasRoster}
+							/>
+						</Suspense>
+					))
+				}
+				setup={
+					adminRole &&
+					((place) => <StructureVisibility workspaceSlug={workspaceSlug} place={place} />)
+				}
+				retryRef={retryRef}
+				data={data}
+				workspaceSlug={workspaceSlug}
+				view={{ place: chosen, q, person }}
+				visiblePeople={data.people.filter((entry) => shown.has(entry.id))}
+				state={state}
+				more={state.status === "ready" ? state : undefined}
+				personStates={states}
+				placeRoster={(key) => (
+					<Roster workspaceSlug={workspaceSlug} structures={structures} chosen={key} />
+				)}
+				onChange={(next) => {
+					void navigate({
+						to: "/w/$workspaceSlug/people",
+						params: { workspaceSlug },
+						search: { q: next.q, ...searchFor(next.place) },
+						replace: q !== next.q && chosen === next.place,
+						resetScroll: false,
+					});
+				}}
+			/>
+		</>
 	);
 }
 interface ScreenProps {
 	workspaceSlug: string;
 	person?: string;
-	search: Pick<DirectoryView, "place" | "q"> & { detail?: string[] };
+	search: Pick<DirectoryView, "q"> & StructureSearch & { detail?: string[] };
 }
 export function PeopleScreen(props: ScreenProps) {
 	const { workspaceSlug, person } = props;
@@ -201,16 +319,26 @@ export function PeopleScreen(props: ScreenProps) {
 	} = useWorkspaceAccess();
 	const allowed =
 		workspace?.workspaceSlug === workspaceSlug && role !== undefined && error === undefined;
-	const path = { workspaceSlug };
-	const placesOptions = listPlacesOptions({ path });
-	const toolsOptions = listToolsOptions({ path });
-	const places = useQuery({ ...placesOptions, enabled: allowed });
-	const tools = useQuery({ ...toolsOptions, enabled: allowed });
-	useQueryReadRefusal(placesOptions.queryKey, places.isError, places.error);
-	useQueryReadRefusal(toolsOptions.queryKey, tools.isError, tools.error);
-	const placeRead = retainedRead(places);
-	const toolRead = retainedRead(tools);
-	const state = combinePanelStates([placeRead.state, toolRead.state]);
+	const { tools, state: toolState } = useWorkspaceTools();
+	// Each connected tool lists its own structure. The page reads every list of every tool at once.
+	const connected = allowed ? connectedReads(tools) : [];
+	const lists = connected.flatMap(({ tool, reads }) =>
+		reads.lists(workspaceSlug).map((read) => ({ tool, read })),
+	);
+	const answers = useQueries({ queries: lists.map(({ read }) => read) });
+	useQueriesReadRefusal(
+		lists.map(({ read }) => read.queryKey),
+		answers,
+	);
+	const listed = answers.map((answer) => retainedRead(answer));
+	const state = combinePanelStates([toolState, ...listed.map((entry) => entry.state)]);
+	// A tool has a structure when each of its lists has answered.
+	const structures = connected.flatMap(({ tool }) => {
+		const parts = lists.flatMap((list, index) => (list.tool === tool ? [listed[index]?.data] : []));
+		const complete = parts.filter((part) => part !== undefined);
+		return complete.length === parts.length ? [{ tool, parts: complete }] : [];
+	});
+	const loaded = toolState.status === "ready" && structures.length === connected.length;
 	const adminRole = allowed && hasMinimumWorkspaceRole(role, "ADMIN") ? role : undefined;
 	const settings = useQuery({
 		...getWorkspaceOptions({ path: { workspaceSlug } }),
@@ -241,7 +369,11 @@ export function PeopleScreen(props: ScreenProps) {
 	if (!allowed) {
 		return <NoWorkspaceContainer />;
 	}
-	const failure = state.status === "ready" ? combineReadFailures([places, tools]) : undefined;
+	// The tools first: without them the page does not know which lists to read again.
+	const failure =
+		state.status === "ready"
+			? (retainedReadFailure(toolState) ?? combineReadFailures(answers))
+			: undefined;
 	return (
 		<PageLayout>
 			{person === undefined && (
@@ -249,20 +381,19 @@ export function PeopleScreen(props: ScreenProps) {
 					value={{
 						title: "People",
 						tabs: null,
-						actions:
-							adminRole && hasRoster === false ? (
-								<Button
-									render={
-										<Link
-											to="/w/$workspaceSlug/admin/members"
-											params={{ workspaceSlug }}
-											hash="invite"
-										/>
-									}
-								>
-									Invite
-								</Button>
-							) : undefined,
+						actions: adminRole ? (
+							<Button
+								render={
+									<Link
+										to="/w/$workspaceSlug/admin/members"
+										params={{ workspaceSlug }}
+										hash="invite"
+									/>
+								}
+							>
+								Invite
+							</Button>
+						) : undefined,
 					}}
 				>
 					<PageHeader title="People" headingId={headingId} />
@@ -273,14 +404,14 @@ export function PeopleScreen(props: ScreenProps) {
 			{state.status === "error" && (
 				<QueryErrorAlert retryRef={retryRef} title="Couldn’t load filters" {...state} />
 			)}
-			{placeRead.data && toolRead.data && (
+			{loaded && (
 				<Directory
 					adminRole={adminRole}
 					hasRoster={hasRoster}
 					retryRef={retryRef}
 					{...props}
 					key={workspaceSlug}
-					filters={{ places: placeRead.data, tools: toolRead.data }}
+					structures={structures}
 				/>
 			)}
 		</PageLayout>

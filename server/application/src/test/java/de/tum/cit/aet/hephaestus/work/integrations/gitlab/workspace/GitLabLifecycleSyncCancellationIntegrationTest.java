@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabPageInfo;
@@ -365,7 +366,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                         mock(),
                         gitLabProperties,
                         projectAdmission,
-                        progress)
+                        progress,
+                        new GitLabListReader(client, graphQlResponseHandler, gitLabProperties))
                 .syncIssues(id, first, null);
         new GitLabMergeRequestSyncService(
                         client,
@@ -376,7 +378,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                         gitLabProperties,
                         mock(),
                         projectAdmission,
-                        progress)
+                        progress,
+                        new GitLabListReader(client, graphQlResponseHandler, gitLabProperties))
                 .syncMergeRequests(id, first, null);
 
         assertThat(progress.waitingItems(id)).isEqualTo(2);
@@ -391,7 +394,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                         mock(),
                         gitLabProperties,
                         projectAdmission,
-                        progress)
+                        progress,
+                        new GitLabListReader(client, graphQlResponseHandler, gitLabProperties))
                 .syncIssues(id, first, after);
         new GitLabMergeRequestSyncService(
                         client,
@@ -402,7 +406,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                         gitLabProperties,
                         mock(),
                         projectAdmission,
-                        progress)
+                        progress,
+                        new GitLabListReader(client, graphQlResponseHandler, gitLabProperties))
                 .syncMergeRequests(id, first, after);
         assertThat(issueRows.findByRepositoryIdAndNumber(first.getId(), 3)).isPresent();
         assertThat(mergeRequestRows.findByRepositoryIdAndNumber(first.getId(), 7))
@@ -503,7 +508,14 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                     List.of()));
         }));
         var listing = new GitLabIssueSyncService(
-                client, graphQlResponseHandler, processor, mock(), gitLabProperties, projectAdmission, progress);
+                client,
+                graphQlResponseHandler,
+                processor,
+                mock(),
+                gitLabProperties,
+                projectAdmission,
+                progress,
+                new GitLabListReader(client, graphQlResponseHandler, gitLabProperties));
         new StoredSyncJob(requests, jobService, transactions).run(initialRequest(), handle -> {
             assertThatThrownBy(() -> listing.syncIssues(id, first, null, null, read))
                     .isInstanceOf(SyncRunLostException.class);
@@ -699,7 +711,14 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
             return Mono.error(new IllegalStateException("Server stopped"));
         }));
         var listing = new GitLabIssueSyncService(
-                client, graphQlResponseHandler, issueWriter, mock(), gitLabProperties, projectAdmission, progress);
+                client,
+                graphQlResponseHandler,
+                issueWriter,
+                mock(),
+                gitLabProperties,
+                projectAdmission,
+                progress,
+                new GitLabListReader(client, graphQlResponseHandler, gitLabProperties));
         doAnswer(call -> listing.syncIssues(id, first, null, call.getArgument(3), call.getArgument(4)))
                 .when(issues)
                 .syncIssues(eq(id), eq(first), any(), any(), any());

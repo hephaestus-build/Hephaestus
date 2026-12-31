@@ -56,23 +56,6 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     @Query("SELECT j FROM ReviewJob j  WHERE j.id = :id AND j.workspaceId = :workspaceId")
     Optional<ReviewJob> findByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") Long workspaceId);
 
-    /** The source summary that each job retains, read without the rest of its capture, input and output. */
-    @Query(value = """
-        SELECT j.id,j.review_id AS "reviewId",CAST(j.capture->'sourceSummary' AS text) AS summary
-        FROM review_job j WHERE j.workspace_id=:workspaceId AND j.id IN (:ids)
-        """, nativeQuery = true)
-    List<SourceSummary> findSourceSummaries(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
-
-    interface SourceSummary {
-        UUID getId();
-
-        UUID getReviewId();
-
-        /** The source summary as JSON text, or {@code null} when the job retains none. */
-        @Nullable
-        String getSummary();
-    }
-
     /** A job blocks a purge until it ends and settlement marks it DONE or FAILED. */
     @Query("SELECT CASE WHEN COUNT(j) > 0 THEN true ELSE false END FROM ReviewJob j "
             + "WHERE j.workspaceId = :workspaceId AND ("

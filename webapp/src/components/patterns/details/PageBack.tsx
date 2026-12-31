@@ -14,6 +14,8 @@ import { safeReturnTo } from "@/runtime/auth/return-to";
 
 interface BackParent {
 	path: string;
+	/** What the address of the parent says beside its path. */
+	search?: Record<string, string>;
 	name: string;
 }
 
@@ -52,7 +54,7 @@ export function PageBack({ parent, alternateParent }: PageBackProps) {
 			render={
 				<Link
 					to={destination.path}
-					search={saved ? defaultParseSearch(saved.search) : undefined}
+					search={saved ? defaultParseSearch(saved.search) : destination.search}
 					hash={saved?.hash.slice(1)}
 					replace
 				/>

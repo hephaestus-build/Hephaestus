@@ -1,13 +1,6 @@
-import {
-	CircleDashedIcon,
-	CircleXIcon,
-	EyeIcon,
-	GitMergeIcon,
-	GitPullRequestDraftIcon,
-	MessageSquareDiffIcon,
-} from "lucide-react";
-import type { ReactNode } from "react";
-
+import type { WorkDurations, WorkStatus } from "@/api/types.gen";
+import { mergeTimesOf } from "@/areas/work/overview/merge-times";
+import { openWorkOf as laned, openWorkQuery } from "@/areas/work/overview/open-work";
 import type {
 	Noun,
 	OverviewCoverage,
@@ -22,10 +15,11 @@ import type {
 	OverviewYear,
 	WorkOverviewData,
 } from "@/areas/work/overview/work-overview";
-import { MIN_FOR_MEDIAN, quartiles } from "@/components/patterns/metrics/age-scale";
-import { unavailableText } from "@/integrations/items/ladder";
-import { isVisibleReference } from "@/lib/item-reference";
+import { quartiles } from "@/components/patterns/metrics/age-scale";
+import { workType } from "@/integrations/registry";
+import { ITEM_KIND } from "@/lib/item-kinds";
 import { STORY_NOW } from "@/stories/story-clock";
+import { yearOfWork } from "@/stories/year-of-work";
 
 import {
 	eventsOf,
@@ -34,7 +28,6 @@ import {
 	itemReference,
 	placeIdsUnder,
 	placeReference,
-	releasesIn,
 	userInfo,
 	workItem,
 	type WorldScope,
@@ -48,7 +41,7 @@ import {
 	type WorldPlace,
 	type WorldSize,
 } from "./world/world-model";
-import { selectPeople } from "./world/world-people-api";
+import { readWithGap } from "./world/world-people-api";
 import { DAY, WEEK } from "./world/world-types";
 
 /**
@@ -64,6 +57,11 @@ import { DAY, WEEK } from "./world/world-types";
 export interface WorldOverviewOptions {
 	/** A place with everything below it. A team stands for the repositories that it reaches. */
 	placeId?: string;
+	/**
+	 * One person: what that person did, as the page of a reader counts it. Only the counts of each
+	 * tool and its calendar are a person's, so the overview has no other block.
+	 */
+	personId?: number;
 	days?: 7 | 30 | 90 | 365;
 }
 
@@ -83,7 +81,6 @@ export function overviewWorld(size: WorldSize = "normal"): World {
 	return world;
 }
 
-const ICON = "size-4 shrink-0 text-muted-foreground";
 const PULL_REQUEST: Noun = { one: "pull request", many: "pull requests" };
 const MERGE_REQUEST: Noun = { one: "merge request", many: "merge requests" };
 
@@ -111,6 +108,8 @@ interface Scope {
 	world: World;
 	/** The one place of the scope, for a query. The workspace has none. */
 	placeId?: string;
+	/** The one person whose work the scope counts: the events are this person's. */
+	personId?: number;
 	/** What a read of the world takes: the workspace, one place, or each repository of a team. */
 	reads: readonly WorldScope[];
 	/** Every place of the scope. */
@@ -144,7 +143,12 @@ function rootsOf(world: World, placeId: string | undefined): WorldPlace[] {
 	return world.places.filter((entry) => place.repositoryIds.includes(entry.id));
 }
 
-function scopeOf(world: World, placeId: string | undefined, days: number): Scope {
+function scopeOf(
+	world: World,
+	placeId: string | undefined,
+	days: number,
+	personId?: number,
+): Scope {
 	const roots = rootsOf(world, placeId);
 	const placeIds = new Set(roots.flatMap((root) => [...placeIdsUnder(world, root.id)]));
 	const items = world.items.filter((item) => placeIds.has(item.placeId));
@@ -153,7 +157,7 @@ function scopeOf(world: World, placeId: string | undefined, days: number): Scope
 	const eventsByPlace = new Map<string, WorldEvent[]>();
 	for (const event of world.events) {
 		const item = itemById.get(event.itemId);
-		if (item === undefined) {
+		if (item === undefined || (personId !== undefined && event.actorId !== personId)) {
 			continue;
 		}
 		events.push(event);
@@ -168,6 +172,7 @@ function scopeOf(world: World, placeId: string | undefined, days: number): Scope
 	return {
 		world,
 		placeId,
+		personId,
 		reads: placeId === undefined ? [{}] : roots.map((root) => ({ placeId: root.id })),
 		placeIds,
 		held: world.places.filter((place) => placeIds.has(place.id) && place.id !== placeId),
@@ -227,115 +232,85 @@ const byTheAuthor = (item: WorldItem, actorId: number | undefined) =>
 
 // Open work
 
-type LaneKey = "review" | "unrequested" | "changes" | "approved" | "checks" | "draft";
-const LANES: readonly { key: LaneKey; label: string; state: string; icon: ReactNode }[] = [
-	{
-		key: "review",
-		label: "Review requested",
-		state: "state=open&waits=review",
-		icon: <EyeIcon aria-hidden className={ICON} />,
-	},
-	{
-		key: "unrequested",
-		label: "No review requested",
-		state: "state=open&waits=request",
-		icon: <CircleDashedIcon aria-hidden className={ICON} />,
-	},
-	{
-		key: "changes",
-		label: "Changes requested",
-		state: "state=open&waits=changes",
-		icon: <MessageSquareDiffIcon aria-hidden className={ICON} />,
-	},
-	{
-		key: "approved",
-		label: "Approved",
-		state: "state=open&stage=approved",
-		icon: <GitMergeIcon aria-hidden className={ICON} />,
-	},
-	{
-		key: "checks",
-		label: "Checks failing",
-		state: "state=open&waits=checks",
-		icon: <CircleXIcon aria-hidden className={ICON} />,
-	},
-	{
-		key: "draft",
-		label: "Draft",
-		state: "state=draft",
-		icon: <GitPullRequestDraftIcon aria-hidden className={ICON} />,
-	},
+type OpenStatus = "review" | "open" | "changes" | "merge" | "failed" | "draft";
+/** The statuses of a request as a tool gives them, in its order, with its words. */
+const REQUEST_STATUSES: readonly WorkStatus[] = [
+	{ code: "review", label: "Review requested", open: true, waitsFor: "REVIEWER" },
+	{ code: "open", label: "No review requested", open: true },
+	{ code: "changes", label: "Changes requested", open: true, waitsFor: "AUTHOR" },
+	{ code: "merge", label: "Approved", open: true, waitsFor: "AUTHOR" },
+	{ code: "failed", label: "Checks failing", open: true, waitsFor: "AUTHOR" },
+	{ code: "draft", label: "Draft", open: true, waitsFor: "AUTHOR" },
+	{ code: "merged", label: "Merged", open: false },
+	{ code: "closed", label: "Closed", open: false },
 ];
-/** GitLab has pipelines and no checks. Every other state has one word in both tools. */
-const laneLabel = (lane: { key: LaneKey; label: string }, tool: Tool) =>
-	lane.key === "checks" && tool === "GITLAB" ? "Pipeline failed" : lane.label;
+/** GitLab has pipelines and no checks. Every other status has one word in both tools. */
+const FAILED: Record<ChangeTool, string> = { GITHUB: "Checks failing", GITLAB: "Pipeline failed" };
 
 const reviewRequested = (item: WorldItem) =>
 	item.requestedTeamIds.length > 0 ||
 	item.reviewers.some((reviewer) => reviewer.state === "REQUESTED");
 
 /**
- * The one lane of an open change: what must happen first before it can move. A draft waits for
- * its author whatever else is true. Then a red build, because nobody reviews or merges over it.
- * Then the verdict of the reviews. Then a request that nobody answered. In the last lane nobody
- * is asked: there is no reviewer, or a reviewer commented and gave no verdict.
+ * The one status of an open request, as the server gives it: the first that holds of draft,
+ * changes requested, a failed check, a requested review and an approval. A request that waits for
+ * nothing known is `open`.
  */
-function laneOf(item: WorldItem): LaneKey {
+function statusOf(item: WorldItem): OpenStatus {
 	if (item.isDraft) {
 		return "draft";
-	}
-	if (item.checks === "FAILURE") {
-		return "checks";
 	}
 	if (item.reviewDecision === "CHANGES_REQUESTED") {
 		return "changes";
 	}
-	if (item.reviewDecision === "APPROVED") {
-		return "approved";
+	if (item.checks === "FAILURE") {
+		return "failed";
 	}
-	return reviewRequested(item) ? "review" : "unrequested";
-}
-
-/** A change as its tool writes it. A change that the reader may not open keeps its title closed. */
-function changeLabel(item: WorldItem): string {
-	if (!item.readable) {
-		return unavailableText;
+	if (reviewRequested(item)) {
+		return "review";
 	}
-	const mark = item.tool === "GITLAB" ? "!" : "#";
-	return item.number === undefined ? item.title : `${mark}${item.number} ${item.title}`;
+	return item.reviewDecision === "APPROVED" ? "merge" : "open";
 }
 
 /**
- * The open pull requests, and the open merge requests, each by its state in its tool. A tool
- * whose requests are all closed keeps its entry with no lane: the page then says that none is open.
+ * The open pull requests, and the open merge requests, each by its status: the answer that the
+ * count by status gives for the type, drawn as the page draws it.
  */
 function openWorkOf(scope: Scope): OverviewOpenWork[] {
-	return CHANGE_TOOLS.filter((tool) =>
-		scope.items.some((item) => item.tool === tool && isChange(item)),
-	).map((tool) => {
+	return CHANGE_TOOLS.flatMap((tool) => {
 		const open = scope.items.filter((item) => item.tool === tool && isOpenChange(item));
-		return {
+		const statuses = [...new Set(open.map(statusOf))];
+		const requests = {
 			key: CHANGES[tool].key,
-			title: CHANGES[tool].title,
+			label: CHANGES[tool].title,
 			provider: tool,
-			axis: "Open for",
-			query: queryOf(scope, `kind=${CHANGE_KIND[tool]}&state=open`),
-			lanes: LANES.map((lane) => ({
-				key: lane.key,
-				label: laneLabel(lane, tool),
-				icon: lane.icon,
-				query: queryOf(scope, `kind=${CHANGE_KIND[tool]}&${lane.state}`),
-				items: open
-					.filter((item) => laneOf(item) === lane.key)
-					.map((item) => ({
-						key: item.id,
-						label: changeLabel(item),
-						since: item.createdAt,
-						reference: itemReference(scope.world, item),
-						work: workOf(scope.world, item),
-					})),
-			})).filter((lane) => lane.items.length > 0),
+			kind: ITEM_KIND.pullRequest,
+			statuses: REQUEST_STATUSES.map((status) => ({
+				...status,
+				label: status.code === "failed" ? FAILED[tool] : status.label,
+			})),
 		};
+		const status = openWorkQuery({ ...requests, key: CHANGE_KIND[tool] })?.status ?? [];
+		const type = `type=${CHANGE_KIND[tool]}`;
+		const counted = laned(requests, {
+			total: {
+				count: open.length,
+				query: queryOf(scope, `${status.map((one) => `status=${one}`).join("&")}&${type}`),
+			},
+			groups: statuses.map((one) => {
+				const held = open.filter((item) => statusOf(item) === one);
+				return {
+					by: { status: one },
+					count: held.length,
+					oldest: new Date(Math.min(...held.map((item) => item.createdAt.getTime()))),
+					latest: [],
+					query: queryOf(scope, `status=${one}&${type}`),
+				};
+			}),
+		});
+		return scope.items.some((item) => item.tool === tool && isChange(item)) && counted !== undefined
+			? [counted]
+			: [];
 	});
 }
 
@@ -345,35 +320,9 @@ interface Passage {
 	opened: number;
 	/** The first code review of a person who is not the author. A bot's review is not one. */
 	reviewed?: number;
-	/** The first approval of such a person. */
-	approved?: number;
 	merged?: number;
 }
 type Moment = keyof Passage;
-
-/**
- * The steps on the way to the merge, by their standard names. GitLab has approvals and no review
- * with a verdict before them, so its way has no first review.
- */
-const STEPS: Record<
-	ChangeTool,
-	readonly { key: string; label: string; from: Moment; to: Moment }[]
-> = {
-	GITHUB: [
-		{ key: "first-review", label: "Time to first review", from: "opened", to: "reviewed" },
-		{
-			key: "first-review-to-approval",
-			label: "First review to approval",
-			from: "reviewed",
-			to: "approved",
-		},
-		{ key: "approval-to-merge", label: "Approval to merge", from: "approved", to: "merged" },
-	],
-	GITLAB: [
-		{ key: "approval", label: "Time to approval", from: "opened", to: "approved" },
-		{ key: "approval-to-merge", label: "Approval to merge", from: "approved", to: "merged" },
-	],
-};
 
 function passageOf(scope: Scope, item: WorldItem): Passage {
 	const passage: Passage = {
@@ -389,11 +338,7 @@ function passageOf(scope: Scope, item: WorldItem): Passage {
 		) {
 			continue;
 		}
-		const at = event.at.getTime();
-		passage.reviewed ??= at;
-		if (event.kind === "REVIEW_APPROVED") {
-			passage.approved ??= at;
-		}
+		passage.reviewed ??= event.at.getTime();
 	}
 	return passage;
 }
@@ -411,65 +356,53 @@ function timesBetween(passages: readonly Passage[], from: Moment, to: Moment): n
 	return times;
 }
 
-/** The median with the middle 50%, and the median of the period before. Too few durations have none. */
-function typicalOf(times: readonly number[], before: readonly number[]) {
-	const typical = times.length < MIN_FOR_MEDIAN ? undefined : quartiles(times);
-	return (
-		typical && {
-			...typical,
-			before: before.length < MIN_FOR_MEDIAN ? undefined : quartiles(before)?.median,
-		}
-	);
+const SECOND = 1000;
+
+/** What the read of the durations answers for these times: the number of them, and their median and quartiles in seconds. */
+function durationsOf(times: readonly number[], query: string): Pick<WorkDurations, "groups"> {
+	const typical = quartiles(times.map((time) => Math.round(time / SECOND)));
+	return {
+		groups: [
+			{
+				by: {},
+				n: { count: times.length, query },
+				median: typical?.median,
+				quartiles: typical && { lower: typical.q1, upper: typical.q3 },
+			},
+		],
+	};
 }
 
-/** The requests of one tool that merged in the period: how many, how long, and how long each step took. */
+/**
+ * The requests of one tool that merged in the period: how long they took to their first review
+ * and to their merge, as the read of the durations answers and as the page draws it.
+ */
 function flowOf(scope: Scope, tool: ChangeTool): OverviewFlow | undefined {
-	const { from, before, now, world } = scope;
+	const { from, now } = scope;
 	const changes = scope.items.filter((item) => item.tool === tool && isChange(item));
 	if (changes.length === 0) {
 		return undefined;
 	}
-	const kind = `kind=${CHANGE_KIND[tool]}`;
-	const mergedIn = (start: number, end: number) =>
-		changes.filter((item) => mergedBetween(item, start, end)).map((item) => passageOf(scope, item));
-	const merged = mergedIn(from, now);
-	const mergedBefore = mergedIn(before, from);
-	const firstWeek = world.weekStarts.at(-TREND_WEEKS)?.getTime() ?? world.from.getTime();
-	const weeks = Array.from({ length: TREND_WEEKS }, () => 0);
-	for (const item of changes) {
-		const week =
-			item.state === "MERGED" && item.closedAt !== undefined
-				? Math.floor((item.closedAt.getTime() - firstWeek) / WEEK)
-				: -1;
-		if (week >= 0 && week < TREND_WEEKS) {
-			weeks[week] = (weeks[week] ?? 0) + 1;
-		}
-	}
-	return {
-		...CHANGES[tool],
-		provider: tool,
-		kind: "scm.pull_request",
-		merged: {
-			count: merged.length,
-			before: mergedBefore.length,
-			query: queryOf(scope, `${kind}&state=merged&${inPeriod(scope)}`),
+	const merged = changes
+		.filter((item) => mergedBetween(item, from, now))
+		.map((item) => passageOf(scope, item));
+	const queryOfStep = (measure: string) =>
+		queryOf(scope, `${inPeriod(scope)}&measure=${measure}&stage=merged&type=${CHANGE_KIND[tool]}`);
+	return mergeTimesOf(
+		{
+			key: CHANGES[tool].key,
+			label: CHANGES[tool].title,
+			provider: tool,
+			kind: ITEM_KIND.pullRequest,
 		},
-		total: typicalOf(
-			timesBetween(merged, "opened", "merged"),
-			timesBetween(mergedBefore, "opened", "merged"),
-		),
-		steps: STEPS[tool].map((step) => {
-			const times = timesBetween(merged, step.from, step.to);
-			return {
-				key: step.key,
-				label: step.label,
-				count: times.length,
-				typical: typicalOf(times, timesBetween(mergedBefore, step.from, step.to)),
-				query: queryOf(scope, `${kind}&measure=${step.key}&${inPeriod(scope)}`),
-			};
-		}),
-		weeks,
-	};
+		{
+			"first-review": durationsOf(
+				timesBetween(merged, "opened", "reviewed"),
+				queryOfStep("first-review"),
+			),
+			merge: durationsOf(timesBetween(merged, "opened", "merged"), queryOfStep("merge")),
+		},
+	);
 }
 
 // Measures
@@ -487,7 +420,6 @@ interface Measure {
 	once?: boolean;
 }
 
-/** What a flow or the code reviews already say is not counted a second time. */
 const MEASURES: readonly Measure[] = [
 	{
 		key: "github-issues-closed",
@@ -533,6 +465,72 @@ const MEASURES: readonly Measure[] = [
 ];
 
 function measureOf(scope: Scope, measure: Measure): OverviewMeasure {
+	return countedMeasure(
+		scope,
+		measure,
+		scope.events.flatMap((event, index) =>
+			measure.codes.includes(event.kind) && scope.itemById.get(event.itemId)?.tool === measure.tool
+				? [{ at: event.at.getTime(), id: measure.once === true ? event.itemId : String(index) }]
+				: [],
+		),
+	);
+}
+
+/** A review as its tool has it: GitLab has approvals, and a comment alone is none. */
+const isReview = (item: WorldItem, event: WorldEvent) =>
+	item.tool === "GITLAB" ? event.kind === "REVIEW_APPROVED" : event.kind.startsWith("REVIEW_");
+
+/**
+ * The first counts of the card of a code tool, in the words of the tool: its requests that merged,
+ * then its reviews. A scope that never held a request has neither.
+ */
+function changeMeasuresOf(scope: Scope, tool: ChangeTool): OverviewMeasure[] {
+	const request = workType(tool, ITEM_KIND.pullRequest);
+	const review = workType(tool, ITEM_KIND.pullRequestReview);
+	const requests = scope.items.filter(
+		(item) =>
+			item.tool === tool &&
+			item.kind === ITEM_KIND.pullRequest &&
+			(scope.personId === undefined || item.authorId === scope.personId),
+	);
+	if (request === undefined || review === undefined || requests.length === 0) {
+		return [];
+	}
+	return [
+		countedMeasure(
+			scope,
+			{
+				key: `${request.key}-merged`,
+				tool,
+				kind: request.kind,
+				label: `${request.label} merged`,
+				query: `kind=${request.key}&state=merged`,
+			},
+			requests.flatMap((item) =>
+				item.state === "MERGED" && item.closedAt !== undefined
+					? [{ at: item.closedAt.getTime(), id: item.id }]
+					: [],
+			),
+		),
+		countedMeasure(
+			scope,
+			{ key: review.key, tool, kind: review.kind, label: review.label },
+			scope.events.flatMap((event, index) => {
+				const item = scope.itemById.get(event.itemId);
+				return item?.tool === tool && isReview(item, event)
+					? [{ at: event.at.getTime(), id: String(index) }]
+					: [];
+			}),
+		),
+	];
+}
+
+/** One count of a tool by UTC day, with the same count of the period before. */
+function countedMeasure(
+	scope: Scope,
+	measure: Pick<Measure, "key" | "tool" | "label"> & { kind: string; query?: string },
+	counted: readonly { at: number; id: string }[],
+): OverviewMeasure {
 	const firstDay = utcDay(scope.from);
 	// The period is whole rolling days, and a bar is a UTC day: the first and the last bar are part days.
 	const days = Array.from(
@@ -541,21 +539,15 @@ function measureOf(scope: Scope, measure: Measure): OverviewMeasure {
 	);
 	const total = new Set<string>();
 	const previous = new Set<string>();
-	for (const [index, event] of scope.events.entries()) {
-		const at = event.at.getTime();
-		if (
-			at < scope.before ||
-			!measure.codes.includes(event.kind) ||
-			scope.itemById.get(event.itemId)?.tool !== measure.tool
-		) {
+	for (const { at, id } of counted) {
+		if (at < scope.before || at > scope.now) {
 			continue;
 		}
-		const counted = measure.once === true ? event.itemId : String(index);
 		if (at < scope.from) {
-			previous.add(counted);
+			previous.add(id);
 		} else {
-			total.add(counted);
-			days[Math.round((utcDay(at) - firstDay) / DAY)]?.add(counted);
+			total.add(id);
+			days[Math.round((utcDay(at) - firstDay) / DAY)]?.add(id);
 		}
 	}
 	return {
@@ -567,7 +559,10 @@ function measureOf(scope: Scope, measure: Measure): OverviewMeasure {
 		previous: previous.size,
 		bucket: "DAY",
 		buckets: days.map((day, index) => ({ start: firstDay + index * DAY, count: day.size })),
-		query: queryOf(scope, `${measure.query}&${inPeriod(scope)}`),
+		query:
+			measure.query === undefined
+				? undefined
+				: queryOf(scope, `${measure.query}&${inPeriod(scope)}`),
 	};
 }
 
@@ -632,7 +627,7 @@ function placeRow(scope: Scope, place: WorldPlace): OverviewPlace {
 		weeks,
 		open: hasChanges ? open.length : undefined,
 		reviewRequested: hasChanges
-			? open.filter((item) => laneOf(item) === "review").length
+			? open.filter((item) => statusOf(item) === "review").length
 			: undefined,
 		peopleCount: people.length,
 		people: people.slice(0, 3).map((personId) => userInfo(world, personId, place.tool)),
@@ -687,11 +682,7 @@ function placeTablesOf(scope: Scope): OverviewPlaceTable[] {
  */
 function coverageOf(scope: Scope): OverviewCoverage | undefined {
 	const { world } = scope;
-	const gaps = new Set(
-		selectPeople(world)
-			.places.filter((place) => scope.placeIds.has(place.key) && place.coverage?.complete === false)
-			.map((place) => place.key),
-	);
+	const gaps = new Set(readWithGap(world).filter((id) => scope.placeIds.has(id)));
 	const first = world.places.find((place) => gaps.has(place.id));
 	if (first === undefined) {
 		return undefined;
@@ -809,8 +800,7 @@ function contributionsOf(scope: Scope): WorldEvent[] {
 		if (OPENED.has(event.kind)) {
 			return true;
 		}
-		const review =
-			item.tool === "GITLAB" ? event.kind === "REVIEW_APPROVED" : event.kind.startsWith("REVIEW_");
+		const review = isReview(item, event);
 		const key = `${event.itemId}:${actorId ?? ""}`;
 		if (!review || byTheAuthor(item, actorId) || reviewed.has(key)) {
 			return false;
@@ -868,118 +858,109 @@ function newcomersOf(
 	};
 }
 
-// The year and the releases
+// The year
 
-interface Release {
-	key: string;
-	/** The place that released, as the world names it. */
-	placeId: string;
-	tag: string;
-	at: Date;
-	isPrerelease: boolean;
-	changes: number;
-}
+/** The types of the world, as their tools name them. */
+const YEAR_TYPES = [
+	{ key: "github.pull_request", provider: "GITHUB", kind: "scm.pull_request", noun: PULL_REQUEST },
+	{
+		key: "github.issue",
+		provider: "GITHUB",
+		kind: "scm.issue",
+		noun: { one: "issue", many: "issues" },
+	},
+	{
+		key: "gitlab.merge_request",
+		provider: "GITLAB",
+		kind: "scm.pull_request",
+		noun: MERGE_REQUEST,
+	},
+	{
+		key: "gitlab.issue",
+		provider: "GITLAB",
+		kind: "scm.issue",
+		noun: { one: "issue", many: "issues" },
+	},
+	{
+		key: "slack.thread",
+		provider: "SLACK",
+		kind: "chat.thread",
+		noun: { one: "thread", many: "threads" },
+	},
+	{
+		key: "outline.document",
+		provider: "OUTLINE",
+		kind: "docs.document",
+		noun: { one: "document", many: "documents" },
+	},
+	{
+		key: "figma.board",
+		provider: "FIGMA",
+		kind: "design.board",
+		noun: { one: "board", many: "boards" },
+	},
+] as const;
 
-/** The releases of the scope, newest first. The one place that reads them from the world. */
-function releasesOf(scope: Scope): Release[] {
-	const releases = scope.reads.flatMap((read) =>
-		releasesIn(scope.world, read).map((release): Release => {
-			const { reference } = release.repository;
-			const placeId = isVisibleReference(reference) ? reference.id : "";
-			return {
-				key: `${placeId}@${release.tag}`,
-				placeId,
-				tag: release.tag,
-				at: release.publishedAt,
-				isPrerelease: release.isPrerelease,
-				changes: release.work.length,
-			};
-		}),
+/**
+ * The calendars of the types that had activity: the answers that the counts by week and by day
+ * give, drawn as the page draws them. Each counts pieces of work, so one that was active on two
+ * days of a week is once in the number of the week.
+ */
+function yearsOf(scope: Scope): OverviewYear[] {
+	const { from, now: to } = scope.world;
+	const start = utcDay(from.getTime());
+	return YEAR_TYPES.flatMap(({ kind, ...type }) =>
+		yearOfWork(
+			{ ...type, label: capitalised(type.noun.many) },
+			{ from: new Date(start), to },
+			scope.events.flatMap(({ itemId, at }) => {
+				const item = scope.itemById.get(itemId);
+				return item?.tool === type.provider && item.kind === kind ? [{ itemId, at }] : [];
+			}),
+		),
 	);
-	return releases.sort((one, other) => other.at.getTime() - one.at.getTime());
-}
-
-/** A tag names a release only inside its repository: beside the tags of another one it needs the name. */
-function releaseLabels(scope: Scope, releases: readonly Release[]): (release: Release) => string {
-	const several = new Set(releases.map((release) => release.placeId)).size > 1;
-	return (release) =>
-		several
-			? `${scope.world.places.find((place) => place.id === release.placeId)?.name ?? ""} ${release.tag}`.trim()
-			: release.tag;
-}
-
-/** One calendar of contributions for each tool that has them. A contribution counts in one tool only. */
-function yearsOf(
-	scope: Scope,
-	contributions: readonly WorldEvent[],
-	releases: readonly Release[],
-): WorkOverviewData["years"] {
-	const { world } = scope;
-	const tools: OverviewYear[] = [];
-	for (const tool of CHANGE_TOOLS) {
-		const counts = new Map<number, number>();
-		for (const event of contributions) {
-			if (event.at >= world.from && scope.itemById.get(event.itemId)?.tool === tool) {
-				const day = utcDay(event.at.getTime());
-				counts.set(day, (counts.get(day) ?? 0) + 1);
-			}
-		}
-		if (counts.size === 0) {
-			continue;
-		}
-		const released = releases.filter(
-			(release) =>
-				!release.isPrerelease &&
-				world.places.find((place) => place.id === release.placeId)?.tool === tool,
-		);
-		const label = releaseLabels(scope, released);
-		tools.push({
-			key: tool.toLowerCase(),
-			provider: tool,
-			span: { from: world.from, to: world.now },
-			noun: { one: "contribution", many: "contributions" },
-			days: [...counts].map(([day, count]) => ({ day: new Date(day), count })),
-			marks: released.map((release) => ({
-				key: release.key,
-				label: label(release),
-				day: new Date(utcDay(release.at.getTime())),
-			})),
-		});
-	}
-	return tools.length === 0
-		? undefined
-		: {
-				tools,
-			};
 }
 
 /** Everything that the overview of the workspace, or of one place, shows to the reader of the world. */
 export function worldOverview(world: World, options: WorldOverviewOptions = {}): WorkOverviewData {
-	const { placeId, days = 30 } = options;
-	const scope = scopeOf(world, placeId, days);
-	const openWork = openWorkOf(scope);
-	const flows = CHANGE_TOOLS.map((tool) => flowOf(scope, tool)).filter(
-		(flow) => flow !== undefined,
-	);
-	const measures = MEASURES.filter((measure) =>
+	const { placeId, personId, days = 30 } = options;
+	const scope = scopeOf(world, placeId, days, personId);
+	const counted = MEASURES.filter((measure) =>
 		scope.items.some((item) => item.tool === measure.tool && item.kind === measure.kind),
 	).map((measure) => measureOf(scope, measure));
-	const places = placeTablesOf(scope);
-	const contributions = contributionsOf(scope);
-	const releases = releasesOf(scope);
-	return {
+	// The card of a code tool starts with its requests that merged, then its reviews, then its issues.
+	const measures = [
+		...CHANGE_TOOLS.flatMap((tool) => [
+			...changeMeasuresOf(scope, tool),
+			...counted.filter(({ provider }) => provider === tool),
+		]),
+		...counted.filter(({ provider }) => !CHANGE_TOOLS.some((tool) => tool === provider)),
+	];
+	const years = yearsOf(scope);
+	const counts = {
 		period: {
 			label: `Last ${days} days`,
 			previous: `Previous ${days} days`,
 			span: { from: new Date(scope.from), to: world.now },
 		},
+		measures: measures.length > 0 ? measures : undefined,
+		years: years.length > 0 ? years : undefined,
+	};
+	if (personId !== undefined) {
+		return counts;
+	}
+	const openWork = openWorkOf(scope);
+	const flows = CHANGE_TOOLS.map((tool) => flowOf(scope, tool)).filter(
+		(flow) => flow !== undefined,
+	);
+	const places = placeTablesOf(scope);
+	return {
+		...counts,
 		coverage: coverageOf(scope),
 		openWork: openWork.length > 0 ? openWork : undefined,
 		flows: flows.length > 0 ? flows : undefined,
-		measures: measures.length > 0 ? measures : undefined,
 		reviewing: reviewingOf(scope),
-		newcomers: newcomersOf(scope, contributions),
-		years: yearsOf(scope, contributions, releases),
+		newcomers: newcomersOf(scope, contributionsOf(scope)),
 		places: places.length > 0 ? places : undefined,
 	};
 }

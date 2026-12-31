@@ -87,6 +87,10 @@ public class SlackDataEraser implements ConnectionDataErasure {
         // Without a team, no message was admitted over this connection.
         String team = ref.providerAccountId();
         if (team != null) mentors.forgetTool(ref.workspaceId(), team);
+        // An answer or a note can repeat a channel message that a tool showed.
+        consentEvents
+                .findFirstActiveTime(ref.workspaceId())
+                .ifPresent(since -> mentors.forgetLooks(ref.workspaceId(), since));
         log.info("slack.audit: erase — cleared ingested Slack content and consent for workspace={}", ref.workspaceId());
         return ErasureProgress.DONE;
     }

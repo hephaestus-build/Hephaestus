@@ -54,12 +54,13 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
 
     /**
      * Data-subject / channel erasure: flip a channel's consent to {@code REVOKED} so ingestion stops
-     * immediately. Returns the rows affected (0 when the channel was never allow-listed). The stored message
+     * immediately, and forget that the channel was told who can read it. Returns the rows affected (0 when the channel was never allow-listed). The stored message
      * history is cleared separately by the caller.
      */
     @Modifying
     @Transactional
-    @Query("UPDATE SlackMonitoredChannel c SET c.lastSyncError = null, c.consentState = "
+    @Query("UPDATE SlackMonitoredChannel c SET c.lastSyncError = null, c.readersNoticeAt = null, "
+            + "c.readersNoticeRequestId = null, c.readersNoticeFailed = false, c.pauseReason = null, c.archivedAt = null, c.consentState = "
             + "de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState.REVOKED "
             + "WHERE c.workspaceId = :workspaceId AND c.slackChannelId = :slackChannelId")
     int revokeConsent(@Param("workspaceId") Long workspaceId, @Param("slackChannelId") String slackChannelId);
@@ -74,6 +75,8 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
             + " :consentState ORDER BY c.historySyncedAt ASC NULLS FIRST, c.id ASC")
     List<SlackMonitoredChannel> findForHistorySync(
             @Param("workspaceId") Long workspaceId, @Param("consentState") ConsentState consentState);
+
+    List<SlackMonitoredChannel> findByWorkspaceIdAndConsentState(Long workspaceId, ConsentState consentState);
 
     /** Every allow-listed channel for a workspace that is not terminally revoked — the metadata-refresh set. */
     List<SlackMonitoredChannel> findByWorkspaceIdAndConsentStateNot(Long workspaceId, ConsentState consentState);

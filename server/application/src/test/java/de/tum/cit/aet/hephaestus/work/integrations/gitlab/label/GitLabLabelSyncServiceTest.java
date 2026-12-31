@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
@@ -22,7 +23,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
+import java.util.Iterator;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -75,11 +78,12 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
         stored.setName("bug");
         lenient().when(labels.findAllByRepository_Id(7L)).thenReturn(List.of(stored));
         service = new GitLabLabelSyncService(
-                clients,
-                new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
+                new GitLabListReader(
+                        clients,
+                        new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
+                        new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO)),
                 processor,
                 labels,
-                new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 admission);
     }
 
@@ -96,6 +100,8 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
                 // More pages follow a page without entries.
                 "{\"id\":\"gid://gitlab/Project/4001\",\"labels\":{\"nodes\":[],\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"next\"}}}",
                 "{\"id\":\"gid://gitlab/Project/4001\",\"labels\":{\"nodes\":[null],\"pageInfo\":{\"hasNextPage\":false}}}",
+                // The label has no name.
+                "{\"id\":\"gid://gitlab/Project/4001\",\"labels\":{\"nodes\":[{\"id\":\"gid://gitlab/ProjectLabel/1\"}],\"pageInfo\":{\"hasNextPage\":false}}}",
             })
     void shouldKeepTheStoredLabelsWhenTheAnswerIsNotAWholePageOfTheProject(String project) {
         answer(project);
@@ -128,6 +134,21 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
         verify(processor).delete(eq(STORED_ID), any(), any());
     }
 
+    @Test
+    void shouldKeepTheStoredLabelsWhenTheListNeverEnds() {
+        var pages = IntStream.iterate(1, page -> page + 1)
+                .mapToObj(page ->
+                        "{\"data\":{\"project\":{\"id\":\"gid://gitlab/Project/4001\",\"labels\":{\"nodes\":[{\"title\":\"l"
+                                + page + "\"}],\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"c" + page + "\"}}}}}")
+                .iterator();
+        answerWith(pages);
+
+        var result = service.syncLabelsForRepository(WORKSPACE_ID, repository);
+
+        assertThat(result.isCompleted()).isFalse();
+        verify(processor, never()).delete(anyLong(), any(), any());
+    }
+
     /** A page is worth what authorized it. That a label is gone is worth what authorized the whole list. */
     @Test
     void shouldStoreEachPageWithItsOwnGrantAndRemoveWithTheFirst() {
@@ -154,7 +175,10 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
     }
 
     private void answerWith(String... bodies) {
-        var pages = List.of(bodies).iterator();
+        answerWith(List.of(bodies).iterator());
+    }
+
+    private void answerWith(Iterator<String> pages) {
         when(clients.forScope(eq(WORKSPACE_ID), any()))
                 .thenReturn(HttpGraphQlClient.builder(WebClient.builder()
                                 .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)

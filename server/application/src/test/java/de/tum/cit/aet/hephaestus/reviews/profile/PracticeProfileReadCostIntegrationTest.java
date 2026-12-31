@@ -27,14 +27,12 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeGroupStandingService;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFeedQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryService;
-import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -73,7 +71,6 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -168,9 +165,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     Result newestProblem;
 
     int seeded;
-
-    /** Whether seeded results keep no custody of their own and the receipt of their producing job vouches for them. */
-    boolean vouchedByJob;
 
     @MockitoBean
     ScmSourceFingerprints sourceFingerprints;
@@ -361,60 +355,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                         .allSatisfy(result -> assertThat(result.currentness()).isEqualTo(Currentness.STALE)));
         assertThat(fingerprintReads()).isZero();
         assertThat(elapsed).isLessThan(Duration.ofSeconds(5));
-    }
-
-    /**
-     * A result usually keeps no custody of its own: the receipt of the job that produced it vouches for it, and every
-     * review has its own job. Standings and the overview check the receipt of every producing job in their look-back,
-     * in a fixed number of statements however many jobs that is.
-     */
-    @Test
-    void shouldCheckEveryProducingJobsReceiptAtAFixedStatementCount() {
-        vouchedByJob = true;
-        seed(2 * works.size());
-        var few = receiptCosts();
-        seed(4 * works.size());
-        var many = receiptCosts();
-
-        assertThat(many).isEqualTo(few);
-    }
-
-    /**
-     * The batch answers each producing job on its own. A job whose receipt refuses custody keeps its result out of the
-     * standings and the overview's history, while the other job of the same read still vouches for its own.
-     */
-    @Test
-    void shouldLeaveOutTheResultOfAJobWhoseReceiptRefusesCustody() {
-        vouchedByJob = true;
-        works = List.of(onNewWork(), onNewWork());
-        seed(2);
-        var vouched =
-                Objects.requireNonNull(newestOnWork.get(works.get(0).item().getId()));
-        var refused =
-                Objects.requireNonNull(newestOnWork.get(works.get(1).item().getId()));
-        // A receipt still capturing refuses custody, as an interrupted capture leaves it.
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role=replica");
-            jdbc.update(
-                    "UPDATE person_evidence_copy SET state='CAPTURING' WHERE workspace_id=? AND job_id="
-                            + "(SELECT job_id FROM review_item WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?))",
-                    refused.getWorkspaceId(),
-                    refused.getWorkspaceId(),
-                    refused.getId());
-        });
-
-        var history = standings.history(
-                scenario.workspace().getId(),
-                Objects.requireNonNull(scenario.account().getId()),
-                Instant.now().minus(1, ChronoUnit.DAYS));
-        assertThat(history.permittedViews())
-                .extracting(view -> view.result().id())
-                .contains(vouched.getId())
-                .doesNotContain(refused.getId());
-        assertThat(standings.getStandings(scenario.workspace().getId()).stream()
-                        .flatMap(standing -> Stream.concat(standing.toWorkOn().stream(), standing.strengths().stream()))
-                        .map(PracticeStandingResultDTO::resultId))
-                .doesNotContain(refused.getId());
     }
 
     /**
@@ -766,29 +706,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         return counts;
     }
 
-    /** The statements of each read that checks the custody of its whole look-back. */
-    private Map<String, Long> receiptCosts() {
-        var context = WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(), null);
-        Map<String, Long> costs = new LinkedHashMap<>();
-        costs.put(
-                "overview",
-                cost(
-                        () -> overview.getOverview(context),
-                        read -> assertThat(read.latestReview()).isNotNull()));
-        costs.put(
-                "standings",
-                cost(
-                        () -> standings.getStandings(scenario.workspace().getId()),
-                        read -> assertThat(read).hasSize(1)));
-        costs.put(
-                "group standings",
-                cost(
-                        () -> groupStandings.getGroupStandings(
-                                scenario.workspace().getId()),
-                        read -> assertThat(read).hasSize(1)));
-        return costs;
-    }
-
     private long fingerprintReads() {
         return mockingDetails(sourceFingerprints).getInvocations().stream()
                 .filter(invocation -> invocation.getMethod().getName().equals("fingerprints"))
@@ -876,13 +793,11 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         // Only capture writes custody receipts; the guard that refuses other writers stays on.
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
-            if (vouchedByJob) producedByJob(result);
-            else
-                jdbc.update(
-                        "UPDATE review_item SET detail=coalesce(detail,'{}'::jsonb)||CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
-                        completeCustody(),
-                        result.getWorkspaceId(),
-                        result.getId());
+            jdbc.update(
+                    "UPDATE review_item SET detail=coalesce(detail,'{}'::jsonb)||CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
+                    completeCustody(),
+                    result.getWorkspaceId(),
+                    result.getId());
         });
     }
 
@@ -969,32 +884,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         item.setSourceId(ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE));
         item.setCreatedAt(Instant.now().minus(2, ChronoUnit.HOURS));
         return new Scenario(scenario.workspace(), scenario.account(), scenario.practice(), items.saveAndFlush(item));
-    }
-
-    /** Binds the result to a completed job whose READY receipt indexes every copy of the job's capture. */
-    private void producedByJob(Result result) {
-        var job = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,"
-                        + "config_snapshot,submitted_at,completed_at)"
-                        + " VALUES(?,?,?,'COMPLETED',?,1,'NONE',?,'{}'::jsonb,'{}'::jsonb,now(),now())",
-                job,
-                result.getReviewId(),
-                result.getWorkspaceId(),
-                RuntimeJobTestData.insertRun(jdbc, result.getWorkspaceId(), result.getReviewId(), "COMPLETED", 1),
-                job.toString().replace("-", ""));
-        jdbc.update(
-                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
-                job,
-                result.getWorkspaceId(),
-                result.getId());
-        jdbc.update(
-                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload) VALUES(?,?,?,'READY',"
-                        + "CAST(? AS jsonb))",
-                UUID.randomUUID(),
-                result.getWorkspaceId(),
-                job,
-                "{\"dependencies\":\"COMPLETE\",\"identities\":[],\"repositories\":[],\"copiedJobs\":[]}");
     }
 
     private String completeCustody() {

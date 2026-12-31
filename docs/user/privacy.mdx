@@ -39,7 +39,18 @@ Monitoring starts after Hephaestus posts an announcement in the channel.
 It can then read earlier messages within the [retention period](./privacy#how-long-data-stays).
 
 Each participant’s own messages get a separate review when Hephaestus reviews the thread.
-Hephaestus can also use your messages in reviews and answers for others who wrote in the same thread.
+To read a thread in Hephaestus, you must belong to the Hephaestus workspace and link your account from the corresponding Slack workspace.
+
+Hephaestus checks with Slack each time you open a thread. If Slack cannot confirm your access to the channel, Hephaestus hides the thread.
+Guests must be channel members, even in public channels. Only channel members can read private channels. Admins follow the same rules.
+
+Until Slack confirms that the notice about who can read threads was posted in the channel, you must also have posted in the thread.
+After that, you can read threads even if you never posted in them.
+Hephaestus may use a thread in reviews and answers for people who can read it.
+
+If you opt out, Hephaestus deletes the messages it collected from you across all monitored channels in this workspace. It also deletes review results and feedback about you based on those messages.
+People with access to the thread can still read other people’s replies in Hephaestus, including any quotes from your messages. Nothing changes in Slack.
+
 Hephaestus does not post practice feedback in that thread.
 
 ### Outline
@@ -148,7 +159,9 @@ They also see whether you opted out of the use of your Slack messages.
 A workspace admin can try a practice on your work to improve it.
 This includes your threads in monitored Slack channels and your documents in Outline.
 
-The admin who started the trial can read the findings, reasons and cited lines.
+An admin must be able to open the work in Hephaestus to try a practice on it.
+The admin who started the trial can read the findings, reasons and cited lines while they can open the work.
+Without that access, the admin sees only the outcome, for example that the work meets the practice.
 If the work is in a repository, other workspace admins can read them if Hephaestus can confirm their access to the repository.
 For Slack threads, documents and saved cases, only the admin who started the trial can read them.
 

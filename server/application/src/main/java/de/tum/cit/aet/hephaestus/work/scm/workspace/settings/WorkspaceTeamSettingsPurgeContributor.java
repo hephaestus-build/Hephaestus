@@ -7,8 +7,6 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class WorkspaceTeamSettingsPurgeContributor implements WorkspacePurgeContributor {
-    private final WorkspaceTeamLabelFilterRepository labels;
-    private final WorkspaceTeamRepositorySettingsRepository repositories;
     private final WorkspaceTeamSettingsRepository teams;
 
     @Override
@@ -18,8 +16,6 @@ public class WorkspaceTeamSettingsPurgeContributor implements WorkspacePurgeCont
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
-        labels.deleteAllByWorkspaceId(workspaceId);
-        repositories.deleteAllByWorkspaceId(workspaceId);
         teams.deleteAllByWorkspaceId(workspaceId);
     }
 }

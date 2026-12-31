@@ -3,19 +3,15 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 public interface ReviewRuntimeQuery {
-    Optional<ReviewRuntimeSnapshot> runtime(long workspaceId, UUID reviewId);
-
-    /** Each review's jobs counted by status, for many reviews in one read; a review without jobs is absent. */
+    /** Each review's runs counted by status, for many reviews in one read; a review without runs is absent. */
     Map<UUID, Map<ReviewJobStatus, Long>> jobCounts(long workspaceId, Collection<UUID> reviewIds);
 
+    /** The runs of the review that have not ended. */
     Set<UUID> activeJobIds(long workspaceId, UUID reviewId);
-
-    Set<UUID> unsettledJobIds(long workspaceId, UUID reviewId);
 
     ReviewUsageSnapshot usage(long workspaceId, UUID reviewId);
 

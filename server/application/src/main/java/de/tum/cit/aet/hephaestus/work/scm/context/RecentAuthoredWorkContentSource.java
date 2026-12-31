@@ -27,8 +27,8 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * Materialises {@code inputs/context/recent_authored_work.json}: the developer's own authored pull requests and
  * issues — number, title, URL, repository, state, size and dates — so Hephaestus can name and link the real work, recognise
- * what the conversation is about and bound it in time. Most recently active first; a repository a team hides from
- * contributions is left out. No diffs: one pull request's detail is read on demand from its {@code resource}.
+ * what the conversation is about and bound it in time. Most recently active first. No
+ * diffs: one pull request's detail is read on demand from its {@code resource}.
  * Personal context is read for each turn, not cached.
  */
 @Component

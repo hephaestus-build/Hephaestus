@@ -40,11 +40,11 @@ export function OverviewMeasures({ measures, period, previous, listLink }: Overv
 					<TableHead pinned>
 						<span className="sr-only">Measure</span>
 					</TableHead>
-					<TableHead numeric className="whitespace-normal">
+					<TableHead numeric className="wrap-normal whitespace-normal">
 						{period}
 					</TableHead>
 					{hasBefore && (
-						<TableHead numeric className="whitespace-normal">
+						<TableHead numeric className="wrap-normal whitespace-normal">
 							{previous}
 						</TableHead>
 					)}

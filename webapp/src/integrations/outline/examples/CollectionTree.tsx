@@ -1,4 +1,3 @@
-import type { OutlineCollection } from "@/api/types.gen";
 import { Counter } from "@/integrations/outline/components/Counter";
 import {
 	Document,
@@ -39,11 +38,16 @@ export function PageIcon({ page, size = iconSize.regular }: { page: Page; size?:
 	return <Icon size={size} className={styles.muted} />;
 }
 
-export type Book = Pick<OutlineCollection, "color" | "icon"> & { name?: string; private?: boolean };
+export interface Book {
+	color: string | null;
+	icon: string | null;
+	name?: string;
+	private?: boolean;
+}
 export function CollectionHeading({
 	collection,
 }: {
-	collection: Book & Pick<OutlineCollection, "description" | "documentCount">;
+	collection: Book & { description: string | null; documentCount: number };
 }) {
 	return (
 		<div className={styles.collection}>

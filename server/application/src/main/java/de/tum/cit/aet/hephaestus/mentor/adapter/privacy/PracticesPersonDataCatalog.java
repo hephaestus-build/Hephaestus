@@ -196,8 +196,8 @@ public class PracticesPersonDataCatalog
      * Whether the workspace in {@code column} is one where the person was active. {@link PersonBindings} binds the
      * workspaces of their memberships, also those they left, and of the items of their sources. The rest comes from
      * this module's tables: a result or feedback with them as its developer, a review item or migrated result of a job
-     * derived from their evidence, and a copy record that names them. A result of migrated history has no copy
-     * record, so an erasure clears it in each of these workspaces.
+     * derived from their evidence, and a copy record that names them. The copy record of a result of migrated
+     * history can be missing or incomplete, so an erasure clears it in each of these workspaces.
      */
     private static String activeWorkspace(String column) {
         return "(" + column + "=ANY(:activeWorkspaces) OR " + column + " IN("
@@ -370,7 +370,10 @@ public class PracticesPersonDataCatalog
                                 mapper,
                                 "review",
                                 "review",
-                                "t.requested_by_id=:account",
+                                // A session writes its question about the work of these people.
+                                "t.requested_by_id=:account OR (t.cause_source='SESSION' AND t.question IS NOT NULL"
+                                        + " AND EXISTS(SELECT 1 FROM review_person rp WHERE rp.workspace_id=t.workspace_id"
+                                        + " AND rp.review_id=t.id AND rp.account_id=:account))",
                                 "id,workspace_id,kind,origin,requested_by_id,question,created_at,ordered_at,completed_at",
                                 "id,workspace_id",
                                 "requested_by_id=NULL,saved_case_id=NULL,question=NULL,question_sources=NULL"),
@@ -661,8 +664,9 @@ public class PracticesPersonDataCatalog
                                 return selection.rows().size();
                             }
                         },
-                        // A result of migrated history has no copy record, so nothing tells whose words it
-                        // holds. In each workspace where the person was active, its text goes and its facts stay:
+                        // The copy record of a result of migrated history can be missing or incomplete, so it cannot
+                        // tell whose words the result holds. In each workspace where the person was active, its text
+                        // goes and its facts stay:
                         // practice and version, item with its kind and revision, who it is about, outcome, the
                         // severity of each problem, and the date.
                         // The text of its sightings, quotes and marks goes in the same transaction. The rows that the

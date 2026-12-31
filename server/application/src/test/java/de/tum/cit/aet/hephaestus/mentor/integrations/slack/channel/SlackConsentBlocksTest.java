@@ -21,7 +21,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
         assertThat(SlackConsentBlocks.activationNotice().toString())
                 .contains("answer that person in the app")
                 .doesNotContainPattern("\\bConversation\\b");
-        assertThat(SlackConsentBlocks.lateJoinNotice().toString())
+        assertThat(SlackConsentBlocks.lateJoinNotice(true).toString())
                 .contains("answer you in the app")
                 .doesNotContainPattern("\\bConversation\\b");
         // Slack refuses a message whose confirm dialog has a longer text.
@@ -62,9 +62,9 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                         "including recent ones from before this notice",
                         "record observations about software practices, such as code reviews, tests, issues, questions,"
                                 + " and collaboration, on each person's private Practice profile",
-                        "Hephaestus will not reply in this channel",
-                        "deletes the messages that Hephaestus already collected from you,"
-                                + " and the observations and feedback about you that came from them",
+                        "It does not reply here",
+                        "deletes the messages it collected from you across all monitored channels in this workspace",
+                        "People with access to the thread can still read other people",
                         "Do not use my channel messages")
                 .doesNotContain("AI-powered", "Opt me out", "Exclude my channel messages", "—", ";")
                 .doesNotContainPattern("\\bConversation\\b");
@@ -79,28 +79,47 @@ class SlackConsentBlocksTest extends BaseUnitTest {
 
     @Test
     void lateJoinText_isSpecificToLateJoiner() {
-        assertThat(SlackConsentBlocks.lateJoinFallbackText())
+        assertThat(SlackConsentBlocks.lateJoinFallbackText(true))
                 .contains(
                         "You joined a channel that Hephaestus monitors",
                         "may use your messages and thread replies",
                         "record observations about software practices on your private Practice profile",
-                        "You can manage this at any time in App Home")
+                        "or open App Home")
                 .doesNotContain("Starting now")
                 .doesNotContainPattern("\\bConversation\\b");
     }
 
     @Test
-    void shouldSayInEveryNoticeWhoElseGetsTheMessages() {
+    void shouldSayOnceInEachNoticeWhoCanReadTheChannelThatIsTold() {
         assertThat(List.of(
                         SlackConsentBlocks.activationNotice().toString(),
                         SlackConsentBlocks.activationFallbackText(),
-                        SlackConsentBlocks.lateJoinNotice().toString(),
-                        SlackConsentBlocks.lateJoinFallbackText()))
+                        SlackConsentBlocks.lateJoinNotice(true).toString(),
+                        SlackConsentBlocks.lateJoinFallbackText(true),
+                        SlackConsentBlocks.readersNotice().toString(),
+                        SlackConsentBlocks.readersFallbackText()))
                 .allSatisfy(notice -> assertThat(notice)
-                        .contains("It also uses them in its reviews and answers"
-                                + " for other people who wrote in the same thread."
-                                + " A workspace admin can try a practice on a thread"
-                                + " and read the lines the trial quotes."));
+                        .containsOnlyOnce("can now read this channel’s threads even if they never posted in them")
+                        .containsOnlyOnce("To opt out, ")
+                        .containsOnlyOnce("including any quotes from your messages"));
+    }
+
+    @Test
+    void shouldNotNameOtherReadersToAPersonWhoJoinsAChannelThatWasNotTold() {
+        assertThat(List.of(
+                        SlackConsentBlocks.lateJoinNotice(false).toString(),
+                        SlackConsentBlocks.lateJoinFallbackText(false)))
+                .allSatisfy(notice -> assertThat(notice)
+                        .contains("Only people who posted in a thread and can still open this channel")
+                        .doesNotContain("even if they never posted"));
+    }
+
+    @Test
+    void shouldShowTheAdminExactlyWhatTheChannelGets() {
+        String posted = SlackConsentBlocks.readersNotice().toString();
+
+        assertThat(SlackConsentBlocks.readersNoticeText())
+                .allSatisfy(paragraph -> assertThat(posted).contains(paragraph));
     }
 
     @Test
@@ -108,8 +127,8 @@ class SlackConsentBlocksTest extends BaseUnitTest {
         assertThat(List.of(
                         SlackConsentBlocks.activationNotice().toString(),
                         SlackConsentBlocks.activationFallbackText(),
-                        SlackConsentBlocks.lateJoinNotice().toString(),
-                        SlackConsentBlocks.lateJoinFallbackText()))
+                        SlackConsentBlocks.lateJoinNotice(true).toString(),
+                        SlackConsentBlocks.lateJoinFallbackText(true)))
                 .allSatisfy(notice -> assertThat(notice)
                         .contains("AI writes those observations and those answers, and can make mistakes."
                                 + " Check them against your work."));

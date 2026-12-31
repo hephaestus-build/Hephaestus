@@ -279,6 +279,7 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEndAPracticeWithItsLastPersonAlsoWithoutAResult() {
         withoutJob();
+        jdbc.update("UPDATE review SET status='RUNNING' WHERE id=?", review.getId());
         change(practiceOfFirst, "RUNNING");
         change(practiceOfSecond, "RUNNING");
         jdbc.update(

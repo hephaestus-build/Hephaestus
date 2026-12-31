@@ -13,6 +13,7 @@ import { ConversationTopLine } from "@/areas/mentor/conversation/ConversationTop
 import { pixelsPerRem, ThreadPanel } from "@/areas/mentor/conversation/ThreadPanel";
 import { useDeleteConversation } from "@/areas/mentor/hooks/use-conversation";
 import { useConversationLive } from "@/areas/mentor/hooks/use-conversation-live";
+import { useAskedSubject } from "@/areas/mentor/lib/question-subject";
 import { WorkspaceConversationNotice } from "@/areas/workspaces/onboarding/WorkspaceConversationNotice";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
@@ -86,6 +87,7 @@ function ConversationPage() {
 	};
 	const deletion = useDeleteConversation(workspaceSlug, closeThread, room);
 	const canAsk = notice === undefined;
+	const { subject } = useAskedSubject(workspaceSlug);
 	const workspacePath = `/w/${encodeURIComponent(workspaceSlug)}`;
 	const home = { path: workspacePath, name: "workspace home" };
 	const profile =
@@ -131,6 +133,7 @@ function ConversationPage() {
 					room={room}
 					workspaceSlug={workspaceSlug}
 					canAsk={canAsk}
+					subject={subject}
 					livePaused={livePaused}
 					jumpTo={thread === undefined ? entry : undefined}
 					threadActions={(id) => ({

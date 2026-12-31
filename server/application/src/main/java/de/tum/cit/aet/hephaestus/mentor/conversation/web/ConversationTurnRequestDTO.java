@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.web;
 
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSubjectDTO;
 import de.tum.cit.aet.hephaestus.platform.web.Storable;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -30,8 +31,7 @@ public record ConversationTurnRequestDTO(
         @Schema(description = "Ask in the thread on this top-level message; the first reply opens the thread") @Nullable
         UUID parentEntryId,
 
-        @Size(max = 500)
-        @Storable
-        @Schema(description = "The page the developer asks from, for example \"Pull request #421 in acme/web\"")
+        @Valid
+        @Schema(description = "The work, or the part of it, that the question is about. Absent when it is about none.")
         @Nullable
-        String pageContext) {}
+        ConversationSubjectDTO about) {}

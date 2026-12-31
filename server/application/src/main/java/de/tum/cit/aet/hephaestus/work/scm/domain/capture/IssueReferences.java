@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
-import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -9,7 +7,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.regex.Pattern;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.Link;
@@ -37,7 +34,7 @@ final class IssueReferences {
                     + "(?<token>(?:https?://(?<host>[^/\\s?#]+)/(?<path>" + PATH + ")/(?:-/)?(?:issues|work_items)/"
                     + "|(?<short>" + PATH + ")#)(?<number>\\d{1,10}))(?![\\w-]|\\.\\d)");
 
-    private record Reference(String path, String reference, boolean closing) {}
+    private record Reference(String reference, boolean closing) {}
 
     private final List<IssueMentions.Occurrence> occurrences = new ArrayList<>();
     private final Set<Integer> numbers = new LinkedHashSet<>();
@@ -151,7 +148,7 @@ final class IssueReferences {
             String reference = path + "#" + number;
             links.merge(
                     reference.toLowerCase(Locale.ROOT),
-                    new Reference(path, reference, match.group("closing") != null),
+                    new Reference(reference, match.group("closing") != null),
                     (first, next) -> first.closing() ? first : next);
         }
     }
@@ -180,22 +177,15 @@ final class IssueReferences {
         }
     }
 
-    List<UnreadIssue> record(ObjectNode root, RepositoryMonitorQuery monitors, long workspaceId, long connectionId) {
-        if (links.isEmpty()) return List.of();
-        var connected = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
-        connected.addAll(monitors.monitoredPaths(workspaceId, connectionId));
+    /** Records the issues of other repositories, which no capture opens. Returns whether there are any. */
+    boolean recordOtherRepositories(ObjectNode root) {
+        if (links.isEmpty()) return false;
         var shown = root.putArray("otherRepositories");
         if (links.size() > LIMIT) root.put("otherRepositoriesOmitted", links.size() - LIMIT);
-        return links.values().stream()
+        links.values().stream()
                 .limit(LIMIT)
-                .map(link -> {
-                    shown.addObject().put("reference", link.reference()).put("closing", link.closing());
-                    return new UnreadIssue(
-                            link.reference(),
-                            connected.contains(link.path())
-                                    ? UnreadIssue.Reason.NOT_OPENED
-                                    : UnreadIssue.Reason.NO_ACCESS);
-                })
-                .toList();
+                .forEach(link ->
+                        shown.addObject().put("reference", link.reference()).put("closing", link.closing()));
+        return true;
     }
 }

@@ -42,10 +42,10 @@ class DerivedResultEraserOrderTest {
     private final ResultRepository results = mock(ResultRepository.class);
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
     private final ReviewTermination termination = mock(ReviewTermination.class);
-    private final ReviewCopies copies = mock(ReviewCopies.class);
+    private final EndedVersionRepository reviews = mock(EndedVersionRepository.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final DerivedResultEraser eraser = new DerivedResultEraser(
-            rows, Optional.empty(), calls, termination, copies, erasure, results, context, items);
+            rows, Optional.empty(), calls, termination, reviews, erasure, results, context, items);
 
     @Test
     void shouldNeverExpandAnEmptyImportToAllSavedTrialsOrReviews() {
@@ -92,22 +92,18 @@ class DerivedResultEraserOrderTest {
     void shouldStopTheOpenReviewsOfTheWorkBeforeItSelectsTheResults() {
         var open = review("RUNNING");
         var ended = review("COMPLETE");
-        var resumed = review("PARTIAL");
         var work = ErasedWork.DOCUMENTS;
         when(rows.lockReviews(WORKSPACE, "docs.%", true, new Long[0], null, null))
-                .thenReturn(List.of(open, ended, resumed));
-        when(rows.reviewsWithOpenJob(WORKSPACE, new UUID[] {ended.getId(), resumed.getId()}))
-                .thenReturn(List.of(resumed.getId()));
+                .thenReturn(List.of(open, ended));
 
         eraser.erase(WORKSPACE, work);
 
-        var order = inOrder(context, rows, termination, copies);
+        var order = inOrder(context, rows, termination, reviews);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(rows).lockReviews(WORKSPACE, "docs.%", true, new Long[0], null, null);
         order.verify(termination).cancel(WORKSPACE, open.getId());
-        order.verify(termination).stopResumed(WORKSPACE, resumed.getId());
         order.verify(rows).resultIds(WORKSPACE, "docs.%", true, new Long[0], null);
-        order.verify(copies).clear(WORKSPACE, List.of(open.getId(), ended.getId(), resumed.getId()));
+        order.verify(reviews).clearTrialReports(WORKSPACE, new UUID[] {open.getId(), ended.getId()});
         verifyNoMoreInteractions(termination, items);
     }
 

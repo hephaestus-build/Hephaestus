@@ -18,6 +18,7 @@ import { refText } from "@/integrations/items/ladder";
 import { count } from "@/integrations/items/phrasing";
 import { RefGroup } from "@/integrations/items/RefGroup";
 import { WorkRow } from "@/integrations/items/WorkRow";
+import { typeOfReference } from "@/integrations/registry";
 import { formatDate, formatDateTime, formatDayTime, formatShortDay, formatTime } from "@/lib/dates";
 import { isVisibleReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
@@ -38,6 +39,8 @@ export interface ActivityTimelineFrameProps extends TimelineProps {
 	name: string;
 	/** When the item has no linked-work action, the history can still open its details. */
 	detailsId?: string;
+	/** The type of that item as the tools name it, where its reference gives one. */
+	detailsType?: string;
 	lastOccurredAt: Date;
 	/** Newest first. A review is separate from the provider's limit. */
 	events: readonly TimelineEvent[];
@@ -257,6 +260,7 @@ function PeriodTotals({ item }: { item: TimelineRow["item"] }) {
 function History({
 	name,
 	detailsId,
+	detailsType,
 	events,
 	totals,
 	cutoff,
@@ -265,7 +269,15 @@ function History({
 	subjectId,
 }: Pick<
 	ActivityTimelineFrameProps,
-	"name" | "detailsId" | "today" | "workspaceSlug" | "subjectId" | "events" | "totals" | "cutoff"
+	| "name"
+	| "detailsId"
+	| "detailsType"
+	| "today"
+	| "workspaceSlug"
+	| "subjectId"
+	| "events"
+	| "totals"
+	| "cutoff"
 >) {
 	return (
 		<div className="space-y-3 border-t bg-muted/50 px-4 py-3 text-sm">
@@ -286,7 +298,9 @@ function History({
 			</ol>
 			{hasText(detailsId) && (
 				<InlineLink
-					render={<WorkLink workspaceSlug={workspaceSlug} itemId={detailsId} />}
+					render={
+						<WorkLink workspaceSlug={workspaceSlug} itemId={detailsId} itemType={detailsType} />
+					}
 					tone="action"
 					size="sm"
 				>
@@ -312,6 +326,9 @@ export function ActivityTimelineRow({
 			{...props}
 			detailsId={
 				isVisibleReference(work?.reference) && !item.hasLinkedWork ? item.itemId : undefined
+			}
+			detailsType={
+				isVisibleReference(work?.reference) ? typeOfReference(work.reference) : undefined
 			}
 			lastOccurredAt={item.lastOccurredAt}
 			name={work ? refText(work.reference, "named") : "unavailable work"}
@@ -343,6 +360,7 @@ export function ActivityTimelineFrame({
 	title,
 	name,
 	detailsId,
+	detailsType,
 	lastOccurredAt,
 	events,
 	omitted,
@@ -429,6 +447,7 @@ export function ActivityTimelineFrame({
 					<History
 						name={name}
 						detailsId={detailsId}
+						detailsType={detailsType}
 						events={events}
 						totals={totals}
 						cutoff={cutoff}

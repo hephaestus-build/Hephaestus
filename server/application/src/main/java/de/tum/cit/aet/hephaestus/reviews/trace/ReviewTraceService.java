@@ -118,7 +118,6 @@ public class ReviewTraceService {
                 detail.stopReason(),
                 detail.practices(),
                 detail.model(),
-                detail.runtime(),
                 detail.cost(),
                 detail.usage(),
                 results,

@@ -174,9 +174,9 @@ public final class SlackThreadTestSupport {
                 Objects.requireNonNull(connectionId));
         var result = practiceRows.result(work, account, summary);
         jdbc.update("""
-            INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
-            VALUES (?,?,?,'READY', '{"dependencies":"COMPLETE","identities":[],"repositories":[],"copiedJobs":[]}')
-            """, UUID.randomUUID(), workspaceId, work.job().getId());
+            UPDATE review_item SET detail='{"custody":{"complete":true,"refused":false,"repositoryIds":[],"sourceJobIds":[]}}'
+            WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?
+            """, workspaceId, result.getReviewId(), result.getPracticeId(), result.getItemId());
         return result;
     }
 
