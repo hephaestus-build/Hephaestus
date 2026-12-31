@@ -95,17 +95,17 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
         repository.setNativeId(4001L);
         read = GitLabAdmissionTestFixtures.permit(admission, WORKSPACE, repository, 7L);
         when(links.mayWrite(WORKSPACE, repository)).thenReturn(true);
-        when(issues.findLive(500L))
-                .thenReturn(LongStream.rangeClosed(1, PARENTS)
-                        .mapToObj(number -> {
-                            var parent = new GitLabIssue();
-                            parent.setId(number);
-                            parent.setIid((int) number);
-                            parent.setNativeId(100 + number);
-                            parent.setProject(repository);
-                            return parent;
-                        })
-                        .toList());
+        var parents = LongStream.rangeClosed(1, PARENTS).mapToObj(this::parent).toList();
+        when(issues.findLive(500L)).thenReturn(parents);
+    }
+
+    private GitLabIssue parent(long number) {
+        var parent = new GitLabIssue();
+        parent.setId(number);
+        parent.setIid((int) number);
+        parent.setNativeId(100 + number);
+        parent.setProject(repository);
+        return parent;
     }
 
     @Test
@@ -214,8 +214,7 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNotBeCompleteWhenACancelStopsTheRemovalAtTheLastParent() {
-        var first = issues.findLive(500L).getFirst();
-        when(issues.findLive(500L)).thenReturn(List.of(first));
+        when(issues.findLive(500L)).thenReturn(List.of(parent(1)));
         haveOneNote(parent -> true);
         var handle = mock(SyncExecutionHandle.class);
         var notes = notesWithoutTheStoredOne(parent -> {});

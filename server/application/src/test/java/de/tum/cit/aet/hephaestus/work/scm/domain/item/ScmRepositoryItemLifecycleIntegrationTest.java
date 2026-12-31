@@ -922,9 +922,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     /** The id of the repository that the tool gives, which the monitor names. Empty without the monitor. */
     private Optional<Long> monitoredId(Monitor monitor, Place repository) {
         return jdbc
-                .queryForList(
+                .query(
                         "SELECT native_id FROM " + repository.connectedTable() + " WHERE id=?",
-                        Long.class,
+                        (row, number) -> row.getLong(1),
                         monitor.id())
                 .stream()
                 .findFirst();

@@ -1848,10 +1848,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     private List<String> ways(String holder, long holderId, long nativeUserId) {
-        return jdbc.queryForList(
+        return jdbc.query(
                 "SELECT origin || ' ' || access_level FROM " + holder + " = ? AND user_id ="
                         + " (SELECT id FROM \"user\" WHERE provider_id = ? AND native_id = ?) ORDER BY 1",
-                String.class,
+                (row, number) -> row.getString(1),
                 holderId,
                 providerId,
                 nativeUserId);

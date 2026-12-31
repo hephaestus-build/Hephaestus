@@ -22,8 +22,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembership;
@@ -38,7 +36,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
@@ -87,14 +84,6 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
-
-    @Autowired
-    private RepositoryRepository repositoryRepository;
-
-    @Autowired
-    private ConnectedRepositoryRepository monitorRepository;
-
-    private static final AtomicLong repositoryIds = new AtomicLong(9700000);
 
     private User overlapUser;
     private User bobOnlyB;
@@ -582,27 +571,29 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         private void showsOnly(Workspace workspace, long reader, String... titles) {
             for (String filter : List.of("", "of=activity&" + PERIOD + "&")) {
-                assertThat(this.<List<String>>find(
-                                workspace, reader, "/items?" + filter + CHANGES, "$.content[*].reference.title"))
-                        .containsExactlyInAnyOrder(titles);
-                assertThat(this.<Integer>find(workspace, reader, "/counts?" + filter + CHANGES, "$.total.count"))
+                assertThat(find(workspace, reader, "/items?" + filter + CHANGES, "$.content[*].reference.title"))
+                        .asInstanceOf(InstanceOfAssertFactories.LIST)
+                        .containsExactlyInAnyOrder((Object[]) titles);
+                assertThat(find(workspace, reader, "/counts?" + filter + CHANGES, "$.total.count"))
                         .isEqualTo(titles.length);
             }
             String overview = "/overview?" + PERIOD;
-            assertThat(this.<List<String>>find(workspace, reader, overview, "$.items.content[*].reference.title"))
-                    .containsExactlyInAnyOrder(titles);
-            assertThat(this.<List<Integer>>find(
+            assertThat(find(workspace, reader, overview, "$.items.content[*].reference.title"))
+                    .asInstanceOf(InstanceOfAssertFactories.LIST)
+                    .containsExactlyInAnyOrder((Object[]) titles);
+            assertThat(find(
                             workspace,
                             reader,
                             overview,
                             "$.tools[*].counts[?(@.activity == 'PULL_REQUEST_OPENED')].total"))
+                    .asInstanceOf(InstanceOfAssertFactories.LIST)
                     .containsExactly(titles.length);
-            assertThat(this.<List<Integer>>find(
-                            workspace, reader, overview, "$.tools[*].open[?(@.type == 'github.pull_request')].total"))
+            assertThat(find(workspace, reader, overview, "$.tools[*].open[?(@.type == 'github.pull_request')].total"))
+                    .asInstanceOf(InstanceOfAssertFactories.LIST)
                     .containsExactly(titles.length);
         }
 
-        private <T> T find(Workspace workspace, long reader, String read, String path) {
+        private Object find(Workspace workspace, long reader, String read, String path) {
             return JsonPath.read(
                     Objects.requireNonNull(work(workspace, reader, read)
                             .isOk()

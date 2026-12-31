@@ -124,7 +124,9 @@ class GitLabLabelProcessorIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     /** GitLab's ids of the labels of this server. */
     private List<Long> storedIds() {
-        return jdbc.queryForList(
-                "SELECT native_id FROM gitlab.label WHERE provider_id = ?", Long.class, project.getProviderId());
+        return jdbc.query(
+                "SELECT native_id FROM gitlab.label WHERE provider_id = ?",
+                (row, number) -> row.getLong(1),
+                project.getProviderId());
     }
 }

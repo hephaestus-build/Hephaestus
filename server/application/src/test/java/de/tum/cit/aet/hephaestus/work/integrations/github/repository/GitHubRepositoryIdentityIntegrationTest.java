@@ -362,11 +362,6 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
                 monitorId));
     }
 
-    private long proofGeneration(long monitorId) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT proof_generation FROM github.connected_repository WHERE id = ?", Long.class, monitorId));
-    }
-
     private Repository repository(IdentityProvider provider, long nativeId) {
         Repository repository = new Repository();
         repository.setProviderId(Objects.requireNonNull(provider.getId()));

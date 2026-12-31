@@ -1740,12 +1740,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private void assertAppliedBeside(Runnable first, Runnable second, Place repository, long question, Answer answer)
             throws Exception {
         var erasing = HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbc, first, second);
-        var applied = CompletableFuture.supplyAsync(() -> service.apply(
-                question,
-                Objects.requireNonNull(repository.id()),
-                Objects.requireNonNull(github.getId()),
-                EMAIL,
-                answer));
+        var applied = CompletableFuture.supplyAsync(
+                () -> service.apply(question, repository.id(), Objects.requireNonNull(github.getId()), EMAIL, answer));
 
         erasing.commitAfter(applied);
 

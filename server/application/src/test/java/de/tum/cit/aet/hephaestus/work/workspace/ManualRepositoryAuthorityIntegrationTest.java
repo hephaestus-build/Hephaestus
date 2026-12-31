@@ -530,13 +530,13 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     /** The stored repositories and projects that the workspace follows. */
     private List<Long> followedPlaces(Workspace workspace) {
-        return proof.queryForList("""
+        return proof.query("""
                 SELECT p.id FROM github.repository p JOIN github.connected_repository c USING (provider_id, native_id)
                 WHERE c.workspace_id = ?
                 UNION ALL
                 SELECT p.id FROM gitlab.project p JOIN gitlab.connected_project c USING (provider_id, native_id)
                 WHERE c.workspace_id = ?
-                """, Long.class, workspace.getId(), workspace.getId());
+                """, (row, number) -> row.getLong(1), workspace.getId(), workspace.getId());
     }
 
     private boolean stored(String table, long id) {

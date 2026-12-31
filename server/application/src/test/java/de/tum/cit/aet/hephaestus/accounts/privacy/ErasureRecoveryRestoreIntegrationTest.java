@@ -3452,7 +3452,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /** Also of a connection that ended, which no reader of the application asks for. */
-    private List<Map<String, Object>> stoppedProjects(long workspaceId, long connectionId) {
+    private List<Map<String, @Nullable Object>> stoppedProjects(long workspaceId, long connectionId) {
         return PostgreSQLTestContainer.ownerJdbc().queryForList("""
                         SELECT native_id,receipt IS NULL AS spent FROM gitlab.stopped_project
                         WHERE workspace_id=? AND connection_id=? AND NOT included

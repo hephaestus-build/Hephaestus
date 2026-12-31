@@ -2061,9 +2061,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     private Optional<Long> shownItem(Workspace target, Project project) {
         return jdbc
-                .queryForList(
+                .query(
                         "SELECT id FROM item WHERE workspace_id = ? AND kind = ? AND source_id = ? AND removed_at IS NULL",
-                        Long.class,
+                        (row, number) -> row.getLong(1),
                         target.getId(),
                         ScmItemEvents.REPOSITORY.value(),
                         project.getId())

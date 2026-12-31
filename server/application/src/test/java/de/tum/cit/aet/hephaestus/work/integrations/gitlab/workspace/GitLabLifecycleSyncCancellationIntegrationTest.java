@@ -1321,7 +1321,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         return new GitLabProjectResponse(
                 "gid://gitlab/Project/" + first.getNativeId(),
                 first.getPathWithNamespace(),
-                first.getName(),
+                Objects.requireNonNull(first.getName()),
                 first.getWebUrl(),
                 null,
                 visibility,
@@ -1374,7 +1374,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
             var metadata = new GitLabProjectResponse(
                     "gid://gitlab/Project/" + repository.getNativeId(),
                     repository.getPathWithNamespace(),
-                    repository.getName(),
+                    Objects.requireNonNull(repository.getName()),
                     null,
                     null,
                     null,

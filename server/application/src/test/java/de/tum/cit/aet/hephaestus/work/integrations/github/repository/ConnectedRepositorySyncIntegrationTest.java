@@ -44,9 +44,9 @@ class ConnectedRepositorySyncIntegrationTest extends AbstractWorkspaceIntegratio
                 .findActive(workspaceId, IntegrationKind.GITHUB)
                 .orElseThrow()
                 .getId();
-        transactions.executeWithoutResult(status -> repositories
-                .add(workspaceId, connectionId, "course/repository", 7L)
-                .orElseThrow());
+        transactions.executeWithoutResult(
+                status -> assertThat(repositories.add(workspaceId, connectionId, "course/repository", 7L))
+                        .isPresent());
         id = repositories.find(workspaceId, connectionId, 7L).orElseThrow().id();
     }
 

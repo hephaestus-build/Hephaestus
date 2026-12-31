@@ -148,9 +148,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHu
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.HeadCheckRunsRecorder;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteEventHandler;
@@ -3771,8 +3773,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     private void checksPending(Prepared prepared) {
         var pull = pulls.pullRequest(Objects.requireNonNull(prepared.item().sourceId()));
         pull.observeHeadChecks(Objects.requireNonNull(pull.getHeadRefOid()), CheckState.PENDING, true);
-        context.getBean(de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository.class)
-                .saveAndFlush(pull);
+        context.getBean(PullRequestRepository.class).saveAndFlush(pull);
     }
 
     private String storedHead(Prepared prepared) {
@@ -6446,7 +6447,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         pull.setUpdatedAt(mergedAt);
         pull = pulls.saveAndFlush(pull);
         Instant approvedAt = mergedAt.minusSeconds(600);
-        var approval = approve(Objects.requireNonNull(pull.getId()), approver, approvedAt, "b".repeat(40));
+        var approval = approve(pull.getId(), approver, approvedAt, "b".repeat(40));
         var holder = repositoryItem(fixture);
         var ref = writer.upsert(
                 new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId()));
@@ -6616,8 +6617,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     /** The context of GitHub's processors, which take the stored repository of GitHub. No action means a sync. */
     private de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext gitHubContext(
             long workspaceId, long repositoryId, @Nullable String action) {
-        var repository = context.getBean(
-                        de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository.class)
+        var repository = context.getBean(RepositoryRepository.class)
                 .findById(repositoryId)
                 .orElseThrow();
         return action == null

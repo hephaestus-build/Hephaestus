@@ -709,9 +709,9 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
     /** GitLab's ids of the milestones of this server. */
     private List<Long> storedIds() {
-        return jdbc.queryForList(
+        return jdbc.query(
                 "SELECT native_id FROM gitlab.milestone WHERE provider_id = ?",
-                Long.class,
+                (row, number) -> row.getLong(1),
                 testRepository.getProviderId());
     }
 }

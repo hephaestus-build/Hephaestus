@@ -372,7 +372,8 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         running.run(() -> {
             refused(() -> writes.write(grant, rename));
             refused(() -> writes.writeLocal(rename));
-            refused(() -> writes.writeSettings(grant, rename::get));
+            refused(() ->
+                    writes.writeSettings(grant, () -> assertThat(rename.get()).isNotNull()));
             refuseProgress(workspaceId, targetId, running.source());
         });
 

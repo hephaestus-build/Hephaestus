@@ -168,10 +168,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "personal_model_assignment",
             "login_provider",
             "item", // Technical source references; personal proof is stored in the mapped result tables.
-            // Which connection reads an item, and until when.
-            "item_connection",
-            // The ids of changed source rows. A row lives only inside its transaction.
-            "item_stale",
             "practice",
             "review_batch_target",
             // Frozen practice/model configuration and typed readiness flags contain no person or captured words.
@@ -210,7 +206,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "github.repository",
             "github.stopped_repository",
             "github.team",
-            "github.webhook_redelivery_position",
             "github.workspace_organization",
             "github.workspace_team",
             // Groups, projects, labels and the links between items of GitLab, and what a workspace follows of them.

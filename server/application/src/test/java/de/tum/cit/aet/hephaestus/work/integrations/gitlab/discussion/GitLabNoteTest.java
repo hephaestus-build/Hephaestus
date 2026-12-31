@@ -437,7 +437,7 @@ class GitLabNoteTest extends BaseUnitTest {
     /** The database marks a row that the erasure blanked. GitLab still gives the words, and no write brings them back. */
     @Test
     void shouldNotFillAnErasedNoteAgain() {
-        ReflectionTestUtils.setField(storedNote(On.ISSUE, storedParent(On.ISSUE)), "authoredTextErased", Boolean.TRUE);
+        ReflectionTestUtils.setField(storedNote(On.ISSUE, storedParent(On.ISSUE)), "authoredTextErased", true);
 
         assertThat(Objects.requireNonNull(deliver(On.ISSUE, EDITOR, AUTHOR)).outcome())
                 .isEqualTo(Outcome.WITHHELD);
