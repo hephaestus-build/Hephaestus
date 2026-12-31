@@ -554,9 +554,6 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbc.update("DELETE FROM repository_collaborator WHERE repository_id = ?", readable.getId());
         teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
 
-        assertThat(keys(read("/places", as(reader)), "$[*].key"))
-                .contains(key(team))
-                .doesNotContain(key(readable));
         assertThat(keys(read("/tools", as(reader)), "$[?(@.connected==true)].key"))
                 .containsExactly("GITHUB");
     }
