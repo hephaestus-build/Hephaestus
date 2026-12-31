@@ -433,7 +433,9 @@ A suspended workspace can be deleted too.
 3. Read what the dialog says that deletion erases and what survives.
 4. Enter the short name of the workspace, and select **Delete workspace** again.
    If you have not signed in recently, Hephaestus then asks you to sign in again.
-   If a sync or a review still runs, Hephaestus refuses the deletion. Wait for it to end, and try again.
+   A review that waits or runs ends with the workspace.
+   Hephaestus refuses the deletion while a sync runs, or while it cannot tell whether one of its comments arrived.
+   It then says what to do first.
 
 Hephaestus also removes what it installed at each provider: the GitHub App installation, the GitLab webhooks and the Outline webhook subscription.
 It removes the Slack bot token too, if no other Hephaestus workspace uses the same Slack workspace.
