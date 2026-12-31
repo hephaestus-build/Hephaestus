@@ -134,14 +134,18 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
         assertThat(posted).hasSize(3).allMatch(CopyReceipt::acknowledged);
         var footer = ScmFeedbackFixtures.formatter().footer(TARGET.item());
 
-        assertThat(writer.changeWords(TARGET, posted, body -> footer.edited(body, "Other words.", false, edit)))
+        for (var copy : posted)
+            assertThat(writer.words(TARGET, copy).orElseThrow())
+                    .containsOnlyOnce(ScmCommentFormatter.provenanceLine("a.b.c"));
+        assertThat(writer.changeWords(
+                        TARGET, posted, body -> footer.edited(body, "Other words.", false, edit, "d.e.f")))
                 .hasSize(3)
                 .allMatch(update -> update.kind() == CopyUpdateKind.EDITED);
 
         for (var copy : posted)
             assertThat(writer.words(TARGET, copy).orElseThrow())
-                    .contains("Other words.", "key=" + key, edit)
-                    .doesNotContain("Close the stream.", "Two remarks.");
+                    .contains("Other words.", "key=" + key, edit, ScmCommentFormatter.provenanceLine("d.e.f"))
+                    .doesNotContain("Close the stream.", "Two remarks.", "a.b.c");
         assertThat(writer.findPosted(TARGET, texts)).hasSize(3).allMatch(CopyReceipt::acknowledged);
         assertThat(writer.delete(TARGET, posted)).allMatch(update -> update.kind() == CopyUpdateKind.GONE);
         assertThat(writer.words(TARGET, posted.getFirst())).isEmpty();
@@ -154,7 +158,9 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
                         ScmFeedbackFixtures.copyId("summary"),
                         "Two remarks.",
                         key + ":summary",
-                        DeliveryKeys.actionMarker(key, "summary")),
+                        DeliveryKeys.actionMarker(key, "summary"),
+                        null,
+                        "a.b.c"),
                 List.of(
                         declared(key, "n0", new CommentAnchor("new.java", null, 21, CommentAnchor.Side.NEW)),
                         declared(key, "n1", new CommentAnchor("new.java", null, null, null))));
@@ -166,7 +172,8 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
                 anchor,
                 "Close the stream.",
                 key + ":" + part,
-                DeliveryKeys.actionMarker(key, part));
+                DeliveryKeys.actionMarker(key, part),
+                "a.b.c");
     }
 
     @Test

@@ -8,14 +8,9 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
 
-public interface InlineCommentWriter {
+/** Writes comments on lines of the work, and changes or removes them. {@link PostedCommentReader} has its reads. */
+public interface InlineCommentWriter extends PostedCommentReader {
     IntegrationKind kind();
-
-    /**
-     * Reads the work's head from the provider, not from this server's copy, which can miss a push: an event still
-     * waiting in the inbox, or one lost during a restart. A send asks once, before it writes a package.
-     */
-    LiveHead liveHead(CommentTarget target);
 
     CopyWriteResult postPackage(CommentTarget target, CommentBatch publication, CopyWriteFence fence);
 
@@ -37,15 +32,7 @@ public interface InlineCommentWriter {
         return publication.notSent(reason);
     }
 
-    @Nullable
-    List<CopyReceipt> findPosted(CommentTarget target, CommentBatch publication);
-
     List<CopyUpdateReceipt> retract(CommentTarget target, List<CopyReceipt> copies);
-
-    /** Checks whether the recorded comment carries the marker of an earlier edit, without writing to the provider. */
-    default @Nullable CopyReceipt confirmEarlierComment(CommentTarget target, CopyReceipt address, String marker) {
-        return null;
-    }
 
     /**
      * Writes new text into these comments of Hephaestus, the summary too. A comment of another account stays as it is.
@@ -54,15 +41,6 @@ public interface InlineCommentWriter {
      */
     default List<CopyUpdateReceipt> changeWords(
             CommentTarget target, List<CopyReceipt> copies, UnaryOperator<String> words) {
-        throw new UnsupportedOperationException();
-    }
-
-    /**
-     * The present text of one comment of Hephaestus; empty when the comment is gone.
-     *
-     * @throws FeedbackDeliveryException when a read proved neither
-     */
-    default Optional<String> words(CommentTarget target, CopyReceipt copy) {
         throw new UnsupportedOperationException();
     }
 

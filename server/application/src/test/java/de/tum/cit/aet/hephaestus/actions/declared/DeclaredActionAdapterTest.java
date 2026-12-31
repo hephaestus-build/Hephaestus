@@ -283,6 +283,7 @@ class DeclaredActionAdapterTest {
                 Account.APP,
                 null,
                 mapper.valueToTree(Map.of("text", "Seen")),
+                Map.of("text", "record of Seen"),
                 serverAsked));
     }
 
@@ -296,6 +297,7 @@ class DeclaredActionAdapterTest {
                 Account.APP,
                 null,
                 mapper.valueToTree(Map.of("stamp", stampId)),
+                Map.of(),
                 false));
     }
 

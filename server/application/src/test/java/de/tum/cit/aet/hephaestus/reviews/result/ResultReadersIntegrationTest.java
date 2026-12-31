@@ -264,7 +264,7 @@ class ResultReadersIntegrationTest extends BaseIntegrationTest {
                 .put("mentor", session)
                 .put("token", "turn-" + person);
         request.putArray("entries").add(new EntryKey(problem, People.person(person), Place.PRIVATE).text());
-        JsonNode taken = together.call(workspace, session, "take", "turn-" + person, request);
+        JsonNode taken = together.call(workspace, session, "take", "turn-" + person, request, null);
         assertThat(taken.path("ok").asBoolean()).isTrue();
         return taken.path("evidence");
     }

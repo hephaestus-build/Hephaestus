@@ -54,6 +54,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -146,7 +147,7 @@ class RunOutcomesTest {
                         .sealedFeedbackMode(FeedbackMode.AUTOMATIC)
                         .build()));
         when(items.lockAssignment(7, review.getId(), 5, 9)).thenReturn(Optional.of(reviewItem));
-        return new RunAuthority.Locked(review, run, List.of(target), Map.of(5L, snapshot), Set.of());
+        return new RunAuthority.Locked(review, run, List.of(target), Map.of(5L, snapshot), Set.of(), Set.of());
     }
 
     private ObjectNode answer() {
@@ -288,6 +289,29 @@ class RunOutcomesTest {
     }
 
     @Test
+    void shouldStoreNoResultAboutAPersonWhoIsWithheldAndAnswerAReplayTheSameWay() {
+        var selected = selected();
+        var locked =
+                new RunAuthority.Locked(review, run, List.of(target), selected.assignments(), Set.of(), Set.of(13L));
+        var body = answer().put("review", review.getId().toString());
+
+        var first = outcomes.close(locked, body, evidence);
+
+        assertThat(first.path("closure").propertyNames())
+                .containsExactlyInAnyOrder("review", "target", "kind", "reason");
+        assertThat(first.at("/closure/kind").asString()).isEqualTo("unchecked");
+        assertThat(first.at("/closure/reason").asString()).isEqualTo("WITHHELD");
+        assertThat(target.getResultId()).isNull();
+        assertThat(target.getReason()).isEqualTo("WITHHELD");
+        assertThat(target.getClosure()).isNotNull();
+        assertThat(Objects.requireNonNull(target.getClosure()).has("judgment")).isFalse();
+        // The person may be reviewed again when the engine repeats its call. The stored end stands.
+        assertThat(outcomes.close(selected, body, evidence)).isEqualTo(first);
+        verifyNoInteractions(admission);
+        verify(events).publishEvent(withoutResult(target, 5, 6, 13L, "WITHHELD"));
+    }
+
+    @Test
     void shouldKeepTheFeedbackModeOfTheFirstResult() {
         when(admission.admit(eq(7L), eq(review), any(), any()))
                 .thenReturn(new ResultAdmission.Admitted(
@@ -311,7 +335,7 @@ class RunOutcomesTest {
         var other = new ReviewTarget(run, 5, 6, 9, 15L, "AUTHOR");
         var otherPractice = new ReviewTarget(run, 8, 10, 9, 15L, "AUTHOR");
         var locked = new RunAuthority.Locked(
-                review, run, List.of(target, other, otherPractice), selected.assignments(), Set.of());
+                review, run, List.of(target, other, otherPractice), selected.assignments(), Set.of(), Set.of());
 
         outcomes.close(locked, answer(), evidence);
         assertThat(reviewItem.getState()).isEqualTo(ReviewItemState.JUDGED);
@@ -486,7 +510,7 @@ class RunOutcomesTest {
         target.close("first", answer(), result, null, Instant.EPOCH);
         var other = new ReviewTarget(run, 5, 6, 9, 15L, "AUTHOR");
         var both = List.of(target, other);
-        var locked = new RunAuthority.Locked(review, run, both, selected.assignments(), Set.of());
+        var locked = new RunAuthority.Locked(review, run, both, selected.assignments(), Set.of(), Set.of());
         var entityManager = mock(EntityManager.class);
         ReflectionTestUtils.setField(outcomes, "entityManager", entityManager);
         when(runs.findByWorkspaceIdAndReviewId(7, review.getId())).thenReturn(List.of(run));
@@ -540,7 +564,7 @@ class RunOutcomesTest {
         target.close("first", answer(), result, null, Instant.EPOCH);
         var other = new ReviewTarget(run, 5, 6, 9, 15L, "AUTHOR");
         var both = List.of(target, other);
-        var locked = new RunAuthority.Locked(review, run, both, selected.assignments(), Set.of());
+        var locked = new RunAuthority.Locked(review, run, both, selected.assignments(), Set.of(), Set.of());
         when(runs.findByWorkspaceIdAndReviewId(7, review.getId())).thenReturn(List.of(run));
         when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(both);
         assertThat(outcomes.reconcile(locked, "absent")).isFalse();
@@ -666,7 +690,7 @@ class RunOutcomesTest {
         when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(selected);
         when(items.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(7, review.getId()))
                 .thenReturn(members);
-        var locked = new RunAuthority.Locked(review, run, selected, Map.of(), Set.of());
+        var locked = new RunAuthority.Locked(review, run, selected, Map.of(), Set.of(), Set.of());
         assertThat(outcomes.reconcile(locked, "finished")).isTrue();
     }
 

@@ -156,6 +156,8 @@ class RuntimeStarts {
                                 && request.revision().equals(review.getItemVersion()),
                         "stale");
                 if (held.run().getStartAckAt() != null) return Optional.empty();
+                // Another run can have started the review.
+                require(!held.withheldWhole(), "denied");
                 if (review.getRuntimePin() == null) {
                     review.setRuntimeManifestId(UUID.fromString(text(pin.path("manifest"), "id")));
                     review.setRuntimePin(pin);

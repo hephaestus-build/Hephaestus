@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Asked;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Change;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Input;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Allowed;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Call;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.declared.ToolActionRows.Stored;
 import de.tum.cit.aet.hephaestus.actions.silentmode.SilentModeService;
@@ -106,12 +107,20 @@ public class DeclaredActions {
             @Nullable Long personAccountId,
             Map<String, String> inputs,
             List<String> quotes,
+            Provenance provenance,
             String key,
             Instant causeAt) {
         public Proposal {
             inputs = Map.copyOf(inputs);
             quotes = List.copyOf(quotes);
         }
+    }
+
+    /** Signs the words of a text. The tool gets the record beside the text, where it can hold one. */
+    @FunctionalInterface
+    public interface Provenance {
+        /** The signed record of exactly these words. */
+        String sign(String text);
     }
 
     public sealed interface Proposed {
@@ -209,6 +218,8 @@ public class DeclaredActions {
         if (heldBack(proposal.causeAt())) return new Proposed.Refused(HELD_BACK);
         var policy = FeedbackTextPolicy.suppliedBy(proposal.quotes());
         Map<String, String> inputs = new LinkedHashMap<>();
+        // The words of each text that goes to the tool, by the name of its record.
+        Map<String, String> words = new LinkedHashMap<>();
         @Nullable String targetKey = null;
         for (String given : proposal.inputs().keySet()) {
             if (declaration.inputs().stream().noneMatch(input -> input.name().equals(given)))
@@ -227,12 +238,15 @@ public class DeclaredActions {
                     var refusal = policy.refusal(Map.of("the input " + input.name(), value));
                     if (refusal != null) return new Proposed.Refused(refusal.repair());
                     inputs.put(input.name(), value);
+                    words.put(input.name(), value);
                 }
                 case NOTES -> {
                     Map<String, String> texts = new LinkedHashMap<>();
                     try {
-                        for (ActionNote note : ActionNote.read(mapper, value))
+                        for (ActionNote note : ActionNote.read(mapper, value)) {
+                            words.put(Call.note(input.name(), texts.size()), note.text());
                             texts.put("note " + (texts.size() + 1) + " of the input " + input.name(), note.text());
+                        }
                     } catch (ActionNote.Malformed malformed) {
                         return new Proposed.Refused(malformed.reason());
                     }
@@ -277,6 +291,8 @@ public class DeclaredActions {
                 target.item(),
                 targetKey,
                 now));
+        Map<String, String> records = new LinkedHashMap<>();
+        words.forEach((of, text) -> records.put(of, proposal.provenance().sign(text)));
         var payload = new DeclaredActionAdapter.Payload(
                 proposal.key(),
                 tool,
@@ -286,6 +302,7 @@ public class DeclaredActions {
                 proposal.as(),
                 proposal.personAccountId(),
                 mapper.valueToTree(inputs),
+                records,
                 false);
         outbox.enqueue(ActionRequest.keyedByIdempotency(
                 kind,
@@ -393,6 +410,7 @@ public class DeclaredActions {
                 Account.APP,
                 null,
                 mapper.valueToTree(Map.of(own.name(), stored.nativeId())),
+                Map.of(),
                 true);
         outbox.enqueue(ActionRequest.keyedByIdempotency(
                 kind,
