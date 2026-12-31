@@ -48,7 +48,6 @@ class RuntimeController {
             "trial",
             "unknown",
             "unbound",
-            "paused",
             "outOfOrder");
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY, DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
