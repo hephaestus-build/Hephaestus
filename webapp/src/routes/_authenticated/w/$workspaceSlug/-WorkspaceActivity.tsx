@@ -90,11 +90,16 @@ export function WorkspaceActivity() {
 
 /** The work in the tools that share one list. */
 function SharedWork({ workspaceSlug, frame }: { workspaceSlug: string; frame: WorkFrameOf }) {
-	const charts = useWorkspaceCharts(workspaceSlug);
+	const { person } = Route.useSearch();
 	return frame({
-		insights: <WorkCharts {...charts} {...CHART_LINKS} />,
+		// The charts count the work of everyone, which is not the work of the chosen person.
+		insights: person === undefined && <WorkspaceCharts workspaceSlug={workspaceSlug} />,
 		list: <WorkTablePart workspaceSlug={workspaceSlug} />,
 	});
+}
+
+function WorkspaceCharts({ workspaceSlug }: { workspaceSlug: string }) {
+	return <WorkCharts {...useWorkspaceCharts(workspaceSlug)} {...CHART_LINKS} />;
 }
 
 function useWorkspaceCharts(workspaceSlug: string) {

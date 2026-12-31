@@ -182,7 +182,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                 order -> {
                     assertThat(results(current.get())).as("results, %s", order).isZero();
                     // The review that stored first was still running, so it stops too.
-                    assertThat(state(current.get())).as("review, %s", order).isEqualTo(tuple("RUNNING", true));
+                    assertThat(state(current.get())).as("review, %s", order).isEqualTo(tuple("CANCELLED", true));
                     if (order == Order.ERASER_FIRST)
                         assertThat(refused.get()).as("the late result").isInstanceOf(IllegalArgumentException.class);
                     else assertThat(refused.get()).as("the early result").isNull();
@@ -227,7 +227,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(outcome.secondWaited()).isTrue();
         assertThat(jdbc.queryForList("SELECT id FROM slack_thread WHERE id=?", Long.class, source(review)))
                 .isEmpty();
-        assertThat(state(review)).isEqualTo(tuple("RUNNING", true));
+        assertThat(state(review)).isEqualTo(tuple("CANCELLED", true));
         assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
         assertThat(results(review)).isZero();
         if (eraserFirst) assertThat(refused.get()).isInstanceOf(IllegalArgumentException.class);
@@ -260,7 +260,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
         erase(ErasedWork.of(new ItemKind("chat.thread"), List.of(source(erasedThread))), () -> {});
 
-        assertThat(state(erasedThread)).isEqualTo(tuple("RUNNING", true));
+        assertThat(state(erasedThread)).isEqualTo(tuple("CANCELLED", true));
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", false));
 
         long stranger = Objects.requireNonNull(data.member(workspace).getId());
@@ -268,7 +268,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", false));
 
         erase(ErasedWork.THREADS.about(Objects.requireNonNull(keptThread.developerId()), null), () -> {});
-        assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", true));
+        assertThat(state(keptThread)).isEqualTo(tuple("CANCELLED", true));
     }
 
     @Test
@@ -455,7 +455,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         transactions.executeWithoutResult(status ->
                 modules.forEach(module -> module.eraseDocuments(connection.toRef(), List.of(source(erased)), reason)));
 
-        assertThat(state(erased)).isEqualTo(tuple("RUNNING", stopped));
+        assertThat(state(erased)).isEqualTo(tuple(stopped ? "CANCELLED" : "RUNNING", stopped));
         assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
     }
 
@@ -628,6 +628,13 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                 if (cause instanceof SQLException) throw refusal;
             refused.set(refusal);
         }
+    }
+
+    private Tuple member(ReviewAdmissionData.Pending pending) {
+        return sql.sql("SELECT state,reason FROM review_item WHERE review_id=:id")
+                .param("id", pending.review().getId())
+                .query((row, number) -> tuple(row.getString(1), row.getString(2)))
+                .single();
     }
 
     private int results(ReviewAdmissionData.Pending pending) {

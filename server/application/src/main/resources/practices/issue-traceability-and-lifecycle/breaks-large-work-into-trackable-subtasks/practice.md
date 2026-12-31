@@ -44,9 +44,9 @@ This is a gate. Record DOES_NOT_APPLY, name the case, and stop when: the issue i
 
 ## Sources
 Your context is the issue only; there is no diff or code.
-1. The title and the WHOLE body (`context/description.md`): every section, checklist and enumerated list. It establishes whether the work is large (separable deliverables, epic framing) and whether a checklist or a set of framed child issues breaks it down. It never establishes largeness from title length or tone alone.
-2. The labels and the sub-issue rollup (`context/metadata.json`): a label such as epic or tracking, and the `sub_issues_total` / `sub_issues_completed` figures. A non-zero rollup is a tracked sub-issue tree; a null or missing figure is unknown, never zero. The labels establish the framing the issue chose; they never by themselves establish that a breakdown exists.
-3. The comments (`context/comments.json`): a later comment can supply the breakdown or the child issues. They establish a breakdown on that surface; they never establish one the text does not show.
+1. The title and the WHOLE body: every section, checklist and enumerated list. It establishes whether the work is large (separable deliverables, epic framing) and whether a checklist or a set of framed child issues breaks it down. It never establishes largeness from title length or tone alone.
+2. The labels and the sub-issue rollup: a label such as epic or tracking, and the total and completed sub-issue figures. A non-zero rollup is a tracked sub-issue tree; a null or missing figure is unknown, never zero. The labels establish the framing the issue chose; they never by themselves establish that a breakdown exists.
+3. The comments: a later comment can supply the breakdown or the child issues. They establish a breakdown on that surface; they never establish one the text does not show.
 An image in the body: read its caption and the sentence around it. An external link: nothing. Before concluding that no breakdown exists, scan ALL three surfaces. If the body or the comments were not captured, report a collection gap and record no result.
 
 ## Judge
