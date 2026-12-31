@@ -1,23 +1,19 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.DiscussionRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteRemoval;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.NoteRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabDeletedIssues;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItem;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItems;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.common.RepeatedOutage;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.DeletedComments;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Clock;
@@ -30,7 +26,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -47,16 +42,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class GitLabNoteReconciliationService {
     private final GitLabOrganizationLinkService organizationLinks;
     private final GitLabProjectAdmission admission;
-    private final GitLabDeletedItems deletedItems;
     private final DeletedComments deletedComments;
     private final GitLabIssueRepository issues;
     private final MergeRequestRepository mergeRequests;
     private final NoteRepository storedNotes;
     private final DiscussionRepository discussions;
     private final GitLabNoteClient notes;
-    private final ItemIndexService items;
+    private final GitLabNoteRemoval removal;
     private final TransactionTemplate transactions;
-    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     /** {@code unverified} counts the parents whose notes could not be checked; the next reconciliation checks them. */
@@ -213,37 +206,7 @@ public class GitLabNoteReconciliationService {
                 if (cancellation.stopsHere()
                         || !admission.hold(read)
                         || !organizationLinks.mayWriteRepository(workspaceId, repository)) return 0;
-                // The writers of a note hold this row, so none of them stores a note between the two steps.
-                boolean held = parent instanceof MergeRequest
-                        ? mergeRequests.lockById(parent.getId()).isPresent()
-                        : issues.lockById(parent.getId()).isPresent();
-                if (!held) return 0;
-                deletedItems.add(repository.getId(), GitLabDeletedItem.Kind.NOTE, missingNativeIds);
-                int count = stale.isEmpty()
-                        ? 0
-                        : storedNotes.deleteListed(
-                                parent.getId(),
-                                stale.stream().map(NoteRepository.Listed::getId).toList());
-                boolean emptied = !localDiscussions.isEmpty() && discussions.deleteEmpty(localDiscussions) > 0;
-                if (count > 0) {
-                    var context = EventContext.forSync(
-                            workspaceId, repository.ref(), IdentityProviderType.GITLAB, clock.instant());
-                    for (var note : stale)
-                        events.publishEvent(
-                                note.isOnChanges()
-                                        ? new ScmDomainEvent.ReviewCommentDeleted(
-                                                note.getId(),
-                                                parent.getId(),
-                                                Long.toString(note.getNativeId()),
-                                                context)
-                                        : new ScmDomainEvent.CommentDeleted(
-                                                note.getId(),
-                                                parent.getId(),
-                                                Long.toString(note.getNativeId()),
-                                                context));
-                }
-                if (count > 0 || emptied) items.refresh(parent.itemKind(), List.of(parent.getId()));
-                return count;
+                return removal.remove(parent, stale, localDiscussions, workspaceId, clock.instant());
             });
             // A cancel can also stop the removal itself, and the notes of this parent then stay.
             return new Outcome(Objects.requireNonNull(removed), cancellation.stopsHere(), 0);
