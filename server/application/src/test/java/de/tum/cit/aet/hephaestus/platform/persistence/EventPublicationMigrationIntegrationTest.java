@@ -248,7 +248,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldResolveEveryPublicationWhenTheModulesGetTheirNames() throws Exception {
-        verifyMove("module-names", MODULE_NAMES, 27, 18, "moved", UnaryOperator.identity());
+        verifyMove("module-names", MODULE_NAMES, 17, 14, "moved", UnaryOperator.identity());
     }
 
     @Test
@@ -349,7 +349,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
             migration.execute(log, liquibase.getDatabase());
 
             assertThat(waiting.read(jdbc)).isEqualTo(change.after());
-            assertRegistered(waiting.read(jdbc), registeredHandlers());
+            assertRegistered(today(waiting.read(jdbc), "integrations-folders"), registeredHandlers());
             assertThat(untouched.read(jdbc)).isEqualTo(other);
 
             if (change.after().equals(COMMAND_ANSWER.after())) {
@@ -511,7 +511,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
             }
         }
         for (var moved : List.of(CREDENTIAL_LISTENER, ACTIVATION_LISTENER, COMMAND_ANSWER)) {
-            if (moved.before().equals(current)) return moved.after();
+            if (moved.before().equals(current)) return today(moved.after(), "integrations-folders");
         }
         return current;
     }
