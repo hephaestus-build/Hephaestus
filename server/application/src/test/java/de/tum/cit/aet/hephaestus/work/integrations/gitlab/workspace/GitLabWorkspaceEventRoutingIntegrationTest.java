@@ -106,7 +106,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.MemberOrigin;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuetype.GitLabIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabRepositorySelectionService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
