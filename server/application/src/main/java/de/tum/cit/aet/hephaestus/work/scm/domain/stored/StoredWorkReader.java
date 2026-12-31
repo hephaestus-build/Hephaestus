@@ -1,0 +1,94 @@
+package de.tum.cit.aet.hephaestus.work.scm.domain.stored;
+
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/** The stored work of every source-control tool. The rows of all tools have ids of one sequence. */
+@Component
+@RequiredArgsConstructor
+public class StoredWorkReader {
+    private final List<ToolStoredWork> tools;
+    private final List<ToolStoredDiscussions> discussions;
+
+    public Optional<StoredIssue> issue(long id) {
+        return one(tools, tool -> tool.issue(id));
+    }
+
+    public Optional<StoredChange> change(long id) {
+        return one(tools, tool -> tool.change(id));
+    }
+
+    public List<StoredIssue> closedBy(long changeId) {
+        return all(tools, tool -> tool.closedBy(changeId));
+    }
+
+    public List<StoredIssue> issues(long repositoryId, Collection<Integer> numbers) {
+        return numbers.isEmpty() ? List.of() : all(tools, tool -> tool.issues(repositoryId, numbers));
+    }
+
+    public Map<Integer, Long> changesNumbered(long repositoryId, Collection<Integer> numbers) {
+        if (numbers.isEmpty()) return Map.of();
+        return tools.stream()
+                .flatMap(tool -> tool.changesNumbered(repositoryId, numbers).entrySet().stream())
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    public Optional<StoredReview> review(long id) {
+        return reviews(List.of(id)).stream().findFirst();
+    }
+
+    public List<StoredReview> reviews(Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : all(tools, tool -> tool.reviews(ids));
+    }
+
+    public Optional<StoredRepository> repository(long id) {
+        return repositories(List.of(id)).stream().findFirst();
+    }
+
+    public List<StoredRepository> repositories(Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : all(tools, tool -> tool.repositories(ids));
+    }
+
+    public Optional<StoredDiscussion> discussion(long workId) {
+        return one(discussions, tool -> tool.state(workId));
+    }
+
+    public List<StoredMessage> messages(long workId) {
+        return all(discussions, tool -> tool.messages(workId));
+    }
+
+    public List<StoredLineComment> lineComments(long changeId, int limit) {
+        return all(discussions, tool -> tool.lineComments(changeId, limit));
+    }
+
+    public List<StoredThread> threads(long changeId) {
+        return all(discussions, tool -> tool.threads(changeId));
+    }
+
+    public List<StoredReview> reviewsOf(long changeId) {
+        return all(discussions, tool -> tool.reviewsOf(changeId));
+    }
+
+    public Set<DiscussionEntries.Entry> present(long workId, Set<DiscussionEntries.Entry> entries) {
+        if (entries.isEmpty()) return Set.of();
+        return discussions.stream()
+                .flatMap(tool -> tool.present(workId, entries).stream())
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    private static <T, A> Optional<A> one(List<T> tools, Function<T, Optional<A>> read) {
+        return tools.stream().flatMap(tool -> read.apply(tool).stream()).findFirst();
+    }
+
+    private static <T, A> List<A> all(List<T> tools, Function<T, List<A>> read) {
+        return tools.stream().flatMap(tool -> read.apply(tool).stream()).toList();
+    }
+}

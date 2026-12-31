@@ -27,7 +27,6 @@ public record StoredChange(
         @Nullable User mergedBy,
         @Nullable Counts counts,
         @Nullable String reviewDecision,
-        @Nullable ObjectNode checks,
-        StoredDiscussion discussion) {
+        @Nullable ObjectNode checks) {
     public record Counts(int additions, int deletions, int changedFiles) {}
 }
