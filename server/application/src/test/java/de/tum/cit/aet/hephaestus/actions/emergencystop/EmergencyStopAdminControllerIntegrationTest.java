@@ -178,6 +178,30 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
                 .hasValueSatisfying(at -> assertThat(at).isAfter(stoppedAt));
     }
 
+    /** Only the shared lock shows the stop that is not committed yet: silent mode itself is still off then. */
+    @Test
+    void shouldRefuseToTurnSilentModeOffWhileAStopCommits() throws Exception {
+        body(send(
+                HttpMethod.DELETE,
+                admin,
+                body(send(HttpMethod.PUT, admin, null)).etag()));
+        String tag = silentTag();
+        var stopping = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.update("UPDATE emergency_stop SET engaged = TRUE, stopped_at = now() WHERE id = 1"));
+
+        var off = CompletableFuture.supplyAsync(() -> turnSilentModeOff(tag)
+                .expectBody(Void.class)
+                .returnResult()
+                .getStatus()
+                .value());
+        stopping.commitAfter(off);
+
+        assertThat(off.get()).isEqualTo(409);
+        assertThat(silentMode.isSilentModeEngaged()).isTrue();
+    }
+
     private static EmergencyStopDTO body(WebTestClient.ResponseSpec response) {
         return Objects.requireNonNull(response.expectStatus()
                 .isOk()

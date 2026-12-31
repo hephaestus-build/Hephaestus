@@ -81,6 +81,9 @@ when releasing the brake. Provider gateways enforce it independently from result
 
 The emergency stop and silent mode are two rows. Silent mode holds back only what goes out.
 `EmergencyStopService` turns silent mode on in the transaction of the stop. While the stop is on, `SilentModeService` refuses to turn silent mode off, with status 409.
+
+Both changes lock the row of the stop first, so silent mode cannot go off while a stop begins.
+
 The release ends only the stop. Silent mode stays on until an admin turns it off.
 
 Feedback that was queued before that is [not sent later](./outbox.mdx).
