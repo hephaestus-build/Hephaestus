@@ -30413,7 +30413,7 @@ components:
         \ not name."
       examples:
       - APP
-      - SLACK
+      - TOOL
       - SYSTEM
     ConversationEntryVote:
       type: string

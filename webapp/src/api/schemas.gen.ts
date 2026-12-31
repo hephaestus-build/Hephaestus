@@ -3890,7 +3890,7 @@ export const ConversationEntrySlackDeliverySchema = {
 export const ConversationEntrySurfaceSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["APP", "SLACK", "SYSTEM"],
+	examples: ["APP", "TOOL", "SYSTEM"],
 } as const;
 
 export const ConversationEntryVoteSchema = {
