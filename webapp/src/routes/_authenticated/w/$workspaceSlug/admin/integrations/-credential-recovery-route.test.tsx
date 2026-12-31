@@ -474,7 +474,7 @@ describe("connecting another tool", () => {
 	it("keeps what was typed when GitLab refuses a token or fails, and runs the step again", async () => {
 		const { entry } = mockConnection("GITHUB", 42);
 		serveRead("*/workspaces/acme/connections/catalog", [entry, offer("GITLAB")]);
-		serveRead("*/workspaces/providers", {
+		serveRead("*/api/tools", {
 			creationPolicy: "SELF_SERVICE",
 			available: [{ kind: "GITLAB", setupUrl: "https://gitlab.example.org" }],
 		});

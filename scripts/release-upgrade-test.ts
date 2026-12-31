@@ -184,8 +184,14 @@ interface AgentRuntime {
 /** The previous release's server and agent runtime in one JVM, as the release runs them. */
 function agentRuntimeEnvironment(agentRuntime: AgentRuntime | undefined): string[] {
 	if (agentRuntime === undefined) {
-		// Exercise the server/database upgrade without sandboxes. Only a release with sandboxes reads this name.
-		return ["--env", "AGENT_ENABLED=false"];
+		// Exercise the server/database upgrade without sandboxes. Only a release with sandboxes reads this name, and
+		// it refuses to start without one, also when its agent is off.
+		return [
+			"--env",
+			"AGENT_ENABLED=false",
+			"--env",
+			`HEPHAESTUS_SANDBOX_KUBERNETES_NAMESPACE=${runId}`,
+		];
 	}
 	return [
 		"--env",
