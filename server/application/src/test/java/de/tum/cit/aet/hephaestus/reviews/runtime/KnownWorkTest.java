@@ -16,8 +16,10 @@ import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence.Writers;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,6 +84,18 @@ class KnownWorkTest {
                         """.formatted(told)));
     }
 
+    /** The statement rests on all quotes of the problem. The run gets neither the ended one nor the one of other work. */
+    @Test
+    void shouldNameTheWritersOfEveryQuoteThatTheProblemRestsOn() {
+        var ended = quote(ITEM, null, "writer of the ended quote", null);
+        var elsewhere = quote(ITEM + 1, "words of other work", null, 21L);
+        when(evidence.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(anyLong(), any()))
+                .thenReturn(List.of(quote(ITEM, "return 1;"), ended, elsewhere));
+
+        assertThat(known.tell(run, List.of(target), ignored -> wire))
+                .isEqualTo(new Writers(Set.of("writer of the ended quote"), Set.of(21L)));
+    }
+
     @Test
     void shouldTellWhatTheEarlierRunSaidAboutTheSameTargetOnly() {
         var before = answered(PERSON);
@@ -129,6 +143,10 @@ class KnownWorkTest {
     }
 
     private Evidence quote(long item, @Nullable String text) {
+        return quote(item, text, null, null);
+    }
+
+    private Evidence quote(long item, @Nullable String text, @Nullable String writer, @Nullable Long account) {
         return Evidence.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(WORKSPACE)
@@ -142,6 +160,8 @@ class KnownWorkTest {
                 .from(3)
                 .to(3)
                 .quote(text)
+                .writerKeys(writer == null ? null : new String[] {writer})
+                .writerAccountIds(account == null ? null : new Long[] {account})
                 .digest("0".repeat(64))
                 .build();
     }

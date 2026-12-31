@@ -10,7 +10,11 @@ import java.io.Serializable;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** One origin-qualified source or one person. Source order is part of the adapter's authorization proof. */
+/**
+ * One origin-qualified source or one person. The sources count up from 1, and their order is part of the adapter's
+ * authorization proof. The people of the copy count down from -1. From {@link #FIRST_ADDED} on stand the people whose
+ * words a run got beside its copy. They select the copy for an erasure and are no part of the proof.
+ */
 @Entity
 @Table(
         name = "artifact_dependency",
@@ -20,6 +24,8 @@ import org.jspecify.annotations.Nullable;
         })
 @IdClass(ArtifactDependency.Key.class)
 class ArtifactDependency {
+    static final int FIRST_ADDED = 1_000_000;
+
     public record Key(long workspaceId, UUID artifactId, int ordinal) implements Serializable {}
 
     @Id

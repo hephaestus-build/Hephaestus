@@ -49,6 +49,14 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
         String getSourceKey();
     }
 
+    interface AddedRow {
+        @Nullable
+        String getSourceKey();
+
+        @Nullable
+        Long getAccountId();
+    }
+
     record Reservation(
             UUID id,
             String requestKey,
@@ -61,9 +69,11 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
               CAST(a.metadata AS text) AS metadata,a.review_id AS reviewId,
               ARRAY(SELECT d.source_key FROM artifact_dependency d
                     WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.source_key IS NOT NULL
+                      AND d.ordinal<""" + ArtifactDependency.FIRST_ADDED + """
                     ORDER BY d.ordinal) AS sources,
               ARRAY(SELECT d.account_id FROM artifact_dependency d
                     WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.account_id IS NOT NULL
+                      AND d.ordinal<0
                     ORDER BY d.ordinal DESC) AS people
             FROM artifact a WHERE a.workspace_id=:workspaceId AND a.request_key=:requestKey
             """)
@@ -106,6 +116,36 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             @Param("copy") Reservation copy,
             @Param("sources") String[] sources,
             @Param("accounts") Long[] accounts);
+
+    /** Adds people to the copy whom it does not name yet. */
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO artifact_dependency(workspace_id,artifact_id,ordinal,source_key,account_id)
+            SELECT a.workspace_id,a.id,row_number() OVER (ORDER BY p.source_key,p.account_id)
+                +GREATEST(""" + (ArtifactDependency.FIRST_ADDED - 1) + """
+            ,(SELECT max(d.ordinal) FROM artifact_dependency d
+                    WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id)),p.source_key,p.account_id
+            FROM artifact a CROSS JOIN (
+              SELECT DISTINCT source_key,CAST(NULL AS bigint) AS account_id
+              FROM unnest(CAST(:writers AS text[])) w(source_key)
+              UNION ALL
+              SELECT DISTINCT NULL,account_id FROM unnest(CAST(:accounts AS bigint[])) w(account_id)
+            ) p
+            WHERE a.workspace_id=:workspaceId AND a.id=:id AND a.metadata IS NOT NULL AND NOT EXISTS (
+              SELECT 1 FROM artifact_dependency d WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id
+                AND (d.source_key=p.source_key OR d.account_id=p.account_id))
+            """)
+    int addPeople(
+            @Param("workspaceId") long workspaceId,
+            @Param("id") UUID id,
+            @Param("writers") String[] writers,
+            @Param("accounts") Long[] accounts);
+
+    @NativeQuery("""
+            SELECT source_key AS sourceKey,account_id AS accountId FROM artifact_dependency
+            WHERE workspace_id=:workspaceId AND artifact_id=ANY(CAST(:ids AS uuid[]))
+              AND ordinal>=""" + ArtifactDependency.FIRST_ADDED)
+    List<AddedRow> added(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
     @Modifying
     @NativeQuery("""
