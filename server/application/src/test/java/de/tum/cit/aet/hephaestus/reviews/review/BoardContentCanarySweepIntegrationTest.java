@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 
@@ -499,7 +498,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     @MockitoBean
     private EvidenceAuthorization evidence;
 
-    /** A standing checks the custody of the jobs behind a result: complete here, as for a review that kept its record. */
+    /** The calls of a review need the record of what their job copied: complete here. */
     @MockitoBean
     private HistoryCustodyQuery custody;
 
@@ -539,9 +538,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 .when(evidence)
                 .permitsForNewDelivery(anyLong(), anyCollection(), any());
         doAnswer(call -> call.<Supplier<?>>getArgument(1).get()).when(evidence).asOneRead(anyLong(), any());
-        doAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)))
-                .when(custody)
-                .find(anyLong(), anyList());
         doAnswer(call -> {
                     Collection<UUID> jobs = call.<Collection<UUID>>getArgument(1);
                     return jobs.stream()

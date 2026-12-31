@@ -27,6 +27,8 @@ import tools.jackson.databind.ObjectMapper;
  * the person has a membership, also one that they left, and the workspaces that hold an item of their sources. Each
  * source owner declares the item kinds of its sources. {@code :boardReviews} holds the board reviews that the
  * person asked for. {@code :names} holds a pattern for each name of the person, which finds it in {@link SearchedText}.
+ * {@code :mentions} holds a pattern for each name that also tells who is meant in work where the person has no part: a
+ * name of several words, or one word after an {@code @}. {@code :personItems} holds the items of the person's sources.
  */
 @Component
 @ConditionalOnServerRole
@@ -75,6 +77,16 @@ public class PersonBindings {
                 new SqlArrayValue(
                         "text",
                         person.names().stream().map(PersonBindings::asWord).toArray()));
+        bindings.put(
+                "mentions",
+                new SqlArrayValue(
+                        "text",
+                        person.names().stream()
+                                .map(name -> WHITE_SPACE.matcher(name.strip()).find() ? name : "@" + name)
+                                .map(PersonBindings::asWord)
+                                .toArray()));
+        bindings.put(
+                "personItems", new SqlArrayValue("bigint", sourceItems(person).toArray()));
         return bindings;
     }
 
@@ -95,7 +107,7 @@ public class PersonBindings {
     /**
      * The name as a word, also with the {@code s} of a genitive. Only an ASCII letter or digit beside it makes it a part
      * of a longer word: some scripts write no spaces, and Markdown puts an underscore beside a word. A run of white space
-     * is one space, as in {@link SearchedText#namesThePerson}.
+     * is one space, as in {@link SearchedText#holds}.
      */
     private static String asWord(String name) {
         String spaced = WHITE_SPACE.matcher(name).replaceAll(" ");
@@ -109,6 +121,20 @@ public class PersonBindings {
         for (var source : sources)
             workspaces.addAll(items.workspacesWithSources(source.itemKinds(), sourceIds(source.scope(), person)));
         return List.copyOf(workspaces);
+    }
+
+    /** The item of a document is found only with its connection, which the person's scope does not hold. */
+    private List<Long> sourceItems(PersonScope person) {
+        var found = new TreeSet<Long>();
+        for (var source : sources) {
+            var ids = sourceIds(source.scope(), person);
+            var wanted = source.itemKinds().stream()
+                    .flatMap(kind -> ids.stream().map(id -> new ItemIndexService.Source(kind, id)))
+                    .toList();
+            for (long workspace : items.workspacesWithSources(source.itemKinds(), ids))
+                found.addAll(items.idsOfSources(workspace, wanted).keySet());
+        }
+        return List.copyOf(found);
     }
 
     private static List<Long> sourceIds(PersonSourceScope scope, PersonScope person) {
