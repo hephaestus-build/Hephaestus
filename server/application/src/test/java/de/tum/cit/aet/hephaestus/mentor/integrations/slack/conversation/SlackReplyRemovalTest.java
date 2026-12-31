@@ -383,37 +383,4 @@ class SlackReplyRemovalTest extends BaseUnitTest {
         assertThat(adapter().sourceIsCurrent(WORKSPACE, erased(), false)).isTrue();
         verifyNoInteractions(teams);
     }
-
-    /** The payload of an answer that an earlier release wanted to post, with the fields that it had. */
-    @ParameterizedTest
-    @CsvSource({"false", "true"})
-    void shouldPostNothingForAnAnswerOfAnEarlierRelease(boolean started) {
-        var payload = mapper.readTree("""
-                {"entryId":"%s","turnId":"%s","reply":{"team":"T1","channel":"D9","threadTs":null,
-                 "sourceTs":"100.1","kind":"ANSWER"},"removal":null,"erased":null}
-                """.formatted(QUESTION, QUESTION));
-
-        var result = adapter()
-                .execute(new ActionAttempt(
-                        UUID.randomUUID(),
-                        WORKSPACE,
-                        SlackMessageAdapter.POST,
-                        SlackReplyRemovals.replyKey(QUESTION),
-                        KEY,
-                        payload,
-                        1,
-                        1L,
-                        started,
-                        true,
-                        null,
-                        proof -> true,
-                        null));
-
-        assertThat(result)
-                .isEqualTo(
-                        started
-                                ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
-                                : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
-        verifyNoInteractions(client, port);
-    }
 }

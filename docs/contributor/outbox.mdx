@@ -39,8 +39,7 @@ The exception is a [restore check](#the-restore-barrier) that ends `ABSENT`: if 
 GitLab replies stay in the original discussion.
 
 The answer of a Mentor in a direct message uses `SLACK_NOTICE`, as refusal and account-link notices do.
-A `SLACK_POST` takes an answer out of Slack. An earlier release also posted its answers with this kind.
-An action of that kind that still wants a post sends nothing: it ends `CANCELLED`, or `UNCERTAIN` if its write started.
+A `SLACK_POST` takes an answer out of Slack. An earlier release also posted its answers with this kind. The upgrade starts only after all of them ended.
 Channel joins use `SLACK_JOIN`, and consent announcements use `SLACK_CONSENT`.
 If the author of a question deletes it, a `SLACK_POST` takes its answer back if Slack posted the answer less than 24 hours before the delete.
 If the answer is still on its way, the removal waits for its end.
@@ -510,7 +509,6 @@ If the reaper expires an action with a restore outcome, it records `RESTORE_HELD
 
 For each live Slack notice, answer of a Mentor, or consent announcement, the restore barrier reads the action's
 channel or thread for its delivery key.
-A `SLACK_POST` of an earlier release that still wants a post ends as `UNPROVEN`: nothing can send it any more.
 The check reads at most 20 pages. The source time is the time of the question, the message or edit that triggered a notice, or the first activation request for the channel setup.
 The history window can start earlier to include a previous notice or to allow for different clocks.
 
