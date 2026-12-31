@@ -29,7 +29,11 @@ import org.jspecify.annotations.Nullable;
             // The target of the foreign keys that let only a listed item have people and listed work under it.
             @UniqueConstraint(
                     name = "uk_item_listed",
-                    columnNames = {"id", "workspace_id", "listed"})
+                    columnNames = {"id", "workspace_id", "listed"}),
+            // The target of the foreign key that gives an item only connections of its own tool.
+            @UniqueConstraint(
+                    name = "uk_item_tool",
+                    columnNames = {"id", "workspace_id", "source_tool"})
         })
 @Getter
 @Setter

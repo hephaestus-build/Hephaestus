@@ -1,4 +1,4 @@
 ---
 ---
 
-Connections now defines the response for `GET /workspaces/providers`. The list of providers and the policy for workspace creation stay the same.
+`GET /tools` replaces the address that this change was about. The change to `POST /workspaces` has the release note.

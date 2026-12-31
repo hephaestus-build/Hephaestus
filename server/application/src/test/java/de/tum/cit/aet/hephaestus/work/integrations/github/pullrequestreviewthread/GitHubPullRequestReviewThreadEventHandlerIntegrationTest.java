@@ -384,6 +384,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         Item item = new Item();
         item.setWorkspaceId(required(workspace.getId()));
         item.setKind(ScmItemEvents.PULL_REQUEST);
+        item.setSourceTool("GITHUB");
         item.setSourceId(testPullRequest.getId());
         item.setCreatedAt(Instant.now());
         item = items.saveAndFlush(item);

@@ -16,6 +16,12 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ItemRepository extends JpaRepository<Item, Long> {
+    /** An item in a native query. "SELECT i.*" lacks the connection, because it is no column of the table. */
+    String ITEM = """
+            SELECT i.*, (SELECT own.connection_id FROM item_source own WHERE own.item_id=i.id) AS "connectionId"
+            FROM item i
+            """;
+
     Optional<Item> findByIdAndWorkspaceId(long itemId, long workspaceId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -29,8 +35,8 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     List<Item> findByWorkspaceIdAndIdIn(long workspaceId, List<Long> ids);
 
-    @Query(value = """
-            SELECT i.* FROM item i WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:sourceId
+    @Query(value = ITEM + """
+            WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:sourceId
             AND ((i.kind NOT LIKE 'scm.%' AND i.kind<>'docs.document' AND i.source_tool IS NULL)
                  OR (i.kind LIKE 'scm.%' AND EXISTS (
                      SELECT FROM item_source own JOIN workspace_source_provider s ON s.connection_id=own.connection_id
@@ -41,15 +47,15 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("sourceId") long sourceId);
 
     /** The item of this source in its tool, or of this submission. Imports that an upgrade retired have no tool. */
-    @NativeQuery("""
-            SELECT * FROM item WHERE workspace_id=:workspaceId AND kind=:kind AND source_id=:sourceId
-              AND source_tool IS NOT DISTINCT FROM CAST(:tool AS text)
+    @NativeQuery(ITEM + """
+            WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:sourceId
+              AND i.source_tool IS NOT DISTINCT FROM CAST(:tool AS text)
             """)
     Optional<Item> findBySource(long workspaceId, String kind, long sourceId, @Nullable String tool);
 
     /** The item of this source if the connection reads it or did so before it ended. */
-    @NativeQuery("""
-            SELECT i.* FROM item i WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:sourceId
+    @NativeQuery(ITEM + """
+            WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:sourceId
               AND i.source_tool IS NOT NULL
               AND EXISTS (SELECT FROM item_reader r WHERE r.item_id=i.id AND r.connection_id=:connectionId)
             """)

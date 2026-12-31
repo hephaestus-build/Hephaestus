@@ -1,13 +1,25 @@
-#### 🔴 Update API callers that read the providers of a new workspace
+#### 🔴 Update API callers that create a workspace or read its providers
 
-- **When:** before the window
-- **Action:** Make each program that reads `GET /workspaces/providers` accept the old and the new answer. Do nothing if only the web app uses this address.
+- **When:** in the window
+- **Action:** Change each program that calls `POST /workspaces` or `GET /workspaces/providers`. Do nothing if only the web app uses these addresses.
 
-The answer has one list in place of a field for each provider. A provider that is not available is not in the list.
-Until the upgrade, the server sends the old answer.
-After all servers run the new release, a program can read only the new one.
+To create a workspace, send only `workspaceSlug` and `displayName` to `POST /workspaces`. A request with another field gets a 400.
+Then connect the GitLab group with `POST /workspaces/{workspaceSlug}/connections`:
+
+| Before, in `POST /workspaces`     | After, in `POST /workspaces/{workspaceSlug}/connections` |
+| --------------------------------- | -------------------------------------------------------- |
+| `kind: "GITLAB"`                  | `kind: "GITLAB"`                                         |
+| `accountLogin`                    | `groupPath`                                              |
+| `personalAccessToken`             | `accessToken`                                            |
+| `serverUrl`, `repositorySelection`, `selectedProjectIds` | The same names                    |
+
+The people of the group join only after a workspace admin allows it for this connection.
+
+`GET /tools` replaces `GET /workspaces/providers`:
 
 | Before                      | After                                                        |
 | --------------------------- | ------------------------------------------------------------ |
 | `github.appInstallationUrl` | `setupUrl` of the entry in `available` with `kind: "GITHUB"` |
 | `gitlab.defaultServerUrl`   | `setupUrl` of the entry in `available` with `kind: "GITLAB"` |
+
+A code host that is not available is not in the list.

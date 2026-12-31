@@ -67,24 +67,27 @@ public interface ScmManifest extends IntegrationManifest {
                 new ActivityWord("PULL_REQUEST_OPENED", work, "opened", counted("opened", reviewed)),
                 new ActivityWord("PULL_REQUEST_MERGED", work, "merged", counted("merged", reviewed)),
                 new ActivityWord("PULL_REQUEST_CLOSED", work, "closed", counted("closed", reviewed)),
-                review("REVIEW_APPROVED", "approved"),
-                review("REVIEW_CHANGES_REQUESTED", "requested changes"),
-                review("REVIEW_COMMENTED", "reviewed"),
-                new ActivityWord("COMMENTED", Set.of(work, issue), "commented", new Words("comment", "comments")),
-                new ActivityWord(
-                        "CODE_COMMENTED", work, "commented on the code", new Words("code comment", "code comments")),
+                review("REVIEW_APPROVED", "approved", reviewed),
+                review("REVIEW_CHANGES_REQUESTED", "requested changes", reviewed),
+                review("REVIEW_COMMENTED", "reviewed", reviewed),
+                new ActivityWord("COMMENTED", work, "commented", with(reviewed, "comments")),
+                new ActivityWord("COMMENTED", issue, "commented", with(new Words("issue", "issues"), "comments")),
+                new ActivityWord("CODE_COMMENTED", work, "commented on the code", with(reviewed, "code comments")),
                 new ActivityWord("ISSUE_OPENED", issue, "opened", new Words("opened issue", "opened issues")),
                 new ActivityWord("ISSUE_CLOSED", issue, "closed", new Words("closed issue", "closed issues")));
     }
 
     /** Three answers of one review. A second review of the same work does not count again. */
-    private static ActivityWord review(String code, String did) {
-        return new ActivityWord(
-                code, Set.of(ScmItemEvents.PULL_REQUEST), "REVIEWED", did, new Words("review", "reviews"));
+    private static ActivityWord review(String code, String did, Words work) {
+        return new ActivityWord(code, Set.of(ScmItemEvents.PULL_REQUEST), "REVIEWED", did, counted("reviewed", work));
     }
 
     private static Words counted(String outcome, Words work) {
         return new Words(outcome + " " + work.one(), outcome + " " + work.many());
+    }
+
+    private static Words with(Words work, String part) {
+        return new Words(work.one() + " with " + part, work.many() + " with " + part);
     }
 
     record TeamPage(String path, String address) {}

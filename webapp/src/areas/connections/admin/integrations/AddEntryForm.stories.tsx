@@ -59,6 +59,14 @@ export const Adding = meta.story({
 });
 
 export const OnAPhone = meta.story({
+	// The level that hosts the form pads it, and the button's box reaches past the field by a few pixels.
+	decorators: [
+		(Story) => (
+			<div className="p-4">
+				<Story />
+			</div>
+		),
+	],
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();

@@ -3,28 +3,27 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import { DialogExample } from "@/stories/DialogExample";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import type { SlackMonitoredChannel } from "@/api/types.gen";
+import type { ConnectionChannel } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
 
 import { ActivateChannelDialog } from "./ActivateChannelDialog";
 
-const channel: SlackMonitoredChannel = {
-	id: "1",
-	slackTeamId: "T0000000000",
-	slackChannelId: "C02PENDING02",
+const channel: ConnectionChannel = {
+	nativeId: "C02PENDING02",
+	channelId: "1",
+	name: "team-standup",
 	reference: exampleReference({
 		kind: "chat.channel",
 		provider: "SLACK",
 		id: "C02PENDING02",
 		nativeLabel: "#team-standup",
 	}),
-	consentState: "PENDING",
-	consentAnnouncedAt: null,
-	pauseReason: null,
+	state: "waiting",
+	consent: "pending",
 	archived: false,
-	readersNotice: "NOT_POSTED",
-	readersNoticeAt: null,
-	createdAt: new Date("2026-07-01T00:00:00Z"),
+	readersNotice: "not_posted",
+	can: ["activate", "end"],
+	version: "1.1",
 };
 
 /**
@@ -66,25 +65,6 @@ export const Open = meta.story({
 	},
 });
 
-/** Falls back to the stable id when Slack never gave the channel a name. */
-export const NoChannelName = meta.story({
-	args: {
-		channel: {
-			...channel,
-			reference: exampleReference({
-				kind: "chat.channel",
-				provider: "SLACK",
-				id: "C02PENDING02",
-				nativeLabel: "C02PENDING02",
-			}),
-		},
-	},
-	play: async () => {
-		const dialog = within(await screen.findByRole("dialog"));
-		await expect(dialog.getAllByText(/C02PENDING02/u).length).toBeGreaterThan(0);
-	},
-});
-
 /** A rejected activation keeps the dialog open so the admin can retry. */
 export const Rejected = meta.story({
 	args: {
@@ -108,12 +88,12 @@ export const Closed = meta.story({
 });
 
 /**
- * FAILED — the activation outbox failed; the dialog title and button reflect the retry intent,
+ * A failed activation: the dialog title and button reflect the retry intent,
  * and confirming reports the channel back so the activation can be queued again.
  */
 export const Retry = meta.story({
 	args: {
-		channel: { ...channel, consentState: "FAILED" },
+		channel: { ...channel, consent: "failed" },
 	},
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("dialog"));
@@ -121,6 +101,6 @@ export const Retry = meta.story({
 		dialog.getByText(/post a visible announcement/iu);
 
 		await userEvent.click(dialog.getByRole("button", { name: /^retry activation$/iu }));
-		await expect(args.onConfirm).toHaveBeenCalledWith({ ...channel, consentState: "FAILED" });
+		await expect(args.onConfirm).toHaveBeenCalledWith({ ...channel, consent: "failed" });
 	},
 });

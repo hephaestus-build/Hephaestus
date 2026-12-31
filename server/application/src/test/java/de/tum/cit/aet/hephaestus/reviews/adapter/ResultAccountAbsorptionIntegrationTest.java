@@ -160,7 +160,7 @@ class ResultAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         // An unclaimed account cannot sign in. Plant an old row to check the foreign key before deletion.
         long item = Objects.requireNonNull(jdbc.queryForObject("""
-            INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',1) RETURNING id
+            INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,'scm.pull_request','GITHUB',1) RETURNING id
             """, Long.class, link.workspace()));
         for (long account : new long[] {link.source(), link.target()})
             owner.update("""

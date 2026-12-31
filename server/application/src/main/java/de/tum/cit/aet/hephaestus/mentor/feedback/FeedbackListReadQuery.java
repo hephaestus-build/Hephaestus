@@ -89,7 +89,7 @@ public class FeedbackListReadQuery {
         return page.map(row -> summary(row, Objects.requireNonNull(locations.get(row.getId())), facts));
     }
 
-    ReviewFeedbackDTO summary(Feedback row, FeedbackLocation location, Words words) {
+    public ReviewFeedbackDTO summary(Feedback row, FeedbackLocation location, Words words) {
         return summary(row, location, facts(row.getWorkspaceId(), List.of(row), Map.of(row.getId(), words)));
     }
 

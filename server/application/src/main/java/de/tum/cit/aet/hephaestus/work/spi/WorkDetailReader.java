@@ -12,10 +12,10 @@ public interface WorkDetailReader {
     Optional<Detail> detail(
             ItemRef item, long accountId, ProviderReference.Visible reference, @Nullable String revision);
 
-    /** Only the matching tool contributes detail. Count only older events that this reader may see. */
+    /** Only the matching tool contributes detail. {@code earlier} says that this reader may see older events too. */
     record Detail(
             List<SourceOccurrenceDTO> history,
-            int omitted,
+            boolean earlier,
             @Nullable PullRequestDetailDTO github,
             @Nullable MergeRequestDetailDTO gitlab,
             @Nullable FigJamDetailDTO figma) {}

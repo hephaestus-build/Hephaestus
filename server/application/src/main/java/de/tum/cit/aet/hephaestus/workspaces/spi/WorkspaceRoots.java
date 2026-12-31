@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.List;
 import java.util.Map;
@@ -56,9 +55,7 @@ public interface WorkspaceRoots {
      * @throws de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException if the workspace is purged or is being
      *     deleted
      */
-    LockedRoot beginConnection(long workspaceId);
-
-    record LockedRoot(@Nullable AccountType accountType) {}
+    void beginConnection(long workspaceId);
 
     /** Designates the organization's connection while the creator holds the new workspace. */
     void designateRoster(long workspaceId, long connectionId);

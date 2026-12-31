@@ -173,10 +173,11 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
 
     private long item(Workspace workspace, String kind) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_id, created_at) VALUES (?, ?, ?, now()) RETURNING id",
+                "INSERT INTO item(workspace_id, kind, source_tool, source_id, created_at) VALUES (?, ?, ?, ?, now()) RETURNING id",
                 Long.class,
                 id(workspace),
                 kind,
+                WorkspaceTestFixtures.toolOf(kind),
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
     }
 
