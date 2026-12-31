@@ -23,12 +23,13 @@ export function RowIdentity({
 	return (
 		<div className="flex min-w-0 items-center gap-2.5 text-start whitespace-nowrap">
 			{picture}
-			<div className="grid min-w-0 font-medium">
+			<div className="grid min-w-0 grow font-medium">
 				{/* Two people can share a name: the line under it tells a screen reader which one the link opens. */}
 				<InlineLink
 					render={link}
 					ref={ref}
 					lines={1}
+					className="justify-self-start"
 					aria-describedby={described && link ? detailId : undefined}
 				>
 					{name}

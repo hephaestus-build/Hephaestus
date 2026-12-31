@@ -15,6 +15,18 @@ import {
 import { researchGroup } from "./research-group";
 
 export const atlas = researchGroup();
+/** The research group with a name that is long at every place: the person's and each structure's. */
+export function longDirectory(): DirectoryData {
+	const data = researchGroup();
+	const [first] = data.people;
+	if (first) {
+		first.name = "Alexandra María Rodríguez de la Cruz y Castellanos";
+	}
+	for (const structure of allStructures(data.structures)) {
+		structure.name = `${structure.name}AndSharedScientificComputingInfrastructure`;
+	}
+	return data;
+}
 export const emptyPerson = { id: "member-9", name: "Unnamed member", accounts: [] };
 export function rosterFor(
 	data: DirectoryData,
