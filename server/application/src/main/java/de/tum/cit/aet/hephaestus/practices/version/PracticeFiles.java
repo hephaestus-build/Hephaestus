@@ -275,7 +275,7 @@ public class PracticeFiles {
                         path,
                         PracticeFileProblemDTO.UNKNOWN_FILE,
                         "A practice folder holds only " + PRACTICE + ", " + GUIDE + ", " + VISUAL
-                                + ", figures/<name>.svg, workflow.ts and its TypeScript imports."));
+                                + ", figures/<name>.svg and " + WorkflowFiles.ENTRY + "."));
             else if (SCRIPT.equals(path))
                 problems.add(
                         problem(path, PracticeFileProblemDTO.FILE_INVALID, PracticeDefinitionValidator.SCRIPT_REFUSED));
@@ -546,7 +546,7 @@ public class PracticeFiles {
                 || GUIDE.equals(path)
                 || VISUAL.equals(path)
                 || SCRIPT.equals(path)
-                || path.endsWith(".ts")
+                || WorkflowFiles.ENTRY.equals(path)
                 || FIGURE.matcher(path).matches();
     }
 

@@ -345,6 +345,7 @@
   "review.refused.bot-work": "Hephaestus does not review work by bots.",
   "review.refused.case-repository-unconfirmed": "Hephaestus could not confirm your access to each repository in this case.",
   "review.refused.case-source-missing": "This version needs a source that is missing from this case. Save a new case and test both versions on it.",
+  "review.refused.case-work-unreadable": "Hephaestus could not read this work with your access, so the case is not saved. Open the work in its own tool. If it opens there, try again later.",
   "problem.review-refused": "Hephaestus cannot start this review.",
   "work-unreadable.item-removed": "Hephaestus cannot read this work, because the work or the version to read is not available.",
   "work-unreadable.item-not-visible": "Hephaestus cannot read this work now, because it does not have permission to read it here.",

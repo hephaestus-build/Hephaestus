@@ -61,7 +61,7 @@ class SlackDiscussion implements ThreadDiscussion {
 
     private <T> Optional<T> admitted(
             SourceOperations.Access access, ItemRef item, String revision, Function<Grant, Optional<T>> read) {
-        if (!access.audience().equals("PERSONAL") || access.workspaceId() != item.workspaceId() || revision.isBlank())
+        if (!access.isForItsPerson() || access.workspaceId() != item.workspaceId() || revision.isBlank())
             return Optional.empty();
         var purpose = switch (access.ownerKind()) {
             case "mentor" -> SourceUsePurpose.CONVERSATIONAL_MENTORING;

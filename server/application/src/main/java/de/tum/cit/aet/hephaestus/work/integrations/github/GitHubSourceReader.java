@@ -97,11 +97,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
     }
 
     private Optional<GitHubActivity.Snapshot> load(SourceOperations.Access access, ItemRef item, ItemVersion version) {
-        if (!(access.ownerKind().equals("calibration")
-                        ? access.audience().equals("OPERATIONAL")
-                        : access.audience().equals("PERSONAL"))
-                || access.workspaceId() != item.workspaceId()
-                || access.accountId() <= 0) return Optional.empty();
+        if (!access.isForItsPerson() || access.workspaceId() != item.workspaceId()) return Optional.empty();
         var purpose = switch (access.ownerKind()) {
             case "mentor" -> SourceUsePurpose.CONVERSATIONAL_MENTORING;
             case "review", "run", "calibration" -> SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;

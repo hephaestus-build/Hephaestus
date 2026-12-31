@@ -109,8 +109,10 @@ public class PracticeDraftService {
         if (runtime.isPresent() && read.drafts().getFirst().check() instanceof PracticeChanges.Check.Packaged pkg) {
             var folder = pkg.folder();
             String source = folder.files().get("workflow.ts");
-            if (folder.files().size() != 1 || source == null || source.length() > 262144)
+            if (folder.files().size() != 1 || source == null)
                 throw new InvalidInputException("Put the workflow in workflow.ts.");
+            if (source.length() > 262_144)
+                throw new InvalidInputException("Keep workflow.ts within 262,144 characters.");
             long account = PersonAct.fromPrincipal().requireSelf();
             compiled = new PracticeChanges.Compiled(
                     account, base, runtime.orElseThrow().compile(ctx.id(), account, folder.key(), source));

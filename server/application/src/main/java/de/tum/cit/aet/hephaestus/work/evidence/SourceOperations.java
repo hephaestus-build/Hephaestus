@@ -33,6 +33,11 @@ public interface SourceOperations {
                 throw new IllegalArgumentException("Invalid evidence authority");
             }
         }
+
+        /** Whether the work is read as its person can read it. The saved case of an admin is operational. */
+        public boolean isForItsPerson() {
+            return accountId > 0 && audience.equals(ownerKind.equals("calibration") ? "OPERATIONAL" : "PERSONAL");
+        }
     }
 
     /** Dependencies include origin and selection. Expiry is the earliest limit of any copied source. */
@@ -48,6 +53,11 @@ public interface SourceOperations {
             dependencies = List.copyOf(dependencies);
             accounts = List.copyOf(accounts);
             sections = List.copyOf(sections);
+        }
+
+        /** The same copy with another end. */
+        public Snapshot until(Instant end) {
+            return new Snapshot(revision, asOf, end, dependencies, accounts, sections, receipt);
         }
     }
 

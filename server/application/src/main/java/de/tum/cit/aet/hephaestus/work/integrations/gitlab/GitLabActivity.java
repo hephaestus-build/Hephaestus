@@ -96,10 +96,7 @@ class GitLabActivity {
                 || source == null
                 || access.workspaceId() != workspace
                 || !IntegrationKind.GITLAB.name().equals(item.sourceTool())
-                || !(access.ownerKind().equals("calibration")
-                        ? access.audience().equals("OPERATIONAL")
-                        : access.audience().equals("PERSONAL"))
-                || access.accountId() <= 0
+                || !access.isForItsPerson()
                 || !(item.kind().equals(ScmItemEvents.PULL_REQUEST)
                         || item.kind().equals(ScmItemEvents.ISSUE))) return Optional.empty();
         var active = connections

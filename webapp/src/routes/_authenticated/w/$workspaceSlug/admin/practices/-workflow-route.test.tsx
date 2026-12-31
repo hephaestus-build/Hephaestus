@@ -354,11 +354,11 @@ it("replaces a stopped script with the existing instructions", async () => {
 	screen.getByRole("button", { name: "Publish without testing" });
 });
 
-it("replaces a stopped script with a workflow folder", async () => {
+it("replaces a stopped script with a workflow", async () => {
 	const writes = await openStoppedPractice();
 	const files = {
 		"practice.md": "# Explain the change",
-		"workflow/check.ts": "export default 1;",
+		"workflow.ts": "export default 1;",
 	};
 	fireEvent.change(screen.getByLabelText("Practice folder"), {
 		target: { files: Object.entries(files).map(([path, text]) => folderFile(path, text)) },
