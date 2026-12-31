@@ -30,7 +30,7 @@ final class GitHubWorkRowsDTO {
     record GitHubIssueRowDTO(
             @NonNull WorkItemRowDTO work,
 
-            @NonNull @Schema(description = "As the list of repositorys gives it")
+            @NonNull @Schema(description = "As the list of repositories gives it")
             String repositoryId,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
@@ -45,7 +45,7 @@ final class GitHubWorkRowsDTO {
     record GitHubPullRequestRowDTO(
             @NonNull WorkItemRowDTO work,
 
-            @NonNull @Schema(description = "As the list of repositorys gives it")
+            @NonNull @Schema(description = "As the list of repositories gives it")
             String repositoryId,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)

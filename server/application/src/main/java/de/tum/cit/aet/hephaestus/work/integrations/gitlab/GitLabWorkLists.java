@@ -55,7 +55,7 @@ class GitLabWorkLists {
         var page = reads.list(workspaceId, act, CHANGES, parameters, paging);
         var ids = ids(page);
         if (ids.isEmpty()) return new CursorPageDTO<>(List.of(), page.next());
-        var found = stored.findListedChanges(ids).stream()
+        var found = stored.findListedChanges(workspaceId, ScmItemEvents.PULL_REQUEST, ids).stream()
                 .collect(Collectors.toMap(change -> Objects.requireNonNull(change.getId()), Function.identity()));
         var labels = facts.labels(ScmItemEvents.PULL_REQUEST, ids);
         return new CursorPageDTO<>(
@@ -88,7 +88,7 @@ class GitLabWorkLists {
         var page = reads.list(workspaceId, act, ISSUES, parameters, paging);
         var ids = ids(page);
         if (ids.isEmpty()) return new CursorPageDTO<>(List.of(), page.next());
-        var found = stored.findListedIssues(ids).stream()
+        var found = stored.findListedIssues(workspaceId, ScmItemEvents.ISSUE, ids).stream()
                 .collect(Collectors.toMap(issue -> Objects.requireNonNull(issue.getId()), Function.identity()));
         var labels = facts.labels(ScmItemEvents.ISSUE, ids);
         return new CursorPageDTO<>(
@@ -109,13 +109,19 @@ class GitLabWorkLists {
                 page.next());
     }
 
-    public GitLabInsightsDTO insights(long workspaceId, PersonAct act, Map<String,List<String>> parameters) {
-        var changes = reads.insights(workspaceId,act,CHANGES,"project",parameters);
-        var issues = reads.insights(workspaceId,act,ISSUES,"project",parameters);
+    public GitLabInsightsDTO insights(long workspaceId, PersonAct act, Map<String, List<String>> parameters) {
+        var changes = reads.insights(workspaceId, act, CHANGES, "project", parameters);
+        var issues = reads.insights(workspaceId, act, ISSUES, "project", parameters);
         var ids = new TreeSet<>(changes.places().keySet());
         ids.addAll(issues.places().keySet());
-        return new GitLabInsightsDTO(changes.total(),issues.total(),changes.durations(),ids.stream()
-            .map(id -> new GitLabInsightsDTO.GitLabPlaceDTO(id,changes.places().get(id),issues.places().get(id))).toList());
+        return new GitLabInsightsDTO(
+                changes.total(),
+                issues.total(),
+                changes.durations(),
+                ids.stream()
+                        .map(id -> new GitLabInsightsDTO.GitLabPlaceDTO(
+                                id, changes.places().get(id), issues.places().get(id)))
+                        .toList());
     }
 
     private static List<Long> ids(ToolWork.Page page) {

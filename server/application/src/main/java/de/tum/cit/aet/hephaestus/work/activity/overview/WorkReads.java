@@ -29,10 +29,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader.History;
 import de.tum.cit.aet.hephaestus.work.workspace.MemberWorkSources;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.time.DayOfWeek;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -124,7 +124,8 @@ public class WorkReads {
     }
 
     /** Count the same selection as the tool list. Group all places at once, also for the weekly series. */
-    public ToolWork.Summary insights(long workspaceId, PersonAct act, ToolWork tool, String place, Map<String,List<String>> parameters) {
+    public ToolWork.Summary insights(
+            long workspaceId, PersonAct act, ToolWork tool, String place, Map<String, List<String>> parameters) {
         long accountId = act.requireSelf();
         var query = WorkItemQuery.parse(parameters, Set.of(), tool);
         if (query.has("from") && !query.has("stage")) query = query.with("stage", "opened");
@@ -137,44 +138,61 @@ public class WorkReads {
         var durations = new ArrayList<WorkDurationsDTO>();
         if (!issues && !query.placed() && !query.has("person") && !query.has("q")) {
             for (var measure : query.has("measure") ? query.all("measure") : List.of("first-review", "merge"))
-                durations.add(durations(workspaceId, accountId, query.with("measure",measure), List.of()));
+                durations.add(durations(workspaceId, accountId, query.with("measure", measure), List.of()));
         }
         if (counts.groups().isEmpty()) return new ToolWork.Summary(counts.total(), Map.of(), durations);
         var open = query.open(issues);
-        var active = new HashMap<String,Integer>();
+        var active = new HashMap<String, Integer>();
         if (open != null) {
             var by = List.of(place);
-            for (var row : rows.counts(workspaceId,accountId,filter(accountId,open,by),null,by).groups())
-                active.put(row.by().get(place), row.count());
+            for (var row : rows.counts(workspaceId, accountId, filter(accountId, open, by), null, by)
+                    .groups()) active.put(row.by().get(place), row.count());
         }
-        var weeks = new HashMap<Map<String,String>,Integer>();
-        var period = query.with("stage","opened");
+        var weeks = new HashMap<Map<String, String>, Integer>();
+        var period = query.with("stage", "opened");
         if (!period.has("from")) {
             var today = LocalDate.ofInstant(counts.asOf(), ZoneOffset.UTC);
-            period = period.with("from", today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(11).toString())
-                .with("to",today.plusDays(1).toString());
+            period = period.with(
+                            "from",
+                            today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                                    .minusWeeks(11)
+                                    .toString())
+                    .with("to", today.plusDays(1).toString());
         }
         boolean opened = !query.has("stage") || "opened".equals(query.get("stage"));
         if (opened && !query.ofTeamRequests()) {
-            var by = List.of(place,"week");
-            for (var row : rows.counts(workspaceId,accountId,filter(accountId,period,by),null,by).groups())
-                weeks.put(row.by(),row.count());
+            var by = List.of(place, "week");
+            for (var row : rows.counts(workspaceId, accountId, filter(accountId, period, by), null, by)
+                    .groups()) weeks.put(row.by(), row.count());
         }
-        var places = new TreeMap<String,ToolWork.WorkPlaceCountsDTO>();
+        var places = new TreeMap<String, ToolWork.WorkPlaceCountsDTO>();
         for (var row : counts.groups()) {
             var id = Objects.requireNonNull(row.by().get(place));
             var series = new ArrayList<ToolWork.WorkWeekDTO>();
             if (opened && !query.ofTeamRequests()) {
-                for (var day = period.day("from").with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)); day.isBefore(period.day("to")); day=day.plusWeeks(1)) {
-                    var key = Map.of(place,id,"week",day.toString());
+                for (var day = period.day("from").with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+                        day.isBefore(period.day("to"));
+                        day = day.plusWeeks(1)) {
+                    var key = Map.of(place, id, "week", day.toString());
                     var week = period.narrowed(key);
-                    series.add(new ToolWork.WorkWeekDTO(week.day("from"),new WorkCountDTO(weeks.getOrDefault(key,0),week.text(),null)));
+                    series.add(new ToolWork.WorkWeekDTO(
+                            week.day("from"), new WorkCountDTO(weeks.getOrDefault(key, 0), week.text(), null)));
                 }
             }
-            places.put(id,new ToolWork.WorkPlaceCountsDTO(new WorkCountDTO(Objects.requireNonNull(row.count()),row.query(),row.before()),
-                open == null ? null : new WorkCountDTO(active.getOrDefault(id,0),open.with(place,id).text(),null),series,row.latest()));
+            places.put(
+                    id,
+                    new ToolWork.WorkPlaceCountsDTO(
+                            new WorkCountDTO(Objects.requireNonNull(row.count()), row.query(), row.before()),
+                            open == null
+                                    ? null
+                                    : new WorkCountDTO(
+                                            active.getOrDefault(id, 0),
+                                            open.with(place, id).text(),
+                                            null),
+                            series,
+                            row.latest()));
         }
-        return new ToolWork.Summary(counts.total(),places,durations);
+        return new ToolWork.Summary(counts.total(), places, durations);
     }
 
     private void requirePlaces(long workspaceId, long accountId, WorkItemQuery query) {

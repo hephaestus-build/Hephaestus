@@ -4,13 +4,14 @@ import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ToolWork;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabWorkRowsDTO.GitLabIssueRowDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabWorkRowsDTO.GitLabMergeRequestRowDTO;
-import de.tum.cit.aet.hephaestus.work.item.ItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -94,8 +95,7 @@ public class GitLabWorkController {
             @Nullable
             @Schema(
                     allowableValues = {"opened", "review", "merged"},
-                    description =
-                            "What the period is about; without it, the latest change. For issues, choose opened")
+                    description = "What the period is about; without it, the latest change. For issues, choose opened")
             String stage,
 
             @Nullable
@@ -131,16 +131,25 @@ public class GitLabWorkController {
     @RateLimited(RateLimit.PROVIDER_CALL)
     @Operation(operationId = "getGitLabMergeRequest", summary = "Read one merge request and its related work")
     public ResponseEntity<GitLabWorkPageDTO> getGitLabMergeRequest(
-            WorkspaceContext workspace, @PathVariable String itemId) {
+            WorkspaceContext workspace,
+            @PathVariable String itemId,
+            @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> parameters) {
+        if (!parameters.isEmpty()) throw new InvalidInputException("A single item takes no filters.");
         return page(workspace, itemId, ScmItemEvents.PULL_REQUEST);
     }
 
     @GetMapping("/insights")
     @RateLimited(RateLimit.WORK_READ)
-    @Operation(operationId="getGitLabInsights",summary="Count work that you can open in GitLab",description="A period selects openings unless you choose another stage. Without a period, weeks show openings in the last 12 calendar weeks.")
-    public GitLabInsightsDTO getGitLabInsights(WorkspaceContext workspace,@ParameterObject GitLabWorkQueryParams keys,
-        @Parameter(hidden=true) @RequestParam MultiValueMap<String,String> parameters) {
-        return lists.insights(workspace.id(),PersonAct.fromPrincipal(),parameters);
+    @Operation(
+            operationId = "getGitLabInsights",
+            summary = "Count work that you can open in GitLab",
+            description =
+                    "A period selects openings unless you choose another stage. Without a period, weeks show openings in the last 12 calendar weeks.")
+    public GitLabInsightsDTO getGitLabInsights(
+            WorkspaceContext workspace,
+            @ParameterObject GitLabWorkQueryParams keys,
+            @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> parameters) {
+        return lists.insights(workspace.id(), PersonAct.fromPrincipal(), parameters);
     }
 
     @GetMapping("/issues")
@@ -169,7 +178,11 @@ public class GitLabWorkController {
     @GetMapping("/issues/{itemId}")
     @RateLimited(RateLimit.PROVIDER_CALL)
     @Operation(operationId = "getGitLabIssue", summary = "Read one issue and its related work")
-    public ResponseEntity<GitLabWorkPageDTO> getGitLabIssue(WorkspaceContext workspace, @PathVariable String itemId) {
+    public ResponseEntity<GitLabWorkPageDTO> getGitLabIssue(
+            WorkspaceContext workspace,
+            @PathVariable String itemId,
+            @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> parameters) {
+        if (!parameters.isEmpty()) throw new InvalidInputException("A single item takes no filters.");
         return page(workspace, itemId, ScmItemEvents.ISSUE);
     }
 

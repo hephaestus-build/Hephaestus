@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRo
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -88,19 +89,21 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
         """ + KNOWN + "))")
     boolean isShown(String type, long sourceId);
 
-    @WorkspaceAgnostic("A list asks only for work that the reader may open")
     @Query("""
         SELECT p FROM PullRequest p JOIN FETCH p.repository LEFT JOIN FETCH p.milestone
         WHERE p.id IN :ids AND p.deletedAt IS NULL AND NOT p.authoredTextErased
+          AND EXISTS (SELECT 1 FROM Item admitted WHERE admitted.workspaceId=:workspaceId AND admitted.listed
+            AND admitted.sourceTool='GITHUB' AND admitted.kind=:kind AND admitted.sourceId=p.id)
         """)
-    List<PullRequest> findListedChanges(Collection<Long> ids);
+    List<PullRequest> findListedChanges(long workspaceId, ItemKind kind, Collection<Long> ids);
 
-    @WorkspaceAgnostic("A list asks only for work that the reader may open")
     @Query("""
         SELECT i FROM Issue i JOIN FETCH i.repository LEFT JOIN FETCH i.milestone
         WHERE i.id IN :ids AND i.deletedAt IS NULL AND NOT i.authoredTextErased
+          AND EXISTS (SELECT 1 FROM Item admitted WHERE admitted.workspaceId=:workspaceId AND admitted.listed
+            AND admitted.sourceTool='GITHUB' AND admitted.kind=:kind AND admitted.sourceId=i.id)
         """)
-    List<Issue> findListedIssues(Collection<Long> ids);
+    List<Issue> findListedIssues(long workspaceId, ItemKind kind, Collection<Long> ids);
 
     interface PersonRow extends AccountRow {
         String getRole();

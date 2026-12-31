@@ -405,7 +405,8 @@ class WorkItemRowRepository {
                 // The reader, then everybody by their latest work: a number never orders people (ADR 0202 rule 3).
                 + (person >= 0 ? "acting.person=ANY(CAST(:self AS text[])) DESC,max(" + LAST + ")" : "count(*)")
                 + " DESC," + positions + (asked.query().tool() == null ? " LIMIT " + (GROUPS + 1) : "");
-        Map<List<Object>, List<Latest>> latest = asked.query().tool() != null && by.size() > 1 ? Map.of() : latest(statement, expressions, join);
+        Map<List<Object>, List<Latest>> latest =
+                asked.query().tool() != null && by.size() > 1 ? Map.of() : latest(statement, expressions, join);
         if (person >= 0) statement.words.put("self", new String[] {PersonKeys.ofMember(reader.accountId())});
         var rows = statement.query(session(), sql).getResultList();
         boolean more = asked.query().tool() == null && rows.size() > GROUPS;

@@ -109,7 +109,8 @@ record WorkItemQuery(
         if (has("from") != has("to")) throw new InvalidInputException("Give from and to together.");
         if (has("from") && !day("to").isAfter(day("from"))) throw new InvalidInputException("Choose a to after from.");
         if (has("event") && !ofActivity()) throw new InvalidInputException("Give event only with of=activity.");
-        if (tool != null && has("from") && days() > MAX_DAYS) throw new InvalidInputException("Choose a period of at most " + MAX_DAYS + " days.");
+        if (tool != null && has("from") && days() > MAX_DAYS)
+            throw new InvalidInputException("Choose a period of at most " + MAX_DAYS + " days.");
         if (ofActivity()) {
             if (!OF_ACTIVITY.containsAll(values.keySet()))
                 throw new InvalidInputException("Activity takes only the filters "
@@ -197,13 +198,18 @@ record WorkItemQuery(
         return new WorkItemQuery(places, tool);
     }
 
-    @Nullable WorkItemQuery open(boolean issues) {
-        var statuses = (has("status") ? all("status") : issues ? List.of("open") : List.of("changes","draft","failed","merge","open","review"))
-            .stream().filter(status -> !status.equals("closed") && !status.equals("merged")).toList();
+    @Nullable
+    WorkItemQuery open(boolean issues) {
+        var statuses = (has("status")
+                        ? all("status")
+                        : issues ? List.of("open") : List.of("changes", "draft", "failed", "merge", "open", "review"))
+                .stream()
+                        .filter(status -> !status.equals("closed") && !status.equals("merged"))
+                        .toList();
         if (statuses.isEmpty() || (issues && !statuses.contains("open"))) return null;
         var changed = new TreeMap<>(values);
-        changed.put("status",statuses);
-        return new WorkItemQuery(changed,tool);
+        changed.put("status", statuses);
+        return new WorkItemQuery(changed, tool);
     }
 
     WorkItemQuery with(String key, String value) {
