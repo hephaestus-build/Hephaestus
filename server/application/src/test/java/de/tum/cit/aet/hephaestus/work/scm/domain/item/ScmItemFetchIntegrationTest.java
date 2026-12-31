@@ -118,6 +118,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncSession;
@@ -235,6 +236,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScmContributorQueryRepository contributorQueries;
+
+    @Autowired
+    private WorkPeople workPeople;
 
     @Autowired
     private CommitAuthorResolver authorResolver;
@@ -359,7 +363,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         ? repositoryTree
                         : new RepositoryTreeContentSource(
                                 git, snapshots, preparer, context.getBean(PersonDataCopyRecorder.class)),
-                new ScmCaptureContributors(users, consent, contributorQueries, rangeAuthors),
+                new ScmCaptureContributors(users, consent, workPeople, rangeAuthors),
                 preparer,
                 workLookup,
                 occasionEvidence,
