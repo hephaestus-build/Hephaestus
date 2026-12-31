@@ -206,6 +206,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "github.repository",
             "github.stopped_repository",
             "github.team",
+            "github.team_repository",
             "github.workspace_organization",
             "github.workspace_team",
             // Groups, projects, labels and the links between items of GitLab, and what a workspace follows of them.
@@ -566,8 +567,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "The email of the contributor that user_id names. The row goes when that user is erased",
             "product_feedback_filing.mention_login",
             "The reporter's own login. The row goes when the reporter's report is erased",
-            "repository.name_with_owner",
-            "A repository's owner and name: the namespace of its source, kept as SOURCE_NAMESPACE keeps it",
             "auth_event.identity_id",
             "Erasure deletes the identity, and sfk_auth_event_identity sets this column NULL",
             "product_feedback_filing.publish_requested_by",
@@ -794,8 +793,10 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         assertThat(Stream.concat(SOURCE_NAMESPACE.stream(), NOT_A_PERSON.keySet().stream()))
                 .as("excepted columns that the schema still has")
                 .allSatisfy(column -> assertThat(jdbc.queryForObject(
-                                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'"
-                                        + " AND table_name || '.' || column_name = ?",
+                                """
+                                SELECT count(*) FROM pg_class t
+                                JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped
+                                WHERE t.relkind IN ('r', 'p') AND t.relnamespace IN""" + OwnSchemas.OIDS + "AND" + OwnSchemas.name("t") + "|| '.' || a.attname = ?",
                                 Long.class,
                                 column))
                         .isOne());
