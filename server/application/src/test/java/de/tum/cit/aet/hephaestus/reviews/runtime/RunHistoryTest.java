@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.UnreadReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
+import de.tum.cit.aet.hephaestus.work.evidence.UnreadEvidence;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
@@ -59,6 +60,7 @@ class RunHistoryTest {
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final McpWorkspaceDirectory access = mock(McpWorkspaceDirectory.class);
     private final PinnedEvidence evidence = mock(PinnedEvidence.class);
+    private final UnreadEvidence unreadEvidence = mock(UnreadEvidence.class);
     private final StepDetails details = mock(StepDetails.class);
     private final RunHistoryRepository repository = mock(RunHistoryRepository.class);
     private final SavedTrialInputs trials = mock(SavedTrialInputs.class);
@@ -78,7 +80,7 @@ class RunHistoryTest {
             results,
             authorization,
             new RunReaders(runs, targets, reviews, workspace, access, live, trials, work, evidence, transactions, open),
-            evidence);
+            unreadEvidence);
 
     private void assigned(ReviewAudience audience, ReviewKind kind) {
         var row = Review.builder()
@@ -321,7 +323,7 @@ class RunHistoryTest {
             {"kind":"read","input":{"op":"source","scope":"issues"},"output":{}}
             """;
         kept(text);
-        when(evidence.unread(any(), eq(review), eq(run), any(), eq("issues")))
+        when(unreadEvidence.unread(any(), eq(review), eq(run), any(), eq("issues")))
                 .thenReturn(List.of(new SourceOperations.Unread("acme/api#1", UnreadReason.NO_ACCESS)));
         assertThat(history.step(reader, run, STEP).unread())
                 .containsExactly(new RunUnreadDTO("acme/api#1", UnreadReason.NO_ACCESS));
@@ -330,7 +332,8 @@ class RunHistoryTest {
         assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("deleted", null));
         // The copy can go while the bucket answers. The reasons go with it.
         respond(text);
-        when(evidence.unread(any(), eq(review), eq(run), any(), eq("issues"))).thenThrow(new SecurityException());
+        when(unreadEvidence.unread(any(), eq(review), eq(run), any(), eq("issues")))
+                .thenThrow(new SecurityException());
         assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("unavailable", null));
     }
 
