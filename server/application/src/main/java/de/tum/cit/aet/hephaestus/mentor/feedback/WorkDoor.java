@@ -27,8 +27,10 @@ import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -58,6 +60,10 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     private static final String HEAD = "head";
     private static final String BASE = "base";
     private static final String REPLY_TO = "replyTo";
+    /** The feedback of a board stands in the app, so no tool declares these two. */
+    static final String BOARD_FEEDBACK = "BOARD_FEEDBACK";
+
+    static final String NO_BOARD_FEEDBACK = "NO_BOARD_FEEDBACK";
 
     /** The server knows them, so no session is asked for them. */
     private static final Set<String> SERVER_INPUTS = Set.of(HEAD, BASE, REPLY_TO);
@@ -69,6 +75,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     private final FeedbackReviews reviews;
     private final FeedbackGate gate;
     private final FeedbackDecisions decisions;
+    private final BoardFeedbackDoor boards;
     private final OwnerScope owners;
     private final Clock clock;
 
@@ -110,9 +117,12 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     /** An action that needs a part of the tool that the plan does not name, such as a thread, is not offered yet. */
     @Override
     public List<Offer> offers(long workspaceId, long itemId) {
+        List<Offer> offers = new ArrayList<>();
+        var waiting = boards.waiting(workspaceId, itemId);
+        if (waiting != null) offers.addAll(boardOffers(waiting));
         var address = actions.address(workspaceId, itemId).orElse(null);
-        if (address == null) return List.of();
-        return actions.offered(address.target(), address.tool(), Account.APP).stream()
+        if (address == null) return offers;
+        actions.offered(address.target(), address.tool(), Account.APP).stream()
                 .filter(offer -> offer.inputs().stream()
                         .noneMatch(input -> input.required()
                                 && input.type() == ActionDeclaration.Input.Type.PART
@@ -127,7 +137,88 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                         offer.own().stream()
                                 .map(own -> new Own(own.key(), own.name().value(), own.at()))
                                 .toList()))
-                .toList();
+                .forEach(offers::add);
+        return offers;
+    }
+
+    private static List<Offer> boardOffers(BoardFeedbackDoor.Waiting waiting) {
+        var packet = new Input("packet", "Exactly " + waiting.review() + ":" + waiting.seen(), true);
+        return List.of(
+                new Offer(
+                        BOARD_FEEDBACK,
+                        "Give the feedback of the review of this board. Use kind tell and no covers. "
+                                + waiting.rules()
+                                + "\nThe packet: "
+                                + waiting.packet(),
+                        List.of(
+                                packet,
+                                new Input("text", "The feedback", true),
+                                new Input("citations", "The ids of the observations, with commas between them", true)),
+                        List.of()),
+                new Offer(
+                        NO_BOARD_FEEDBACK,
+                        "Say nothing about the review of this board. Use kind tell and no covers.",
+                        List.of(packet),
+                        List.of()));
+    }
+
+    /**
+     * What the session decided about the review of a board. The door holds the review, and the lock of a review comes
+     * before the number of the item. So the door is asked first, and the receipt follows in the same transaction.
+     */
+    private Answer<Intent> onBoard(
+            long workspaceId, long itemId, Send send, String action, Map<String, String> inputs) {
+        if (send.kind() != Intent.Kind.TELL || !send.covers().isEmpty())
+            return no(workspaceId, itemId, send, "the feedback of a board has kind tell and covers no entry");
+        String[] packet = inputs.getOrDefault("packet", "").split(":", 2);
+        UUID review = reviewOf(packet[0]);
+        if (review == null || packet.length < 2)
+            return no(workspaceId, itemId, send, "the input packet has to be exactly the one that the action names");
+        long read = plans.picture(workspaceId, itemId).n();
+        var answer = action.equals(NO_BOARD_FEEDBACK)
+                ? boards.leave(workspaceId, itemId, review)
+                : boards.write(
+                        workspaceId,
+                        itemId,
+                        new BoardFeedbackDoor.Words(
+                                UUID.nameUUIDFromBytes(send.key().getBytes(StandardCharsets.UTF_8)),
+                                review,
+                                packet[1],
+                                send.text(),
+                                Arrays.stream(inputs.getOrDefault("citations", "")
+                                                .split("[\\s,\"\\[\\]]+"))
+                                        .filter(id -> !id.isEmpty())
+                                        .toList()));
+        String refusal = refusal(answer);
+        if (refusal != null) return no(workspaceId, itemId, send, refusal);
+        // The packet shows that the decision rests on the present results, so older news of the item stops nothing.
+        var decision = new Send(
+                send.key(), send.by(), send.kind(), List.of(), List.of(), read, send.text(), List.of(), Map.of());
+        // News that arrived just now undoes all of this, and the runtime asks again with the same key.
+        if (!(sends.send(workspaceId, itemId, decision) instanceof Answer.Done<Intent>))
+            throw new IllegalStateException("The plan of the board changed meanwhile");
+        sends.receipt(workspaceId, itemId, send.key(), review.toString(), List.of());
+        return sends.repeated(workspaceId, itemId, send.key()).orElseThrow();
+    }
+
+    private static @Nullable UUID reviewOf(String value) {
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException _) {
+            return null;
+        }
+    }
+
+    private static @Nullable String refusal(BoardFeedbackDoor.Answer answer) {
+        return switch (answer) {
+            case DONE -> null;
+            case NOT_WAITING -> "no feedback of this review is waited for";
+            case CHANGED -> "the results of the board changed: read the packet again";
+            case TEXT_INVALID -> "the text is empty, too long, or has a character that cannot be stored";
+            case NO_CITATION -> "the text cites no observation of the packet";
+            case UNKNOWN_CITATION -> "the text cites an observation that is not in the packet";
+            case GRADE_WORD -> "the text grades the board or its work";
+        };
     }
 
     @Override
@@ -141,6 +232,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
         owners.keepWorkspaceJob(workspaceId);
         var before = sends.repeated(workspaceId, itemId, send.key());
         if (before.isPresent()) return before.get();
+        if (action.equals(BOARD_FEEDBACK) || action.equals(NO_BOARD_FEEDBACK))
+            return onBoard(workspaceId, itemId, send, action, inputs);
         var address = actions.address(workspaceId, itemId).orElse(null);
         if (address == null) return no(workspaceId, itemId, send, "Hephaestus cannot write on this work now");
 
