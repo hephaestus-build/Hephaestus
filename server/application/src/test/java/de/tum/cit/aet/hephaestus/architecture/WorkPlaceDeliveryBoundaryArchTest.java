@@ -41,6 +41,7 @@ import java.io.UncheckedIOException;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.constantpool.StringEntry;
 import java.lang.reflect.Method;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -95,9 +96,9 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.", MENTOR)),
             new Door(
                     InlineCommentWriter.class.getName(),
-                    Set.of("postPackage", "restore", "editOwn"),
-                    // The last one posts only a comment that a session proposed, through the outbox.
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.", BASE_PACKAGE + ".actions.integrations.scm.")),
+                    Set.of("postPackage", "changeWords"),
+                    // It posts and changes only a comment that a session proposed, through the outbox.
+                    Set.of(BASE_PACKAGE + ".actions.integrations.scm.WorkComments")),
             new Door(
                     SummaryCommentWriter.class.getName(),
                     Set.of("updateSummary"),
@@ -105,6 +106,8 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
             new Door(Messages.class.getName(), Set.of("want"), Set.of()),
             // A work session decides, and this is its one way to the tool.
             new Door(DeclaredActions.class.getName(), Set.of("propose"), Set.of(DELIVERY + "WorkDoor")),
+            // The one removal that no session decides: the author of the work asks for it.
+            new Door(DeclaredActions.class.getName(), Set.of("takeBack"), Set.of(DELIVERY + "AuthorRemovals")),
             new Door(ScmCommentReplySink.class.getName(), Set.of("reply"), Set.of()),
             new Door(
                     SLACK + "conversation.SlackNoticeActions",
@@ -246,6 +249,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                         WorkPlaceShortcut.class.getName(),
                         SendsThroughAnImplementation.class.getName(),
                         PassesAMethodReference.class.getName(),
+                        TakesBackAnAction.class.getName(),
                         FindingsToSlack.class.getName(),
                         StatusTextWithinItsDoor.class.getName(),
                         StatusTextBeyondItsDoor.class.getName());
@@ -566,6 +570,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                 FixtureWriter.class,
                 SendsThroughAnImplementation.class,
                 PassesAMethodReference.class,
+                TakesBackAnAction.class,
                 FindingsToSlack.class,
                 QueuesASlackNotice.class,
                 StatusTextWithinItsDoor.class,
@@ -602,6 +607,13 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     static final class PassesAMethodReference {
         BiConsumer<Long, UUID> deliverLater(BoardFeedbackPort port) {
             return port::delivered;
+        }
+    }
+
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class TakesBackAnAction {
+        void remove(DeclaredActions actions) {
+            actions.takeBack(1L, "key", Instant.EPOCH);
         }
     }
 
