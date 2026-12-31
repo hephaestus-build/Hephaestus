@@ -473,7 +473,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .returnResult()
                 .getResponseBody()));
         assertThat(body).containsKey("detail");
-        body.keySet().removeAll(Set.of("instance", "traceId", "timestamp"));
+        body.remove("requestId");
         return body;
     }
 
