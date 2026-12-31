@@ -37,7 +37,6 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Session;
 import org.hibernate.query.NativeQuery;
@@ -582,7 +581,7 @@ class WorkItemRowRepository {
     }
 
     /** The one text of a question: the list, the count and the groups all end with it. */
-    private static final class Statement {
+    private final class Statement {
         private final StringBuilder text = new StringBuilder(ReadableItems.CONDITIONS);
         private final Map<String, Object> values = new HashMap<>();
         private final Map<String, Long[]> numbers = new HashMap<>();
@@ -608,14 +607,10 @@ class WorkItemRowRepository {
                 text.append(" AND ").append(TYPE).append("=ANY(CAST(:types AS text[]))");
                 words.put("types", filter.types().toArray(String[]::new));
             }
-            if (query.has("repository") || query.has("project")) {
+            var places = types.places(query);
+            if (places.length > 0) {
                 text.append(" AND ").append(PLACE).append("=ANY(CAST(:places AS text[]))");
-                words.put(
-                        "places",
-                        Stream.concat(
-                                        query.all("repository").stream().map(id -> "GITHUB:" + id),
-                                        query.all("project").stream().map(id -> "GITLAB:" + id))
-                                .toArray(String[]::new));
+                words.put("places", places);
             }
             if (query.has("status")) {
                 var statuses = query.all("status");
