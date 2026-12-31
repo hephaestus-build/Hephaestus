@@ -21,8 +21,8 @@ The two border interfaces of Check are at the right: this is what a check needs 
 | Interface | Offered by | Used by |
 | --- | --- | --- |
 | Reviews API | Review, Result, Standing | The web app |
-| Reviews | Review | Mentor, Instance |
-| Review Ended | Mentor | Review |
+| Reviews | Review | Mentoring, Operations |
+| Review Ended | Mentoring | Review |
 | Work Items | Work | Review, Result |
 | Work Item Changed | Work | Review |
 | Connection Events | Connections | Review |
@@ -30,10 +30,10 @@ The two border interfaces of Check are at the right: this is what a check needs 
 | Item Erasure | Review | Work |
 | Draft Erasure | Review | Practices |
 | Data Erasure | Review | Connections |
-| Results | Result | Mentor, Instance, Standing |
-| Standings | Standing | Mentor |
-| Results Changed | Mentor | Result |
-| Feedback Of Results | Mentor | Review, Result |
+| Results | Result | Mentoring, Operations, Standing |
+| Standings | Standing | Mentoring |
+| Results Changed | Mentoring | Result |
+| Feedback Of Results | Mentoring | Review, Result |
 | Evidence | Work | Result, Check |
 | Runs | AI | Check |
 | Checks | Check | Review |

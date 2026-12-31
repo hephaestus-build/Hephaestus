@@ -1,4 +1,4 @@
-// Delivery today. The table in docs/contributor/delivery.mdx names both ends of each interface.
+// Actions today. The table in docs/contributor/actions.mdx names both ends of each interface.
 umlDiagram(showComponentKeyword = false) {
     // @shared-style
     // Larger circles than the HyLiMo default: a reader must see which end of a contract is which at the width of the page.
@@ -74,7 +74,7 @@ umlDiagram(showComponentKeyword = false) {
         }
     }
 
-    module = component("Delivery") styles {
+    module = component("Actions") styles {
         class += "frame"
     } layout {
         pos = apos(535, 485)
@@ -111,7 +111,7 @@ umlDiagram(showComponentKeyword = false) {
         height = 188
     }
     p0 = module.port(0.600258)
-    module.provides("Delivery\nAPI", 0.600258, dist = 32, namePos = [-50, 0])
+    module.provides("Actions\nAPI", 0.600258, dist = 32, namePos = [-50, 0])
     p0 -- b0 with {
         over = start(0).line(end(0.555769))
     }
@@ -121,7 +121,7 @@ umlDiagram(showComponentKeyword = false) {
         over = start(0).line(end(0.444231))
     }
     p2 = module.port(0.548196)
-    module.provides("Delivery\nAPI", 0.548196, dist = 32, namePos = [-50, 0])
+    module.provides("Actions\nAPI", 0.548196, dist = 32, namePos = [-50, 0])
     p2 -- b1 with {
         over = start(0).line(end(0.588415))
     }
@@ -141,7 +141,7 @@ umlDiagram(showComponentKeyword = false) {
         over = start(0).line(end(0.411585))
     }
     p6 = module.port(0.467268)
-    module.provides("Delivery\nAPI", 0.467268, dist = 32, namePos = [-50, 0])
+    module.provides("Actions\nAPI", 0.467268, dist = 32, namePos = [-50, 0])
     p6 -- b2 with {
         over = start(0).line(end(0.602401))
     }

@@ -1,6 +1,6 @@
 ---
-title: Mentor
-description: The target for the Mentor module. Its five parts, the interfaces of each part, and what main has today.
+title: Mentoring
+description: The target for the Mentoring module. Its five parts, the interfaces of each part, and what main has today.
 page_type: explanation
 ---
 
@@ -10,13 +10,13 @@ Main has the module `mentoring`, with the packages `feedback`, `conversation`, `
 
 - The Mentor owns every text that Hephaestus says to a person about their work. This is feedback after a review, or an answer to a question.
 - It knows on what each text rests, who may read it now, and when it must go.
-- Reviews decides if work follows a practice. Delivery decides how a text reaches GitHub or Slack. AI decides which model writes it.
+- Reviews decides if work follows a practice. Actions decides how a text reaches GitHub or Slack. AI decides which model writes it.
 
 ## The five parts
 
 The interfaces of Basis are at the right border. All other interfaces are at the left border.
 
-<SystemDiagram name="module-mentor" title="Component view: Mentor, the target" alt="Component diagram of the target for the Mentor: Feedback, Conversation, Basis, Mentoring Plan and Memory, joined by their interfaces.">
+<SystemDiagram name="module-mentoring" title="Component view: Mentoring, the target" alt="Component diagram of the target for Mentoring: Feedback, Conversation, Basis, Mentoring Plan and Memory, joined by their interfaces.">
 
 | Interface | Offered by | Used by |
 | --- | --- | --- |
@@ -25,12 +25,12 @@ The interfaces of Basis are at the right border. All other interfaces are at the
 | Plan API | Mentoring Plan | The web app |
 | Memory API | Memory | The web app |
 | Provider Calls | Connections | Conversation |
-| Mentor Figures | Feedback | Instance |
+| Mentor Figures | Feedback | Operations |
 | Event Handling | Conversation | Connections |
 | Data Erasure | Conversation, Basis | Connections |
 | Active Connections | Connections | Conversation |
 | Runs | AI | Feedback, Conversation |
-| Messages | Delivery | Feedback, Conversation |
+| Messages | Actions | Feedback, Conversation |
 | Review Ended | Feedback | Reviews |
 | Results Changed | Basis | Reviews |
 | Results | Reviews | Basis, Conversation |
@@ -52,11 +52,11 @@ The interfaces of Basis are at the right border. All other interfaces are at the
 
 | Part | Package | What it decides |
 | --- | --- | --- |
-| **Feedback** | `mentor.feedback` | If Hephaestus speaks after a review, to whom, where and with which words. If it stays silent, it stores why. |
-| **Conversation** | `mentor.conversation` | What Hephaestus answers to a question from the app or Slack. There is one answer at a time. |
-| **Basis** | `mentor.basis` | On which sources a text rests, if the text still stands, and who may read it now. It stores no words and sends none. |
-| **Mentoring Plan** | `mentor.plan` | When Hephaestus may write first. It does this only after the person said yes. |
-| **Memory** | `mentor.memory` | What a person wants Hephaestus to know, in their own words, with their goal. |
+| **Feedback** | `mentoring.feedback` | If Hephaestus speaks after a review, to whom, where and with which words. If it stays silent, it stores why. |
+| **Conversation** | `mentoring.conversation` | What Hephaestus answers to a question from the app or Slack. There is one answer at a time. |
+| **Basis** | `mentoring.basis` | On which sources a text rests, if the text still stands, and who may read it now. It stores no words and sends none. |
+| **Mentoring Plan** | `mentoring.plan` | When Hephaestus may write first. It does this only after the person said yes. |
+| **Memory** | `mentoring.memory` | What a person wants Hephaestus to know, in their own words, with their goal. |
 
 **Why this is one module.** Feedback and Conversation share no code for writing. They share one rule: a text stands only as long as its sources do.
 Two modules would need this rule twice.
@@ -78,7 +78,7 @@ Two modules would need this rule twice.
 | Results Changed | An admin marks a result as wrong. Basis takes down each text that rests on it. | **Changes** ([#7540](https://github.com/hephaestus-build/Hephaestus/issues/7540), [#7541](https://github.com/hephaestus-build/Hephaestus/issues/7541)) |
 | Active Connections | Somebody allows Hephaestus to use their own work in Slack. This counts only for the Slack that is connected now. | **Changes** ([#7499](https://github.com/hephaestus-build/Hephaestus/issues/7499)) |
 | Runs | A question is stored and its answer is written. Before each paid call, AI asks if it may go on. | **Changes** ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558), [#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)) |
-| Messages | An answer goes to Slack. Just before it is written, Delivery asks if it may still go. | **Changes** ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)) |
+| Messages | An answer goes to Slack. Just before it is written, Actions asks if it may still go. | **Changes** ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)) |
 | Results | Somebody asks: "What were my last results?" Reviews holds these results until the answer is stored. | **Changes** ([#7534](https://github.com/hephaestus-build/Hephaestus/issues/7534), [#7562](https://github.com/hephaestus-build/Hephaestus/issues/7562)) |
 | Standings | Somebody asks: "How am I doing with tests?" Conversation gets a standing for each practice, never a score. | **Changes** ([#7562](https://github.com/hephaestus-build/Hephaestus/issues/7562)) |
 | Reviews | Somebody asks: "Are you still looking at my pull request?" | **Changes** ([#7562](https://github.com/hephaestus-build/Hephaestus/issues/7562)) |
@@ -104,7 +104,7 @@ These steps describe the target.
 1. On Tuesday Ada reads feedback and asks Hephaestus about it. The answer repeats a sentence of the feedback.
 2. On Wednesday an admin marks the result as wrong. Reviews tells Basis in the same transaction (*Results Changed*).
 3. Basis finds the feedback by its source, and the answer by the feedback. Feedback and Conversation take their words away (*Text Basis*).
-4. If there is a comment on the pull request, Feedback asks Delivery to remove it (*Messages*). This comes a moment later, because GitHub must answer.
+4. If there is a comment on the pull request, Feedback asks Actions to remove it (*Messages*). This comes a moment later, because GitHub must answer.
 
 **Somebody asks in Slack: "Why did you tell me that?"**
 
@@ -112,12 +112,12 @@ These steps describe the target.
 2. It asks Feedback what this person was told last (*Personal Feedback*). If "that" can mean two texts, Hephaestus asks which one.
 3. Basis checks each source (*Results*, *Evidence*) and records what the new answer rests on (*Text Basis*).
 4. The answer names the review, the place in the code and the practice.
-5. Before Delivery writes the answer in Slack, it asks once more if the answer still stands (*Messages*).
+5. Before Actions writes the answer in Slack, it asks once more if the answer still stands (*Messages*).
 
 ## What still changes
 
 - Basis gets a package and a table of its own ([#7540](https://github.com/hephaestus-build/Hephaestus/issues/7540)). One rule says who may read a text ([#7542](https://github.com/hephaestus-build/Hephaestus/issues/7542)).
-- The Slack channels that a team watches go to Work ([#7578](https://github.com/hephaestus-build/Hephaestus/issues/7578)). Writing in Slack goes to Delivery ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504)).
+- The Slack channels that a team watches go to Work ([#7578](https://github.com/hephaestus-build/Hephaestus/issues/7578)). Writing in Slack goes to Actions ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504)).
 - The interfaces for the export and the removal of a person become *Data Owner* of [Accounts](./accounts.mdx) ([#7571](https://github.com/hephaestus-build/Hephaestus/issues/7571)).
 
 ## Next steps

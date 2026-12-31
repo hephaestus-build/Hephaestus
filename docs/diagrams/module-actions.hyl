@@ -1,6 +1,6 @@
-// The target for Delivery: its four parts.
+// The target for Actions: its four parts.
 // Left border: the other modules and the web app. Right border: where a message leaves.
-// The page docs/contributor/modules/delivery.mdx says what main has today.
+// The page docs/contributor/modules/actions.mdx says what main has today.
 umlDiagram(showComponentKeyword = false) {
     // @shared-style
     // Larger circles than the HyLiMo default: a reader must see which end of a contract is which at the width of the page.
@@ -76,7 +76,7 @@ umlDiagram(showComponentKeyword = false) {
         }
     }
 
-    module = component("Delivery") styles {
+    module = component("Actions") styles {
         class += "frame"
     } layout {
         pos = apos(535, 456)
@@ -113,7 +113,7 @@ umlDiagram(showComponentKeyword = false) {
         height = 188
     }
     p0 = module.port(0.598684)
-    module.provides("Delivery\nAPI", 0.598684, dist = 32, namePos = [-50, 0])
+    module.provides("Actions\nAPI", 0.598684, dist = 32, namePos = [-50, 0])
     p0 -- b0 with {
         over = start(0).line(end(0.555769))
     }
@@ -123,7 +123,7 @@ umlDiagram(showComponentKeyword = false) {
         over = start(0).line(end(0.444231))
     }
     p2 = module.port(0.543311)
-    module.provides("Delivery\nAPI", 0.543311, dist = 32, namePos = [-50, 0])
+    module.provides("Actions\nAPI", 0.543311, dist = 32, namePos = [-50, 0])
     p2 -- b1 with {
         over = start(0).line(end(0.577128))
     }
@@ -138,7 +138,7 @@ umlDiagram(showComponentKeyword = false) {
         over = start(0).line(end(0.422872))
     }
     p5 = module.port(0.473136)
-    module.provides("Delivery\nAPI", 0.473136, dist = 32, namePos = [-50, 0])
+    module.provides("Actions\nAPI", 0.473136, dist = 32, namePos = [-50, 0])
     p5 -- b2 with {
         over = start(0).line(end(0.602401))
     }
