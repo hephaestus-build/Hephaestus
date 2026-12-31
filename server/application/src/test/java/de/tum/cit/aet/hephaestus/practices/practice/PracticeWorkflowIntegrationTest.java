@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -128,8 +129,10 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var version = versions.appendWithWorkflow(practice, DEFINITION, new WorkflowPin(workflow, "own-check"), null);
         assertThat(blocked(workspace, version)).isNull();
 
-        jdbc.update("DELETE FROM workflow_head WHERE workspace_id = ? AND workflow_key = 'own-check'", workspace);
-        jdbc.update("""
+        // Only the upgrade writes these marks, so the application's role may not.
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("DELETE FROM workflow_head WHERE workspace_id = ? AND workflow_key = 'own-check'", workspace);
+        owner.update("""
                 INSERT INTO workflow_head(workspace_id, workflow_key, setting_revision, active_blocked_reason, conversion_refusals)
                 VALUES (?, 'own-check', 0, ?, '{}')
                 """, workspace, reason);
