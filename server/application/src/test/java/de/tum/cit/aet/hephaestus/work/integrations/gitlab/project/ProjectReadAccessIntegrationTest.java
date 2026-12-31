@@ -22,6 +22,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -212,7 +213,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         return access.confirmedFor(workspace.getId(), accountId(reader));
     }
 
-    private Set<Feature> features(Project project) {
+    private @Nullable Set<Feature> features(Project project) {
         return access.features(workspace.getId(), accountId(reader))
                 .get(new RepositoryReadAccess.Source(
                         WorkspaceTestFixtures.sourceId(workspace.getId()), project.getId()));
@@ -233,13 +234,12 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     private void connect(Workspace target, Project project) {
-        transactions.executeWithoutResult(status -> connectedProjects
-                .add(
+        transactions.executeWithoutResult(status -> assertThat(connectedProjects.add(
                         target.getId(),
                         WorkspaceTestFixtures.sourceId(target.getId()),
                         project.getPathWithNamespace(),
-                        project.getNativeId())
-                .orElseThrow());
+                        project.getNativeId()))
+                .isPresent());
     }
 
     private ConnectedProject connected(Workspace target, Project project) {

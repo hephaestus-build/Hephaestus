@@ -2067,6 +2067,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         ScmItemEvents.REPOSITORY.value(),
                         project.getId())
                 .stream()
+                .map(Objects::requireNonNull)
                 .findFirst();
     }
 

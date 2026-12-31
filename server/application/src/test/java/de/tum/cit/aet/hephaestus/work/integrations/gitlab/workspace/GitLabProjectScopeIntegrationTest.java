@@ -1487,12 +1487,12 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .toList();
     }
 
-    private List<String> labelNames(Project project) {
+    private List<@Nullable String> labelNames(Project project) {
         return PostgreSQLTestContainer.ownerJdbc()
                 .queryForList("SELECT name FROM gitlab.label WHERE project_id = ?", String.class, project.getId());
     }
 
-    private List<String> milestoneTitles(Project project) {
+    private List<@Nullable String> milestoneTitles(Project project) {
         return PostgreSQLTestContainer.ownerJdbc()
                 .queryForList("SELECT title FROM gitlab.milestone WHERE project_id = ?", String.class, project.getId());
     }
@@ -1605,7 +1605,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
             var metadata = new GitLabProjectResponse(
                     "gid://gitlab/Project/" + repository.getNativeId(),
                     repository.getPathWithNamespace(),
-                    repository.getName(),
+                    Objects.requireNonNull(repository.getName()),
                     null,
                     null,
                     null,

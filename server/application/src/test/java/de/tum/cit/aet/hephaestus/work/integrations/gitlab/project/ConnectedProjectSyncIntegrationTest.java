@@ -44,9 +44,9 @@ class ConnectedProjectSyncIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .findActive(workspaceId, IntegrationKind.GITLAB)
                 .orElseThrow()
                 .getId();
-        transactions.executeWithoutResult(status -> connectedProjects
-                .add(workspaceId, connectionId, "course/project", 7L)
-                .orElseThrow());
+        transactions.executeWithoutResult(
+                status -> assertThat(connectedProjects.add(workspaceId, connectionId, "course/project", 7L))
+                        .isPresent());
         id = connectedProjects.find(workspaceId, connectionId, 7L).orElseThrow().id();
     }
 

@@ -738,7 +738,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
             return states;
         }
 
-        private List<Long> assignees() {
+        private List<@Nullable Long> assignees() {
             return jdbc.queryForList(
                     "SELECT user_id FROM gitlab.merge_request_assignee WHERE merge_request_id = ?",
                     Long.class,

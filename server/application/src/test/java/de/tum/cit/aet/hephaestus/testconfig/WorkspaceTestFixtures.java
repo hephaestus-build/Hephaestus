@@ -262,7 +262,12 @@ public final class WorkspaceTestFixtures {
                         Long.class,
                         workspaceId,
                         place);
-                for (Long member : members) tool.store(jdbc, place, member, tool == Listed.GITHUB ? "READ" : "TRIAGE");
+                for (Long member : members)
+                    tool.store(
+                            jdbc,
+                            Objects.requireNonNull(place),
+                            Objects.requireNonNull(member),
+                            tool == Listed.GITHUB ? "READ" : "TRIAGE");
                 jdbc.update(
                         "UPDATE " + tool.place + " SET readers_listed_at = statement_timestamp() WHERE id = ?", place);
                 listReaders(jdbc, List.of(place), Duration.ZERO);

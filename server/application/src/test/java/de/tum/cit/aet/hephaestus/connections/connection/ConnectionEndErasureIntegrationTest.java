@@ -35,6 +35,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -390,7 +391,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The connections that read the import now. */
-    private List<Long> readersOf(long item) {
+    private List<@Nullable Long> readersOf(long item) {
         return jdbc.queryForList(
                 "SELECT connection_id FROM item_connection WHERE workspace_id=? AND item_id=? AND ended_at IS NULL",
                 Long.class,
