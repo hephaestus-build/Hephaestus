@@ -1517,7 +1517,7 @@ DO $$ DECLARE s text; BEGIN FOREACH s IN ARRAY ARRAY['github', 'gitlab'] LOOP
 END LOOP; END $$;
 REVOKE INSERT, UPDATE, DELETE ON gitlab.project_proof FROM hephaestus_app;
 REVOKE EXECUTE ON FUNCTION public.git_repository_gives_its_id(), public.git_repository_goes_with_its_tool() FROM PUBLIC, hephaestus_app;
-GRANT USAGE, SELECT ON SEQUENCE public.tool_row_id_seq TO hephaestus_app;
+GRANT USAGE, SELECT, UPDATE ON SEQUENCE public.tool_row_id_seq TO hephaestus_app;
 DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['project_access', 'stopped_project', 'item_retry', 'workspace_group', 'workspace_group_settings'] LOOP
     EXECUTE format('CREATE POLICY %1$s_owner ON gitlab.%1$I TO hephaestus_app USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace())', t);
 END LOOP; END $$;
