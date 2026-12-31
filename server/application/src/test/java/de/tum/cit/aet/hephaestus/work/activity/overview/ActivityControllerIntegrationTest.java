@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityTargetType;
 import de.tum.cit.aet.hephaestus.work.activity.EveryActivityEvent;
+import de.tum.cit.aet.hephaestus.work.activity.PersonSettings;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionSeriesDTO.ActivityActionBucketDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityContributorKind;
@@ -54,9 +55,11 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDetailDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OpenWorkDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OwnActivitySourceDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO.ReviewerState;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemListDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -64,6 +67,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -2824,11 +2828,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     /** The open work of the one source that the reader has, or of {@code connection}. */
     private OpenWorkDTO openWork(Consumer<HttpHeaders> reader, @Nullable Long connection) {
         var sources = ownSources(reader).stream()
-                .filter(row -> connection == null
-                        || ((ProviderReference.Visible) row.source())
-                                .origin()
-                                .sourceKey()
-                                .equals(connection.toString()))
+                .filter(row ->
+                        connection == null || row.source().origin().sourceKey().equals(connection.toString()))
                 .toList();
         assertThat(sources).hasSizeLessThanOrEqualTo(1);
         var none = new WorkItemListDTO(List.of(), false);

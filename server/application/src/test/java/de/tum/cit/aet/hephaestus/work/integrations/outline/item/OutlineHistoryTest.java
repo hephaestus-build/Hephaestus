@@ -45,7 +45,7 @@ class OutlineHistoryTest extends BaseUnitTest {
     @Test
     void shouldTellNothingOfOutlineIfTheReaderLosesTheRevisionsDuringTheRead() {
         for (var answer : List.of(new Comparison("before", "after"), OUTAGE)) {
-            when(documents.comparison(1, 2, 3, FROM, TO)).thenReturn(open, Optional.empty());
+            when(documents.comparison(1, 2, 3, FROM, TO)).thenReturn(open).thenReturn(Optional.empty());
 
             assertThat(compared(answer)).isEmpty();
         }
