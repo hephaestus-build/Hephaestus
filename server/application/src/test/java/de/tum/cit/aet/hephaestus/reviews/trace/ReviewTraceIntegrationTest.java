@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultReaders;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -58,6 +59,9 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewIntegrationData data;
+
+    @Autowired
+    private ResultReaders readers;
 
     @Autowired
     private WebTestClient http;
@@ -262,10 +266,10 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         feedback(result, "ON_WORK", "Words");
         var meters = new SimpleMeterRegistry();
         var unavailable = mock(FeedbackOfResults.class);
-        when(unavailable.forStaff(anyLong(), anyCollection()))
+        when(unavailable.forStaff(anyLong(), anyCollection(), any()))
                 .thenThrow(new IllegalStateException("The feedback cannot be read"));
-        var service =
-                new ReviewTraceService(reviews, details, results, resultRows, evidence, unavailable, json, meters);
+        var service = new ReviewTraceService(
+                reviews, details, results, resultRows, evidence, unavailable, readers, json, meters);
 
         var content = Objects.requireNonNull(service.forStaff(
                         result.getWorkspaceId(),

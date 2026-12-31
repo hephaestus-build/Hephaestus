@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeGroupStandingService;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService;
+import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFeedQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryService;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingResultDTO;
@@ -205,7 +206,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         seed(2 * works.size());
         var context = WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(), null);
         long workspace = scenario.workspace().getId();
-        var before = standings.getStandings(workspace);
+        var before = standings.getStandings(workspace, QuoteAccess.CLOSED);
         var page = overview.getOverview(context);
         assertThat(before).isNotEmpty();
         assertThat(page.latestReview()).isNotNull();
@@ -220,7 +221,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 """, state, state, state, workspace, trial.review().getId());
         }
 
-        assertThat(standings.getStandings(workspace)).isEqualTo(before);
+        assertThat(standings.getStandings(workspace, QuoteAccess.CLOSED)).isEqualTo(before);
         var after = overview.getOverview(context);
         assertThat(after.latestReview()).isEqualTo(page.latestReview());
         assertThat(after.changes()).isEqualTo(page.changes());
@@ -301,7 +302,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
         clearInvocations(sourceFingerprints);
         long started = System.nanoTime();
-        var read = standings.getStandings(scenario.workspace().getId());
+        var read = standings.getStandings(scenario.workspace().getId(), QuoteAccess.CLOSED);
         var elapsed = Duration.ofNanos(System.nanoTime() - started);
 
         assertThat(read)
@@ -411,7 +412,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 .extracting(view -> view.result().id())
                 .contains(vouched.getId())
                 .doesNotContain(refused.getId());
-        assertThat(standings.getStandings(scenario.workspace().getId()).stream()
+        assertThat(standings.getStandings(scenario.workspace().getId(), QuoteAccess.CLOSED).stream()
                         .flatMap(standing -> Stream.concat(standing.toWorkOn().stream(), standing.strengths().stream()))
                         .map(PracticeStandingResultDTO::resultId))
                 .doesNotContain(refused.getId());
@@ -690,7 +691,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         costs.put(
                 "standings",
                 cost(
-                        () -> standings.getStandings(scenario.workspace().getId()),
+                        () -> standings.getStandings(scenario.workspace().getId(), QuoteAccess.CLOSED),
                         read -> assertThat(read)
                                 .singleElement()
                                 .satisfies(standing -> assertThat(
@@ -749,7 +750,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         var context = WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(), null);
         Map<String, Runnable> reads = new LinkedHashMap<>();
         reads.put("overview", () -> overview.getOverview(context));
-        reads.put("standings", () -> standings.getStandings(scenario.workspace().getId()));
+        reads.put("standings", () -> standings.getStandings(scenario.workspace().getId(), QuoteAccess.CLOSED));
         reads.put(
                 "group standings",
                 () -> groupStandings.getGroupStandings(scenario.workspace().getId()));
@@ -778,7 +779,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         costs.put(
                 "standings",
                 cost(
-                        () -> standings.getStandings(scenario.workspace().getId()),
+                        () -> standings.getStandings(scenario.workspace().getId(), QuoteAccess.CLOSED),
                         read -> assertThat(read).hasSize(1)));
         costs.put(
                 "group standings",
