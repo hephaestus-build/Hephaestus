@@ -13,12 +13,14 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAgentProperties;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSubjectDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnPartialDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationScopeEpoch;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Clock;
@@ -45,7 +47,9 @@ class MentorMessagesControllerTest {
     private final ConversationAgentProperties properties = mock(ConversationAgentProperties.class);
     private final WorkspaceContext workspace = mock(WorkspaceContext.class);
     private final ConversationSubjects subjects = new ConversationSubjects(work);
-    private final MentorTimeline timeline = new MentorTimeline(operations, json, subjects);
+    private final AssessmentPort assessments = mock(AssessmentPort.class);
+    private final ConversationLinks links = new ConversationLinks(assessments, work);
+    private final MentorTimeline timeline = new MentorTimeline(operations, json, subjects, links);
     private final MentorMessagesController controller = new MentorMessagesController(
             operations,
             timeline,
@@ -101,7 +105,8 @@ class MentorMessagesControllerTest {
                   "position":29,"status":"QUEUED","surface":"APP"},
                  "question":{"scopeEpoch":13,"position":29,"room":"main","nativeId":"n","id":"26ca21eb-34b3-4668-9816-edc4de0b0dde",
                   "conversationId":"d5404395-f9e2-40fa-be68-2d318e14ce53","seq":11,"kind":"USER","surface":"APP","text":"Is this safe?",
-                  "createdAt":"2026-01-01T00:00:00Z","deleted":false,"links":[],
+                  "createdAt":"2026-01-01T00:00:00Z","deleted":false,
+                  "links":[{"kind":"RESULT","id":"36ca21eb-34b3-4668-9816-edc4de0b0dde","text":"A sentence"}],
                   "about":{"item":"42","part":{"kind":"comment","id":"9"},"revision":"r1"}}}
                 """));
         var response = controller.submitConversationTurn(
@@ -109,8 +114,19 @@ class MentorMessagesControllerTest {
         assertThat(input.required("message").required("about")).isEqualTo(json.readTree("""
                 {"item":"42","part":{"kind":"comment","id":"9"},"revision":"r1"}
                 """));
-        var about = Objects.requireNonNull(
-                Objects.requireNonNull(response.getBody()).question().about());
+        var shown = Objects.requireNonNull(response.getBody()).question();
+        // The reader cannot read this observation, so the stored sentence stays on the server.
+        assertThat(shown.links())
+                .containsExactly(new ConversationLinkDTO(
+                        ConversationLinkDTO.Kind.RESULT,
+                        UUID.fromString("36ca21eb-34b3-4668-9816-edc4de0b0dde"),
+                        false,
+                        null,
+                        null,
+                        null,
+                        null,
+                        false));
+        var about = Objects.requireNonNull(shown.about());
         assertThat(about.part()).isEqualTo("comment:9");
         assertThat(about.reference())
                 .isEqualTo(ConversationSubjectsTest.item(42).reference());

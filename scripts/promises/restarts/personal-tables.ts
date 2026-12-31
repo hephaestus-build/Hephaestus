@@ -27,6 +27,7 @@ type Reasons = Readonly<Record<string, readonly string[]>>;
 export const WITHOUT_A_ROW: Reasons = {
 	"It needs an agent, and none runs on this server.": [
 		"agent_action",
+		"agent_run",
 		"board_feedback",
 		"board_feedback_source",
 		"feedback_copied_identity",
@@ -41,6 +42,25 @@ export const WITHOUT_A_ROW: Reasons = {
 		"review_job",
 		"review_step",
 		"work_copy_generation",
+	],
+	"The runtime writes it when a review or a session of an item ends, and this run has neither.": [
+		"feedback_plan",
+		"feedback_plan_advice",
+		"feedback_plan_ended_session",
+		"feedback_plan_problem",
+		"item_news",
+		"item_news_head",
+		"person_quiet",
+		"send_intent",
+		"send_pass",
+		"session_item_read",
+		"session_person",
+	],
+	"Only a server without the runtime writes it.": [
+		"calibration_file",
+		"conversation",
+		"conversation_entry",
+		"conversation_turn",
 	],
 	"It needs a complete sync, and the stand-in for GitLab sends single events only.": [
 		"activity_event",
@@ -63,6 +83,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"outline_collection",
 		"outline_document",
 		"slack_channel_consent_event",
+		"slack_channel_member",
 		"slack_message",
 		"slack_monitored_channel",
 		"slack_participant_consent",
@@ -72,6 +93,7 @@ export const WITHOUT_A_ROW: Reasons = {
 	"Neither of the two people, nor an admin, does in this run what writes it.": [
 		"account_feature",
 		"account_public_activity_hidden_by_default",
+		"calibration_session",
 		"client_sign_in_handoff",
 		"connection_audit",
 		"instance_llm_settings",
@@ -86,6 +108,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"research_disclosure_subject",
 		"result_mark",
 		"silent_mode",
+		"workflow_decision",
 		"workspace_onboarding_settings",
 	],
 	"Only an earlier release wrote it: FeedbackDecisionErasureIntegrationTest.": [

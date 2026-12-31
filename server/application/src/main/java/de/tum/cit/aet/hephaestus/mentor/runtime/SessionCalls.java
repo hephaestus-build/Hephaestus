@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -37,6 +38,7 @@ class SessionCalls {
     private final TogetherCalls together;
     private final FeedbackPractices practices;
     private final Workspaces workspaces;
+    private final SessionTurns turns;
 
     /** @param hold locks what the session's access rests on until the transaction ends, or refuses */
     record Caller(
@@ -45,6 +47,21 @@ class SessionCalls {
             Supplier<ServingAnswer.Go> hold,
             Function<ServingAnswer.Go, ModelRoute> route) {}
 
+    /**
+     * The permission, or the reason against it. A paused workspace is an answer, so the engine does not ask again as it
+     * does after a failure. While somebody changes the rights of a person, the call fails and the engine repeats it.
+     */
+    static ServingAnswer.Go go(ServingAnswer answer) {
+        return switch (answer) {
+            case ServingAnswer.Go go -> go;
+            case ServingAnswer.Wait(var reason)
+            when reason == WaitReason.BUSY ->
+                throw new IllegalStateException("Somebody changes the rights of a person");
+            case ServingAnswer.Wait _ -> throw new IllegalArgumentException("paused");
+            case ServingAnswer.Ended _ -> throw new SecurityException();
+        };
+    }
+
     <T> T held(Caller caller, Function<ServingAnswer.Go, T> work) {
         return Objects.requireNonNull(
                 transactions.execute(status -> work.apply(caller.hold().get())));
@@ -52,10 +69,29 @@ class SessionCalls {
 
     JsonNode invoke(Caller caller, String op, JsonNode body) {
         return switch (op) {
-            case "model" -> held(caller, go -> models.describe(caller.route().apply(go)));
+            case "model" ->
+                held(caller, go -> {
+                    var model = models.describe(caller.route().apply(go));
+                    var operations = model.putArray("operations");
+                    together.operations().forEach(operations::add);
+                    return model;
+                });
             // A person who left asks nothing any more, but what they wrote still ends by age.
             case "retention" -> retention.answer(caller.workspace());
             case "together" -> together(caller, body);
+            // It carries no content, so a session whose person left reports its last turn too.
+            case "ended" -> {
+                turns.ended(caller.workspace(), caller.session(), text(body, "end"));
+                var unfinished = body.get("unfinished");
+                if (unfinished != null) {
+                    var items = list(unfinished.path("items")).stream()
+                            .map(JsonNode::asString)
+                            .toList();
+                    transactions.executeWithoutResult(status -> together.unfinished(
+                            caller.workspace(), caller.session(), text(unfinished, "reason"), items));
+                }
+                yield JsonNodeFactory.instance.objectNode().put("recorded", true);
+            }
             case "practices" -> held(caller, go -> practices(caller.workspace()));
             case "opens" ->
                 held(caller, go -> {

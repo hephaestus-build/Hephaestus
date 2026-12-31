@@ -447,6 +447,9 @@ export class Calibration extends Erasable<Env> {
 		return state;
 	}
 	async alarm() {
+		if (await this.erased()) {
+			return;
+		}
 		const { storage } = this.ctx;
 		const { kv } = storage;
 		const binding = kv.get<SessionBinding>("binding");

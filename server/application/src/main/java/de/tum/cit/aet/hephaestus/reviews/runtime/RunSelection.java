@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
+import de.tum.cit.aet.hephaestus.reviews.contract.ReviewStarted;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
@@ -18,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -36,6 +38,7 @@ class RunSelection {
     private final ReviewRunRepository runs;
     private final ReviewTargetRepository targets;
     private final ReviewClosure closure;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -107,5 +110,7 @@ class RunSelection {
         }
         if (grouped.isEmpty())
             closure.close(review, ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED, clock.instant());
+        else if (review.getKind() == ReviewKind.ITEM)
+            events.publishEvent(new ReviewStarted(ws, review.getItemId(), id));
     }
 }

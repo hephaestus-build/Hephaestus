@@ -1,27 +1,18 @@
 import { useMutation } from "@tanstack/react-query";
-import { OctagonXIcon } from "lucide-react";
-import { type SubmitEvent, useEffect, useId, useReducer, useState } from "react";
+import { useEffect, useId, useReducer, useState } from "react";
 import {
 	validateGitLabTokenMutation,
 	listGitLabGroupsMutation,
 	listGitLabProjectsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { ReconnectGitLabRequest } from "@/api/types.gen";
-import { ConnectGitLabStep } from "@/areas/workspaces/create-workspace/ConnectGitLabStep";
-import { ProjectScopeField } from "@/areas/workspaces/create-workspace/ProjectScopeField";
-import { ProjectsStep } from "@/areas/workspaces/create-workspace/ProjectsStep";
-import {
-	NoGroupsFound,
-	SelectGroupStep,
-} from "@/areas/workspaces/create-workspace/SelectGroupStep";
-import { StepIndicator } from "@/areas/workspaces/create-workspace/StepIndicator";
+import { GitLabConnectSteps } from "@/areas/workspaces/create-workspace/GitLabConnectSteps";
 import {
 	createInitialWizardState,
 	hasProjectChoice,
 	isForCurrentGroup,
 	isForCurrentToken,
 	projectSelectionOf,
-	WizardContext,
 	wizardReducer,
 } from "@/areas/workspaces/create-workspace/wizard-context";
 import { usePagedChoices } from "@/areas/workspaces/hooks/use-paged-choices";
@@ -29,13 +20,8 @@ import {
 	LevelHeader,
 	type LevelHeaderProps,
 } from "@/components/patterns/details/drawer/LevelHeader";
-import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { providerGrammar } from "@/integrations/items/grammar";
-import { problemDetailOf } from "@/lib/problem-detail";
-import { hasText } from "@/lib/text";
 
 import {
 	credentialConfirmation,
@@ -43,7 +29,6 @@ import {
 } from "@/routes/_authenticated/-credential-confirmation";
 
 const tool = providerGrammar({ kinds: [] }).source({ provider: "GITLAB" }).name;
-const STEPS = ["Token", "Group", "Projects"] as const;
 
 interface GitLabWizardProps {
 	serverUrl: string;
@@ -63,8 +48,6 @@ export function GitLabWizard(props: GitLabWizardProps) {
 		stored && "groupId" in stored && stored.serverUrl === serverUrl ? stored : undefined,
 	);
 	const [state, dispatch] = useReducer(wizardReducer, serverUrl, createInitialWizardState);
-	const focusStep = useFocusOnLeave(headingId);
-
 	const tokenValidation = useMutation({
 		...validateGitLabTokenMutation(),
 		gcTime: 0,
@@ -85,13 +68,6 @@ export function GitLabWizard(props: GitLabWizardProps) {
 		}
 	}, [page]);
 
-	const readsNoGroups =
-		groups.choices.status === "ready" &&
-		groups.choices.items.length === 0 &&
-		groups.choices.page === 1 &&
-		!groups.choices.hasNextPage &&
-		!hasText(groups.choices.search);
-
 	const confirmation = credentialConfirmation(
 		write,
 		headingId,
@@ -107,12 +83,8 @@ export function GitLabWizard(props: GitLabWizardProps) {
 			: undefined,
 	);
 
-	const canAdvanceFromStep1 = state.tokenValidationResult !== null;
-	const canAdvanceFromStep2 = state.selectedGroup !== null;
-	const canSubmit = state.step === 3 && state.selectedGroup !== null && hasProjectChoice(state);
-
 	const handleNext = () => {
-		if (state.step === 1 && canAdvanceFromStep1) {
+		if (state.step === 1 && state.tokenValidationResult !== null) {
 			if (groups.isPending) {
 				return;
 			}
@@ -150,9 +122,8 @@ export function GitLabWizard(props: GitLabWizardProps) {
 		dispatch({ type: "GO_BACK" });
 	};
 
-	const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
-		event.preventDefault();
-		if (!canSubmit || !state.selectedGroup || write.isPending) {
+	const handleConnect = () => {
+		if (!state.selectedGroup || !hasProjectChoice(state) || write.isPending) {
 			return;
 		}
 		props.onConnect({
@@ -169,117 +140,44 @@ export function GitLabWizard(props: GitLabWizardProps) {
 		return confirmation;
 	}
 
-	const wizardContextValue = { state, dispatch };
-	const isTransitioning = state.step === 1 && groups.isPending;
-
 	return (
 		<>
 			<LevelHeader {...header} current={title} description={`${tool} · ${serverUrl}`} />
 			<DrawerBody className="space-y-4">
-				<div aria-live="polite" className="sr-only">
-					Step {state.step} of 3
-				</div>
-				<StepIndicator steps={STEPS} current={state.step} />
-				<h3 id={headingId} tabIndex={-1} className="text-base font-semibold outline-hidden">
-					{STEPS[state.step - 1]}
-				</h3>
-
-				<section data-agent-hidden aria-labelledby={headingId}>
-					<WizardContext value={wizardContextValue}>
-						{/* Mounted before step 2, so a token that reads no groups is announced after its heading. */}
-						<AlertRegion>{state.step === 2 && readsNoGroups && <NoGroupsFound />}</AlertRegion>
-						{state.step === 1 && (
-							<ConnectGitLabStep
-								validating={tokenValidation.isPending}
-								checkError={
-									tokenValidation.isError &&
-									isForCurrentToken(state, tokenValidation.variables.body)
-										? tokenValidation.error
-										: undefined
-								}
-								onValidate={(body) => {
-									// A new check drops the answer to an earlier token.
-									tokenValidation.reset();
-									tokenValidation.mutate({ body });
-								}}
-							/>
-						)}
-						{state.step === 2 && !readsNoGroups && (
-							<SelectGroupStep
-								choices={groups.choices}
-								onSearch={groups.onSearch}
-								onPreviousPage={groups.onPreviousPage}
-								onNextPage={groups.onNextPage}
-							/>
-						)}
-						{state.step === 3 && (
-							<ProjectsStep
-								projects={
-									<ProjectScopeField
-										scope={state.projectScope}
-										onScopeChange={(scope) => {
-											dispatch({ type: "SET_PROJECT_SCOPE", scope });
-											// The list is read on first need; all projects needs none.
-											if (scope === "SELECTED" && !projects.wasRead && state.selectedGroup) {
-												projects.readFirstPage({
-													accessToken: state.accessToken,
-													serverUrl: state.serverUrl,
-													groupFullPath: state.selectedGroup.fullPath,
-												});
-											}
-										}}
-										selectedIds={state.selectedProjectIds}
-										unlistedCount={state.unlistedProjectIds.length}
-										onSelectedChange={(projectId, selected) =>
-											dispatch({ type: "SET_PROJECT_SELECTED", projectId, selected })
-										}
-										choices={projects.choices}
-										onSearch={projects.onSearch}
-										onPreviousPage={projects.onPreviousPage}
-										onNextPage={projects.onNextPage}
-									/>
-								}
-							/>
-						)}
-					</WizardContext>
-				</section>
-
-				{state.step === 1 && groups.choices.status === "error" && (
-					<Alert variant="destructive">
-						<OctagonXIcon aria-hidden="true" />
-						<AlertTitle>Couldn’t load your groups</AlertTitle>
-						<AlertDescription>
-							{problemDetailOf(groups.choices.error, "Try again in a moment.")}
-						</AlertDescription>
-					</Alert>
-				)}
-
-				<div key={state.step} ref={focusStep} className="flex flex-wrap justify-end gap-2">
-					{state.step > 1 && (
-						<Button variant="outline" onClick={handleBack} disabled={write.isPending}>
-							Previous step
-						</Button>
-					)}
-					{state.step < 3 && (
-						<Button
-							pending={isTransitioning}
-							onClick={handleNext}
-							disabled={
-								(state.step === 1 && !canAdvanceFromStep1) ||
-								(state.step === 2 && !canAdvanceFromStep2)
-							}
-						>
-							{isTransitioning ? "Loading groups…" : "Next"}
-						</Button>
-					)}
-					{state.step === 3 && (
-						<form onSubmit={handleSubmit} className="contents">
-							<Button pending={write.isPending} type="submit" disabled={!canSubmit}>
-								{write.isPending ? "Connecting…" : "Connect"}
-							</Button>
-						</form>
-					)}
-				</div>
+				<GitLabConnectSteps
+					state={state}
+					dispatch={dispatch}
+					headingId={headingId}
+					checking={tokenValidation.isPending}
+					checkError={
+						tokenValidation.isError && isForCurrentToken(state, tokenValidation.variables.body)
+							? tokenValidation.error
+							: undefined
+					}
+					onValidate={(body) => {
+						// A new check drops the answer to an earlier token.
+						tokenValidation.reset();
+						tokenValidation.mutate({ body });
+					}}
+					groups={groups}
+					loadingGroups={state.step === 1 && groups.isPending}
+					projects={projects}
+					onScopeChange={(scope) => {
+						dispatch({ type: "SET_PROJECT_SCOPE", scope });
+						// The list is read on first need; all projects needs none.
+						if (scope === "SELECTED" && !projects.wasRead && state.selectedGroup) {
+							projects.readFirstPage({
+								accessToken: state.accessToken,
+								serverUrl: state.serverUrl,
+								groupFullPath: state.selectedGroup.fullPath,
+							});
+						}
+					}}
+					connecting={write.isPending}
+					onNext={handleNext}
+					onBack={handleBack}
+					onConnect={handleConnect}
+				/>
 			</DrawerBody>
 		</>
 	);

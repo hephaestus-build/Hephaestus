@@ -8,6 +8,8 @@ public enum AiRefusalReason {
     NO_AI,
     /** The member has made no AI choice, so nothing of their own scope runs until they choose. */
     CHOICE_REQUIRED,
+    /** An instance admin stopped the work of the whole instance. */
+    PAUSED,
     /** No ready model serves the member. */
     UNAVAILABLE
 }

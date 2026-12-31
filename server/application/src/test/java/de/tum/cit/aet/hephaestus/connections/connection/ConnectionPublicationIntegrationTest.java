@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,7 +29,7 @@ class ConnectionPublicationIntegrationTest extends AbstractWorkspaceIntegrationT
     private JdbcTemplate jdbc;
 
     @Autowired
-    private ConnectionProvisioning provision;
+    private BeanFactory beans;
 
     @Autowired
     private ConnectionRepository connections;
@@ -92,7 +93,7 @@ class ConnectionPublicationIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private void connect(long workspace, String name) {
-        provision.withToken(workspace, new GitHubPatConfig(null, workspace), name, "token", "connect-" + name);
+        TokenConnections.connect(beans, workspace, new GitHubPatConfig(null, workspace), name, "token");
     }
 
     private List<@Nullable String> jobs(long workspace) {

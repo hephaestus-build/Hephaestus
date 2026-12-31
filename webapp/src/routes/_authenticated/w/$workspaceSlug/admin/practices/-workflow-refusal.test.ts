@@ -7,10 +7,10 @@ it("keeps folder locations and validation errors without exposing other request 
 		detail: "Check the folder.",
 		files: { "practice.md": "private" },
 		errors: { reason: ["Too long."] },
-		problems: [{ path: "workflow/main.ts", line: 7, column: 1, message: "Unknown step." }],
+		problems: [{ path: "workflow.ts", line: 7, column: 1, message: "Unknown step." }],
 	};
 	expect(workflowRefusal(problem, vi.fn())).toStrictEqual({
-		detail: "Check the folder.\nreason: Too long.\nworkflow/main.ts:7:1: Unknown step.",
+		detail: "Check the folder.\nreason: Too long.\nworkflow.ts:7:1: Unknown step.",
 	});
 });
 

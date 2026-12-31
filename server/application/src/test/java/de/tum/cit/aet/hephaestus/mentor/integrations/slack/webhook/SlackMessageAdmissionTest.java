@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission.Answer;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -47,6 +48,9 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
 
     @Mock
     private SlackMessageRepository messages;
+
+    @Mock
+    private SlackThreadRepository threads;
 
     @Mock
     private SlackParticipantConsentGate participants;
@@ -192,6 +196,22 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
         verifyNoInteractions(channels, messages);
     }
 
+    @Test
+    void shouldKeepThatAReplyOfAnAppExistsButNothingElseOfIt() {
+        var reply = MAPPER.createObjectNode()
+                .put("type", "message")
+                .put("subtype", "bot_message")
+                .put("channel", "C1")
+                .put("channel_type", "channel")
+                .put("bot_id", "B1")
+                .put("ts", "1790000001.000001")
+                .put("thread_ts", "1790000000.000001")
+                .put("text", "deployed");
+
+        assertThat(receive(reply)).isEqualTo(new Answer.StoreNothing());
+        verify(threads).markUnstoredReply(42L, "T1", "C1", "1790000000.000001");
+    }
+
     private Answer receive(ObjectNode event) {
         return receiveEnvelope(envelope(event));
     }
@@ -203,6 +223,7 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
                 slack,
                 channels,
                 messages,
+                threads,
                 new SlackChannelConsentGate(slack, channels),
                 participants,
                 true);

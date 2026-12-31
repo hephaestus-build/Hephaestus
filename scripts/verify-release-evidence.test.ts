@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, writeFile, readFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -270,8 +270,9 @@ void describe("release evidence bindings", () => {
 
 void describe("archived evidence authentication", { skip: process.platform === "win32" }, () => {
 	for (const failure of ["missing-signature", "wrong-signature", "tampered-bytes"] as const) {
-		void it(`${failure} fails before archived component or policy data is read`, async () => {
+		void it(`${failure} fails before archived component or policy data is read`, async (t) => {
 			const directory = await mkdtemp(path.join(tmpdir(), "release-authentication-"));
+			t.after(async () => rm(directory, { recursive: true, force: true }));
 			const bin = path.join(directory, "bin");
 			await mkdir(bin);
 			const manifest = JSON.stringify({ release: "v0.86.1" });
@@ -366,8 +367,9 @@ const componentPolicy = {
 
 void describe("complete archived checksum coverage", { skip: process.platform === "win32" }, () => {
 	for (const omission of ["manifest", "policy", "syft", "advisory", "source", "time"] as const) {
-		void it(`a signed checksum list missing ${omission} cannot trust the unlisted forged file`, async () => {
+		void it(`a signed checksum list missing ${omission} cannot trust the unlisted forged file`, async (t) => {
 			const directory = await mkdtemp(path.join(tmpdir(), "release-coverage-"));
+			t.after(async () => rm(directory, { recursive: true, force: true }));
 			const bin = path.join(directory, "bin");
 			await mkdir(bin);
 			const policyText = JSON.stringify(componentPolicy);

@@ -215,9 +215,13 @@ Each record has an `event.name`.
 | `event.name` | Emitted when | Fields |
 | --- | --- | --- |
 | `practice_review.ended` | A review reaches its terminal status | `review.id`, `review.status`, `review.reason` |
+| `practice_review.practice_without_result` | A practice of a review ends without a result | `workspace.id`, `review.id`, `runtime.run`, `practice.id`, `runtime.reason` |
+| `runtime.start.refused` | A run ends before the engine starts it | `workspace.id`, `runtime.run`, `runtime.reason`, `runtime.step` (`access`, `evidence`, `start`, `engine`) |
+| `runtime.call.refused` | The server refuses a call of the engine | `runtime.operation`, `runtime.refusal` |
 | `feedback.package.not_sent` | A writer stops before it sends a package or confirms that it discarded the drafts | `integration.kind`, `workspace.id`, `item.id`, `feedback.reason` |
 | `feedback.copy.settled` | Feedback reaches a destination's final state | `feedback.id`, `review.id`, `feedback.destination`, `feedback.state`, `feedback.reason` |
 | `conversation.turn.ended` | An attempt of a conversation turn ends | `turn.id`, `turn.attempt`, `turn.outcome`, `turn.surface` (`app`, `slack`, `system`) |
+| `mentoring.mentor_turn.failed`, `mentoring.mentor_turn.limited`, `mentoring.work_turn.failed`, `mentoring.work_turn.limited` | A turn of a Mentor or of a work session failed, or used all its steps | `workspace.id` |
 | `slack.message_not_answered` | Hephaestus does not answer a direct message in Slack because the person wrote it before the current connection became active. For an edit, it means that the fixed support reply is not sent. It is information. The record names no person and no channel, and it never carries the words | `workspace.id`, `slack.message.reason` (`EARLIER_CONNECTION`) |
 | `work.lookup.failed` | A read of a piece of work across the caller's workspaces fails in one workspace. Or the feedback of a review cannot be read for its trace. The answer then names what is unavailable | `work.lookup.part` (`workspace`, `trace`, `feedback`), `error.type` |
 

@@ -12,7 +12,7 @@ import { AiChoiceSection } from "@/areas/accounts/settings/AiChoiceSection";
 import { BrowserAssistantSetting } from "@/areas/accounts/settings/BrowserAssistantSetting";
 import { PracticeFeedbackSetting } from "@/areas/accounts/settings/PracticeFeedbackSetting";
 import { SettingsGroup } from "@/areas/accounts/settings/SettingsGroup";
-import { practiceProfileOverviewQueryScope } from "@/areas/mentor/hooks/practice-profile-overview-scope";
+import { practiceProfileOverviewQueryScope } from "@/areas/mentoring/hooks/practice-profile-overview-scope";
 import { memberOnboardingQueryScope } from "@/areas/workspaces/hooks/use-member-onboarding";
 import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data-handling-defs";
 import { filedUnder } from "@/hooks/use-pending-mutation-ids";

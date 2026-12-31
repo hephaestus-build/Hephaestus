@@ -37,11 +37,6 @@ class ActivityScmFactsAdapter implements ActivityScmFacts {
     }
 
     @Override
-    public Optional<User> member(long workspaceId, String login, long providerId) {
-        return members.findMemberByLogin(workspaceId, login, providerId);
-    }
-
-    @Override
     public Optional<User> userWithTeams(long userId) {
         return members.withTeams(List.of(userId)).stream().findFirst();
     }

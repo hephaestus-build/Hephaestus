@@ -44,6 +44,7 @@ describe("workQuestion", () => {
 		"from=2026-12-02&stage=merged&to=2027-01-01&type=gitlab.merge_request",
 		"from=2026-12-02&of=activity&to=2027-01-01&type=outline.document",
 		"measure=merge&tool=github",
+		"from=2026-12-02&project=7&project=8&to=2027-01-01&tool=gitlab",
 	])("sends the query of a count unchanged: %s", (query) => {
 		expect(sentFor(query)).toBe(query);
 	});
@@ -55,10 +56,6 @@ describe("workQuestion", () => {
 			period: { kind: "custom", from: new Date(2026, 11, 7), to: new Date(2026, 11, 13) },
 		});
 		expect(workQuestion({ status: ["open"] }, page)?.period).toBeUndefined();
-		const all = { ...page, period: { kind: "preset", preset: "all" } } as const;
-		const everything = workQuestion({ tool: ["github"] }, all);
-		expect(everything?.filters.of).toBeUndefined();
-		expect(everything?.period).toBeUndefined();
 	});
 
 	it.each(["place=org:17", "team=core", "q=login", "activity=REPLIED", "status=nearly"])(
@@ -82,17 +79,20 @@ describe("tableQuestion", () => {
 	it("asks for open work as it is now, whatever the period", () => {
 		const question = asked({ type, status: ["draft", "review"] });
 		expect(question?.period).toBeUndefined();
-		expect(question?.filters).toStrictEqual({
+		expect(question?.filters).toMatchObject({
 			type: [type],
 			status: ["draft", "review"],
-			person: undefined,
+			from: undefined,
+			to: undefined,
 		});
+		expect(question?.filters.of).toBeUndefined();
 	});
 
 	it.each([
 		["a finished status", { status: ["open", "merged"] }],
 		["a role", { person: "member.7", role: "reviewed" }],
 		["the groups of a status", { by: "status" }],
+		["a repository", { tool: "github", repository: "19" }],
 	])("asks for the work that changed in the period for %s", (_name, search) => {
 		const question = asked({ type, ...search });
 		expect(question?.filters).toMatchObject(days);
@@ -101,7 +101,7 @@ describe("tableQuestion", () => {
 	});
 
 	it("asks on the reader's own view for their role", () => {
-		expect(asked({ view: "yours", role: "assignee", status: "open" })?.filters).toStrictEqual({
+		expect(asked({ view: "yours", role: "assignee", status: "open" })?.filters).toMatchObject({
 			person: ["me"],
 			role: "assignee",
 			status: ["open"],

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkActivity.Group;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkActivity.Row;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO.IncompleteToolDTO;
 import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -34,7 +35,7 @@ class WorkActivityTest {
     private static final Instant TO = Instant.parse("2026-12-28T00:00:00Z");
     private static final LocalDate START = LocalDate.parse("2026-12-21");
     private static final LocalDate END = LocalDate.parse("2026-12-28");
-    private static final WorkActivity.Filter EVERYTHING = new WorkActivity.Filter(null, null);
+    private static final WorkActivity.Filter EVERYTHING = new WorkActivity.Filter(null, null, null);
 
     private final PersonKeys keys = mock();
     private final WorkTypes types = mock();
@@ -93,8 +94,23 @@ class WorkActivityTest {
 
         // A question about one tool has no gap in another one.
         var pulls = Set.of(new WorkTypes.Type(IntegrationKind.GITHUB, new ItemKind("scm.pull_request")));
-        assertThat(read(new WorkActivity.Filter(pulls, null), chat, code).incomplete())
+        assertThat(read(new WorkActivity.Filter(pulls, null, null), chat, code).incomplete())
                 .isEmpty();
+    }
+
+    @Test
+    void shouldNameTheServerOfAnIncompleteToolOnlyToAReaderOfTwoServers() {
+        var one = Origin.connection(1, IntegrationKind.GITLAB, "https://gitlab.one.test");
+        var two = Origin.connection(2, IntegrationKind.GITLAB, "https://gitlab.two.test");
+        var chat = Origin.connection(3, IntegrationKind.SLACK, null);
+
+        assertThat(IncompleteToolDTO.of(Set.of(one, chat), Set.of(one, two, chat)))
+                .containsExactlyInAnyOrder(
+                        new IncompleteToolDTO(IntegrationKind.GITLAB, "gitlab.one.test"),
+                        new IncompleteToolDTO(IntegrationKind.SLACK, null));
+        // The second server is no server of this reader, so nothing tells them that there is one.
+        assertThat(IncompleteToolDTO.of(Set.of(one, two), Set.of(one)))
+                .containsExactly(new IncompleteToolDTO(IntegrationKind.GITLAB, null));
     }
 
     @Test

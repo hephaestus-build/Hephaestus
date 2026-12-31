@@ -62,9 +62,18 @@ public class PersonSettings {
     @Transactional
     public void hide(long workspaceId, long userId, boolean hidden) {
         fence.holdForCapture();
-        long accountId = memberships.accountIdForUser(userId);
+        setHidden(workspaceId, memberships.accountIdForUser(userId), hidden);
+    }
+
+    @Transactional
+    public void show(long workspaceId, long accountId) {
+        fence.holdForCapture();
+        setHidden(workspaceId, accountId, false);
+    }
+
+    private void setHidden(long workspaceId, long accountId, boolean hidden) {
         if (!removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT))
-            throw new EntityNotFoundException("Person", userId);
+            throw new EntityNotFoundException("Person", accountId);
         memberships.setContributorHidden(workspaceId, accountId, hidden);
     }
 

@@ -2,6 +2,7 @@ import {
 	defineTool,
 	type ToolExecutionApi,
 	type ToolExecutionResult,
+	type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
@@ -15,8 +16,9 @@ import { internalIds, unsaidText } from "#src/together/render.ts";
 import { togetherTools, type Seat } from "#src/together/tools.ts";
 import { sha } from "#src/transport.ts";
 
-import { parts, type Java } from "./java.ts";
+import { parts, recorded, type Java } from "./java.ts";
 import { learn, toolOf, type Journal, type Turn } from "./journal.ts";
+import { RefusedError } from "./refused.ts";
 import { history } from "./wire.ts";
 
 export const character = `You are Hephaestus. People learn through their real work, and you help them with it.
@@ -89,7 +91,8 @@ export async function repeat(desk: Desk, turn: Turn) {
 	)) {
 		const result = await desk.java.again(op, key, request);
 		desk.storage.transactionSync(() => desk.journal.answer(turn, key, result, true));
-		if (op === "say") {
+		// Java can also refuse the call as such. That is no answer of the plan.
+		if (op === "say" && !z.object({ refused: z.string() }).safeParse(result).success) {
 			decided(
 				desk,
 				turn,
@@ -101,6 +104,79 @@ export async function repeat(desk: Desk, turn: Turn) {
 		}
 	}
 }
+// A refusal of Java ends the call. Otherwise the session sends it again, and the model tries it
+// in other words.
+export async function refusable<T>(desk: Desk, api: ToolExecutionApi, execute: () => Promise<T>) {
+	try {
+		return await execute();
+	} catch (error) {
+		if (!(error instanceof RefusedError)) {
+			throw error;
+		}
+		const { turn } = placed(desk, api);
+		for (const call of turn.calls.filter((one) => one.sent === true && one.result === undefined)) {
+			answered(desk, turn, call.key, { refused: error.reason });
+		}
+		return report(
+			`${error.message}. Nothing was done. Other words do not change that. Check the ids once, or go on without it.`,
+		);
+	}
+}
+// The same call with the same answer a second time in a turn: the model learns that it is the last one.
+export async function final(
+	desk: Desk,
+	api: ToolExecutionApi,
+	call: unknown,
+	execute: () => Promise<Awaited<ReturnType<ToolRegistration["execute"]>>>,
+) {
+	const { position } = placed(desk, api).turn;
+	const result = await execute();
+	if (!("output" in result) || result.output === undefined) {
+		return result;
+	}
+	const asked = await sha(JSON.stringify(call));
+	const answer = await sha(JSON.stringify(result.output));
+	const { storage, journal } = desk;
+	const heard = storage.transactionSync(
+		() =>
+			journal.turn(position) !== undefined && journal.heard(position, api.callId, asked, answer),
+	);
+	if (!heard) {
+		return result;
+	}
+	return {
+		...result,
+		output: [
+			...result.output,
+			{
+				type: "text" as const,
+				text: "You made this call before in this turn, and the answer is the same. It does not change in this turn. Do not make the call again: go on without it, or end the turn.",
+			},
+		],
+	};
+}
+// The tools that need an operation which not every Java has. A session offers only what works.
+const needs = new Map<string, keyof Together>([
+	["act", "say"],
+	// It is advice for the session that writes on the work.
+	["advise", "say"],
+	["send", "send"],
+	["brief", "brief"],
+	["start_task", "start"],
+	["steer", "task"],
+	["hand_over", "task"],
+	["answer_offer", "task"],
+	["give_back", "task"],
+	["finish_task", "task"],
+	["follow", "follow"],
+	["who_knows", "whoKnows"],
+	["open_conversation", "open"],
+	["close_conversation", "close"],
+]);
+export const works = (tool: string, operations: readonly string[]) => {
+	const operation = needs.get(tool);
+	return operation === undefined || operations.includes(operation);
+};
 // A text for a person names no part of Hephaestus and no internal id. The check knows the
 // ids that this turn read or used. A text that fails goes back to its writer once.
 export function returned(desk: Desk, turn: Turn, text: string) {
@@ -159,7 +235,12 @@ export function seat(desk: Desk): Seat {
 }
 // A work session does not end its turn over a serious finding that it neither said nor left
 // out. It is told once for each finding, and again only when a review changes the finding.
-async function unsaidNow({ storage, journal, java }: Desk, callId: string) {
+export async function unsaidNow(
+	{ storage, journal, java }: Desk,
+	callId: string,
+	// Whether the model is told now.
+	tells = true,
+) {
 	const { kind, subject } = parts(java.address);
 	if (kind !== "work") {
 		return [];
@@ -172,13 +253,19 @@ async function unsaidNow({ storage, journal, java }: Desk, callId: string) {
 		return [];
 	}
 	const open = unsaid({
-		entries: Object.fromEntries(item.entries.map(({ key, ...entry }) => [key, entry])),
+		// What may not be said now is not owed now. It is asked for again when it may.
+		entries: Object.fromEntries(
+			item.entries.flatMap(({ key, blocked, ...entry }) =>
+				blocked === undefined ? [[key, entry]] : [],
+			),
+		),
 		problems: Object.fromEntries(item.problems.map((problem) => [problem.id, problem])),
 	});
 	const told = storage.transactionSync(() =>
 		journal.remind(
 			open.map((one) => one.key),
 			callId,
+			tells,
 		),
 	);
 	return open.flatMap((one) => (told.includes(one.key) ? [one.entry] : []));
@@ -197,7 +284,6 @@ const catalog = z.strictObject({
 		}),
 	),
 });
-const recorded = z.strictObject({ recorded: z.literal(true) });
 
 // The tools that every kind of session has.
 export function shared(desk: Desk) {
@@ -339,7 +425,11 @@ export function shared(desk: Desk) {
 					.read(itemId(a.work), a.revision ?? null, JSON.parse(a.request))
 					.catch(() => undefined);
 				journal.timeline.used(turn, "FILES", data !== undefined && data.pages.length > 0);
-				return report(data ? JSON.stringify(numbered(data)) : "This cannot be read now.");
+				return report(
+					data
+						? JSON.stringify(numbered(data))
+						: "This cannot be read. Do not try it again in this turn: go on without it.",
+				);
 			},
 		}),
 	];

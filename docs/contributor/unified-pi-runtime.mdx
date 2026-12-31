@@ -16,10 +16,13 @@ Two kinds run on one class (`runtime/src/session/session.ts`):
 
 | Kind | Address | What it does | Its own tools |
 | --- | --- | --- | --- |
-| Mentor | `mentor:<workspace>/<account>` | Talks with one person in one workspace | `reply`, `take`, `profile` |
+| Mentor | `mentor:<workspace>/<account>` | Talks with one person in one workspace | `reply`, `results`, `take`, `profile` |
 | Work session | `work:<item>` | Decides what Hephaestus says on one item, from its results, its news and the messages about it | `person`, `act`, `leave`, `another_look` |
 
 `runtime/src/mentor/kind.ts` and `runtime/src/work/kind.ts` hold what differs between them.
+
+A session offers only the tools whose operation the server has. The server names its operations with the model (`TogetherCalls.operations`).
+A work session starts no turn while the server has no operation `say`, because it could write nothing on its item. Its news stays unread until then.
 A work session never reviews. For a question that the results do not answer, it asks for a review with `another_look`.
 
 Hephaestus speaks as one.
@@ -86,7 +89,40 @@ Each input has a key. The same key with the same input gives the first answer ag
 5. A tool ends the turn: `reply` with an answer, or `end` with the reason for no answer.
 
 A turn that ends without a decision, or that fails, starts again. After three tries it ends as failed.
-The wakes that a failed turn took are unread again. The session reads them after a wait that grows from 30 seconds to one hour.
+
+### The limits of a cause
+
+A cause is one question of a person, or the news that a session read together.
+All tries and all turns of a cause share one count of requests to the model and one count of time. The session stores both before each request.
+Thus, a new try, a new turn or a stop of the process does not start them again.
+
+The news of a cause ends as read when one of these is true:
+
+- The turns used 40 requests, or one hour. A request that sums up a conversation counts too.
+- The model ended a turn three times without a decision. One more turn would do the same.
+- Four turns failed because a call failed. The waits between them are 1, 5 and 25 minutes.
+
+The session then starts no other turn for this news. It is not a decision.
+The call `ended` gives the reason to the server, which writes it on each open point of the plan that the session could tell.
+The next news is a new cause with its own counts. Its turn also finds the older news in the inbox.
+News that arrives during a turn is a new cause too, and it does not give that turn more requests.
+
+A model can make the same call a second time in a turn and get the same answer.
+The second answer then says that it does not change in this turn.
+
+A work session can say or leave an entry of the plan and then write only words. That turn ends as decided, unless a serious finding is still open and the model was not told about it.
+
+If the server refuses the operation `model`, each open turn ends as failed. The session asks again after 15 minutes, or when something arrives.
+
+### Emergency stop
+
+While an admin stops the instance, the server refuses each model call with `paused`.
+The turn that made the call ends as stopped. The app shows the reason and the action **Try again**.
+
+A Mentor does not repeat the turn, also not after the release. What it did not read waits for its next question or wake.
+A work session keeps its news unread. It looks again after five minutes, or when something arrives.
+The refused calls do not count against the limit.
+
 A person can stop a turn. A stopped turn gets no more tools.
 
 ### After a stop of the process [#leases-and-retries]
@@ -97,6 +133,7 @@ While a turn is open, the alarm returns every five seconds, so the session goes 
 Each act on PostgreSQL has a key from the address, the turn, the operation and the request.
 The session stores the key and the request before the call leaves.
 If the answer is lost, the session sends the same request again before it asks the model. The server does the act once.
+If the server refuses a request, the model gets the refusal as the answer, and the session does not send the request again.
 
 A session also owes some calls, such as the end of a plan entry that a Mentor took.
 It stores each such call with its reason and repeats it until the server confirms it.
@@ -171,6 +208,16 @@ When the turn ends, the session reports which entries it told. The other entries
 
 Something from a private conversation reaches the work only in words that the person saw first.
 
+A Mentor reads the observations of its person with `results`: a list, or one observation with its evidence.
+The server gives a quote of the work only when the person can open that work in its tool now.
+
+An answer about an observation names it in `links` of `reply`, with one sentence of the Mentor.
+The session stores the id and the sentence. At each view, the server reads the observation again for the reader (`ConversationLinks`).
+The sentence shows while the reader may read the observation. The link opens the work while the reader may open it in its tool.
+
+The sentence is a part of the answer: it goes when the answer is deleted or ends by its age.
+A direct message in a tool carries no links.
+
 Earlier releases delivered feedback through `show_feedback`. A copy that was delivered keeps its answer binding and receipt.
 Feedback history and account export read the admitted words through `conversation_receipt_words`.
 When erasure deletes the answer or the old tool result, those readers no longer have its words.
@@ -190,6 +237,9 @@ Slack receives no text while a turn runs.
 To stop a turn that was asked in Slack, use the app.
 
 An edit or a deletion in Slack reaches the session. A deletion does so also after the person left the workspace.
+If nobody can say who wrote the deleted message, `ToolDisconnects.forgetMessage` sends each Mentor of the workspace the input `unsaid` with the place of the message.
+Only the session that has a message at that place changes.
+A message whose words expired keeps its row and its place, so a later deletion or disconnect still removes the answers that rest on it.
 
 ### Slack disconnect
 
@@ -197,6 +247,7 @@ After a disconnect, `ToolDisconnects` sends each Mentor of the workspace the inp
 The session erases each message that came over this connection up to that time, and what rests on it.
 A message that arrives later but was written before that time is refused.
 A new connection to the same tool starts with no history.
+A restore can repeat the input with the recorded time.
 
 ### What a tool showed [#copies]
 
@@ -206,6 +257,8 @@ So each answer and each note keeps the time of the first and of the last look th
 The input `uncopy` names a time. The session then removes each answer and each note whose looks fall into that time, and what rests on them.
 It builds its transcripts again, and an open turn goes on.
 An erasure calls `ToolDisconnects.forgetLooks` in its transaction and writes the end of the time to the privacy journal. A restore repeats the same time.
+
+An erasure of withdrawn results publishes `ResultsErased` for each item. The session of the item and the Mentors of the people that the results are about get `uncopy`, from the time of the first result. The end of the retention of a result publishes nothing.
 
 ## Live updates
 
@@ -262,6 +315,9 @@ Retention, export and erasure still read them.
 | Limit | Value | Where |
 | --- | --- | --- |
 | Tries of one turn | 3 | `timeline.ts` (`tries`) |
+| Requests to the model for one cause | 40 | `journal.ts` (`steps`) |
+| Time of the turns of one cause | 1 hour | `journal.ts` (`longest`) |
+| Turns of one cause that may fail | 4 | `journal.ts` (`failures`) |
 | One model request | 512,000 bytes | `session-model.ts` (`wire`) and `RuntimePayments.MAX_REQUEST` |
 | Open streams of one person in a workspace | 10 | `MentorStreams.MAX_PER_PERSON` |
 | One question in the app | 100,000 characters | `hephaestus.conversation.agent.max-prompt-chars` |

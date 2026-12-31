@@ -7,8 +7,12 @@ package de.tum.cit.aet.hephaestus.actions.declared;
 public interface ActionGate {
     /**
      * Hephaestus asks before each start of a write, also before a new try after one that wrote nothing. It does not ask
-     * while an earlier write waits for its proof. The call runs in the transaction that saves the start, before any
+     * while an earlier write waits for its proof. An action that prepares its texts first is asked for a second time, right
+     * before it publishes them. The call runs in the transaction that saves the start, before any
      * other lock of the action, so the owner can lock the work first. If that transaction rolls back, nothing starts.
+     *
+     * <p>An exception says that the owner cannot decide now, for example while the workspace changes. Nothing is written,
+     * and Hephaestus asks again later without spending an attempt.
      *
      * @param key the key under which the action was proposed. The server also takes actions back under keys of its own,
      *     and the answer for a key that the owner does not know is true

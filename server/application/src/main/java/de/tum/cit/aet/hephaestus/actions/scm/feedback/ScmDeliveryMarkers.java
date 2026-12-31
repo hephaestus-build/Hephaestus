@@ -93,7 +93,10 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
 
     private static void add(WorkMarkerReader.NativePart part, List<Marker> markers) {
         if (!part.own()) return;
-        var parsed = DeliveryKeys.trailingWorkMarkers(part.body());
+        // A declared action finds its own texts. One text can carry the markers of several such actions.
+        var parsed = DeliveryKeys.trailingWorkMarkers(part.body()).stream()
+                .filter(marker -> !DeliveryKeys.isActionKey(marker.key()))
+                .toList();
         if (parsed.isEmpty()) return;
         if (parsed.size() > 1) throw new ReadFailure("unverified-marker");
         var marker = parsed.getFirst();

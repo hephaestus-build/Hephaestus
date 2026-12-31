@@ -45,7 +45,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -329,7 +328,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 "src/B.java",
                 3,
                 4,
-                CitationSide.NEW,
+                FeedbackCopyInput.Side.NEW,
                 second.toString()));
         EarlierFeedback.write(context, workspace.getId(), reviewId, List.of(copiesOf(base, planned)));
     }
@@ -461,11 +460,14 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var connection = new Connection(workspaceId, IntegrationKind.GITHUB, new GitHubAppConfig(workspaceId, null));
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         var ended = connections.saveAndFlush(connection).toRef();
-        createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,connection_id,source_tool,kind,source_id,created_at) VALUES (?,?,'GITHUB','scm.pull_request',42,now()) RETURNING id",
-                Long.class,
-                workspaceId,
-                ended.connectionId())));
+        createReviewOn(Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject("""
+                WITH added AS (
+                    INSERT INTO item(workspace_id,source_tool,kind,source_id,created_at)
+                    VALUES (?,'GITHUB','scm.pull_request',42,now()) RETURNING id,workspace_id,source_tool)
+                INSERT INTO item_connection(item_id,workspace_id,connection_id,source_tool)
+                SELECT id,workspace_id,?,source_tool FROM added RETURNING item_id
+                """, Long.class, workspaceId, ended.connectionId())));
         workIs(itemId, TARGET);
         prepareDelivery();
         prepare(true);

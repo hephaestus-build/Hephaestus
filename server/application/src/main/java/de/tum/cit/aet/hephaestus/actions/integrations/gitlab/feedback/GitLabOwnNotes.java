@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -86,6 +87,15 @@ final class GitLabOwnNotes {
                         ? GitLabDiscussionNotes.edited(address)
                         : GitLabDiscussionNotes.unsupported(address, "The edit marker was not found"));
         return read.getFirst().kind() == CopyUpdateKind.EDITED ? copy : null;
+    }
+
+    /** Gives the text of an own note to {@code words}. The receipt says whether the note is gone. */
+    CopyUpdateReceipt read(WorkspaceConnectionRef source, String subject, CopyReceipt copy, Consumer<String> words) {
+        return correct(source, subject, List.of(copy), (address, note, body) -> {
+                    words.accept(body);
+                    return GitLabDiscussionNotes.edited(address);
+                })
+                .getFirst();
     }
 
     /** One note that this account wrote, with its address and the account. */

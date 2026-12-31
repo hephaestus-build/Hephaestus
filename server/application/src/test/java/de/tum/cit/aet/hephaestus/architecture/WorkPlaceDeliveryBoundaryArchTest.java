@@ -14,6 +14,7 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.contract.Messages;
+import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentBatch;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateReceipt;
@@ -26,8 +27,10 @@ import de.tum.cit.aet.hephaestus.actions.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryReceipt;
+import de.tum.cit.aet.hephaestus.mentor.board.BoardFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.BoardFeedbackDoor;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackNotice;
@@ -76,13 +79,20 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String WORK_ITEMS = BASE_PACKAGE + ".work.scm.domain.item.";
 
     /**
-     * A method that composes learner feedback or sends it, and the packages that may call it. A subtype's method of the
-     * same name is the same door.
+     * A method that composes learner feedback or sends it, and the packages or the classes that may call it. A subtype's
+     * method of the same name is the same door.
      */
     record Door(String owner, Set<String> methods, Set<String> callers) {}
 
     static final List<Door> DOORS = List.of(
-            new Door(BoardFeedbackPort.class.getName(), Set.of("delivered"), Set.of(MENTOR)),
+            // The feedback of a board: its work session decides, and nothing else reaches the store. So the end of a
+            // review alone can write none.
+            new Door(BoardFeedbackDoor.class.getName(), Set.of("write", "leave"), Set.of(DELIVERY + "WorkDoor")),
+            new Door(BoardFeedbackStore.class.getName(), Set.of("write"), Set.of(MENTOR + "runtime.BoardFeedbackDesk")),
+            new Door(
+                    BoardFeedbackPort.class.getName(),
+                    Set.of("delivered"),
+                    Set.of(MENTOR + "runtime.BoardFeedbackDesk")),
             new Door(CONVERSATION_SPI + "TeamPlacePosts", Set.of("post", "tryPost"), Set.of(MENTOR)),
             new Door(CONVERSATION + "ConversationEntryService", Set.of("append", "appendOnce"), Set.of(MENTOR)),
             new Door(
@@ -92,12 +102,15 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
             new Door(
                     InlineCommentWriter.class.getName(),
                     Set.of("postPackage", "restore", "editOwn"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
+                    // The last one posts only a comment that a session proposed, through the outbox.
+                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.", BASE_PACKAGE + ".actions.integrations.scm.")),
             new Door(
                     SummaryCommentWriter.class.getName(),
                     Set.of("updateSummary"),
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
             new Door(Messages.class.getName(), Set.of("want"), Set.of()),
+            // A work session decides, and this is its one way to the tool.
+            new Door(DeclaredActions.class.getName(), Set.of("propose"), Set.of(DELIVERY + "WorkDoor")),
             new Door(ScmCommentReplySink.class.getName(), Set.of("reply"), Set.of()),
             new Door(
                     SLACK + "conversation.SlackNoticeActions",
@@ -162,10 +175,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     record StatusText(String caller, Set<String> doors, String text) {}
 
     static final List<StatusText> STATUS_TEXT = List.of(
-            new StatusText(
-                    DELIVERY + "CommandAnswers",
-                    Set.of("Messages.want"),
-                    "the answer to a review command that no feedback answers"),
             new StatusText(
                     DELIVERY_ADAPTER + "ReviewCommandReplyAdapter",
                     Set.of("ScmCommentReplySink.reply"),
@@ -539,11 +548,12 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         var origin = access.getOriginOwner();
         return origin.equals(access.getTargetOwner())
                 || door.callers().stream()
-                        .anyMatch(prefix -> (origin.getPackageName() + ".").startsWith(prefix)
-                                && (!prefix.equals(MENTOR)
-                                        || (MentoringModules.holds(origin.getName())
-                                                && !(origin.getPackageName() + ".")
-                                                        .startsWith(MENTOR + "relationship."))));
+                        .anyMatch(prefix -> origin.getName().equals(prefix)
+                                || ((origin.getPackageName() + ".").startsWith(prefix)
+                                        && (!prefix.equals(MENTOR)
+                                                || (MentoringModules.holds(origin.getName())
+                                                        && !(origin.getPackageName() + ".")
+                                                                .startsWith(MENTOR + "relationship.")))));
     }
 
     private static boolean covers(Set<String> listed, String caller) {

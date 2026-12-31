@@ -14,7 +14,8 @@ import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException
 import de.tum.cit.aet.hephaestus.work.contract.ReviewedMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.CollectionReadiness;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceSetupDTO.WorkSourceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider.RecordedSource;
@@ -35,7 +36,7 @@ public class WorkspaceWorkSources {
     private final ActiveConnections scm;
     private final ConnectionStatus connectionStatus;
     private final ConnectedProvider connections;
-    private final WorkspaceRepositoryMonitors monitors;
+    private final RepositoryMonitors monitors;
     private final ReviewedMonitors reviewed;
     private final CollectionReadiness collections;
     private final MessageTeams teams;
@@ -51,8 +52,8 @@ public class WorkspaceWorkSources {
         recorded.forEach(row -> remaining.put(row.id(), row));
         var active = scm.activeSources(workspaceId);
         if (!active.isEmpty()) {
-            var byConnection = monitors.monitors(workspaceId).stream()
-                    .collect(Collectors.groupingBy(RepositoryToMonitor::getConnectionId));
+            var byConnection = monitors.ofWorkspace(workspaceId).stream()
+                    .collect(Collectors.groupingBy(RepositoryMonitor::connectionId));
             for (var connection : active) {
                 var row = remaining.get(connection.connectionId());
                 if (row == null || row.state() == SourceState.DISCONNECTED) continue;
@@ -101,25 +102,19 @@ public class WorkspaceWorkSources {
     }
 
     private WorkSourceDTO repositories(
-            long id, ActiveConnection connection, RecordedSource source, List<RepositoryToMonitor> repositories) {
-        var admitted = reviewed.inScope(
-                id, repositories.stream().map(row -> row.getId()).collect(Collectors.toSet()));
-        var selected = repositories.stream()
-                .filter(row -> admitted.contains(row.getId()))
-                .toList();
+            long id, ActiveConnection connection, RecordedSource source, List<RepositoryMonitor> repositories) {
+        var admitted =
+                reviewed.inScope(id, repositories.stream().map(row -> row.id()).collect(Collectors.toSet()));
+        var selected =
+                repositories.stream().filter(row -> admitted.contains(row.id())).toList();
         boolean usable = source.state() == SourceState.ACTIVE
                 && scm.findForRequests(id, connection.connectionId())
                         .filter(current -> current.fencingToken().equals(connection.fencingToken()))
                         .isPresent()
                 && (connection.authMode() == AuthMode.INSTALLATION_APP || readableToken(id, connection.connectionId()));
-        boolean failed = selected.stream()
-                .anyMatch(row -> row.getUnavailableSince() != null
-                        || row.getHistoricalBackfillSyncError() != null
-                        || (row.getRecentSyncError() != null
-                                && row.getIssueRecentCursor() == null
-                                && row.getPullRequestRecentCursor() == null));
+        boolean failed = selected.stream().anyMatch(row -> row.unavailableSince() != null || row.readFailed());
         var read = selected.stream()
-                .filter(row -> row.getIssuesSyncedAt() != null && row.getPullRequestsSyncedAt() != null)
+                .filter(row -> row.issuesReadAt() != null && row.changesReadAt() != null)
                 .toList();
         return new WorkSourceDTO(
                 true,
@@ -127,7 +122,7 @@ public class WorkspaceWorkSources {
                 !selected.isEmpty(),
                 !read.isEmpty(),
                 failed || !usable,
-                usable && read.stream().anyMatch(row -> row.getUnavailableSince() == null),
+                usable && read.stream().anyMatch(row -> row.unavailableSince() == null),
                 source.reference());
     }
 

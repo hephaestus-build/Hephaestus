@@ -62,7 +62,7 @@ export const SameWordInTwoTools = meta.story({
 
 /** The groups of one tool need no name of the tool. */
 export const OneTool = meta.story({
-	args: { state: { status: "ready", groups: issueGroups.slice(0, 1) }, toolName: "GitHub" },
+	args: { state: { status: "ready", groups: issueGroups.slice(0, 1) } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Issues" })).toBeVisible();
 		await expect(canvas.queryByText("GitHub")).toBeNull();
@@ -110,14 +110,14 @@ export const Now = meta.story({
 	},
 });
 
-/** A connection did not answer in full, there are more groups than the read gives, and a refresh failed. */
+/** Two tools did not answer in full, there are more groups than the read gives, and a refresh failed. */
 export const NotComplete = meta.story({
 	args: {
 		state: {
 			status: "ready",
 			groups: typeGroups,
 			cut: true,
-			incomplete: ["connection:880000013"],
+			incomplete: [{ tool: "GITHUB" }, { tool: "GITLAB", name: "code.example.org" }],
 			refreshFailure: { error: new Error("Unavailable"), onRetry, pending: false },
 		},
 	},
@@ -125,21 +125,22 @@ export const NotComplete = meta.story({
 		await expect(canvas.getByText("We could not refresh work")).toBeVisible();
 		await expect(canvas.getByText("Only the first groups are shown.")).toBeVisible();
 		await expect(
-			canvas.getByText("Some work can be missing, because not every tool answered in full."),
+			canvas.getByText(
+				"GitHub and GitLab (code.example.org) did not answer in full, so some work can be missing.",
+			),
 		).toBeVisible();
 		await expect(canvas.queryByText(/connection:/u)).toBeNull();
 	},
 });
 
-/** The page shows one tool, so the sentence names it. */
+/** The reader has one server of the tool, so its name is enough. */
 export const OneToolNotComplete = meta.story({
 	args: {
-		state: { status: "ready", groups: typeGroups, incomplete: ["connection:880000013"] },
-		toolName: "GitLab",
+		state: { status: "ready", groups: typeGroups, incomplete: [{ tool: "GITLAB" }] },
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("Some work can be missing, because GitLab did not answer in full."),
+			canvas.getByText("GitLab did not answer in full, so some work can be missing."),
 		).toBeVisible();
 		await expect(canvas.queryByText(/connection:/u)).toBeNull();
 	},

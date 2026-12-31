@@ -21,7 +21,7 @@ import {
 	ReviewStopReasonSchema,
 	WorkspaceStatusSchema,
 } from "@/api/schemas.gen";
-import { AUTHORS } from "@/areas/mentor/conversation/timeline-rows";
+import { AUTHORS } from "@/areas/mentoring/conversation/timeline-rows";
 import {
 	CONFIGURATION_REQUIREMENT_DEFS,
 	CONFIGURATION_STATUS_DEFS,

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -106,6 +107,24 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
           GROUP BY r.review_id HAVING bool_and(r.id=ANY(CAST(:ids AS uuid[]))))
         """, nativeQuery = true)
     int deleteJudgedItems(long ws, UUID[] ids);
+
+    interface ErasedOfItem {
+        long getItemId();
+
+        Instant getSince();
+
+        Long[] getPeople();
+    }
+
+    /** For each item of these results: when the first was recorded, and the accounts that they are about. */
+    @Query(value = """
+        SELECT r.item_id AS "itemId",MIN(r.recorded_at) AS since,
+          COALESCE(array_agg(DISTINCT r.about_account_id) FILTER(WHERE r.about_account_id IS NOT NULL),
+            CAST(ARRAY[] AS bigint[])) AS people
+        FROM result r WHERE r.workspace_id=:ws AND r.id=ANY(CAST(:ids AS uuid[]))
+        GROUP BY r.item_id ORDER BY r.item_id
+        """, nativeQuery = true)
+    List<ErasedOfItem> itemsOf(long ws, UUID[] ids);
 
     /** The problems that these results say something about, seen or not. */
     @Query(

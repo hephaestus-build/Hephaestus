@@ -29,7 +29,6 @@ let reads = 0;
 async function follow(linked = false) {
 	const { review, item } = ownItemTrace;
 	let state: "RUNNING" | "COMPLETE" | "lost" = "RUNNING";
-	let feedbackWriting: "FAILED" | undefined;
 	server.use(
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
@@ -67,7 +66,6 @@ async function follow(linked = false) {
 						results: [metOwnResult],
 						live: {
 							status: state,
-							feedbackWriting,
 							stopping: false,
 							practices: [
 								{ name: "Waiting practice", slug: metOwnResult.practiceSlug, status: "RUNNING" },
@@ -84,9 +82,8 @@ async function follow(linked = false) {
 	await screen.findByText("Waiting practice", {}, ROUTE_RENDER_WAIT);
 	expect(screen.queryByText("Met")).toBeNull();
 	return {
-		finish: (writing?: "FAILED") => {
+		finish: () => {
 			state = "COMPLETE";
-			feedbackWriting = writing;
 		},
 		revoke: () => {
 			state = "lost";
@@ -109,14 +106,6 @@ it("reads a running review again until it has ended, and never in a hidden tab",
 	const ended = reads;
 	await vi.advanceTimersByTimeAsync(3 * ACTIVE_REVIEW_POLL_MS);
 	expect(reads).toBe(ended);
-});
-
-it("keeps observations visible when feedback writing fails", async () => {
-	const { finish } = await follow();
-	finish("FAILED");
-	await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-	await screen.findByText("No feedback was written for this review.");
-	expect(screen.getByText("Met")).not.toBeNull();
 });
 
 it("removes the practice and stops when the read refuses access", async () => {

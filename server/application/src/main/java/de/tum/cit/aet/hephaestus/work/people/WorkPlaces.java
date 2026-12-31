@@ -13,9 +13,12 @@ import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Member;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Person;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Place;
+import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService;
+import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService.Freshness;
 import de.tum.cit.aet.hephaestus.work.workspace.MemberWorkSources;
 import de.tum.cit.aet.hephaestus.work.workspace.ToolWorkTypes;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,6 +43,7 @@ public class WorkPlaces {
     private final MemberWorkSources sources;
     private final IntegrationManifestRegistry manifests;
     private final ToolWorkTypes types;
+    private final SyncStatusService sync;
 
     /** The places in one read. Both page builders ask for the people of them next, so the readers stay with them. */
     public record Seen(
@@ -131,6 +135,7 @@ public class WorkPlaces {
                 .flatMap(reader -> reader.places(workspaceId, accountId).stream())
                 .map(WorkPlaces::tool)
                 .collect(Collectors.toSet());
+        var fresh = sync.freshness(workspaceId, connectionIds(visible));
         return Stream.concat(visible.keySet().stream(), placed.stream())
                 .distinct()
                 .sorted()
@@ -138,8 +143,27 @@ public class WorkPlaces {
                 .map(manifest -> tool(
                         manifest,
                         placed.contains(manifest.kind())
-                                || isConnected(manifest.kind(), visible.getOrDefault(manifest.kind(), List.of()))))
+                                || isConnected(manifest.kind(), visible.getOrDefault(manifest.kind(), List.of())),
+                        fresh.getOrDefault(manifest.kind(), NO_CONNECTION)))
                 .toList();
+    }
+
+    private static final Freshness NO_CONNECTION = new Freshness(null, false, false);
+
+    /** The connections that the reader can read. A tool that only takes submitted work has none. */
+    private static Map<IntegrationKind, Set<Long>> connectionIds(
+            Map<IntegrationKind, List<ProviderReference>> sources) {
+        var ids = new HashMap<IntegrationKind, Set<Long>>();
+        sources.forEach((kind, origins) -> ids.put(
+                kind,
+                origins.stream()
+                        .filter(ProviderReference.Visible.class::isInstance)
+                        .map(origin ->
+                                ((ProviderReference.Visible) origin).origin().sourceKey())
+                        .filter(key -> !key.isEmpty() && key.chars().allMatch(Character::isDigit))
+                        .map(Long::valueOf)
+                        .collect(Collectors.toSet())));
+        return ids;
     }
 
     /** The words of every tool, the same for each workspace: an instance admin outside it learns nothing about it. */
@@ -147,15 +171,18 @@ public class WorkPlaces {
         return manifests.registeredKinds().stream()
                 .sorted()
                 .flatMap(kind -> manifests.manifestFor(kind).stream())
-                .map(manifest -> tool(manifest, null))
+                .map(manifest -> tool(manifest, null, null))
                 .toList();
     }
 
-    private ToolDTO tool(IntegrationManifest manifest, @Nullable Boolean connected) {
+    private ToolDTO tool(IntegrationManifest manifest, @Nullable Boolean connected, @Nullable Freshness fresh) {
         return new ToolDTO(
                 manifest.kind(),
                 manifest.kind().displayName(),
                 connected,
+                fresh == null ? null : fresh.updatedAt(),
+                fresh == null ? null : fresh.importing(),
+                fresh == null ? null : fresh.late(),
                 manifest.placeKinds().stream().map(PlaceKindDTO::from).toList(),
                 types.of(manifest),
                 manifest.activityWords().stream().map(ActivityWordDTO::from).toList());

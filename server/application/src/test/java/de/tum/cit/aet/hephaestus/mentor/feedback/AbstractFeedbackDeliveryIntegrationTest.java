@@ -75,7 +75,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.PostedComments;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -355,7 +354,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     "src/A.java",
                     10,
                     12,
-                    CitationSide.OLD,
+                    FeedbackCopyInput.Side.OLD,
                     id.toString()));
         }
         return new FeedbackDraft(
@@ -518,7 +517,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 "src/B.java",
                 3,
                 3,
-                CitationSide.NEW,
+                FeedbackCopyInput.Side.NEW,
                 second.toString()));
         EarlierFeedback.write(
                 context,

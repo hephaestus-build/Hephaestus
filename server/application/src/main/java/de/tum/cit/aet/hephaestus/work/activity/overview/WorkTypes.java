@@ -6,7 +6,10 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -32,10 +35,24 @@ class WorkTypes {
 
     private final Map<String, Type> byKey = new HashMap<>();
     private final Map<String, String> keys = new HashMap<>();
+    private final Map<String, String> measures = new HashMap<>();
+    private final Map<IntegrationKind, List<Counted>> counted = new HashMap<>();
+
+    /** One count of a tool: the items of one type on which the activities of one measure happened. */
+    record Counted(String measure, Type type) {}
+
+    /** The word of a tool for its repositories, such as "project", and the tool. */
+    private final Map<String, IntegrationKind> places = new HashMap<>();
 
     WorkTypes(IntegrationManifestRegistry manifests) {
         for (var tool : manifests.registeredKinds()) {
             var manifest = manifests.manifestFor(tool).orElseThrow();
+            manifest.workTypes().stream()
+                    .filter(declared -> declared.kind().isRepository())
+                    .forEach(declared -> {
+                        if (places.putIfAbsent(declared.code(), tool) != null)
+                            throw new IllegalStateException("Two tools have the word " + declared.code());
+                    });
             manifest.workTypes().stream()
                     // A repository, a file and a review are parts of work, and no list has them as items.
                     .filter(declared -> !declared.kind().isRepositoryWork() || STORED.contains(declared.kind()))
@@ -46,6 +63,16 @@ class WorkTypes {
                             throw new IllegalStateException("Two kinds of work have the type " + key);
                         keys.put(type.code(), key);
                     });
+            var counts = new LinkedHashSet<Counted>();
+            for (var word : manifest.activityWords()) {
+                measures.put(tool.name() + ":" + word.code(), word.measure());
+                word.on().stream()
+                        .sorted(Comparator.comparing(ItemKind::value))
+                        .map(kind -> new Type(tool, kind))
+                        .filter(type -> keys.containsKey(type.code()))
+                        .forEach(type -> counts.add(new Counted(word.measure(), type)));
+            }
+            counted.put(tool, List.copyOf(counts));
         }
     }
 
@@ -63,6 +90,36 @@ class WorkTypes {
                 .collect(Collectors.toSet());
         if (found.isEmpty()) throw new InvalidInputException("There is no work of this tool. Check the address.");
         return found;
+    }
+
+    /** The counts of a tool in the order in which it declares its activities. */
+    List<Counted> counted(IntegrationKind tool) {
+        return counted.getOrDefault(tool, List.of());
+    }
+
+    /** The measure that an activity of a tool counts for. An activity that the tool does not declare counts alone. */
+    String measure(String tool, String activity) {
+        return measures.getOrDefault(tool + ":" + activity, activity);
+    }
+
+    /** A measure of a request. An unknown one is refused: to ignore it would widen the answer. */
+    String requireMeasure(String measure) {
+        if (!measures.containsValue(measure))
+            throw new InvalidInputException("No tool has this activity. Check the address.");
+        return measure;
+    }
+
+    /** The repositories that a query names, each with its tool as the database has it. */
+    String[] places(WorkItemQuery query) {
+        return places.entrySet().stream()
+                .flatMap(place -> query.all(place.getKey()).stream()
+                        .map(id -> place.getValue().name() + ":" + id))
+                .toArray(String[]::new);
+    }
+
+    /** The types whose facts Hephaestus stores: the work in a repository or project. */
+    Set<Type> stored() {
+        return byKey.values().stream().filter(Type::stored).collect(Collectors.toSet());
     }
 
     String key(String code) {

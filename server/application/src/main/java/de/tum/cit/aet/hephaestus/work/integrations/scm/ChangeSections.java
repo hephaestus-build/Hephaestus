@@ -98,6 +98,12 @@ public class ChangeSections {
         return whole ? entries.section("commits") : NO_COMMITS;
     }
 
+    /** Says if the author merged the change. The logins of the two people stay out of the record. */
+    public static void mergedByAuthor(ObjectNode record, @Nullable Boolean same) {
+        if (same == null) record.put("mergedByAuthor", "unknown");
+        else record.put("mergedByAuthor", same);
+    }
+
     /** The list of linked issues, then the text of each one that may be read. */
     public SourceOperations.Section issues(Place place, LinkedIssues.Linked linked) {
         var index = new LinkedHashMap<String, Object>();
@@ -199,6 +205,9 @@ public class ChangeSections {
             record.put(
                     "resolution",
                     first.resolution() == null ? null : first.resolution().name());
+            record.put(
+                    "resolvedAt",
+                    first.resolvedAt() == null ? null : first.resolvedAt().toString());
             record.put("outdated", first.outdated());
             record.set("position", mapper.valueToTree(first.position()));
             var remarks = record.putArray("comments");
@@ -206,6 +215,7 @@ public class ChangeSections {
                 var line = remarks.addObject();
                 line.put("nativeId", comment.nativeId());
                 line.put("author", comment.author());
+                line.put("byAuthor", comment.byAuthor());
                 line.put("createdAt", comment.createdAt().toString());
                 line.put("body", comment.body());
             }

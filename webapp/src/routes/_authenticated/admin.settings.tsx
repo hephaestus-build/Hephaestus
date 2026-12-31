@@ -49,18 +49,18 @@ import {
 } from "@/areas/accounts/admin/instance/InstanceOperatorStatementCard";
 import { PasskeySettings } from "@/areas/accounts/settings/PasskeySettings";
 import {
+	RestoreBarrierCard,
+	type RestoreBarrierView,
+	type RestoreChange,
+	type RestoreChangeOutcome,
+} from "@/areas/actions/admin/instance/RestoreBarrierCard";
+import { SilentModeCard } from "@/areas/actions/admin/instance/SilentModeCard";
+import {
 	PublicAddressCard,
 	type PublicAddressCardState,
 	type PublicAddressChange,
 	type PublicAddressChangeOutcome,
 } from "@/areas/connections/admin/instance/PublicAddressCard";
-import {
-	RestoreBarrierCard,
-	type RestoreBarrierView,
-	type RestoreChange,
-	type RestoreChangeOutcome,
-} from "@/areas/delivery/admin/instance/RestoreBarrierCard";
-import { SilentModeCard } from "@/areas/delivery/admin/instance/SilentModeCard";
 import { InstanceEmailCard } from "@/areas/operations/admin/instance/InstanceEmailCard";
 import {
 	InstancePublicUsageCard,

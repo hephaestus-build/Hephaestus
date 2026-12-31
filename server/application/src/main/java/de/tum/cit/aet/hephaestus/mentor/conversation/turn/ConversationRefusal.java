@@ -12,6 +12,7 @@ public enum ConversationRefusal {
     PERSON_ERASED(AiRefusalReason.PERSON_ERASED),
     NO_AI(AiRefusalReason.NO_AI),
     CHOICE_REQUIRED(AiRefusalReason.CHOICE_REQUIRED),
+    PAUSED(AiRefusalReason.PAUSED),
     UNAVAILABLE(AiRefusalReason.UNAVAILABLE);
 
     private final AiRefusalReason reason;

@@ -1,22 +1,22 @@
 import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { structureLevel } from "@/integrations/levels/level-kinds";
-import { allPlaces } from "@/integrations/places/people";
+import { allStructures } from "@/integrations/people/structure";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { atlas, withDirectory, rosterFor } from "./people-examples";
 import { PeopleTable } from "./PeopleDirectory";
 import { StructureDrawer } from "./StructureDrawer";
 
-const places = allPlaces(atlas.places);
+const structures = allStructures(atlas.structures);
 function group(key: string) {
-	const place = places.find((entry) => entry.key === key);
-	if (!place) {
+	const structure = structures.find((entry) => entry.key === key);
+	if (!structure) {
 		throw new Error(key);
 	}
 	return {
-		structure: place,
-		places,
+		structure,
+		structures,
 		roster: rosterFor(atlas)(key),
 	};
 }

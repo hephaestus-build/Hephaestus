@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.workspaces.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpClientGrants;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
@@ -145,6 +149,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private MeterRegistry meterRegistry;
+
+    @Autowired
+    private RuntimeClient runtimeClient;
 
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
@@ -317,7 +324,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     private UUID insertTrial(String versionId, boolean running, long requester) {
         var item = jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',43) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,'scm.pull_request','GITHUB',43) RETURNING id",
                 Long.class,
                 workspace.getId());
         return insertTrial(versionId, running, requester, Objects.requireNonNull(item));
@@ -704,6 +711,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldSaveTestPublishAndUseAPackageAndGoBackToTheVersionBefore() throws ClassNotFoundException {
+        doReturn(JSON.readTree("{\"graph\":{\"name\":\"Hand-off\",\"roles\":{}},\"dependencies\":[]}"))
+                .when(runtimeClient)
+                .compile(anyLong(), anyLong(), anyString(), anyString());
         String standard = inUse("mcp-package");
         assertLabel(
                 call(writeToken, "save_practice_draft", Map.of("slug", "mcp-package", "files", packaged("Read all."))),
@@ -751,15 +761,15 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo("STANDARD");
         assertThat(structured(call(writeToken, "export_practice", Map.of("slug", "mcp-package")))
                         .path("files")
-                        .path("prompts/check.ts")
+                        .path("workflow.ts")
                         .asString())
-                .isEqualTo("// Read all.");
+                .contains("// Read all.");
 
         practice(use("mcp-package", packaged, standard));
         assertThat(currentVersion("mcp-package")).isEqualTo(standard);
         assertThat(structured(call(writeToken, "export_practice", Map.of("slug", "mcp-package")))
                         .path("files")
-                        .has("prompts/check.ts"))
+                        .has("workflow.ts"))
                 .isFalse();
     }
 
@@ -1865,7 +1875,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         var changes = resetPreview.path("packageChanges");
         assertThat(changes.path("before").path("key").asString()).isEqualTo("hand-off");
         assertThat(changes.path("after").isNull()).isTrue();
-        assertThat(changes.path("removed")).isEqualTo(JSON.valueToTree(List.of("prompts/check.ts", "workflow.ts")));
+        assertThat(changes.path("removed")).isEqualTo(JSON.valueToTree(List.of("workflow.ts")));
         assertThat(resetPreview.toString()).doesNotContain("Private prompt.");
         JsonNode reset = structured(call(writeToken, "reset_practice", resetRequest(slug, resetPreview)));
         AuditedRequestCheck.acceptBulk(

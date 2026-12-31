@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Performed;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.actions.integrations.scm.RepositoryActions;
+import de.tum.cit.aet.hephaestus.actions.integrations.scm.WorkCommentsFixture;
 import de.tum.cit.aet.hephaestus.actions.spi.FollowedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
@@ -68,10 +69,12 @@ class GitLabThreadCallsTest extends BaseUnitTest {
                 .when(connections.findActive(1L, 5L))
                 .thenReturn(Optional.of(ActiveConnectionFixtures.gitLab(5L, 41L, SERVER)));
         lenient().when(repositories.path(1L, 5L, 77L)).thenReturn(Optional.of("group/sub/project"));
-        actions = new GitLabActions(new GitLabThreadCalls(
-                GitLabCallsFixture.answeredBy(1L, SERVER, "token", gitLab::answer),
-                new RepositoryActions(connections, repositories, Clock.systemUTC()),
-                EgressGuards.open()));
+        actions = new GitLabActions(
+                new GitLabThreadCalls(
+                        GitLabCallsFixture.answeredBy(1L, SERVER, "token", gitLab::answer),
+                        new RepositoryActions(connections, repositories, Clock.systemUTC()),
+                        EgressGuards.open()),
+                WorkCommentsFixture.withoutWriters());
         gitLab.note(100, OURS, APP, "Why this lock?");
         gitLab.note(200, THEIRS, PERSON, "Please look here.");
     }

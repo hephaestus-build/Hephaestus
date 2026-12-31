@@ -179,7 +179,7 @@ class ReviewToolsContentStateTest {
                 s.progress(),
                 s.versionKind(),
                 s.audience(),
-                new ReviewLiveDTO(s.status(), false, s.stopReason(), List.of(), null),
+                new ReviewLiveDTO(s.status(), false, s.stopReason(), List.of()),
                 List.of(),
                 List.of());
     }

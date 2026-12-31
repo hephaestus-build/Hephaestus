@@ -307,7 +307,7 @@ class PracticeReleasePlanner {
         if (merged.script() != null)
             blocked =
                     "The current version still has a script, and practice scripts are now workflows. Choose the proposed"
-                            + " workflow, or save a workflow folder with this practice.";
+                            + " workflow, or save a workflow.ts with this practice.";
         boolean mixed = changed && !offeredCheck;
         var view = new PracticeReleasePreviewTargetDTO(
                 practice.getSlug(),

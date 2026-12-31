@@ -60,27 +60,6 @@ function progress({ detail, runs, profile }: Pick<Props, "detail" | "profile" | 
 	const running = isActiveReview(live.status);
 	const results = running ? [] : trace.results;
 	const feedback = review.feedbackAfterReview;
-	const outcomes = new Set([feedback?.work, feedback?.personal]);
-	const hasPlaceFailure = outcomes.has("NOT_WRITTEN");
-	const hasWrittenFeedback = outcomes.has("FEEDBACK") || outcomes.has("PENDING");
-	const failed = live.feedbackWriting === "FAILED";
-	const feedbackContent = (
-		<>
-			{failed && !hasPlaceFailure && (
-				<p>
-					{hasWrittenFeedback
-						? "Hephaestus could not write some feedback for this review."
-						: "No feedback was written for this review."}
-				</p>
-			)}
-			{feedback && (!failed || hasPlaceFailure || hasWrittenFeedback) && (
-				<>
-					<div>{feedbackSentence(feedback, "work")}</div>
-					<div>{feedbackSentence(feedback, "personal")}</div>
-				</>
-			)}
-		</>
-	);
 	const description =
 		live.status === "RUNNING"
 			? "The review is running."
@@ -121,9 +100,10 @@ function progress({ detail, runs, profile }: Pick<Props, "detail" | "profile" | 
 			{!running && results.length === 0 && live.practices.length === 0 && (
 				<p>There is no observation to show.</p>
 			)}
-			{!running && (failed || feedback != null) && (
+			{!running && feedback != null && (
 				<Section level={3} size="sm" title="Feedback">
-					{feedbackContent}
+					<div>{feedbackSentence(feedback, "work")}</div>
+					<div>{feedbackSentence(feedback, "personal")}</div>
 				</Section>
 			)}
 			{results.length > 0 && profile}

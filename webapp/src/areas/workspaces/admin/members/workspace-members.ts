@@ -3,11 +3,23 @@ import { accountName } from "@/lib/account-name";
 import type { ProviderReference } from "@/lib/item-reference";
 import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/lib/workspace-roles";
 
-export interface WorkspaceMemberRow {
-	membership: WorkspaceMembership;
+/** What the actions on one member need: their account, role and whether they left. */
+export interface MemberAccessRow {
+	membership: Pick<WorkspaceMembership, "account" | "role" | "roleSource" | "leftAt">;
 	name: string;
+}
+
+export interface WorkspaceMemberRow extends MemberAccessRow {
+	membership: WorkspaceMembership;
 	identities: ProviderReference[];
 }
+
+const MEMBER_KEY = "member.";
+
+/** The key of a member in the list of people. */
+export const memberKey = (accountId: string) => `${MEMBER_KEY}${accountId}`;
+
+export const accountIdOfMemberKey = (personKey: string) => personKey.slice(MEMBER_KEY.length);
 
 export function workspaceMemberRows(
 	memberships: readonly WorkspaceMembership[],

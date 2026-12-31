@@ -68,8 +68,6 @@ class ExportRunnerTest extends BaseUnitTest {
                         "conversationMessages",
                         "feedbackReceived",
                         "feedbackResponses",
-                        "personalGoal",
-                        "personalGoalWorkspace",
                         "mentorProfile",
                         "mentorHistory",
                         "slackPersonalContext",

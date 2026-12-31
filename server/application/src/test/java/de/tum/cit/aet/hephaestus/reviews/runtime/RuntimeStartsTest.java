@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -8,11 +9,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import java.time.Clock;
 import java.time.Instant;
@@ -47,6 +51,7 @@ class RuntimeStartsTest {
                 evidence,
                 client,
                 outcomes,
+                EmergencyStops.off(),
                 mock(KnownWork.class),
                 Clock.systemUTC(),
                 json);
@@ -69,5 +74,45 @@ class RuntimeStartsTest {
 
         verify(outcomes).fail(7, run.getRunId(), "NO_EQUIVALENT");
         verifyNoInteractions(evidence, client);
+    }
+
+    @Test
+    void shouldLogTheReasonWhenARunEndsBeforeTheEngineStartsIt() {
+        var run = UUID.randomUUID();
+        var runs = mock(ReviewRunRepository.class);
+        var authority = mock(RunAuthority.class);
+        var tx = mock(ReviewRequestTransactions.class);
+        var outcomes = mock(RunOutcomes.class);
+        var starts = new RuntimeStarts(
+                runs,
+                mock(ReviewRepository.class),
+                authority,
+                tx,
+                mock(RuntimePackages.class),
+                mock(ReviewStart.class),
+                mock(PinnedEvidence.class),
+                mock(RuntimeClient.class),
+                outcomes,
+                mock(EmergencyStop.class),
+                mock(KnownWork.class),
+                Clock.systemUTC(),
+                JsonMapper.builder().build());
+        when(tx.maintenanceBarrierLifted()).thenReturn(true);
+        when(tx.writeOfWorkspace(eq(7L), any()))
+                .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+        when(runs.rotate(eq(7L), eq(run), any())).thenReturn(1);
+        when(authority.held(eq(7L), eq(run), any())).thenThrow(new IllegalArgumentException("denied"));
+
+        try (var logged = new LogCapture(RuntimeStarts.class)) {
+            starts.start(7, run);
+            assertThat(logged.events("runtime.start.refused"))
+                    .singleElement()
+                    .satisfies(event -> assertThat(event)
+                            .containsEntry("runtime.run", run.toString())
+                            .containsEntry("runtime.reason", "WITHHELD")
+                            .containsEntry("runtime.step", "access"));
+        }
+
+        verify(outcomes).fail(7, run, "WITHHELD");
     }
 }

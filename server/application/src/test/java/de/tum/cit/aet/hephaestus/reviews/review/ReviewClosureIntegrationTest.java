@@ -40,7 +40,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -236,8 +235,8 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         transactions.executeWithoutResult(ignored -> {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
             jdbc.update("""
-                WITH repository AS (INSERT INTO item(workspace_id,kind,source_id,created_at)
-                  VALUES (?,'scm.repository',4242,now()) RETURNING id)
+                WITH repository AS (INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at)
+                  VALUES (?,'scm.repository','GITHUB',4242,now()) RETURNING id)
                 UPDATE item SET parent_id=(SELECT id FROM repository) WHERE workspace_id=? AND id=?
                 """, workspace, workspace, itemId);
         });
@@ -400,7 +399,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
 
     @ParameterizedTest
     @ValueSource(strings = {"COMPLETE", "PARTIAL"})
-    void shouldRecordMissingFeedbackWhenTheReviewSettlesWithSavedResults(String status) {
+    void shouldRecordNoFeedbackWhenAReviewEndsWithSavedResults(String status) {
         var scenario = data.scenario();
         known(scenario.account());
         var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now(), ReviewStatus.RUNNING);
@@ -408,29 +407,21 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         var reviewId = result.getReviewId();
         var now = Instant.now();
         nameTheAuthorOfThePractice(workspace, reviewId);
-        var counter = meters.get(PracticeMetrics.REVIEW_FEEDBACK_FAILED)
-                .tag("reason", "WORKFLOW_FAILED")
-                .counter();
-        var before = counter.count();
         var settled = new ReviewCompletion(ReviewStatus.valueOf(status), null, now, now, true);
 
         reviews.complete(workspace, reviewId, settled);
         reviews.complete(workspace, reviewId, settled);
 
         assertThat(jdbc.queryForObject(
-                        "SELECT status||'/'||feedback_writing FROM review WHERE workspace_id=? AND id=?",
-                        String.class,
-                        workspace,
-                        reviewId))
-                .isEqualTo(status + "/FAILED");
+                        "SELECT status FROM review WHERE workspace_id=? AND id=?", String.class, workspace, reviewId))
+                .isEqualTo(status);
         assertThat(jdbc.queryForObject(
                         "SELECT outcome FROM result WHERE workspace_id=? AND id=?",
                         String.class,
                         workspace,
                         result.getId()))
                 .isEqualTo("NOT_MET");
-        assertThat(recorded(reviewId)).containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT NO_FEEDBACK");
-        assertThat(counter.count()).isEqualTo(before + 1);
+        assertThat(recorded(reviewId)).containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
     }
 
     @Test
@@ -450,33 +441,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         reviews.complete(workspace, reviewId, new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now, true));
 
         assertThat(recorded(reviewId)).containsExactly("PERSON SILENT OBSERVATIONS_ONLY", "WORK SILENT NO_FEEDBACK");
-        assertThat(jdbc.queryForObject(
-                        "SELECT feedback_writing FROM review WHERE workspace_id=? AND id=?",
-                        String.class,
-                        workspace,
-                        reviewId))
-                .isNull();
-    }
-
-    @ParameterizedTest
-    @CsvSource({"true,NOT_WRITTEN", "false,NO_FEEDBACK"})
-    void shouldRecordThatFeedbackOnTheWorkWasNotWrittenOnlyWhenThatFailed(boolean workFailed, String work) {
-        var scenario = data.scenario();
-        known(scenario.account());
-        var now = Instant.now();
-        var result = data.result(scenario, ResultOutcome.NOT_MET, now, ReviewStatus.RUNNING);
-        long workspace = result.getWorkspaceId();
-        var reviewId = result.getReviewId();
-        nameTheAuthorOfThePractice(workspace, reviewId);
-        jdbc.update("""
-                UPDATE review SET feedback_writing='FAILED',
-                  checks=jsonb_set(checks,'{workFeedbackFailed}',to_jsonb(CAST(? AS boolean)))
-                WHERE workspace_id=? AND id=?
-                """, workFailed, workspace, reviewId);
-
-        reviews.complete(workspace, reviewId, new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now, true));
-
-        assertThat(recorded(reviewId)).containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT " + work);
     }
 
     private void nameTheAuthorOfThePractice(long workspace, UUID reviewId) {

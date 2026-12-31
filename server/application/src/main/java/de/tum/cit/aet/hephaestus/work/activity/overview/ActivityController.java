@@ -1,32 +1,16 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
-import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
-import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityFacetsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDetailDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.HiddenContributorDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OpenWorkDTO;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.Valid;
-import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -37,8 +21,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -76,47 +58,7 @@ import org.springframework.web.bind.annotation.RequestParam;
                         schema = @Schema(implementation = ProblemDetail.class)))
 public class ActivityController {
 
-    private final ActivityService activityService;
-    private final OpenWorkService openWorkService;
     private final ActivityPeopleService peopleService;
-    private final ActivityAutomationService automationService;
-    private final HiddenContributorService hiddenContributors;
-
-    @GetMapping("/hidden-contributors")
-    @RequireAtLeastWorkspaceAdmin
-    @Operation(
-            operationId = "listHiddenContributors",
-            summary = "List the contributors without a membership whom an admin hid from activity")
-    @ApiResponse(responseCode = "200", description = "Hidden contributors listed")
-    public List<HiddenContributorDTO> listHiddenContributors(WorkspaceContext workspaceContext) {
-        return hiddenContributors.hiddenContributors(workspaceContext.id());
-    }
-
-    @PatchMapping("/people/{userId}/public-visibility")
-    @RequireAtLeastWorkspaceAdmin
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_VISIBILITY")
-    @Operation(
-            operationId = "updatePublicActivityObjection",
-            summary = "Hide a contributor from activity, or show them again")
-    @ApiResponse(responseCode = "204", description = "Contributor visibility updated")
-    public ResponseEntity<Void> updatePublicActivityObjection(
-            WorkspaceContext workspaceContext, @PathVariable long userId, @RequestParam boolean hidden) {
-        hiddenContributors.hide(workspaceContext.id(), userId, hidden);
-        return ResponseEntity.noContent().build();
-    }
-
-    @PatchMapping("/people/{userId}/automation")
-    @RequireAtLeastWorkspaceAdmin
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "ACTIVITY_AUTOMATION")
-    @Operation(
-            operationId = "updateActivityAutomation",
-            summary = "Treat a contributor as automation, or reset the classification")
-    @ApiResponse(responseCode = "204", description = "Automation classification updated")
-    public ResponseEntity<Void> updateActivityAutomation(
-            WorkspaceContext workspaceContext, @PathVariable long userId, @RequestParam boolean treatAsAutomation) {
-        automationService.classify(workspaceContext.id(), userId, treatAsAutomation);
-        return ResponseEntity.noContent().build();
-    }
 
     @GetMapping("/people")
     @Operation(
@@ -143,93 +85,6 @@ public class ActivityController {
         return ResponseEntity.ok(peopleService.facets(workspaceContext.id()));
     }
 
-    @GetMapping("/people/{userId}")
-    @Operation(operationId = "getActivityPerson", summary = "Count a contributor by week, type and repository")
-    @ApiResponse(responseCode = "200", description = "Contributor activity counted")
-    public ResponseEntity<ActivityPersonDetailDTO> getActivityPerson(
-            WorkspaceContext workspaceContext,
-            @PathVariable long userId,
-            @ParameterObject ActivityPeopleRangeParams range,
-            @RequestParam(required = false) @Nullable String team,
-            @RequestParam(required = false) @Nullable Set<String> repo) {
-        return ResponseEntity.ok(
-                peopleService.person(workspaceContext.id(), userId, range, team, repo == null ? Set.of() : repo));
-    }
-
-    @RateLimited(RateLimit.WORK_READ)
-    @GetMapping("/people/{userId}/work")
-    @Operation(operationId = "getActivityPersonWork", summary = "List a contributor's work one page at a time")
-    @ApiResponse(responseCode = "200", description = "One page of contributor work")
-    public ResponseEntity<CursorPageDTO<ActivityWorkDTO>> getActivityPersonWork(
-            WorkspaceContext workspaceContext,
-            @PathVariable long userId,
-            @ParameterObject ActivityPeopleRangeParams range,
-            @RequestParam(required = false) @Nullable String team,
-            @RequestParam(required = false) @Nullable Set<String> repo,
-            @Valid @ParameterObject ActivityWorkFilterParams work) {
-        return ResponseEntity.ok(activityService.personWork(
-                workspaceContext.id(), userId, range, team, repo == null ? Set.of() : repo, work));
-    }
-
-    @RateLimited(RateLimit.WORK_READ)
-    @GetMapping("/people/{userId}/work/list")
-    @Operation(
-            operationId = "getActivityPersonWorkList",
-            summary = "List all of a contributor's work in the range at once")
-    @ApiResponse(responseCode = "200", description = "The complete list, or none of it when it is too long")
-    public ResponseEntity<ActivityWorkListDTO> getActivityPersonWorkList(
-            WorkspaceContext workspaceContext,
-            @PathVariable long userId,
-            @ParameterObject ActivityPeopleRangeParams range,
-            @RequestParam(required = false) @Nullable String team,
-            @RequestParam(required = false) @Nullable Set<String> repo,
-            @Parameter(description = "Kinds of activity to list (repeatable); omit for every kind")
-                    @RequestParam(required = false)
-                    @Nullable
-                    Set<ActivityKind> kinds) {
-        return ResponseEntity.ok(activityService.personWorkList(
-                workspaceContext.id(), userId, range, team, repo == null ? Set.of() : repo, kinds));
-    }
-
-    @RateLimited(RateLimit.WORK_READ)
-    @GetMapping("/work")
-    @Operation(
-            operationId = "getActivityWork",
-            summary = "List activity by the pull request or issue it happened on, one page at a time",
-            description = "One member's activity when login is given, otherwise everyone's in the workspace or"
-                    + " the team. With both, the member's activity within the team's scope. Each pull request or"
-                    + " issue is listed once, by its latest activity in the range, newest first.")
-    @ApiResponse(responseCode = "200", description = "One page of work")
-    public ResponseEntity<CursorPageDTO<ActivityWorkDTO>> getActivityWork(
-            WorkspaceContext workspaceContext,
-            @RequestParam(required = false) @Nullable String login,
-            @RequestParam(required = false) @Nullable String team,
-            @RequestParam(required = false) @Nullable Set<String> repo,
-            @ParameterObject ActivityPeopleRangeParams range,
-            @Valid @ParameterObject ActivityWorkFilterParams work) {
-        return ResponseEntity.ok(
-                activityService.work(workspaceContext.id(), login, team, repo == null ? Set.of() : repo, range, work));
-    }
-
-    @RateLimited(RateLimit.WORK_READ)
-    @GetMapping("/work/list")
-    @Operation(
-            operationId = "getActivityWorkList",
-            summary = "List all activity of the workspace or a team in the range at once")
-    @ApiResponse(responseCode = "200", description = "The complete list, or none of it when it is too long")
-    public ResponseEntity<ActivityWorkListDTO> getActivityWorkList(
-            WorkspaceContext workspaceContext,
-            @ParameterObject ActivityPeopleRangeParams range,
-            @RequestParam(required = false) @Nullable String team,
-            @RequestParam(required = false) @Nullable Set<String> repo,
-            @Parameter(description = "Kinds of activity to list (repeatable); omit for every kind")
-                    @RequestParam(required = false)
-                    @Nullable
-                    Set<ActivityKind> kinds) {
-        return ResponseEntity.ok(
-                activityService.workList(workspaceContext.id(), team, repo == null ? Set.of() : repo, range, kinds));
-    }
-
     @GetMapping("/me")
     @Operation(operationId = "getOwnActivity", summary = "Read your activity in this workspace")
     @ApiResponse(responseCode = "200", description = "Your activity returned")
@@ -240,63 +95,5 @@ public class ActivityController {
             @RequestParam(required = false) @Nullable Set<String> repo) {
         return ResponseEntity.ok(
                 peopleService.ownActivity(workspaceContext.id(), range, team, repo == null ? Set.of() : repo));
-    }
-
-    @RateLimited(RateLimit.WORK_READ)
-    @GetMapping("/me/work")
-    @Operation(operationId = "getOwnActivityWork", summary = "List the work on which your activity happened")
-    @ApiResponse(responseCode = "200", description = "Your work listed")
-    public ResponseEntity<CursorPageDTO<ActivityWorkDTO>> getOwnActivityWork(
-            WorkspaceContext workspaceContext,
-            @ParameterObject ActivityPeopleRangeParams range,
-            @RequestParam(required = false) @Nullable String team,
-            @RequestParam(required = false) @Nullable Set<String> repo,
-            @Valid @ParameterObject ActivityWorkFilterParams work) {
-        return ResponseEntity.ok(
-                activityService.ownWork(workspaceContext.id(), range, team, repo == null ? Set.of() : repo, work));
-    }
-
-    @RateLimited(RateLimit.WORK_READ)
-    @GetMapping("/me/work/list")
-    @Operation(operationId = "getOwnActivityWorkList", summary = "List all of your work in the range at once")
-    @ApiResponse(responseCode = "200", description = "The complete list, or none of it when it is too long")
-    public ResponseEntity<ActivityWorkListDTO> getOwnActivityWorkList(
-            WorkspaceContext workspaceContext,
-            @ParameterObject ActivityPeopleRangeParams range,
-            @RequestParam(required = false) @Nullable String team,
-            @RequestParam(required = false) @Nullable Set<String> repo,
-            @Parameter(description = "Kinds of activity to list (repeatable); omit for every kind")
-                    @RequestParam(required = false)
-                    @Nullable
-                    Set<ActivityKind> kinds) {
-        return ResponseEntity.ok(
-                activityService.ownWorkList(workspaceContext.id(), range, team, repo == null ? Set.of() : repo, kinds));
-    }
-
-    private static long currentActor() {
-        return CurrentScmIdentityHolder.getUserId()
-                .orElseThrow(() -> new EntityNotFoundException("SCM identity", "current account"));
-    }
-
-    private static long currentAccount() {
-        return SecurityUtils.getCurrentAccountId()
-                .orElseThrow(() -> new EntityNotFoundException("Account", "current account"));
-    }
-
-    @GetMapping("/me/open-work")
-    @Operation(
-            operationId = "getOpenWork",
-            summary = "List your open work in this workspace",
-            description = "Your review requests, open pull requests and assigned issues, most recently updated first."
-                    + " Pull requests carry their reviewers.")
-    @ApiResponse(responseCode = "200", description = "Open work listed")
-    public ResponseEntity<OpenWorkDTO> getOpenWork(
-            WorkspaceContext workspaceContext,
-            @Parameter(description = "Repository source key from this workspace")
-                    @RequestParam(required = false)
-                    @Nullable
-                    String source) {
-        return ResponseEntity.ok(openWorkService.openWork(
-                workspaceContext.id(), source == null ? currentActor() : null, currentAccount(), source));
     }
 }

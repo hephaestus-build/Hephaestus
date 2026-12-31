@@ -174,18 +174,6 @@ export const RequestStatus = meta.story({
 	},
 });
 
-export const FeedbackWritingFailed = meta.story({
-	args: {
-		detail: {
-			status: "ready",
-			data: { ...trace, live: { ...trace.live, feedbackWriting: "FAILED" } },
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No feedback was written for this review.")).toBeVisible();
-	},
-});
-
 export const PersonalFeedbackFailed = meta.story({
 	args: {
 		detail: {
@@ -196,7 +184,6 @@ export const PersonalFeedbackFailed = meta.story({
 					...trace.review,
 					feedbackAfterReview: { work: "FEEDBACK", personal: "NOT_WRITTEN" },
 				},
-				live: { ...trace.live, feedbackWriting: "FAILED" },
 			},
 		},
 	},

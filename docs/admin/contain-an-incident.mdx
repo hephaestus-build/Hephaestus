@@ -19,6 +19,7 @@ Each switch stops one kind of work:
 
 | Switch | What it stops | What continues |
 | --- | --- | --- |
+| Emergency stop, with `PUT /api/admin/settings/emergency-stop` | Reviews, model calls, and all writes and email that silent mode stops. Running reviews end and keep the results that they have. | Sync, feedback in the web app, and sign-in. New reviews wait in the queue. |
 | Silent mode, in **Instance administration → Instance settings** | New writes to GitHub, GitLab and Slack, and all email. This includes comments, edits, approvals, reactions, Hephaestus replies, their retries, GitLab token rotation, and the revocation of a GitLab token after a disconnect. | Reviews, model calls, sync, feedback in the web app, sign-in, webhook registration and GitHub redelivery |
 | A budget of $0, or a connection turned off | Model calls that the budget pays for or that go through the connection, also the calls of running reviews | Sync, provider writes, and other budgets and connections |
 | `config.slack.enabled: false` | Slack deliveries, conversations in Slack, channel reading and Slack messages | GitHub, GitLab and Outline |
@@ -27,6 +28,19 @@ Each switch stops one kind of work:
 For one workspace, a workspace admin can pause sending or set the feedback mode to **Off**, as [Feedback mode, review scope and delivery](/user/practice-reviews#feedback-mode) describes.
 Silent mode does not stop model calls or spending.
 Silent mode holds back GitLab token rotation and the email that warns of an expiring token. If silent mode stays on until a GitLab token expires, sync of that workspace stops until an admin replaces the token. Replace an expiring token by hand, or turn silent mode off before it expires.
+
+## Stop all work of Hephaestus
+
+Use the emergency stop when reviews must end now, for example after wrong results in many workspaces.
+
+1. Get an access token. [Call the API](./instance-admin#call-the-api) gives the steps.
+2. Send `PUT /api/admin/settings/emergency-stop`. The request has no body.
+
+   The answer shows `"engaged": true` and the time in `stoppedAt`.
+   In a few seconds, the reviews that ran show **Canceled** with the emergency stop as the reason.
+   Conversations with Hephaestus say that it is paused.
+
+The emergency stop does not change silent mode.
 
 ## Stop external writes
 
@@ -154,19 +168,24 @@ Record the action in your incident record.
 
 ## Undo
 
-1. Before you turn off silent mode, fix the cause and check that the next review gives correct feedback.
-2. Open **Instance administration → Instance settings**.
-3. Select **Turn off silent mode…**.
-4. Enter `turn off`.
-5. Select **Turn off silent mode**.
+1. If you used the emergency stop, fix the cause first. Then send `GET /api/admin/settings/emergency-stop`, and send `DELETE /api/admin/settings/emergency-stop` with the `etag` of the answer in the `If-Match` header.
 
-   Hephaestus can ask you to sign in again or to confirm your passkey. Then repeat steps 2 to 5.
+   Hephaestus can ask you to sign in again before the `DELETE`.
+   Reviews that waited in the queue start, if they are still allowed. Reviews that the stop ended do not start again, and Hephaestus does not send what the stop held back. To review that work again, ask for a new review.
+
+2. Before you turn off silent mode, fix the cause and check that the next review gives correct feedback.
+3. Open **Instance administration → Instance settings**.
+4. Select **Turn off silent mode…**.
+5. Enter `turn off`.
+6. Select **Turn off silent mode**.
+
+   Hephaestus can ask you to sign in again or to confirm your passkey. Then repeat steps 3 to 6.
    Feedback that was withheld while silent mode was on stays withheld.
    [Product reports](./product-feedback) that waited then go to GitHub.
 
-6. Restore the budgets, provider caps, connections and review settings that you changed.
-7. In your site values, restore `config.slack.enabled` and `server.stopped`.
-8. Run `helm upgrade` with your site values.
+7. Restore the budgets, provider caps, connections and review settings that you changed.
+8. In your site values, restore `config.slack.enabled` and `server.stopped`.
+9. Run `helm upgrade` with your site values.
 
 After you restore the affected workspace's delivery controls, a new eligible review follows its [feedback mode](/user/practice-reviews#feedback-mode).
 

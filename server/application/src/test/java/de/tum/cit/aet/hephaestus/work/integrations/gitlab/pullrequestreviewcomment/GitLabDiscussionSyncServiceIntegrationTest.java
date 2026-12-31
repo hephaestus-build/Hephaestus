@@ -280,8 +280,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         // Every workspace that monitors the repository holds the review as an item and facts about it and the note.
         for (long workspace : List.of(workspaceId, otherWorkspaceId)) {
             jdbc.update(
-                    "INSERT INTO item(workspace_id, kind, source_id, created_at)"
-                            + " VALUES (?, 'scm.pull_request_review', ?, now())",
+                    "INSERT INTO item(workspace_id, kind, source_tool, source_id, created_at)"
+                            + " VALUES (?, 'scm.pull_request_review', 'GITLAB', ?, now())",
                     workspace,
                     reviewId);
             fact(workspace, "REVIEW_COMMENTED", editorId, "review", reviewId);

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryRef;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,5 +35,14 @@ public class ScmMonitoredRepositoryQuery implements MonitoredRepositoryQuery {
             }
         }
         return Map.copyOf(found);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Long> itemsByMonitor(long workspaceId) {
+        return queries.itemsByMonitor(workspaceId, ScmItemEvents.REPOSITORY.value()).stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        ScmItemQueryRepository.MonitorItemRow::getMonitorId,
+                        ScmItemQueryRepository.MonitorItemRow::getItemId));
     }
 }

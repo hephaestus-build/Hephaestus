@@ -77,7 +77,7 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
 
     // Only the original send time is an occurrence. Edits and reconciliation cannot move a message into a range.
     String TURNS = """
-        FROM slack_thread t JOIN item i ON i.workspace_id=t.workspace_id AND i.connection_id=t.connection_id
+        FROM slack_thread t JOIN item i ON i.workspace_id=t.workspace_id
           AND i.source_id=t.id AND i.kind='chat.thread' AND i.source_tool='SLACK' AND i.removed_at IS NULL
           AND i.parent_id IS NULL
         JOIN slack_message m ON m.workspace_id=t.workspace_id AND m.connection_id=t.connection_id
@@ -92,6 +92,17 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
           AND m.slack_ts >= t.slack_thread_ts AND m.slack_ts < :#{#window.end()}
           AND btrim(m.text)<>''
         """ + SlackMessageRepository.MESSAGE_READ_GUARD;
+
+    /** The name of the author of message {@code m}, only for a member whom the workspace shows now. */
+    String AUTHOR_NAME = """
+        (SELECT a.display_name FROM person_view person JOIN identity_provider_view provider ON person.provider_id=provider.id
+           JOIN account_view a ON a.account_id=person.account_id
+           JOIN member_view member ON member.workspace_id=m.workspace_id AND member.account_id=a.account_id
+         WHERE provider.type='SLACK' AND provider.server_url='https://slack.com' AND person.link_stands
+           AND person.provider_team_id=m.slack_team_id AND person.provider_user_key=m.author_slack_user_id
+           AND person.account_id=m.author_account_id AND member.is_current AND NOT member.hidden
+           AND a.status='ACTIVE')
+        """;
 
     String SELECTED = """
         m.slack_ts >= :#{#window.start()}
@@ -118,13 +129,8 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
         WITH readable AS (
           SELECT i.id AS itemId,t.id AS threadId,m.slack_ts AS stamp,t.slack_thread_ts AS root,
             m.author_slack_user_id AS actor,
-            (SELECT a.display_name FROM person_view person JOIN identity_provider_view provider ON person.provider_id=provider.id
-               JOIN account_view a ON a.account_id=person.account_id
-               JOIN member_view member ON member.workspace_id=m.workspace_id AND member.account_id=a.account_id
-             WHERE provider.type='SLACK' AND provider.server_url='https://slack.com' AND person.link_stands
-               AND person.provider_team_id=m.slack_team_id AND person.provider_user_key=m.author_slack_user_id
-               AND person.account_id=m.author_account_id AND member.is_current AND NOT member.hidden
-               AND a.status='ACTIVE') AS actorName,
+        """ + AUTHOR_NAME + """
+             AS actorName,
             max(m.author_slack_user_id) FILTER (WHERE m.slack_ts=t.slack_thread_ts) OVER (PARTITION BY i.id) AS author,
         """ + SELECTED + " AS selected " + TURNS + """
           AND i.id IN (:itemIds)

@@ -31,7 +31,7 @@ import type {
 	WorkspaceMembership,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
-import { entry } from "@/areas/mentor/conversation/fixtures";
+import { entry } from "@/areas/mentoring/conversation/fixtures";
 import {
 	catalogGroup,
 	catalogPractice,

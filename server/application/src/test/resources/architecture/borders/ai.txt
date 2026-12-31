@@ -1,5 +1,3 @@
 # debt: shrink-only
-Mentor conversation_entry reads
 Mentor conversation_turn database-reads
-Mentor conversation_turn reads
 Reviews review key

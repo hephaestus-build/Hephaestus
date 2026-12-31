@@ -52,6 +52,7 @@ export default (async (kit) =>
 				}
 			}
 		}
+		const commits = withdrawLongCommits(evidence);
 		if (key === "ready-and-traceable-handoff") {
 			const references = await kit.read("issueReferences", {
 				op: "search",
@@ -93,9 +94,9 @@ export default (async (kit) =>
 			}
 		}
 		const supplied =
-			(scopes.has("change") || key === "describe-what-and-why") &&
-			evidence.every(({ receipt }) => ["record", "change", "issues"].includes(receipt.scope));
+			(scopes.has("change") || key === "describe-what-and-why") && fits(evidence, commits.apart);
 		const { selected, context, parts, skipped } = plan(evidence, target, overview);
+		const told = context + commits.note;
 		if (skipped.length > 0) {
 			const note = skipped.map((p) => p.path).join("\n");
 			kit.log("excluded", `${skipped.length} files outside the practice or generated.\n${note}`);
@@ -132,7 +133,7 @@ export default (async (kit) =>
 			);
 			return combine([...decisions, ...uses]);
 		}
-		const value = await kit.agent("judge", brief(supplied, searched, context), {
+		const value = await kit.agent("judge", brief(supplied, searched, told), {
 			role: "judge",
 			label: "Check the practice",
 			schema: kit.answer,
@@ -143,6 +144,31 @@ export default (async (kit) =>
 		return uses.length > 0 ? combine([{ id: "change", ok: true, value }, ...uses]) : value;
 	})) satisfies Workflow;
 
+// Commits that do not fit beside the change stay behind the tools. The receipt stays, so the run shows that they were read.
+function withdrawLongCommits(evidence: Read[]) {
+	const reads = evidence.filter((r) => r.receipt.scope === "commits");
+	const apart = reads.flatMap((r) => r.pages).reduce((n, p) => n + size(p), 0) > partBytes;
+	if (!apart) {
+		return { apart, note: "" };
+	}
+	for (const [index, part] of evidence.entries()) {
+		if (part.receipt.scope === "commits") {
+			evidence[index] = { receipt: part.receipt, pages: [] };
+		}
+	}
+	return {
+		apart,
+		note: " The commits are too long to show here. Read or search the commits scope before you say what they contain.",
+	};
+}
+function fits(evidence: Read[], apart: boolean) {
+	return (
+		!apart &&
+		evidence.every(({ receipt }) =>
+			["record", "commits", "change", "issues"].includes(receipt.scope),
+		)
+	);
+}
 function lost(part: Read) {
 	return part.receipt.matches > part.pages.length;
 }

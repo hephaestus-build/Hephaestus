@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import type { LevelFactList } from "@/components/patterns/details/drawer/LevelFacts";
-import { StructurePicture, type WherePlace } from "@/integrations/places/Where";
+import { StructurePicture, type PicturedStructure } from "@/integrations/levels/StructurePicture";
 import { formatNumber } from "@/lib/numbers";
 import { rendersContent } from "@/lib/react-node";
 
@@ -13,7 +13,7 @@ import { StructurePath, type StructurePathEntry } from "./StructurePath";
 /** What a structure of a tool is, the same on a level and on a page. */
 export interface StructureIdentity {
 	/** The name and the picture, with the tool's mark. */
-	structure: Pick<WherePlace, "name" | "icon" | "mark" | "avatarUrl">;
+	structure: Pick<PicturedStructure, "name" | "icon" | "mark" | "avatarUrl">;
 	/** The tool's own word for this kind of thing: "Repository", "Subgroup", "Channel". */
 	kind: string;
 	/** What holds it, outermost first, each with a link to its level. */
@@ -37,7 +37,7 @@ export function structureMark({ structure }: StructureIdentity, loading: boolean
 	);
 }
 
-/** After the name: the state, then on a line of its own what the place is and where it sits. */
+/** After the name: the state, then on a line of its own what the structure is and where it sits. */
 export function structureStanding({ kind, parents = [], state }: StructureIdentity) {
 	return (
 		<>

@@ -3,30 +3,35 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import { DialogExample } from "@/stories/DialogExample";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import type { SlackMonitoredChannel } from "@/api/types.gen";
+import type { ConnectionChannel } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
 import { daysBefore } from "@/stories/story-clock";
 import { pending } from "@/test/async";
 
 import { ReadersNoticeDialog } from "./ReadersNoticeDialog";
 
-function channel(id: string, nativeLabel: string): SlackMonitoredChannel {
+function channel(nativeId: string, name: string): ConnectionChannel {
 	return {
-		id,
-		slackTeamId: "T0000000000",
-		slackChannelId: id,
-		reference: exampleReference({ kind: "chat.channel", provider: "SLACK", id, nativeLabel }),
-		consentState: "ACTIVE",
+		nativeId,
+		channelId: nativeId,
+		name,
+		reference: exampleReference({
+			kind: "chat.channel",
+			provider: "SLACK",
+			id: nativeId,
+			nativeLabel: `#${name}`,
+		}),
+		state: "reading",
+		consent: "active",
 		consentAnnouncedAt: daysBefore(2),
-		pauseReason: null,
 		archived: false,
-		readersNotice: "NOT_POSTED",
-		readersNoticeAt: null,
-		createdAt: daysBefore(5),
+		readersNotice: "not_posted",
+		can: ["pause", "post_readers_notice", "end"],
+		version: "1.1",
 	};
 }
-const standup = channel("C01STANDUP01", "#team-standup");
-const design = channel("C02DESIGN002", "#design");
+const standup = channel("C01STANDUP01", "team-standup");
+const design = channel("C02DESIGN002", "design");
 
 /**
  * The step before Hephaestus tells a channel who can read it: the words of the notice and the
@@ -47,7 +52,7 @@ const meta = preview.meta({
 	),
 	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
-		selection: [standup.slackChannelId, design.slackChannelId],
+		selection: [standup.nativeId, design.nativeId],
 		channels: [standup, design],
 		text: {
 			status: "ready",
@@ -76,9 +81,9 @@ export const Default = meta.story({
 	},
 });
 
-/** Opened from the menu of one channel: the other channel is offered and not selected. */
+/** Opened for one channel: the other channel is offered and not selected. */
 export const OneChannel = meta.story({
-	args: { selection: [design.slackChannelId] },
+	args: { selection: [design.nativeId] },
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
 		await expectSettledVisible(dialog.getByRole("button", { name: "Post in 1 channel" }));
@@ -126,7 +131,7 @@ export const TextLoadFailed = meta.story({
 
 /** A channel whose last post failed says so and can get the notice again. */
 export const LastPostFailed = meta.story({
-	args: { channels: [standup, { ...design, readersNotice: "FAILED" }] },
+	args: { channels: [standup, { ...design, readersNotice: "failed" }] },
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
 		await expectSettledVisible(dialog.getByText("Previous attempt failed"));

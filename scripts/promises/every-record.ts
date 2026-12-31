@@ -286,6 +286,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		comparisonId: idOf(comparison, "comparisonId"),
 		problem: ids.problemId,
 		project: workspace.project,
+		projectRow: workspace.projectRow,
 		repositoryItem: workspace.repositoryId,
 		result: ids.resultId,
 		review: ids.reviewId,

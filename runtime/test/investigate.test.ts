@@ -101,6 +101,53 @@ void test("a judgment in a read request needs a fresh answer and cannot trigger 
 	assert.deepEqual(result.value, good);
 });
 
+void test("a wrong quote after a malformed read still gets its correction", async () => {
+	const said = [{ read: "x" }, { ...good, evidence: [wrong("One.")] }, good];
+	const corrections: string[] = [];
+	const result = await investigate(
+		options,
+		[original],
+		async () => assert.fail("unexpected read"),
+		async (messages, index) => {
+			corrections.push(messages.at(-1)?.content ?? "");
+			return say(said[index]);
+		},
+	);
+	assert.deepEqual(result.value, good);
+	assert.equal(corrections.length, 3);
+	assert.match(corrections[2] ?? "", /BAD_QUOTE/u);
+});
+void test("a malformed read after a wrong quote does not end the answer", async () => {
+	const said = [{ ...good, evidence: [wrong("One.")] }, { read: "x" }, good];
+	const result = await investigate(
+		options,
+		[original],
+		async () => assert.fail("unexpected read"),
+		async (_, index) => say(said[index]),
+	);
+	assert.deepEqual(result.value, good);
+});
+void test("a correction names the field inside a claim, and says when the answer is no JSON", async () => {
+	const evidence = [{ kind: "observed", statement: "One.", quotes: [{ ...citation, to: "2" }] }];
+	for (const [first, expected] of [
+		[{ answer: "Untrusted prose." }, /not one valid JSON value/u],
+		[say({ ...good, evidence }), /evidence\.0\.quotes\.0\.to/u],
+	] as const) {
+		let correction = "";
+		const result = await investigate(
+			options,
+			[original],
+			async () => assert.fail("unexpected read"),
+			async (messages, index) => {
+				correction = messages.at(-1)?.content ?? "";
+				return index === 0 ? first : say(good);
+			},
+		);
+		assert.deepEqual(result.value, good);
+		assert.match(correction, expected);
+		assert.doesNotMatch(correction, /Untrusted prose/u);
+	}
+});
 void test("a second malformed read ends the step", async () => {
 	let attempts = 0;
 	await assert.rejects(

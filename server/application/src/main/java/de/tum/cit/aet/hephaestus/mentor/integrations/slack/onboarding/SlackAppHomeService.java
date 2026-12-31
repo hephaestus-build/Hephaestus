@@ -157,6 +157,7 @@ public class SlackAppHomeService {
                 case PERSON_ERASED -> "Personal data erased";
                 case NO_AI -> "Off for you";
                 case CHOICE_REQUIRED -> "Choose your AI";
+                case PAUSED -> "Paused by an instance admin";
                 case UNAVAILABLE -> "Unavailable for your AI choice";
             };
         } else if (!state.linked()) {
@@ -241,7 +242,8 @@ public class SlackAppHomeService {
         String status = allowed
                 ? "*Channel-message context is allowed.* Hephaestus may use your messages in monitored channels to"
                         + " record observations on your private Practices page and to answer you in the app. Hephaestus"
-                        + " may use your messages in reviews and answers for people who can read the thread in Hephaestus."
+                        + " may use your messages in answers for people who can read the thread in Hephaestus, and in"
+                        + " reviews for people who wrote in it."
                         + " Until the channel gets a notice about who can read threads, readers must have posted in the"
                         + " thread. After that, other workspace members with linked Slack accounts and current channel"
                         + " access can read it too. Admins follow the same rules. If you turn this off, Hephaestus stops future use. It also deletes the messages already collected"

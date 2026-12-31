@@ -29,6 +29,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditAcc
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
+import de.tum.cit.aet.hephaestus.work.spi.ToolPersonRows;
+import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -469,7 +471,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "MentorRuntime", // The client of the runtime exists only with its address; without it a call
                     // answers 503.
                     "MentorCallbacks", // Slack replies are optional on the server.
-                    "SlackMessageContent", // Slack and account-link blocks are optional on the server.
+                    "SlackMessageContent", // Slack is optional on the server.
+                    "SlackNoticeContent", // Account-link blocks and the agent runtime are optional on the server.
                     "FeedbackSendQueue", // Breaks the queue -> card command settlement -> queue cycle; a cancelled
                     // send ends without its adapter, so the queue settles the open command itself
                     "HistoricalBackfillScheduler", // Optional GitLab backfill service gated by @ConditionalOnProperty
@@ -536,25 +539,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                 .orElse(false));
 
         /*
-         * The transfer of the review history of an earlier release. It runs in the migrate mode, on the one JDBC session that
-         * holds the migration lock, before a repository, a tenant or the entity manager exists. A new class here needs
-         * that same reason.
-         */
-        private static final DescribedPredicate<JavaClass> STOPPED_UPGRADE = DescribedPredicate.describe(
-                "the transfer of the stopped review history",
-                javaClass -> Set.of(
-                                "connections.connection.StoppedConnections",
-                                "reviews.adapter.StoppedReviewEvidence",
-                                "reviews.runtime.StoppedReviewHistory",
-                                "reviews.runtime.StoppedTraceCheck",
-                                "work.evidence.pin.LegacyEvidence",
-                                "work.evidence.pin.StoppedEvidenceImport")
-                        .contains(javaClass
-                                .getName()
-                                .substring(BASE_PACKAGE.length() + 1)
-                                .replaceFirst("\\$.*", "")));
-
-        /*
          * The person-data boundary includes Accounts privacy, its SPI adapters, source owners, account
          * absorption, the two account adapters that unlink audit and disclosure records and callers of the copy fence's leased
          * session. PersonalDataMapArchTest checks erasure coverage, including tables without an entity.
@@ -565,6 +549,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                         || javaClass.isAssignableTo(
                                 JavaClass.Predicates.resideInAPackage(BASE_PACKAGE + ".accounts.privacy.spi.."))
                         || javaClass.isAssignableTo(SourcePeople.class)
+                        || javaClass.isAssignableTo(ToolWorkPeople.class)
+                        || javaClass.isAssignableTo(ToolPersonRows.class)
                         || javaClass.isAssignableTo(PersonalReviews.class)
                         || javaClass.isAssignableTo(ReportDrafts.class)
                         || javaClass.isEquivalentTo(ConnectionAuditAccountErasureAdapter.class)
@@ -578,7 +564,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
          * Spring's JDBC templates and clients run SQL that neither the tenancy statement inspector nor the
          * repository query rules can see. Configuration hands them to libraries. platform.persistence
          * and the two named classes hold the schema infrastructure that has to run outside a
-         * repository's transaction, and the person-data boundary has its own guard. STOPPED_UPGRADE names the rest.
+         * repository's transaction, and the person-data boundary has its own guard.
          */
         @Test
         void rawSqlLivesInRepositories() {
@@ -593,7 +579,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     .areNotAssignableTo(Repository.class)
                     .and(DescribedPredicate.not(CONFIGURATION))
                     .and(DescribedPredicate.not(PERSON_DATA_BOUNDARY))
-                    .and(DescribedPredicate.not(STOPPED_UPGRADE))
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("org.springframework.jdbc.core..")

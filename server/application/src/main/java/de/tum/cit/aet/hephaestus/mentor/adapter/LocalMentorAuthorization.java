@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
@@ -38,11 +39,14 @@ class LocalMentorAuthorization implements MentorAuthorization {
 
     private final AccountGenerations accounts;
     private final AuthorityGenerations workspaces;
+    private final Members members;
     private final MeterRegistry meters;
 
-    LocalMentorAuthorization(AccountGenerations accounts, AuthorityGenerations workspaces, MeterRegistry meters) {
+    LocalMentorAuthorization(
+            AccountGenerations accounts, AuthorityGenerations workspaces, Members members, MeterRegistry meters) {
         this.accounts = accounts;
         this.workspaces = workspaces;
+        this.members = members;
         this.meters = meters;
         for (Guard guard : Guard.values()) {
             counter(meters, guard, RECOVERED);
@@ -81,6 +85,29 @@ class LocalMentorAuthorization implements MentorAuthorization {
         };
     }
 
+    @Override
+    public Recheck holdMember(long accountId, long workspaceId) {
+        return then(
+                held(hold(Guard.ACCOUNT, OnBusy.FAIL_WORK, () -> accounts.holdActive(accountId))),
+                () -> held(hold(Guard.MEMBERSHIP, OnBusy.FAIL_WORK, () -> membership(workspaceId, accountId))));
+    }
+
+    private Hold<Boolean> membership(long workspaceId, long accountId) {
+        return switch (members.tryHold(workspaceId, accountId)) {
+            case ACTIVE -> new Hold.Held<>(true);
+            case INACTIVE -> Hold.missing();
+            case BUSY -> new Hold.Busy<>();
+        };
+    }
+
+    private static Recheck held(Hold<?> hold) {
+        return switch (hold) {
+            case Hold.Held<?> _ -> Recheck.CURRENT;
+            case Hold.Missing<?> _ -> Recheck.STALE;
+            case Hold.Busy<?> _ -> Recheck.BUSY;
+        };
+    }
+
     /** The account guard comes first, as in every capture, so two rechecks never wait on each other. */
     private Recheck currentAccount(ScopeStamp stamp, OnBusy onBusy) {
         return matches(
@@ -88,11 +115,7 @@ class LocalMentorAuthorization implements MentorAuthorization {
     }
 
     private Recheck currentMember(ScopeStamp stamp, long workspace, OnBusy onBusy) {
-        return switch (hold(Guard.WORKSPACE, onBusy, () -> workspaces.holdMember(workspace, stamp.accountId()))) {
-            case Hold.Held<Long> _ -> Recheck.CURRENT;
-            case Hold.Missing<Long> _ -> Recheck.STALE;
-            case Hold.Busy<Long> _ -> Recheck.BUSY;
-        };
+        return held(hold(Guard.WORKSPACE, onBusy, () -> workspaces.holdMember(workspace, stamp.accountId())));
     }
 
     /**
@@ -178,7 +201,8 @@ class LocalMentorAuthorization implements MentorAuthorization {
     /** The authority rows, in the order every capture and recheck reads them. */
     private enum Guard {
         ACCOUNT,
-        WORKSPACE;
+        WORKSPACE,
+        MEMBERSHIP;
 
         String label() {
             return name().toLowerCase(Locale.ROOT);

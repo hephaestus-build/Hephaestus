@@ -1475,24 +1475,6 @@ tests:
               summary: At least five kept Git mirrors were evicted in one hour; the volume is too small for the monitored repositories
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a failed feedback step fires when it first records a failure
-    interval: 1m
-    input_series:
-      - series: 'practice_review_feedback_failed_total{job="hephaestus",instance="server:9090"}'
-        values: "0 0 1x10"
-    alert_rule_test:
-      - eval_time: 1m
-        alertname: HephaestusReviewFeedbackFailed
-        exp_alerts: []
-      - eval_time: 3m
-        alertname: HephaestusReviewFeedbackFailed
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: A review saved its observations but could not write feedback
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
   # Server A reconciles every minute; server B stops at minute 10.
   - name: a server whose evidence reconcile stopped fires, a reconciling server does not
     interval: 1m
@@ -3492,6 +3474,47 @@ tests:
     alert_rule_test:
       - eval_time: 50m
         alertname: HephaestusConversationTurnsFailing
+        exp_alerts: []
+
+  - name: session turns that use all their steps fire
+    interval: 1m
+    input_series:
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="WORK_TURN_LIMITED"}'
+        values: "0+1x60"
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="MENTOR_TURN_DECIDED"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HephaestusSessionTurnsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: More than a fifth of the session turns of the last hour failed or used all their steps
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: session turns that decide do not fire, also beside another failed operation
+    interval: 1m
+    input_series:
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="MENTOR_TURN_DECIDED"}'
+        values: "0+1x60"
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="WORK_TURN_FAILED"}'
+        values: "0x60"
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="OPERATION_FAILED"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: HephaestusSessionTurnsFailing
+        exp_alerts: []
+
+  - name: one failed session turn in a quiet hour does not fire
+    interval: 1m
+    input_series:
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="MENTOR_TURN_FAILED"}'
+        values: "0x30 1x30"
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: HephaestusSessionTurnsFailing
         exp_alerts: []
 
   - name: fast Activity reads and slow other routes do not burn the Activity budget
