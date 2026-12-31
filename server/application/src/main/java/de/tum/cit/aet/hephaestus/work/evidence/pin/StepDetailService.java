@@ -80,6 +80,9 @@ class StepDetailService implements StepDetails {
                 if (!index.begin(workspace, key, id, expires, metadata))
                     throw new IllegalStateException("Detail pending");
             }
+            var origins = new ArrayList<>(List.of(source.id()));
+            for (var text : continued(workspace, continued)) origins.add(text.id());
+            index.addPeopleOf(workspace, id, origins);
             // The reply of an earlier PUT can be lost after the bucket stored the object.
             String version = store.recover(workspace, id).orElseGet(() -> store.put(workspace, id, bytes));
             evidence.check(access, origin);
