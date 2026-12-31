@@ -85,12 +85,6 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WorkDoor door;
 
     @Autowired
-    private WorkspaceLifecycleService lifecycle;
-
-    @Autowired
-    private MeetingTransactions meetings;
-
-    @Autowired
     private ProvenanceVerifier provenance;
 
     @Autowired

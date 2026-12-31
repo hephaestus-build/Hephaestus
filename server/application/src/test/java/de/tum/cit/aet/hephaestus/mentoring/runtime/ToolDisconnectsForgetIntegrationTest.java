@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.DeleteAgain;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetLooks;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetMessage;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionMessageRemoved;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWords;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -33,6 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrationTest<ToolDisconnects, ForgetTool> {
     private final RuntimeRequests requests = new RuntimeRequests(
             "{\"ok\":true,\"value\":{\"position\":1,\"ended\":{\"notes\":0,\"turns\":0,\"messages\":1}}}");
+    private final Set<Long> withoutExport = new HashSet<>();
     private long subject;
 
     private static ForgetTool event(long workspace, String at) {
@@ -53,6 +57,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
         new MarkedSessions(sessions);
         var owners = mock(OwnerScope.class);
         var exports = mock(ExportSources.class);
+        doAnswer(call -> withoutExport.add(call.getArgument(0))).when(exports).changed(anyLong());
         var transactions = new TransactionTemplate(mock(PlatformTransactionManager.class));
         var clock = Clock.fixed(Instant.parse("2026-01-03T00:00:00Z"), ZoneOffset.UTC);
         return new ToolDisconnects(
@@ -98,6 +103,32 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
         @Override
         public Object stateAfter(Events<ForgetMessage> events) {
             return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
+        }
+    }
+
+    /** The Mentors of two people each lose a message. */
+    @Nested
+    class Removals implements IdempotentListenerIntegrationTest<ToolDisconnects, SessionMessageRemoved> {
+        private SessionMessageRemoved event(int person) {
+            return new SessionMessageRemoved(
+                    UUID.randomUUID(), subject, "mentor:" + subject + "/" + (subject * 10 + person), "main", "m-1");
+        }
+
+        @Override
+        public Events<SessionMessageRemoved> newEvents() {
+            subject++;
+            return new Events<>(event(1), event(2));
+        }
+
+        @Override
+        public void deliver(SessionMessageRemoved event) {
+            disconnects(event.workspaceId()).forget(event);
+        }
+
+        @Override
+        public Object stateAfter(Events<SessionMessageRemoved> events) {
+            long workspace = events.first().workspaceId();
+            return List.of(withoutExport.contains(workspace * 10 + 1), withoutExport.contains(workspace * 10 + 2));
         }
     }
 
