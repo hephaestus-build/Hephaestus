@@ -1090,6 +1090,9 @@ export class Session extends Erasable<Env> {
 		return true;
 	}
 	async alarm() {
+		if (await this.erased()) {
+			return;
+		}
 		const { storage } = this.ctx;
 		const { kv } = storage;
 		const { identity } = this;
