@@ -5,8 +5,10 @@ import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
 
+import { AddEntryForm } from "@/areas/connections/admin/integrations/AddEntryForm";
 import { connectionName } from "@/areas/connections/admin/integrations/connection-name";
 import { isActiveSyncJob } from "@/areas/connections/admin/integrations/sync-format";
+import { WorkspaceConnectionEntries } from "@/areas/connections/admin/integrations/WorkspaceConnectionEntries";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
 import { WorkspaceGitHubReconnect } from "@/areas/connections/admin/integrations/WorkspaceGitHubReconnect";
 import { WorkspaceGitLabProjectSelection } from "@/areas/connections/admin/integrations/WorkspaceGitLabProjectSelection";
@@ -26,10 +28,8 @@ import {
 	LevelHeader,
 	type LevelHeaderProps,
 } from "@/components/patterns/details/drawer/LevelHeader";
-import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DrawerBody } from "@/components/ui/drawer";
-import { OutboundMark } from "@/components/ui/inline-link";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 
@@ -42,6 +42,8 @@ import type { IntegrationsSearch } from "./-integrations-search";
 import { MissingConnection } from "./-MissingConnection";
 
 const SYNC_HISTORY_ID = "scm-sync-history";
+
+const REPOSITORY = { one: "repository", many: "repositories" };
 
 // The status and history reads can arrive in either order. The same run cannot go backwards.
 function runStage(job: SyncJob) {
@@ -114,6 +116,44 @@ function ConnectionToken({
 	);
 }
 
+/** An installation of the GitHub App chooses its repositories in GitHub; a token connection here. */
+function GitHubRepositories({
+	repositories,
+	installationUrl,
+}: {
+	repositories: NonNullable<ReturnType<typeof useRepositoryConnection>["gitHubRepositories"]>;
+	installationUrl: string | undefined;
+}) {
+	return (
+		<div className="space-y-4">
+			<WorkspaceConnectionEntries
+				noun={REPOSITORY}
+				state={repositories.state}
+				entries={repositories.entries}
+				chosenInTool={
+					repositories.chosenInGitHub ? { name: "GitHub", manageUrl: installationUrl } : undefined
+				}
+				pendingId={repositories.pendingId}
+				onAct={repositories.onAct}
+				ending={
+					repositories.endingId === undefined
+						? undefined
+						: { nativeId: repositories.endingId, state: repositories.ending }
+				}
+				onEndingChange={repositories.onEndingChange}
+				onEnd={repositories.onEnd}
+			/>
+			{!repositories.chosenInGitHub && repositories.state.status === "ready" && (
+				<AddEntryForm
+					noun={REPOSITORY.one}
+					example="octocat/hello-world"
+					onAdd={repositories.onAdd}
+				/>
+			)}
+		</div>
+	);
+}
+
 export interface ConnectionLevelProps {
 	workspaceSlug: string;
 	/** Absent while a tool with one connection has none yet. */
@@ -169,7 +209,7 @@ export function RepositoryConnection({
 		}
 	}
 	const cleanupId = scm.cleanupConnectionId ?? selectedId;
-	const { label, hasConnection, isConnectionActive, isManagedAtProvider } = scm;
+	const { label, hasConnection, gitHubRepositories } = scm;
 	// A token that must be replaced stands under the message that says so. A healthy one is a row
 	// after what the connection reads.
 	const tokenRequired = scm.reconnectsWithToken || scm.problem?.action === "REPLACE_TOKEN";
@@ -196,19 +236,6 @@ export function RepositoryConnection({
 
 				<WorkspaceSyncStatusHeader
 					label={label}
-					actions={
-						scm.installationUrl === undefined ? undefined : (
-							<a
-								href={scm.installationUrl}
-								target="_blank"
-								rel="noreferrer"
-								className={buttonVariants({ variant: "outline", size: "sm" })}
-							>
-								Manage installation on GitHub
-								<OutboundMark />
-							</a>
-						)
-					}
 					{...header}
 					syncRun={{ job: followedJob, details: runDetails, historyHref: `#${SYNC_HISTORY_ID}` }}
 				/>
@@ -217,7 +244,7 @@ export function RepositoryConnection({
 
 				{scm.gitHubReconnectProps && <WorkspaceGitHubReconnect {...scm.gitHubReconnectProps} />}
 
-				{hasConnection && (
+				{hasConnection && scm.kind !== "GITHUB" && (
 					<Card>
 						<CardHeader>
 							<CardTitle render={<h2>{capitalise(scm.scope.one)} sync status</h2>} />
@@ -242,11 +269,18 @@ export function RepositoryConnection({
 				)}
 
 				<Fragment key={connectionId}>
+					{gitHubRepositories && (
+						<GitHubRepositories
+							repositories={gitHubRepositories}
+							installationUrl={scm.installationUrl}
+						/>
+					)}
+
 					{scm.followsGitLabGroup && (
 						<WorkspaceGitLabProjectSelection {...scm.projectSelectionProps} />
 					)}
 
-					{isConnectionActive && !isManagedAtProvider && (
+					{scm.monitorsRepositories && (
 						<WorkspaceRepositoriesSettings {...scm.repositoriesSettingsProps} />
 					)}
 
