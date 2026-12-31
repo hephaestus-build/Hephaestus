@@ -9,10 +9,7 @@ BEGIN
     IF EXISTS (SELECT FROM result WHERE workspace_id=974450 AND review_id<>'00000000-0000-4000-8000-000000974462')
         OR EXISTS (SELECT FROM problem WHERE workspace_id=974450)
         OR EXISTS (SELECT FROM review_practice WHERE workspace_id=974450 AND review_id<>'00000000-0000-4000-8000-000000974462')
-        OR EXISTS (SELECT FROM review_item WHERE workspace_id=974450 AND item_id<>974452)
-        OR EXISTS (SELECT FROM review_step WHERE workspace_id=974450)
-        OR EXISTS (SELECT FROM review_job WHERE workspace_id=974450)
-        OR EXISTS (SELECT FROM agent_run WHERE workspace_id=974450) THEN
+        OR EXISTS (SELECT FROM review_item WHERE workspace_id=974450 AND item_id<>974452) THEN
         RAISE EXCEPTION 'The upgrade left data from the repository review';
     END IF;
     IF (SELECT array_agg(kind::text) FROM review_schedule WHERE workspace_id=974450) IS DISTINCT FROM ARRAY['scm.pull_request']

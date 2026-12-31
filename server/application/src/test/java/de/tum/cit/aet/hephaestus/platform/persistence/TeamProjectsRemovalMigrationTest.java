@@ -58,15 +58,6 @@ class TeamProjectsRemovalMigrationTest {
                 .containsExactly("979801/EXPIRED/t", baseline ? "979802/READY/f" : "979802/EXPIRED/t");
         if (baseline) return;
         assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT e.text FROM conversation c
-                JOIN conversation_entry e ON e.conversation_id = c.id AND e.workspace_id = c.workspace_id
-                JOIN text_source s ON s.basis_id = e.basis_id AND s.workspace_id = e.workspace_id
-                LEFT JOIN result r ON r.id::text = s.source_id AND r.workspace_id = s.workspace_id
-                WHERE c.workspace_id = 979800 AND c.account_id = 979801 AND e.redacted_at IS NULL
-                    AND s.source_kind = 'RESULT' AND s.source_id = '00000000-0000-4000-8000-000097980031'
-                    AND r.id IS NULL
-                """)).containsExactly("Check the title.");
-        assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT concat_ws(' ', p.kind, p.state, v.number,
                     v.definition #>> '{reads,sources,0,source}')
                 FROM practice p JOIN practice_version v ON v.practice_id = p.id AND v.workspace_id = p.workspace_id

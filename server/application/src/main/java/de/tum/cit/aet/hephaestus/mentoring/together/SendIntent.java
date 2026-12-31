@@ -145,6 +145,11 @@ class SendIntent {
         settledAt = at;
     }
 
+    /** Whether the author of the work wants it. No news and no session stops that. */
+    boolean wish() {
+        return by.equals(Sessions.AUTHOR);
+    }
+
     boolean open() {
         return state == Intent.State.SAVED || state == Intent.State.ATTEMPTING;
     }

@@ -461,7 +461,6 @@ The catalog grants no access to the underlying decision.
 | **Run** | One execution of a workflow for a review. It judges one or more targets. | review_assignment, ReviewRun |
 | **Target** | One practice and one person, or the work itself, that a run must judge. | review_target, ReviewTarget |
 | **Pin** | The reference to the captured work of a review: its manifest, version and digest. | Review.runtimePin |
-| **Not started**                | The stop reason for a queued run whose start window elapsed. | NOT_STARTED |
 | **Action**                     | One side effect that the server executes for a run or for a person, such as an email or a product-feedback issue. It has an idempotency key. Its adapter reads it back, or sends it at most once. | agent_action |
 | **Declared action**            | An action that an integration declares for its tool: its name there, its target, its account, its inputs and how Hephaestus proves that it happened. A session gets it as a tool. A workspace can switch it off. See [Declare an action of a tool](./outbox.mdx#declare-an-action-of-a-tool). | ActionDeclaration, tool_action |
 

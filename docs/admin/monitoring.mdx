@@ -456,7 +456,7 @@ The following functions in the schema `diagnosis` give it narrow views of other 
 
 | Function | Returns |
 | --- | --- |
-| `diagnosis.review_job_llm_calls(since)` | For each model call of a review or its workflows since `since`: its source type, token counts, times, failure kind and HTTP status. It also returns the job, run and practice that made the call. It never returns a call of a conversation or a mentor attempt. |
+| `diagnosis.review_job_llm_calls(since)` | For each model call of a review or its workflows since `since`: its source type, token counts, times, failure kind and HTTP status. It also returns the review and practice that made the call. It never returns a call of a conversation. |
 | `diagnosis.review_occasions()` | The state, reason, decision time, last attempt and next attempt for each event, with its event and workspace IDs. Join these IDs to `item_event.id` and `item_event.workspace_id` for the event facts. |
 | `diagnosis.model_connection_hosts()` | The host of each model connection's base URL, without the user information of the URL |
 | `diagnosis.review_settings()` | The current version of the review settings for each workspace |

@@ -26,16 +26,15 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /**
- * One model call of a run, report draft or synthetic probe, for spending totals and budget caps ({@link LlmUsageRecorder}). The proxy writes the
+ * One model call of a review, session, report draft or synthetic probe, for spending totals and budget caps ({@link LlmUsageRecorder}). The proxy writes the
  * row {@link UsageCallState#OPEN} before the call leaves, and the call's end measures it. Source identity, model,
  * funding source, rates and date stay frozen; an operator can price an unpriced row. Rows written before calls had
- * rows of their own hold one job attempt, practice script model kind or turn attempt each, have no run, and keep
+ * rows of their own hold one job attempt, practice script model kind or turn attempt each, and keep
  * their {@code totalCalls}.
  *
  * <p>{@code sourceId} is a soft reference (no FK) to the originating review, conversation turn or
  * personal attempt,
- * and the practice ids to the practices whose review session made the call: accounting must survive their deletion. The run
- * reference is cleared when the run is deleted, for the same reason.
+ * and the practice ids to the practices whose review session made the call: accounting must survive their deletion.
  */
 @Entity
 @Table(
@@ -45,8 +44,6 @@ import tools.jackson.databind.JsonNode;
             // The retention sweep filters on age alone, which the composite above cannot serve: its
             // leading column is absent from that predicate.
             @Index(name = "idx_llm_usage_occurred_at", columnList = "occurred_at"),
-            // The end of a claim settles the open calls of that claim, and a deleted run clears its rows' reference.
-            @Index(name = "idx_llm_usage_run", columnList = "run_id, workspace_id, lease_epoch"),
             @Index(name = "idx_llm_usage_action", columnList = "action_id"),
             @Index(name = "idx_llm_usage_runtime_pool", columnList = "runtime_pool_id,call_state,occurred_at")
         },
@@ -121,12 +118,7 @@ public class LlmUsageEvent {
     @Column(name = "settle_after", updatable = false)
     private Instant settleAfter;
 
-    /** The run whose claim made the call; {@code null} for a row from before calls had rows, or a deleted run. */
-    @Nullable
-    @Column(name = "run_id")
-    private UUID runId;
-
-    /** The claim ({@code agent_run.lease_epoch}) that made the call; {@code null} for a row from before. */
+    /** The lease of the personal attempt that made the call; {@code null} for every other new call. */
     @Nullable
     @Column(name = "lease_epoch", updatable = false)
     private Integer leaseEpoch;

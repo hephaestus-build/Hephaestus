@@ -48,6 +48,9 @@ final class PersonErasureAllStoresFixture {
             "captured_version",
             "slack.channel_member",
             "board_feedback",
+            "workflow_decision",
+            "item_news_head",
+            "feedback_plan_problem",
             "feedback_plan",
             "send_intent",
             "item_news",
@@ -599,7 +602,7 @@ final class PersonErasureAllStoresFixture {
                 workspace));
         seedBoardReview(person, practice, now, later);
         seedHostPairing(person);
-        personalAnswer(person.account());
+        personalCall(person.account());
         seedMentoringPlanPerson(person);
         seedFeedbackPlan(person);
         seedMentorContactSettings(person);
@@ -1006,22 +1009,14 @@ final class PersonErasureAllStoresFixture {
                 now);
     }
 
-    private void personalAnswer(long account) {
-        UUID run = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO agent_run(id, account_id, holder, kind, band, concurrency_key, deadline, authorization_stamp,
-                    state, started_at, lease_epoch, leased_until)
-                VALUES (?, ?, 'SERVER', 'ANSWER', 'INTERACTIVE', ?, now() + interval '1 hour', '{"account":0}',
-                    'LEASED', now(), 1, now() + interval '1 minute')
-                """, run, account, "place:" + UUID.randomUUID());
-        seeded.add(new SeededRow("agent_run", Map.of("id", run)));
+    private void personalCall(long account) {
         UUID call = UUID.randomUUID();
         owner.update("""
                 INSERT INTO llm_usage_event(id, job_type, source_type, source_id, source_attempt, lease_epoch,
                     model_kind, funding_source, payer_account_id, call_state, cost_bound_usd, settle_after, occurred_at, started_at)
                 VALUES (?, 'PERSONAL_CONVERSATION', 'PERSONAL_CONVERSATION', ?, 1, 1, 'CHAT', 'INSTANCE', ?,
                     'OPEN', 1, now() + interval '1 minute', now(), now())
-                """, call, run, account);
+                """, call, UUID.randomUUID(), account);
         seeded.add(new SeededRow("llm_usage_event", Map.of("id", call)));
     }
 
@@ -1063,40 +1058,49 @@ final class PersonErasureAllStoresFixture {
     /** The feedback plan of the item that the person's result is about, and what the person's Mentor left there. */
     private void seedFeedbackPlan(Subject person) {
         long workspace = person.workspace();
-        long item = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT item_id FROM result WHERE id=? AND workspace_id=?", Long.class, person.result(), workspace));
+        seedFeedbackPlan(
+                workspace,
+                Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT item_id FROM result WHERE id=? AND workspace_id=?",
+                        Long.class,
+                        person.result(),
+                        workspace)),
+                person.account());
+    }
+
+    void seedFeedbackPlan(long workspace, long item, long account) {
         UUID problem = UUID.randomUUID();
-        String mentor = "mentor:" + workspace + "/" + person.account();
-        String entry = problem + "|" + person.account() + "|private";
-        String name = Long.toString(person.account());
+        String mentor = "mentor:" + workspace + "/" + account;
+        String entry = problem + "|" + account + "|private";
+        String name = Long.toString(account);
         owner.update(
                 "INSERT INTO item_news_head(item_id,workspace_id,n,revision) VALUES (?,?,1,'A') ON CONFLICT DO NOTHING",
                 item,
                 workspace);
         owner.update("""
                 INSERT INTO feedback_plan_problem(item_id,workspace_id,problem_id,state,version,revision,personal,serious,
-                    places,names) VALUES (?,?,?,'OPEN',1,'A',true,false,'{}','{}')
-                """, item, workspace, problem);
+                    places,names) VALUES (?,?,?,'OPEN',1,'A',true,false,ARRAY['7::' || ? || '.md'],ARRAY[?])
+                """, item, workspace, problem, CANARY, CANARY);
         owner.update("""
                 INSERT INTO feedback_plan(item_id,workspace_id,problem_id,person,account_id,place,state,owes,took_back,
                     unsure,elsewhere) VALUES (?,?,?,CAST(? AS text),?,'PRIVATE','PLANNED',false,false,false,false)
-                """, item, workspace, problem, name, person.account());
+                """, item, workspace, problem, name, account);
         owner.update("""
-                INSERT INTO send_intent(item_id,workspace_id,intent_key,by_session,kind,covers,depends_on,seen,state)
-                VALUES (?,?,?,?,'TELL',ARRAY[?],'{}',1,'SAVED')
+                INSERT INTO send_intent(item_id,workspace_id,intent_key,by_session,kind,covers,parts,depends_on,seen,state)
+                VALUES (?,?,?,?,'TELL',ARRAY[?],ARRAY[''],'{}',1,'SAVED')
                 """, item, workspace, name, mentor, entry);
         owner.update("""
                 INSERT INTO item_news(item_id,workspace_id,n,news_id,what,touches,stops,by_session)
                 VALUES (?,?,?,?,'being said',ARRAY['entry:' || ?],'NEVER',?)
-                """, item, workspace, person.account(), name, entry, mentor);
+                """, item, workspace, account, name, entry, mentor);
         owner.update("""
                 INSERT INTO feedback_plan_advice(item_id,workspace_id,account_id,kind,text,n)
                 VALUES (?,?,?,'WAIT',?,1)
-                """, item, workspace, person.account(), CANARY);
+                """, item, workspace, account, CANARY);
         owner.update(
                 "INSERT INTO person_quiet(workspace_id,account_id,quiet_until) VALUES (?,?,now()+interval '1 day')",
                 workspace,
-                person.account());
+                account);
         owner.update("INSERT INTO send_pass(item_id,workspace_id,sender,n) VALUES (?,?,?,1)", item, workspace, mentor);
         owner.update(
                 "INSERT INTO session_item_read(item_id,workspace_id,session,n) VALUES (?,?,?,1)",
@@ -1113,15 +1117,17 @@ final class PersonErasureAllStoresFixture {
                 workspace,
                 "work:" + item,
                 name);
+        seeded.add(new SeededRow("item_news_head", Map.of("item_id", item)));
+        seeded.add(new SeededRow("feedback_plan_problem", Map.of("problem_id", problem)));
         seeded.add(new SeededRow("session_person", Map.of("subject", name)));
         seeded.add(new SeededRow("feedback_plan", Map.of("problem_id", problem)));
         seeded.add(new SeededRow("send_intent", Map.of("intent_key", name)));
         seeded.add(new SeededRow("item_news", Map.of("news_id", name)));
-        seeded.add(new SeededRow("feedback_plan_advice", Map.of("account_id", person.account())));
+        seeded.add(new SeededRow("feedback_plan_advice", Map.of("account_id", account)));
         seeded.add(new SeededRow("send_pass", Map.of("sender", mentor)));
         seeded.add(new SeededRow("session_item_read", Map.of("session", mentor)));
         seeded.add(new SeededRow("feedback_plan_ended_session", Map.of("session", mentor)));
-        seeded.add(new SeededRow("person_quiet", Map.of("account_id", person.account())));
+        seeded.add(new SeededRow("person_quiet", Map.of("account_id", account)));
     }
 
     /** Erasure removes personal references while preserving security notices addressed to other accounts. */
@@ -1783,14 +1789,36 @@ final class PersonErasureAllStoresFixture {
 
     /** What the person decided about a workflow as an administrator. */
     private void seedWorkflowDecision(Subject person) {
+        seedWorkflowDecision(person.workspace(), person.account(), "all-stores");
+    }
+
+    private void seedWorkflowDecision(long workspace, long account, String workflow) {
         owner.update(
-                "INSERT INTO workflow_head(workspace_id,workflow_key,setting_revision) VALUES (?,'all-stores',1)",
-                person.workspace());
+                "INSERT INTO workflow_head(workspace_id,workflow_key,setting_revision) VALUES (?,?,1)",
+                workspace,
+                workflow);
         owner.update(
                 "INSERT INTO workflow_decision(workspace_id,workflow_key,revision,changed_at,admin_id,setting)"
-                        + " VALUES (?,'all-stores',1,now(),?,'{}')",
-                person.workspace(),
-                person.account());
+                        + " VALUES (?,?,1,now(),?,'{}')",
+                workspace,
+                workflow,
+                account);
+    }
+
+    /** What an administrator left while they worked on a workflow: a decision, and a case with a file and a session. */
+    void seedWorkflowWork(long account, long workspace, PersonIdentity author, ObjectMapper mapper) {
+        String workflow = "restored-" + account;
+        seedWorkflowDecision(workspace, account, workflow);
+        UUID saved = seedCaseOf(account, workspace, author, mapper);
+        UUID session = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO calibration_session(id,workspace_id,account_id,workflow_key,case_id,created_at,stopped)
+                VALUES (?,?,?,?,?,now(),false)
+                """, session, workspace, account, workflow, saved);
+        seeded.add(new SeededRow("workflow_decision", Map.of("workflow_key", workflow)));
+        seeded.add(new SeededRow("calibration_capture", Map.of("id", saved)));
+        seeded.add(new SeededRow("calibration_file", Map.of("capture_id", saved)));
+        seeded.add(new SeededRow("calibration_session", Map.of("id", session)));
     }
 
     /**
@@ -1944,7 +1972,6 @@ final class PersonErasureAllStoresFixture {
                 assertThat(remaining).as("erased thread message").isEmpty();
             if (row.table().equals("comment_placement"))
                 assertThat(remaining).as("erased comment").isEmpty();
-            if (row.table().equals("agent_run")) assertThat(remaining).isEmpty();
             if (row.table().equals("board_feedback"))
                 assertThat(remaining)
                         .as("feedback that rests on an erased version")
@@ -1965,7 +1992,7 @@ final class PersonErasureAllStoresFixture {
                         && data.path("source_type").asString().equals("PERSONAL_CONVERSATION")) {
                     assertThat(data.path("call_state").asString()).isEqualTo("SETTLED");
                     assertThat(data.path("cost_bound_usd").asDouble()).isEqualTo(1);
-                    for (String link : List.of("run_id", "source_id", "payer_account_id")) {
+                    for (String link : List.of("source_id", "payer_account_id")) {
                         assertThat(data.path(link).isNull()).as(link).isTrue();
                     }
                 }

@@ -107,16 +107,18 @@ $function$;
 -- table also holds the calls of conversations, mentor attempts, product feedback drafts and probes, which a diagnosis
 -- of reviews has no purpose for, so only these four source types pass. The model, the costs, the payer and the pricing
 -- stay closed.
-CREATE OR REPLACE FUNCTION diagnosis.review_job_llm_calls(since timestamptz DEFAULT now() - interval '1 day')
+-- PostgreSQL cannot replace a function whose columns changed.
+DROP FUNCTION IF EXISTS diagnosis.review_job_llm_calls(timestamptz);
+CREATE FUNCTION diagnosis.review_job_llm_calls(since timestamptz DEFAULT now() - interval '1 day')
     RETURNS TABLE (call_id uuid, workspace_id bigint, job_id uuid, job_attempt integer, review_id uuid,
-                   practice_id bigint, run_id uuid, lease_epoch integer, source_type text, job_type text,
+                   practice_id bigint, lease_epoch integer, source_type text, job_type text,
                    call_state text,
                    failure_kind text, failure_status integer, input_tokens bigint, output_tokens bigint,
                    cache_read_tokens bigint, cache_write_tokens bigint, total_calls integer, started_at timestamptz,
                    occurred_at timestamptz, failed_at timestamptz)
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $function$
-    SELECT e.id, e.workspace_id, e.source_id, e.source_attempt, e.review_id, e.practice_id, e.run_id, e.lease_epoch,
+    SELECT e.id, e.workspace_id, e.source_id, e.source_attempt, e.review_id, e.practice_id, e.lease_epoch,
            e.source_type::text, e.job_type::text, e.call_state::text, diagnosis.code(e.call_failure -> 'kind'),
            (diagnosis.typed(e.call_failure -> 'status', 'number') #>> '{}')::integer,
            e.input_tokens, e.output_tokens, e.cache_read_tokens, e.cache_write_tokens, e.total_calls, e.started_at,
@@ -189,9 +191,6 @@ DECLARE
     -- for a review, every URL and base URL, every credential, and every row of a person's private conversation.
     -- A table without a schema is in public.
     allowed CONSTANT jsonb := $allowed$ {
-        "agent_run": ["id", "workspace_id", "kind", "band", "concurrency_key", "state", "attempt", "lease_epoch",
-            "leased_until", "available_at", "deadline", "stop_reason", "hold_reason", "start_within_seconds",
-            "deferred_until", "created_at", "started_at", "ended_at"],
         "review": ["id", "workspace_id", "item_id", "kind", "version_kind", "item_version", "base_version", "origin",
             "event_id", "batch_id", "requested_by_id", "request_key", "audience",
             "status", "stop_reason", "cancel_requested", "feedback_producer", "rollout_revision",

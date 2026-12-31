@@ -18,11 +18,13 @@ import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.host.dto.HostCapturedVersionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.host.HostSessionClient;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -40,7 +42,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** A submitted version whose time ends while a run reviews it (ADR 0165). Every write of a run goes through its authority. */
+/**
+ * A submitted version whose time ends (ADR 0165), or whose workspace is deleted, while a run reviews it. Every write of a
+ * run goes through its authority.
+ */
 class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest {
     @Autowired
     private RunAuthority authority;
@@ -68,6 +73,12 @@ class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest 
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private SharedEventRecorder events;
 
     @Autowired
     private WebTestClient http;
@@ -130,6 +141,28 @@ class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest 
         assertThat(stored).as("the version ended").hasValue(1);
         int settled = authority.settle(binding, review -> stored.incrementAndGet());
         assertThat(settled).as("the bill of a call that was already open").isEqualTo(2);
+    }
+
+    /** The deletion does not wait for the run. The runtime answers the command by ending the run, or by never starting it. */
+    @Test
+    void shouldEndTheQueuedRunAndStoreNothingMoreOfItWhenItsWorkspaceIsDeleted() {
+        var review = requested(submitted());
+        var run = run(review);
+        var stored = new AtomicInteger();
+        authority.held(workspaceId, run, held -> {
+            held.active();
+            return stored.incrementAndGet();
+        });
+        assertThat(stored).as("the run may write").hasValue(1);
+
+        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+
+        assertThat(events.of(RuntimeControls.Command.class, RuntimeControls.Command::runId, run))
+                .containsExactly(new RuntimeControls.Command(workspaceId, review, run, "BOARD", 1, true));
+        assertThatThrownBy(() -> authority.held(workspaceId, run, held -> stored.incrementAndGet()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("denied");
+        assertThat(stored).as("the workspace is deleted").hasValue(1);
     }
 
     /** The run that the request stored: this server has a runtime. */

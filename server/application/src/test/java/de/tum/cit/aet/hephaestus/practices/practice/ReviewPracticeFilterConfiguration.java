@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.ai.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeFilters;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -13,12 +12,6 @@ import org.springframework.context.annotation.Import;
 @TestConfiguration(proxyBeanMethods = false)
 @Import(ReviewPracticeFilters.class)
 public class ReviewPracticeFilterConfiguration {
-
-    /** Only the queue filter of the review list asks it, and no slice reads that list. */
-    @Bean
-    AgentRuns agentRuns() {
-        return mock(AgentRuns.class);
-    }
 
     /** Only the filters of the review and result lists ask Practices, and no slice reads those lists. */
     @Bean

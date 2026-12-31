@@ -68,6 +68,11 @@ public class StampIntegration {
         /** Runs while the tool is asked, between the claim of an action and the start of its write. */
         volatile Runnable whenAsked = () -> {};
 
+        /** The tool allows no action for this reason; null allows them again. */
+        public void forbid(@Nullable String reason) {
+            forbids = reason;
+        }
+
         public void reset() {
             stamps.clear();
             writes.set(0);

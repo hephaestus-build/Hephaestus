@@ -214,7 +214,7 @@ public final class PostgreSQLTestContainer {
         return asApplication(database);
     }
 
-    static synchronized TestDatabase copyDatabase(String name, TestDatabase source) {
+    public static synchronized TestDatabase copyDatabase(String name, TestDatabase source) {
         validateDatabaseName(name);
         String templateName = source.jdbcUrl().substring(source.jdbcUrl().lastIndexOf('/') + 1);
         validateDatabaseName(templateName);
@@ -235,15 +235,15 @@ public final class PostgreSQLTestContainer {
         try (Connection connection = DriverManager.getConnection(
                         postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
                 Statement statement = connection.createStatement()) {
-            // PostgreSQL gives a copy to the role that makes it. A migration that creates a schema needs the owner.
+            // A clone belongs to who creates it. The role script gave the template to the schema owner.
             String owner;
             try (var found = statement.executeQuery(
-                    "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '" + templateName + "'")) {
+                    "SELECT quote_ident(pg_get_userbyid(datdba)) FROM pg_database WHERE datname = '" + templateName
+                            + "'")) {
                 found.next();
                 owner = found.getString(1);
             }
-            statement.execute(
-                    "CREATE DATABASE \"" + name + "\" TEMPLATE \"" + templateName + "\" OWNER \"" + owner + "\"");
+            statement.execute("CREATE DATABASE \"" + name + "\" OWNER " + owner + " TEMPLATE \"" + templateName + "\"");
         } catch (SQLException exception) {
             throw new IllegalStateException("Failed to clone test database " + name, exception);
         }

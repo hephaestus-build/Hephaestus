@@ -41,6 +41,7 @@ const MEMBER_MAY = [
 	`PUT ${HERE}/onboarding/me/get-started`,
 	`PUT ${HERE}/practices/feedback/{feedbackId}/response`,
 	`PUT ${HERE}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted`,
+	`PUT ${HERE}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal`,
 	`PUT ${HERE}/slack/me/personal-context`,
 ];
 

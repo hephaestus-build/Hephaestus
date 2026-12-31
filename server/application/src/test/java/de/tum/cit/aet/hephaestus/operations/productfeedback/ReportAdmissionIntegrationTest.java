@@ -489,7 +489,6 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
                 .containsEntry("call_state", "ENDED")
                 .containsEntry("pricing_state", "PRICED")
                 .containsEntry("measurement_verification", "VERIFIED")
-                .containsEntry("run_id", null)
                 .doesNotContainEntry("source_id", report);
         assertThat(jdbc.queryForObject(
                         "SELECT cost_usd FROM llm_usage_event WHERE workspace_id IS NULL AND id = ?",
@@ -609,7 +608,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         // The first call lost its report already, so the erasure of the second one does not hold it.
         assertThat(met.first()).isEqualTo(2L);
         assertThat(met.second()).isEqualTo("ENDED");
-        assertThat(usage(call)).containsEntry("run_id", null).containsEntry("source_id", detached.get("source_id"));
+        assertThat(usage(call)).containsEntry("source_id", detached.get("source_id"));
         assertThat(jdbc.queryForObject(
                         "SELECT cost_usd FROM llm_usage_event WHERE workspace_id IS NULL AND id = ?",
                         BigDecimal.class,
@@ -684,7 +683,6 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
                 .containsEntry("pricing_state", "UNPRICED")
                 .containsEntry("cost_usd", null)
                 .containsEntry("unreported_calls", 1)
-                .containsEntry("run_id", null)
                 .doesNotContainEntry("source_id", report);
         assertThat(jdbc.queryForObject(
                         "SELECT cost_bound_usd FROM llm_usage_event WHERE workspace_id IS NULL AND id = ?",

@@ -2,8 +2,6 @@ account_feature
 account_public_activity_hidden_by_default
 activity_automation
 agent_action
-agent_run
-agent_sandbox
 client_session
 client_sign_in_handoff
 config_audit_event

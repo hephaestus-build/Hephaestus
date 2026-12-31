@@ -3,8 +3,10 @@ import { useState } from "react";
 import {
 	getFeedbackPlanOptions,
 	getFeedbackPlanQueryKey,
+	removeFeedbackCommentMutation,
 	settleFeedbackSendMutation,
 } from "@/api/@tanstack/react-query.gen";
+import type { FeedbackPlan } from "@/api/types.gen";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import type { LiveReviewData } from "@/areas/reviews/live-review/live-review";
 import { workComments } from "@/areas/reviews/live-review/live-review-data";
@@ -36,13 +38,15 @@ export function useWorkComments(
 	});
 	// The passkey check of an admin who answers for somebody else's work.
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
+	const keep = async (plan: FeedbackPlan) => {
+		// A read started before the request can still return the state before it.
+		await client.cancelQueries({ queryKey: getFeedbackPlanQueryKey({ path }) });
+		client.setQueryData(getFeedbackPlanQueryKey({ path }), plan);
+	};
+	const remove = useMutation({ ...removeFeedbackCommentMutation(), onSuccess: keep });
 	const settle = useMutation({
 		...settleFeedbackSendMutation(),
-		onSuccess: async (plan) => {
-			// A read started before the answer can still return the question.
-			await client.cancelQueries({ queryKey: getFeedbackPlanQueryKey({ path }) });
-			client.setQueryData(getFeedbackPlanQueryKey({ path }), plan);
-		},
+		onSuccess: keep,
 		onError: (error) => {
 			setChallenge(stepUpChallengeOf(error));
 		},
@@ -72,6 +76,19 @@ export function useWorkComments(
 							settle.mutate({ path: { ...path, sendKey }, body: { posted } }),
 					}
 				: undefined,
+		remove: {
+			pending: remove.isPending ? remove.variables.path.sendKey : undefined,
+			failed: remove.isError
+				? {
+						comment: remove.variables.path.sendKey,
+						message: problemDetailOf(
+							remove.error,
+							"We could not ask for the removal of this comment. Try again.",
+						),
+					}
+				: undefined,
+			run: (sendKey: string) => remove.mutate({ path: { ...path, sendKey } }),
+		},
 		challenge,
 		dismissChallenge: () => setChallenge(undefined),
 	};

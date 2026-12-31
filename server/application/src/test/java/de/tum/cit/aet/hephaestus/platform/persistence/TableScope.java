@@ -7,13 +7,11 @@ import java.util.stream.Stream;
 /**
  * Ownership of physical tables, including join tables and tables that Hibernate does not map.
  * A mirror is shared by the instance. Its monitored read scope is a separate check (ADR 0084).
- * BOARD is a board of a workspace.
  * Mixed forms name the possible owners of one row. The usage ledger also records personal calls.
  */
 enum TableScope {
     INSTANCE,
     WORKSPACE,
-    BOARD,
     PERSON,
     INSTANCE_OR_PERSON,
     INSTANCE_OR_WORKSPACE,
@@ -25,7 +23,6 @@ enum TableScope {
             case INSTANCE ->
                 Set.of(
                         "account",
-                        "attempt_public_key",
                         "auth_event",
                         "auth_rate_limit_bucket",
                         "catalog_entry",
@@ -240,51 +237,6 @@ enum TableScope {
                         "workspace_namespace_erasure_connection",
                         "workspace_onboarding_settings",
                         "workspace_sync_state");
-            case BOARD ->
-                Set.of(
-                        "mentor_board_owner",
-                        "mentor_attempt",
-                        "mentor_attempt_basis",
-                        "mentor_attempt_basis_edge",
-                        "mentor_event",
-                        "mentor_request");
-            case PERSON ->
-                Set.of(
-                        "account_export",
-                        "account_feature",
-                        "account_public_activity_hidden_by_default",
-                        "captured_version",
-                        "calibration_capture",
-                        "calibration_session",
-                        "calibration_file",
-                        "client_session",
-                        "client_sign_in_handoff",
-                        "conversation",
-                        "conversation_entry",
-                        "conversation_turn",
-                        "identity",
-                        "issued_jwt",
-                        "mentor_contact_settings",
-                        "mentoring_plan_person_milestone",
-                        "notification_subscription",
-                        "passkey_credential",
-                        "passkey_recovery_code",
-                        "learning_goal",
-                        "feedback_preference",
-                        "own_note",
-                        "product_feedback_consent",
-                        "slack.personal_context_grant");
-            // A challenge for passkey sign-in starts before anyone is known. Each other challenge names its account.
-            case INSTANCE_OR_PERSON -> Set.of("passkey_challenge");
-            case INSTANCE_OR_WORKSPACE ->
-                Set.of(
-                        "agent_action",
-                        "agent_sandbox",
-                        "config_audit_event",
-                        "llm_budget",
-                        "product_feedback",
-                        "provider_event");
-            case INSTANCE_WORKSPACE_OR_PERSON -> Set.of("agent_run", "llm_usage_event");
         };
     }
 

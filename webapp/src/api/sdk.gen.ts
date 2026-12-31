@@ -441,6 +441,7 @@ export { registerPasskey } from "./sdk/registerPasskey.gen.js";
 export { releaseConnectionProviderResourceCleanup } from "./sdk/releaseConnectionProviderResourceCleanup.gen.js";
 export { releaseOrphanProviderResourceCleanup } from "./sdk/releaseOrphanProviderResourceCleanup.gen.js";
 export { releaseResearchDataset } from "./sdk/releaseResearchDataset.gen.js";
+export { removeFeedbackComment } from "./sdk/removeFeedbackComment.gen.js";
 export { removeFeedbackPreference } from "./sdk/removeFeedbackPreference.gen.js";
 export { removeLearningGoal } from "./sdk/removeLearningGoal.gen.js";
 export { removeMentoringPlanContact } from "./sdk/removeMentoringPlanContact.gen.js";

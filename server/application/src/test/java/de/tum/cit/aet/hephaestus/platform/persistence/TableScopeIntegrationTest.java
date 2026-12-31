@@ -43,13 +43,12 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                 case INSTANCE, INSTANCE_OR_WORKSPACE -> List.of();
                 case INSTANCE_WORKSPACE_OR_PERSON -> List.of();
                 case WORKSPACE -> List.of("workspace_id");
-                case BOARD -> List.of("workspace_id", "board_id");
                 case PERSON -> List.of("account_id");
                 case INSTANCE_OR_PERSON -> List.of("purpose");
             };
             for (String table : scope.tables()) {
                 if (scope == TableScope.INSTANCE_WORKSPACE_OR_PERSON) {
-                    assertThat(columns).contains(table + (table.equals("agent_run") ? ".kind" : ".source_type"));
+                    assertThat(columns).contains(table + ".source_type");
                 }
                 for (String key : keys) {
                     assertThat(columns).contains(table + "." + key);
@@ -71,29 +70,7 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCarryEachOwnersKeyFromTheRequestToItsWork() {
-        var links = jdbc.queryForList("""
-                SELECT child.relname || ':' || string_agg(a.attname || '=' || b.attname, ',' ORDER BY k.ordinality)
-                FROM pg_constraint c
-                JOIN pg_class child ON child.oid = c.conrelid
-                CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY k(num, ordinality)
-                JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.num
-                JOIN pg_attribute b ON b.attrelid = c.confrelid AND b.attnum = c.confkey[k.ordinality::int]
-                WHERE c.contype = 'f' AND c.convalidated AND c.confrelid = 'public.mentor_request'::regclass
-                    AND child.relnamespace = 'public'::regnamespace
-                GROUP BY child.relname, c.oid
-                """, String.class);
-        assertThat(links)
-                .containsExactlyInAnyOrder(
-                        "mentor_attempt:board_id=board_id,workspace_id=workspace_id,request_id=id",
-                        "mentor_event:board_id=board_id,workspace_id=workspace_id,request_id=id");
-    }
-
-    @Test
     void shouldLimitMixedKeysToTheirOwnerOrAnIndependentIdentity() {
-        for (String table : TableScope.BOARD.tables()) {
-            assertMixedKeys("public", table, true);
-        }
         for (String table : TableScope.INSTANCE_OR_WORKSPACE.tables()) {
             assertMixedKeys("public", table, false);
         }
@@ -105,16 +82,7 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
     // The global identities are provider deliveries, review or action identities, and opaque request links.
     // They deduplicate a single source across deliveries. A private content key must start with its owner.
     private static final Set<String> SOURCE_KEYS = Set.of(
-            "mentor_event:review_id,workspace_id",
-            "mentor_request:event_id",
-            "mentor_request:workspace_id,review_id",
-            "mentor_attempt:board_id,request_id,request_version",
-            // Instance operations share a queue, a claim name, a rate limit or a provider delivery.
-            "agent_run:id,workspace_id",
-            "agent_run:id,account_id",
-            "agent_run:workspace_id,concurrency_key",
-            "agent_sandbox:id,workspace_id",
-            "agent_sandbox:claim_name",
+            // Instance operations share a queue, a rate limit or a provider delivery.
             "agent_action:idempotency_key",
             "agent_action:lane_key",
             "provider_event:scope_key",
@@ -123,8 +91,7 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
             // The assignment UUID identifies a run. Reassigning an account must not permit a second purchase.
             "llm_usage_event:workspace_id,source_id,runtime_call,source_attempt",
             // A call without a workspace pays from the instance. Its source UUID identifies the run.
-            "llm_usage_event:source_id,runtime_call,source_attempt",
-            "llm_usage_event:run_id,lease_epoch");
+            "llm_usage_event:source_id,runtime_call,source_attempt");
 
     private void assertMixedKeys(String schema, String table, boolean privateRows) {
         String relation = schema + "." + table;
@@ -137,16 +104,13 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
         assertThat(keys).as("%s unique keys", table).allSatisfy(raw -> {
             String key = Objects.requireNonNull(raw);
             // A payer funds a call. Payment never grants access to the request.
-            boolean ownerFirst = privateRows
-                    ? key.startsWith("account_id,") || key.startsWith("board_id,workspace_id,")
-                    : key.startsWith("workspace_id,");
+            boolean ownerFirst = privateRows ? key.startsWith("account_id,") : key.startsWith("workspace_id,");
             assertThat(ownerFirst || SOURCE_KEYS.contains(table + ":" + key))
                     .as("%s unique key %s must include the owner", table, key)
                     .isTrue();
         });
 
-        if (!Set.of("provider_event", "config_audit_event", "mentor_board_owner")
-                .contains(table)) {
+        if (!Set.of("provider_event", "config_audit_event").contains(table)) {
             assertThat(jdbc.queryForObject("""
                     SELECT EXISTS (
                         SELECT FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
@@ -176,27 +140,14 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                     SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(?) AND contype = 'f'
                         AND confdeltype NOT IN ('c','n')
                     """, String.class, relation);
-            assertThat(blocking)
-                    .as("%s shared references", table)
-                    .isSubsetOf("sfk_agent_sandbox_workspace", "sfk_config_audit_event_workspace_id");
+            assertThat(blocking).as("%s shared references", table).isSubsetOf("sfk_config_audit_event_workspace_id");
             return;
         }
 
         var links = jdbc.queryForList("""
                 SELECT c.conname FROM pg_constraint c
-                JOIN pg_class parent ON parent.oid = c.confrelid
                 WHERE c.conrelid = to_regclass(?) AND c.contype = 'f'
-                  AND NOT CASE
-                    WHEN c.conrelid = 'public.agent_run'::regclass
-                         AND c.conname IN ('sfk_agent_run_workspace', 'sfk_agent_run_account')
-                      THEN c.confdeltype = 'r'
-                    WHEN parent.relname IN ('mentor_request', 'mentor_attempt', 'mentor_attempt_basis')
-                    THEN COALESCE((SELECT string_agg(a.attname, ',' ORDER BY k.ordinality)
-                          FROM unnest(c.conkey) WITH ORDINALITY k(num, ordinality)
-                          JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.num
-                          JOIN pg_attribute b ON b.attrelid = c.confrelid AND b.attnum = c.confkey[k.ordinality::int]
-                          WHERE k.ordinality <= 2 AND a.attname = b.attname), '') = 'board_id,workspace_id'
-                    ELSE c.confdeltype IN ('c','n') END
+                  AND c.confdeltype NOT IN ('c','n')
                 """, String.class, relation);
         assertThat(links)
                 .as("%s foreign keys must preserve the owner or clear on delete", table)

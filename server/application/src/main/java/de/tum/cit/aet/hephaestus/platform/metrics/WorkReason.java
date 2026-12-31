@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
  * never the quality of someone's work. The caller must select the reason its reader may see before rendering it.
  */
 public enum WorkReason {
-    // Actions and runs
+    // Actions
     COMPLETED(Conclusion.DONE),
     REJECTED(Conclusion.WITHHELD),
     RECIPIENT_UNAVAILABLE(Conclusion.WITHHELD),
@@ -23,14 +23,11 @@ public enum WorkReason {
     WRITE_UNCONFIRMED(Conclusion.UNKNOWN),
     LEASE_LOST_AFTER_WRITE(Conclusion.UNKNOWN),
     RESTORE_UNPROVEN(Conclusion.UNKNOWN),
-    HANDED_OFF(Conclusion.DONE),
-    FAILED(Conclusion.FAILED),
     CANCELLED(Conclusion.CANCELLED),
-    NOT_STARTED(Conclusion.FAILED),
     DEADLINE(Conclusion.FAILED),
     AUTHORITY_CHANGED(Conclusion.WITHHELD),
 
-    // Conversation turns
+    // Work that waits for a provider or a deadline
     DEADLINE_PASSED(Conclusion.CANCELLED),
     TIMED_OUT(Conclusion.FAILED),
     PROVIDER_UNAVAILABLE(Conclusion.FAILED),

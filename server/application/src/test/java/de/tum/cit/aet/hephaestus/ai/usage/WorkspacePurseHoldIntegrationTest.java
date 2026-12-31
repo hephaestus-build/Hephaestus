@@ -419,8 +419,6 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         // A call of an unpriced model without a bound: nobody can say what it cost.
         transactions.executeWithoutResult(tx -> recorder.open(new LlmUsageRecorder.OpenCall(
                 workspace,
-                null,
-                null,
                 "MODEL_CAPABILITY_PROBE",
                 UsageSourceType.PROBE,
                 UUID.randomUUID(),
@@ -535,8 +533,6 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
             long workspace, LlmPriceSnapshot price, BigDecimal bound, Instant settleAfter) {
         return new LlmUsageRecorder.OpenCall(
                 workspace,
-                null,
-                null,
                 UsageSourceType.MENTOR_ATTEMPT.name(),
                 UsageSourceType.MENTOR_ATTEMPT,
                 UUID.randomUUID(),

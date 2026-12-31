@@ -276,16 +276,28 @@ Check that the namespace belongs to this installation before you remove a resour
 1. Let active turns finish. Stop all previous servers and wait for terminating Pods to disappear.
 2. Keep the sandbox controller running until these steps are complete.
    Set `sandbox_namespace` to `sandbox.namespace` of the previous release.
-3. Remove the sandbox claims, and check that nothing is left:
+   Set `release` to the Helm release name, and `namespace` to the release namespace.
+3. Check that no server is left, remove the sandbox claims, and check that nothing of them is left:
 
    ```bash
    (
      set -euo pipefail
+     servers=$(kubectl -n "$namespace" get pods -o name \
+       -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component=server")
+     if [[ -n "$servers" ]]; then
+       printf 'Still in %s:\n%s\n' "$namespace" "$servers" >&2
+       exit 1
+     fi
      claims=sandboxclaims.extensions.agents.x-k8s.io
-     kubectl -n "$sandbox_namespace" delete "$claims" --selector hephaestus.build/sandbox-id \
-       --cascade=foreground --wait=true --timeout=100s
+     kinds=pods,jobs,persistentvolumeclaims
+     api=$(kubectl get crd "$claims" --ignore-not-found -o name)
+     if [[ -n "$api" ]]; then
+       kinds="$claims,$kinds"
+       kubectl -n "$sandbox_namespace" delete "$claims" --selector hephaestus.build/sandbox-id \
+         --cascade=foreground --wait=true --timeout=100s
+     fi
      kubectl -n "$sandbox_namespace" wait --for=delete pods --all --timeout=100s
-     left=$(kubectl -n "$sandbox_namespace" get "$claims,pods,jobs,persistentvolumeclaims" -o name)
+     left=$(kubectl -n "$sandbox_namespace" get "$kinds" -o name)
      if [[ -n "$left" ]]; then
        printf 'Still in %s:\n%s\n' "$sandbox_namespace" "$left" >&2
        exit 1
@@ -295,9 +307,14 @@ Check that the namespace belongs to this installation before you remove a resour
 
 4. Require the block to exit successfully.
    If it fails, find why the object stays, correct the cause, and run the block again.
-   A sandbox holds a copy of the reviewed work in its Pod.
+   A sandbox and a server each hold copies of the reviewed work in their Pod.
    A deleted database row does not establish that the copy is gone.
+   Do not force the deletion of a Pod.
+   Its files can then stay on the node.
 5. Do not start the migration or the new runtime while an old copy remains.
+   The migration removes the records that name the old sandboxes.
+
+If you restore the previous release and upgrade again, do these steps again.
 
 ## Stopped schema upgrades
 
@@ -420,7 +437,7 @@ Do these steps before phase 1.
 
 1. Check that the source uses the `hephaestus_app` login.
    Check for the `DATABASE_APP_PASSWORD`, `DATABASE_ADMIN_USERNAME` and `DATABASE_ADMIN_PASSWORD` keys in the release Secret.
-   Check that the app can read `agent_run` and `agent_action` with the lease columns below.
+   Check that the app can read `agent_action`, and `agent_run` before the upgrade, with the lease columns below.
    Check that the app can read `person_data_request` with its completion time.
    Check that the app can read `event_publication` and `workspace`.
 2. Install the PostgreSQL client of the source server's major version on the host.
@@ -515,6 +532,11 @@ The next call starts a new tunnel.
 
 #### Check for erasure requests
 
+The upgrade that removes the `agent_run` table also removes the old review jobs.
+If such a job is the only reason that an open erasure withholds a review, the migration stops and names the request.
+You must then restore the backup and finish the erasure on the previous release.
+Thus, finish each erasure before this upgrade.
+
 Read the target release's migration guide.
 If it requires zero requests in `ERASING` or `FAILED`, run this query before the window.
 Run it again after [the quiet check](#verify-that-all-writers-have-stopped) passes and before you take the final dump.
@@ -550,6 +572,12 @@ Confirm that no sandbox Pod or Job remains.
 
 Define `app_sql` as in [Check for erasure requests](#check-for-erasure-requests).
 Run the quiet check before you query for erasures.
+
+The block first finds the schema.
+Before the migration that removes `agent_run`, it also counts the run leases.
+After that migration, that table does not exist, and the run lease count is zero.
+On a schema that it does not know, or when a query fails, the block fails.
+
 Require both workload lists to be empty.
 Require the block to exit successfully.
 Require `quiet.tsv` to contain three zeros for run leases, action leases and other app connections.
@@ -565,9 +593,21 @@ Require `quiet.tsv` to contain three zeros for run leases, action leases and oth
     sandbox_workloads=$(kubectl -n "$sandbox_namespace" get pods,jobs -o name)
     test -z "$sandbox_workloads"
   fi
+  schema=$(with_tunnel app_sql -At -c "
+    SELECT CASE
+      WHEN to_regclass('public.agent_run') IS NOT NULL THEN 'with_runs'
+      WHEN to_regclass('public.send_intent') IS NOT NULL THEN 'without_runs'
+      ELSE 'unknown' END
+  ")
+  case "$schema" in
+    with_runs) run_leases="(SELECT count(*) FROM public.agent_run
+      WHERE state = 'LEASED' AND leased_until > clock_timestamp())" ;;
+    without_runs) run_leases=0 ;;
+    *) printf 'Unknown database schema: %s\n' "$schema" >&2; exit 1 ;;
+  esac
   with_tunnel app_sql -At -F $'\t' -c "
     SELECT
-      (SELECT count(*) FROM public.agent_run WHERE state = 'LEASED' AND leased_until > clock_timestamp()),
+      $run_leases,
       (SELECT count(*) FROM public.agent_action WHERE state = 'EXECUTING' AND leased_until > clock_timestamp()),
       (SELECT count(*) FROM pg_stat_activity
        WHERE datname = current_database() AND usename = current_user AND pid <> pg_backend_pid())

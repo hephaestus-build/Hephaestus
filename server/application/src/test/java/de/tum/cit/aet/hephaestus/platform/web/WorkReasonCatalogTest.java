@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.ai.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.thread.FeedbackThreadStopReason;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.metrics.WorkReason;
@@ -29,7 +28,6 @@ class WorkReasonCatalogTest {
     void shouldRegisterEveryWorkEnding() {
         var registered = EnumSet.noneOf(WorkReason.class);
         register(registered, ActionStopReason.values());
-        register(registered, AgentRunStopReason.values());
         register(registered, ReviewJobCancellationReason.values());
         // These two values describe old rows only. HistoryOnlyValuesTest keeps them out of new work.
         var currentReviewReasons = EnumSet.complementOf(

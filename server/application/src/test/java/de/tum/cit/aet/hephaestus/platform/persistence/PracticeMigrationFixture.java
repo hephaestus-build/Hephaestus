@@ -9,12 +9,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import javax.xml.parsers.DocumentBuilderFactory;
 import liquibase.Contexts;
 import liquibase.LabelExpression;
 import liquibase.Liquibase;
+import liquibase.changelog.ChangeSet;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.exception.LiquibaseException;
@@ -85,6 +87,17 @@ public final class PracticeMigrationFixture {
 
     /** Loads the schema before {@code changelog}, then applies the chart roles as an upgrade does. */
     public static void upgradeBefore(TestDatabase database, String context, String changelog) throws Exception {
+        upgradeBefore(
+                database, context, changelog, change -> change.getFilePath().endsWith(changelog));
+    }
+
+    /** As {@link #upgradeBefore}, for an upgrade that stops inside a changelog. */
+    static void upgradeBeforeChangeSet(TestDatabase database, String context, String id) throws Exception {
+        upgradeBefore(database, context, id, change -> change.getId().equals(id));
+    }
+
+    private static void upgradeBefore(TestDatabase database, String context, String name, Predicate<ChangeSet> stop)
+            throws Exception {
         String databaseName;
         try (var connection = dataSource(database).getConnection();
                 var liquibase = new Liquibase(
@@ -96,9 +109,9 @@ public final class PracticeMigrationFixture {
             var labels = new LabelExpression();
             var pending = liquibase.listUnrunChangeSets(contexts, labels);
             int before = IntStream.range(0, pending.size())
-                    .filter(index -> pending.get(index).getFilePath().endsWith(changelog))
+                    .filter(index -> stop.test(pending.get(index)))
                     .findFirst()
-                    .orElseThrow(() -> new IllegalStateException(changelog + " has no pending changeset"));
+                    .orElseThrow(() -> new IllegalStateException(name + " has no pending changeset"));
             liquibase.update(before, contexts, labels);
             databaseName = Objects.requireNonNull(connection.getCatalog());
         }

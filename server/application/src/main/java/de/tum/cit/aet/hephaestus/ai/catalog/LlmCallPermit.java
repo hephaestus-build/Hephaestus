@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.ai.catalog;
 
-import de.tum.cit.aet.hephaestus.ai.run.AgentRunBand;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -36,7 +35,7 @@ public class LlmCallPermit {
     /** The grant priority of the call. A waiting call that is not interactive rises with its wait. */
     @Enumerated(EnumType.STRING)
     @Column(name = "band", nullable = false, length = 16)
-    private AgentRunBand band;
+    private LlmCallBand band;
 
     @ColumnDefault("now()")
     @Column(name = "acquired_at", nullable = false)

@@ -6,6 +6,8 @@ import org.jspecify.annotations.Nullable;
 public final class Sessions {
     private static final String MENTOR = "mentor:";
     private static final String WORK = "work:";
+    /** The sender of a removal that the author of the work asked for. It is no session, and it names no person. */
+    static final String AUTHOR = "author";
 
     private Sessions() {}
 

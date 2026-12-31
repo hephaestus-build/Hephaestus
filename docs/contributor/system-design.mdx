@@ -182,7 +182,7 @@ instance.
 Additional login providers do not create additional GitLab sync instances.
 [Provider resource cleanup](./provider-resource-cleanup.mdx) owns removal dispatch and adoption fencing across these adapters.
 
-AI Models owns the connection to the runtime, the model catalog and the usage. Agent Runs owns the run rows of a conversation and of an earlier release.
+AI owns the connection to the runtime, the model catalog and the usage.
 Practices owns the definitions. Reviews owns durable reviews, assignments, results and problems. The Mentor owns the feedback.
 
 Each module owns the provider adapters that implement its contracts.
@@ -251,7 +251,7 @@ void shouldBeLateAfterADay(Instant due, Instant now, boolean late) {
 
 [ADR 0138](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0138-domain-modules-own-rows-and-rules-and-agent-modules-host-runs.md) proposed three domain modules for mentoring.
 [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) replaced them with one closed module, Mentoring.
-The `mentoring` module owns the conversation, the feedback, the check-ins, the profile of the person and the rules for contact.
+The `mentoring` module owns the conversation, the feedback, the profile of the person and the rules for contact.
 It owns the door to the Mentor sessions on the workflow runtime (`mentoring.runtime`).
 
 Only Operations may depend on Mentoring.
@@ -274,8 +274,8 @@ These tests apply the module rules:
 | Code outside the provider adapters adds no `scm.*` item kind and no provider name, in a literal or an identifier. The code that GitHub and GitLab share adds no provider name. | `ProviderCouplingArchTest` |
 | No new type outside the adapters is named `*Intake`, `*Ingress`, `*Scheduler` or `*Driver`, and no new `@Scheduled` method is in a domain module. | `EntryPointArchTest` |
 | An architecture rule names only packages that exist, and no rule passes on an empty match. | `ArchitectureRuleNamesTest` |
-| No new class calls an insert query for `mentor_event` or `mentor_request`. Keep provider names out of `mentoring`. | `MentorCoreArchTest` |
-| No new table sets its own lease expiry. Use `agent_run`, the outbox or `provider_event`. | `RunModelArchTest` |
+| Keep provider names out of `mentoring`. | `MentorCoreArchTest` |
+| No new table sets its own lease expiry. Use the outbox or `provider_event`. | `RunModelArchTest` |
 | The core cannot depend directly on a provider adapter or its SDK. | `ExternalVendorImportAllowlistTest` |
 | Each new entity table needs a constructor call, a factory call or an SQL insert in production code or a migration. | `DeadStoreArchTest` |
 | Mentoring code uses the injected `Clock`. Only classes in `mentoring-database-clock.txt` can still read the database clock. | `SystemClockArchTest` |
@@ -446,7 +446,7 @@ The Actions module uses `ProductFeedbackNotificationQuery` to check the report a
 | Module | Responsibility | Relationship | Decision |
 | --- | --- | --- | --- |
 | `accounts` | Sign-in, linked identities, profile, audit of configuration changes, account erasure and export | Customer/Supplier: it supplies the audit and privacy contracts. Connections implements the provider lookup for sign-in. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
-| `ai` | The connection to the runtime, permission and metering of model calls, and the run rows of conversations and of an earlier release | Customer/Supplier: Reviews and Mentoring use its runtime client. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `ai` | The connection to the runtime, and permission and metering of model calls | Customer/Supplier: Reviews and Mentoring use its runtime client. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `connections` | Installations, credential generations, the inbox for provider events, verified senders and the available scope | Customer/Supplier: adapters implement its provider contracts | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `actions` | Authorized effects, account notifications, their receipts and silent mode | Customer/Supplier: modules that request an effect or a notification. It answers silent mode in `platform.egress`. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `mentoring` | Conversations, settings and board feedback | Customer/Supplier: transports and evidence adapters through its interfaces | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |

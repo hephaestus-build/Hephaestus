@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
@@ -25,6 +26,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +37,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
@@ -242,6 +245,76 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
                 .allSatisfy(id -> assertThat(objects.recover(workspace, id)).isEmpty());
         assertUntouched(workspace);
         assertUntouched(other);
+    }
+
+    /**
+     * The run got words from an earlier review, and a later run continues its step. The copies of both name the writer.
+     * The proof of the copy stays as it was, because the work need not name the writer.
+     */
+    @Test
+    void shouldRemoveTheTextsOfARunThatGotTheWordsOfAWriterBesideItsCopy() {
+        var writer = new PersonIdentity(positiveId(), "42", null);
+        long account = positiveId();
+        var sources = mock(SourceOperations.class);
+        when(sources.permits(any(), any(), any(), any())).thenReturn(true);
+        when(sources.capture(any(), any(), any()))
+                .thenReturn(Optional.of(new SourceOperations.Snapshot(
+                        "a",
+                        Instant.now(),
+                        Instant.now().plusSeconds(3600),
+                        List.of("origin/item", "seal"),
+                        List.of(person),
+                        List.of(new SourceOperations.Section("record", "complete", List.of(), List.of())),
+                        "proof")));
+        var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC());
+        var details = new StepDetailService(evidence, records, fence, Clock.systemUTC());
+        String step = "b".repeat(64);
+        var told = kept(evidence, details, step, List.of());
+        var before = records.find(workspace, EvidenceKeys.request(told.review(), 4));
+        var words = new PinnedEvidence.Writers(Set.of(SourceDependencies.writer(writer)), Set.of(account));
+        for (int again = 0; again < 2; again++)
+            transactions.executeWithoutResult(_ -> evidence.addWriters(workspace, told.pin(), words));
+        assertThat(records.find(workspace, EvidenceKeys.request(told.review(), 4)))
+                .isEqualTo(before);
+        String next = "c".repeat(64);
+        details.keepDetail(told.access(), told.review(), told.run(), told.pin(), part(next));
+        var later = kept(evidence, details, step, List.of(new StepDetails.KeptDetail(told.run(), next)));
+        var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
+        var byIdentity = new PersonScope(null, List.of(writer), List.of());
+        var byAccount = new PersonScope(account, List.of(), List.of());
+
+        transactions.executeWithoutResult(_ -> {
+            owners.ofJob(account);
+            assertThat(store.select(byAccount).rows()).hasSize(3);
+        });
+        transactions.executeWithoutResult(_ -> store.erase(store.select(byIdentity), byIdentity));
+
+        assertThat(records.find(workspace, EvidenceKeys.request(told.review(), 4))
+                        .orElseThrow()
+                        .state())
+                .isEqualTo("deleted");
+        for (var text :
+                List.of(EvidenceKeys.detailKey(told.run(), next, 1), EvidenceKeys.detailKey(later.run(), step, 1)))
+            assertThat(records.find(workspace, text).orElseThrow().state()).isEqualTo("deleted");
+        assertUntouched(workspace);
+    }
+
+    private record Kept(UUID review, UUID run, JsonNode pin, PinnedSources.Access access) {}
+
+    /** A new review of the item, with a step that repeats {@code continued}. */
+    private Kept kept(
+            EvidenceService evidence, StepDetailService details, String step, List<StepDetails.KeptDetail> continued) {
+        var id = UUID.randomUUID();
+        var run = UUID.randomUUID();
+        var pin = evidence.pin(
+                new PinnedSources.Access(workspace, person, "review", id.toString(), 1, "PERSONAL"), id, 4, "a");
+        var access = new PinnedSources.Access(workspace, person, "run", run.toString(), 1, "PERSONAL");
+        details.keepDetail(access, id, run, pin, part(step), continued);
+        return new Kept(id, run, pin, access);
+    }
+
+    private static StepDetails.DetailPart part(String step) {
+        return new StepDetails.DetailPart(step, step, 1, 1, "text");
     }
 
     private enum End {

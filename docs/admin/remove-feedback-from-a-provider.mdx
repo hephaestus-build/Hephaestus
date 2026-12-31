@@ -71,7 +71,7 @@ It keeps none for the person whose data it erased.
    ```sql
    SELECT f.id, f.review_id, f.item_id, f.destination, f.state, f.replaces_id,
           p.id AS copy_id, p.kind, coalesce(cp.state,p.chat_state) AS copy_state, coalesce(cp.write_started_at,p.chat_write_started_at) AS write_started_at, cp.write_marker,
-          cp.seen, cp.external_ref, cp.external_url, cp.edited_ref, cp.edited_url, p.conversation_entry_id, p.conversation_turn_id,
+          cp.seen, cp.external_ref, cp.external_url, cp.edited_ref, cp.edited_url, p.chat_locator, p.chat_earlier, p.chat_readback,
           p.path, p.start_line, p.end_line, p.side, coalesce(cp.posted_at,p.chat_posted_at) AS posted_at
    FROM feedback f
    LEFT JOIN feedback_copy p ON p.feedback_id = f.id AND p.workspace_id = f.workspace_id
@@ -99,14 +99,11 @@ It keeps none for the person whose data it erased.
    A copy with an `edited_ref` edits that comment. Delete the comment too, whatever text it holds.
 6. For such a copy with a `write_marker`, search the provider for the marker.
    Hephaestus appends it to the posted text.
-7. For a copy with a `conversation_turn_id`, read `conversation_id`, `surface`, `status` and `started_at` of that `conversation_turn` row.
-   The surface `APP` has no Slack copy.
-   A Slack turn has a Slack copy only if it ended `DONE`, and only for a claim at or after `started_at`.
-   Read `slack_ts` of the turn's `ANSWER` entries.
-8. For a Slack copy, read `slack_post_team_id` and `slack_post_channel_id` of the turn's `USER` entry, the question.
-   They name the DM that the reply went to.
-   If they are empty, the reply is older than these columns. Then read `slack_team_id` and `slack_channel_id` of the main conversation.
-   For a thread, follow `conversation.parent_conversation_id` to the main conversation.
+7. A copy with `kind` `CHAT_TURN` was in a conversation of an earlier release.
+   `chat_locator` names its Slack reply, and `chat_earlier` a possible earlier post of the same reply. Step 10 explains both.
+   If both are empty and `chat_readback` is `ABSENT`, the copy never went to Slack.
+8. If both are empty and `chat_last_error` of the copy is set, nobody knows whether the copy went to Slack.
+   Search the DM of the person after `write_started_at`.
 9. Identify a Slack reply only by its metadata.
    Hephaestus tags each reply with the event type `heph_entry` and the question's entry ID in `entry_id`.
    Read the messages with the Slack [conversations.history](https://docs.slack.dev/reference/methods/conversations.history/) or [conversations.replies](https://docs.slack.dev/reference/methods/conversations.replies/) API, with `include_all_metadata=true`.
@@ -122,9 +119,6 @@ It keeps none for the person whose data it erased.
       When it ends with `&dm=unrecorded`, the reply is older than the recorded DM, and step 11 applies.
     - `slack:<team>/<channel>?after=<question ts>&answers=<count>` lists `<count>` answers that may have an unconfirmed post in that DM.
       Search the DM and its threads after `<question ts>` for replies with the metadata of step 9.
-      The question has `slack_ts`, `slack_post_team_id` and `slack_post_channel_id`.
-      If no `ANSWER` entry of the turn has `slack_ts`, Slack did not confirm the answer.
-      If Hephaestus posted the answer again, an `ANSWER` entry can have the `slack_ts` of the confirmed post.
       If two messages have the same `entry_id` and the preview lists the `ts` of one, Hephaestus deletes that one.
       Look for the other post with the same metadata and a different `ts`, also when the line names a teammate's DM.
       Remove that other post by hand. Do not count the confirmed post as the earlier one.
@@ -215,8 +209,9 @@ It reads only the Slack part of the person's conversation, the workspace's pract
 If the instance started with 1.0.0-rc.30 or later, skip this procedure.
 
 Hephaestus did not record which channel an answer used.
-The query lists possible replies across the workspace from the first activation of the channel until the upgrade.
-It changes no data and returns no message text.
+The query lists the kept locations of replies across the workspace, from the first activation of the channel until the upgrade.
+A location without a time is always in the list.
+The query changes no data and returns no message text.
 
 1. In `psql`, set `workspace_id` to the workspace ID and `channel_id` to the Slack channel ID.
    The Hephaestus server uses `Europe/Berlin` for the database session that runs the upgrade.
@@ -224,46 +219,27 @@ It changes no data and returns no message text.
 2. Run this query.
 
    ```sql
-   SELECT min(reply.created_at) AS created_at,
-          CASE WHEN NOT dm.recorded AND main.slack_channel_id IS NULL THEN 'slack:conversation/' || main.id
-               ELSE 'slack:' ||
-                    CASE WHEN dm.recorded THEN question.slack_post_team_id || '/' || question.slack_post_channel_id
-                         ELSE main.slack_team_id || '/' || main.slack_channel_id END ||
-                    CASE WHEN reply.slack_ts IS NULL THEN '?after=' || question.slack_ts || '&question='
-                         ELSE '/' || reply.slack_ts || '?question=' END || question.id ||
-                    CASE WHEN dm.recorded THEN '' ELSE '&dm=unrecorded' END
-          END AS locator
-   FROM conversation_entry reply
-   JOIN conversation_entry question ON question.workspace_id = reply.workspace_id
-        AND ((question.kind = 'USER' AND question.turn_id = reply.turn_id)
-          OR (question.surface = 'SYSTEM' AND question.id = reply.id))
-   JOIN conversation c ON c.id = reply.conversation_id AND c.workspace_id = reply.workspace_id
-   JOIN conversation main ON main.id = coalesce(c.parent_conversation_id, c.id) AND main.workspace_id = c.workspace_id
+   SELECT sent.at, l.locator
+   FROM feedback_copy_location l
    CROSS JOIN LATERAL (
-     SELECT question.slack_post_team_id IS NOT NULL AND question.slack_post_channel_id IS NOT NULL AS recorded
-   ) dm
-   WHERE reply.workspace_id = :'workspace_id'::bigint
-     AND reply.kind = 'ANSWER'
-     AND (reply.slack_ts IS NOT NULL OR (
-       dm.recorded AND question.kind = 'USER' AND question.slack_ts IS NOT NULL AND reply.kind = 'ANSWER'
-       AND EXISTS (SELECT 1 FROM conversation_turn t
-                   WHERE t.workspace_id = reply.workspace_id AND t.id = reply.turn_id AND t.status = 'DONE')
-       AND NOT EXISTS (SELECT 1 FROM conversation_entry p
-                       WHERE p.workspace_id = reply.workspace_id AND p.turn_id = reply.turn_id
-                         AND p.kind = 'ANSWER' AND p.slack_ts IS NOT NULL)))
-     AND reply.created_at >= (
-       SELECT min(e.created_at) FROM slack.channel_consent_event e
-       WHERE e.workspace_id = reply.workspace_id AND e.slack_channel_id = :'channel_id' AND e.to_state = 'ACTIVE')
-     AND reply.created_at < (
-       SELECT dateexecuted AT TIME ZONE 'Europe/Berlin' FROM databasechangelog WHERE id = '1797447118456-1')
-   GROUP BY question.id, locator
-   ORDER BY created_at;
+     SELECT to_timestamp(substring(l.locator FROM '(?:/|[?]after=)([0-9]{10})[.][0-9]+')::double precision) AS at
+   ) sent
+   WHERE l.workspace_id = :'workspace_id'::bigint
+     AND l.recorded_at IS NULL
+     AND starts_with(l.locator, 'slack:')
+     AND (sent.at IS NULL OR (
+       sent.at >= (
+         SELECT min(e.created_at) FROM slack.channel_consent_event e
+         WHERE e.workspace_id = l.workspace_id AND e.slack_channel_id = :'channel_id' AND e.to_state = 'ACTIVE')
+       AND sent.at < (
+         SELECT dateexecuted AT TIME ZONE 'Europe/Berlin' FROM databasechangelog WHERE id = '1797447118456-1')))
+   ORDER BY sent.at;
    ```
 
    An empty result does not prove that Slack has no copies.
    If the result is empty, check for an `ACTIVE` event for this workspace and channel in `slack.channel_consent_event`.
    Check that `SELECT dateexecuted FROM databasechangelog WHERE id = '1797447118456-1'` returns one row.
-   Without either date, the query returns no rows.
+   Without either date, the query returns only locations without a time.
 3. If the locator contains `?after=`, search the DM it names and its threads after the question timestamp.
    Hephaestus recorded the DM but has no reply timestamp.
    Slack might never have received the reply.

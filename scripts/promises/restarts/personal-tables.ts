@@ -27,14 +27,12 @@ type Reasons = Readonly<Record<string, readonly string[]>>;
 export const WITHOUT_A_ROW: Reasons = {
 	"It needs the work of an agent, and the stand-in for the model gives an agent no answer.": [
 		"agent_action",
-		"agent_run",
 		"board_feedback",
 		"board_feedback_source",
 		"feedback_copied_identity",
 		"feedback_copy_location",
 		"feedback_thread_resolution",
 		"thread_message",
-		"mentor_board_owner",
 		"review_item_copied_identity",
 		"work_copy_generation",
 	],

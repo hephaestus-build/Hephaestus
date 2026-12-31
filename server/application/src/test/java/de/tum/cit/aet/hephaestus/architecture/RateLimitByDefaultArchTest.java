@@ -12,7 +12,6 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.ai.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.connections.inbox.FailedEventReplayService;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver;
@@ -350,9 +349,7 @@ class RateLimitByDefaultArchTest extends HephaestusArchitectureTest {
         if (owner.isEquivalentTo(ReviewScheduleService.class)) {
             return Set.of("create", "replace", "enabled").contains(method);
         }
-        if (owner.isEquivalentTo(FailedEventReplayService.class)) return method.startsWith("replay");
-        return owner.isEquivalentTo(AgentRuns.class)
-                && (method.startsWith("enqueue") || method.startsWith("continue") || method.equals("resume"));
+        return owner.isEquivalentTo(FailedEventReplayService.class) && method.startsWith("replay");
     }
 
     private static String name(JavaCodeUnit unit) {

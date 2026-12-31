@@ -197,8 +197,6 @@ public class RuntimePayments {
         var scope = Objects.requireNonNull(target.scope());
         var id = usage.open(new LlmUsageRecorder.OpenCall(
                 workspace,
-                null,
-                null,
                 attempt.review() == null ? "RUNTIME_SESSION" : "RUNTIME_REVIEW",
                 attempt.source(),
                 attempt.run(),
@@ -272,8 +270,6 @@ public class RuntimePayments {
         request.set("binding", binding(UsageFundingSource.INSTANCE, modelId, upstream));
         var id = usage.openInstallation(
                         new LlmUsageRecorder.OpenCall(
-                                null,
-                                null,
                                 null,
                                 "REPORT_DRAFT",
                                 attempt.source(),

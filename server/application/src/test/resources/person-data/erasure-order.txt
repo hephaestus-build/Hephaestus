@@ -114,7 +114,6 @@ MENTOR session_item_read
 MENTOR feedback_plan_ended_session
 MENTOR session_person
 DELIVERY agent_action
-AI agent_run
 INSTANCE product_feedback_filing
 CONNECTIONS connection_audit
 CONNECTIONS github_installation_decider

@@ -239,6 +239,7 @@ import type {
 	RefreshClientSessionResponse,
 	RefreshHostSessionResponse,
 	RemovalCard,
+	RemoveFeedbackCommentResponse,
 	RemoveMentoringPlanContactResponse,
 	RemoveResultMarkResponse,
 	ReorderPracticeGroupsResponse,
@@ -5230,6 +5231,13 @@ export const getFeedbackPlanResponseTransformer = async (
 export const settleFeedbackSendResponseTransformer = async (
 	data: any,
 ): Promise<SettleFeedbackSendResponse> => {
+	data = feedbackPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+export const removeFeedbackCommentResponseTransformer = async (
+	data: any,
+): Promise<RemoveFeedbackCommentResponse> => {
 	data = feedbackPlanSchemaResponseTransformer(data);
 	return data;
 };

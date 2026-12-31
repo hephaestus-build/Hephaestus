@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.problem.ProblemStates;
 import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence.Writers;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -43,15 +44,21 @@ class KnownWork {
     private final EvidenceRepository evidence;
     private final ReviewTargetRepository targets;
 
-    /** Adds {@code problems} to the wire form of each target, and {@code earlier} where the earlier run answered it. */
-    void tell(ReviewRun run, List<ReviewTarget> held, Function<ReviewTarget, ObjectNode> wire) {
+    /**
+     * Adds {@code problems} to the wire form of each target, and {@code earlier} where the earlier run answered it.
+     *
+     * @return whose words the run gets with them. The work can have lost these words, so its own copy need not name them
+     */
+    Writers tell(ReviewRun run, List<ReviewTarget> held, Function<ReviewTarget, ObjectNode> wire) {
         long workspace = run.getWorkspaceId();
         var earlier = run.getEarlierRunId();
         var answered =
                 earlier == null ? List.<ReviewTargetRepository.Answered>of() : targets.answered(workspace, earlier);
+        var keys = new HashSet<String>();
+        var accounts = new HashSet<Long>();
         for (var target : held) {
             var node = wire.apply(target);
-            var told = problems(workspace, target, node.putArray("problems"));
+            var told = problems(workspace, target, node.putArray("problems"), keys, accounts);
             answered.stream()
                     .filter(before -> before.getPractice() == target.getPracticeId()
                             && Objects.equals(before.getPerson(), target.getPerson())
@@ -69,9 +76,11 @@ class KnownWork {
                                 .forEach(problem -> named.add(problem.toString()));
                     });
         }
+        return new Writers(keys, accounts);
     }
 
-    private Set<UUID> problems(long workspace, ReviewTarget target, ArrayNode into) {
+    private Set<UUID> problems(
+            long workspace, ReviewTarget target, ArrayNode into, Set<String> keys, Set<Long> accounts) {
         var tracked = problems.ofSubject(
                 workspace, target.getItemId(), target.getPracticeId(), new About(target.getPerson(), target.getRole()));
         var results = tracked.stream()
@@ -105,6 +114,12 @@ class KnownWork {
                     .put("firstSeen", first.revision())
                     .put("lastSeen", last.revision());
             quotes(target.getItemId(), id, last.resultId(), quotes, node.putArray("quotes"));
+            // The statement rests on every quote of the problem, also on one that is not passed on.
+            for (var quote : quotes) {
+                if (!last.resultId().equals(quote.getResultId()) || !id.equals(quote.getProblemId())) continue;
+                if (quote.getWriterKeys() != null) keys.addAll(List.of(quote.getWriterKeys()));
+                if (quote.getWriterAccountIds() != null) accounts.addAll(List.of(quote.getWriterAccountIds()));
+            }
             told.add(id);
         }
         return told;

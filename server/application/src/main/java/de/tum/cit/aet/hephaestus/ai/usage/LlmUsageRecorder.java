@@ -25,8 +25,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * The one writer of the LLM usage ledger: one row for each model call. The proxy opens the row before the call leaves
- * ({@link #open}) and measures it when the call ends ({@link #complete}). The end of the call's claim settles a row
- * that is still open ({@code AgentRuns}). The caller supplies the price frozen with the call; a measurement never
+ * ({@link #open}) and measures it when the call ends ({@link #complete}). A call that nobody
+ * measures settles at its deadline ({@link #recoverInstanceCalls}) or when its review is deleted
+ * ({@link #settleBeforeDeletion}). The caller supplies the price frozen with the call; a measurement never
  * consults the mutable catalogue and never trusts a provider-reported model name for pricing.
  */
 @Service
@@ -51,11 +52,10 @@ public class LlmUsageRecorder {
     }
 
     /**
-     * A model call that its run claim or instance action makes now.
+     * A model call that its review, session or instance action makes now.
      *
      * @param workspaceId the workspace, or null for instance report drafts and instance model probes
-     * @param leaseEpoch the claim of the run that makes the call, or null for instance work
-     * @param sourceAttempt the job attempt or the turn attempt of the claim
+     * @param sourceAttempt the attempt of the source that makes the call
      * @param session the verified practices of a review session; {@code null} for every other call
      * @param model the upstream model id that the call's configuration froze; {@code null} when none is readable
      * @param costBoundUsd the most that the call can cost at {@code price} ({@link LlmPriceSnapshot#upperBound});
@@ -63,8 +63,6 @@ public class LlmUsageRecorder {
      */
     public record OpenCall(
             @Nullable Long workspaceId,
-            @Nullable UUID runId,
-            @Nullable Integer leaseEpoch,
             String jobType,
             UsageSourceType sourceType,
             UUID sourceId,
@@ -80,8 +78,6 @@ public class LlmUsageRecorder {
             @Nullable Long appliedInstanceModelId) {
         public OpenCall(
                 @Nullable Long workspaceId,
-                @Nullable UUID runId,
-                @Nullable Integer leaseEpoch,
                 String jobType,
                 UsageSourceType sourceType,
                 UUID sourceId,
@@ -96,8 +92,6 @@ public class LlmUsageRecorder {
                 @Nullable Instant settleAfter) {
             this(
                     workspaceId,
-                    runId,
-                    leaseEpoch,
                     jobType,
                     sourceType,
                     sourceId,
@@ -115,8 +109,6 @@ public class LlmUsageRecorder {
 
         public OpenCall(
                 @Nullable Long workspaceId,
-                @Nullable UUID runId,
-                @Nullable Integer leaseEpoch,
                 String jobType,
                 UsageSourceType sourceType,
                 UUID sourceId,
@@ -129,8 +121,6 @@ public class LlmUsageRecorder {
                 @Nullable BigDecimal costBoundUsd) {
             this(
                     workspaceId,
-                    runId,
-                    leaseEpoch,
                     jobType,
                     sourceType,
                     sourceId,
@@ -173,7 +163,7 @@ public class LlmUsageRecorder {
 
     /**
      * Writes the call's row {@link UsageCallState#OPEN}, dated now, with the frozen model and rates. The caller holds
-     * the claim in the same transaction, so a claim that ended cannot open a call. Until the call is measured, the row
+     * the source in the same transaction, so a source that ended cannot open a call. Until the call is measured, the row
      * adds its upper bound to every spend total; a row without a bound costs zero on a priced model and is unknown on
      * an unpriced one.
      *
@@ -355,7 +345,7 @@ public class LlmUsageRecorder {
     }
 
     /**
-     * Recovers the abandoned calls that no run's end settles after their deadline: capability probes, personal AI calls,
+     * Settles the abandoned calls whose deadline passed: capability probes, personal AI calls,
      * mentor attempts' calls and report drafts. Late measurement stays possible.
      */
     @Transactional
@@ -373,12 +363,6 @@ public class LlmUsageRecorder {
         if (count == 0) return;
         meterRegistry.counter(AgentMetrics.LLM_USAGE_UNVERIFIABLE).increment(count);
         meterRegistry.counter(AgentMetrics.LLM_USAGE_UNCOSTED).increment(count);
-    }
-
-    /** Reads the failed call on any replica, scoped to the exact run claim that ends. */
-    @Transactional(readOnly = true)
-    public @Nullable ModelCallFailure latestFailure(long workspaceId, UUID runId, int epoch) {
-        return usageRepository.latestFailure(workspaceId, runId, epoch).orElse(null);
     }
 
     // Missing rates leave the whole call unpriced; search units require their own rate.

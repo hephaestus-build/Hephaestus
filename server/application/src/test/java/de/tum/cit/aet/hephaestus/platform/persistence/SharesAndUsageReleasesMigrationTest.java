@@ -24,27 +24,20 @@ import org.springframework.core.io.ClassPathResource;
 class SharesAndUsageReleasesMigrationTest {
     private static final String CHANGELOG = "-refactor-remove-shares-and-usage-releases.xml";
 
-    /**
-     * The conversion seed runs on each release an upgrade can start from: the starting schema, a later release before this
-     * change set, and a release that already has it.
-     */
+    /** The conversion seed runs on the starting schema and on a later release before this change set. */
     @ParameterizedTest
-    @ValueSource(strings = {"baseline", "before", "after"})
+    @ValueSource(strings = {"baseline", "before"})
     void shouldRemoveOnlyTheSupportSharesFromTheUnfinishedErasures(String release) throws Exception {
         String name = "share_requests_" + UUID.randomUUID().toString().replace("-", "");
         var database = PostgreSQLTestContainer.createDatabase(name);
         PostgreSQLTestContainer.applyDatabaseRoles(name);
         var owner = PostgreSQLTestContainer.asOwner(database);
-        switch (release) {
-            case "baseline" -> {
-                try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
-                        var liquibase = liquibase(connection)) {
-                    liquibase.update("1.0.0-baseline", new Contexts("prod"), new LabelExpression());
-                }
+        if (release.equals("before")) PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
+        else
+            try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
+                    var liquibase = liquibase(connection)) {
+                liquibase.update("1.0.0-baseline", new Contexts("prod"), new LabelExpression());
             }
-            case "before" -> PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
-            default -> PostgreSQLTestContainer.migrateDatabase(owner, "prod");
-        }
         PracticeMigrationFixture.execute(owner, seed(".seed.sql"));
 
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
@@ -52,18 +45,13 @@ class SharesAndUsageReleasesMigrationTest {
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         PracticeMigrationFixture.execute(owner, seed(".expect.sql"));
 
-        // The trigger is on again: a selection that really changes ends the export that the upgrade kept.
-        PracticeMigrationFixture.execute(owner, SELECT_MORE_ROWS);
-        assertThat(PracticeMigrationFixture.column(
-                        owner, "SELECT id::text FROM account_export WHERE id = 986204 AND status = 'READY'"))
-                .isEmpty();
+        assertThat(PracticeMigrationFixture.column(owner, RESELECTION_TRIGGER))
+                .as("a later selection ends the finished exports that it reaches")
+                .containsExactly("O");
     }
 
-    private static final String SELECT_MORE_ROWS = """
-            UPDATE person_data_request SET selections_json = jsonb_set(selections_json::jsonb,
-                '{conversation_entry_tool_result_copy,rows}',
-                '[{"columns":{"workspace_id":986201}},{"columns":{"workspace_id":986201}}]')::text
-            WHERE id = '00000000-0000-0000-0000-000000986213'""";
+    private static final String RESELECTION_TRIGGER =
+            "SELECT tgenabled::text FROM pg_trigger WHERE tgname = 'trg_person_data_request_reselected_exports'";
 
     private static String seed(String suffix) throws Exception {
         return new ClassPathResource("db/cutover-seeds/support-share-erasures" + suffix)
@@ -110,10 +98,7 @@ class SharesAndUsageReleasesMigrationTest {
         assertThat(PracticeMigrationFixture.column(
                         database, "SELECT to_jsonb(p)::text FROM public_usage_policy p WHERE id = 1"))
                 .containsExactly("{\"id\": 1, \"version\": 7, \"public_usage_allowed\": true}");
-        assertThat(
-                        PracticeMigrationFixture.column(
-                                database,
-                                "SELECT tgenabled::text FROM pg_trigger WHERE tgname = 'trg_person_data_request_reselected_exports'"))
+        assertThat(PracticeMigrationFixture.column(database, RESELECTION_TRIGGER))
                 .containsExactly("O");
         assertThat(PracticeMigrationFixture.column(
                         database,

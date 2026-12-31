@@ -32,6 +32,8 @@ public class SendPlaces {
      */
     @Transactional(readOnly = true)
     public Optional<ExternalDelivery> of(long workspaceId, long itemId, String key) {
+        // A removal writes no comment. What it takes away has a send of its own.
+        if (DeclaredActions.takesBack(key)) return Optional.empty();
         var action = actions.find(workspaceId, key).orElse(null);
         if (action == null) return Optional.empty();
         return switch (action.outcome()) {

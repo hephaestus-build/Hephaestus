@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.ai.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.ai.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.ai.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
@@ -6486,9 +6485,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         @Autowired
         WorkspaceModelAssignmentRepository modelAssignments;
-
-        @Autowired
-        AgentRuns runs;
 
         @TestBean(name = "clock", methodName = "windowClock", enforceOverride = true)
         private @Nullable Clock windowClock;

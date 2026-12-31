@@ -45,10 +45,9 @@ class StoredTransitionQualificationTest {
     private static final String PROFILE = """
             SELECT (login,name,email,avatar_url,html_url)::text = '(%s)' FROM "user" WHERE id = 997120""";
 
-    /** The selection of an erasure step that names each person with a conversation in workspace 978001. */
-    private static final String SELECTED_CONVERSATIONS = """
-            {"conversation_entry_tool_result_copy":{"rows":[{"columns":{"workspace_id":"978001","broad":"true",\
-            "outline_sources":"[]","sandbox_ids":"[]"}}]}}""";
+    /** The selection of an erasure step that names a feedback of account 978003. */
+    private static final String SELECTED_FEEDBACK = """
+            {"feedback":{"rows":[{"columns":{"id":"00000000-0000-0000-0000-000000978041"}}]}}""";
 
     private static final String BROWSER_TOKEN = """
             INSERT INTO account(id,display_name) VALUES(997121,'Browser owner'),(997122,'Other account');
@@ -108,18 +107,6 @@ class StoredTransitionQualificationTest {
                     INSERT INTO membership(workspace_id,account_id,role) VALUES(997108,997108,'MEMBER')""",
                     "UPDATE membership SET left_at = now() WHERE workspace_id = 997108 AND account_id = 997108",
                     "SELECT authority_generation = 1 FROM account WHERE id = 997108"),
-            new StoredTransition("agent_run LEASED -> ENDED AUTHORITY_CHANGED (ADR 0134)", """
-                    INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
-                        VALUES(997102,'w997102','W997102','w997102','ORG','ACTIVE');
-                    INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,attempt,lease_epoch,
-                        leased_until,available_at,created_at,started_at)
-                        VALUES('00000000-0000-4000-8000-000000997102',997102,'TURN','INTERACTIVE',
-                            'conversation:997102','LEASED',0,1,now() + interval '1 minute',now(),now(),now())""", """
-                    UPDATE agent_run SET state = 'ENDED', leased_until = NULL, stop_reason = 'AUTHORITY_CHANGED',
-                        ended_at = clock_timestamp()
-                    WHERE id = '00000000-0000-4000-8000-000000997102' AND lease_epoch = 1 AND state = 'LEASED'""", """
-                    SELECT state = 'ENDED' AND stop_reason = 'AUTHORITY_CHANGED'
-                    FROM agent_run WHERE id = '00000000-0000-4000-8000-000000997102'"""),
             new StoredTransition("review -> CANCELLED AUTHORITY_CHANGED (ADR 0134)", """
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997103,'w997103','W997103','w997103','ORG','ACTIVE');
@@ -290,20 +277,15 @@ class StoredTransitionQualificationTest {
                     """
                     SELECT browser_session_id = jti
                     FROM issued_jwt WHERE jti = '00000000-0000-4000-8000-000000997122'"""),
-            new StoredTransition("the entries and turns of a conversation follow its account", "SELECT 1", """
-                    UPDATE conversation SET account_id = 978007 WHERE id = '00000000-0000-0000-0000-000000978051'""", """
-                    SELECT (SELECT account_id FROM conversation_entry WHERE conversation_id = c.id) = 978007
-                        AND (SELECT account_id FROM conversation_turn WHERE conversation_id = c.id) = 978007
-                    FROM conversation c WHERE c.id = '00000000-0000-0000-0000-000000978051'"""),
             new StoredTransition(
                     "a stopped erasure that selects more expires the ready export of a person whom it now names",
                     stoppedErasure("{}"),
-                    "UPDATE person_data_request SET selections_json = '" + SELECTED_CONVERSATIONS
+                    "UPDATE person_data_request SET selections_json = '" + SELECTED_FEEDBACK
                             + "' WHERE id = '00000000-0000-0000-0000-000000978091'",
                     "SELECT status = 'EXPIRED' AND payload IS NULL FROM account_export WHERE account_id = 978003"),
             new StoredTransition(
                     "a stopped erasure that writes the same selection expires no export",
-                    stoppedErasure(SELECTED_CONVERSATIONS),
+                    stoppedErasure(SELECTED_FEEDBACK),
                     """
                     UPDATE person_data_request SET selections_json = selections_json
                     WHERE id = '00000000-0000-0000-0000-000000978091'""",

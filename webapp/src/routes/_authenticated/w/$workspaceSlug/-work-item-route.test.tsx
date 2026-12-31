@@ -2,9 +2,10 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { boardPage } from "@/integrations/figma/components/work-fixtures";
 
 import { getOwnResultQueryKey, getWorkItemQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { GetWorkItemResponse, GitHubDetail, OutlineDocumentPage } from "@/api/types.gen";
+import type { FigJamBoard, GetWorkItemResponse, GitHubDetail, OutlineDocumentPage } from "@/api/types.gen";
 import {
 	issueDetail as gitHubIssue,
 	mergeCommit,
@@ -1002,4 +1003,101 @@ it.each([
 	await waitFor(() => expect(main.textContent).toContain(shows), ROUTE_RENDER_WAIT);
 	expect(main.textContent).not.toContain(hides);
 	expect(screen.queryByRole("tablist")).toBeNull();
+});
+
+it("opens only the cited board section and restores the other notes on return", async () => {
+	const { id } = boardPage.work.item;
+	server.use(
+		http.get(`*/workspaces/acme/work/figma/boards/${id}`, () => HttpResponse.json(boardPage)),
+	);
+	const { router } = renderRouteAtWithRouter(`/w/acme/work/items/${id}?type=figma.board`);
+	const side = within(
+		await screen.findByRole("complementary", { name: "Board details" }, ROUTE_RENDER_WAIT),
+	);
+	const other = "Tell me when it opens again.";
+	screen.getByText(other);
+	await userEvent.click(side.getByRole("link", { name: "What we try next" }));
+	await waitFor(() => expect(screen.queryByText(other)).toBeNull());
+	await screen.findByText("Keep the stop. Mark it closed.");
+	expect(router.state.location.hash).toBe("section:12:20");
+	await act(async () => router.history.back());
+	await screen.findByText(other);
+	screen.getByText("Show the reopening date under the name.");
+});
+
+it("warns about incomplete GitHub checks and opens the removed line alone", async () => {
+	server.use(http.get(path, () => HttpResponse.json({ ...detail, github: partialDetail })));
+	const { router } = renderRouteAtWithRouter(page);
+	const user = userEvent.setup();
+	const views = within(
+		await screen.findByRole("tablist", { name: "Pull request views" }, ROUTE_RENDER_WAIT),
+	);
+	await user.click(views.getByRole("tab", { name: "Checks" }));
+	const checks = within(shown());
+	checks.getByText("Some checks may be missing.");
+	checks.getByText("Lint");
+	expect(checks.queryByRole("link", { name: /Lint/u })).toBeNull();
+	await user.click(views.getByRole("tab", { name: "Commits" }));
+	expect(shown().textContent).toContain("31c0de9");
+	await user.click(views.getByRole("tab", { name: /Files changed/u }));
+	const files = within(shown());
+	files.getByText("Only some changes are available.");
+	expect(files.queryByText("This uses the old editor.")).toBeNull();
+	await user.click(files.getByRole("link", { name: "Original line 6" }));
+	await screen.findByText("Selected original line", {}, ROUTE_RENDER_WAIT);
+	expect(router.state.location.hash).toBe("file:src/legacy.ts:OLD:6");
+	expect(screen.getByRole("main").textContent).toContain("save(previous);");
+	expect(screen.getByRole("main").textContent).not.toContain("save(stops);");
+});
+
+it("opens a cited table note without exposing the rest of the submitted board", async () => {
+	const { id } = boardPage.work.item;
+	const board = {
+		...boardPage.board,
+		extent: "PART_OF_PAGE",
+		leftOut: [
+			{ reason: "IMAGE", count: 2 },
+			{ reason: "NOT_PLACED", count: 1 },
+		],
+		nodes: [
+			{
+				kind: "TABLE",
+				id: "t",
+				rows: 2,
+				columns: 2,
+				headerRow: true,
+				headerColumn: true,
+				cells: [
+					{ id: "a", row: 0, column: 0, text: "Stop" },
+					{ id: "b", row: 0, column: 1, text: "Date" },
+					{ id: "c", row: 1, column: 0, text: "Central" },
+				],
+			},
+			{ kind: "NOTE", id: "n", form: "sticky", cellId: "c", text: "Ask the operator." },
+			{ kind: "NOTE", id: "loose", form: "sticky", text: "Confirm the date." },
+			{
+				kind: "CONNECTOR",
+				id: "link",
+				text: "",
+				from: { kind: "ELEMENT", elementId: "c" },
+				to: { kind: "OUTSIDE" },
+			},
+		],
+	} satisfies FigJamBoard;
+	server.use(
+		http.get(`*/workspaces/acme/work/figma/boards/${id}`, () =>
+			HttpResponse.json({ ...boardPage, board }),
+		),
+	);
+	renderRouteAtWithRouter(`/w/acme/work/items/${id}?type=figma.board`);
+	const cell = await screen.findByRole("rowheader", { name: /Central/u }, ROUTE_RENDER_WAIT);
+	screen.getByRole("cell", { name: "Not sent" });
+	screen.getByText("Central → an item that was not sent");
+	screen.getByText("2 images");
+	screen.getByText("1 note on a table");
+	screen.getByText("Confirm the date.");
+	await userEvent.click(within(cell).getByRole("link", { name: /Ask the operator/u }));
+	await waitFor(() => expect(screen.queryByRole("table")).toBeNull());
+	screen.getByText("Ask the operator.");
+	expect(screen.queryByText("Confirm the date.")).toBeNull();
 });

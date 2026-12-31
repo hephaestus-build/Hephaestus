@@ -8,7 +8,6 @@ import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaField;
-import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
@@ -16,33 +15,19 @@ import jakarta.persistence.Column;
 import java.net.http.HttpClient;
 import java.util.List;
 import java.util.TreeSet;
-import java.util.function.LongToIntFunction;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.jpa.repository.NativeQuery;
 
 /**
- * Sealed reviews use the board inbox writers. Delivery happens outside the mentor core.
+ * Delivery happens outside the mentor core.
  * Provider names belong in adapters.
  */
 class MentorCoreArchTest extends HephaestusArchitectureTest {
-    /** SQL that admits a message: a new event or a new request. A state change of a claimed message is not one. */
-    private static final Pattern ADMITS =
-            Pattern.compile("(?i)\\binsert\\s+into\\s+(?:public\\.)?mentor_(?:event|request)\\b");
-
     private static final Pattern PROVIDER = Pattern.compile("(?i).*(?:slack|github|gitlab|outline|figma).*");
 
     private static final String MENTOR = BASE_PACKAGE + ".mentoring";
     private static final String CONVERSATION = BASE_PACKAGE + ".mentoring.conversation";
-
-    @Test
-    void shouldAddNoNewMentorInboxWriter() {
-        LegacyBoundaryBaseline.assertMatches(
-                "mentor-inbox-writers",
-                admitters(classes),
-                "Use the existing intake for a mentor event or request and remove the line of a writer you deleted");
-    }
 
     @Test
     void shouldNameNoProviderInTheMentorOrTheConversation() {
@@ -62,17 +47,8 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    void shouldFindAnAdmitterAProviderNameAndAnEffectOutsideTheLedger() {
-        JavaClasses fixtures = new ClassFileImporter()
-                .importClasses(
-                        Inbox.class,
-                        Door.class,
-                        Deferred.class,
-                        Reader.class,
-                        SlackPlace.class,
-                        Neutral.class,
-                        Sender.class);
-        assertThat(admitters(fixtures)).containsExactlyInAnyOrder(Door.class.getName(), Deferred.class.getName());
+    void shouldFindAProviderNameAndAnEffectOutsideTheLedger() {
+        JavaClasses fixtures = new ClassFileImporter().importClasses(SlackPlace.class, Neutral.class, Sender.class);
         assertThat(providerNames(fixtures, type -> true))
                 .contains(
                         "type " + SlackPlace.class.getName(),
@@ -85,22 +61,6 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
                 .getFailureReport()
                 .getDetails();
         assertThat(details).anySatisfy(detail -> assertThat(detail).contains("Sender"));
-    }
-
-    private static List<String> admitters(JavaClasses types) {
-        var admitters = new TreeSet<String>();
-        for (JavaClass type : types) {
-            for (var call : type.getCodeUnitAccessesFromSelf()) {
-                var target = call.getTarget().resolveMember();
-                if (target.orElse(null) instanceof JavaMethod method && admits(method)) admitters.add(type.getName());
-            }
-        }
-        return List.copyOf(admitters);
-    }
-
-    private static boolean admits(JavaMethod method) {
-        return SourceSql.annotationSql(method, false).stream()
-                .anyMatch(sql -> ADMITS.matcher(sql).find());
     }
 
     /** Types, fields and columns in the Mentor and the conversation that name a provider. */
@@ -154,36 +114,6 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
                 .dependOnClassesThat()
                 .haveFullyQualifiedName("java.net.http.HttpClient")
                 .because("the mentor core uses delivery through its declared interfaces");
-    }
-
-    @SuppressWarnings("unused") // Read by ArchUnit only.
-    interface Inbox {
-        @NativeQuery("INSERT INTO mentor_event (id) VALUES (:id)")
-        int insertEvent(long id);
-
-        @NativeQuery("UPDATE mentor_request SET state = 'ENDED' WHERE id = :id")
-        int end(long id);
-    }
-
-    @SuppressWarnings("unused") // Read by ArchUnit only.
-    private static final class Door {
-        int admit(Inbox inbox) {
-            return inbox.insertEvent(1);
-        }
-    }
-
-    @SuppressWarnings("unused") // Read by ArchUnit only.
-    private static final class Deferred {
-        LongToIntFunction later(Inbox inbox) {
-            return inbox::insertEvent;
-        }
-    }
-
-    @SuppressWarnings("unused") // Read by ArchUnit only.
-    private static final class Reader {
-        int end(Inbox inbox) {
-            return inbox.end(1);
-        }
     }
 
     @SuppressWarnings("unused") // Read by ArchUnit only.

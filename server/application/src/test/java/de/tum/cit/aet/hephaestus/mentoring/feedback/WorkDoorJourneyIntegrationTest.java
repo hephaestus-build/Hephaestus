@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.actions.spi.ActionTargets;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.FeedbackPlanPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.PointsOnWork.Points;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackPlanDTO.Removal;
 import de.tum.cit.aet.hephaestus.mentoring.provenance.ProvenanceVerifier;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
 import de.tum.cit.aet.hephaestus.mentoring.together.Entry;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Result;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
+import de.tum.cit.aet.hephaestus.mentoring.together.News;
 import de.tum.cit.aet.hephaestus.mentoring.together.People;
 import de.tum.cit.aet.hephaestus.mentoring.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
@@ -63,6 +65,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * A decision of a work session goes through the plan, the outbox, the tool and the receipt, and the plan ends it. The
@@ -87,6 +90,9 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ItemSends sends;
+
+    @Autowired
+    private AuthorRemovals removals;
 
     @Autowired
     private ActionExecutor executor;
@@ -215,16 +221,142 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldNameThePlaceOfAConfirmedCommentWhenItsPersonIsErased() {
         say("w1");
         assertThat(run()).containsInstanceOf(ActionResult.Done.class);
-        var person = new PersonScope(author, List.of(), List.of());
-
-        var outside = transactions.execute(_ -> {
-            owners.ofJob(author);
-            var store = store("send_intent");
-            return store.externalDeliveries(store.select(person));
-        });
 
         // The tool has no address for this widget, so the place is the tool and the ID that it gave to the comment.
-        assertThat(outside).containsExactly(new ExternalDelivery(ws, StampIntegration.TOOL + " stamp-1"));
+        assertThat(placesOutside()).containsExactly(new ExternalDelivery(ws, StampIntegration.TOOL + " stamp-1"));
+    }
+
+    /** The workspace switched the removal off for sessions, and new code arrives. Neither stops the author's wish. */
+    @Test
+    void shouldRemoveTheCommentOnceWhenTheAuthorAsksForIt() {
+        say("w1");
+        run();
+        assertThat(removal()).isEqualTo(Removal.AVAILABLE);
+
+        ask();
+        ask();
+        assertThat(removal()).isEqualTo(Removal.ASKED);
+        plans.push(ws, item, "push-1", "B");
+        long asked = plans.picture(ws, item).n();
+
+        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
+        assertThat(run()).as("two requests are one removal").isEmpty();
+
+        assertThat(tool.stamps).isEmpty();
+        assertThat(removal()).isEqualTo(Removal.REMOVED);
+        assertThat(entry()).extracting(Entry::state, Entry::tookBack).containsExactly(Entry.State.SAID, true);
+        assertThat(plans.since(ws, item, Sessions.work(item), asked))
+                .as("the work session reads it")
+                .extracting(News::what)
+                .containsExactly("the author had the comment removed");
+        assertThat(say("w2")).as("nobody says it again").isInstanceOf(Answer.Refused.class);
+        ask();
+        assertThat(run()).isEmpty();
+        assertThat(placesOutside()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRemoveTheCommentOnlyAfterTheHoldOnSendsEnds(boolean emergencyStop) {
+        say("w1");
+        run();
+        hold(emergencyStop, true);
+        try {
+            ask();
+            assertThat(removal()).isEqualTo(Removal.HELD);
+            run();
+            assertThat(tool.stamps).hasSize(1);
+        } finally {
+            hold(emergencyStop, false);
+        }
+        assertThat(removal()).isEqualTo(Removal.ASKED);
+
+        run();
+
+        assertThat(tool.stamps).isEmpty();
+        assertThat(removal()).isEqualTo(Removal.REMOVED);
+    }
+
+    private void hold(boolean emergencyStop, boolean on) {
+        if (!emergencyStop) SilentModeRows.set(jdbc, on);
+        else jdbc.update("""
+                    INSERT INTO emergency_stop (id, engaged, stopped_at) VALUES (1, ?, CASE WHEN ? THEN now() END)
+                    ON CONFLICT (id) DO UPDATE SET engaged = EXCLUDED.engaged, stopped_at = EXCLUDED.stopped_at
+                    """, on, on);
+    }
+
+    @Test
+    void shouldTryTheRemovalAgainWhenTheAuthorAsksAfterAFailedOne() {
+        say("w1");
+        run();
+        ask();
+        tool.forbid("The tool is read only now.");
+        run();
+        assertThat(removal()).isEqualTo(Removal.FAILED);
+        assertThat(entry()).extracting(Entry::state, Entry::tookBack).containsExactly(Entry.State.SAID, false);
+        assertThat(tool.stamps).hasSize(1);
+
+        tool.forbid(null);
+        ask();
+        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
+
+        assertThat(tool.stamps).isEmpty();
+        assertThat(removal()).isEqualTo(Removal.REMOVED);
+    }
+
+    /** The comment is still there, so the answer yes means that the removal did not happen. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAskAPersonWhetherTheCommentIsThereWhenNobodyCanProveTheRemoval(boolean there) {
+        say("w1");
+        run();
+        ask();
+        String removal = Objects.requireNonNull(entry().held());
+        sends.attempt(ws, item, removal);
+        sends.uncertain(ws, item, removal);
+
+        sends.settle(ws, item, removal, author, there);
+
+        assertThat(removal()).isEqualTo(there ? Removal.FAILED : Removal.REMOVED);
+    }
+
+    /** The work session and the author want the same comment off the work at the same time. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLetOneOfTheSessionAndTheAuthorRemoveTheComment(boolean authorFirst) {
+        say("w1");
+        run();
+        plans.resultChanged(ws, item, "look-1", entry.problem(), ItemPlans.Look.WITHDRAWN);
+        long n = plans.picture(ws, item).n();
+        Supplier<Boolean> session = () -> sends.send(
+                        ws,
+                        item,
+                        new Send(
+                                "w2",
+                                Sessions.work(item),
+                                Intent.Kind.TAKE_BACK,
+                                List.of(entry),
+                                List.of(),
+                                n,
+                                "",
+                                List.of(),
+                                Map.of()))
+                instanceof Answer.Done;
+        Supplier<Boolean> wish = () -> {
+            try {
+                ask();
+                return true;
+            } catch (ResponseStatusException refused) {
+                return false;
+            }
+        };
+
+        var met = meetings.meet(
+                Tx.stopping(authorFirst ? wish : session, PLAN_LOCK), Tx.running(authorFirst ? session : wish));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(List.of(met.first(), met.second())).containsExactly(true, false);
+        assertThat(entry().state()).isEqualTo(Entry.State.SAYING);
     }
 
     @Test
@@ -406,6 +538,24 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             }
             return gone;
         }));
+    }
+
+    /** The comments that an administrator has to look at when the author is erased. */
+    private List<ExternalDelivery> placesOutside() {
+        var person = new PersonScope(author, List.of(), List.of());
+        return Objects.requireNonNull(transactions.execute(_ -> {
+            owners.ofJob(author);
+            var store = store("send_intent");
+            return store.externalDeliveries(store.select(person));
+        }));
+    }
+
+    private void ask() {
+        transactions.executeWithoutResult(_ -> removals.ask(ws, item, "w1"));
+    }
+
+    private Removal removal() {
+        return Objects.requireNonNull(removals.shown(ws, item).get(entry)).state();
     }
 
     private PersonDataContributor store(String name) {

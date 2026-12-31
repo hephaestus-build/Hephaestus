@@ -248,7 +248,7 @@ The transaction ends before the request leaves, so calls can run at the same tim
 
 - A served call with a final usage report is `VERIFIED`, and its cost follows from the frozen rates.
 - A served call without a final usage report is `UNVERIFIABLE` and `UNPRICED`, with `unreported_calls = 1`.
-  So is a call cut off before an answer, and a call that the end of its claim settled.
+  So is a call cut off before an answer, and a call that settled at its deadline.
   They are never billed as zero.
 - A call that its provider answered with an error status costs nothing: it is `VERIFIED` with no tokens.
 - A review call or a mentor review call that the pause of its connection refused never leaves the server.
@@ -449,7 +449,7 @@ The new release enforces any budget that still has the state `NOT_CHOSEN`.
 | The budget a new workspace starts with (rule 13) | `WorkspaceBudgets#onWorkspaceCreated` |
 | Which calls wait for a choice (rule 13) | `LlmBudgetService#verdict`, `LlmBudgetService#hold`, `ModelCharges` |
 | Measurement acceptance and repair eligibility (rule 9) | `MeasurementVerification`, `LlmUsageRecorder`, `LlmUsageRepricer`, `LlmUsageEventRepository` |
-| One row per model call, settlement, late calls (rule 10) | `LlmUsageRecorder`, `ProxyCallLedger`, `AgentRuns` |
+| One row per model call, settlement, late calls (rule 10) | `LlmUsageRecorder`, `RuntimePayments`, `InstanceCallRecovery` |
 | The upper bound and what a row adds to a total (rule 11) | `OutputLimit`, `LlmPriceSnapshot#upperBound`, `LlmUsageEventRepository#SPEND`, `LlmUsageEventRepository#CONFIRMED`, `LlmBudgetService#hold` |
 | Installation budget for model tests and report drafts (rule 12) | `LlmBudgetService#fitsInstallation`, `LlmBudgetRepository#installationBalance` |
 | The in-flight bound behind rule 7's "within a minute" | [ADR 0083](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) |

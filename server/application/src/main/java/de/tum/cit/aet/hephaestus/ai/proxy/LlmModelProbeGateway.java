@@ -215,8 +215,6 @@ public class LlmModelProbeGateway {
             return refused(503, Refusal.CAPACITY, "The model has no free call. Try the test again later.");
         var call = new LlmUsageRecorder.OpenCall(
                 workspace,
-                null,
-                null,
                 "MODEL_CAPABILITY_PROBE",
                 UsageSourceType.PROBE,
                 probeId,

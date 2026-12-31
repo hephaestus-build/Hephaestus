@@ -12,9 +12,6 @@ import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelService;
 import de.tum.cit.aet.hephaestus.ai.catalog.PricingMode;
-import de.tum.cit.aet.hephaestus.ai.run.AgentRunBand;
-import de.tum.cit.aet.hephaestus.ai.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.ai.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -25,7 +22,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
@@ -50,9 +46,6 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private LlmUsageRecorder recorder;
-
-    @Autowired
-    private AgentRuns agentRuns;
 
     @Autowired
     private LlmUsageEventRepository usageRepository;
@@ -86,6 +79,8 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private LlmModelService models;
+
+    private long reviews;
 
     private Workspace setupWorkspace(String slug) {
         User owner = persistUser(slug + "-owner");
@@ -123,7 +118,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private Sample agentSample(UUID sourceId, int sourceAttempt, long inputTokens, LlmPriceSnapshot price) {
         return sample(
-                "PRACTICE_REVIEW", UsageSourceType.REVIEW_JOB, sourceId, sourceAttempt, "gpt-5", inputTokens, 0, price);
+                "RUNTIME_REVIEW", UsageSourceType.REVIEW_JOB, sourceId, sourceAttempt, "gpt-5", inputTokens, 0, price);
     }
 
     private Sample agentSample(
@@ -134,7 +129,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             MeasurementVerification verification) {
         return new Sample(
                 null,
-                "PRACTICE_REVIEW",
+                "RUNTIME_REVIEW",
                 UsageSourceType.REVIEW_JOB,
                 sourceId,
                 sourceAttempt,
@@ -150,6 +145,19 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 UsageProvenance.RUNNER,
                 verification,
                 Instant.now());
+    }
+
+    /** The open call of a review names a review that is there. */
+    private UUID review(long workspaceId) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                WITH work AS (
+                    INSERT INTO item(workspace_id, kind, source_tool, source_id)
+                    VALUES (?, 'scm.pull_request', 'GITHUB', ?) RETURNING id, workspace_id, kind)
+                INSERT INTO review(id, workspace_id, item_id, item_kind, kind, item_version, origin, ordered_at,
+                    version_kind, audience)
+                SELECT gen_random_uuid(), workspace_id, id, kind, 'ITEM', 'version', 'EVENT', now(), 'ITEM_REVISION',
+                    'PERSONAL' FROM work RETURNING id
+                """, UUID.class, workspaceId, ++reviews));
     }
 
     /** What a test asks the ledger to hold for one call. */
@@ -173,32 +181,27 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             Instant occurredAt) {}
 
     /**
-     * Writes the sample as the proxy writes one call: opened under a run's claim, then measured. An unverifiable
+     * Writes the sample as the proxy writes one call: opened, then measured. An unverifiable
      * sample ends without reported usage; a positive one then keeps the tokens a history row would hold.
      */
     private void record(Long workspaceId, Sample sample) {
-        UUID call = Objects.requireNonNull(transactionTemplate.execute(status -> {
-            var run = agentRuns.enqueue(
-                    workspaceId,
-                    AgentRunKind.REVIEW,
-                    AgentRunBand.BATCH,
-                    "ledger:" + UUID.randomUUID(),
-                    Duration.ofMinutes(1));
-            return recorder.open(new LlmUsageRecorder.OpenCall(
-                    workspaceId,
-                    run.id(),
-                    1,
-                    sample.jobType(),
-                    sample.sourceType(),
-                    sample.sourceId(),
-                    sample.sourceAttempt(),
-                    sample.reviewId(),
-                    ModelKind.CHAT,
-                    null,
-                    sample.model(),
-                    sample.price(),
-                    null));
-        }));
+        // The open call of a review names its review; the open call of a session names none.
+        UUID review = sample.sourceType() == UsageSourceType.REVIEW_JOB
+                ? Objects.requireNonNullElseGet(sample.reviewId(), () -> review(workspaceId))
+                : null;
+        UUID call = Objects.requireNonNull(
+                transactionTemplate.execute(status -> recorder.open(new LlmUsageRecorder.OpenCall(
+                        workspaceId,
+                        sample.jobType(),
+                        sample.sourceType(),
+                        sample.sourceId(),
+                        sample.sourceAttempt(),
+                        review,
+                        ModelKind.CHAT,
+                        null,
+                        sample.model(),
+                        sample.price(),
+                        null))));
         boolean verified = sample.measurementVerification() == MeasurementVerification.VERIFIED;
         transactionTemplate.executeWithoutResult(status -> recorder.complete(
                 call,
@@ -317,7 +320,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 new Sample(
                         null,
-                        "PRACTICE_REVIEW",
+                        "RUNTIME_REVIEW",
                         UsageSourceType.REVIEW_JOB,
                         source,
                         1,
@@ -350,7 +353,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         record(
                 workspace.getId(),
                 sample(
-                        "PRACTICE_REVIEW",
+                        "RUNTIME_REVIEW",
                         UsageSourceType.REVIEW_JOB,
                         sourceId,
                         2,
@@ -375,21 +378,13 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldPersistReviewIdentitySeparatelyFromTheRuntimeSourceAndPreserveUsageFields() {
         var workspace = setupWorkspace("ledger-review-identity");
-        UUID review = Objects.requireNonNull(jdbc.queryForObject("""
-                WITH work AS (
-                    INSERT INTO item(workspace_id, kind, source_tool, source_id)
-                    VALUES (?, 'scm.pull_request', 'GITHUB', 1) RETURNING id, workspace_id, kind)
-                INSERT INTO review(id, workspace_id, item_id, item_kind, kind, item_version, origin, ordered_at,
-                    version_kind, audience)
-                SELECT gen_random_uuid(), workspace_id, id, kind, 'ITEM', 'version', 'EVENT', now(), 'ITEM_REVISION',
-                    'PERSONAL' FROM work RETURNING id
-                """, UUID.class, workspace.getId()));
+        UUID review = review(workspace.getId());
         UUID run = UUID.randomUUID();
         record(
                 workspace.getId(),
                 new Sample(
                         review,
-                        "PRACTICE_REVIEW",
+                        "RUNTIME_REVIEW",
                         UsageSourceType.REVIEW_JOB,
                         run,
                         7,
@@ -431,7 +426,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         record(
                 workspace.getId(),
                 sample(
-                        "CONVERSATION_TURN",
+                        "RUNTIME_SESSION",
                         UsageSourceType.CONVERSATION_TURN,
                         UUID.randomUUID(),
                         0,
@@ -466,7 +461,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         record(
                 workspace.getId(),
                 sample(
-                        "CONVERSATION_TURN",
+                        "RUNTIME_SESSION",
                         UsageSourceType.CONVERSATION_TURN,
                         UUID.randomUUID(),
                         0,
@@ -505,28 +500,18 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace workspace = setupWorkspace("ledger-cross-bound");
         BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", new BigDecimal("1.50"));
         LlmPriceSnapshot price = pricedInstance("1000.00", "0.00"); // $1.00 per 1000 input tokens
-        transactionTemplate.executeWithoutResult(status -> {
-            var run = agentRuns.enqueue(
-                    workspace.getId(),
-                    AgentRunKind.REVIEW,
-                    AgentRunBand.BATCH,
-                    "ledger:" + UUID.randomUUID(),
-                    Duration.ofMinutes(1));
-            recorder.open(new LlmUsageRecorder.OpenCall(
-                    workspace.getId(),
-                    run.id(),
-                    1,
-                    "PRACTICE_REVIEW",
-                    UsageSourceType.REVIEW_JOB,
-                    UUID.randomUUID(),
-                    0,
-                    null,
-                    ModelKind.CHAT,
-                    null,
-                    "gpt-5",
-                    price,
-                    new BigDecimal("5.00")));
-        });
+        transactionTemplate.executeWithoutResult(status -> recorder.open(new LlmUsageRecorder.OpenCall(
+                workspace.getId(),
+                "RUNTIME_REVIEW",
+                UsageSourceType.REVIEW_JOB,
+                UUID.randomUUID(),
+                0,
+                review(workspace.getId()),
+                ModelKind.CHAT,
+                null,
+                "gpt-5",
+                price,
+                new BigDecimal("5.00"))));
         double before = meterRegistry.counter("llm.budget.exhausted").count();
 
         record(workspace.getId(), agentSample(UUID.randomUUID(), 0, 1000, price));
@@ -772,8 +757,8 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         private Sample rerankingSample(long priceId, long inputTokens, long searchUnits, int calls) {
             return new Sample(
                     null,
-                    "PRACTICE_REVIEW",
-                    UsageSourceType.PRACTICE_SCRIPT_RERANKING,
+                    "RUNTIME_REVIEW",
+                    UsageSourceType.REVIEW_JOB,
                     UUID.randomUUID(),
                     0,
                     "gpt-ledger",
@@ -1040,7 +1025,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     workspace.getId(),
                     new Sample(
                             null,
-                            "PRACTICE_REVIEW",
+                            "RUNTIME_REVIEW",
                             UsageSourceType.REVIEW_JOB,
                             UUID.randomUUID(),
                             0,

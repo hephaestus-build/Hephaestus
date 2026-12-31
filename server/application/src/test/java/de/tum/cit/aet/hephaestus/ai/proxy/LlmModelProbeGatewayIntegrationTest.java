@@ -198,7 +198,6 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
             for (var row : rows) {
                 assertThat(row.get("workspace_id")).isEqualTo(byo ? workspace.getId() : null);
                 assertThat(row.get("funding_source")).isEqualTo(byo ? "WORKSPACE" : "INSTANCE");
-                assertThat(row.get("run_id")).isNull();
                 assertThat(row.get("lease_epoch")).isNull();
                 assertThat(row.get("action_id")).isNull();
                 assertThat(row.get("applied_instance_model_id")).isEqualTo(byo ? null : ref.modelId());

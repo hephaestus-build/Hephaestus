@@ -45,8 +45,11 @@ class MonthlyBudgetMigrationTest {
                     (NULL,'PERSONAL_CONVERSATION','UNPRICED','INSTANCE','SETTLED',NULL,0.20,now())
                 ) calls(ws,source,price,funding,state,cost,bound,at_time)
                 """);
-        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(db), "prod");
-        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(db), "prod");
+        // As in an upgrade: the login that owns the schema is no superuser.
+        PostgreSQLTestContainer.applyDatabaseRoles("monthly_budget_upgrade");
+        var owner = PostgreSQLTestContainer.asOwner(db);
+        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         assertThat(PracticeMigrationFixture.column(db, """
                 SELECT concat_ws('/', coalesce(workspace_id,0), purse, coalesce(monthly_usd::text,'-'), coalesce(origin,'-'),
                     coalesce(account_limit_usd::text,'-'), confirmed_usd, upper_bound_usd, open_usd, unmeasured_calls, unknown_calls)

@@ -90,7 +90,7 @@ FeedbackThreadResolutionRepository#humanControlled ALL_ROWS NEVER_SERVED the thr
 FeedbackThreadStateRepository#hold ALL_ROWS NEVER_SERVED the thread listener locks all revisions before the thread decision
 ItemTraceRepository#reviewsForItem CHECKED_IN_JAVA its own SQL drops BOARD reviews with the text of BoardAudience.REVIEW_Q, which the guard cannot match once literals are blanked
 PracticesPersonDataCatalog#<clinit> ALL_ROWS NEVER_SERVED erasure selects the migrated results and feedback in the erased person's workspaces, every audience; it clears their text or deletes them. Erasure and export also select the card commands of the person's feedback by workspace and operation ids
-PracticesPersonDataCatalog#of ALL_ROWS NEVER_SERVED erasure and export find the reviews of the person's feedback and the turns of their conversations; ids only
+PracticesPersonDataCatalog#reviewIds ALL_ROWS NEVER_SERVED erasure and export find the reviews of the person's feedback; ids only
 PracticesPersonDataCatalog$4#erase ALL_ROWS NEVER_SERVED erasure finds the feedback whose copy record names the person, every audience; ids only
 PracticesPrivacyRepository#hasAccountResults ALL_ROWS NEVER_SERVED account absorption checks that no result still names the absorbed account
 PracticesPrivacyRepository#historicalResults ALL_ROWS NEVER_SERVED a deletion at the tool finds the migrated results that rest on the removed copy, every audience; ids only

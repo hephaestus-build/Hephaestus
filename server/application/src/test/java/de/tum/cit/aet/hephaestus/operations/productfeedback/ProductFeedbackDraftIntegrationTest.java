@@ -185,7 +185,6 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
 
         assertThat(usage(call))
                 .containsEntry("workspace_id", null)
-                .containsEntry("run_id", null)
                 .containsEntry("review_id", null)
                 .containsEntry("source_type", "PRODUCT_FEEDBACK_DRAFT")
                 .containsEntry("source_id", report)

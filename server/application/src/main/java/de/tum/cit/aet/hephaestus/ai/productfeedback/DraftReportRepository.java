@@ -22,7 +22,7 @@ interface DraftReportRepository extends Repository<LlmUsageEvent, UUID>, ReportD
 
     @Modifying
     @NativeQuery("""
-            UPDATE llm_usage_event SET source_id = gen_random_uuid(), run_id = NULL,
+            UPDATE llm_usage_event SET source_id = gen_random_uuid(),
                 call_state = CASE WHEN call_state = 'OPEN' THEN 'SETTLED' ELSE call_state END,
                 measurement_verification = CASE WHEN call_state = 'OPEN' THEN 'UNVERIFIABLE' ELSE measurement_verification END,
                 pricing_state = CASE WHEN call_state = 'OPEN' THEN 'UNPRICED' ELSE pricing_state END,

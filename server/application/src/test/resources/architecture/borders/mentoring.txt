@@ -1,5 +1,4 @@
 # debt: shrink-only
-AI agent_run database-writes
 Connections ConnectionLocks
 Connections PayloadParsingException
 Connections RecordedConnections

@@ -303,22 +303,8 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** One comment tells the unclaimed account and its person the same problem, each in a note of its own. */
     @Test
     void shouldKeepThePartsOfBothWhenAClaimMakesOneEntryOfTwo() {
-        var identity = new PersonIdentity(
-                Objects.requireNonNull(ensureGitLabProvider().getId()),
-                UUID.randomUUID().toString(),
-                null);
-        long unclaimed = people.ensureHuman(identity, "Not signed in yet").requireAccountId();
-        String before = People.toolAccount(unclaimed);
-        review(
-                new Result(P1, List.of(before, People.person(maya)), true, false, false, null, null),
-                found(P2, People.person(jonas)));
-        assertThat(sendNotes(
-                        "w1",
-                        new EntryKey(P1, before, Place.WORK),
-                        key(P1, maya, Place.WORK),
-                        key(P2, jonas, Place.WORK)))
-                .isInstanceOf(Done.class);
-        sends.attempt(ws, item, "w1");
+        var identity = notSignedInYet();
+        long unclaimed = sendToAnUnclaimedAccountAndItsPerson(identity);
 
         people.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
 
@@ -333,6 +319,28 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .contains(
                         tuple(key(P1, maya, Place.WORK), Entry.State.SAID),
                         tuple(key(P2, jonas, Place.WORK), Entry.State.PLANNED));
+    }
+
+    /** As above, for a comment from before the upgrade: nobody knows which part told whom, also after the claim. */
+    @Test
+    void shouldSettleASendOfTheUpgradeAfterAClaimMakesOneEntryOfTwo() {
+        var identity = notSignedInYet();
+        long unclaimed = sendToAnUnclaimedAccountAndItsPerson(identity);
+        sends.uncertain(ws, item, "w1");
+        owner.update("UPDATE send_intent SET parts = ARRAY['','',''] WHERE item_id = ?", item);
+
+        people.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
+
+        assertThat(sends.hold(ws, item, "w1").orElseThrow())
+                .extracting(Intent::covers, Intent::parts)
+                .containsExactly(
+                        List.of(key(P1, maya, Place.WORK), key(P2, jonas, Place.WORK)), List.of(List.of(), List.of()));
+        sends.settle(ws, item, "w1", jonas, true);
+        assertThat(plans.picture(ws, item).entries())
+                .extracting(Entry::key, Entry::state)
+                .contains(
+                        tuple(key(P1, maya, Place.WORK), Entry.State.SAID),
+                        tuple(key(P2, jonas, Place.WORK), Entry.State.SAID));
     }
 
     /** An administrator looked at the work and said that the comment is there. The comment is about somebody else. */
@@ -483,6 +491,30 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         sends.attempt(ws, item, "w1");
         sends.uncertain(ws, item, "w1");
         return lena;
+    }
+
+    private PersonIdentity notSignedInYet() {
+        return new PersonIdentity(
+                Objects.requireNonNull(ensureGitLabProvider().getId()),
+                UUID.randomUUID().toString(),
+                null);
+    }
+
+    /** Sends one comment with a note for the unclaimed account, one for maya, its person, and one for jonas. */
+    private long sendToAnUnclaimedAccountAndItsPerson(PersonIdentity identity) {
+        long unclaimed = people.ensureHuman(identity, "Not signed in yet").requireAccountId();
+        String before = People.toolAccount(unclaimed);
+        review(
+                new Result(P1, List.of(before, People.person(maya)), true, false, false, null, null),
+                found(P2, People.person(jonas)));
+        assertThat(sendNotes(
+                        "w1",
+                        new EntryKey(P1, before, Place.WORK),
+                        key(P1, maya, Place.WORK),
+                        key(P2, jonas, Place.WORK)))
+                .isInstanceOf(Done.class);
+        sends.attempt(ws, item, "w1");
+        return unclaimed;
     }
 
     /** As {@link #send}, with one note for each entry: the first is told by the part n0. */

@@ -28,8 +28,6 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
      */
     private static final Set<String> GLOBAL_WITHOUT_ENTITY = Set.of(
             "account_public_activity_hidden_by_default",
-            // The sandboxes of an earlier release: no class of the server reads or writes the table.
-            "agent_sandbox",
             "auth_rate_limit_bucket",
             // What git knows of a repository, once for the instance: only the tool's ID of it, no name and no content.
             "git_repository",
@@ -47,8 +45,6 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
     private static final Map<String, String> MIXED_SCOPE_TABLES = Map.of(
             "agent_action",
             "workspace_id is NULL only for an instance-level action, such as an email to an account",
-            "agent_run",
-            "ck_agent_run_scope permits a null workspace only for a report draft or a personal answer",
             "provider_event",
             "workspace_id is NULL only for a GitHub App installation event, which can arrive before its workspace",
             "config_audit_event",

@@ -85,33 +85,17 @@ class PracticeHistoryDatabaseTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
-    void shouldStopRuntimeJobsAndPreserveTheirReviewFacts(String context) throws Exception {
+    void shouldPreserveTheReviewFactsOfEarlierJobs(String context) throws Exception {
         var database = migratedDatabase(context);
-        assertThat(column(
-                        database,
-                        "SELECT j.status || '|' || j.processing_status || '|' || j.cancellation_reason || '|' ||"
-                                + " r.state FROM review_job j JOIN agent_run r ON r.id=j.run_id WHERE"
-                                + " j.id='00000000-0000-0000-0000-000000992112'"))
-                .containsExactly("CANCELLED|DONE|CONTRACT_CHANGED|ENDED");
-        assertThat(column(
-                        database,
-                        "SELECT status || '|' || processing_status FROM review_job WHERE"
-                                + " id='00000000-0000-0000-0000-000000992113'"))
-                .containsExactly("COMPLETED|FAILED");
-        // An admission is taken as one pair, from the completion or from metadata; a lone digest is kept as a fact.
+        // An admission without its attempt is kept as a fact of the review.
         assertThat(column(database, """
-            SELECT right(j.id::text, 6) || '|' || coalesce(j.admission_attempt::text, '-') || '|'
-                || coalesce(left(j.admission_digest, 3), '-') || '|'
-                || coalesce((r.checks->'MIGRATION'->'admission')::text, '-')
-            FROM review_job j JOIN review r ON r.id=j.id
-            WHERE j.id IN ('00000000-0000-0000-0000-000000992111','00000000-0000-0000-0000-000000992113',
-                           '00000000-0000-0000-0000-000000992602')
-            ORDER BY j.id
+            SELECT right(id::text, 6) || '|' || coalesce((checks->'MIGRATION'->'admission')::text, '-') FROM review
+            WHERE id IN ('00000000-0000-0000-0000-000000992111','00000000-0000-0000-0000-000000992113',
+                         '00000000-0000-0000-0000-000000992602')
+            ORDER BY id
             """))
                 .containsExactly(
-                        "992111|0|aaa|-",
-                        "992113|-|-|{\"observationAdmissionDigest\": \"" + "d".repeat(64) + "\"}",
-                        "992602|1|eee|-");
+                        "992111|-", "992113|{\"observationAdmissionDigest\": \"" + "d".repeat(64) + "\"}", "992602|-");
         // A send that released projection retired keeps its approved text and posted reference. The approval is
         // deleted.
         assertThat(column(database, """

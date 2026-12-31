@@ -222,6 +222,8 @@ class PracticeScriptConversionMigrationTest {
             ObjectNode document = json.valueToTree(offer.definition());
             // The converted release has no file extensions in a practice.
             ((ObjectNode) document.path("definition").path("reads")).remove("extensions");
+            // Its schema requires this key. The change to the runtime removes it.
+            ((ObjectNode) document.path("definition")).putNull("scan");
             if (offer.definition().workflow() != null)
                 ((ObjectNode) document.path("workflow")).set("files", json.valueToTree(stored.get(offer.slug())));
             offers.set(offer.slug(), document);
@@ -234,7 +236,7 @@ class PracticeScriptConversionMigrationTest {
                 )
                 INSERT INTO practice(id, workspace_id, slug, kind, current_version_id, state, catalog_slug, catalog_base)
                 SELECT id, 901, slug, doc->>'kind', 1000 + id, 'ACTIVE', slug,
-                    jsonb_set(jsonb_set(doc, '{definition,scan}', 'null'), '{definition,script}', '"export default {};"') FROM pinned;
+                    jsonb_set(doc, '{definition,script}', '"export default {};"') FROM pinned;
                 INSERT INTO practice_version(id, workspace_id, practice_id, number, definition, meaning_key)
                 SELECT 1000 + id, workspace_id, id, 1, catalog_base->'definition', 1000 + id FROM practice;
                 """.formatted(json.writeValueAsString(offers)));

@@ -168,8 +168,8 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     VALUES (?,?,?,CAST(? AS text),?,'WORK','PLANNED',false,false,false,false)
                     """, item, workspace, problem, person, person);
             owner.update("""
-                    INSERT INTO send_intent(item_id,workspace_id,intent_key,by_session,kind,covers,depends_on,seen,state)
-                    VALUES (?,?,?,?,'TELL','{}','{}',1,'SAVED')
+                    INSERT INTO send_intent(item_id,workspace_id,intent_key,by_session,kind,covers,parts,depends_on,seen,state)
+                    VALUES (?,?,?,?,'TELL','{}','{}','{}',1,'SAVED')
                     """, item, workspace, "send-" + person, mentor);
             owner.update("""
                     INSERT INTO item_news(item_id,workspace_id,n,news_id,what,touches,stops,by_session)

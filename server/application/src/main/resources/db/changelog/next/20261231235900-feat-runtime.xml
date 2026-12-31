@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798604671463-0" author="hephaestus">
-        <comment>Before the first change, stop if a Slack reply has not ended, if a row that stays needs a row of a repository review, or if a later step cannot keep a stored review. Print how many repository and file practices the upgrade deletes.</comment>
+        <comment>Before the first change, stop if a Slack reply has not ended, if an unfinished erasure withholds a result only through a job that goes, if a row that stays needs a row of a repository review, or if a later step cannot keep a stored review. Print how many repository and file practices the upgrade deletes.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL row_security = off;
 DO $$
@@ -17,6 +17,61 @@ BEGIN
         AND (ended_at IS NULL OR restore_outcome = 'PENDING');
     IF replies > 0 THEN
         RAISE EXCEPTION 'Some Slack replies still wait to be sent or removed (%). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and let the replies end.', replies;
+    END IF;
+
+    -- An unfinished erasure also withholds each result of a job that it froze. A later step drops the jobs. The result stays
+    -- withheld only if the request selected it, if its words are refused, or if they name an erased person.
+    WITH frozen AS MATERIALIZED (
+        SELECT r.id AS request_id, job.id AS job_id FROM public.person_data_request r CROSS JOIN LATERAL (
+            SELECT jsonb_path_query(r.selections_json::jsonb, '$.review_job.rows[*].columns.id') #>> '{}'
+            UNION SELECT jsonb_path_query(r.selections_json::jsonb, '$.person_evidence_copy.rows[*].columns.job_id') #>> '{}'
+        ) job(id)
+        WHERE r.state IN ('ERASING', 'FAILED')
+    ), source AS (
+        -- An id in a stored document can have capitals. The server reads it as the same id.
+        SELECT s.id AS result_id, lower(job.id) AS job_id FROM public.result s
+        JOIN public.review_item m ON (m.workspace_id, m.review_id, m.practice_id, m.item_id)
+            = (s.workspace_id, s.review_id, s.practice_id, s.item_id)
+        CROSS JOIN LATERAL (
+            SELECT jsonb_path_query(m.detail, '$.custody.sourceJobIds[*]') #>> '{}'
+            UNION SELECT m.job_id::text WHERE jsonb_typeof(m.detail->'custody') IS DISTINCT FROM 'object'
+            UNION SELECT jsonb_path_query(c.payload, '$.copiedJobs[*]') #>> '{}' FROM public.person_evidence_copy c
+            WHERE (c.workspace_id, c.job_id) = (m.workspace_id, m.job_id)
+              AND jsonb_typeof(m.detail->'custody') IS DISTINCT FROM 'object'
+        ) job(id)
+        -- The review of a migrated result has the id of its job.
+        UNION ALL SELECT id, review_id::text FROM public.result
+    ), held AS MATERIALIZED (
+        SELECT DISTINCT f.request_id, s.result_id FROM frozen f JOIN source s ON s.job_id = f.job_id
+    ), lost AS (
+        SELECT h.request_id FROM held h JOIN public.person_data_request r ON r.id = h.request_id
+        JOIN public.result s ON s.id = h.result_id
+        LEFT JOIN public.review_item m ON (m.workspace_id, m.review_id, m.practice_id, m.item_id)
+            = (s.workspace_id, s.review_id, s.practice_id, s.item_id)
+        CROSS JOIN LATERAL (SELECT jsonb_typeof(m.detail->'custody') IS NOT DISTINCT FROM 'object' AS own) kept
+        WHERE NOT EXISTS (SELECT FROM (
+                SELECT jsonb_path_query(r.selections_json::jsonb, '$.result.rows[*].columns.id')
+                UNION ALL SELECT jsonb_path_query(r.selections_json::jsonb, '$.migrated_result_text.rows[*].columns.id')
+            ) selected(id) WHERE selected.id #>> '{}' = h.result_id::text)
+          AND NOT (kept.own AND m.detail->'custody'->'refused' IS NOT DISTINCT FROM 'true'::jsonb)
+          -- As in the later step: a capture that never ended counts only for a job without another receipt.
+          AND (kept.own OR NOT COALESCE((SELECT bool_or(c.state NOT IN ('READY', 'CAPTURING')) OR bool_and(c.state = 'CAPTURING')
+                FROM public.person_evidence_copy c WHERE (c.workspace_id, c.job_id) = (m.workspace_id, m.job_id)), false))
+          AND NOT EXISTS (SELECT FROM (
+                SELECT provider_type, provider_origin, subject, team_id FROM public.review_item_copied_identity i
+                WHERE (i.workspace_id, i.review_id, i.practice_id, i.item_id)
+                    = (m.workspace_id, m.review_id, m.practice_id, m.item_id)
+                UNION ALL SELECT person->>'providerType', person->>'providerOrigin', person->>'subject', person->>'teamId'
+                FROM public.person_evidence_copy c
+                CROSS JOIN LATERAL (SELECT jsonb_path_query(c.payload, '$.identities[*]')
+                    UNION ALL SELECT jsonb_path_query(c.payload, '$.writers[*]')) AS copied(person)
+                WHERE NOT kept.own AND c.state = 'READY' AND (c.workspace_id, c.job_id) = (m.workspace_id, m.job_id)) named
+            JOIN public.identity_provider p ON (p.type, p.server_url) = (named.provider_type, named.provider_origin)
+            WHERE public.person_identity_erased(p.id, named.subject, COALESCE(named.team_id, '')))
+    )
+    SELECT string_agg(DISTINCT request_id::text, ', ') INTO blocked FROM lost;
+    IF blocked IS NOT NULL THEN
+        RAISE EXCEPTION 'An erasure is not finished, and it withholds reviews that this release would show again (person_data_request: %). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and finish this erasure there.', blocked;
     END IF;
 
     WITH gone_review AS (
@@ -2693,63 +2748,6 @@ CREATE TRIGGER llm_usage_report_draft_call BEFORE INSERT ON public.llm_usage_eve
             </addColumn>
         </rollback>
     </changeSet>
-    <changeSet id="1798604671463-14" author="hephaestus">
-        <comment>Keep in each review item whose words an earlier review copied. A receipt that is not ready stays refused, and one that does not name everybody stays incomplete.</comment>
-        <sql splitStatements="false"><![CDATA[
-SET LOCAL lock_timeout = '5s';
-SET LOCAL row_security = off;
-
-ALTER TABLE public.review_item DISABLE TRIGGER review_item_scope;
-ALTER TABLE public.review_item DISABLE TRIGGER review_item_write_update;
-
--- A capture that never ended published no copy. It counts only for a job without another receipt.
-WITH used AS NOT MATERIALIZED (
-    SELECT c.workspace_id, c.job_id, c.state, c.payload FROM public.person_evidence_copy c
-    WHERE c.state <> 'CAPTURING' OR NOT EXISTS (SELECT FROM public.person_evidence_copy o
-        WHERE (o.workspace_id, o.job_id) = (c.workspace_id, c.job_id) AND o.state <> 'CAPTURING')
-), receipts AS (
-    SELECT workspace_id, job_id, bool_or(state <> 'READY') AS refused,
-           bool_and(state = 'READY' AND payload->>'dependencies' IS NOT DISTINCT FROM 'COMPLETE') AS complete
-    FROM used GROUP BY workspace_id, job_id
-), moved AS (
-    UPDATE public.review_item m
-    SET detail = COALESCE(m.detail, '{}') || jsonb_build_object('custody', jsonb_build_object(
-        'complete', r.complete, 'refused', r.refused,
-        'repositoryIds', (SELECT COALESCE(jsonb_agg(DISTINCT id ORDER BY id), '[]') FROM used u
-            CROSS JOIN LATERAL jsonb_path_query(u.payload, '$.repositories[*]') AS copied(id)
-            WHERE (u.workspace_id, u.job_id) = (r.workspace_id, r.job_id)),
-        'sourceJobIds', (SELECT jsonb_agg(id ORDER BY id) FROM (
-            SELECT to_jsonb(r.job_id) UNION
-            SELECT copied.id FROM used u CROSS JOIN LATERAL jsonb_path_query(u.payload, '$.copiedJobs[*]') AS copied(id)
-            WHERE (u.workspace_id, u.job_id) = (r.workspace_id, r.job_id)) AS jobs(id))))
-    FROM receipts r
-    WHERE (r.workspace_id, r.job_id) = (m.workspace_id, m.job_id)
-      AND jsonb_typeof(m.detail->'custody') IS DISTINCT FROM 'object'
-      -- A trial has no result: its answers are in its report.
-      AND (EXISTS (SELECT FROM public.result s
-          WHERE (s.workspace_id, s.review_id, s.practice_id, s.item_id) = (m.workspace_id, m.review_id, m.practice_id, m.item_id))
-        OR EXISTS (SELECT FROM public.review v
-          WHERE (v.workspace_id, v.id) = (m.workspace_id, m.review_id) AND v.origin = 'TRIAL' AND v.report IS NOT NULL))
-    RETURNING m.workspace_id, m.review_id, m.practice_id, m.item_id, m.job_id
-)
--- An erasure of a writer or of a named person deleted such a result. It still does, so nobody is only named.
-INSERT INTO public.review_item_copied_identity (workspace_id, review_id, practice_id, item_id,
-    provider_type, provider_origin, subject, team_id, only_named, made_change)
-SELECT m.workspace_id, m.review_id, m.practice_id, m.item_id,
-       p.person->>'providerType', p.person->>'providerOrigin', p.person->>'subject', p.person->>'teamId', false,
-       CASE WHEN bool_or((p.person->>'madeChange')::boolean) THEN true
-            WHEN bool_and(p.person->>'madeChange' IS NOT NULL) THEN false END
-FROM moved m JOIN used u ON (u.workspace_id, u.job_id) = (m.workspace_id, m.job_id)
-CROSS JOIN LATERAL (
-    SELECT jsonb_path_query(u.payload, '$.identities[*]')
-    UNION ALL SELECT jsonb_path_query(u.payload, '$.writers[*]')) AS p(person)
-GROUP BY 1, 2, 3, 4, 5, 6, 7, 8;
-
-ALTER TABLE public.review_item ENABLE TRIGGER review_item_write_update;
-ALTER TABLE public.review_item ENABLE TRIGGER review_item_scope;
-]]></sql>
-        <rollback><stop>Stop every role and restore the verified database backup from before the upgrade.</stop></rollback>
-    </changeSet>
     <changeSet id="1798604671463-18" author="hephaestus">
         <comment>The sessions of an item work together through rows: the item's number, its news, its feedback plan and each send that passed the check.</comment>
         <sql splitStatements="false"><![CDATA[
@@ -2842,7 +2840,8 @@ CREATE TABLE public.send_intent (
     covers text[] NOT NULL,
     depends_on text[] NOT NULL,
     seen bigint NOT NULL,
-    parts text[] NOT NULL DEFAULT '{}',
+    -- One for each covered entry, in the same order. An empty text says that the parts are not known.
+    parts text[] NOT NULL,
     state varchar(16) NOT NULL
         CONSTRAINT ck_send_intent_state CHECK (state IN ('SAVED', 'ATTEMPTING', 'CONFIRMED', 'NOT_ATTEMPTED', 'FAILED', 'UNCERTAIN')),
     reason text,
@@ -2852,6 +2851,7 @@ CREATE TABLE public.send_intent (
     settled_at timestamp with time zone,
     PRIMARY KEY (item_id, intent_key),
     CONSTRAINT uk_send_intent_key UNIQUE (workspace_id, intent_key),
+    CONSTRAINT ck_send_intent_parts CHECK (cardinality(parts) = cardinality(covers)),
     CONSTRAINT ck_send_intent_reason CHECK (reason IS NULL OR state IN ('FAILED', 'NOT_ATTEMPTED')),
     CONSTRAINT ck_send_intent_receipt CHECK ((receipt IS NOT NULL) = (state = 'CONFIRMED')),
     CONSTRAINT ck_send_intent_settled CHECK (settled_by IS NULL OR settled_at IS NOT NULL),
@@ -3439,10 +3439,11 @@ FROM (
     WHERE CASE at.place WHEN 'WORK' THEN NOT s.personal ELSE who.mentored END
 ) e;
 
--- A comment that nobody could prove stays held until a person looks at the work.
-INSERT INTO public.send_intent (item_id, workspace_id, intent_key, by_session, kind, covers, depends_on, seen, state)
+-- A comment that nobody could prove stays held until a person looks at the work. Nothing records which part of it told which
+-- entry, so each entry has an empty one: the whole comment tells it.
+INSERT INTO public.send_intent (item_id, workspace_id, intent_key, by_session, kind, covers, parts, depends_on, seen, state)
 SELECT item_id, workspace_id, held, 'work:' || item_id, 'TELL',
-    array_agg(problem_id || '|' || person || '|work' ORDER BY problem_id, person), '{}', 0, 'UNCERTAIN'
+    array_agg(problem_id || '|' || person || '|work' ORDER BY problem_id, person), array_agg(''::text), '{}', 0, 'UNCERTAIN'
 FROM public.feedback_plan WHERE held IS NOT NULL GROUP BY item_id, workspace_id, held;
 
 DO $$
@@ -3518,7 +3519,7 @@ CROSS JOIN LATERAL (
     LEFT JOIN public.workflow_version w ON w.workspace_id = v.workspace_id AND w.id = v.workflow_version_id
     LEFT JOIN public.workflow_version s ON s.workspace_id = p.workspace_id AND s.workflow_key = k.workflow_key AND s.runtime_package IS NOT NULL
         AND (s.runtime_package->>'convertedFrom' = w.id::text OR w.id IS NULL)
-    WHERE p.workspace_id = k.workspace_id AND COALESCE(w.workflow_key, 'default') = k.workflow_key AND NOT jsonb_exists(v.definition, 'script')
+    WHERE p.workspace_id = k.workspace_id AND COALESCE(w.workflow_key, 'default') = k.workflow_key AND v.definition->>'script' IS NULL
 ) used;
 
 CREATE TABLE public.converted_practice AS
@@ -3592,6 +3593,562 @@ UPDATE public.catalog_entry e SET base = jsonb_set(e.base, '{workflow,files}', c
 FROM public.converted_workflow c WHERE e.entry_type = 'PRACTICE' AND e.base#>'{workflow,files}' = c.before;
 
 DROP TABLE public.converted_practice, public.converted_workflow;
+]]></sql>
+        <rollback><stop>Restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798604671463-17" author="hephaestus">
+        <comment>Remove the tables of the earlier engine: old conversations, the working state of old reviews and the queue of old boards. Results, feedback and receipts stay. The drop has no CASCADE, so an unknown reference stops it.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+SET LOCAL row_security = off;
+-- An export build reads these tables and publishes its file in one transaction. This lock waits for a build that is open, so the
+-- step below sees its file. A build that starts later finds no old table: a pending export has no file yet.
+LOCK TABLE public.conversation_entry, public.personal_goal, public.person_evidence_copy, public.review_step
+    IN ACCESS EXCLUSIVE MODE;
+-- An earlier change set copied each goal to the profile. An upgrade can stop between the two and go on later, so the copy is
+-- compared with the row that goes.
+DO $$
+DECLARE missing bigint;
+BEGIN
+    SELECT count(*) INTO missing FROM public.personal_goal g
+    WHERE g.words ~ '[^[:space:]]' AND NOT EXISTS (SELECT FROM public.learning_goal n
+        WHERE n.id = g.goal_id AND n.account_id = g.account_id AND n.words = g.words AND n.started_by = 'PERSON'
+            AND n.state = CASE WHEN g.workspace_id IS NOT NULL AND g.workspace_revision IS NOT DISTINCT FROM g.revision
+                THEN 'ACTIVE' ELSE 'ENDED' END);
+    IF missing > 0 THEN RAISE EXCEPTION '% goals are not in the profiles as they were. No old table was deleted. Restore the verified database backup from before the upgrade, start the earlier release, and report this message before you upgrade again.', missing; END IF;
+END $$;
+-- Keep in each review item of a result or of a trial whose words an earlier review copied. A receipt that is not ready stays
+-- refused, and one that does not name everybody stays incomplete. An item that has a custody recorded it itself and keeps it. The
+-- copy, its check and the drop are one transaction, so nothing can change a copy between them. This table names exactly the items
+-- that the copy wrote. It is a normal table, because hephaestus_owner may not create temporary ones, and it goes after the check.
+CREATE TABLE public.conversion_moved (
+    workspace_id bigint NOT NULL,
+    review_id uuid NOT NULL,
+    practice_id bigint NOT NULL,
+    item_id bigint NOT NULL,
+    PRIMARY KEY (review_id, practice_id, item_id, workspace_id)
+);
+ALTER TABLE public.review_item DISABLE TRIGGER review_item_scope;
+ALTER TABLE public.review_item DISABLE TRIGGER review_item_write_update;
+
+-- A capture that never ended published no copy. It counts only for a job without another receipt.
+WITH used AS NOT MATERIALIZED (
+    SELECT c.workspace_id, c.job_id, c.state, c.payload FROM public.person_evidence_copy c
+    WHERE c.state <> 'CAPTURING' OR NOT EXISTS (SELECT FROM public.person_evidence_copy o
+        WHERE (o.workspace_id, o.job_id) = (c.workspace_id, c.job_id) AND o.state <> 'CAPTURING')
+), receipts AS (
+    SELECT workspace_id, job_id, bool_or(state <> 'READY') AS refused,
+           bool_and(state = 'READY' AND payload->>'dependencies' IS NOT DISTINCT FROM 'COMPLETE') AS complete
+    FROM used GROUP BY workspace_id, job_id
+), moved AS (
+    UPDATE public.review_item m
+    SET detail = COALESCE(m.detail, '{}') || jsonb_build_object('custody', jsonb_build_object(
+        'complete', r.complete, 'refused', r.refused,
+        'repositoryIds', (SELECT COALESCE(jsonb_agg(DISTINCT id ORDER BY id), '[]') FROM used u
+            CROSS JOIN LATERAL jsonb_path_query(u.payload, '$.repositories[*]') AS copied(id)
+            WHERE (u.workspace_id, u.job_id) = (r.workspace_id, r.job_id)),
+        'sourceJobIds', (SELECT jsonb_agg(id ORDER BY id) FROM (
+            SELECT to_jsonb(r.job_id) UNION
+            SELECT copied.id FROM used u CROSS JOIN LATERAL jsonb_path_query(u.payload, '$.copiedJobs[*]') AS copied(id)
+            WHERE (u.workspace_id, u.job_id) = (r.workspace_id, r.job_id)) AS jobs(id))))
+    FROM receipts r
+    WHERE (r.workspace_id, r.job_id) = (m.workspace_id, m.job_id)
+      AND jsonb_typeof(m.detail->'custody') IS DISTINCT FROM 'object'
+      -- A trial has no result: its answers are in its report.
+      AND (EXISTS (SELECT FROM public.result s
+          WHERE (s.workspace_id, s.review_id, s.practice_id, s.item_id) = (m.workspace_id, m.review_id, m.practice_id, m.item_id))
+        OR EXISTS (SELECT FROM public.review v
+          WHERE (v.workspace_id, v.id) = (m.workspace_id, m.review_id) AND v.origin = 'TRIAL' AND v.report IS NOT NULL))
+    RETURNING m.workspace_id, m.review_id, m.practice_id, m.item_id, m.job_id
+), marked AS (
+    INSERT INTO public.conversion_moved SELECT workspace_id, review_id, practice_id, item_id FROM moved
+)
+-- An erasure of a writer or of a named person deleted such a result. It still does, so nobody is only named.
+INSERT INTO public.review_item_copied_identity (workspace_id, review_id, practice_id, item_id,
+    provider_type, provider_origin, subject, team_id, only_named, made_change)
+SELECT m.workspace_id, m.review_id, m.practice_id, m.item_id,
+       p.person->>'providerType', p.person->>'providerOrigin', p.person->>'subject', p.person->>'teamId', false,
+       CASE WHEN bool_or((p.person->>'madeChange')::boolean) THEN true
+            WHEN bool_and(p.person->>'madeChange' IS NOT NULL) THEN false END
+FROM moved m JOIN used u ON (u.workspace_id, u.job_id) = (m.workspace_id, m.job_id)
+CROSS JOIN LATERAL (
+    SELECT jsonb_path_query(u.payload, '$.identities[*]')
+    UNION ALL SELECT jsonb_path_query(u.payload, '$.writers[*]')) AS p(person)
+GROUP BY 1, 2, 3, 4, 5, 6, 7, 8;
+
+ALTER TABLE public.review_item ENABLE TRIGGER review_item_write_update;
+ALTER TABLE public.review_item ENABLE TRIGGER review_item_scope;
+-- An item that the copy wrote must say all that the receipts say. A custody that a review recorded itself can name fewer people than
+-- the receipt, so it must only be whole, and the server must be able to read it. An item without a job or a receipt has nothing to
+-- lose. An erased receipt can still name its old sandbox. The upgrade guide removes the old servers and their sandboxes before the
+-- migration, so that id names nothing here. The database cannot prove it, and an earlier step just wrote it, so it is no reason to stop.
+DO $$
+DECLARE not_kept bigint; elsewhere bigint;
+BEGIN
+    WITH used AS NOT MATERIALIZED (
+        SELECT c.workspace_id, c.job_id, c.state, c.payload FROM public.person_evidence_copy c
+        WHERE c.state <> 'CAPTURING' OR NOT EXISTS (SELECT FROM public.person_evidence_copy o
+            WHERE (o.workspace_id, o.job_id) = (c.workspace_id, c.job_id) AND o.state <> 'CAPTURING')
+    ), receipts AS (
+        SELECT workspace_id, job_id, bool_or(state <> 'READY') AS refused,
+               bool_and(state = 'READY' AND payload->>'dependencies' IS NOT DISTINCT FROM 'COMPLETE') AS complete
+        FROM used GROUP BY workspace_id, job_id
+    ), kept AS (
+        SELECT m.workspace_id, m.review_id, m.practice_id, m.item_id, m.job_id, m.detail->'custody' AS custody,
+               EXISTS (SELECT FROM public.conversion_moved d WHERE (d.workspace_id, d.review_id, d.practice_id, d.item_id)
+                   = (m.workspace_id, m.review_id, m.practice_id, m.item_id)) AS moved
+        FROM public.review_item m JOIN public.review v ON (v.workspace_id, v.id) = (m.workspace_id, m.review_id)
+        WHERE m.job_id IS NOT NULL AND ((v.origin = 'TRIAL' AND v.report IS NOT NULL) OR EXISTS (SELECT FROM public.result s
+            WHERE (s.workspace_id, s.review_id, s.practice_id, s.item_id) = (m.workspace_id, m.review_id, m.practice_id, m.item_id)))
+    )
+    SELECT (SELECT count(*) FROM kept k JOIN receipts r ON (r.workspace_id, r.job_id) = (k.workspace_id, k.job_id)
+            WHERE jsonb_typeof(k.custody->'complete') IS DISTINCT FROM 'boolean'
+                -- No known release leaves the field out. The server reads a missing one as not refused, so it is no reason to stop.
+                OR COALESCE(jsonb_typeof(k.custody->'refused'), 'null') NOT IN ('boolean', 'null')
+                OR jsonb_typeof(k.custody->'repositoryIds') IS DISTINCT FROM 'array'
+                OR k.custody @? '$.repositoryIds[*] ? (@.type() != "number" || @.floor() != @
+                    || @ < -9223372036854775808 || @ > 9223372036854775807)'
+                OR jsonb_typeof(k.custody->'sourceJobIds') IS DISTINCT FROM 'array'
+                OR k.custody @? '$.sourceJobIds[*] ? (@.type() != "string"
+                    || !(@ like_regex "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"))'
+                OR (k.moved AND (
+                k.custody->'refused' IS DISTINCT FROM to_jsonb(r.refused)
+                OR k.custody->'complete' IS DISTINCT FROM to_jsonb(r.complete)
+                OR NOT COALESCE(k.custody->'sourceJobIds' @> to_jsonb(k.job_id), false)
+                OR EXISTS (SELECT FROM used u CROSS JOIN LATERAL jsonb_path_query(u.payload, '$.copiedJobs[*]') AS copied(id)
+                    WHERE (u.workspace_id, u.job_id) = (k.workspace_id, k.job_id)
+                      AND NOT COALESCE(k.custody->'sourceJobIds' @> copied.id, false))
+                OR EXISTS (SELECT FROM used u CROSS JOIN LATERAL jsonb_path_query(u.payload, '$.repositories[*]') AS copied(id)
+                    WHERE (u.workspace_id, u.job_id) = (k.workspace_id, k.job_id)
+                      AND NOT COALESCE(k.custody->'repositoryIds' @> copied.id, false))
+                -- Several receipts can name one person. One that says that they made the change is enough.
+                OR EXISTS (SELECT FROM (
+                        SELECT p.person->>'providerType' AS provider_type, p.person->>'providerOrigin' AS provider_origin,
+                               p.person->>'subject' AS subject, p.person->>'teamId' AS team_id,
+                               CASE WHEN bool_or((p.person->>'madeChange')::boolean) THEN true
+                                    WHEN bool_and(p.person->>'madeChange' IS NOT NULL) THEN false END AS made_change
+                        FROM used u CROSS JOIN LATERAL (
+                            SELECT jsonb_path_query(u.payload, '$.identities[*]')
+                            UNION ALL SELECT jsonb_path_query(u.payload, '$.writers[*]')) AS p(person)
+                        WHERE (u.workspace_id, u.job_id) = (k.workspace_id, k.job_id) GROUP BY 1, 2, 3, 4) AS named
+                    WHERE NOT EXISTS (SELECT FROM public.review_item_copied_identity i
+                        WHERE (i.workspace_id, i.review_id, i.practice_id, i.item_id)
+                                = (k.workspace_id, k.review_id, k.practice_id, k.item_id)
+                          AND (i.provider_type, i.provider_origin, i.subject)
+                                = (named.provider_type, named.provider_origin, named.subject)
+                          AND i.team_id IS NOT DISTINCT FROM named.team_id
+                          AND NOT i.only_named AND i.made_change IS NOT DISTINCT FROM named.made_change))))),
+           (SELECT count(*) FROM kept k JOIN public.person_evidence_copy c
+                ON c.job_id = k.job_id AND c.workspace_id <> k.workspace_id)
+    INTO not_kept, elsewhere;
+    IF not_kept > 0 OR elsewhere > 0 THEN RAISE EXCEPTION '% review items do not keep what the receipts of their results say, and % receipts are in another workspace than their result. No old table was deleted. Restore the verified database backup from before the upgrade, start the earlier release, and report this message before you upgrade again.', not_kept, elsewhere; END IF;
+END $$;
+DROP TABLE public.conversion_moved;
+-- A ready export holds copies of what goes. Until now a trigger expired the export when a message, a goal or a call that a person
+-- could read was deleted, but the drop of a table fires no trigger. The person can request a new export.
+UPDATE public.account_export SET status = 'EXPIRED', payload = NULL
+WHERE status = 'READY' AND account_id IN (
+    SELECT e.account_id FROM public.conversation_entry e WHERE e.redacted_at IS NULL AND e.kind IN ('USER', 'ANSWER', 'DIGEST')
+    UNION SELECT g.account_id FROM public.personal_goal g
+    UNION SELECT s.reader_id FROM public.review_step s WHERE s.reader_id IS NOT NULL AND s.content IS NOT NULL);
+-- The sources of an old message go with it, as the key to the message did until now. The sources of a feedback stay.
+DELETE FROM public.text_source WHERE basis_id IS NOT NULL;
+-- The keys of the tables that stay.
+ALTER TABLE public.text_source DROP CONSTRAINT sfk_text_source_entry, DROP CONSTRAINT sfk_text_source_turn;
+-- A call names its review itself, because the job that led to the review goes.
+UPDATE public.llm_usage_event u SET review_id = j.review_id
+FROM public.review_job j JOIN public.review r ON (r.id, r.workspace_id) = (j.review_id, j.workspace_id)
+WHERE u.review_id IS NULL AND (u.source_id, u.workspace_id) = (j.id, j.workspace_id);
+-- No call names a run of the earlier engine. An earlier step settled each call that was open. PostgreSQL drops each
+-- check and each index that names the column, so those that still hold come back without it.
+ALTER TABLE public.llm_usage_event DROP CONSTRAINT sfk_llm_usage_event_run, DROP CONSTRAINT sfk_llm_usage_event_account_run,
+    DROP CONSTRAINT sfk_llm_usage_event_report_run, DROP CONSTRAINT ck_llm_usage_event_scope,
+    DROP CONSTRAINT ck_llm_usage_event_open_call, DROP CONSTRAINT ck_llm_usage_mentor_call_has_no_run,
+    DROP CONSTRAINT ck_llm_usage_personal_run_payer;
+DROP INDEX public.idx_llm_usage_run, public.idx_llm_usage_runless_open, public.idx_llm_usage_payer,
+    public.uq_llm_usage_report_draft_call;
+ALTER TABLE public.llm_usage_event DROP COLUMN run_id,
+    ADD CONSTRAINT ck_llm_usage_event_scope CHECK (
+        (source_type = 'PRODUCT_FEEDBACK_DRAFT' AND workspace_id IS NULL
+          AND funding_source = 'INSTANCE' AND model_kind = 'CHAT' AND practice_id IS NULL AND review_id IS NULL)
+        OR (source_type = 'PROBE' AND lease_epoch IS NULL AND action_id IS NULL
+          AND source_attempt = 0 AND model_kind = 'CHAT' AND practice_id IS NULL AND review_id IS NULL
+          AND ((workspace_id IS NULL AND funding_source = 'INSTANCE')
+            OR (workspace_id IS NOT NULL AND funding_source = 'WORKSPACE')))
+        OR (((source_type = 'PERSONAL_CONVERSATION' AND workspace_id IS NULL
+                AND funding_source = 'INSTANCE' AND review_id IS NULL)
+            OR (source_type = 'MENTOR_ATTEMPT' AND workspace_id IS NOT NULL))
+          AND action_id IS NULL AND model_kind = 'CHAT' AND practice_id IS NULL)
+        OR (source_type NOT IN ('PRODUCT_FEEDBACK_DRAFT', 'PROBE', 'PERSONAL_CONVERSATION', 'MENTOR_ATTEMPT')
+          AND workspace_id IS NOT NULL)),
+    ADD CONSTRAINT ck_llm_usage_event_open_call CHECK (call_state <> 'OPEN'
+        OR (source_type = 'PROBE' AND settle_after IS NOT NULL)
+        OR (source_type = 'PERSONAL_CONVERSATION' AND settle_after IS NOT NULL
+            AND lease_epoch IS NOT NULL AND payer_account_id IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (source_type = 'MENTOR_ATTEMPT' AND settle_after IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (job_type = 'RUNTIME_SESSION' AND source_type = 'CONVERSATION_TURN'
+            AND workspace_id IS NOT NULL AND source_id IS NOT NULL AND review_id IS NULL)
+        OR (job_type = 'RUNTIME_REVIEW' AND source_type = 'REVIEW_JOB'
+            AND workspace_id IS NOT NULL AND source_id IS NOT NULL AND review_id IS NOT NULL)
+        OR (job_type = 'REPORT_DRAFT' AND source_type = 'PRODUCT_FEEDBACK_DRAFT' AND workspace_id IS NULL
+            AND source_id IS NOT NULL AND settle_after IS NOT NULL));
+CREATE INDEX idx_llm_usage_open ON public.llm_usage_event (settle_after) WHERE call_state = 'OPEN';
+CREATE INDEX idx_llm_usage_payer ON public.llm_usage_event (payer_account_id) WHERE payer_account_id IS NOT NULL;
+-- The id stays without its key, as in review_assignment: it says that a review took the practice up.
+ALTER TABLE public.review_item DROP CONSTRAINT sfk_review_item_job;
+-- A copy that the app showed was never sent to a tool, so its receipt can say that. Any other write that nothing confirmed can
+-- have reached Slack: it stays unconfirmed, and an administrator looks when the words of a person are erased.
+UPDATE public.feedback_copy c SET
+    chat_readback = CASE WHEN only_here.yes THEN 'ABSENT' ELSE c.chat_readback END,
+    chat_last_error = COALESCE(c.chat_last_error, 'The upgrade left this write unconfirmed.')
+FROM (SELECT f.id, EXISTS (SELECT FROM public.conversation_turn t
+          WHERE (t.workspace_id, t.id) = (f.workspace_id, f.conversation_turn_id) AND t.surface = 'APP'
+            AND NOT EXISTS (SELECT FROM public.conversation_entry e
+                WHERE (e.workspace_id, e.turn_id) = (t.workspace_id, t.id) AND e.slack_ts IS NOT NULL)) AS yes
+      FROM public.feedback_copy f) only_here
+WHERE only_here.id = c.id AND c.kind = 'CHAT_TURN' AND c.chat_write_started_at IS NOT NULL AND c.chat_posted_at IS NULL
+    AND c.chat_locator IS NULL AND c.chat_readback IS DISTINCT FROM 'ABSENT';
+-- PostgreSQL drops each check that names a dropped column, so both come back without it.
+ALTER TABLE public.feedback_copy DROP COLUMN conversation_entry_id, DROP COLUMN conversation_turn_id,
+    ADD CONSTRAINT ck_feedback_copy_chat CHECK (kind = 'CHAT_TURN' AND chat_state IS NOT NULL OR kind <> 'CHAT_TURN'
+        AND chat_state IS NULL AND chat_readback IS NULL AND chat_last_error IS NULL AND chat_write_key IS NULL
+        AND chat_write_started_at IS NULL AND chat_posted_at IS NULL),
+    ADD CONSTRAINT ck_feedback_copy_chat_turn_keeps_no_words CHECK (kind <> 'CHAT_TURN' OR body IS NULL
+        OR chat_write_started_at IS NULL);
+
+-- PostgreSQL checks no function body at a drop. Each function that stays gets a body without the dropped tables.
+CREATE OR REPLACE FUNCTION public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)
+    RETURNS integer
+    LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+DECLARE
+    changed integer := 0;
+    counted integer;
+    admitted boolean;
+    bound timestamp with time zone;
+    emptied bigint[];
+BEGIN
+    IF rule IN ('WORKSPACE_PURGE', 'ACCOUNT_ABSORB') THEN
+        -- Hash the supplied and expected MACs before comparing their bytes.
+        SELECT EXISTS (
+            SELECT FROM lifecycle_private.sweep_key k
+            WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
+                concat_ws(':', 'person_row_sweep', rule, subject_id, COALESCE(other_id::text, '-'),
+                          pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
+                'UTF8'))), 'hex'), 'UTF8'))
+                = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))
+        ) INTO admitted;
+    END IF;
+    IF rule = 'WORKSPACE_PURGE' THEN
+        -- subject_id is the purged workspace. A soft purge keeps the workspace row, so no cascade fires.
+        IF subject_id IS NULL THEN
+            RAISE EXCEPTION 'person_row_sweep: WORKSPACE_PURGE needs the workspace' USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        IF NOT admitted THEN
+            RAISE EXCEPTION 'person_row_sweep: lifecycle admission required'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        -- A personal space is purged only by its owner's erasure, which suspends it first.
+        PERFORM FROM public.workspace w
+        WHERE w.id = subject_id
+          AND ((w.kind = 'TEAM' AND w.status IN ('ACTIVE', 'SUSPENDED')) OR (w.kind = 'PERSONAL' AND w.status = 'SUSPENDED'))
+        FOR UPDATE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'person_row_sweep: workspace is unavailable for purge'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        -- After the feedback, so no delete of feedback keeps another place.
+        DELETE FROM public.feedback_copy_location WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- Its versions and its people go with each plan.
+        DELETE FROM public.mentoring_plan WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        DELETE FROM public.captured_version WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        DELETE FROM public.captured_work WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+    ELSIF rule = 'EXPIRED_EXPORTS' THEN
+        -- cutoff is now: a ready export past its expiry loses its payload. A cutoff in the future counts as now.
+        IF cutoff IS NULL THEN
+            RAISE EXCEPTION 'person_row_sweep: EXPIRED_EXPORTS needs the cutoff' USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        -- One call expires at most 100 exports, by expiry and key. Account erasure locks the account before its
+        -- exports, so a busy account is skipped, and so is an export that another transaction holds: the job commits
+        -- each call and calls again, and its next run retries what it skipped (ExportRetentionSweeper). The bound is a
+        -- variable, so the ready-expiry index can range on it.
+        bound := LEAST(cutoff, statement_timestamp());
+        WITH due AS MATERIALIZED (
+            SELECT x.id FROM public.account_export x JOIN public.account a ON a.id = x.account_id
+            WHERE x.status = 'READY' AND x.expires_at < bound AND a.status IN ('UNCLAIMED', 'ACTIVE', 'BLOCKED')
+            ORDER BY x.expires_at, x.id
+            LIMIT 100
+            FOR UPDATE OF x SKIP LOCKED
+            FOR SHARE OF a SKIP LOCKED
+        )
+        UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
+        FROM due
+        WHERE x.id = due.id;
+        GET DIAGNOSTICS changed = ROW_COUNT;
+    ELSIF rule = 'EXPIRED_CAPTURES' THEN
+        -- cutoff is now: a captured version past its expiry goes, and its work with the last one. A cutoff in the future
+        -- counts as now.
+        IF cutoff IS NULL THEN
+            RAISE EXCEPTION 'person_row_sweep: EXPIRED_CAPTURES needs the cutoff' USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        -- One call deletes at most 20 versions, each with its content, and skips what another transaction holds: the job
+        -- commits each call and calls again, and its next run retries what it skipped (CapturedWorkExpirySweeper).
+        bound := LEAST(cutoff, statement_timestamp());
+        WITH due AS MATERIALIZED (
+            SELECT v.id FROM public.captured_version v
+            WHERE v.expires_at <= bound
+            ORDER BY v.expires_at, v.id
+            LIMIT 20
+            FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM public.captured_version v USING due WHERE v.id = due.id;
+        GET DIAGNOSTICS changed = ROW_COUNT;
+        -- A capture locks its work before it adds a version. So once a work is locked here, no version can join it, and
+        -- the delete, a statement of its own, sees each version that committed before the lock.
+        SELECT array_agg(e.id) INTO emptied FROM (
+            SELECT w.id FROM public.captured_work w
+            WHERE NOT EXISTS (SELECT FROM public.captured_version v WHERE v.work_id = w.id)
+            ORDER BY w.id
+            LIMIT 100
+            FOR UPDATE SKIP LOCKED
+        ) e;
+        DELETE FROM public.captured_work w
+        WHERE w.id = ANY(emptied) AND NOT EXISTS (SELECT FROM public.captured_version v WHERE v.work_id = w.id);
+    ELSIF rule = 'ACCOUNT_ABSORB' THEN
+        -- subject_id is the absorbed account and other_id the account that claimed it. The Mentor of the claiming account
+        -- takes the conversations over in the session store.
+        IF subject_id IS NULL OR other_id IS NULL OR subject_id = other_id THEN
+            RAISE EXCEPTION 'person_row_sweep: ACCOUNT_ABSORB needs two different accounts'
+                USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        IF NOT admitted THEN
+            RAISE EXCEPTION 'person_row_sweep: lifecycle admission required'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        -- Only an unclaimed account is absorbed, by an account that its verified owner signs in to. Both rows are locked
+        -- in id order, as the account service locks them, so a concurrent claim cannot change either status.
+        PERFORM FROM public.account a WHERE a.id IN (subject_id, other_id) ORDER BY a.id FOR UPDATE;
+        IF NOT EXISTS (SELECT FROM public.account a WHERE a.id = subject_id AND a.status = 'UNCLAIMED')
+           OR NOT EXISTS (SELECT FROM public.account a WHERE a.id = other_id AND a.status IN ('ACTIVE', 'BLOCKED')) THEN
+            RAISE EXCEPTION 'person_row_sweep: only an unclaimed account is absorbed, by an active or blocked account'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        UPDATE public.artifact_dependency SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.feedback_copy_location SET person_account_id = other_id WHERE person_account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- Where both accounts have a record of one review, the claiming account's record takes the stronger state.
+        UPDATE public.review_feedback kept SET state = other.state, reason = other.reason, changed_at = other.changed_at
+        FROM public.review_feedback other
+        WHERE kept.account_id = other_id AND other.account_id = subject_id
+          AND other.review_id = kept.review_id AND other.workspace_id = kept.workspace_id
+          AND ((kept.state = 'OPEN' AND other.state <> 'OPEN') OR (kept.state = 'SILENT' AND other.state = 'FEEDBACK'));
+        DELETE FROM public.review_feedback other USING public.review_feedback kept
+        WHERE other.account_id = subject_id AND kept.account_id = other_id
+          AND kept.review_id = other.review_id AND kept.workspace_id = other.workspace_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.review_feedback SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- A plan that names both accounts keeps the row of the claiming account.
+        DELETE FROM public.mentoring_plan_person p WHERE p.account_id = subject_id
+            AND EXISTS (SELECT FROM public.mentoring_plan_person k
+                        WHERE k.plan_id = p.plan_id AND k.role = p.role AND k.account_id = other_id);
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.mentoring_plan_person SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.learning_goal SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- For the same target, what the claiming account says is the newer wish. A row that takes in another one keeps
+        -- its id: a later deletion names both, so a backup from before this merge does not bring one back.
+        UPDATE public.feedback_preference k SET joined_ids = k.joined_ids || p.id || p.joined_ids
+        FROM public.feedback_preference p
+        WHERE p.account_id = subject_id AND k.account_id = other_id
+          AND p.on_kind IS NOT DISTINCT FROM k.on_kind AND p.on_id IS NOT DISTINCT FROM k.on_id;
+        DELETE FROM public.feedback_preference p USING public.feedback_preference k
+        WHERE p.account_id = subject_id AND k.account_id = other_id
+          AND p.on_kind IS NOT DISTINCT FROM k.on_kind AND p.on_id IS NOT DISTINCT FROM k.on_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.feedback_preference SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- Both notes are the same person's words, so neither is lost.
+        UPDATE public.own_note k SET text = k.text || E'\n\n' || p.text, revision = k.revision + 1,
+            joined_ids = k.joined_ids || p.id || p.joined_ids
+        FROM public.own_note p WHERE k.account_id = other_id AND p.account_id = subject_id;
+        DELETE FROM public.own_note p WHERE p.account_id = subject_id
+            AND EXISTS (SELECT FROM public.own_note k WHERE k.account_id = other_id);
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.own_note SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+    ELSIF rule = 'EXPORT_SOURCES_CHANGED' THEN
+        IF pg_catalog.pg_trigger_depth() = 0 THEN
+            RAISE EXCEPTION 'person_row_sweep: EXPORT_SOURCES_CHANGED runs only from the triggers of its sources'
+                USING ERRCODE = 'insufficient_privilege';
+        END IF;
+        IF subject_id IS NOT NULL THEN
+            -- Keep publication behind an open source change, but leave export row locks until all source writes finish.
+            PERFORM pg_catalog.pg_advisory_xact_lock_shared(
+                pg_catalog.hashtext('account-export-sources'), pg_catalog.hashtext(CAST(subject_id AS text)) & 63);
+            INSERT INTO lifecycle_private.export_expiry_queue (transaction_id, account_id)
+            VALUES (pg_current_xact_id(), subject_id) ON CONFLICT DO NOTHING;
+        ELSE
+            -- The first deferred trigger drains this transaction's owners.
+            -- See "Account export locks" in docs/contributor/transactions.mdx.
+            WITH owners AS (
+                DELETE FROM lifecycle_private.export_expiry_queue
+                WHERE transaction_id = pg_current_xact_id()
+                RETURNING account_id
+            ), due AS MATERIALIZED (
+                SELECT x.id FROM public.account_export x
+                WHERE x.status = 'READY' AND x.account_id IN (SELECT account_id FROM owners)
+                ORDER BY x.id
+                FOR UPDATE OF x
+            )
+            UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
+            FROM due WHERE x.id = due.id;
+            GET DIAGNOSTICS changed = ROW_COUNT;
+        END IF;
+    ELSE
+        RAISE EXCEPTION 'person_row_sweep: unknown rule %', rule USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    RETURN changed;
+END
+$$;
+-- A deferred trigger calls this at the commit of each write to review_item. Its check of the job goes with the job.
+CREATE OR REPLACE FUNCTION public.check_review_item_scope(p_review uuid, p_practice bigint, p_item bigint) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+DECLARE a public.review_item%ROWTYPE; v public.review%ROWTYPE;
+BEGIN
+ SELECT * INTO a FROM public.review_item WHERE review_id=p_review AND practice_id=p_practice AND item_id=p_item;
+ IF NOT FOUND THEN RETURN; END IF;
+ SELECT * INTO v FROM public.review WHERE id=a.review_id AND workspace_id=a.workspace_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'assignment review is outside workspace' USING ERRCODE='23503'; END IF;
+ IF a.item_id<>v.item_id THEN
+  RAISE EXCEPTION 'assignment is outside review scope' USING ERRCODE='23514'; END IF;
+END $$;
+CREATE OR REPLACE FUNCTION public.erasure_export_owners(selections jsonb)
+ RETURNS SETOF bigint
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'pg_temp'
+AS $function$
+    SELECT owner.account_id FROM (
+        SELECT f.person_account_id AS account_id FROM public.feedback f
+        WHERE f.id IN (SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
+                       FROM jsonb_array_elements(COALESCE(selections -> 'feedback' -> 'rows', '[]'::jsonb)) frozen(row))
+        UNION
+        -- A copy in a conversation belongs to the developer of its feedback: the write fence allowed no other reader.
+        SELECT f.person_account_id FROM public.feedback_copy fc
+        JOIN public.feedback f ON f.id = fc.feedback_id AND f.workspace_id = fc.workspace_id
+        WHERE fc.kind = 'CHAT_TURN'
+          AND fc.id IN (SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
+                        FROM jsonb_array_elements(COALESCE(selections -> 'feedback_copy' -> 'rows', '[]'::jsonb)) frozen(row))
+    ) owner
+    WHERE owner.account_id IS NOT NULL
+    ORDER BY 1
+$function$;
+CREATE OR REPLACE FUNCTION public.guard_feedback_copy_fence()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+ IF OLD.kind <> 'CHAT_TURN' AND
+    ROW(NEW.id,NEW.workspace_id,NEW.feedback_id,NEW.position,NEW.body,NEW.path,NEW.start_line,NEW.end_line,NEW.side)
+    IS DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.feedback_id,OLD.position,OLD.body,OLD.path,OLD.start_line,OLD.end_line,OLD.side)
+    AND EXISTS (SELECT FROM public.comment_receipts(OLD.workspace_id,ARRAY[OLD.id]) p WHERE p.write_started_at IS NOT NULL) THEN
+  RAISE EXCEPTION 'physical write fence is immutable' USING ERRCODE='55000';
+ END IF;
+ IF OLD.chat_write_started_at IS NOT NULL THEN
+  IF NEW.chat_write_started_at IS DISTINCT FROM OLD.chat_write_started_at OR
+     ROW(NEW.id,NEW.workspace_id,NEW.feedback_id,NEW.position,NEW.chat_write_key,NEW.path,NEW.start_line,NEW.end_line,NEW.side)
+     IS DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.feedback_id,OLD.position,OLD.chat_write_key,OLD.path,OLD.start_line,OLD.end_line,OLD.side) THEN
+   RAISE EXCEPTION 'physical write fence is immutable' USING ERRCODE='55000';
+  END IF;
+  IF NEW.body IS DISTINCT FROM OLD.body THEN
+   RAISE EXCEPTION 'physical copy words are immutable' USING ERRCODE='55000';
+  END IF;
+  IF OLD.kind='CHAT_TURN' AND OLD.chat_posted_at IS NULL AND NEW.chat_posted_at IS NOT NULL THEN
+   RAISE EXCEPTION 'feedback in a conversation is a row of the plan' USING ERRCODE='55000';
+  END IF;
+ ELSIF NEW.chat_write_started_at IS NOT NULL AND NEW.kind='CHAT_TURN' THEN
+  RAISE EXCEPTION 'feedback in a conversation is a row of the plan' USING ERRCODE='55000';
+ END IF;
+ IF OLD.kind<>NEW.kind AND NOT(OLD.kind='LINE_NOTE' AND NEW.kind='FILE_NOTE') THEN RAISE EXCEPTION 'copy form cannot change except acknowledged fallback' USING ERRCODE='55000'; END IF;
+ IF OLD.chat_posted_at IS NOT NULL AND NEW.chat_posted_at IS DISTINCT FROM OLD.chat_posted_at THEN
+  RAISE EXCEPTION 'physical write receipt is immutable' USING ERRCODE='55000';
+ END IF;
+ RETURN NEW;
+END $function$;
+
+-- The words of the calls go with their tables, so nothing is left to erase when a feedback is deleted.
+DROP TRIGGER feedback_erases_call_content ON public.feedback;
+
+DROP FUNCTION public.conversation_receipt_words(bigint, uuid, uuid, uuid),
+    public.mentoring_due_work(text, bigint, bigint, timestamptz, uuid, bigint[], bigint[], integer),
+    public.mentor_erase_workspace(bigint), public.mentor_review_boards(bigint, bigint, integer), public.mentor_call_source(uuid, bigint),
+    public.review_steps_of_jobs(uuid[]), public.erase_review_steps(bigint, uuid[]),
+    public.clear_review_steps(bigint, uuid[], uuid), public.expire_review_steps(timestamptz, integer), public.close_review_steps(bigint, uuid),
+    public.clear_earlier_result_calls(bigint, uuid[]), public.person_review_feedback_calls(), public.erase_person_review_feedback_calls(),
+    public.forget_feedback_calls(bigint, uuid, bigint, text, uuid), public.clear_feedback_call_content();
+DROP TABLE public.conversation_entry,
+    public.conversation_turn,
+    public.conversation,
+    public.personal_goal,
+    public.mentor_check_in,
+    public.review_step,
+    public.review_attempt_input,
+    public.person_evidence_copy,
+    public.review_job,
+    public.agent_sandbox,
+    public.attempt_public_key,
+    public.agent_run,
+    public.mentor_attempt_basis_edge,
+    public.mentor_attempt_basis,
+    public.mentor_attempt,
+    public.mentor_event,
+    public.mentor_request,
+    public.mentor_board_owner;
+-- The functions of their triggers.
+DROP FUNCTION public.guard_agent_run(), public.enforce_review_job_run(), public.guard_agent_sandbox(), public.enforce_conversation_turn_run(),
+    public.forget_conversation_turn_run(), public.settle_agent_run_calls(), public.enforce_agent_run_subject_outcome(),
+    public.guard_review_job_handed_off_run(), public.enforce_handed_off_run(), public.revoke_report_draft_sandbox(),
+    public.guard_authorization_stamp(), public.account_export_message_changed(), public.account_export_messages_deleted(),
+    public.personal_goal_export_changed(), public.guard_run_account(), public.feedback_call_export_changed();
+-- An erasure that is open at the upgrade may name a store on a dropped table, and a server refuses a store that it does
+-- not know. The next pass of the request selects the rows of the new stores. A completed request keeps its receipt.
+ALTER TABLE public.person_data_request DISABLE TRIGGER trg_person_data_request_reselected_exports;
+UPDATE public.person_data_request r SET
+    selections_json = (r.selections_json::jsonb - gone.stores)::text,
+    counts_json = (r.counts_json::jsonb - gone.stores)::text,
+    completed_json = (r.completed_json::jsonb - gone.stores)::text
+FROM (SELECT ARRAY['conversation', 'conversation_turn', 'conversation_entry', 'conversation_entry_feedback_copy',
+    'conversation_entry_tool_result_copy', 'mentor_check_in', 'person_evidence_copy', 'review_attempt_input', 'review_step',
+    'review_job', 'agent_run'] AS stores) gone
+WHERE r.state IN ('PREVIEW', 'ERASING', 'FAILED') AND (jsonb_exists_any(r.selections_json::jsonb, gone.stores)
+    OR jsonb_exists_any(r.counts_json::jsonb, gone.stores) OR jsonb_exists_any(r.completed_json::jsonb, gone.stores));
+ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_reselected_exports;
+-- The listeners and the jobs of the earlier engine.
+DELETE FROM public.event_publication WHERE listener_id LIKE 'de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion.billTakenBack(%';
+DELETE FROM public.shedlock WHERE name IN ('practice-job-completion', 'agent-job-retention');
 ]]></sql>
         <rollback><stop>Restore the verified pre-upgrade database backup.</stop></rollback>
     </changeSet>
