@@ -112,6 +112,7 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0203](0203-a-review-is-one-workflow-file-and-the-server-refuses-only-rights-identity-shape-and-false-quotes.md) A review is one workflow file, and the server refuses only rights, identity, shape and false quotes.
 
 - [0204](0204-each-code-import-belongs-to-one-connection.md) Each code import belongs to one connection.
+- [0205](0205-work-shows-the-work-and-puts-no-number-beside-a-person.md) Work shows the work and puts no number beside a person.
 
 ### Not built yet
 
