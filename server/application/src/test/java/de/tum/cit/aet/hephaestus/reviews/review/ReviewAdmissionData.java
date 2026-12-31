@@ -43,7 +43,6 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.test.context.TestComponent;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -57,7 +56,6 @@ public class ReviewAdmissionData {
     private final ResultAdmission admission;
     private final FeedbackModeQuery modes;
     private final JsonMapper json;
-    private final JdbcClient jdbc;
     private final PracticeVersionService versions;
     private final ReviewIntegrationData resultData;
 
