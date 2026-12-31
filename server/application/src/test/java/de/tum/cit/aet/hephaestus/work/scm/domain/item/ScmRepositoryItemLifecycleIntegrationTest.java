@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -65,6 +66,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
+    private static final String GITLAB = "https://gitlab.example.test";
+
     @Autowired
     private SyncTargetProvider syncTargets;
 
@@ -214,9 +217,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         mirroredPull(fixture.repository(), 1);
         mirroredIssue(fixture.repository(), 2, false);
         var unrelated = type == IdentityProviderType.GITHUB ? IdentityProviderType.GITLAB : IdentityProviderType.GITHUB;
-        var stranger = connectedWorkspace(
-                unrelated,
-                unrelated == IdentityProviderType.GITHUB ? "https://github.com" : "https://gitlab.example.test");
+        var stranger =
+                connectedWorkspace(unrelated, unrelated == IdentityProviderType.GITHUB ? "https://github.com" : GITLAB);
 
         reconcile(monitor(stranger, fixture.repository()), fixture.repository());
 
@@ -498,6 +500,29 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(named(issue)).isNull();
     }
 
+    /** A stopped GitLab project keeps its item. Its review choice goes when the last connection stops it. */
+    @Test
+    void shouldKeepTheReviewChoiceUntilTheLastConnectionStopsAGitLabProject() {
+        var fixture = fixture(IdentityProviderType.GITLAB);
+        var repository = fixture.repository();
+        var first = monitor(fixture.workspace(), repository);
+        reconcile(first, repository);
+        var second = secondMonitor(fixture);
+        reconcile(second, repository);
+        long itemId = repositoryItemId(fixture);
+        choose(fixture.workspace(), itemId);
+
+        stopRetained(first, repository);
+
+        assertActive(fixture.workspace(), itemId, true);
+        assertThat(isChosen(itemId)).isTrue();
+
+        stopRetained(second, repository);
+
+        assertActive(fixture.workspace(), itemId, true);
+        assertThat(isChosen(itemId)).isFalse();
+    }
+
     /**
      * The sync still reads that the repository is monitored, while a stop removes the monitor and has not committed. The
      * sync does not wait for it, so it cannot write with its old answer: it is refused, and the next one finds no monitor.
@@ -524,8 +549,11 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     private Monitor secondMonitor(Fixture fixture) {
+        boolean gitHub = fixture.repository().gitHub();
         var second = new Connection(
-                fixture.workspace().getId(), IntegrationKind.GITHUB, new GitHubAppConfig(randomId(), null));
+                fixture.workspace().getId(),
+                gitHub ? IntegrationKind.GITHUB : IntegrationKind.GITLAB,
+                gitHub ? new GitHubAppConfig(randomId(), null) : new GitLabConfig(GITLAB, randomId(), null));
         ConnectionFixtures.confirmRoot(second, new Connection.Root(randomId(), AccountType.ORG, "second", null));
         ConnectionFixtures.reachState(second, ConnectionState.ACTIVE);
         long connection =
@@ -538,6 +566,14 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             jdbc.update("DELETE FROM " + repository.connectedTable() + " WHERE id=?", monitor.id());
             confirm(monitor, repository);
+        });
+    }
+
+    private void stopRetained(Monitor monitor, Place repository) {
+        transactions.executeWithoutResult(status -> {
+            jdbc.update("DELETE FROM " + repository.connectedTable() + " WHERE id=?", monitor.id());
+            lifecycle.onMonitoringChanged(new RepositoryMonitoringChangedEvent(
+                    monitor.workspaceId(), monitor.connectionId(), List.of(repository.id()), true));
         });
     }
 
@@ -922,7 +958,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     private Fixture fixture(IdentityProviderType type) {
-        String url = type == IdentityProviderType.GITHUB ? "https://github.com" : "https://gitlab.example.test";
+        String url = type == IdentityProviderType.GITHUB ? "https://github.com" : GITLAB;
         var provider = providers
                 .findByTypeAndServerUrl(type, url)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, url)));
