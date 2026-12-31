@@ -12,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -24,7 +25,13 @@ import org.jspecify.annotations.Nullable;
  * empty until the first complete list of labels gives it.
  */
 @Entity(name = "GitLabLabel")
-@Table(schema = "gitlab", name = "label")
+@Table(
+        schema = "gitlab",
+        name = "label",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uq_label",
+                        columnNames = {"provider_id", "native_id"}))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -48,6 +55,7 @@ public class GitLabLabel {
     @ToString.Exclude
     private @Nullable Group group;
 
+    @Column(nullable = false)
     private String name;
 
     private @Nullable String color;

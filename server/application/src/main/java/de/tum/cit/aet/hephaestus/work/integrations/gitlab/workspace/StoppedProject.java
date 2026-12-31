@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -14,7 +15,13 @@ import org.jspecify.annotations.Nullable;
 
 /** A project that the workspace stopped on one connection. The stop outlives the mirror. */
 @Entity
-@Table(schema = "gitlab", name = "stopped_project")
+@Table(
+        schema = "gitlab",
+        name = "stopped_project",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uk_stopped_project",
+                        columnNames = {"workspace_id", "connection_id", "provider_id", "native_id"}))
 @Getter
 @NoArgsConstructor
 class StoppedProject {

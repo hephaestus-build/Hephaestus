@@ -12,6 +12,7 @@ import jakarta.persistence.ForeignKey;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.util.Map;
 import java.util.Objects;
 import lombok.Getter;
@@ -28,7 +29,13 @@ import org.jspecify.annotations.Nullable;
  * discussion is empty until the sync reads it.
  */
 @Entity
-@Table(schema = "gitlab", name = "note")
+@Table(
+        schema = "gitlab",
+        name = "note",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uq_note",
+                        columnNames = {"provider_id", "native_id"}))
 @Getter
 @Setter
 @NoArgsConstructor

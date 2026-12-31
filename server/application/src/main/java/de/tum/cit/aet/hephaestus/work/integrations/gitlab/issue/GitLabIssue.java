@@ -21,6 +21,7 @@ import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Locale;
@@ -37,7 +38,13 @@ import org.jspecify.annotations.Nullable;
  * first read.
  */
 @Entity(name = "GitLabIssue")
-@Table(schema = "gitlab", name = "issue")
+@Table(
+        schema = "gitlab",
+        name = "issue",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uq_issue",
+                        columnNames = {"provider_id", "native_id"}))
 @Getter
 @Setter
 @NoArgsConstructor

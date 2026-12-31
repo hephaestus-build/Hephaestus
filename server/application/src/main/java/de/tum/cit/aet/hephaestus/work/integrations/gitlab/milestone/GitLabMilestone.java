@@ -16,6 +16,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -26,7 +27,13 @@ import org.jspecify.annotations.Nullable;
 
 /** A milestone of exactly one project or one group. */
 @Entity(name = "GitLabMilestone")
-@Table(schema = "gitlab", name = "milestone")
+@Table(
+        schema = "gitlab",
+        name = "milestone",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uq_milestone",
+                        columnNames = {"provider_id", "native_id"}))
 @Getter
 @Setter
 @NoArgsConstructor

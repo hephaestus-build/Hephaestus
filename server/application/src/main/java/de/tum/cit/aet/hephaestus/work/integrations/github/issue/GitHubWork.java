@@ -72,6 +72,7 @@ public abstract class GitHubWork extends GitHubEntity {
     @Setter(AccessLevel.NONE)
     private boolean authoredTextErased;
 
+    @ColumnDefault("false")
     private boolean isLocked;
 
     private @Nullable Instant closedAt;
