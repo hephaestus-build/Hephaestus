@@ -75,7 +75,7 @@ public class GitLabMilestoneProcessor {
                     .orElse(null);
             if (copy != null && milestone == null) {
                 milestone = copy;
-            } else if (copy != null) {
+            } else if (copy != null && milestone != null) {
                 long to = milestone.getId();
                 milestones.moveWork(copy.getId(), to);
                 milestones.deleteById(copy.getId());

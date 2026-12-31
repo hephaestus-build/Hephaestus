@@ -56,7 +56,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
     private final ApplicationEventPublisher events;
 
     @PersistenceContext
-    private EntityManager entityManager;
+    private @Nullable EntityManager entityManager;
 
     public GitLabNoteProcessor(
             GitLabUserService gitLabUserService,
@@ -177,7 +177,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
         }
 
         boolean created = stored == null;
-        Note note = created ? newNote(data, parent) : stored;
+        Note note = stored == null ? newNote(data, parent) : stored;
         Set<String> changed = write(note, data, author);
         Note saved = notes.save(note);
         publish(saved, data, created, changed, context, read);
@@ -238,7 +238,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
         if (held != null && nativeId.equals(held.getNativeId())) return;
         Discussion named = discussions.find(note.getWork().getId(), nativeId).orElse(null);
         if (named == null) {
-            named = held != null && held.getNativeId() == null ? held : new Discussion(note.getWork());
+            named = held != null && held.getNativeId() == null ? held : Discussion.on(note.getWork());
             named.setNativeId(nativeId);
             if (named.getCreatedAt() == null) {
                 named.setCreatedAt(note.getCreatedAt());
@@ -354,7 +354,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
     private void withhold(Note note, EventContext context) {
         if (notes.withhold(note.getId()) == 0) return;
         // The session must hold no words that a later flush could write.
-        entityManager.refresh(note);
+        Objects.requireNonNull(entityManager).refresh(note);
         GitLabWork parent = note.getWork();
         events.publishEvent(
                 note.isOnChanges()

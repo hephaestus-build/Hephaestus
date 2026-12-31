@@ -25,7 +25,7 @@ public class MergeRequestWriter {
     private final MergeRequestRepository mergeRequests;
 
     @PersistenceContext
-    private EntityManager entityManager;
+    private @Nullable EntityManager entityManager;
 
     /** The counts that a write carries. A webhook carries none. */
     public record Counts(
@@ -81,7 +81,7 @@ public class MergeRequestWriter {
         apply(row, change);
         MergeRequest saved = mergeRequests.saveAndFlush(row);
         // The database empties the words of an erased author. No listener may read the words that were sent.
-        entityManager.refresh(saved);
+        Objects.requireNonNull(entityManager).refresh(saved);
         return new Result(saved, true);
     }
 

@@ -145,8 +145,8 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                                         incoming.truncatedTo(ChronoUnit.SECONDS), stored.getDeletedAt())))) return null;
         boolean filling = !row.created() && stored.getTitle() == null;
         if (ProviderStateVersion.isOlder(incoming, stored.getUpdatedAt())
-                || (!filling || stored.isConfidential())
-                        && ProviderStateVersion.cannotReplace(incoming, stored.getUpdatedAt())) {
+                || ((!filling || stored.isConfidential())
+                        && ProviderStateVersion.cannotReplace(incoming, stored.getUpdatedAt()))) {
             return stored.getDeletedAt() != null || filling ? null : new Processed(stored, true, payload(stored));
         }
         var previous = row.created() || filling ? null : payload(stored);
