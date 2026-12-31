@@ -442,7 +442,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         var client = mock(GitLabGraphQlClientProvider.class);
         // So few requests are left that a page is at its smallest.
         when(client.getRateLimitRemaining(id)).thenReturn(1);
-        when(client.forScope(eq(id), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
+        var gitLab = ScriptedGraphQlClient.of(request -> {
             var project = switch (request.document()) {
                 case "GetProjectIssues" -> Map.of("issues", work("Issue", request, last, asked));
                 case "GetProjectMergeRequests" -> Map.of("mergeRequests", work("MergeRequest", request, last, asked));
@@ -471,7 +471,9 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
             var named = new HashMap<String, Object>(project);
             named.put("id", "gid://gitlab/Project/901");
             return Mono.just(GraphQlResponses.of(Map.of("project", named), List.of()));
-        }));
+        });
+        when(client.forScope(eq(id), any())).thenReturn(gitLab);
+        when(client.forConnection(eq(id), any(), any())).thenReturn(gitLab);
         var lists = new GitLabListReader(client, graphQlResponseHandler, gitLabProperties);
         new GitLabIssueSyncService(
                         client,
