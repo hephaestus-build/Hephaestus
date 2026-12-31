@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.SettleFeedbackSendRequestDTO;
@@ -22,6 +23,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** Who may say over HTTP whether a comment that nobody could confirm is on the work. */
@@ -41,6 +43,9 @@ class FeedbackPlanControllerIntegrationTest extends AbstractWorkspaceIntegration
     @Autowired
     private MonitoredPullRequestData monitored;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     private ReviewIntegrationData.Scenario scenario;
     private long ws;
     private long item;
@@ -50,6 +55,13 @@ class FeedbackPlanControllerIntegrationTest extends AbstractWorkspaceIntegration
         scenario = monitored.of(data.scenario());
         ws = scenario.workspace().getId();
         item = scenario.item().getId();
+        // The plan of work in a repository that the workspace cannot read has no reader.
+        assertThat(jdbc.update("""
+                UPDATE repository_to_monitor SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
+                    proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
+                    public_observation_at = statement_timestamp(), %s
+                WHERE workspace_id = ?
+                """.formatted(WITH_CURRENT_ACCESS), ws)).isOne();
         String author = People.person(Objects.requireNonNull(scenario.account().getId()));
         var entry = new EntryKey(UUID.randomUUID(), author, Place.WORK);
         plans.reviewCompleted(
