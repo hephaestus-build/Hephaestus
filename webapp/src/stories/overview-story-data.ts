@@ -1,5 +1,4 @@
-import type { ActivityPeople, SourceActivitySummary } from "@/api/types.gen";
-import { activitySources } from "@/areas/work/activity/activity-source";
+import type { SourceActivitySummary } from "@/api/types.gen";
 import { type OverviewReads, overviewFromReads } from "@/areas/work/overview/overview-reads";
 import { adapters, byProvider, workType } from "@/integrations/registry";
 
@@ -98,21 +97,9 @@ export const NO_CODE_YEAR = [
 	...CHAT_YEAR,
 	...yearOfDays(DOCS.provider, "outline.document", { one: "document", many: "documents" }, [14, 4]),
 ];
-export const noCodeSources = activitySources(
-	[
-		{ origin: CHAT, url: "https://acme.slack.com" },
-		{ origin: DOCS, url: "https://docs.acme.example" },
-	].map((tool) => ({
-		availability: "AVAILABLE" as const,
-		kind: "tool",
-		noun: { one: "tool", many: "tools" },
-		...tool,
-	})),
-);
 
 /** The overview as the route makes it from its reads, with each tool's words as the tool gives them. */
 export function overviewOf(reads: {
-	people?: ActivityPeople;
 	summary?: SourceActivitySummary;
 	years?: OverviewReads["years"];
 	sources?: OverviewReads["sources"];
@@ -134,9 +121,5 @@ export const toolCardNames = (page: HTMLElement) =>
 		(name) => TOOL_NAMES.includes(name),
 	);
 
-/** The five tools of the story world as the sources of a workspace, for the filter of the tool. */
-export const worldSources = TOOLS.map((provider) => ({
-	provider,
-	sourceKey: provider.toLowerCase(),
-	name: byProvider.get(provider)?.name ?? provider,
-}));
+/** The five tools of the story world, for the filter of the tool. */
+export const worldTools = TOOLS.map((key) => ({ key, name: byProvider.get(key)?.name ?? key }));

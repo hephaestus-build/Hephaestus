@@ -1,5 +1,4 @@
 import type { Practice, PracticeGroup, PracticeReleaseProposal } from "@/api/types.gen";
-import { mockScan } from "@/areas/practices/admin/practice-editor/fixtures";
 import {
 	definitionOf,
 	mockPracticeOf,
@@ -74,7 +73,6 @@ export const mockPractices: Practice[] = [
 			reviewOn: { events: ["scm.pull_request.opened", "scm.pull_request.synchronized"], state: {} },
 			criteria:
 				"## Test Coverage\n\nChecks that new code includes appropriate test coverage. Critical paths and edge cases should be tested.",
-			scan: mockScan,
 		}),
 	}),
 ];

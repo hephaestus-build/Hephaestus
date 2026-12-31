@@ -9,17 +9,18 @@ import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Argum
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueComment;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.util.HashMap;
@@ -49,43 +50,28 @@ public class GitHubIssueCommentSyncService {
     private final RepositoryRepository repositoryRepository;
     private final SourceWrites sourceWrites;
     private final GitHubReads reads;
-    private static final int PARENT_REPAIR_CHUNK = 1000;
 
     /**
-     * Moves this repository's comments from issue rows a stored GitHub pull request contradicts to that pull
-     * request, from what is already stored and with no provider call. The ceiling is fixed when the pass starts,
-     * each chunk commits on its own and starts after the last id the previous one covered; comments stored after
-     * the start wait for the next pass.
-     *
-     * @return the number of comments moved
+     * @param startsReviews whether a review command in a comment that is new here starts a review. The history passes
+     *                      false: its comments are old.
      */
-    public int repairCanonicalParents(long repositoryId) {
-        long ceiling = commentProcessor.canonicalParentCeiling(repositoryId);
-        long after = 0;
-        int moved = 0;
-        while (after < ceiling) {
-            var chunk = commentProcessor.moveToCanonicalParents(repositoryId, after, ceiling, PARENT_REPAIR_CHUNK);
-            moved += chunk.moved();
-            if (chunk.lastId() <= after) break;
-            after = chunk.lastId();
-        }
-        if (moved > 0) {
-            log.info("Moved comments to their pull request: repositoryId={}, comments={}", repositoryId, moved);
-        }
-        return moved;
-    }
-
-    public SyncResult syncRemainingComments(Long scopeId, PullRequest pull, @Nullable String startCursor) {
-        return comments(scopeId, pull, startCursor, null);
+    public SyncResult syncRemainingComments(
+            Long scopeId, PullRequest pull, @Nullable String startCursor, boolean startsReviews) {
+        return comments(scopeId, pull, startCursor, null, startsReviews);
     }
 
     /** Keep the grant of the issue pass. No request may follow a reconnect. */
     public SyncResult syncIssueComments(Grant grant, Issue issue, String startCursor) {
-        return comments(grant.connection().workspaceId(), issue, startCursor, grant);
+        return comments(grant.connection().workspaceId(), issue, startCursor, grant, false);
     }
 
     /** Each page is read outside a transaction and stored in its own fenced write, so a stop keeps the pages before it. */
-    private SyncResult comments(long scopeId, Issue issue, @Nullable String startCursor, @Nullable Grant issueGrant) {
+    private SyncResult comments(
+            long scopeId,
+            GitHubWork issue,
+            @Nullable String startCursor,
+            @Nullable Grant issueGrant,
+            boolean startsReviews) {
         if (issue == null || issue.getRepository() == null) {
             log.warn(
                     "Skipped remaining comment sync: reason=issueOrRepositoryNull, issueId={}",
@@ -119,13 +105,13 @@ public class GitHubIssueCommentSyncService {
         var stop = reads.pages(
                 grant, ListQuery.nodes(document, parent + ".comments", GHIssueComment.class), args, page -> {
                     var source = page.grant().connection();
-                    String head = issueGrant == null
-                            ? page.answer()
-                                    .at("/repository/pullRequest/headRefOid")
-                                    .stringValue(null)
-                            : null;
-                    var read = issueGrant == null
-                            ? new CommentRead(head, true, source.connectionId())
+                    var read = startsReviews
+                            ? new CommentRead(
+                                    page.answer()
+                                            .at("/repository/pullRequest/headRefOid")
+                                            .stringValue(null),
+                                    true,
+                                    source.connectionId())
                             : CommentRead.UNCONFIRMED;
                     if (!page.items().isEmpty())
                         stored.addAndGet(sourceWrites.write(

@@ -3,6 +3,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { getWorkCountsOptions, getWorkDurationsOptions } from "@/api/@tanstack/react-query.gen";
 import type { Tool } from "@/api/types.gen";
 import { periodUtcDays } from "@/areas/work/activity/activity-period";
+import { codeReviewsOf, mergedQuery, reviewedQuery } from "@/areas/work/overview/code-reviews";
 import { MERGE_MEASURES, mergeTimeQuery, mergeTimesOf } from "@/areas/work/overview/merge-times";
 import { type CountedType, openWorkOf, openWorkQuery } from "@/areas/work/overview/open-work";
 import type { Noun } from "@/areas/work/overview/work-overview";
@@ -12,42 +13,19 @@ import {
 	yearTypesOf,
 	yearWeeksQuery,
 } from "@/areas/work/overview/year-calendars";
+import { toolKey } from "@/areas/work/work-address";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { capitalise } from "@/lib/text";
-
-interface CountedPage {
-	/** The tools of the workspace with their types, as the read of the tools gives them. */
-	tools: readonly Tool[];
-	/** The connections that the page can show, and the keys of those that it reads now. */
-	selection: {
-		choices: readonly { provider: string; sourceKey: string }[];
-		codeSources: readonly string[];
-		otherSources: readonly string[];
-	};
-	search: { team?: string; repo?: readonly string[] };
-}
 
 /** A counted type with its tool's word for one and for many in a sentence. */
 interface NamedType extends CountedType {
 	noun: Noun;
 }
 
-/**
- * The types of work that a page counts, in the order and the words of their tools. A count takes a type of
- * a tool: it has no team, no repository and no single connection. A page that is narrowed to one
- * of them has no such count, as the count would be wider than the page.
- */
-export function countedTypes({ tools, selection, search }: CountedPage): NamedType[] {
-	if (search.team !== undefined || (search.repo ?? []).length > 0) {
-		return [];
-	}
-	const read = new Set([...selection.codeSources, ...selection.otherSources]);
-	const ofTool = (tool: Tool) => selection.choices.filter(({ provider }) => provider === tool.key);
+/** The types of work that a page counts, in the order and the words of their tools: those of the chosen tools, else all. */
+export function countedTypes(tools: readonly Tool[], chosen?: readonly string[]): NamedType[] {
 	return tools
-		.filter(
-			(tool) =>
-				ofTool(tool).length > 0 && ofTool(tool).every(({ sourceKey }) => read.has(sourceKey)),
-		)
+		.filter(({ key }) => chosen === undefined || chosen.includes(toolKey(key)))
 		.flatMap((tool) =>
 			tool.types.map(({ key, name, kind, statuses }) => ({
 				key,
@@ -130,8 +108,40 @@ export function useMergeTimes(
 }
 
 /**
- * The last year of each of these types: one count for the weeks of all of them, then one for the
- * days of each type that had activity. The days are the reader's own page's when `own`. It
+ * How many requests of each of these types merged in these days, and how many of them a person
+ * reviewed: two counts per type. A page without days, which is all of the history, asks nothing.
+ */
+export function useCodeReviews(
+	workspaceSlug: string,
+	types: readonly NamedType[],
+	days: { from: string; to: string } | undefined,
+) {
+	const reads = useQueries({
+		queries: types.flatMap(({ key }) =>
+			days === undefined
+				? []
+				: [mergedQuery(key, days), reviewedQuery(key, days)].map((query) =>
+						getWorkCountsOptions({ path: { workspaceSlug }, query }),
+					),
+		),
+	});
+	return {
+		reads,
+		reviewing: types.flatMap((type, index) => {
+			const merged = reads[index * 2]?.data;
+			const reviewed = reads[index * 2 + 1]?.data;
+			const entry =
+				merged === undefined || reviewed === undefined
+					? undefined
+					: codeReviewsOf(type, merged, reviewed);
+			return entry === undefined ? [] : [entry];
+		}),
+	};
+}
+
+/**
+ * The last year of each of these types: one count for the weeks of all types of their
+ * tools, then one for the days of each type that had activity. The days are the reader's own page's when `own`. It
  * counts the last year, whatever period the page counts.
  */
 export function useYears(
@@ -140,24 +150,19 @@ export function useYears(
 	{ own, today }: { own: boolean; today: Date },
 ) {
 	const days = periodUtcDays({ kind: "preset", preset: "1y" }, today);
-	const scope = days && { days, own };
+	const scope = { days, own };
 	const path = { workspaceSlug };
 	const weeks = useQuery({
 		...getWorkCountsOptions({
 			path,
-			query:
-				scope &&
-				yearWeeksQuery(
-					types.map(({ key }) => key),
-					scope,
-				),
+			query: yearWeeksQuery([...new Set(types.map(({ provider }) => toolKey(provider)))], scope),
 		}),
-		enabled: scope !== undefined && types.length > 0,
+		enabled: types.length > 0,
 	});
 	const active = weeks.data === undefined ? [] : yearTypesOf(types, weeks.data);
 	const reads = useQueries({
 		queries: active.map(({ type }) =>
-			getWorkCountsOptions({ path, query: scope && yearDaysQuery(type.key, scope) }),
+			getWorkCountsOptions({ path, query: yearDaysQuery(type.key, scope) }),
 		),
 	});
 	return {

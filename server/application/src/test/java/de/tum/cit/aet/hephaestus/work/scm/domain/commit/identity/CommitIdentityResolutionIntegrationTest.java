@@ -65,6 +65,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -293,7 +294,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     origins,
                     new CommitIdentityResolutionProperties(true, 50),
                     List.of(adapter),
-                    scopes,
+                    List.of(scopes),
                     sourceConnections,
                     connectionStatus,
                     meters);
@@ -552,7 +553,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         contributors.upsertContributor(commit.getId(), author, "CO_AUTHOR", "A", EMAIL, 1),
                 null);
 
-        assertThat(capture.persist(details, repository, origin, EventSteps.untracked()))
+        assertThat(capture.persist(details, RepositoryRef.of(repository), origin, EventSteps.untracked()))
                 .isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
 
         assertThat(authorOf(commitId)).isEqualTo(correct.getId());
@@ -793,7 +794,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 origins,
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(gitLabIdentities(gitlab, mock(Removals.class))),
-                scopes,
+                List.of(scopes),
                 sourceConnections,
                 connectionStatus,
                 meters);
@@ -1002,7 +1003,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 origins,
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(adapter),
-                scopes,
+                List.of(scopes),
                 sourceConnections,
                 connectionStatus,
                 meters);
@@ -1050,7 +1051,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 origins,
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(adapter),
-                scopes,
+                List.of(scopes),
                 sourceConnections,
                 connectionStatus,
                 meters);
@@ -1101,7 +1102,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 origins,
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(adapter),
-                scopes,
+                List.of(scopes),
                 sourceConnections,
                 connectionStatus,
                 meters);
@@ -1132,7 +1133,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 origins,
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(new TableProvider()),
-                scopes,
+                List.of(scopes),
                 sourceConnections,
                 connectionStatus,
                 meters);
@@ -1166,7 +1167,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 origins,
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(new TableProvider()),
-                scopes,
+                List.of(scopes),
                 sourceConnections,
                 connectionStatus,
                 meters);
@@ -1879,7 +1880,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 origins,
                 new CommitIdentityResolutionProperties(true, batchSize),
                 List.of(new TableProvider()),
-                scopes,
+                List.of(scopes),
                 sourceConnections,
                 connectionStatus,
                 registry);

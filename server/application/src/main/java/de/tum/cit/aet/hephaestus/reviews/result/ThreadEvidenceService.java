@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemStates;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -15,7 +18,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 class ThreadEvidenceService implements ThreadEvidence {
     private final ResultRepository results;
-    private final ProblemStandings standings;
+    private final ProblemRecords problems;
 
     @Override
     public Optional<Owner> owner(long workspaceId, UUID resultId) {
@@ -23,7 +26,7 @@ class ThreadEvidenceService implements ThreadEvidence {
         // other SQL. The workspace check follows it at once.
         return results.findById(resultId)
                 .filter(row -> row.getWorkspaceId() == workspaceId)
-                .map(row -> new Owner(row.getDeveloperId(), row.getItemId()));
+                .map(row -> new Owner(row.getAboutAccountId(), row.getItemId()));
     }
 
     @Override
@@ -42,9 +45,11 @@ class ThreadEvidenceService implements ThreadEvidence {
 
     @Override
     public List<Standing> standing(long workspaceId, Collection<UUID> problemIds) {
-        return standings.findStanding(workspaceId, problemIds).stream()
-                .map(row ->
-                        new Standing(row.getProblemId(), row.getResultId(), row.getComparison(), row.getUnchained()))
-                .toList();
+        var standings = new ArrayList<Standing>();
+        problems.placed(workspaceId, problemIds)
+                .forEach((problem, sightings) -> ProblemStates.deciding(sightings)
+                        .ifPresent(deciding -> standings.add(new Standing(
+                                problem, ProblemStates.of(sightings).orElseThrow(), deciding.resultId()))));
+        return standings;
     }
 }

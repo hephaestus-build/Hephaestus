@@ -11,11 +11,11 @@ import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeLabels;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -48,7 +48,6 @@ public class ReviewRequestService {
     private final ItemDescriptorRegistry descriptors;
     private final ReviewRequestAdmission admission;
     private final ReviewRequestTransactions transactions;
-    private final ActingItems acting;
 
     public boolean mayRequest(long workspaceId, ItemSnapshot snapshot, long accountId) {
         return mayRequest(workspaceId, snapshot, accountId, access::isAdmin);
@@ -71,8 +70,16 @@ public class ReviewRequestService {
     }
 
     /** Runs with no transaction: the pins and source reads fetch from the provider. */
-    public ReviewRequestOutcomeDTO request(long workspaceId, long itemId, long accountId) {
-        return request(workspaceId, itemId, accountId, this::assuredAdmin, null, null);
+    public ReviewRequestOutcomeDTO request(long workspaceId, long itemId, long accountId, @Nullable String question) {
+        return request(
+                workspaceId,
+                itemId,
+                accountId,
+                this::assuredAdmin,
+                null,
+                null,
+                List.of(),
+                question == null || question.isBlank() ? null : new ReviewQuestion(question.strip(), List.of()));
     }
 
     // A browser request for another person's work uses admin authority, so it needs the admin passkey proof.
@@ -105,7 +112,13 @@ public class ReviewRequestService {
                 accountId,
                 () -> role.isAtLeast(Membership.WorkspaceRole.ADMIN),
                 requestKey,
-                answer);
+                answer,
+                List.of(),
+                null);
+    }
+
+    public ReviewRequestOutcomeDTO again(long workspaceId, long itemId, long accountId, long practiceId, UUID target) {
+        return request(workspaceId, itemId, accountId, () -> false, target, null, List.of(practiceId), null);
     }
 
     private ReviewRequestOutcomeDTO request(
@@ -114,14 +127,21 @@ public class ReviewRequestService {
             long accountId,
             BooleanSupplier admin,
             @Nullable UUID requestKey,
-            ReviewRequest.@Nullable CommentAnswer answer) {
-        var item = toReview(workspaceId, requestedItemId);
+            ReviewRequest.@Nullable CommentAnswer answer,
+            List<Long> practices,
+            @Nullable ReviewQuestion question) {
+        var item = items.require(workspaceId, requestedItemId);
         try {
             var pinned = check(item, accountId, admin);
             var id = reviews.request(asked(pinned, accountId)
+                    .practiceIds(practices)
+                    .question(question)
                     .requestKey(requestKey)
                     .requestDigest(
-                            requestKey == null ? null : CanonicalDigest.sha256Hex(requestedItemId + ":" + accountId))
+                            requestKey == null
+                                    ? null
+                                    : CanonicalDigest.sha256Hex(requestedItemId + ":" + accountId
+                                            + (practices.isEmpty() ? "" : ":" + practices.getFirst())))
                     .commentAnswer(answer)
                     .build());
             return new ReviewRequestOutcomeDTO(ReviewRequestStatus.SUBMITTED, id, null);
@@ -132,7 +152,7 @@ public class ReviewRequestService {
 
     /**
      * Why a request that the reader makes now would be refused, as one sentence for them; empty when they can make it.
-     * It starts with the checks of {@link #request(long, long, long)}, then {@link ReviewRequestAdmission#requireAdmissible}.
+     * It starts with the checks of {@link #request(long, long, long, String)}, then {@link ReviewRequestAdmission#requireAdmissible}.
      * It records nothing and asks for no passkey. It runs with no transaction, as the request does, because a refusal
      * would roll the caller's back.
      */
@@ -140,7 +160,7 @@ public class ReviewRequestService {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("The check of a review request runs only outside a database transaction");
         try {
-            var pinned = check(toReview(item.workspaceId(), item.itemId()), accountId, access::isAdmin);
+            var pinned = check(items.require(item.workspaceId(), item.itemId()), accountId, access::isAdmin);
             var request = asked(pinned, accountId).build();
             transactions.read(() -> {
                 admission.requireAdmissible(request, pinned);
@@ -166,12 +186,6 @@ public class ReviewRequestService {
         };
     }
 
-    /** Admission refuses the item that is asked for when the connection that acts has not imported it. */
-    private ItemRef toReview(long workspaceId, long requestedItemId) {
-        return items.require(
-                workspaceId, acting.of(workspaceId, requestedItemId).orElse(requestedItemId));
-    }
-
     private static ReviewRequest.ReviewRequestBuilder asked(ItemSnapshot pinned, long accountId) {
         return ReviewRequest.builder()
                 .workspaceId(pinned.item().workspaceId())
@@ -186,8 +200,7 @@ public class ReviewRequestService {
     /** The work as it is now, when the workspace, the access of the person and their own AI choice allow the request. */
     private ItemSnapshot check(ItemRef item, long accountId, BooleanSupplier admin) {
         long workspaceId = item.workspaceId();
-        // An item review is about a role holder. A kind without roles, such as a repository, has nobody to review, and
-        // its pin would fetch the repository for nothing. The refusal precedes the access check: 422, not 403.
+        // A kind without roles has nobody to review. Refuse it before the access check (422).
         if (descriptors.descriptorFor(item.kind()).map(d -> d.roles().isEmpty()).orElse(true))
             throw new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.NO_PRACTICE);
         // What stops everybody comes first, then who may ask, then the choice of the person who asks, and then the

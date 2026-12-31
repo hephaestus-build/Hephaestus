@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.group;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -15,6 +17,19 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
     Optional<Group> findByProviderIdAndNativeId(long providerId, long nativeId);
 
     List<Group> findAllByProviderIdAndNativeIdIn(long providerId, Collection<Long> nativeIds);
+
+    /** Makes the row of a group. Two workspaces can read one group at the same time, and the second keeps the first row. */
+    @Modifying
+    @Query(value = """
+            INSERT INTO gitlab."group" (provider_id, native_id, full_path, created_at)
+            VALUES (:providerId, :nativeId, :fullPath, CAST(:createdAt AS timestamptz))
+            ON CONFLICT (provider_id, native_id) DO NOTHING
+            """, nativeQuery = true)
+    int insertIfAbsent(
+            @Param("providerId") long providerId,
+            @Param("nativeId") long nativeId,
+            @Param("fullPath") String fullPath,
+            @Param("createdAt") @Nullable Instant createdAt);
 
     /**
      * The stored groups below the root that a complete list of its groups did not name. A group that a workspace
@@ -39,16 +54,16 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             WITH RECURSIVE below AS (
-                SELECT g.id, g.native_id, CAST(NULL AS bigint) AS parent_native_id,
+                SELECT g.id, g.native_id, false AS parent_unlisted,
                     EXISTS (SELECT FROM gitlab.workspace_group held WHERE held.group_id = g.id) AS held
                 FROM gitlab."group" g WHERE g.parent_group_id = :rootId
                 UNION
-                SELECT g.id, g.native_id, b.native_id,
+                SELECT g.id, g.native_id, b.native_id <> ALL (CAST(:listed AS bigint[])),
                     b.held OR EXISTS (SELECT FROM gitlab.workspace_group held WHERE held.group_id = g.id)
                 FROM gitlab."group" g JOIN below b ON g.parent_group_id = b.id)
             UPDATE gitlab."group" g SET parent_group_id = NULL FROM below b
             WHERE g.id = b.id AND b.held AND b.native_id <> ALL (CAST(:listed AS bigint[]))
-                AND (b.parent_native_id IS NULL OR b.parent_native_id = ANY (CAST(:listed AS bigint[])))
+                AND NOT b.parent_unlisted
             """, nativeQuery = true)
     int detachUnlistedHeldBelow(@Param("rootId") long rootId, @Param("listed") Long[] listedNativeIds);
 

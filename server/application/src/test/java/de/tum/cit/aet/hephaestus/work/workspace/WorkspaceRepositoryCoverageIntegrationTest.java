@@ -51,7 +51,6 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorSe
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
-import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
@@ -222,22 +221,17 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                         .build());
     }
 
-    @Autowired
-    private StoppedRepositories stops;
-
     @Test
     void shouldRespectAnUnassignedExclusionOnInstallationEventsAndFullSync() {
         var workspace = persistWorkspace(RepositorySelection.ALL);
         long id = workspace.getId();
-        long source = WorkspaceTestFixtures.sourceId(id);
         var project = snapshot(92L, "HephaestusTest/excluded", "excluded", true);
-        transactionTemplate.executeWithoutResult(status -> {
-            stops.stop(id, source, IdentityProviderType.GITHUB, "https://github.com", 92L, null);
-            jdbc.update(
-                    "UPDATE stopped_repository SET connection_id=NULL WHERE workspace_id=? AND connection_id=?",
-                    id,
-                    source);
-        });
+        // An earlier release wrote it. Nothing writes a stop of a GitHub repository now.
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                INSERT INTO stopped_repository (workspace_id,provider_id,native_id)
+                SELECT ?,id,92 FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'
+                """, id);
         workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
                 INSTALLATION_ID, project, Instant.now());
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(id)).isEmpty();
@@ -245,8 +239,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(id)).isEmpty();
 
-        transactionTemplate.executeWithoutResult(
-                status -> stops.include(id, source, IdentityProviderType.GITHUB, "https://github.com", 92L));
+        owner.update("DELETE FROM stopped_repository WHERE workspace_id=? AND native_id=92", id);
         workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(id))
                 .extracting(RepositoryToMonitor::getNativeId)
@@ -711,43 +704,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
 
         assertRenamedInPlace(workspace, monitor, mirror, "HephaestusTest/explAIner");
-    }
-
-    @Test
-    void shouldRollBackBothMonitorAndBranchSelectionWhenMergeRollsBack() {
-        var workspace = persistWorkspace(RepositorySelection.SELECTED);
-        var kept = monitorWithScope(workspace, "HephaestusTest/current", 78L);
-        var duplicate = monitorWithScope(workspace, "HephaestusTest/old", 79L);
-        var keptKey = new ReviewScopeRepository.Key(workspace.getId(), kept.getId());
-        var duplicateKey = new ReviewScopeRepository.Key(workspace.getId(), duplicate.getId());
-        reviewScopeRepositoryRepository.saveAndFlush(
-                new ReviewScopeRepository(workspace.getId(), duplicate.getId(), List.of("release")));
-
-        transactionTemplate.executeWithoutResult(status -> {
-            assertThat(workspaceSyncTargetProvider.mergeSyncTarget(kept.getId(), duplicate.getId()))
-                    .isTrue();
-            assertThat(repositoryToMonitorRepository.findById(duplicate.getId()))
-                    .isEmpty();
-            assertThat(reviewScopeRepositoryRepository.findById(duplicateKey)).isEmpty();
-            assertThat(reviewScopeRepositoryRepository
-                            .findById(keptKey)
-                            .orElseThrow()
-                            .getBaseBranches())
-                    .containsExactly("main", "release");
-            status.setRollbackOnly();
-        });
-
-        assertThat(repositoryToMonitorRepository.findById(duplicate.getId())).isPresent();
-        assertThat(reviewScopeRepositoryRepository
-                        .findById(duplicateKey)
-                        .orElseThrow()
-                        .getBaseBranches())
-                .containsExactly("release");
-        assertThat(reviewScopeRepositoryRepository
-                        .findById(keptKey)
-                        .orElseThrow()
-                        .getBaseBranches())
-                .containsExactly("main");
     }
 
     @Test

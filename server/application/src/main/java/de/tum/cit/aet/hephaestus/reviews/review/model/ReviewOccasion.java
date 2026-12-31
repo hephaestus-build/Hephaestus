@@ -37,9 +37,6 @@ public class ReviewOccasion {
     @Column(name = "occurred_at")
     private @Nullable Instant occurredAt;
 
-    @Column(name = "wake_retry_at")
-    private @Nullable Instant wakeRetryAt;
-
     @Column(nullable = false, length = 16)
     private String state;
 
@@ -55,17 +52,14 @@ public class ReviewOccasion {
     @Column(name = "retry_at")
     private @Nullable Instant retryAt;
 
-    @Column(name = "wake_id")
-    private @Nullable UUID wakeId;
+    @Column(name = "claim_id")
+    private @Nullable UUID claimId;
 
-    @Column(name = "wake_at")
-    private @Nullable Instant wakeAt;
+    @Column(name = "claim_until")
+    private @Nullable Instant claimUntil;
 
-    @Column(name = "wake_offered_at")
-    private @Nullable Instant wakeOfferedAt;
-
-    @Column(name = "wake_attempted_at")
-    private @Nullable Instant wakeAttemptedAt;
+    @Column(name = "waiting_since")
+    private @Nullable Instant waitingSince;
 
     @ColumnDefault("false")
     @Column(name = "source_unavailable", nullable = false)

@@ -4,7 +4,6 @@ import preview from "#.storybook/preview";
 import { groups as figma } from "@/integrations/figma/foundations/catalogue";
 import { groups as github } from "@/integrations/github/foundations/catalog";
 import { groups as gitlab } from "@/integrations/gitlab/foundations/Lifecycle/groups";
-import { groups as outline } from "@/integrations/outline/foundations/groups";
 import { groups as slack } from "@/integrations/slack/foundations/Lifecycle/catalog";
 import { narrowColumns } from "@/stories/integrations/columns";
 import { ProviderCatalog } from "@/stories/integrations/ProviderCatalog";
@@ -87,14 +86,6 @@ export const Slack = meta.story({
 	render: () => (
 		<div>
 			<ProviderCatalog tool="SLACK" groups={slack} />
-		</div>
-	),
-	play: checkPages,
-});
-export const Outline = meta.story({
-	render: () => (
-		<div>
-			<ProviderCatalog tool="OUTLINE" groups={outline} />
 		</div>
 	),
 	play: checkPages,

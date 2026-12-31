@@ -1,0 +1,11 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!patches/*.patch
+!runtime/package.json
+!runtime/*.capnp
+!runtime/build.ts
+!runtime/supervisor.ts
+!runtime/src/**/*.ts
+!runtime/src/converter/inventory.sql

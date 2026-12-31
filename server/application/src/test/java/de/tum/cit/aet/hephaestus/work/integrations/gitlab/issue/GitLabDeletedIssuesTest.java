@@ -22,8 +22,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCa
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectWriteAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ProvenDeletions;
@@ -327,8 +327,8 @@ class GitLabDeletedIssuesTest extends BaseUnitTest {
         var repository = fixture.repository();
         var admission = mock(GitLabProjectAdmission.class);
         var read = GitLabAdmissionTestFixtures.permit(admission, WORKSPACE, repository, 3L);
-        var links = mock(GitLabOrganizationLinkService.class);
-        lenient().when(links.mayWriteRepository(eq(WORKSPACE), any())).thenReturn(mayWrite);
+        var writeAccess = mock(GitLabProjectWriteAccess.class);
+        lenient().when(writeAccess.mayWrite(eq(WORKSPACE), any())).thenReturn(mayWrite);
         var credentials = new ConnectedWorkspaces();
         credentials.connect(
                 WORKSPACE,
@@ -338,7 +338,7 @@ class GitLabDeletedIssuesTest extends BaseUnitTest {
                 credentials, request -> question(request).flatMap(fixture::answerTo));
         var properties = new GitLabSyncProperties(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ZERO);
         var deleted = new GitLabDeletedIssues(
-                gitlab, properties, fixture.deletedIssues(), admission, links, Clock.fixed(NOW, ZoneOffset.UTC));
+                gitlab, properties, fixture.deletedIssues(), admission, writeAccess, Clock.fixed(NOW, ZoneOffset.UTC));
         return switch (item) {
             case ISSUE -> deleted.eraseIssues(read, repository, Set.of(1), () -> cancelled);
             case MERGE_REQUEST -> deleted.eraseMergeRequests(read, repository, Set.of(1), () -> cancelled);

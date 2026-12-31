@@ -996,7 +996,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 CHANNEL);
         assertNotNull(threadId);
         var item = items.importRoot(
-                new ItemRegistration(workspaceId, ThreadEvents.THREAD, threadId, null, null), connection.getId());
+                new ItemRegistration(workspaceId, ThreadEvents.THREAD, threadId, null), connection.getId());
         BoundConversation conversation = SlackThreadTestSupport.seedBoundConversation(
                 reviews, assignments, reviewItems, item, results, feedbacks, bases, workspaceId, practice, memberId);
         assertThat(results.findById(conversation.resultId())).isPresent();
@@ -1010,5 +1010,14 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(feedbacks.existsById(conversation.feedbackId())).isFalse();
         assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS))
                 .isFalse();
+        // The thread is gone, and its item ended with it.
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM slack_thread WHERE workspace_id=?", Long.class, workspaceId))
+                .isZero();
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT removed_at IS NOT NULL FROM item WHERE workspace_id=? AND kind='chat.thread'",
+                        Boolean.class,
+                        workspaceId))
+                .containsExactly(true);
     }
 }

@@ -3,14 +3,15 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositorySyncService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.time.Instant;
 import java.util.List;
@@ -91,8 +92,8 @@ class GitHubLivePullRequestSyncIntegrationTest extends AbstractGitHubLiveSyncInt
         assertThat(storedPR.getTitle()).isEqualTo(prTitle);
         assertThat(storedPR.getBody()).isEqualTo(prBody);
         assertThat(storedPR.getNumber()).isEqualTo(createdPR.number());
-        assertThat(storedPR.getState()).isEqualTo(PullRequest.State.OPEN);
-        assertThat(storedPR.requireRepository().getId()).isEqualTo(localRepo.getId());
+        assertThat(storedPR.getState()).isEqualTo(GitHubWork.State.OPEN);
+        assertThat(storedPR.getRepository().getId()).isEqualTo(localRepo.getId());
     }
 
     @Test

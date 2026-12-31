@@ -1,32 +1,25 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.issue;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.BaseGitHubProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubMisfiledWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItems;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueTypeDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.GitHubIssueTypeSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.IssueType;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.LabelRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.Milestone;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.util.HashSet;
@@ -61,7 +54,6 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
     private final PullRequestRepository pullRequestRepository;
     private final GitHubIssueTypeSyncService issueTypeSyncService;
     private final ApplicationEventPublisher eventPublisher;
-    private final GitHubMisfiledWork misfiledWork;
     private final DeletedIssues deletedIssues;
     private final DeletedItems deletedItems;
 
@@ -75,7 +67,6 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
             GitHubIssueTypeSyncService issueTypeSyncService,
             GitHubUserProcessor gitHubUserProcessor,
             ApplicationEventPublisher eventPublisher,
-            GitHubMisfiledWork misfiledWork,
             DeletedIssues deletedIssues,
             DeletedItems deletedItems) {
         super(userRepository, labelRepository, milestoneRepository, gitHubUserProcessor);
@@ -84,7 +75,6 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         this.pullRequestRepository = pullRequestRepository;
         this.issueTypeSyncService = issueTypeSyncService;
         this.eventPublisher = eventPublisher;
-        this.misfiledWork = misfiledWork;
         this.deletedIssues = deletedIssues;
         this.deletedItems = deletedItems;
     }
@@ -171,9 +161,6 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
             return null;
         }
 
-        if (misfiledWork.relocate(repository, providerId, dbId, dto.number(), "ISSUE", ScmItemEvents.ISSUE)
-                == GitHubMisfiledWork.Outcome.SKIPPED) return null;
-
         // Compare by natural key (repository_id, number), not dbId — the same issue can arrive
         // with different provider IDs from different sources.
         // The row lock makes the compare with the stored updated_at and the write after it one step.
@@ -209,14 +196,13 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         }
 
         Instant now = Instant.now();
-        var write = issueWriter.writeStableNumber(new IssueWriter.Snapshot(
+        var write = issueWriter.write(new IssueWriter.Snapshot(
                 dbId,
                 repository,
                 dto.number(),
                 Objects.requireNonNullElse(sanitize(dto.title()), ""),
                 sanitize(dto.body()),
                 Objects.requireNonNull(convertState(dto.state()), "Issue state is required"),
-                dto.state(),
                 stateReasonName(dto.stateReason()),
                 dto.htmlUrl(),
                 dto.locked(),
@@ -249,16 +235,16 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
 
         if (publishEvents) {
             if (isNew) {
-                eventPublisher.publishEvent(new ScmDomainEvent.IssueCreated(
-                        ScmEventPayload.IssueData.from(issue), EventContext.from(context)));
+                eventPublisher.publishEvent(
+                        new ScmDomainEvent.IssueCreated(GitHubPayloads.issueData(issue), context.event()));
                 log.debug("Created issue: issueId={}, issueNumber={}", dbId, dto.number());
 
                 // Emit lifecycle events for issues that arrived already closed during sync.
                 // Skipped when called from processClosed() which emits its own IssueClosed event.
-                if (emitDerivedEvents && issue.getState() == Issue.State.CLOSED) {
+                if (emitDerivedEvents && issue.getState() == GitHubWork.State.CLOSED) {
                     String stateReason = dto.stateReason() != null ? dto.stateReason() : "completed";
                     eventPublisher.publishEvent(new ScmDomainEvent.IssueClosed(
-                            ScmEventPayload.IssueData.from(issue), stateReason, EventContext.from(context)));
+                            GitHubPayloads.issueData(issue), stateReason, context.event()));
                     log.debug("Emitted IssueClosed for already-closed issue: issueId={}", dbId);
                 }
             } else if (opening) {
@@ -270,7 +256,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
                         changedFields.add("relationships");
                     }
                     eventPublisher.publishEvent(new ScmDomainEvent.IssueUpdated(
-                            ScmEventPayload.IssueData.from(issue), changedFields, EventContext.from(context)));
+                            GitHubPayloads.issueData(issue), changedFields, context.event()));
                     log.debug("Updated issue: issueId={}, changedFields={}", dbId, changedFields);
                 }
             }
@@ -282,10 +268,9 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
     }
 
     private void offerOpening(Issue issue, ProcessingContext context) {
-        if (issue.getState() != Issue.State.OPEN || issue.getDeletedAt() != null) return;
+        if (issue.getState() != GitHubWork.State.OPEN || issue.getDeletedAt() != null) return;
         eventPublisher.publishEvent(new ScmDomainEvent.IssueCreated(
-                ScmEventPayload.IssueData.from(issue),
-                EventContext.from(context).withoutReport()));
+                GitHubPayloads.issueData(issue), context.event().withoutReport()));
     }
 
     /**
@@ -389,10 +374,10 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         if (processed == null) return null;
         Issue issue = processed.issue();
         // A first close that arrives after a later edit still records its occasion; a redelivery records none.
-        if (issue.getState() != Issue.State.CLOSED) return issue;
+        if (issue.getState() != GitHubWork.State.CLOSED) return issue;
         String stateReason = issueDto.stateReason() != null ? issueDto.stateReason() : "completed";
-        eventPublisher.publishEvent(new ScmDomainEvent.IssueClosed(
-                ScmEventPayload.IssueData.from(issue), stateReason, EventContext.from(context)));
+        eventPublisher.publishEvent(
+                new ScmDomainEvent.IssueClosed(GitHubPayloads.issueData(issue), stateReason, context.event()));
         log.debug("Closed issue: issueId={}, stateReason={}", issue.getId(), stateReason);
         return issue;
     }
@@ -402,10 +387,10 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         Processed processed = processInternal(issueDto, context, true, true);
         if (processed == null) return null;
         Issue issue = processed.issue();
-        if (issue.getState() != Issue.State.OPEN) return issue;
+        if (issue.getState() != GitHubWork.State.OPEN) return issue;
         eventPublisher.publishEvent(new ScmDomainEvent.IssueReopened(
-                ScmEventPayload.IssueData.from(issue),
-                EventContext.from(context)
+                GitHubPayloads.issueData(issue),
+                context.event()
                         .withSourceKey(ScmEventIdentity.transition(issue.getId(), "reopened", issueDto.updatedAt()))));
         log.debug("Reopened issue: issueId={}", issue.getId());
         return issue;
@@ -456,7 +441,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
                                 .getId(),
                         issueDto.number())
                 .ifPresent(issue -> {
-                    deletedIssues.erase(issue, EventContext.from(context));
+                    deletedIssues.erase(issue, context.event());
                     log.info("Deleted issue: issueId={}, number={}", issue.getId(), issueDto.number());
                 });
     }
@@ -464,13 +449,13 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
     /**
      * Issues cannot be MERGED - only PRs can. This only handles OPEN/CLOSED.
      */
-    private Issue.@Nullable State convertState(@Nullable String state) {
+    private GitHubWork.@Nullable State convertState(@Nullable String state) {
         if (state == null) {
-            return Issue.State.OPEN;
+            return GitHubWork.State.OPEN;
         }
         return switch (state.toUpperCase(Locale.ROOT)) {
-            case "CLOSED" -> Issue.State.CLOSED;
-            default -> Issue.State.OPEN;
+            case "CLOSED" -> GitHubWork.State.CLOSED;
+            default -> GitHubWork.State.OPEN;
         };
     }
 

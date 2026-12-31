@@ -298,7 +298,9 @@ For labels and milestones, `GitHubReads` checks the repository ID on each page.
 For teams, organization members and issue types, `GitHubListedPage` checks the organization or team ID.
 The first page of the members is different: it also names the organization that they belong to.
 A page with another ID, or without `pageInfo.hasNextPage`, ends the list as incomplete.
+
 An incomplete list removes nothing.
+An incomplete list of labels or milestones also does not count as the last sync, so the next sync reads it again.
 
 A list of organization members in which a member has no role is also incomplete.
 GitHub gives such a list, with only the public members, to a token whose owner is not in the organization.

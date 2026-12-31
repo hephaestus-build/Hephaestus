@@ -18,27 +18,25 @@ import lombok.NoArgsConstructor;
 /** An item number to read again, for as long as this workspace follows the project. */
 @Entity
 @Table(
-        name = "gitlab_item_retry",
+        schema = "gitlab",
+        name = "item_retry",
         indexes =
-                @Index(
-                        name = "idx_gitlab_item_retry_oldest",
-                        columnList = "workspace_id, monitor_id, kind, last_attempt_at, iid"))
+                @Index(name = "idx_item_retry_oldest", columnList = "connected_project_id, kind, last_attempt_at, iid"))
 @IdClass(GitLabItemRetry.Key.class)
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class GitLabItemRetry {
-    @Id
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
     @Id
-    @Column(name = "monitor_id", nullable = false)
-    private long monitorId;
+    @Column(name = "connected_project_id", nullable = false)
+    private long connectedProjectId;
 
     @Id
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
-    private SyncCursorKind kind;
+    private Kind kind;
 
     @Id
     @Column(nullable = false)
@@ -47,5 +45,14 @@ public class GitLabItemRetry {
     @Column(name = "last_attempt_at", nullable = false)
     private Instant lastAttemptAt;
 
-    public record Key(long workspaceId, long monitorId, SyncCursorKind kind, int iid) implements Serializable {}
+    public enum Kind {
+        ISSUE,
+        MERGE_REQUEST;
+
+        static Kind of(SyncCursorKind list) {
+            return list == SyncCursorKind.ISSUE ? ISSUE : MERGE_REQUEST;
+        }
+    }
+
+    public record Key(long connectedProjectId, Kind kind, int iid) implements Serializable {}
 }

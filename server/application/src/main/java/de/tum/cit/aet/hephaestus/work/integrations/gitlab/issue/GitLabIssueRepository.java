@@ -1,0 +1,192 @@
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue;
+
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
+import jakarta.persistence.LockModeType;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+/** The issues of one GitLab server. A caller proves its connection before it asks. */
+@WorkspaceAgnostic("Issues are shared by the workspaces of one GitLab server; a caller proves its connection first")
+public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> {
+    Optional<GitLabIssue> findByProviderIdAndNativeId(long providerId, long nativeId);
+
+    /** The issue that has the number now. A deleted one frees its number. */
+    Optional<GitLabIssue> findByProject_IdAndIidAndDeletedAtIsNull(long projectId, int iid);
+
+    @EntityGraph(attributePaths = {"author", "labels"})
+    List<GitLabIssue> findByProject_IdAndIidInAndDeletedAtIsNull(long projectId, Collection<Integer> iids);
+
+    @EntityGraph(attributePaths = "project")
+    Optional<GitLabIssue> findWithProjectById(long id);
+
+    /** The issues or merge requests whose notes a reconciliation checks. */
+    @Query("SELECT i FROM GitLabIssue i WHERE i.project.id = :projectId AND i.deletedAt IS NULL")
+    List<GitLabIssue> findLive(@Param("projectId") long projectId);
+
+    boolean existsByProject_IdAndIid(long projectId, int iid);
+
+    /** Every writer of an issue and its notes takes this lock first. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT i FROM GitLabIssue i WHERE i.project.id = :projectId AND i.iid = :iid AND i.deletedAt IS NULL")
+    Optional<GitLabIssue> lock(@Param("projectId") long projectId, @Param("iid") int iid);
+
+    /** As {@link #lock(long, int)}, of a row that the caller read before. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT i FROM GitLabIssue i WHERE i.id = :id AND i.deletedAt IS NULL")
+    Optional<GitLabIssue> lockById(@Param("id") long id);
+
+    /**
+     * Records GitLab's count after the last page of notes, with the notes that have no row. The count and the gap must
+     * be the ones that the read saw before it began, so it does not overwrite what a webhook recorded meanwhile.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE GitLabIssue i SET i.userNotesCount = :count, i.discussionsUnstoredNotes = :unstored,
+                i.discussionsReadWhole = TRUE
+            WHERE i.id = :id AND i.deletedAt IS NULL AND i.userNotesCount IS NOT DISTINCT FROM :previous
+                AND i.discussionsUnstoredNotes IS NOT DISTINCT FROM :seen
+            """)
+    int recordDiscussions(
+            @Param("id") long id,
+            @Param("previous") @Nullable Integer previous,
+            @Param("count") int count,
+            @Param("unstored") UnstoredNotes unstored,
+            @Param("seen") @Nullable UnstoredNotes seen);
+
+    /** A webhook can report a gap. Only a whole read can clear it. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE GitLabIssue i SET i.discussionsUnstoredNotes = :unstored
+            WHERE i.id = :id AND (i.discussionsUnstoredNotes IS NULL OR i.discussionsUnstoredNotes <> REFUSED)
+            """)
+    int recordUnstoredNote(@Param("id") long id, @Param("unstored") UnstoredNotes unstored);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(
+            "SELECT i FROM GitLabIssue i WHERE i.project.id = :projectId AND i.iid = :iid AND i.nativeId = :nativeId AND i.deletedAt IS NOT NULL")
+    Optional<GitLabIssue> lockHidden(
+            @Param("projectId") long projectId, @Param("iid") int iid, @Param("nativeId") long nativeId);
+
+    /** Two reads can both find an empty number. Only the insert that took it reports a creation. */
+    @Modifying
+    @Query(value = """
+            INSERT INTO gitlab.issue (provider_id, native_id, project_id, iid)
+            VALUES (:providerId, :nativeId, :projectId, :iid)
+            ON CONFLICT DO NOTHING
+            """, nativeQuery = true)
+    int insertIfAbsent(
+            @Param("providerId") long providerId,
+            @Param("nativeId") long nativeId,
+            @Param("projectId") long projectId,
+            @Param("iid") int iid);
+
+    /** The issues that GitLab names by their ids. The caller keeps only those that it may show. */
+    List<GitLabIssue> findByProviderIdAndNativeIdIn(long providerId, Collection<Long> nativeIds);
+
+    /** What the deletion sweep compares with a complete list. A deleted row whose number has a new owner is left out. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem(
+                i.iid, i.nativeId, i.deletedAt, i.confidential)
+            FROM GitLabIssue i WHERE i.project.id = :projectId AND (i.deletedAt IS NULL OR NOT EXISTS (
+                SELECT 1 FROM GitLabIssue owner
+                WHERE owner.project.id = :projectId AND owner.iid = i.iid AND owner.deletedAt IS NULL))
+            """)
+    List<StoredItem> findStored(@Param("projectId") long projectId);
+
+    /** The rows of {@link #findStored} with what GitLab is asked for a proof of the deletion. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue(
+                i.id, i.nativeId, i.iid, author.nativeId, i.type, i.lastSyncAt)
+            FROM GitLabIssue i LEFT JOIN i.author author
+            WHERE i.project.id = :projectId AND (i.deletedAt IS NULL OR NOT EXISTS (
+                SELECT 1 FROM GitLabIssue owner
+                WHERE owner.project.id = :projectId AND owner.iid = i.iid AND owner.deletedAt IS NULL))
+            """)
+    List<StoredIssue> findToProve(@Param("projectId") long projectId);
+
+    /** The rows that a complete list does not name. The order keeps two sweeps from waiting for each other. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT i FROM GitLabIssue i
+            WHERE i.project.id = :projectId AND i.iid IN :iids AND i.deletedAt IS NULL ORDER BY i.id
+            """)
+    List<GitLabIssue> lockLive(@Param("projectId") long projectId, @Param("iids") Collection<Integer> iids);
+
+    /**
+     * The hidden rows that a complete list names. A row that something hid after {@code before} is left out, and so is
+     * a row whose number has a new owner.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT i FROM GitLabIssue i
+            WHERE i.project.id = :projectId AND i.nativeId IN :nativeIds AND i.deletedAt <= :before AND i.confidential = FALSE
+                AND NOT EXISTS (SELECT 1 FROM GitLabIssue owner
+                    WHERE owner.project.id = :projectId AND owner.iid = i.iid AND owner.deletedAt IS NULL)
+            ORDER BY i.id
+            """)
+    List<GitLabIssue> lockHiddenBefore(
+            @Param("projectId") long projectId,
+            @Param("nativeIds") Collection<Long> nativeIds,
+            @Param("before") Instant before);
+
+    /** Before an issue is erased. Its children stay. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE GitLabIssue i SET i.parentIssue = NULL WHERE i.parentIssue.id = :parentId")
+    int releaseChildren(@Param("parentId") long parentId);
+
+    /** Whether GitLab's count of the notes of an issue is not known. */
+    boolean existsByProject_IdAndDeletedAtIsNullAndUserNotesCountIsNull(long projectId);
+
+    @Query("""
+            SELECT i FROM GitLabIssue i JOIN FETCH i.project LEFT JOIN FETCH i.author LEFT JOIN FETCH i.milestone
+            WHERE i.id = :id AND i.confidential = FALSE
+            """)
+    Optional<GitLabIssue> findForEvidence(@Param("id") long id);
+
+    /** A confidential issue counts as deleted. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision(
+                i.id, FALSE, i.project.id, CASE WHEN i.deletedAt IS NULL AND i.confidential = FALSE THEN FALSE ELSE TRUE END,
+                CAST(NULL AS String), CAST(NULL AS String), CAST(NULL AS String), i.title, i.description)
+            FROM GitLabIssue i WHERE i.id = :id
+            """)
+    Optional<StoredRevision> findRevision(@Param("id") long id);
+
+    @Query("""
+            SELECT i FROM MergeRequest m JOIN m.closingIssues i JOIN FETCH i.project LEFT JOIN FETCH i.author
+            WHERE m.id = :mergeRequestId AND i.confidential = FALSE ORDER BY i.project.id, i.iid
+            """)
+    List<GitLabIssue> findClosedBy(@Param("mergeRequestId") long mergeRequestId);
+
+    @Query("""
+            SELECT i FROM GitLabIssue i JOIN FETCH i.project LEFT JOIN FETCH i.author
+            WHERE i.project.id = :projectId AND i.iid IN :iids AND i.confidential = FALSE
+            """)
+    List<GitLabIssue> findNumbered(@Param("projectId") long projectId, @Param("iids") Collection<Integer> iids);
+
+    interface Children {
+        long getTotal();
+
+        long getClosed();
+    }
+
+    /** What the stored children of an issue give when GitLab gave no count. */
+    @Query("""
+            SELECT COUNT(i) AS total, COALESCE(SUM(CASE WHEN i.state = CLOSED THEN 1 ELSE 0 END), 0) AS closed
+            FROM GitLabIssue i WHERE i.parentIssue.id = :parentId AND i.deletedAt IS NULL
+            """)
+    Children countChildren(@Param("parentId") long parentId);
+}

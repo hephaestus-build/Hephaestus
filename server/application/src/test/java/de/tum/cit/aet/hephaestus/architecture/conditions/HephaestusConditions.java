@@ -7,15 +7,11 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import jakarta.validation.constraints.NotNull;
-import java.util.Arrays;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * Reusable ArchUnit conditions for Hephaestus architecture tests.
@@ -295,7 +291,7 @@ public final class HephaestusConditions {
                                 .anyMatch(a -> a.getRawType().getName().contains("Require")
                                         || a.getRawType().getName().contains("Ensure"));
 
-                if (!hasSecurityAnnotation && !usesWorkerGatewaySecurity(method.getOwner())) {
+                if (!hasSecurityAnnotation) {
                     events.add(SimpleConditionEvent.violated(
                             method,
                             String.format(
@@ -304,17 +300,6 @@ public final class HephaestusConditions {
                 }
             }
         };
-    }
-
-    private static boolean usesWorkerGatewaySecurity(JavaClass owner) {
-        if (!owner.isAnnotatedWith(ConditionalOnAgentRuntime.class) || !owner.isAnnotatedWith(RequestMapping.class))
-            return false;
-        var mapping = owner.getAnnotationOfType(RequestMapping.class);
-        var paths = Stream.concat(Arrays.stream(mapping.value()), Arrays.stream(mapping.path()))
-                .toList();
-        // The connector's JWT/scope chains deny unknown paths and hide all capabilities on other connectors.
-        return !paths.isEmpty()
-                && paths.stream().allMatch(path -> path.equals("/internal/llm") || path.startsWith("/internal/llm/"));
     }
 
     /**

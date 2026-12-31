@@ -49,10 +49,13 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
             ROOT + "mentor.conversation.turn.ConversationReceiptsDue",
             ROOT + "mentor.job.CompositionInputsRelease",
             ROOT + "reviews.job.CompositionAttemptEnded",
+            ROOT + "reviews.job" + ".ReviewJobCompletionService",
             ROOT + "mentor.job" + ".FeedbackRepairWake",
             ROOT + "delivery.spi" + ".FeedbackReadbackObservedEvent",
+            ROOT + "work.api" + ".ItemSourceObserved",
             ROOT + "work.activity" + ".ActivityFact",
             ROOT + "work.activity" + ".ActivityFactDelivery",
+            ROOT + "reviews.result" + ".ProblemLineageRecorded",
             ROOT + "mentor.slack.item." + "SlackThreadEventScheduler",
             ROOT + "connections.provider.github.installation." + "GitHubInstallationRecheck");
 

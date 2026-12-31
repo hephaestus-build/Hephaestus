@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { OwnMentoringPlan, SetOwnMilestoneRequest } from "@/api/types.gen";
-import { OWN_PLAN, ownPlanWith } from "@/areas/mentor/plans/fixtures";
+import { OWN_PLAN, ownPlanWith } from "@/areas/mentoring/plans/fixtures";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
@@ -187,7 +187,7 @@ describe("a person's own Mentoring Plans", () => {
 		// The plan was not for this person otherwise, so it left with their name.
 		await screen.findByRole("heading", { name: "No mentoring plans yet" });
 		await waitFor(() =>
-			expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Goal and plans" })),
+			expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Goals and plans" })),
 		);
 	});
 });

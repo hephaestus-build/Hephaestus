@@ -9,9 +9,8 @@ import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
 import { AdminFeedbackList } from "@/areas/operations/admin/product-feedback/AdminFeedbackList";
 import { openFeedback } from "@/areas/operations/admin/product-feedback/fixtures";
 import { LandingPage } from "@/areas/site/landing/LandingPage";
-import { loadActivityLists } from "@/areas/work/activity/activity-lists";
-import type { PersonalActivityView } from "@/areas/work/activity/activity-search";
-import { ActivityPage } from "@/areas/work/overview/ActivityPage";
+import { WorkCharts } from "@/areas/work/overview/WorkCharts";
+import { WorkPage } from "@/areas/work/WorkPage";
 import { GetStartedCard } from "@/areas/workspaces/onboarding/GetStartedCard";
 import { GetStartedMenuItem } from "@/areas/workspaces/onboarding/GetStartedMenuItem";
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
@@ -38,14 +37,10 @@ import { reportsWaiting } from "@/lib/commands/reports-waiting";
 import { entryLabel, PAGE_LABELS } from "@/lib/navigation-labels";
 import type { RunningBuild } from "@/lib/running-build";
 
-import { ada, OPEN_WORK, OVERVIEW, readyOverview, WORK_LOG } from "./activity-story-data";
+import { ada } from "./activity-story-data";
 import { overviewOf } from "./overview-story-data";
 import { SettingsExample } from "./settings-example";
-
-/** The code that the pages load when a list opens, for a story that reads a list at once. */
-export async function loadShellPages() {
-	await loadActivityLists();
-}
+import { attentionExample, tableExample } from "./work-groups";
 
 export const ORBIT = {
 	displayName: "Orbit Labs",
@@ -367,7 +362,6 @@ function ExamplePage({
 }
 
 function ExampleWork({ entry }: { entry: NavigationEntry }) {
-	const [view, setView] = useState<PersonalActivityView>("timeline");
 	const title = entryLabel(entry.id);
 	const tabs = (
 		<LineTabsRail render={<nav aria-label={title} />} className="justify-start gap-x-4 gap-y-1">
@@ -380,26 +374,19 @@ function ExampleWork({ entry }: { entry: NavigationEntry }) {
 	);
 	return (
 		<PageSectionContext value={{ title, tabs }}>
-			<ActivityPage
-				view={view}
-				onViewChange={setView}
-				charts={overviewOf({})}
-				account={{ status: "ready" }}
+			<WorkPage
+				title={PAGE_LABELS.activity}
+				headingId="your-work-heading"
+				tool={{ tools: [], onChange: fn() }}
 				period={{ kind: "preset", preset: "90d" }}
 				onPeriodChange={fn()}
-				openWork={{ status: "ready", openWork: OPEN_WORK }}
-				overview={readyOverview(OVERVIEW)}
-				timeline={{
-					status: "ready",
-					stale: false,
-					period: { kind: "preset", preset: "90d" },
-					workspaceSlug: "acme",
-					items: WORK_LOG,
-					hasMore: false,
-					isLoadingMore: false,
-					onLoadMore: fn(),
-					copy: { open: false, onOpenChange: fn(), state: { status: "loading" }, onCopy: fn() },
-				}}
+				insights={
+					<>
+						{attentionExample}
+						<WorkCharts overview={overviewOf({})} />
+					</>
+				}
+				list={tableExample}
 			/>
 		</PageSectionContext>
 	);

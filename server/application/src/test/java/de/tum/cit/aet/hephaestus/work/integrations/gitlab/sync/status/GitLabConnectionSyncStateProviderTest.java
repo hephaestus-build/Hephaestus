@@ -15,16 +15,14 @@ import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader.ScmResourceCounts;
 import de.tum.cit.aet.hephaestus.work.spi.BackfillSummary;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceCount;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
 import java.time.Clock;
@@ -68,13 +66,10 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
     private GitLabCalls gitlab;
 
     @Mock
-    private WorkspaceRepositoryMonitors monitors;
+    private ConnectedProjectRepository connected;
 
     @Mock
-    private RepositoryRepository repositoryRepository;
-
-    @Mock
-    private ScmResourceCountReader countReader;
+    private ProjectCounts counts;
 
     private GitLabConnectionSyncStateProvider provider;
     private SyncSchedulerProperties syncProps;
@@ -94,7 +89,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
     private GitLabConnectionSyncStateProvider provider(SyncSchedulerProperties properties, Clock clock) {
         return new GitLabConnectionSyncStateProvider(
-                sources, connectionStatus, gitlab, properties, monitors, repositoryRepository, countReader, clock);
+                sources, connectionStatus, gitlab, properties, connected, counts, clock);
     }
 
     @Nested
@@ -216,7 +211,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         @Test
         void shouldReportBackfillNotStartedWhenEnabledButNoMonitoredRepos() {
             when(sources.findActive(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.empty());
-            when(monitors.monitors(WORKSPACE_ID)).thenReturn(List.of());
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of());
 
             ConnectionSyncDetails details = backfillEnabledProvider().describe(ref, CONNECTION_ID);
 
@@ -228,12 +224,13 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         @Test
         void shouldReportBackfillCompleteWithFullPercentWhenAllReposDone() {
             when(sources.findActive(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.empty());
-            RepositoryToMonitor rtm = monitor(1L, "group/done-repo");
+            ConnectedProject rtm = monitor(1L, "group/done-repo");
             rtm.setIssueBackfillHighWaterMark(100);
             rtm.setIssueBackfillCheckpoint(0);
-            rtm.setPullRequestBackfillHighWaterMark(0);
-            rtm.setPullRequestBackfillCheckpoint(0);
-            when(monitors.monitors(WORKSPACE_ID)).thenReturn(List.of(rtm));
+            rtm.setMergeRequestBackfillHighWaterMark(0);
+            rtm.setMergeRequestBackfillCheckpoint(0);
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(rtm));
 
             ConnectionSyncDetails details = backfillEnabledProvider().describe(ref, CONNECTION_ID);
 
@@ -245,13 +242,14 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         @Test
         void shouldReportBackfillInProgressWithCoarsePercentWhenPartiallyDone() {
             when(sources.findActive(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.empty());
-            RepositoryToMonitor rtm = monitor(2L, "group/partial-repo");
+            ConnectedProject rtm = monitor(2L, "group/partial-repo");
             // High-water-mark 100, checkpoint (lowest IID still to reach) at 25 → 75 of 100 done.
             rtm.setIssueBackfillHighWaterMark(100);
             rtm.setIssueBackfillCheckpoint(25);
-            rtm.setPullRequestBackfillHighWaterMark(0);
-            rtm.setPullRequestBackfillCheckpoint(0);
-            when(monitors.monitors(WORKSPACE_ID)).thenReturn(List.of(rtm));
+            rtm.setMergeRequestBackfillHighWaterMark(0);
+            rtm.setMergeRequestBackfillCheckpoint(0);
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(rtm));
 
             ConnectionSyncDetails details = backfillEnabledProvider().describe(ref, CONNECTION_ID);
 
@@ -266,11 +264,11 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
                     NOON);
         }
 
-        private RepositoryToMonitor monitor(long id, String nameWithOwner) {
-            RepositoryToMonitor m = new RepositoryToMonitor();
+        private ConnectedProject monitor(long id, String path) {
+            ConnectedProject m = new ConnectedProject();
             m.setConnectionId(CONNECTION_ID);
             ReflectionTestUtils.setField(m, "id", id);
-            m.setNameWithOwner(nameWithOwner);
+            m.setPathWithNamespace(path);
             m.setNativeId(id);
             return m;
         }
@@ -297,7 +295,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReturnEmptyWhenNoMonitors() {
-            when(monitors.monitors(WORKSPACE_ID)).thenReturn(List.of());
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of());
 
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
 
@@ -306,21 +305,21 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldMapSyncedRepositoryWithItemCount() {
-            RepositoryToMonitor monitor = monitor(1L, "group/synced-repo");
+            ConnectedProject monitor = monitor(1L, "group/synced-repo");
             monitor.setHistoricalBackfillSyncError("Historical issue backfill aborted");
-            when(monitors.monitors(WORKSPACE_ID)).thenReturn(List.of(monitor));
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(monitor));
 
-            Repository repo = new Repository();
+            Project repo = new Project();
+            repo.setNativeId(1L);
             ReflectionTestUtils.setField(repo, "id", 500L);
-            repo.setNameWithOwner("group/synced-repo");
+            repo.setPathWithNamespace("group/synced-repo");
             Instant syncedAt = Instant.now().minusSeconds(60);
             repo.setLastSyncAt(syncedAt);
-            when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
-                    .thenReturn(List.of(repo));
+            when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(repo));
 
             // Headline itemCount is issues + merge requests: 9 + 3 = 12.
-            when(countReader.countsByRepositoryId(List.of(500L)))
-                    .thenReturn(Map.of(500L, new ScmResourceCounts(9, 3, 0, 0, 0, 0)));
+            when(counts.of(List.of(500L))).thenReturn(Map.of(500L, new ScmResourceCounts(9, 3, 0, 0, 0, 0)));
 
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
 
@@ -337,10 +336,10 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldMapUnsyncedRepositoryAsPendingWithNullItemCount() {
-            RepositoryToMonitor monitor = monitor(2L, "group/new-repo");
-            when(monitors.monitors(WORKSPACE_ID)).thenReturn(List.of(monitor));
-            when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
-                    .thenReturn(List.of());
+            ConnectedProject monitor = monitor(2L, "group/new-repo");
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(monitor));
+            when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of());
 
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
 
@@ -353,17 +352,18 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldDefaultItemCountToZeroWhenRepositoryHasNoIssuesOrMrs() {
-            RepositoryToMonitor monitor = monitor(3L, "group/empty-repo");
-            when(monitors.monitors(WORKSPACE_ID)).thenReturn(List.of(monitor));
+            ConnectedProject monitor = monitor(3L, "group/empty-repo");
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(monitor));
 
-            Repository repo = new Repository();
+            Project repo = new Project();
+            repo.setNativeId(3L);
             ReflectionTestUtils.setField(repo, "id", 501L);
-            repo.setNameWithOwner("group/empty-repo");
+            repo.setPathWithNamespace("group/empty-repo");
             repo.setLastSyncAt(Instant.now());
-            when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
-                    .thenReturn(List.of(repo));
+            when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(repo));
             // No rows at all for the repository: it is absent from the lookup entirely.
-            when(countReader.countsByRepositoryId(List.of(501L))).thenReturn(Map.of());
+            when(counts.of(List.of(501L))).thenReturn(Map.of());
 
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
 
@@ -372,17 +372,17 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportAllSixEntityClassesWithCountsRollingUpToItemCount() {
-            RepositoryToMonitor monitor = monitor(4L, "group/full-repo");
-            when(monitors.monitors(WORKSPACE_ID)).thenReturn(List.of(monitor));
+            ConnectedProject monitor = monitor(4L, "group/full-repo");
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(monitor));
 
-            Repository repo = new Repository();
+            Project repo = new Project();
+            repo.setNativeId(4L);
             ReflectionTestUtils.setField(repo, "id", 502L);
-            repo.setNameWithOwner("group/full-repo");
+            repo.setPathWithNamespace("group/full-repo");
             repo.setLastSyncAt(Instant.now());
-            when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
-                    .thenReturn(List.of(repo));
-            when(countReader.countsByRepositoryId(List.of(502L)))
-                    .thenReturn(Map.of(502L, new ScmResourceCounts(9, 3, 13, 14, 15, 16)));
+            when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(repo));
+            when(counts.of(List.of(502L))).thenReturn(Map.of(502L, new ScmResourceCounts(9, 3, 13, 14, 15, 16)));
 
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
 
@@ -402,22 +402,22 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportThePerClassWatermarksGitlabPersistsAndNoOthers() {
-            RepositoryToMonitor monitor = monitor(5L, "group/honest-repo");
+            ConnectedProject monitor = monitor(5L, "group/honest-repo");
             // GitLabRepositorySync's updateSyncTimestamp calls write these two columns on every completed
             // phase, keyed by this monitor row — so the provider must read them rather than discard them.
             monitor.setIssuesSyncedAt(Instant.parse("2026-07-10T03:00:00Z"));
-            monitor.setPullRequestsSyncedAt(Instant.parse("2026-07-14T03:00:00Z"));
-            when(monitors.monitors(WORKSPACE_ID)).thenReturn(List.of(monitor));
+            monitor.setMergeRequestsSyncedAt(Instant.parse("2026-07-14T03:00:00Z"));
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(monitor));
 
-            Repository repo = new Repository();
+            Project repo = new Project();
+            repo.setNativeId(5L);
             ReflectionTestUtils.setField(repo, "id", 503L);
-            repo.setNameWithOwner("group/honest-repo");
+            repo.setPathWithNamespace("group/honest-repo");
             Instant repoSyncedAt = Instant.parse("2026-07-15T03:00:00Z");
             repo.setLastSyncAt(repoSyncedAt);
-            when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
-                    .thenReturn(List.of(repo));
-            when(countReader.countsByRepositoryId(List.of(503L)))
-                    .thenReturn(Map.of(503L, new ScmResourceCounts(9, 3, 13, 14, 15, 16)));
+            when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(repo));
+            when(counts.of(List.of(503L))).thenReturn(Map.of(503L, new ScmResourceCounts(9, 3, 13, 14, 15, 16)));
 
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
             SyncResourceState resource = resources.get(0);
@@ -439,11 +439,11 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
                     .allSatisfy(count -> assertThat(count.lastSyncedAt()).isNull());
         }
 
-        private RepositoryToMonitor monitor(long id, String nameWithOwner) {
-            RepositoryToMonitor monitor = new RepositoryToMonitor();
+        private ConnectedProject monitor(long id, String path) {
+            ConnectedProject monitor = new ConnectedProject();
             monitor.setConnectionId(CONNECTION_ID);
             ReflectionTestUtils.setField(monitor, "id", id);
-            monitor.setNameWithOwner(nameWithOwner);
+            monitor.setPathWithNamespace(path);
             monitor.setNativeId(id);
             return monitor;
         }

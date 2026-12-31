@@ -4,17 +4,15 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * How far an item review got. A review on a slow provider can take many attempts, each ending some of its
- * practices, and between them its job waits as it would for a first start. The count is what tells the two apart.
- * It is not a result: an attempt keeps what it ended private until the last attempt admits it (ADR 0063).
+ * How far an item review got. A queued review that ended some of its practices waits to continue, and not for its first
+ * start. The count tells the two apart.
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
-@Schema(description = "How far an item review got; absent for a scan, which lists its items in pages")
+@Schema(description = "How far an item review got")
 public record ReviewProgressDTO(
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "Practices that an attempt ended, with a result or a recorded reason. Their"
-                        + " results stay private until the review's last attempt admits them.")
+                description = "Practices that the review ended for each person, with a result or a recorded reason.")
         int practicesEnded,
 
         @Schema(

@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.group;
 
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabDescendantGroupResponse;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.time.Instant;
 import java.util.Collection;
@@ -40,6 +43,50 @@ public class Groups {
             @Nullable String visibility,
             @Nullable Instant createdAt) {
 
+        /** What GitLab says about the group of a project, or null when the answer misses its id, path or address. */
+        public static @Nullable Seen of(@Nullable GitLabGroupResponse group) {
+            if (group == null || group.id() == null || group.fullPath() == null || group.webUrl() == null) return null;
+            Long nativeId = nativeIdOf(group.id());
+            if (nativeId == null) return null;
+            return new Seen(
+                    nativeId,
+                    group.parent() == null ? null : nativeIdOf(group.parent().id()),
+                    group.fullPath(),
+                    group.name() != null ? group.name() : group.fullPath(),
+                    group.description(),
+                    group.webUrl(),
+                    group.avatarUrl(),
+                    group.visibility(),
+                    null);
+        }
+
+        /** What GitLab says about a group that an event names, or null when the answer cannot name the group. */
+        static @Nullable Seen of(GitLabDescendantGroupResponse group) {
+            Long nativeId = nativeIdOf(group.id());
+            if (nativeId == null || group.fullPath() == null || group.name() == null || group.webUrl() == null) {
+                return null;
+            }
+            return new Seen(
+                    nativeId,
+                    group.parent() == null ? null : nativeIdOf(group.parent().id()),
+                    group.fullPath(),
+                    group.name(),
+                    group.description(),
+                    group.webUrl(),
+                    null,
+                    group.visibility(),
+                    null);
+        }
+
+        private static @Nullable Long nativeIdOf(@Nullable String globalId) {
+            if (globalId == null) return null;
+            try {
+                return GitLabSyncConstants.extractNumericId(globalId);
+            } catch (IllegalArgumentException notAnId) {
+                return null;
+            }
+        }
+
         /** Whether GitLab shows no parent and the path has room for none. A path with a parent part has a hidden one. */
         boolean topLevel() {
             return parentNativeId == null && fullPath.indexOf('/') < 0;
@@ -76,16 +123,15 @@ public class Groups {
     private Group stored(long providerId, Seen seen) {
         Group group = groups.findByProviderIdAndNativeId(providerId, seen.nativeId())
                 .orElseGet(() -> {
-                    var created = new Group();
-                    created.setProviderId(providerId);
-                    created.setNativeId(seen.nativeId());
-                    created.setCreatedAt(seen.createdAt());
-                    return created;
+                    groups.insertIfAbsent(providerId, seen.nativeId(), seen.fullPath(), seen.createdAt());
+                    return groups.findByProviderIdAndNativeId(providerId, seen.nativeId())
+                            .orElseThrow();
                 });
         if (seen.parentNativeId() != null) {
-            // A parent that is not stored is not the stored one either: the group moved out of what is read here.
-            group.setParentGroup(groups.findByProviderIdAndNativeId(providerId, seen.parentNativeId())
-                    .orElse(null));
+            // A parent that is not stored yet proves no move: a list can stop before it, and a list of this group alone
+            // never names it. The whole list of the group above decides whether this one left.
+            groups.findByProviderIdAndNativeId(providerId, seen.parentNativeId())
+                    .ifPresent(group::setParentGroup);
         } else if (seen.topLevel()) {
             group.setParentGroup(null);
         }
@@ -132,6 +178,16 @@ public class Groups {
                         .map(member ->
                                 member.user().getId() + ":" + member.origin().name())
                         .toArray(String[]::new));
+    }
+
+    /** Makes the stored ways of one person into the group equal to those that GitLab reports now. */
+    @Transactional
+    public void replaceMember(long groupId, long userId, Collection<Member> reported) {
+        add(groupId, reported);
+        members.deleteOtherOrigins(
+                groupId,
+                userId,
+                reported.stream().map(member -> member.origin().name()).toArray(String[]::new));
     }
 
     @Transactional

@@ -5,7 +5,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -28,11 +29,11 @@ public class ScmItemAccess {
     private final ItemIndexService items;
     public static final ScmItemQueryRepository.KindNames KINDS = new ScmItemQueryRepository.KindNames(
             ScmItemEvents.REPOSITORY.value(),
-            ScmItemEvents.FILE.value(),
             ScmItemEvents.PULL_REQUEST_REVIEW.value(),
             ScmItemEvents.PULL_REQUEST.value(),
             ScmItemEvents.ISSUE.value());
     private final ScmItemQueryRepository queries;
+    private final StoredWorkReader stored;
     private final IntegrationManifestRegistry manifests;
     private final ItemDescriptorRegistry descriptors;
 
@@ -47,15 +48,12 @@ public class ScmItemAccess {
     }
 
     /**
-     * The stored facts of an issue or a pull request of {@code kind} that its version and source relation read,
-     * without loading the work; empty for another kind or a row of another type.
+     * The version fields of an issue or a pull request of {@code kind}, without loading the work; empty for another kind
+     * or a row of another type.
      */
-    public Optional<ScmItemQueryRepository.WorkFacts> work(ItemKind kind, long sourceId) {
-        return queries.work(kind.value(), sourceId);
-    }
-
-    public List<Issue> closingIssues(long pullRequestId) {
-        return queries.closingIssues(pullRequestId);
+    public Optional<StoredRevision> work(ItemKind kind, long sourceId) {
+        if (!kind.equals(ScmItemEvents.PULL_REQUEST) && !kind.equals(ScmItemEvents.ISSUE)) return Optional.empty();
+        return stored.revision(sourceId).filter(work -> work.change() == kind.equals(ScmItemEvents.PULL_REQUEST));
     }
 
     public ItemRef require(ItemRef item) {
@@ -185,5 +183,9 @@ public class ScmItemAccess {
     static ItemCaptureException invisible() {
         return new ItemCaptureException(
                 ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM item does not belong to this workspace reference");
+    }
+
+    static ItemCaptureException gone() {
+        return new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "SCM item is unavailable");
     }
 }

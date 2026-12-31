@@ -89,6 +89,11 @@ public class ConversationEntry implements Persistable<UUID> {
         public boolean isOwn() {
             return this == APP || this == SYSTEM;
         }
+
+        /** The session says only that a connected tool carried it. One tool has a direct message to the Mentor. */
+        public static Surface ofSession(String surface) {
+            return "TOOL".equals(surface) ? SLACK : valueOf(surface);
+        }
     }
 
     /** How a Slack post stands, as its outbox action shows it ({@link ConversationSlackReplies}). */

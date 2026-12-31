@@ -19,11 +19,12 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
@@ -300,10 +301,14 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         assertThat(blockerIssueIds(foreign)).containsExactly(foreignMarker.getId());
         assertThat(blockerIssueIds(correct)).containsExactly(correctMarker.getId());
         assertThat(blockerIssueIds(sibling)).containsExactly(siblingMarker.getId());
-        assertThat(issues.findById(sibling.getNativeId())).isEmpty();
+        assertThat(issues.findById(Objects.requireNonNull(sibling.getNativeId())))
+                .isEmpty();
         var service = service(Map.of(
                 "target", page(nativeId + 1, node(targetPath, incomingNativeId, 7, List.of())),
-                "sibling", page(nativeId + 2, node(siblingPath, sibling.getNativeId(), 7, List.of()))));
+                "sibling",
+                        page(
+                                nativeId + 2,
+                                node(siblingPath, Objects.requireNonNull(sibling.getNativeId()), 7, List.of()))));
 
         service.syncDependenciesForScope(workspace.getId());
         var foreignBlockers = blockerIssueIds(foreign);
@@ -342,22 +347,24 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         var correct = issue(blockerRepository, incomingNativeId, 8);
         var source = issue(sourceRepository, nativeId + 10, 7);
         var sibling = issue(siblingRepository, nativeId + 12, 9);
-        assertThat(issues.findById(source.getNativeId())).isEmpty();
-        assertThat(issues.findById(sibling.getNativeId())).isEmpty();
+        assertThat(issues.findById(Objects.requireNonNull(source.getNativeId())))
+                .isEmpty();
+        assertThat(issues.findById(Objects.requireNonNull(sibling.getNativeId())))
+                .isEmpty();
         var service = service(Map.of(
                 "source",
                 page(
                         nativeId,
                         node(
                                 sourcePath,
-                                source.getNativeId(),
+                                Objects.requireNonNull(source.getNativeId()),
                                 7,
                                 List.of(
                                         blocker(blockerPath, blockerRepository.getNativeId(), incomingNativeId, 8),
                                         blocker(
                                                 siblingPath,
                                                 siblingRepository.getNativeId(),
-                                                sibling.getNativeId(),
+                                                Objects.requireNonNull(sibling.getNativeId()),
                                                 9))))));
 
         service.syncDependenciesForScope(workspace.getId());
@@ -385,7 +392,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         issue.setRepository(repository);
         issue.setNumber(number);
         issue.setTitle("Stored dependency issue");
-        issue.setState(Issue.State.OPEN);
+        issue.setState(GitHubWork.State.OPEN);
         assertThat(issue.getId()).isNull();
         var stored = issues.saveAndFlush(issue);
         assertThat(stored.getId()).isPositive().isNotEqualTo(providerNativeId);

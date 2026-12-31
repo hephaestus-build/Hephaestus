@@ -25,22 +25,9 @@ A `not-run` check is never a pass: a missing reading is not a good reading.
 `scripts/qual-bench.ts` measures one or more windows.
 With `--rounds` above 1, each check ID gets the suffix `-r<round>`.
 
-### B3
-
-Provider time to first token, from the first histogram that moved in the window: `gen_ai_client_operation_duration_seconds`, `llm_proxy_first_token_seconds` or `llm_pool_first_token_seconds`.
-Recorded only.
-
 ### B4
 
-The memory of each review sandbox and the duration of each review run in the window.
-The check fails when a review sandbox reaches its memory request, or when a review sandbox is OOM-killed.
-The review duration is recorded.
-It has no bar until the qualification runs of the current sandbox architecture give a first-run median.
-
-### B5
-
-The p95 of `llm_pool_permit_wait_seconds` over all bands.
-Recorded only.
+The check records review duration. It fails if the runtime reaches its memory request or the kernel kills it because memory ran out.
 
 ### B7
 
@@ -49,7 +36,7 @@ It is recorded when the window has reviews of two workspaces.
 
 ### B8a
 
-The server and worker Pods.
+The server Pods.
 The bar has two parts:
 
 - The anon plus kernel peak of the Pod's cgroup is at most 90 % of the memory limit.
@@ -71,8 +58,7 @@ Its peak connection count is at most 80 % of the sum of the Hikari pool maximums
 
 ### B8d
 
-The webhook Pod is at most 90 % of its memory limit.
-The agent-sandbox controller and the agent image pre-pull Pods are at most their memory request.
+The runtime Pod uses at most its memory request.
 
 ### B8f
 
@@ -84,11 +70,11 @@ On k3d, the node is a container that shares the PSI and swap counters of its Doc
 
 ### B8-oom
 
-No Pod outside the sandbox namespace is OOM-killed or evicted in the window.
+No Pod in the release is OOM-killed or evicted in the window.
 
 ### B8-tier
 
-The chart's eviction order on a full node, from `scripts/kubernetes-memory-drill.ts`.
+The drill checks that Kubernetes evicts backups before the application roles on a full node. See `scripts/kubernetes-memory-drill.ts`.
 It runs only on a disposable k3d node, with `--memory-drill --images <release-images.tsv>`.
 
 ### B10
@@ -116,22 +102,20 @@ A drill injects nothing when no run is in flight, unless `--allow-idle` asks for
 
 ### D1
 
-Kills one replica of the component that serves the sandbox gateway, with no grace period.
+Kills one server replica with no grace period.
 
 - The killed replica is replaced and Ready.
 - No run is lost, and the review behind each cut run completes.
   A `PARTIAL` review with a withhold, such as `EXECUTION_INCOMPLETE`, completes. A review that ends `EXECUTION_FAILED` or `PREPARATION_FAILED` does not.
-- Every model call permit that was open at the kill closes, or its lease lapses.
+- Every open model grant at the kill settles.
 - No usage row of a cut call is `VERIFIED` with zero tokens.
 - An `EMAIL` action that passed its write fence does not end `DONE` through a second attempt.
 
 ### D2
 
-Deletes one claimed sandbox Pod, then one SandboxClaim.
+Deletes the runtime Pod and waits for the Deployment to recover.
 
-- The run moves on to a new holder (epoch + 1), and no run is lost.
-- The `agent_sandbox` row leaves after its claim is deleted.
-- A subject that still has an open run gets a new sandbox.
+- The same run completes. The review outcome must also pass the D1 check.
 
 ### D3
 
@@ -139,32 +123,14 @@ A lost provider event.
 The drill has no safe automated injection, so it prints the manual step.
 With `--item`, it checks that the latest version of the item has a review and that the review of the old head completed.
 
-### D4
-
-Scales the agent-sandbox controller to 0 for `--minutes`, then back.
-
-- A claim made during the downtime gets no Pod, and it starts when the controller returns.
-- The sandboxes that ran before keep running.
-- No run ends with a failure stop reason during the downtime, and the queued runs start after it.
-
 ### D5
 
-A rolling update of the server and the worker (`--injection restart`), or a `helm upgrade` that someone runs during the drill (`--injection external`).
+A rolling update of the server (`--injection restart`), or a `helm upgrade` that someone runs during the drill (`--injection external`).
 
 - With two server replicas and a PodDisruptionBudget, each component keeps an available replica.
 - No run is cut, and the review behind each run completes.
 
 ## Turn smoke
 
-`scripts/qual-turn-smoke.ts` asks one Ask Hephaestus question and judges the turn from its rows.
-The check passes only when all of these are true:
-
-- The turn ends `DONE` on its first attempt, and its `TURN` run ends `COMPLETED`.
-- A conversation sandbox holds the conversation while the turn runs.
-- At least one model call is recorded for the turn.
-- The run's lease moves at least once, when the turn runs for 30 s or longer.
-  The sandbox renews its lease every 25 s.
-- The server's longest `GET /internal/agent/runs/{runId}/context` is at most 20 s.
-  The holder's lease renewals wait behind a slow context read.
-
-The last two parts find a holder that loses its lease, even when a later attempt ends the turn.
+`scripts/qual-turn-smoke.ts` asks one Ask Hephaestus question as a synthetic member.
+The member's history must show the question, a completed turn and one answer.

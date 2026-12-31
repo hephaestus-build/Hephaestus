@@ -345,6 +345,26 @@ public final class WorkspaceTestFixtures {
                 """, Long.class, workspace.getId());
     }
 
+    /** As {@link #linkOrganization}, for the GitLab group that the workspace holds. */
+    public static void linkGroup(Workspace workspace, long groupId) {
+        long connectionId = sourceId(workspace.getId());
+        designate(workspace, connectionId);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO gitlab.workspace_group (workspace_id, connection_id, group_id) VALUES (?,?,?)",
+                        workspace.getId(),
+                        connectionId,
+                        groupId);
+    }
+
+    /** The GitLab group that the workspace holds through the connection whose people join it. */
+    public static @Nullable Long groupOf(Workspace workspace) {
+        return PostgreSQLTestContainer.ownerJdbc().queryForObject("""
+                SELECT s.group_id FROM workspace w LEFT JOIN gitlab.workspace_group s
+                  ON s.workspace_id=w.id AND s.connection_id=w.membership_connection_id WHERE w.id=?
+                """, Long.class, workspace.getId());
+    }
+
     /** Reuse the transaction that saved a fixture. A separate owner connection cannot see an uncommitted grant. */
     private static JdbcTemplate monitorJdbc() {
         for (var resource : TransactionSynchronizationManager.getResourceMap().values()) {

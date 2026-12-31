@@ -14,15 +14,15 @@ const ARM_DIGEST = `sha256:${"b".repeat(64)}`;
 void describe("planSubjects", () => {
 	void test("names every inventory image at the requested registry and tag", () => {
 		const subjects = planSubjects(
-			{ images: ["agent", "postgres"] },
+			{ images: ["runtime", "postgres"] },
 			"ghcr.io/hephaestus-build",
 			"main",
 		);
 		assert.deepEqual(subjects, [
 			{
-				image: "agent",
-				reference: "ghcr.io/hephaestus-build/agent:main",
-				repository: "ghcr.io/hephaestus-build/agent",
+				image: "runtime",
+				reference: "ghcr.io/hephaestus-build/runtime:main",
+				repository: "ghcr.io/hephaestus-build/runtime",
 			},
 			{
 				image: "postgres",
@@ -39,8 +39,8 @@ void describe("planSubjects", () => {
 		// not built here and have no `:main` tag, so they are scanned by their pinned digest in
 		// scan-upstream-images.ts instead.
 		assert.deepEqual(subjects.map((subject) => subject.image).toSorted(), [
-			"agent",
 			"postgres",
+			"runtime",
 			"server",
 		]);
 	});
@@ -139,8 +139,9 @@ void test("reportStem names files after the image and platform", () => {
 void test(
 	"a native policy acquisition failure is logged once and never rerun",
 	{ skip: process.platform === "win32" && "Linux image scans use POSIX executable stubs" },
-	async () => {
+	async (t) => {
 		const directory = await mkdtemp(path.join(tmpdir(), "scan-error-"));
+		t.after(async () => rm(directory, { recursive: true, force: true }));
 		const bin = path.join(directory, "bin");
 		await mkdir(bin);
 		await writeFile(
@@ -226,8 +227,9 @@ await scanAll([{ image: "server", reference: "registry.example/server:main", rep
 void test(
 	"a platform image without a JVM passes its scan with Syft and without Grype",
 	{ skip: process.platform === "win32" && "Linux image scans use POSIX executable stubs" },
-	async () => {
+	async (t) => {
 		const directory = await mkdtemp(path.join(tmpdir(), "platform-scan-"));
+		t.after(async () => rm(directory, { recursive: true, force: true }));
 		const bin = path.join(directory, "bin");
 		await mkdir(bin);
 		const stub = async (name: string, script: string) =>

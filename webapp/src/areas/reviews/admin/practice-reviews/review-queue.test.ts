@@ -17,7 +17,6 @@ const queue = (patch: Partial<ReviewQueue> = {}): ReviewQueue => ({
 	asOf: AS_OF,
 	running: 0,
 	waiting: 0,
-	heldForBudget: 0,
 	oldestWaitingSince: null,
 	head: [],
 	finishedLastHour: 0,
@@ -27,11 +26,9 @@ const queue = (patch: Partial<ReviewQueue> = {}): ReviewQueue => ({
 });
 
 describe("review queue", () => {
-	it("counts a budget hold in the queue but polls only for what waits or runs", () => {
-		expect(queueTotal(queue({ running: 2, waiting: 5, heldForBudget: 1 }))).toBe(8);
+	it("counts and polls for what waits or runs", () => {
+		expect(queueTotal(queue({ running: 2, waiting: 5 }))).toBe(7);
 		expect(queueActive(queue())).toBe(false);
-		// A budget hold alone waits for the monthly cap: nothing moves, so nothing is re-read.
-		expect(queueActive(queue({ heldForBudget: 1 }))).toBe(false);
 		expect(queueActive(queue({ waiting: 1 }))).toBe(true);
 	});
 
@@ -46,7 +43,7 @@ describe("review queue", () => {
 		);
 	});
 
-	it("tells a hold from a wait", () => {
+	it("tells a run from a wait", () => {
 		const item = {
 			reviewId: "r",
 			jobId: "j",
@@ -55,8 +52,7 @@ describe("review queue", () => {
 			since: AS_OF,
 			progress: null,
 		} as const;
-		expect(queueItemState({ ...item, status: "RUNNING", heldForBudget: false })).toBe("running");
-		expect(queueItemState({ ...item, status: "QUEUED", heldForBudget: false })).toBe("waiting");
-		expect(queueItemState({ ...item, status: "QUEUED", heldForBudget: true })).toBe("held");
+		expect(queueItemState({ ...item, status: "RUNNING" })).toBe("running");
+		expect(queueItemState({ ...item, status: "QUEUED" })).toBe("waiting");
 	});
 });

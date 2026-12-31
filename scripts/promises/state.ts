@@ -11,20 +11,36 @@ import { createHash, randomUUID } from "node:crypto";
 import { Client } from "pg";
 
 import type { Person } from "./server.ts";
+import { placesInSessions } from "./session-store.ts";
 
 /** The schemas with tables of the application: `public`, and one for each tool. An extension and the operator own the others. */
 const OWN_SCHEMAS = String.raw`(SELECT oid FROM pg_namespace WHERE nspname NOT LIKE 'pg\_%' AND nspname NOT IN ('information_schema', 'partman', 'monitoring', 'diagnosis', 'lifecycle_private'))`;
 
-const query = async (text: string, values: readonly unknown[] = []) => {
+type Query = (text: string, values?: readonly unknown[]) => Promise<Record<string, unknown>[]>;
+
+const connected = async <T>(work: (query: Query) => Promise<T>): Promise<T> => {
 	const client = new Client();
 	await client.connect();
 	try {
-		const { rows } = await client.query<Record<string, unknown>>(text, [...values]);
-		return rows;
+		return await work(async (text, values = []) => {
+			const { rows } = await client.query<Record<string, unknown>>(text, [...values]);
+			return rows;
+		});
 	} finally {
 		await client.end();
 	}
 };
+
+const query: Query = async (text, values) => connected(async (ask) => ask(text, values));
+
+/** Runs the statements of `work` in one transaction. The end of the connection takes back what a failure left open. */
+const together = async <T>(work: (query: Query) => Promise<T>): Promise<T> =>
+	connected(async (ask) => {
+		await ask("BEGIN");
+		const done = await work(ask);
+		await ask("COMMIT");
+		return done;
+	});
 
 /** Runs one INSERT and returns the id that the database gave. */
 async function insert(text: string, values: readonly unknown[]): Promise<string> {
@@ -62,17 +78,18 @@ export async function accountOf(person: Person): Promise<string> {
 	return String(row.id);
 }
 
-/** How many runs of an agent the server has planned in the workspace. A run is what calls the model. */
-export async function runsIn(workspace: Pick<TeamWorkspace, "id">): Promise<number> {
-	const [row] = await query("SELECT count(*) AS runs FROM agent_run WHERE workspace_id = $1", [
-		workspace.id,
-	]);
-	return Number(row?.runs);
+/** How many calls of a model for a conversation the server has allowed in the workspace. */
+export async function callsIn(workspace: Pick<TeamWorkspace, "id">): Promise<number> {
+	const [row] = await query(
+		"SELECT count(*) AS calls FROM llm_usage_event WHERE workspace_id = $1 AND source_type = 'CONVERSATION_TURN'",
+		[workspace.id],
+	);
+	return Number(row?.calls);
 }
 
 /**
- * Where the texts stand in the database, as `name: schema.table.column`, each with its number of rows. It looks at every
- * column of every table. In text it takes capital and small letters as the same, and in bytes it finds the text only as
+ * Where the texts stand in what the server stores, as `name: schema.table.column`, each with its number of rows. It looks at every
+ * column of every table, and at every row of the durable sessions. In text it takes capital and small letters as the same, and in bytes it finds the text only as
  * it is written here. A text of digits is an ID, so it does not count as a part of a longer number. It does not find a
  * text that is encrypted or compressed.
  */
@@ -101,12 +118,13 @@ export async function places(
 		)
 		.join(" UNION ALL ");
 	const found = await query(`${search} ORDER BY 1, 2, 3`, [Object.keys(texts), patterns]);
-	return new Map(
-		found.map(({ place, key, name, rows }) => [
+	return new Map([
+		...found.map(({ place, key, name, rows }): [string, number] => [
 			`${String(name)}: ${String(place)}.${String(key)}`,
 			Number(rows),
 		]),
-	);
+		...placesInSessions(texts),
+	]);
 }
 
 /** The places of the texts, without the number of rows. */
@@ -120,6 +138,8 @@ export interface TeamWorkspace {
 	slug: string;
 	connectionId: string;
 	repositoryId: string;
+	/** The id of the project in the lists of its tool. */
+	projectRow: string;
 	/** The path of the project at the provider, and its id there. */
 	project: string;
 	projectId: string;
@@ -186,9 +206,10 @@ export async function teamWorkspace(
 		[project, id, connectionId, providerId, native],
 	);
 	const repositoryId = await insert(
-		"INSERT INTO item (workspace_id, kind, source_id, connection_id, source_tool) VALUES ($1, 'scm.repository', $2, $3, 'GITLAB')",
-		[id, mirrored, connectionId],
+		"INSERT INTO item (workspace_id, kind, source_id, source_tool) VALUES ($1, 'scm.repository', $2, 'GITLAB')",
+		[id, mirrored],
 	);
+	await query("SELECT item_connect($1, $2, $3)", [id, repositoryId, connectionId]);
 	const people: TeamWorkspace["people"] = [];
 	for (const { person, role } of members) {
 		const account = await accountOf(person);
@@ -207,7 +228,17 @@ export async function teamWorkspace(
 		people.push({ id: nativeUser, username: person.name });
 	}
 	await listedReaders({ id, people });
-	return { id, slug, connectionId, repositoryId, project, projectId: native, providerId, people };
+	return {
+		id,
+		slug,
+		connectionId,
+		repositoryId,
+		projectRow: mirrored,
+		project,
+		projectId: native,
+		providerId,
+		people,
+	};
 }
 
 /**
@@ -248,10 +279,14 @@ export async function stoppedProject(workspace: TeamWorkspace): Promise<void> {
 			FROM item i JOIN repository r ON r.id = i.source_id WHERE i.workspace_id = $2 AND i.id = $3
 			RETURNING id, native_id, provider_id
 		), kept AS (
-			INSERT INTO item (workspace_id, kind, source_id, connection_id, source_tool)
-			SELECT $2, 'scm.repository', id, $4, 'GITLAB' FROM project
+			INSERT INTO item (workspace_id, kind, source_id, source_tool)
+			SELECT $2, 'scm.repository', id, 'GITLAB' FROM project
+			RETURNING id, workspace_id, source_tool
+		), connected AS (
+			INSERT INTO item_connection (item_id, workspace_id, connection_id, source_tool)
+			SELECT id, workspace_id, $4, source_tool FROM kept
 		)
-		INSERT INTO stopped_repository (workspace_id, connection_id, provider_id, native_id, receipt)
+		INSERT INTO gitlab.stopped_project (workspace_id, connection_id, provider_id, native_id, receipt)
 		SELECT $2, $4, provider_id, native_id, gen_random_uuid() FROM project`,
 		[
 			500_000_000 + Number(workspace.id),
@@ -431,8 +466,8 @@ export async function openMergeRequest(
 		[number, base, head, author?.id, native, workspace.repositoryId],
 	);
 	const itemId = await insert(
-		"INSERT INTO item (workspace_id, kind, parent_id, source_id, connection_id, source_tool) VALUES ($1, 'scm.pull_request', $2, $3, $4, 'GITLAB')",
-		[workspace.id, workspace.repositoryId, work?.id, workspace.connectionId],
+		"INSERT INTO item (workspace_id, kind, parent_id, source_id, source_tool) VALUES ($1, 'scm.pull_request', $2, $3, 'GITLAB')",
+		[workspace.id, workspace.repositoryId, work?.id],
 	);
 	return {
 		itemId,
@@ -463,7 +498,13 @@ export interface FinishedReview {
 	privateIds: string[];
 }
 
-/** The result of a review that is not met, with its one problem, both with the text `summary`. */
+/**
+ * The result of a review that is not met, with its one problem, both with the text `summary`.
+ *
+ * The server starts and ends the runs of these reviews by itself. It takes the lock of the review for each write to a
+ * run, and it writes nothing to a run that has ended. So this ends the run and writes the result under that lock: the
+ * server is done with the review before it, or leaves the review alone after it.
+ */
 async function endReview(
 	reviewId: string,
 	{
@@ -481,69 +522,102 @@ async function endReview(
 	const resultId = randomUUID();
 	const problemId = randomUUID();
 	const quote = board?.text ?? "A comment on the change";
-	const citations = JSON.stringify([
-		{
-			sourceKind: source,
-			sourcePath: board ? "context/snapshot/main.txt" : "work/change/general_comments.json",
-			path: board ? "context/snapshot/main.txt" : null,
-			anchor: board && {
-				versionId: board.version,
-				snapshotKey: "main",
-				elementId: "1:2",
-				kind: "sticky",
-				labelAtCapture: board.text,
-			},
-			side: null,
-			commit: null,
-			startLine: 1,
-			endLine: 1,
-			quote,
-			verification: { status: "VERIFIED", itemSha256: sha256(quote), quoteSha256: sha256(quote) },
-		},
-	]);
-	await query(
-		`UPDATE agent_run SET state = 'ENDED', stop_reason = 'COMPLETED', started_at = now(), ended_at = now()
-		WHERE id IN (SELECT run_id FROM review_job WHERE review_id = $1)`,
-		[reviewId],
-	);
-	await query(
-		`UPDATE review_job SET status = 'COMPLETED', processing_status = 'DONE', started_at = now(), completed_at = now()
-		WHERE review_id = $1`,
-		[reviewId],
-	);
-	await query("UPDATE review_practice SET status = 'DONE' WHERE review_id = $1", [reviewId]);
-	await query(
-		`UPDATE review SET status = 'COMPLETE', completed_at = now(),
-			sealed_at = CASE WHEN audience = 'BOARD' THEN now() END
-		WHERE id = $1`,
-		[reviewId],
-	);
-	// One statement, because a result that is not met needs its problem when the transaction ends.
-	await query(
-		`WITH found AS (
-			INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, item_version,
-				person_account_id, outcome, summary, explanation, evidence, source_kinds,
-				recorded_at)
-			SELECT $1::uuid, r.workspace_id, r.id, p.practice_id, p.practice_version_id, r.item_id, r.item_kind, r.item_version,
-				$3::bigint, 'NOT_MET', $4::text, $4::text,
-				jsonb_build_object('citations', $5::jsonb, 'openQuestions', '[]'::jsonb),
-				ARRAY[$7::text], now()
-			FROM review r JOIN review_practice p ON p.review_id = r.id WHERE r.id = $2
-			RETURNING id, workspace_id
-		)
-		INSERT INTO problem (id, workspace_id, result_id, key, identity, position, severity, summary, explanation, citations, basis)
-		SELECT $6::uuid, workspace_id, id, 'no-reason', 'no-reason', 0, 'MAJOR', $4::text, $4::text, $5::jsonb,
-			'{"type":"duty","criterionQuote":"Explain why.","event":0,"explanation":"The change has no reason."}'::jsonb
-		FROM found`,
-		[resultId, reviewId, person, summary, citations, problemId, source],
-	);
-	await query(
-		`UPDATE review_item SET state = 'JUDGED', attempted_at = now(),
-			detail = coalesce(detail, '{}'::jsonb)
-				|| '{"custody":{"complete":true,"copiedIdentities":[],"repositoryIds":[],"sourceJobIds":[]}}'::jsonb
-		WHERE review_id = $1`,
-		[reviewId],
-	);
+	await together(async (ask) => {
+		await ask("SELECT FROM review WHERE id = $1 FOR UPDATE", [reviewId]);
+		await ask(
+			`UPDATE agent_run SET state = 'ENDED', stop_reason = 'COMPLETED', started_at = now(), ended_at = now()
+			WHERE id IN (SELECT run_id FROM review_job WHERE review_id = $1)`,
+			[reviewId],
+		);
+		await ask(
+			`UPDATE review_job SET status = 'COMPLETED', processing_status = 'DONE', started_at = now(), completed_at = now()
+			WHERE review_id = $1`,
+			[reviewId],
+		);
+		await ask("UPDATE review_practice SET status = 'DONE', reason = NULL WHERE review_id = $1", [
+			reviewId,
+		]);
+		await ask(
+			"UPDATE review SET status = 'COMPLETE', stop_reason = NULL, completed_at = now() WHERE id = $1",
+			[reviewId],
+		);
+		// One statement, because a result that is not met needs its problem when the transaction ends.
+		await ask(
+			`WITH found AS (
+				INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, revision,
+					about_account_id, about_role, outcome, summary, explanation, source_kinds, recorded_at)
+				SELECT $1::uuid, r.workspace_id, r.id, p.practice_id, p.practice_version_id, r.item_id, r.item_kind, r.item_version,
+					$3::bigint, CASE WHEN $3::bigint IS NOT NULL THEN 'AUTHOR' END, 'NOT_MET', $4::text, $4::text,
+					ARRAY[$7::text], now()
+				FROM review r JOIN review_practice p ON p.review_id = r.id WHERE r.id = $2
+				RETURNING id, workspace_id, item_id, practice_id, revision, about_account_id, about_role
+			), subject AS (
+				INSERT INTO problem (id, workspace_id, item_id, practice_id, about_account_id, about_role, key)
+				SELECT $6::uuid, workspace_id, item_id, practice_id, about_account_id, about_role, 'no-reason' FROM found
+			), seen AS (
+				INSERT INTO sighting (result_id, problem_id, workspace_id, seen, position, severity, statement, explanation, basis)
+				SELECT id, $6::uuid, workspace_id, true, 0, 'MAJOR', $4::text, $4::text,
+					'{"type":"duty","criterionQuote":"Explain why.","event":0,"explanation":"The change has no reason."}'::jsonb
+				FROM found
+			)
+			INSERT INTO evidence (id, workspace_id, result_id, problem_id, ordinal, use, item_id, revision, source, source_path,
+				path, part_type, part_native_id, part_scope, part_label, from_pos, to_pos, quote, digest, source_digest)
+			SELECT gen_random_uuid(), workspace_id, id, CASE q WHEN 1 THEN $6::uuid END, q, 'CLAIM', item_id,
+				coalesce($9::text, revision), $7::text,
+				CASE WHEN $9::text IS NULL THEN 'work/change/general_comments.json' ELSE 'context/snapshot/main.txt' END,
+				CASE WHEN $9::text IS NOT NULL THEN 'context/snapshot/main.txt' END,
+				CASE WHEN $9::text IS NOT NULL THEN 'sticky' END, CASE WHEN $9::text IS NOT NULL THEN '1:2' END,
+				CASE WHEN $9::text IS NOT NULL THEN 'main' END, CASE WHEN $9::text IS NOT NULL THEN $5::text END,
+				1, 1, $5::text, $8::text, $8::text
+			FROM found, generate_series(0, 1) q`,
+			[
+				resultId,
+				reviewId,
+				person,
+				summary,
+				quote,
+				problemId,
+				source,
+				sha256(quote),
+				board?.version ?? null,
+			],
+		);
+		await ask(
+			`UPDATE review_item SET state = 'JUDGED', reason = NULL, attempted_at = now(),
+				detail = coalesce(detail, '{}'::jsonb)
+					|| '{"custody":{"complete":true,"copiedIdentities":[],"repositoryIds":[],"sourceJobIds":[]}}'::jsonb
+			WHERE review_id = $1`,
+			[reviewId],
+		);
+		const workflow = JSON.stringify({ id: "1", workflow: "default", digest: sha256("default") });
+		const closure = JSON.stringify({ kind: "result" });
+		// A copy of a review has no run yet.
+		await ask(
+			`WITH run AS (
+				INSERT INTO review_assignment (workspace_id, review_id, run_id, workflow_version, dependencies, queued_at,
+					last_position)
+				SELECT workspace_id, id, gen_random_uuid(), $2::jsonb, '[]', now(), 0 FROM review
+				WHERE id = $1 AND NOT EXISTS (SELECT FROM review_assignment WHERE review_id = $1)
+				RETURNING workspace_id, review_id, run_id
+			)
+			INSERT INTO review_target (id, workspace_id, review_id, run_id, practice_version_id, practice_id, item_id,
+				person_account_id, role)
+			SELECT gen_random_uuid(), run.workspace_id, run.review_id, run.run_id, practice_version_id, practice_id, item_id,
+				about_account_id, about_role
+			FROM run JOIN result ON result.id = $3`,
+			[reviewId, workflow, resultId],
+		);
+		await ask(
+			`UPDATE review_assignment SET workflow_version = $2::jsonb, ended_at = coalesce(ended_at, now())
+			WHERE review_id = $1`,
+			[reviewId, workflow],
+		);
+		await ask(
+			`UPDATE review_target SET closed_at = now(), reason = NULL, result_id = $2, closure = $3::jsonb, closure_digest = $4
+			WHERE review_id = $1`,
+			[reviewId, resultId, closure, sha256(closure)],
+		);
+	});
 	return { resultId, problemId };
 }
 
@@ -566,7 +640,7 @@ export async function finishedWorkReview(
 	await query(
 		`INSERT INTO review SELECT later.* FROM review r, jsonb_populate_record(r, jsonb_build_object('id', $1::text,
 			'audience', 'OPERATIONAL', 'status', 'QUEUED', 'requested_by_id', NULL, 'request_key', NULL,
-			'request_digest', NULL, 'completed_at', NULL, 'sealed_at', NULL)) later WHERE r.id = $2`,
+			'request_digest', NULL, 'completed_at', NULL)) later WHERE r.id = $2`,
 		[id, reviewId],
 	);
 	await query(
@@ -584,6 +658,51 @@ export async function finishedWorkReview(
 		reviewId: id,
 		...(await endReview(id, { person: null, source, summary: "The plan has no owner." })),
 	};
+}
+
+/**
+ * Adds a step with `marker` to the run that gave the result, and the source and account links that survive expiry of its
+ * evidence object.
+ */
+export async function storedRun(result: string, marker: string) {
+	const detail = sha256(randomUUID());
+	const [found] = await query(
+		`WITH target AS (
+			UPDATE review_target SET closure_digest = $2, closure = closure || $3::jsonb WHERE result_id = $1
+			RETURNING id, workspace_id, review_id, run_id, person_account_id
+		), run AS (
+			UPDATE review_assignment r SET last_position = last_position + 1 FROM target WHERE r.run_id = target.run_id
+			RETURNING r.workspace_id, r.run_id, r.last_position
+		), event AS (
+			INSERT INTO run_event (workspace_id, run_id, position, digest, event)
+			SELECT workspace_id, run_id, last_position, $2, $4::jsonb FROM run
+		), copy AS (
+			INSERT INTO artifact (workspace_id, id, review_id, request_key, state, created_at, expires_at, erased_at)
+			SELECT workspace_id, gen_random_uuid(), review_id, $5, 'expired', now() - interval '1 day', now(), now()
+			FROM target WHERE person_account_id IS NOT NULL RETURNING workspace_id, id, review_id
+		), dependency AS (
+			INSERT INTO artifact_dependency (workspace_id, artifact_id, ordinal, account_id, source_key)
+			SELECT workspace_id, copy.id, -1, person_account_id, NULL FROM copy JOIN target USING (workspace_id, review_id)
+			UNION ALL SELECT workspace_id, id, 1, NULL, $6::text FROM copy
+		)
+		SELECT run_id AS run, id AS target FROM target`,
+		[
+			result,
+			sha256(marker),
+			JSON.stringify({ text: marker }),
+			JSON.stringify({
+				kind: "progress",
+				text: marker,
+				progress: { state: "succeeded", detail: { id: detail, digest: sha256(marker) } },
+			}),
+			randomUUID(),
+			marker,
+		],
+	);
+	if (found === undefined) {
+		throw new Error(`no run gave the result ${result}`);
+	}
+	return { run: String(found.run), target: String(found.target), detail };
 }
 
 /** A stored call of a review. A feedback call holds the result that the developer can read. */

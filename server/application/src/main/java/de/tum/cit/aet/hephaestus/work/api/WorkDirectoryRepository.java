@@ -17,34 +17,33 @@ interface WorkDirectoryRepository extends Repository<Item, Long> {
             long workspaceId,
             long id,
             String kind,
-            @Nullable Long sourceId,
+            Long sourceId,
             @Nullable Long parentId,
-            @Nullable String path,
             @Nullable Long connectionId,
             @Nullable String sourceTool,
             @Nullable UUID version,
             @Nullable Instant capturedAt,
             @Nullable String title) {
         ItemRef ref() {
-            return new ItemRef(workspaceId, id, new ItemKind(kind), sourceId, parentId, path, connectionId, sourceTool);
+            return new ItemRef(workspaceId, id, new ItemKind(kind), sourceId, parentId, connectionId, sourceTool);
         }
     }
 
     // Only the sender's latest live version. A different sender's title, time and sequence stay private.
     String CANDIDATES = """
-        SELECT i.workspace_id,i.id,i.kind,i.source_id,i.parent_id,i.path,i.connection_id,i.source_tool,
+        SELECT i.workspace_id,i.id,i.kind,i.source_id,i.parent_id,own.connection_id,i.source_tool,
                sent.id AS version,sent.captured_at,sent.title
-        FROM item i
+        FROM item i LEFT JOIN LATERAL (SELECT s.connection_id FROM item_source s WHERE s.item_id=i.id LIMIT 1) own ON true
         LEFT JOIN LATERAL (
             SELECT v.id,v.captured_at,v.title
             FROM captured_work w JOIN captured_version v ON v.workspace_id=w.workspace_id AND v.work_id=w.id
-            WHERE i.connection_id IS NULL AND i.parent_id IS NULL AND w.workspace_id=i.workspace_id
+            WHERE i.source_tool IS NULL AND i.parent_id IS NULL AND w.workspace_id=i.workspace_id
                 AND w.kind=i.kind AND w.id=i.source_id AND v.account_id=:accountId
                 AND v.expires_at>clock_timestamp()
             ORDER BY v.sequence_number DESC LIMIT 1
         ) sent ON true
         WHERE i.workspace_id=:workspaceId AND i.removed_at IS NULL
-          AND (i.connection_id IS NOT NULL OR sent.id IS NOT NULL)
+          AND (i.source_tool IS NOT NULL OR sent.id IS NOT NULL)
         """;
 
     /** @param tool the stored code of a tool, or null for every tool; a submission stores none and passes */
@@ -62,9 +61,8 @@ interface WorkDirectoryRepository extends Repository<Item, Long> {
     Optional<Candidate> item(long workspaceId, long accountId, long itemId);
 
     @NativeQuery(CANDIDATES + """
-        AND i.parent_id=:parentId AND i.connection_id=:connectionId AND i.id<:before
+        AND i.parent_id=:parentId AND i.id<:before
         ORDER BY i.id DESC LIMIT :batch
         """)
-    List<Candidate> children(
-            long workspaceId, long accountId, long parentId, long connectionId, long before, int batch);
+    List<Candidate> children(long workspaceId, long accountId, long parentId, long before, int batch);
 }

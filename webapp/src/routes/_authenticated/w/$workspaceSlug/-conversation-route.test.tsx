@@ -7,7 +7,7 @@ import type { ConversationTurnRequest } from "@/api/types.gen";
 import {
 	conversationEntriesOptions,
 	conversationOptions,
-} from "@/areas/mentor/hooks/conversation-cache";
+} from "@/areas/mentoring/hooks/conversation-cache";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -468,7 +468,7 @@ it("shows a sent message at once and keeps its request id when a failed send is 
 	expect(screen.getAllByText("Is my description clear?")).toHaveLength(1);
 });
 
-it("keeps a successful send visible until an in-flight read lets its stored copy land", async () => {
+it("keeps a successful send visible through an in-flight reread", async () => {
 	const fake = new ConversationFake();
 	fake.add({ kind: "USER", text: "Before the reconnect" });
 	serve(fake);
@@ -506,15 +506,16 @@ it("keeps a successful send visible until an in-flight read lets its stored copy
 		await userEvent.type(composer, "A question that must stay visible{Enter}");
 		await postStarted.promise;
 
-		// A read already underway must land before the stored send patches the page.
+		// Hold the reread open as the stored send arrives.
 		server.use(
 			http.get(
 				"*/workspaces/acme/conversation/entries",
 				async () => {
 					const page = { content: [...fake.entries] };
+					const captured = fake.read(page);
 					pagesStarted.resolve();
 					await pagesAnswer.promise;
-					return fake.read(page);
+					return captured;
 				},
 				{ once: true },
 			),
@@ -659,15 +660,14 @@ it("shows a Stop that won the race as stopped, and a late frame of that turn doe
 		stream.open();
 		stream.emit("snapshot", fake.conversation());
 	});
+	const beforeStop = { ...running };
 	await userEvent.click(screen.getByRole("button", { name: "Stop answer" }));
 	await within(screen.getByRole("log")).findByText("Stopped");
 
-	// A frame sent before the Stop won arrives after it: it still says the turn runs. (The fake's Stop
-	// changed `running` itself, so the frame names its status.)
+	// A frame sent before Stop arrives after it.
 	act(() => {
 		stream.emit("turn", {
-			...running,
-			status: "RUNNING",
+			...beforeStop,
 			partial: {
 				activity: "WRITING",
 				stage: "Thinking…",
@@ -675,7 +675,6 @@ it("shows a Stop that won the race as stopped, and a late frame of that turn doe
 			},
 		});
 	});
-	// The frame waits for the reads before it; assert once it has been applied.
 	await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 	await act(async () => nextFrame());
 	expect(screen.queryByText(streamedText("Your last pull request was merged"))).toBeNull();
@@ -788,10 +787,10 @@ it("keeps the newest vote on screen when the answer and the live event of an ear
 
 	answers[0]?.resolve();
 	await waitFor(() => expect(arrived).toHaveLength(2));
-	act(() => {
+	await act(async () => {
 		stream.emit("entry", { ...answer, vote: "HELPFUL" });
+		await nextFrame();
 	});
-	await nextFrame();
 	expect(pressed(/^Not helpful/u)).toBe("true");
 	expect(pressed(/^Helpful/u)).toBe("false");
 
@@ -1874,6 +1873,7 @@ it("shows what the live stream reports: Hephaestus's answer as it arrives and a 
 		attempt: 1,
 		maxAttempts: 2,
 		scopeEpoch: fake.scopeEpoch,
+		position: fake.position + 1,
 	};
 	act(() => {
 		stream.open();
@@ -1892,6 +1892,7 @@ it("shows what the live stream reports: Hephaestus's answer as it arrives and a 
 			id: "e9000000-0000-4000-8000-000000000002",
 			conversationId: question.conversationId,
 			seq: question.seq + 1,
+			position: fake.position + 2,
 			kind: "ANSWER",
 			surface: "APP",
 			text: "You opened two pull requests this week.",
@@ -1900,11 +1901,17 @@ it("shows what the live stream reports: Hephaestus's answer as it arrives and a 
 			deleted: false,
 			links: [],
 		});
-		stream.emit("turn", { ...turn, status: "DONE", finishedAt: "2026-10-09T09:10:06Z" });
+		stream.emit("turn", {
+			...turn,
+			position: fake.position + 3,
+			status: "DONE",
+			finishedAt: "2026-10-09T09:10:06Z",
+		});
 		stream.emit("entry", {
 			id: "e9000000-0000-4000-8000-000000000003",
 			conversationId: question.conversationId,
 			seq: question.seq + 2,
+			position: fake.position + 4,
 			kind: "USER",
 			surface: "SLACK",
 			text: "Asking from Slack now",
@@ -1944,6 +1951,7 @@ it("shows why a turn failed after Hephaestus wrote part of its answer, and asks 
 		stream.emit("entry", partAnswer);
 		stream.emit("turn", {
 			...turn,
+			position: fake.position + 1,
 			status: "FAILED",
 			error: "The AI model stopped responding. Try again.",
 			finishedAt: "2026-10-09T09:10:00Z",
@@ -2096,9 +2104,10 @@ it("keeps a message that arrives live while a reconnect's reread is still answer
 				const page = {
 					content: fake.entries.filter((entry) => entry.parentEntryId === undefined),
 				};
+				const captured = fake.read(page);
 				readStarted.resolve();
 				await answer.promise;
-				return fake.read(page);
+				return captured;
 			},
 			{ once: true },
 		),
@@ -2141,6 +2150,8 @@ it("shows no phantom turn when a send's answer lands after Hephaestus already an
 				const submission = { turn: { ...turn }, question: { ...question } };
 				// Hephaestus answers and the turn ends before the answer to the send reaches the browser.
 				turn.status = "DONE";
+				turn.position = fake.nextPosition();
+				question.position = turn.position;
 				turn.attempt = 1;
 				question.turnStatus = "DONE";
 				fake.add({ kind: "ANSWER", text: "Hephaestus's answer", turnId: turn.id });
@@ -2169,9 +2180,10 @@ it("shows no phantom turn when a send's answer lands after Hephaestus already an
 				const page = {
 					content: fake.entries.filter((entry) => entry.parentEntryId === undefined),
 				};
+				const captured = fake.read(page);
 				pagesStarted.resolve();
 				await pagesAnswer.promise;
-				return fake.read(page);
+				return captured;
 			},
 			{ once: true },
 		),
@@ -2278,6 +2290,7 @@ it("links a problem and feedback Hephaestus showed to the developer's feedback o
 				id: "d8000000-0000-4000-8000-000000000001",
 				kind: "PROBLEM",
 				available: true,
+				itemUnavailable: false,
 				text: "The description leaves out why the cache beats invalidating on write.",
 				practiceSlug: "explain-decisions",
 				itemId: 421,
@@ -2286,6 +2299,7 @@ it("links a problem and feedback Hephaestus showed to the developer's feedback o
 				id: "f8000000-0000-4000-8000-000000000002",
 				kind: "FEEDBACK",
 				available: true,
+				itemUnavailable: false,
 				text: "Add one line on the trade-off before you merge.",
 				itemId: 433,
 			},
@@ -2293,6 +2307,7 @@ it("links a problem and feedback Hephaestus showed to the developer's feedback o
 				id: "d8000000-0000-4000-8000-000000000003",
 				kind: "RESULT",
 				available: true,
+				itemUnavailable: false,
 				text: "An earlier pull request explained its decision well.",
 			},
 		],
@@ -2328,6 +2343,7 @@ it("shows a source the developer can no longer read as gone, with none of its fo
 				id: "d8000000-0000-4000-8000-000000000005",
 				kind: "PROBLEM",
 				available: true,
+				itemUnavailable: false,
 				text: "The description leaves out why the cache beats invalidating on write.",
 				practiceSlug: "explain-decisions",
 				itemId: 421,
@@ -2345,7 +2361,12 @@ it("shows a source the developer can no longer read as gone, with none of its fo
 	const stream = await liveStream();
 	// The developer lost access to the work: the server now sends only the link's kind and id.
 	answer.links = [
-		{ id: "d8000000-0000-4000-8000-000000000005", kind: "PROBLEM", available: false },
+		{
+			id: "d8000000-0000-4000-8000-000000000005",
+			kind: "PROBLEM",
+			available: false,
+			itemUnavailable: false,
+		},
 	];
 	act(() => {
 		stream.open();
@@ -2416,4 +2437,39 @@ it("offers no example while the developer has unsent words, so an example never 
 
 	await userEvent.clear(composer);
 	await screen.findByRole("list", { name: "Example questions" });
+});
+it("keeps the stream, messages, sends and draft in the selected conversation", async () => {
+	const room = "10000000-0000-4000-8000-000000000022";
+	serve(new ConversationFake());
+	const reads: string[] = [];
+	server.events.on("request:start", ({ request }) => {
+		const url = new URL(request.url);
+		reads.push([url.pathname.split("/").at(-1), url.searchParams.get("conversation")].join(":"));
+	});
+	const { router } = renderRouteAtWithRouter(`/w/acme/conversation?conversation=${room}`);
+	const composer = await screen.findByRole(
+		"textbox",
+		{ name: "Message Hephaestus" },
+		ROUTE_RENDER_WAIT,
+	);
+	const stream = await liveStream();
+	expect(stream.url).toContain(`?conversation=${room}`);
+	await userEvent.type(composer, "Check the tests{Enter}");
+	await waitFor(() =>
+		expect(reads).toStrictEqual(
+			expect.arrayContaining([`conversation:${room}`, `entries:${room}`, `turns:${room}`]),
+		),
+	);
+	await userEvent.type(composer, "Unsent draft");
+	await act(async () => {
+		await router.navigate({
+			to: "/w/$workspaceSlug/conversation",
+			params: { workspaceSlug: "acme" },
+			search: {},
+		});
+	});
+	await waitFor(() =>
+		expect(screen.getByRole("textbox", { name: "Message Hephaestus" })).toHaveProperty("value", ""),
+	);
+	expect(stream.closed).toBe(true);
 });

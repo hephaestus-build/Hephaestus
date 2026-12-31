@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultDetailDTO;
@@ -9,7 +8,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -17,6 +15,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -25,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ResultQueryService {
     private final CurrentDeveloperLookup developer;
+    private final ResultReaders readers;
     private final ResultRepository results;
     private final ResultViewQuery views;
     private final ResultPresentation presentation;
@@ -55,17 +55,21 @@ public class ResultQueryService {
         return new PageImpl<>(projected, page, rows.getTotalElements());
     }
 
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
-    public ResultDetailDTO ownResult(long ws, UUID id) {
-        long developer = this.developer.currentDeveloperIdElseThrow();
-        var r = results.findShown(id, ws)
-                .filter(row -> Objects.equals(row.getDeveloperId(), developer))
-                .orElseThrow(() -> new EntityNotFoundException("Result", id.toString()));
+    /**
+     * One result about the reader, or about work that the reader may open now. What followed on a result about the work
+     * stays out, because a later result can be about a person.
+     */
+    @Transactional(propagation = Propagation.NEVER)
+    public ResultDetailDTO result(long ws, UUID id) {
+        return readers.read(ws, developer.currentDeveloperIdElseThrow(), id, (r, access) -> detail(ws, r, access));
+    }
+
+    private ResultDetailDTO detail(long ws, Result r, QuoteAccess access) {
         var view = views.views(ws, List.of(r.facts())).getFirst();
         return authorization.asOneRead(ws, () -> {
             boolean permitted = authorization.permits(ws, r, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
             return presentation.detail(
-                    r, view, permitted, permitted ? followUps.read(r, view) : ResultFollowUps.Read.EMPTY);
+                    r, view, permitted, permitted ? followUps.read(r, view) : ResultFollowUps.Read.EMPTY, access);
         });
     }
 }

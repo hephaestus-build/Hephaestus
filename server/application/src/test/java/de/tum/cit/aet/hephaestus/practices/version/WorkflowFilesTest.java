@@ -42,6 +42,20 @@ class WorkflowFilesTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReadTheRuntimeMetadataInAPracticeFolder() {
+        var checked = packages.check(Map.of("workflow.ts", """
+            import type {Meta} from "@hephaestus/workflow";
+            export const meta = {
+                name: "Check tests", inputs: ["change"],
+                roles: {reader: {kind: "language", required: true}},
+            } satisfies Meta;
+            export default async () => { throw new Error("never run here"); };
+            """));
+        assertThat(checked.meta().name()).isEqualTo("Check tests");
+        assertThat(checked.meta().models()).containsExactly("reader");
+    }
+
+    @Test
     void shouldFreezeCalledFilesInTheDigest() {
         var authored = Map.of("workflow.ts", META + "export default async () => workflow('default');");
         var dependency = Map.of(

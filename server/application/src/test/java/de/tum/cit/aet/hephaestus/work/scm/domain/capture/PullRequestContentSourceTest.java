@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
+import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.GITLAB_PROVIDER;
+import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.complete;
+import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.over;
+import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.stored;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -69,6 +73,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -135,19 +140,23 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         lenient()
                 .when(deliveredCommentLookup.findForPullRequest(anyLong(), anyLong(), eq(ScmItemEvents.PULL_REQUEST)))
                 .thenAnswer(invocation -> deliveredComments);
+        lenient().when(pullRequestRepository.findById(456L)).thenAnswer(invocation -> mirrored());
         lenient()
-                .when(pullRequestRepository.findById(456L))
-                .thenAnswer(invocation -> Optional.ofNullable(mirroredPullRequest));
+                .when(pullRequestRepository.findByIdWithAuthorAndRepository(456L))
+                .thenAnswer(invocation -> mirrored());
         lenient()
                 .when(reviewCommentRepository.findRecentWithContextByPullRequestId(eq(456L), any(), any()))
-                .thenAnswer(invocation -> mirroredComments);
+                .thenAnswer(invocation -> complete(mirroredComments));
         provider = new PullRequestContentSource(
                 objectMapper,
                 gitRepositoryManager,
-                pullRequestRepository,
-                reviewCommentRepository,
+                over(pullRequestRepository, reviewCommentRepository),
                 repositoryPreparer,
                 deliveredCommentLookup);
+    }
+
+    private Optional<PullRequest> mirrored() {
+        return Optional.ofNullable(mirroredPullRequest).map(pull -> complete(pull));
     }
 
     private static final RepositoryKey REPOSITORY = new RepositoryKey(WORKSPACE_ID, 123L);
@@ -156,7 +165,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldOnlyReadTheBoundedInlinePageWhenOpeningDiscussionEvidence() {
-        provider.commentsForRead(456L, IntegrationKind.GITHUB, author -> false);
+        provider.commentsForRead(456L, author -> false);
         verify(reviewCommentRepository).findRecentWithContextByPullRequestId(456L, "GITHUB", Pageable.ofSize(48));
         verify(deliveredCommentLookup, never()).findForPullRequest(anyLong(), anyLong(), any());
     }
@@ -239,8 +248,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         var source = new PullRequestContentSource(
                 failing,
                 gitRepositoryManager,
-                pullRequestRepository,
-                reviewCommentRepository,
+                over(pullRequestRepository, reviewCommentRepository),
                 repositoryPreparer,
                 deliveredCommentLookup);
 
@@ -314,7 +322,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         original.observeHeadCheckRuns(new HeadCheckRuns(
                 HEAD, List.of(new HeadCheckRuns.Run("tests", "CI", "failure", true, null, null, at)), true, at, null));
         var context = request(sampleMetadata());
-        var record = PullRequestContentSource.occasionRecord(original, context.work(), at);
+        var record = PullRequestContentSource.occasionRecord(stored(original), context.work(), at);
         var today = pullRequest();
         today.setHeadRefOid(HEAD);
         today.observeHeadChecks(HEAD, CheckState.SUCCESS, true);
@@ -344,7 +352,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         original.setHeadRefOid(HEAD);
         var context = request(sampleMetadata());
         var record = PullRequestContentSource.occasionRecord(
-                original, context.work(), Instant.parse("2026-10-26T12:00:00Z"));
+                stored(original), context.work(), Instant.parse("2026-10-26T12:00:00Z"));
         var today = pullRequest();
         today.setHeadRefOid(HEAD);
         mirroredPullRequest = today;
@@ -948,6 +956,8 @@ class PullRequestContentSourceTest extends BaseUnitTest {
             comment.setCommitId(current);
             comment.setPath("src/Main.java");
             comment.setBody("Use the shared helper here.");
+            if (type == IdentityProviderType.GITLAB)
+                Objects.requireNonNull(mirroredPullRequest).setProviderId(GITLAB_PROVIDER);
             mirroredComments = List.of(comment);
             var context = ScmCaptureFixtures.context(
                     sampleMetadata(), WORKSPACE_ID, false, Objects.requireNonNull(IntegrationKind.of(type)));
@@ -1172,7 +1182,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
     private ScmCaptureContext coreWithDiffPlan() {
         var original = request(sampleMetadata());
         var plan = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE), "3.4.0", 3, null, Set.of(CORE, DIFF));
+                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE), "3.4.0", 3, Set.of(CORE, DIFF), null);
         return new ScmCaptureContext(
                 original.pinned(), plan, original.work(), ScmCaptureFixtures.fetched(), original.capturedAt());
     }
@@ -1456,6 +1466,23 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                     .isInstanceOfSatisfying(
                             ItemCaptureException.class,
                             failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.SOURCE_TOO_LARGE));
+        }
+
+        /** A reader that pages through the commits has no file whose size could refuse them. */
+        @Test
+        void shouldReadACommitOfAnySizeWithoutItsAddresses() {
+            emitCommit("Fixes #42\n\nCo-authored-by: Ada <ada@example.test>\n" + "x".repeat(4 * 1024 * 1024 + 1));
+            var read = new ArrayList<JsonNode>();
+
+            provider.readCommits(PREPARED, request(sampleMetadata()).work(), read::add);
+
+            assertThat(read).singleElement().satisfies(commit -> {
+                assertThat(commit.path("message").asString())
+                        .startsWith("Fixes #42\n\nCo-authored-by: Ada\n")
+                        .hasSizeGreaterThan(4 * 1024 * 1024);
+                assertThat(commit.at("/references/0/number").asInt()).isEqualTo(42);
+                assertThat(commit.at("/files/0/oldPath").asString()).isEqualTo("before.ts");
+            });
         }
 
         /** A record at the limit fits, and its staged file, which indents it, is over the limit. */

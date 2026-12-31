@@ -27,8 +27,11 @@ public class ReviewRequestPolicy {
      * Why a member's request for a review of the item is refused, if it is. The review request asks before its pin and
      * again under the workspace lock, so no other request of the workspace changes the counts until its review is
      * recorded.
+     *
+     * @param question whether the request asks a question, so it is no repeat of the last request and skips the cooldown
      */
-    public Optional<ReviewRequestReason> refusal(ReviewWorkspace workspace, long itemId, long accountId) {
+    public Optional<ReviewRequestReason> refusal(
+            ReviewWorkspace workspace, long itemId, long accountId, boolean question) {
         long workspaceId = workspace.id();
         var refusal = gate.refusal(workspace, ReviewOrigin.REQUEST);
         if (refusal.isPresent()) return Optional.of(refusal.orElseThrow().eventReason());
@@ -36,7 +39,7 @@ public class ReviewRequestPolicy {
             return Optional.of(ReviewRequestReason.MEMBER_AI_DECLINED);
         var now = clock.instant();
         if (quotaExhausted(workspaceId, accountId)) return Optional.of(ReviewRequestReason.REQUESTER_QUOTA_EXHAUSTED);
-        if (reviews.existsRequestSince(workspaceId, itemId, now.minus(Duration.ofMinutes(15))))
+        if (!question && reviews.existsRequestSince(workspaceId, itemId, now.minus(Duration.ofMinutes(15))))
             return Optional.of(ReviewRequestReason.REQUEST_COOLDOWN_ACTIVE);
         // A trial on the same work holds nothing that the developer's own request would.
         if (reviews.existsByWorkspaceIdAndItemIdAndStatusInAndKindNot(

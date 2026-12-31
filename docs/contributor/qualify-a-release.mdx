@@ -4,7 +4,7 @@ description: Hold staging on one commit, then run the turn smoke, the review smo
 page_type: how-to
 ---
 
-Use this procedure before a release goes to production, and after a change to the sandbox runtime, the run claim or the chart's resources.
+Use this procedure before a release goes to production, and after a change to the private runtime, the run claim or the chart's resources.
 It measures the release on staging, or on a disposable k3d cluster, and writes one evidence folder per run.
 [Qualification checks](./qualification-checks.mdx) defines each check and its bar.
 
@@ -46,7 +46,7 @@ The hold exits with the command's exit code, with these exceptions:
 
 ## 2. Run the turn smoke
 
-The turn smoke asks one Ask Hephaestus question and passes only when the turn completes in a conversation sandbox.
+The turn smoke asks one Ask Hephaestus question and passes only when the turn completes in the private runtime.
 
 1. Write a synthetic member's bearer token to a file.
    The script reads it and never prints it.
@@ -56,10 +56,6 @@ The turn smoke asks one Ask Hephaestus question and passes only when the turn co
    node scripts/qual-staging-hold.ts -- node scripts/qual-turn-smoke.ts --target staging \
      --conversation-url https://<host>/api/workspaces/<slug>/conversation --token-file <file>
    ```
-
-If no token can leave a browser, use `--await-workspace <workspace id>` in place of the URL and the token file.
-Ask the question in the signed-in app after the script prints `waiting for a turn`.
-The script judges the first turn that the workspace gets after it started.
 
 ## 3. Run the review smoke
 
@@ -106,15 +102,14 @@ Add `--memory-drill --images <release-images.tsv>` to run B8-tier on a disposabl
 
 ## 5. Run the failure drills
 
-1. Start reviews, so that each drill has a run in flight.
+1. Start reviews, so that each drill has a run in flight. Use a token file for a member who can read the review outcomes.
 2. Run the drills:
 
    ```bash
-   node scripts/qual-staging-hold.ts -- node scripts/qual-drills.ts --target staging --drill all --minutes 10
+   node scripts/qual-staging-hold.ts -- node scripts/qual-drills.ts --target staging --drill all --minutes 10 --api-url https://<host>/api --token-file <file>
    ```
 
-D1, D2, D4 and D5 change the cluster: they kill a Pod, delete a claim, scale the agent-sandbox controller to 0, or restart the server.
-D4 always scales the controller back.
+D1, D2 and D5 change the cluster. They kill a server Pod, delete the runtime Pod or restart the server.
 D3 prints its manual step.
 
 ## Check that it worked
@@ -138,4 +133,3 @@ For the 1.0 candidate, record the qualification evidence in the [1.0 release che
 | `refusing to measure staging without a promotion freeze` | The command did not run through the staging hold | Run it as step 1 shows |
 | `QUAL_STAGING_EXEC is not set` | The transport to the staging host is missing | Set `QUAL_STAGING_EXEC` |
 | A check is `not-run` with `a cgroup reading of every Pod` | The node script found no cgroup for a Pod | Check that the node runs cgroup v2 |
-| The turn smoke fails with `a context read took … s` | A slow context read delays the holder's lease renewals, so the lease runs out | Find the slow statement in `pg_stat_activity` while the turn runs |

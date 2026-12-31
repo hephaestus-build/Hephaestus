@@ -113,8 +113,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
-import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
-import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories.Stop;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
@@ -361,16 +359,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** The backup still has the work and the note. The recovered facts identify the copies to remove. */
     private UUID restoredCase(List<PersonIdentity> roles) {
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        long item = Objects.requireNonNull(owner.queryForObject(
-                """
-                INSERT INTO item(workspace_id,kind,source_id,connection_id,source_tool)
-                VALUES (?,'scm.pull_request',?,?,?) RETURNING id
-                """,
-                Long.class,
-                workspace.getId(),
-                System.nanoTime(),
-                connection.getId(),
-                connection.getKind().name()));
+        long item = Objects.requireNonNull(
+                owner.queryForObject("""
+                WITH added AS (
+                    INSERT INTO item(workspace_id,kind,source_id,source_tool)
+                    SELECT workspace_id,'scm.pull_request',?,kind FROM connection WHERE id=? RETURNING id,workspace_id,source_tool)
+                INSERT INTO item_connection(item_id,workspace_id,connection_id,source_tool)
+                SELECT id,workspace_id,?,source_tool FROM added RETURNING item_id
+                """, Long.class, System.nanoTime(), connection.getId(), connection.getId()));
         var id = UUID.randomUUID();
         owner.update(
                 """
@@ -1797,7 +1793,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .orElseThrow()
                 .itemId();
         long kept = items.importRoot(
-                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null, null), peer)
+                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null), peer)
                 .itemId();
         UUID receipt = UUID.randomUUID();
 
@@ -1816,9 +1812,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             assertThat(items.find(workspaceId, item).orElseThrow().removed()).isTrue();
             assertThat(gitLabStops(restored).excludes(project.getNativeId())).isTrue();
             assertThat(items.find(workspaceId, kept).orElseThrow().removed()).isFalse();
-            assertThat(beans.getBean(StoppedRepositories.class)
-                            .stopped(workspaceId, peer, IdentityProviderType.GITLAB, GITLAB_URL))
-                    .isEmpty();
+            assertThat(stoppedProjects(workspaceId, peer)).isEmpty();
         }
     }
 
@@ -1869,14 +1863,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(completionValue(events, "person_data.recovery.repository_stops.skipped"))
                 .isEqualTo(0);
         assertThat(stops.find(workspaceId)).as("the workspace is disconnected").isEmpty();
-        var stopped = beans.getBean(StoppedRepositories.class);
-        assertThat(stopped.stopped(workspaceId, connectionId, IdentityProviderType.GITLAB, GITLAB_URL))
+        assertThat(stoppedProjects(workspaceId, connectionId))
                 .as("the project stays stopped on its server, so a later connection does not follow it")
-                .containsExactly(new Stop(nativeId, null));
+                .containsExactly(Map.of("native_id", nativeId, "spent", true));
         // The same manifest is safe after a restart.
         recover(manifest);
-        assertThat(stopped.stopped(workspaceId, connectionId, IdentityProviderType.GITLAB, GITLAB_URL))
-                .containsExactly(new Stop(nativeId, null));
+        assertThat(stoppedProjects(workspaceId, connectionId))
+                .containsExactly(Map.of("native_id", nativeId, "spent", true));
     }
 
     /** Row 29, a fact of an earlier release names no connection, and a disconnect leaves none that is active. */
@@ -3433,6 +3426,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 threadTs));
     }
 
+    /** Also of a connection that ended, which no reader of the application asks for. */
+    private List<Map<String, Object>> stoppedProjects(long workspaceId, long connectionId) {
+        return PostgreSQLTestContainer.ownerJdbc().queryForList("""
+                        SELECT native_id,receipt IS NULL AS spent FROM gitlab.stopped_project
+                        WHERE workspace_id=? AND connection_id=? AND NOT included
+                        """, workspaceId, connectionId);
+    }
+
     private ActiveGitLabStops.StoppedProjects gitLabStops(Workspace gitLabWorkspace) {
         return stops.find(gitLabWorkspace.getId()).orElseThrow();
     }
@@ -3581,7 +3582,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                             jdbc,
                                             beans.getBean(RestoredMessageDeletions.class),
                                             beans.getBean(RestoredConversationDeletions.class),
-                                            beans.getBean(RestoredRecordDeletions.class)),
+                                            beans.getBeanProvider(RestoredRecordDeletions.class).stream()
+                                                    .toList()),
                                     beans.getBean(RestoredSlackChannelErasures.class),
                                     beans.getBean(RestoredSlackMessageChanges.class),
                                     beans.getBean(RestoredAccounts.class),

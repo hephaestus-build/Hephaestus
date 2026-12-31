@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -46,7 +47,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
+class PersonalGoalIntegrationTest extends RealAuthIntegrationTest implements EmptyMentorHistory {
     private static final String GOAL = "/user/personal-goal";
     private static final String WORDS = "Give more specific review feedback.";
     private static final String EDIT = "Explain the reason for one review comment.";

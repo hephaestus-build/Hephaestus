@@ -7,12 +7,11 @@ import de.tum.cit.aet.hephaestus.work.api.ItemEventView.Stop;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -25,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -133,10 +133,7 @@ public class ScmItemEventRecorder {
                         holder,
                         queries
                                 .claimMonitoringWorkspaces(
-                                        holder.getProviderId(),
-                                        holder.getNativeId(),
-                                        holder.getNameWithOwner(),
-                                        workspace)
+                                        holder.providerId(), holder.nativeId(), holder.path(), workspace)
                                 .stream()
                                 .filter(source::equals)
                                 .toList());
@@ -158,8 +155,7 @@ public class ScmItemEventRecorder {
     @EventListener
     @Transactional
     public void onDeleted(ScmDomainEvent.IssueDeleted event) {
-        var issue = issues.findByIdWithRepository(event.issueId()).orElseThrow();
-        var version = issueVersions.of(ScmEventPayload.IssueData.from(issue));
+        var version = issueVersions.of(event.issueId());
         for (var item : queries.deletedItems(ScmItemEvents.ISSUE.value(), event.issueId())) {
             if (writer.remove(
                     item.getWorkspaceId(), item.getItemId(), event.context().occurredAt())) {
@@ -230,11 +226,11 @@ public class ScmItemEventRecorder {
         });
     }
 
-    private record Audience(Repository repository, List<ScmItemSourceQuery.Import> imports) {}
+    private record Audience(StoredRepository repository, List<ScmItemSourceQuery.Import> imports) {}
 
-    private Repository claim(long repositoryId) {
+    private StoredRepository claim(long repositoryId) {
         repositories.claimForIndex(repositoryId);
-        return repositories.findById(repositoryId).orElseThrow();
+        return access.require(repositoryId);
     }
 
     private Audience audience(long repositoryId) {
@@ -242,7 +238,7 @@ public class ScmItemEventRecorder {
         return new Audience(
                 repository,
                 queries.claimMonitoringWorkspaces(
-                        repository.getProviderId(), repository.getNativeId(), repository.getNameWithOwner(), null));
+                        repository.providerId(), repository.nativeId(), repository.path(), null));
     }
 
     private void record(
@@ -257,9 +253,10 @@ public class ScmItemEventRecorder {
         EventContext context = event.context();
         String sourceKey = ScmEventIdentity.of(event);
         var repository = audience.repository();
-        long repositoryId = repository.getId();
+        long repositoryId = repository.id();
         if (audience.imports().isEmpty()) return;
         var provider = access.provider(repository);
+        var recorded = new HashSet<Long>();
         for (var source : audience.imports()) {
             long workspace = source.workspaceId();
             long connectionId;
@@ -270,24 +267,28 @@ public class ScmItemEventRecorder {
                 if (denied.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) continue;
                 throw denied;
             }
-            ItemRef holder = writer.importRoot(
-                    new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repositoryId, null, null), connectionId);
-            writer.restore(workspace, holder.itemId());
+            ItemRef holder = writer.reconnect(
+                    writer.importRoot(
+                            new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repositoryId, null),
+                            connectionId),
+                    connectionId);
+            // Several connections of a workspace can read the repository. Its work has one item, so one record.
+            if (!recorded.add(workspace)) continue;
             Long parent = holder.itemId();
             if (parentSourceId != null)
                 parent = writer.upsert(new ItemRegistration(
-                                workspace, ScmItemEvents.PULL_REQUEST, parentSourceId, holder.itemId(), null))
+                                workspace, ScmItemEvents.PULL_REQUEST, parentSourceId, holder.itemId()))
                         .itemId();
-            ItemRef item = writer.upsert(new ItemRegistration(workspace, kind, sourceId, parent, null));
+            ItemRef item = writer.upsert(new ItemRegistration(workspace, kind, sourceId, parent));
             writer.restore(workspace, item.itemId());
             // Serializes every event write on the item: an unresolved occasion has no unique key to settle a race.
             writer.lock(workspace, item.itemId());
             boolean withheldOpening = false;
             // An item opens once, even if a later delivery sees another version or the first record has no key.
             if (name.equals(ScmItemEvents.PULL_REQUEST_OPENED) || name.equals(ScmItemEvents.ISSUE_OPENED)) {
-                Boolean recorded = ledger.hasOpeningRecord(workspace, item.itemId(), name.value());
-                if (Boolean.TRUE.equals(recorded)) continue;
-                withheldOpening = Boolean.FALSE.equals(recorded);
+                Boolean opened = ledger.hasOpeningRecord(workspace, item.itemId(), name.value());
+                if (Boolean.TRUE.equals(opened)) continue;
+                withheldOpening = Boolean.FALSE.equals(opened);
             } else if (ScmEventIdentity.covers(
                     ledger.findNewestSourceKey(workspace, item.itemId(), name.value()), event)) {
                 continue;

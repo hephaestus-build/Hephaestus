@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
 import { parseWorkLevels } from "@/integrations/levels/level-kinds";
-import { structureKey } from "@/integrations/places/people";
+import { structureKey } from "@/integrations/people/structure";
 
-export const peopleKinds = ["person", "place"] as const;
+export const peopleKinds = ["person", "structure"] as const;
 
 // The router reads `team=42` as a number and writes text that reads as a number in quotes.
 // So the address keeps the number, and `chosenIn` makes it the text that a tool's id is.

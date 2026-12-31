@@ -5,14 +5,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
-/** A server still records changes, invalidates results and expires occasions when the agent is off. */
+/** A server still records changes, invalidates results and expires occasions without an agent runtime. */
 @Component
 public class ReviewStarts {
     private final boolean enabled;
 
     @Autowired
     public ReviewStarts(Environment environment) {
-        this(environment.getProperty(RuntimeRole.AGENT_ENABLED_PROPERTY, Boolean.class, false));
+        this(RuntimeRole.hasAgentRuntime(environment));
     }
 
     public ReviewStarts(boolean enabled) {

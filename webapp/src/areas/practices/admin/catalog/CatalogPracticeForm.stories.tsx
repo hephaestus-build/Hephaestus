@@ -144,20 +144,13 @@ export const ReviewedByPeople = meta.story({
 	},
 });
 
-export const EarlierScriptWithScan = meta.story({
+export const EarlierScript = meta.story({
 	args: {
 		mode: "edit",
 		practice: catalogPractice({
 			...practice,
 			definition: catalogPracticeDefinition({
 				script: "export default function practiceScript() { return {}; }",
-				scan: {
-					itemKind: "scm.file",
-					include: ["src/**/*.ts"],
-					exclude: ["**/*.test.ts"],
-					context: [],
-					reads: { sources: [] },
-				},
 			}),
 		}),
 	},

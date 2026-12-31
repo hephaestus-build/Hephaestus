@@ -42,12 +42,14 @@ public class WorkspaceScopedTables {
             "workspace_slug_history",
             "workspace_slug_reservation",
             // GitHub App installations before an instance admin decides whether they get a workspace
-            "github_installation",
+            "github.installation",
             "user",
             // Synced upstream identity (workspace linked separately via FK)
             "organization",
+            "github.organization",
             "identity_provider",
             "issue_type",
+            "github.issue_type",
             // accounts.auth (ADR 0017) — identity is user/system-scoped, not workspace-scoped.
             // Account ↔ Workspace association lives on membership, not these tables.
             "account",
@@ -73,18 +75,15 @@ public class WorkspaceScopedTables {
             // GDPR Art. 20 self-service export — account-scoped, spans a principal's data
             // across workspaces.
             "account_export",
-            // Account-owned personal goal. Its access boundary is the PostgreSQL owner policy.
+            // The profile of a person and their personal goal. The access boundary is the PostgreSQL owner policy.
+            "learning_goal",
+            "feedback_preference",
+            "own_note",
             "personal_goal",
             // A person's agreed check-ins: account-owned, with no workspace.
             "mentor_check_in",
             // A person's contact settings: account-owned, with no workspace.
             "mentor_contact_settings",
-            // Review rows are scoped by row-level security to the workspace and the review owner.
-            "mentor_attempt",
-            "mentor_attempt_basis",
-            "mentor_attempt_basis_edge",
-            "mentor_event",
-            "mentor_request",
             // Instance-wide rights requests and exact provider-identity controls.
             "person_data_request",
             "person_data_reply_deletion",
@@ -97,8 +96,6 @@ public class WorkspaceScopedTables {
             "identity_restriction",
             // Account-scoped consent evidence; spans workspaces
             "consent_decision",
-            // Fleet-wide public keys that verify attempt tokens; a token's workspace is a signed claim
-            "attempt_public_key",
             // Instance-scoped OAuth login providers (sign-in options); shared across all
             // workspaces
             "login_provider",
@@ -113,7 +110,7 @@ public class WorkspaceScopedTables {
             "database_restore",
             // How far the next webhook redelivery run reads back in the delivery list of the instance's one GitHub
             // App; no tenant dimension exists
-            "github_webhook_redelivery_position",
+            "github.webhook_redelivery_position",
             // The rollouts of this instance; no tenant dimension exists
             "release_activation",
             // Event ids and step names; each row is owned by its provider event and deleted with it.
@@ -168,6 +165,50 @@ public class WorkspaceScopedTables {
             "commit_pull_request",
             "deleted_item",
             "git_commit",
+            "github.comment",
+            "github.deleted_item",
+            "github.issue",
+            "github.issue_assignee",
+            "github.issue_blocking",
+            "github.issue_label",
+            "github.label",
+            "github.milestone",
+            "github.organization_member",
+            "github.pull_request",
+            "github.pull_request_assignee",
+            "github.pull_request_closing_issue",
+            "github.pull_request_commit",
+            "github.pull_request_label",
+            "github.repository",
+            "github.repository_collaborator",
+            "github.requested_reviewer",
+            "github.requested_team",
+            "github.review",
+            "github.review_comment",
+            "github.review_thread",
+            "github.team",
+            "github.team_member",
+            "github.team_repository",
+            "gitlab.approval",
+            "gitlab.deleted_item",
+            "gitlab.discussion",
+            "gitlab.group",
+            "gitlab.group_member",
+            "gitlab.issue",
+            "gitlab.issue_assignee",
+            "gitlab.issue_blocking",
+            "gitlab.issue_label",
+            "gitlab.label",
+            "gitlab.merge_request",
+            "gitlab.merge_request_assignee",
+            "gitlab.merge_request_closing_issue",
+            "gitlab.merge_request_commit",
+            "gitlab.merge_request_label",
+            "gitlab.milestone",
+            "gitlab.note",
+            "gitlab.project",
+            "gitlab.project_member",
+            "gitlab.reviewer",
             "issue",
             "issue_assignee",
             "issue_blocking",
@@ -184,7 +225,6 @@ public class WorkspaceScopedTables {
             "pull_request_review_thread",
             "repository",
             "repository_collaborator",
-            "repository_path",
             "team",
             "team_inherited_member",
             "team_membership",

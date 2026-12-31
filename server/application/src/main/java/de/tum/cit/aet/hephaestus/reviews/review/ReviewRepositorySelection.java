@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.work.contract.RepositoryMonitorReplacement;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -18,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class ReviewRepositorySelection implements RepositoryMonitorReplacement {
+public class ReviewRepositorySelection {
     private final ReviewScopeRepositoryRepository targets;
 
     public Set<Long> selectedMonitors(long workspaceId, Set<Long> monitorIds) {
@@ -50,18 +49,6 @@ public class ReviewRepositorySelection implements RepositoryMonitorReplacement {
             else target.setBaseBranches(branches);
         }
         desired.forEach((id, branches) -> targets.save(new ReviewScopeRepository(workspaceId, id, branches)));
-    }
-
-    @Override
-    public void beforeReplacement(long workspaceId, long fromMonitorId, long toMonitorId) {
-        var carried = targets.findById(new ReviewScopeRepository.Key(workspaceId, fromMonitorId))
-                .orElse(null);
-        if (carried == null) return;
-        var branches = targets.findById(new ReviewScopeRepository.Key(workspaceId, toMonitorId))
-                .map(own -> both(own.getBaseBranches(), carried.getBaseBranches()))
-                .orElse(carried.getBaseBranches());
-        targets.delete(carried);
-        targets.save(new ReviewScopeRepository(workspaceId, toMonitorId, branches));
     }
 
     /** No base branches means every branch. */

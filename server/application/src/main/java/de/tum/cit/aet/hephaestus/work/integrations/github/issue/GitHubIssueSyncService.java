@@ -18,22 +18,16 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSy
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.Query;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPageInfo;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.EmbeddedCommentsDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.IssueWithComments;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssuePages.OpenComments;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
@@ -63,9 +57,7 @@ public class GitHubIssueSyncService {
 
     private final RepositoryRepository repositoryRepository;
     private final GitHubReads reads;
-    private final GitHubIssueProcessor issueProcessor;
-    private final GitHubTimelineRecorder timelines;
-    private final GitHubIssueCommentProcessor commentProcessor;
+    private final GitHubIssuePages pages;
     private final GitHubIssueCommentSyncService commentSyncService;
     private final SourceWrites sourceWrites;
     private final GitHubSyncProperties syncProperties;
@@ -75,11 +67,6 @@ public class GitHubIssueSyncService {
 
     /** Maximum number of retry attempts for transient failures. */
     private static final int MAX_RETRY_ATTEMPTS = 3;
-
-    /**
-     * Container for issues that need additional comment pagination.
-     */
-    private record IssueWithCommentCursor(Issue issue, String commentCursor) {}
 
     /** Keep the same time bound across a resumed window. No write transaction spans a request. */
     public RecentSyncResult syncForRepository(
@@ -128,7 +115,7 @@ public class GitHubIssueSyncService {
 
         int totalIssuesSynced = 0;
         int totalCommentsSynced = 0;
-        List<IssueWithCommentCursor> issuesNeedingCommentPagination = new ArrayList<>();
+        List<OpenComments> issuesNeedingCommentPagination = new ArrayList<>();
         String cursor = resumeCursor;
         boolean hasMore = true;
         int pageCount = 0;
@@ -183,20 +170,21 @@ public class GitHubIssueSyncService {
 
                 // Process the page within its own transaction to keep transactions short
                 final Long repoId = repositoryId;
-                PageResult pageResult = sourceWrites.write(GitHubReads.writeGrant(grant), () -> {
+                var stored = sourceWrites.write(GitHubReads.writeGrant(grant), () -> {
                     Repository repo = repositoryRepository
                             .findByIdWithOrganization(repoId)
                             .orElse(null);
                     if (repo == null) {
-                        return new PageResult(0, 0);
+                        return new GitHubIssuePages.Stored(0, 0, 0, 0, List.of());
                     }
                     ProcessingContext context = ProcessingContext.forSync(scopeId, repo, IdentityProviderType.GITHUB)
                             .withObservedAt(observedAt);
-                    return processIssuePage(connection, context, issuesNeedingCommentPagination);
+                    return pages.store(connection, context);
                 });
 
-                totalIssuesSynced += pageResult.issueCount;
-                totalCommentsSynced += pageResult.commentCount;
+                totalIssuesSynced += stored.issues();
+                totalCommentsSynced += stored.comments();
+                issuesNeedingCommentPagination.addAll(stored.open());
 
                 GHPageInfo pageInfo = connection.getPageInfo();
                 hasMore = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
@@ -224,10 +212,9 @@ public class GitHubIssueSyncService {
                     "Starting additional comment fetch for issues with pagination: repoName={}, issueCount={}",
                     safeNameWithOwner,
                     issuesNeedingCommentPagination.size());
-            for (IssueWithCommentCursor issueWithCursor : issuesNeedingCommentPagination) {
+            for (OpenComments open : issuesNeedingCommentPagination) {
                 if (commentReads == SyncResult.Status.ABORTED_RATE_LIMIT) break;
-                SyncResult read = commentSyncService.syncIssueComments(
-                        reads.next(grant), issueWithCursor.issue(), issueWithCursor.commentCursor());
+                SyncResult read = commentSyncService.syncIssueComments(reads.next(grant), open.issue(), open.cursor());
                 totalCommentsSynced += read.count();
                 if (read.status().isWorseThan(commentReads)) commentReads = read.status();
             }
@@ -250,57 +237,6 @@ public class GitHubIssueSyncService {
         String resumeAt =
                 capped && !commentReads.isWorseThan(SyncResult.Status.COMPLETED_WITH_WARNINGS) ? cursor : null;
         return new RecentSyncResult(new SyncResult(finalStatus, totalIssuesSynced), resumeAt);
-    }
-
-    /**
-     * Result container for page processing.
-     */
-    private record PageResult(int issueCount, int commentCount) {}
-
-    /**
-     * Processes a page of issues with embedded comments.
-     * <p>
-     * Also populates lists of issues that need additional pagination for:
-     * - Comments (when issue has more than 10 embedded comments)
-     */
-    private PageResult processIssuePage(
-            GHIssueConnection connection,
-            ProcessingContext context,
-            List<IssueWithCommentCursor> issuesNeedingCommentPagination) {
-        int issuesSynced = 0;
-        int commentsSynced = 0;
-
-        for (var graphQlIssue : connection.getNodes()) {
-            IssueWithComments issueWithComments = IssueWithComments.fromIssue(graphQlIssue);
-            if (issueWithComments == null || issueWithComments.issue() == null) {
-                continue;
-            }
-
-            // Process the issue
-            Issue entity = issueProcessor.process(issueWithComments.issue(), context);
-            if (entity == null) {
-                continue;
-            }
-            timelines.record(entity, issueWithComments.timeline(), context);
-            issuesSynced++;
-
-            // Process embedded comments
-            EmbeddedCommentsDTO embeddedComments = issueWithComments.embeddedComments();
-            for (GitHubCommentDTO commentDTO : embeddedComments.comments()) {
-                if (commentProcessor.process(commentDTO, entity.getNumber(), context, CommentRead.UNCONFIRMED)
-                        != null) {
-                    commentsSynced++;
-                }
-            }
-
-            // Track issues that need additional comment pagination (with cursor for efficient continuation)
-            if (embeddedComments.needsPagination()) {
-                issuesNeedingCommentPagination.add(
-                        new IssueWithCommentCursor(entity, Objects.requireNonNull(embeddedComments.endCursor())));
-            }
-        }
-
-        return new PageResult(issuesSynced, commentsSynced);
     }
 
     private boolean emptyWindow(Grant grant, Map<String, String> variables) {

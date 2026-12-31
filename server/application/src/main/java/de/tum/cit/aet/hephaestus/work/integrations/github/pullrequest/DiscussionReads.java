@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.util.HashMap;
 import java.util.HashSet;

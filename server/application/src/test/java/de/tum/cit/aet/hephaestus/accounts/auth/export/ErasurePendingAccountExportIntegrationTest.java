@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
 import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationExportAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -57,7 +58,8 @@ import tools.jackson.databind.ObjectMapper;
  * <p>The teammate's feedback comes from a review whose evidence copied the erased developer's data, as the erasure
  * selects it. The teammate's other feedback names no one else.
  */
-class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegrationTest
+        implements EmptyMentorHistory {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final String DERIVED = "Pin the base image by digest in the release workflow.";
     private static final String PIECE = "Posted on the merge request.";

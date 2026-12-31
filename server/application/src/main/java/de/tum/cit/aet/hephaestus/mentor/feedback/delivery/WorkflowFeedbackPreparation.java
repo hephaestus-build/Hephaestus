@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PracticePageFeedbackBody;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
@@ -88,7 +88,7 @@ public class WorkflowFeedbackPreparation {
         var support = results.findByWorkspaceIdAndIdIn(draft.workspaceId(), ids);
         if (support.size() != ids.size()) throw conflict("A result that this feedback rests on does not exist.");
         if (support.stream()
-                .anyMatch(row -> !Objects.equals(row.getDeveloperId(), draft.developerId())
+                .anyMatch(row -> !Objects.equals(row.getAboutAccountId(), draft.developerId())
                         || (draft.destination() == FeedbackDestination.ON_WORK
                                 && !row.getReviewId().equals(draft.reviewId()))))
             throw conflict("Composition must use this review's admitted results for one developer.");
@@ -216,12 +216,12 @@ public class WorkflowFeedbackPreparation {
                 replacesId);
     }
 
-    /** What a mark or an end of a result gives as the reason, or null when the result has neither. */
+    /** The reason that a mark gives, or a result that no longer holds; null when the result has neither. */
     private static @Nullable FeedbackStopReason fall(Results.@Nullable Held held) {
         return switch (held) {
             case Results.Held.MarkedIncorrect _ -> FeedbackStopReason.RESULT_MARKED_INCORRECT;
-            case Results.Held.Ended end ->
-                FeedbackStopReason.versionChange(end.reason() == ResultEndReason.WORK_CHANGED, false);
+            case Results.Held.Lapsed lapsed ->
+                FeedbackStopReason.versionChange(lapsed.reason() == NoLongerHolds.WORK_CHANGED, false);
             case null, default -> null;
         };
     }

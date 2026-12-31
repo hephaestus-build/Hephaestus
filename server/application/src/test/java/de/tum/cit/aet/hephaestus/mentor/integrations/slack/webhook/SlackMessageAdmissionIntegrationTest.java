@@ -11,13 +11,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.actions.action.SlackAnswerDeletions;
+import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRe
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelErasure;
@@ -218,6 +219,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                 slack,
                 channels,
                 context.getBean(SlackMessageRepository.class),
+                context.getBean(SlackThreadRepository.class),
                 consent,
                 participants,
                 conversationIngestEnabled);
@@ -228,7 +230,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         var body = mapper.createObjectNode().put("turnId", UUID.randomUUID().toString());
         body.putObject("reply").put("team", TEAM).put("channel", channel).put("kind", "ANSWER");
         UUID id = actions.enqueue(new ActionRequest(
-                ActionKind.SLACK_POST,
+                SlackMessageAdapter.POST,
                 workspaceId,
                 lane,
                 lane,

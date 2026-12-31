@@ -24,12 +24,10 @@ import type {
 	ReviewBoundFeedback,
 	ReviewBoundResult,
 	ReviewBucket,
-	ReviewCoverage,
 	ReviewDetail,
 	ReviewFeedback,
 	ReviewFeedbackCounts,
 	ReviewFeedbackDetail,
-	ReviewJob,
 	ReviewOverview,
 	ReviewPerson,
 	ReviewPractice,
@@ -49,6 +47,7 @@ import type {
 	ReviewTraceComment,
 	ReviewCost,
 	ReviewUsage,
+	RunSummary,
 	WorkspaceMembership,
 } from "@/api/types.gen";
 import { isVisibleReference } from "@/lib/item-reference";
@@ -87,7 +86,7 @@ import { toDayParam } from "@/lib/date-range-search";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import type { FeedbackMode } from "@/lib/practice-feedback-mode";
 import { hasText } from "@/lib/text";
-import { minutesAfter, minutesBefore, STORY_NOW } from "@/stories/story-clock";
+import { minutesBefore, STORY_NOW } from "@/stories/story-clock";
 
 import type { DeliveredCounts } from "./delivery-breakdown";
 import type { OutcomeScope } from "./review-outcomes";
@@ -182,41 +181,13 @@ export const pullRequestReviewItem = itemRef({
 	url: "https://github.com/ls1intum/Hephaestus/pull/1423#pullrequestreview-2481001",
 });
 
-export const scannedRepository = itemRef({
+export const monitoredRepository = itemRef({
 	id: "300",
 	kind: ITEM_KIND.repository,
 	provider: "GITHUB",
 	nativeLabel: "ls1intum/Hephaestus",
 	url: "https://github.com/ls1intum/Hephaestus",
 });
-
-const scannedFile = (id: string, path: string) =>
-	itemRef({
-		id,
-		kind: ITEM_KIND.file,
-		provider: "GITHUB",
-		parentId: scannedRepository.id,
-		nativeLabel: path.slice(path.lastIndexOf("/") + 1),
-		path,
-		place: exampleReference({
-			provider: "GITHUB",
-			kind: "scm.repository",
-			id: "ls1intum/Hephaestus",
-			path: "ls1intum/Hephaestus",
-		}),
-		url: `https://github.com/ls1intum/Hephaestus/blob/main/${path}`,
-	});
-
-export const scannedFiles = [
-	scannedFile(
-		"301",
-		"server/application/src/main/java/de/tum/cit/aet/hephaestus/integration/core/webhook/WebhookRetryPolicy.java",
-	),
-	scannedFile(
-		"302",
-		"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/reviewoutput/ReviewQueryService.java",
-	),
-] as const;
 
 const webhookRetryPullRequest = itemRef({
 	id: "44",
@@ -528,7 +499,6 @@ interface ResultSpec {
 interface ReviewSpec {
 	id: string;
 	item: ItemRef;
-	kind?: ReviewSummary["kind"];
 	status: ReviewStatus;
 	stopReason?: NonNullable<ReviewSummary["stopReason"]>;
 	startedAt: string;
@@ -538,8 +508,8 @@ interface ReviewSpec {
 	batchId?: string;
 	pending?: string[];
 	withheld?: { practiceSlug: string; reason: string }[];
-	jobs?: number;
-	runtimeExpired?: true;
+	runs?: number;
+	withoutRuns?: true;
 	results: ResultSpec[];
 	feedback: FeedbackSpec[];
 }
@@ -559,6 +529,7 @@ const diff = (
 	quote: string,
 ): EvidenceCitation => ({
 	sourceKind: "scm.pull-request.diff",
+	hidden: null,
 	sourcePath: "inputs/context/change.json",
 	path,
 	side: "NEW",
@@ -575,6 +546,7 @@ const diff = (
 
 const cited = (sourceKind: string, path: string, quote: string, line = 1): EvidenceCitation => ({
 	sourceKind,
+	hidden: null,
 	sourcePath: `inputs/context/${sourceKind.replaceAll(".", "-")}.json`,
 	path,
 	side: null,
@@ -1494,7 +1466,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		person: alan,
 		event: "scm.pull_request.ready",
 		pending: ["product-language"],
-		runtimeExpired: true,
+		withoutRuns: true,
 		results: [],
 		feedback: [],
 	},
@@ -1537,14 +1509,13 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 	},
 	{
 		id: "dddddddd-9999-9999-9999-999999999999",
-		item: scannedRepository,
-		kind: "SCAN",
+		item: webhookRetryPullRequest,
 		status: "PARTIAL",
 		stopReason: "BUDGET",
 		startedAt: "2026-07-27T20:00:00Z",
 		person: null,
 		origin: "REQUEST",
-		jobs: 4,
+		runs: 4,
 		results: [
 			{
 				id: "eeeeeeee-9999-9999-9999-999999999999",
@@ -1554,7 +1525,6 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				practiceSlug: "errors-carry-context",
 				outcome: "NOT_MET",
 				recordedAt: "2026-07-27T20:12:00Z",
-				item: scannedFiles[0],
 				problems: [
 					{
 						severity: "MAJOR",
@@ -1562,15 +1532,15 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 						explanation: "An admin cannot tell which delivery was dropped.",
 						citations: [
 							cited(
-								"scm.repository.file",
-								scannedFiles[0].reference.path ?? "",
+								"scm.pull-request.diff",
+								"WebhookRetryPolicy.java",
 								'log.debug("giving up after {} attempts", attempts);',
 								74,
 							),
 						],
 						basis: {
 							type: "state",
-							explanation: "The scanned file logs the give-up this way today.",
+							explanation: "The file logs the give-up this way today.",
 						},
 					},
 				],
@@ -1582,7 +1552,6 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				practiceSlug: "errors-carry-context",
 				outcome: "MET",
 				recordedAt: "2026-07-27T20:14:00Z",
-				item: scannedFiles[1],
 			},
 		],
 		feedback: [],
@@ -1863,6 +1832,7 @@ function toProblemRows(review: ReviewSpec, spec: ResultSpec): ReviewProblem[] {
 			endLine: hidden ? null : (place?.endLine ?? null),
 			side: hidden ? null : (place?.side ?? null),
 			sourceKind: hidden ? null : (place?.sourceKind ?? null),
+			hidden: null,
 			evidenceHidden: hidden,
 			currentness: result.currentness,
 			unverifiableReason: result.unverifiableReason,
@@ -2272,8 +2242,6 @@ export function resultDetail(input: string | Partial<ReviewResultDetail> = {}): 
 		problems: toProblems(spec),
 		example: hidden ? null : (spec.example ?? null),
 		facts: hidden ? null : (spec.facts ?? null),
-		endedAt: null,
-		endReason: null,
 		marks: marksOf(resultId, spec),
 		feedback: feedbackFor(resultId).map(({ review: owner, item }) =>
 			boundFeedbackOf(toFeedback(owner, item)),
@@ -2320,32 +2288,6 @@ const PRACTICE_STATUS_OF: Record<ReviewStatus, ReviewPractice["status"]> = {
 	CANCELLED: "FAILED",
 };
 
-function levelOf(review: ReviewSpec): ReviewPractice["level"] {
-	return (review.kind ?? "ITEM") === "SCAN" ? "MEMBER" : "ITEM";
-}
-
-/** The planned pairs of each practice level, summed only within it, as the server sums them. */
-export function coverageOf(practices: ReviewPractice[]): ReviewCoverage[] {
-	const byLevel = new Map<ReviewPractice["level"], ReviewCoverage["counts"]>();
-	for (const { level, itemCounts } of practices) {
-		const sum = byLevel.get(level) ?? {
-			listed: 0,
-			reviewed: 0,
-			withheld: 0,
-			notReviewed: 0,
-		};
-		byLevel.set(level, {
-			listed: sum.listed + itemCounts.listed,
-			reviewed: sum.reviewed + itemCounts.reviewed,
-			withheld: sum.withheld + itemCounts.withheld,
-			notReviewed: sum.notReviewed + itemCounts.notReviewed,
-		});
-	}
-	return [...byLevel.entries()]
-		.sort(([a], [b]) => a.localeCompare(b))
-		.map(([level, counts]) => ({ level, counts }));
-}
-
 function practicesOf(review: ReviewSpec): ReviewPractice[] {
 	const slugs = [
 		...new Set([...review.results.map((result) => result.practiceSlug), ...(review.pending ?? [])]),
@@ -2353,7 +2295,6 @@ function practicesOf(review: ReviewSpec): ReviewPractice[] {
 	const reviewed = slugs.map((practiceSlug): ReviewPractice => {
 		const practice = practiceOf(practiceSlug);
 		const results = review.results.filter((result) => result.practiceSlug === practiceSlug);
-		const items = new Set(results.map((result) => itemOf(review, result).id)).size;
 		return {
 			practiceSlug,
 			practiceName: practiceNameOf(practiceSlug),
@@ -2361,14 +2302,7 @@ function practicesOf(review: ReviewSpec): ReviewPractice[] {
 			number: practice.currentVersion.number,
 			status: results.length > 0 ? "DONE" : PRACTICE_STATUS_OF[review.status],
 			reason: null,
-			itemCounts: {
-				listed: Math.max(items, 1),
-				reviewed: items,
-				withheld: 0,
-				notReviewed: results.length === 0 && review.status !== "RUNNING" ? 1 : 0,
-			},
 			results: resultCounts(results.map((result) => result.outcome)),
-			level: levelOf(review),
 		};
 	});
 	const withheld = (review.withheld ?? []).map(({ practiceSlug, reason }): ReviewPractice => ({
@@ -2378,9 +2312,7 @@ function practicesOf(review: ReviewSpec): ReviewPractice[] {
 		number: practiceOf(practiceSlug).currentVersion.number,
 		status: "WITHHELD",
 		reason,
-		itemCounts: { listed: 1, reviewed: 0, withheld: 1, notReviewed: 0 },
 		results: resultCounts([]),
-		level: levelOf(review),
 	}));
 	return [...reviewed, ...withheld];
 }
@@ -2406,12 +2338,10 @@ function startedByOf(review: ReviewSpec): ItemEvent | null {
 
 function toReview(review: ReviewSpec): ReviewSummary {
 	const createdAt = new Date(review.startedAt);
-	const scan = (review.kind ?? "ITEM") === "SCAN";
-	const practices = practicesOf(review);
 	return {
 		id: review.id,
 		contentState: "SHOWN",
-		kind: review.kind ?? "ITEM",
+		kind: "ITEM",
 		item: review.item,
 		itemVersion: review.item.kind === ITEM_KIND.pullRequest ? ITEM_VERSION : null,
 		origin: originOf(review),
@@ -2425,17 +2355,15 @@ function toReview(review: ReviewSpec): ReviewSummary {
 		orderedAt: createdAt,
 		completedAt: finishedAt(review),
 		sealedAt: review.results.length > 0 ? createdAt : null,
-		practices,
+		practices: practicesOf(review),
 		results: resultCounts(review.results.map((result) => result.outcome)),
 		feedback: feedbackCounts(review.feedback.map((item) => item.state)),
-		jobCount: review.jobs ?? 1,
+		jobCount: review.runs ?? 1,
 		activeJobCount: review.status === "RUNNING" || review.status === "QUEUED" ? 1 : 0,
 		model: MODEL,
-		versionKind: scan ? "REPOSITORY_COMMIT" : "ITEM_REVISION",
+		versionKind: "ITEM_REVISION",
 		// The server counts no outcome of a personal review: see personalReview.
 		audience: "OPERATIONAL",
-		coverage: coverageOf(practices),
-		change: null,
 	};
 }
 
@@ -2449,22 +2377,7 @@ function utcDayOrNull(time: Date | null): Date | null {
 }
 
 function isDetail(review: ReviewSummary): review is ReviewDetail {
-	return "runtime" in review;
-}
-
-function hiddenRuntime(runtime: ReviewDetail["runtime"]): ReviewDetail["runtime"] {
-	return (
-		runtime && {
-			...runtime,
-			firstStartedAt: utcDayOrNull(runtime.firstStartedAt),
-			jobs: runtime.jobs.map((job) => ({
-				...job,
-				availableAt: utcDayOf(job.availableAt),
-				startedAt: utcDayOrNull(job.startedAt),
-				completedAt: utcDayOrNull(job.completedAt),
-			})),
-		}
-	);
+	return "runs" in review;
 }
 
 /** The review of one person's work, as staff read it: every practice with its state, and no outcome. */
@@ -2474,14 +2387,14 @@ export function personalReview<T extends ReviewSummary>(review: T): T {
 		audience: "PERSONAL",
 		practices: review.practices.map((practice) => ({ ...practice, results: null })),
 		results: null,
-		...(isDetail(review) && { usage: null, runtime: null }),
+		...(isDetail(review) && { usage: null, runs: [], outcomes: [], firstStartedAt: null }),
 	};
 }
 
 /**
  * {@link review} as a read that does not show its content (ADR 0167 decision 3): a board review on
- * an admin route, or a review whose submitted version ended. It names the work by its kind only, and a
- * hidden review keeps its coverage. A hidden review's times are UTC days, and it names no batch.
+ * an admin route, or a review whose submitted version ended. It names the work by its kind only. A
+ * hidden review's times are UTC days, and it names no batch.
  */
 export function withheldReview<T extends ReviewSummary>(
 	review: T,
@@ -2498,11 +2411,17 @@ export function withheldReview<T extends ReviewSummary>(
 				batchId: null,
 			}
 		: {};
-	const runtime = hidden && isDetail(review) ? { runtime: hiddenRuntime(review.runtime) } : {};
+	const runs = isDetail(review)
+		? {
+				runs: [],
+				outcomes: [],
+				firstStartedAt: hidden ? utcDayOrNull(review.firstStartedAt) : review.firstStartedAt,
+			}
+		: {};
 	return {
 		...review,
 		...times,
-		...runtime,
+		...runs,
 		contentState,
 		item: {
 			id,
@@ -2514,8 +2433,6 @@ export function withheldReview<T extends ReviewSummary>(
 		startedBy: null,
 		practices: [],
 		results: null,
-		change: null,
-		coverage: contentState === "HIDDEN" ? review.coverage : [],
 	};
 }
 
@@ -2537,52 +2454,45 @@ export function reviewRefOf(review: ReviewSummary): ReviewRef {
 	};
 }
 
-const JOB_STATUS_OF: Record<ReviewStatus, ReviewJob["status"]> = {
-	QUEUED: "QUEUED",
-	RUNNING: "RUNNING",
-	COMPLETE: "COMPLETED",
-	PARTIAL: "COMPLETED",
-	FAILED: "FAILED",
-	CANCELLED: "CANCELLED",
+const RUN_STATE_OF: Record<ReviewStatus, string> = {
+	QUEUED: "queued",
+	RUNNING: "running",
+	COMPLETE: "finished",
+	PARTIAL: "finished",
+	FAILED: "failed",
+	CANCELLED: "canceled",
 };
 
-/** Processing starts only when a job completes, so a queued or running job carries NONE, as the server sends it. */
-function processingOf(status: ReviewJob["status"]): ReviewJob["processingStatus"] {
-	return status === "COMPLETED" ? "DONE" : "NONE";
-}
-
-function jobsOf(summary: ReviewSummary, count: number): ReviewJob[] {
-	const started = summary.createdAt.getTime();
-	const status = definitionFor(JOB_STATUS_OF, summary.status, "CANCELLED");
+function runsOf(summary: ReviewSummary, count: number): RunSummary[] {
+	const created = summary.createdAt.getTime();
+	const state = definitionFor(RUN_STATE_OF, summary.status, "canceled");
 	return Array.from({ length: count }, (_, index) => {
-		const startedAt = new Date(started + 40_000 + index * 70_000);
+		const startedAt = new Date(created + 40_000 + index * 70_000);
 		const last = index === count - 1;
-		const jobStatus = summary.status === "PARTIAL" && last ? "CANCELLED" : status;
-		const ended = jobStatus !== "RUNNING" && jobStatus !== "QUEUED";
+		const runState = summary.status === "PARTIAL" && last ? "canceled" : state;
+		const ended = runState !== "running" && runState !== "queued";
+		const endedAt = ended ? new Date(startedAt.getTime() + 60_000) : undefined;
+		const started = runState === "queued" ? undefined : startedAt;
 		return {
-			id: `${summary.id.slice(0, -3)}${String(index).padStart(3, "0")}`,
-			// The server counts attempts from 0.
-			attempt: 0,
-			status: jobStatus,
-			processingStatus: processingOf(jobStatus),
-			availableAt: summary.createdAt,
-			startedAt: jobStatus === "QUEUED" ? null : startedAt,
-			completedAt: ended ? new Date(startedAt.getTime() + 60_000) : null,
-			errorMessage:
-				jobStatus === "FAILED"
-					? "Cannot compute diff: all resolution strategies failed for commit 27f4e88c."
-					: null,
-			traceId: `4bf92f3577b34da6a3ce929d0e0e47${String(index).padStart(2, "0")}`,
+			run: `${summary.id.slice(0, -3)}${String(index).padStart(3, "0")}`,
+			kind: "review",
+			reviewId: summary.id,
+			state: runState,
+			queuedAt: summary.createdAt,
+			startedAt: started,
+			lastProgressAt: endedAt ?? started ?? summary.createdAt,
+			endedAt,
+			reason: runState === "failed" ? "WORKFLOW_FAILED" : undefined,
 		};
 	});
 }
 
-function usageOf(jobs: readonly ReviewJob[]): ReviewUsage {
-	const attempts = jobs
-		.filter((job) => job.startedAt !== null)
-		.map((job) => ({
-			attempt: job.attempt,
-			jobId: job.id,
+function usageOf(runs: readonly RunSummary[]): ReviewUsage {
+	const attempts = runs
+		.filter((run) => run.startedAt !== undefined)
+		.map((run) => ({
+			attempt: 0,
+			jobId: run.run,
 			pricingState: "PRICED" as const,
 			includesUpperBound: false,
 			costUsd: "0.0125",
@@ -2609,17 +2519,17 @@ function costOf({ attempts }: ReviewUsage): ReviewCost {
 	};
 }
 
-function detailOf(summary: ReviewSummary, jobs: ReviewJob[] | null): ReviewDetail {
-	const usage = usageOf(jobs ?? []);
+function detailOf(summary: ReviewSummary, runs: RunSummary[]): ReviewDetail {
+	const usage = usageOf(runs);
 	return {
 		...summary,
+		runs,
+		outcomes: [],
 		requestedBy: null,
-		runtime: jobs === null ? null : { firstStartedAt: null, jobs },
+		firstStartedAt: runs[0]?.startedAt ?? null,
 		cost: costOf(usage),
 		usage,
-		generatedPaths: null,
 		live: { status: summary.status, stopping: false, practices: [] },
-		linkedIssueNotes: [],
 	};
 }
 
@@ -2628,7 +2538,7 @@ export function reviewDetail(input: string | Partial<ReviewDetail> = {}): Review
 	const spec = reviewSpec(reviewId);
 	const summary = toReview(spec);
 	return {
-		...detailOf(summary, spec.runtimeExpired === true ? null : jobsOf(summary, spec.jobs ?? 1)),
+		...detailOf(summary, spec.withoutRuns === true ? [] : runsOf(summary, spec.runs ?? 1)),
 		...(typeof input === "string" ? {} : input),
 	};
 }
@@ -2674,7 +2584,6 @@ export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
 			model: review.model,
 			origin: review.origin,
 			practices: review.practices,
-			runtime: review.runtime,
 			startedBy: review.startedBy,
 			stopReason: review.stopReason,
 			cost: review.cost,
@@ -2718,18 +2627,18 @@ export const reviewDetailRunning: ReviewDetail = reviewDetail(
 	"aaaaaaaa-8888-8888-8888-888888888888",
 );
 
-export const reviewDetailScanManyJobs: ReviewDetail = reviewDetail(
+export const reviewDetailManyJobs: ReviewDetail = reviewDetail(
 	"dddddddd-9999-9999-9999-999999999999",
 );
 
-export const reviewDetailExpiredRuntime: ReviewDetail = reviewDetail(
+export const reviewDetailWithoutRuns: ReviewDetail = reviewDetail(
 	"bbbbbbbb-8888-8888-8888-888888888888",
 );
 
 function standaloneReview(
 	id: string,
 	overrides: Partial<ReviewSummary>,
-	jobs: (summary: ReviewSummary) => ReviewJob[],
+	runsFor: (summary: ReviewSummary) => RunSummary[],
 ): ReviewDetail {
 	const summary: ReviewSummary = {
 		...toReview(reviewSpec("11111111-1111-1111-1111-111111111111")),
@@ -2737,11 +2646,10 @@ function standaloneReview(
 		results: resultCounts([]),
 		feedback: ZERO_FEEDBACK,
 		practices: [],
-		coverage: [],
 		...overrides,
 	};
-	const runtime = jobs(summary);
-	return { ...detailOf(summary, runtime), jobCount: runtime.length };
+	const runs = runsFor(summary);
+	return { ...detailOf(summary, runs), jobCount: runs.length };
 }
 
 export const reviewDetailQueued: ReviewDetail = standaloneReview(
@@ -2753,57 +2661,19 @@ export const reviewDetailQueued: ReviewDetail = standaloneReview(
 		completedAt: null,
 		activeJobCount: 1,
 	},
-	(summary) => jobsOf(summary, 1),
-);
-
-export const reviewDetailBackingOff: ReviewDetail = standaloneReview(
-	"0a0a0a0a-1111-4111-8111-000000000002",
-	{
-		status: "QUEUED",
-		createdAt: minutesBefore(20),
-		orderedAt: minutesBefore(20),
-		completedAt: null,
-		activeJobCount: 1,
-	},
-	(summary) => {
-		const [first] = jobsOf({ ...summary, status: "FAILED" }, 1);
-		const [retry] = jobsOf(summary, 1);
-		if (first === undefined || retry === undefined) {
-			throw new Error("A backing-off review needs two jobs");
-		}
-		return [
-			{ ...first, errorMessage: "The agent ran out of memory." },
-			{ ...retry, id: `${retry.id.slice(0, -1)}1`, attempt: 1, availableAt: minutesAfter(3) },
-		];
-	},
+	(summary) => runsOf(summary, 1),
 );
 
 export const reviewDetailTimedOut: ReviewDetail = standaloneReview(
 	"0a0a0a0a-1111-4111-8111-000000000003",
 	{ status: "FAILED", stopReason: "TIMED_OUT" },
-	(summary) =>
-		jobsOf({ ...summary, status: "FAILED" }, 1).map((job) => ({
-			...job,
-			status: "TIMED_OUT",
-			errorMessage: "The agent exceeded the 1200s timeout and was stopped.",
-		})),
-);
-
-export const reviewDetailProcessingFailed: ReviewDetail = standaloneReview(
-	"0a0a0a0a-1111-4111-8111-000000000004",
-	{ status: "FAILED", stopReason: "PROCESSING_FAILED" },
-	(summary) =>
-		jobsOf({ ...summary, status: "COMPLETE" }, 1).map((job) => ({
-			...job,
-			processingStatus: "FAILED",
-			errorMessage: "Processing the review output failed.",
-		})),
+	(summary) => runsOf(summary, 1).map((run) => ({ ...run, reason: "TIME_LIMIT" })),
 );
 
 export const reviewDetailCancelledOnBudget: ReviewDetail = standaloneReview(
 	"0a0a0a0a-1111-4111-8111-000000000005",
 	{ status: "CANCELLED", stopReason: "BUDGET" },
-	(summary) => jobsOf(summary, 1).map((job) => ({ ...job, startedAt: null })),
+	(summary) => runsOf(summary, 1).map((run) => ({ ...run, startedAt: undefined })),
 );
 
 /** It failed while preparing, before any model call, so it recorded no result and spent nothing. */
@@ -2811,7 +2681,7 @@ export const reviewDetailPreparationFailed: ReviewDetail = {
 	...standaloneReview(
 		"0a0a0a0a-1111-4111-8111-000000000006",
 		{ status: "FAILED", stopReason: "PREPARATION_FAILED" },
-		(summary) => jobsOf(summary, 1),
+		(summary) => runsOf(summary, 1),
 	),
 	cost: costOf(usageOf([])),
 	usage: usageOf([]),
@@ -3177,7 +3047,7 @@ export const practiceReviewTiming: ReviewTiming = {
 
 const queueItem = (
 	index: number,
-	state: "running" | "waiting" | "held",
+	state: "running" | "waiting",
 	item: ItemRef,
 	minutes: number,
 ): ReviewQueueItem => ({
@@ -3185,7 +3055,6 @@ const queueItem = (
 	jobId: `0d0d0d0d-0000-4000-8000-${String(index).padStart(12, "0")}`,
 	status: state === "running" ? "RUNNING" : "QUEUED",
 	progress: null,
-	heldForBudget: state === "held",
 	item,
 	since: minutesBefore(minutes),
 });
@@ -3196,14 +3065,12 @@ export const reviewQueueHead = {
 	waitingLong: queueItem(3, "waiting", webhookRetryPullRequest, 4),
 	waitingShort: queueItem(4, "waiting", leagueColumnsPullRequest, 2),
 	waitingNew: queueItem(5, "waiting", invoiceBackfillMergeRequest, 1),
-	scanJob: queueItem(6, "held", scannedRepository, 1),
 };
 
 export const idleReviewQueue: ReviewQueue = {
 	asOf: new Date(STORY_NOW),
 	running: 0,
 	waiting: 0,
-	heldForBudget: 0,
 	oldestWaitingSince: null,
 	head: [],
 	finishedLastHour: 12,
@@ -3215,7 +3082,6 @@ export const busyReviewQueue: ReviewQueue = {
 	...idleReviewQueue,
 	running: 2,
 	waiting: 4,
-	heldForBudget: 1,
 	oldestWaitingSince: minutesBefore(4),
 	head: Object.values(reviewQueueHead),
 };
@@ -3337,16 +3203,13 @@ export const practiceVersions: PracticeVersion[] = [
 	}),
 ];
 
-/** The completed review with the end of its job and all its model calls. */
+/** The completed review with the end of its run and all its model calls. */
 export const reviewDetailTimed: ReviewDetail = {
 	...reviewDetailCompleted,
-	runtime: reviewDetailCompleted.runtime && {
-		...reviewDetailCompleted.runtime,
-		jobs: reviewDetailCompleted.runtime.jobs.map((job) => ({
-			...job,
-			completedAt: new Date(reviewDetailCompleted.createdAt.getTime() + 290_000),
-		})),
-	},
+	runs: reviewDetailCompleted.runs.map((run) => ({
+		...run,
+		endedAt: new Date(reviewDetailCompleted.createdAt.getTime() + 290_000),
+	})),
 	usage: reviewDetailCompleted.usage && {
 		...reviewDetailCompleted.usage,
 		calls: 18,

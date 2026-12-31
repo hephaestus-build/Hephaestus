@@ -24,8 +24,9 @@ import {
 	clearDrafts,
 	mainConversationDraftKey,
 	readDraft,
-} from "@/areas/mentor/lib/composer-drafts";
-import { reviewRangeStart } from "@/areas/reviews/practice-profile/practice-profile-search";
+} from "@/areas/mentoring/lib/composer-drafts";
+import { subjectOf } from "@/areas/mentoring/lib/question-subject";
+import { reviewRangeStart } from "@/areas/reviews/standing/practice-profile-search";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { formatDayTime } from "@/lib/dates";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
@@ -772,7 +773,7 @@ describe("practice profile route", () => {
 		expect(router.state.location.search.observation).toBeUndefined();
 	});
 
-	it("opens a private draft with the observation ID and keeps the question out of the address", async () => {
+	it("opens a private draft about the observation and keeps the question out of the address", async () => {
 		const { router, queryClient } = renderRouteAtWithRouter(
 			pageWith([practiceEntry], `&practiceTab=results&observation=${observation.id}`),
 		);
@@ -785,8 +786,13 @@ describe("practice profile route", () => {
 			SETTLE_WAIT,
 		);
 		expect(readDraft(mainConversationDraftKey("acme"))).toBe(
-			`What can I learn from my observation ${observation.id}?`,
+			"What can I learn from this observation?",
 		);
+		expect(subjectOf("acme")?.about).toStrictEqual({
+			itemId: observation.item.id,
+			part: `result:${observation.id}`,
+			revision: undefined,
+		});
 	});
 
 	it("offers the matching practice guide without a conversation when the member chose No AI", async () => {

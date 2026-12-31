@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceRecord;
 import de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceVerifier;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -189,7 +189,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldCountTheSendDeadlineFromTheSealWhenTheWriterFinishesLate() {
+    void shouldCountTheSendDeadlineFromTheFirstResultWhenTheWriterFinishesLate() {
         jdbc.update("UPDATE review SET sealed_at = now() - interval '3 hours' WHERE id = ?", reviewId);
         workflowStore.write(workspace.getId(), reviewId, List.of(draft(false)));
 

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureContext.OUTPUT_PREFIX;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
@@ -16,12 +15,11 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredLineComment;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
@@ -39,13 +37,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.annotation.Order;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -119,21 +117,18 @@ public class PullRequestContentSource {
     private final ObjectMapper objectMapper;
     private final DeliveredPullRequestCommentLookup deliveredCommentLookup;
     private final GitRepositoryManager gitRepositoryManager;
-    private final PullRequestRepository pullRequestRepository;
-    private final PullRequestReviewCommentRepository reviewCommentRepository;
+    private final StoredWorkReader stored;
     private final ReviewRepositoryPreparer repositoryPreparer;
 
     public PullRequestContentSource(
             ObjectMapper objectMapper,
             GitRepositoryManager gitRepositoryManager,
-            PullRequestRepository pullRequestRepository,
-            PullRequestReviewCommentRepository reviewCommentRepository,
+            StoredWorkReader stored,
             ReviewRepositoryPreparer repositoryPreparer,
             DeliveredPullRequestCommentLookup deliveredCommentLookup) {
         this.objectMapper = objectMapper;
         this.gitRepositoryManager = gitRepositoryManager;
-        this.pullRequestRepository = pullRequestRepository;
-        this.reviewCommentRepository = reviewCommentRepository;
+        this.stored = stored;
         this.repositoryPreparer = repositoryPreparer;
         this.deliveredCommentLookup = deliveredCommentLookup;
     }
@@ -146,10 +141,9 @@ public class PullRequestContentSource {
         ScmCaptureContext capture = request;
         ScmCapturedWork metadata = capture.work();
         long repositoryId = metadata.repositoryId();
-        long pullRequestId = metadata.sourceId();
-        // The snapshot already holds the pull request; its associations load only for a record of the current work.
-        PullRequest pullRequest = pullRequestRepository.findById(pullRequestId).orElse(null);
-        if (pullRequest == null || pullRequest.getDeletedAt() != null) {
+        long changeId = metadata.sourceId();
+        StoredChange change = stored.change(changeId).orElse(null);
+        if (change == null || change.work().deletedAt() != null) {
             return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.NOT_FOUND);
         }
         ReviewRepositoryPreparer.PreparedReview prepared = null;
@@ -184,7 +178,7 @@ public class PullRequestContentSource {
         }
         if (selectedKinds.contains(CORE) || selectedKinds.contains(CHECKS)) {
             ObjectNode observed =
-                    occasion != null ? occasion.record() : workRecord(pullRequest, metadata, capture.capturedAt());
+                    occasion != null ? occasion.record() : workRecord(change, metadata, capture.capturedAt());
             if (selectedKinds.contains(CHECKS)) {
                 ObjectNode checks = PullRequestChecksRecord.retained(observed);
                 files.put(
@@ -211,7 +205,7 @@ public class PullRequestContentSource {
                     identities.put(CORE, metadata.base() + ":" + metadata.head());
                 ObjectNode staged = PullRequestChecksRecord.core(observed);
                 boolean wordsLeftOut =
-                        capture.leftOut(pullRequest.getAuthor()) || (occasion != null && occasion.authorLeftOut());
+                        capture.leftOut(change.work().author()) || (occasion != null && occasion.authorLeftOut());
                 if (wordsLeftOut) leaveOutAuthorWords(staged);
                 storeMetadata(files, staged);
                 // The words of the verified pinned version, read at capture. A body known to be absent
@@ -234,15 +228,14 @@ public class PullRequestContentSource {
             }
         }
         if (selectedKinds.contains(COMMENTS)) {
-            CommentCapture comments = loadComments(
-                    capture.workspaceId(),
-                    pullRequestId,
-                    Objects.requireNonNull(capture.pinned().integration()).kind());
+            CommentCapture comments = loadComments(capture.workspaceId(), changeId);
             storeComments(files, comments, capture);
-            var limitation = capture.discussionLimitation(pullRequest);
+            var limitation = stored.discussion(changeId)
+                    .map(StoredDiscussion::limitation)
+                    .orElse(null);
             List<String> missing = new ArrayList<>();
             if (limitation != null) missing.add(limitation);
-            if (comments.comments().stream().anyMatch(comment -> capture.leftOut(comment.getAuthor())))
+            if (comments.comments().stream().anyMatch(comment -> capture.leftOut(comment.author())))
                 missing.add(LeftOutWords.LIMITATION);
             completeness.put(COMMENTS, missing.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
             if (!missing.isEmpty()) limitations.put(COMMENTS, missing);
@@ -341,13 +334,20 @@ public class PullRequestContentSource {
         }
     }
 
+    /** Hands each commit of {@code range} to {@code consumer} as {@link #COMMITS_FILE} holds it, in no promised order. */
+    public void readCommits(
+            ReviewRepositoryPreparer.PreparedReview range, ScmCapturedWork work, Consumer<ObjectNode> consumer) {
+        gitRepositoryManager.forEachCommitBetween(
+                range.key(), range.base(), range.head(), commit -> consumer.accept(commitRecord(commit, work)));
+    }
+
     private void storeCommits(
             Map<String, byte[]> files, ReviewRepositoryPreparer.PreparedReview prepared, ScmCaptureContext capture) {
         var root = objectMapper.createObjectNode();
         var commits = root.putArray("commits");
         long[] bytes = {0};
         gitRepositoryManager.forEachCommitBetween(prepared.key(), prepared.base(), prepared.head(), commit -> {
-            ObjectNode record = commitRecord(commit, capture);
+            ObjectNode record = commitRecord(commit, capture.work());
             bytes[0] += objectMapper.writeValueAsBytes(record).length;
             if (bytes[0] > MAX_COMMIT_RECORD_BYTES)
                 throw new ItemCaptureException(
@@ -361,12 +361,12 @@ public class PullRequestContentSource {
         files.put(COMMITS_FILE, captured);
     }
 
-    private ObjectNode commitRecord(CommitDetails commit, ScmCaptureContext capture) {
+    private ObjectNode commitRecord(CommitDetails commit, ScmCapturedWork work) {
         var record = objectMapper.createObjectNode();
         record.put("sha", commit.sha());
         var message = withoutTrailerAddresses(commit.rawMessage());
         record.put("message", message);
-        var references = new IssueReferences(capture);
+        var references = new IssueReferences(work);
         references.collect("message", message);
         references.recordOccurrences(record);
         putName(record, "author", commit.authorName());
@@ -419,8 +419,7 @@ public class PullRequestContentSource {
     }
 
     private void storeComments(Map<String, byte[]> files, CommentCapture comments, ScmCaptureContext capture) {
-        JsonNode serialized = buildReviewComments(
-                comments, Objects.requireNonNull(capture.pinned().integration()).kind(), capture::leftOut);
+        JsonNode serialized = buildReviewComments(comments, capture::leftOut);
         try {
             files.put(
                     OUTPUT_PREFIX + "comments.json",
@@ -436,7 +435,8 @@ public class PullRequestContentSource {
      * it ({@code WORK_RECORDS["scm.pull_request"]} in {@code lib/contract.ts}): the mirror as read
      * at capture, after the capture verified it against the pinned version.
      */
-    public static ObjectNode workRecord(PullRequest pullRequest, ScmCapturedWork work, @Nullable Instant capturedAt) {
+    public static ObjectNode workRecord(StoredChange change, ScmCapturedWork work, @Nullable Instant capturedAt) {
+        var stored = change.work();
         ObjectNode result = JsonNodeFactory.instance.objectNode();
         // Which time each part describes. Every field is read at capture: that time is neither the
         // provider event time nor the admission time, and it recovers no earlier snapshot. The
@@ -444,16 +444,15 @@ public class PullRequestContentSource {
         ObjectNode basis = result.putObject("basis");
         basis.put("other_fields", "CAPTURE");
         putInstant(basis, "captured_at", capturedAt);
-        putInstant(basis, "mirror_synced_at", pullRequest.getLastSyncAt());
+        putInstant(basis, "mirror_synced_at", stored.syncedAt());
         result.put("pr_number", work.number());
         result.put("pr_url", work.url());
         result.put("repository_full_name", work.repositoryPath());
         // Preserve the pinned repository identity; the mirror supplies its provider only while it
         // still matches.
         result.put("repository_id", work.repositoryId());
-        var repository = pullRequest.getRepository();
-        if (repository != null && Objects.equals(repository.getId(), work.repositoryId()))
-            result.put("provider_id", repository.getProviderId());
+        if (stored.repository().id() == work.repositoryId())
+            result.put("provider_id", stored.repository().providerId());
         result.put("source_branch", work.sourceBranch());
         result.put("target_branch", work.targetBranch());
         String reviewedHead = Objects.requireNonNull(work.head(), "Pinned pull request has no head");
@@ -463,44 +462,43 @@ public class PullRequestContentSource {
         // Equal to the pinned version's words: the capture refuses a version whose title or body changed.
         result.put("title", work.title());
         result.put("body", work.body());
-        if (pullRequest.getState() != null) {
-            result.put("state", pullRequest.getState().name());
-        }
-        result.put("is_draft", pullRequest.isDraft());
+        if (stored.state() != null) result.put("state", stored.state().name());
+        result.put("is_draft", change.draft());
         // Stated on its own because state alone does not carry it: a pull request the webhook
         // closed after the merge is stored CLOSED with merged_at set, and is merged.
-        result.put("is_merged", pullRequest.isMerged());
-        putInstant(result, "created_at", pullRequest.getCreatedAt());
-        putInstant(result, "closed_at", pullRequest.getClosedAt());
-        putInstant(result, "merged_at", pullRequest.getMergedAt());
-        if (pullRequest.countsKnown()) {
-            result.put("additions", pullRequest.getAdditions());
-            result.put("deletions", pullRequest.getDeletions());
-            result.put("changed_files", pullRequest.getChangedFiles());
+        result.put("is_merged", change.merged());
+        putInstant(result, "created_at", stored.createdAt());
+        putInstant(result, "closed_at", stored.closedAt());
+        putInstant(result, "merged_at", change.mergedAt());
+        var counts = change.counts();
+        if (counts != null) {
+            result.put("additions", counts.additions());
+            result.put("deletions", counts.deletions());
+            result.put("changed_files", counts.changedFiles());
         }
-        if (pullRequest.getAuthor() != null) {
-            result.put("author", pullRequest.getAuthor().getLogin());
-            result.put("author_id", pullRequest.getAuthor().getNativeId());
-            if (pullRequest.getAuthor().getType() == User.Type.BOT) {
-                result.put("author_bot", true);
-            }
+        var author = stored.author();
+        if (author != null) {
+            result.put("author", author.getLogin());
+            result.put("author_id", author.getNativeId());
+            if (author.getType() == User.Type.BOT) result.put("author_bot", true);
         }
-        if (pullRequest.getMergedBy() != null) {
-            result.put("merged_by", pullRequest.getMergedBy().getLogin());
-        }
+        if (change.mergedBy() != null) result.put("merged_by", change.mergedBy().getLogin());
         ArrayNode labels = result.putArray("labels");
-        pullRequest.getLabels().stream().map(Label::getName).sorted().forEach(labels::add);
+        stored.labels().stream().sorted().forEach(labels::add);
         ArrayNode assignees = result.putArray("assignees");
-        pullRequest.getAssignees().stream().map(User::getLogin).sorted().forEach(assignees::add);
-        if (pullRequest.getMilestone() != null) {
-            result.put("milestone", pullRequest.getMilestone().getTitle());
-        }
-        result.setAll(PullRequestChecksRecord.current(pullRequest, reviewedHead));
-        if (pullRequest.getReviewDecision() != null) {
-            result.put("review_decision", pullRequest.getReviewDecision().name());
-        }
+        stored.assignees().stream().map(User::getLogin).sorted().forEach(assignees::add);
+        if (stored.milestone() != null) result.put("milestone", stored.milestone());
+        result.setAll(checks(change, reviewedHead));
+        if (change.reviewDecision() != null) result.put("review_decision", change.reviewDecision());
 
         return result;
+    }
+
+    /** The checks of the reviewed head: nothing is known about them when the change has another head now. */
+    private static ObjectNode checks(StoredChange change, String reviewedHead) {
+        return change.checks() != null && reviewedHead.equals(change.head())
+                ? change.checks()
+                : JsonNodeFactory.instance.objectNode().put("commit_sha", reviewedHead);
     }
 
     /**
@@ -508,8 +506,8 @@ public class PullRequestContentSource {
      * Its basis says so: every field describes the work when the occasion was observed, which is when Hephaestus stored
      * it, not a provider time. The mirror sync time dates the status fields only.
      */
-    public static ObjectNode occasionRecord(PullRequest pullRequest, ScmCapturedWork work, Instant observedAt) {
-        ObjectNode result = workRecord(pullRequest, work, null);
+    public static ObjectNode occasionRecord(StoredChange change, ScmCapturedWork work, Instant observedAt) {
+        ObjectNode result = workRecord(change, work, null);
         ObjectNode basis = (ObjectNode) result.get("basis");
         basis.put("other_fields", "OCCASION");
         putInstant(basis, "observed_at", observedAt);
@@ -520,96 +518,69 @@ public class PullRequestContentSource {
         if (instant != null) node.put(field, instant.toString());
     }
 
-    private CommentCapture loadComments(long workspaceId, long pullRequestId, IntegrationKind kind) {
-        var posted = deliveredCommentLookup.findForPullRequest(workspaceId, pullRequestId, ScmItemEvents.PULL_REQUEST);
-        return loadComments(pullRequestId, Pageable.unpaged(), posted, kind);
+    private CommentCapture loadComments(long workspaceId, long changeId) {
+        var posted = deliveredCommentLookup.findForPullRequest(workspaceId, changeId, ScmItemEvents.PULL_REQUEST);
+        return loadComments(changeId, Integer.MAX_VALUE, posted);
     }
 
-    private CommentCapture loadComments(
-            long pullRequestId,
-            Pageable limit,
-            DeliveredPullRequestCommentLookup.CommentIds posted,
-            IntegrationKind kind) {
-        var comments = new ArrayList<>(
-                reviewCommentRepository.findRecentWithContextByPullRequestId(pullRequestId, kind.name(), limit));
-        comments.removeIf(comment -> ReviewCommand.matches(comment.getBody())
-                || (comment.getNativeId() != null && posted.inline().contains(comment.getNativeId())));
-        comments.sort(Comparator.comparing(
-                PullRequestReviewComment::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())));
+    private CommentCapture loadComments(long changeId, int limit, DeliveredPullRequestCommentLookup.CommentIds posted) {
+        var comments = new ArrayList<>(stored.lineComments(changeId, limit));
+        comments.removeIf(comment ->
+                ReviewCommand.matches(comment.body()) || posted.inline().contains(comment.nativeId()));
+        comments.sort(
+                Comparator.comparing(StoredLineComment::createdAt, Comparator.nullsLast(Comparator.naturalOrder())));
         return new CommentCapture(comments, posted);
     }
 
     /** The same record used for the source fingerprint, after the reader bounds and authorizes this discussion. */
-    public JsonNode commentsForRead(long pullId, IntegrationKind kind, Predicate<@Nullable User> leftOut) {
+    public JsonNode commentsForRead(long changeId, Predicate<@Nullable User> leftOut) {
         // Looking up delivery receipts would also load unrelated discussions. If capture excluded a
         // delivered comment, this record differs and the reader rejects its fingerprint.
         var posted = new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(), Set.of());
-        return buildReviewComments(loadComments(pullId, Pageable.ofSize(48), posted, kind), kind, leftOut);
+        return buildReviewComments(loadComments(changeId, 48, posted), leftOut);
     }
 
-    private JsonNode buildReviewComments(
-            CommentCapture comments, IntegrationKind kind, Predicate<@Nullable User> leftOut) {
+    private JsonNode buildReviewComments(CommentCapture comments, Predicate<@Nullable User> leftOut) {
         var commentsArray = objectMapper.createArrayNode();
         for (var comment : comments.comments()) {
             var commentNode = objectMapper.createObjectNode();
-            if (leftOut.test(comment.getAuthor())) {
+            var author = comment.author();
+            if (leftOut.test(author)) {
                 // The marker keeps its place in the order, with nothing that leads to its author.
                 commentsArray.add(commentNode.put("body", LeftOutWords.MARKER));
                 continue;
             }
             // Thread and parent-comment IDs link these entries to review_threads.json and
             // comments.json.
-            if (comment.getId() != null) {
-                commentNode.put("id", comment.getId());
-            }
-            if (comment.getThread() != null && comment.getThread().getId() != null) {
-                commentNode.put("thread", comment.getThread().getId());
-            }
-            PullRequestReviewComment parent = comment.getInReplyTo();
-            if (parent != null && parent.getId() != null && !ReviewCommand.matches(parent.getBody())) {
-                commentNode.put("in_reply_to", parent.getId());
-                String omitted = leftOut.test(parent.getAuthor())
-                        ? LeftOutWords.LIMITATION
-                        : comments.omittedParentReason(parent);
+            commentNode.put("id", comment.id());
+            if (comment.thread() != null)
+                commentNode.put("thread", comment.thread().id());
+            var parent = comment.parent();
+            if (parent != null && !ReviewCommand.matches(parent.body())) {
+                commentNode.put("in_reply_to", parent.id());
+                String omitted =
+                        leftOut.test(parent.author()) ? LeftOutWords.LIMITATION : comments.omittedParentReason(parent);
                 if (omitted != null) commentNode.put("in_reply_to_omitted_reason", omitted);
             }
-            commentNode.put("path", comment.getPath());
-            // line is a primitive int; a file-level comment has no anchor and reports 0. Omit the
-            // key then, so an absent anchor reads as absent rather than as a literal line-0 anchor.
-            if (comment.getLine() > 0) {
-                commentNode.put("line", comment.getLine());
-            }
-            // LEFT is a line of the base, RIGHT a line of the head; the provider's UNKNOWN says
-            // nothing.
-            PullRequestReviewComment.Side side = comment.getSide();
-            if (side != null && side != PullRequestReviewComment.Side.UNKNOWN) {
-                commentNode.put("side", side.name());
-            }
-            if (Boolean.TRUE.equals(comment.getOutdated())) {
-                commentNode.put("outdated", true);
-            }
-            commentNode.put("native_id", comment.getNativeId());
-            String reviewedRevision = comment.reviewedRevision(kind);
-            if (reviewedRevision != null) {
-                commentNode.put("commit_id", reviewedRevision);
-            }
-            String body = comment.getBody();
-            if (body != null && !body.isBlank()) CapturedReferences.include(Kind.INLINE_COMMENT, comment.getNativeId());
+            commentNode.put("path", comment.path());
+            // A comment on the file has no line. An absent key says so, a line 0 would be an anchor.
+            if (comment.line() != null) commentNode.put("line", comment.line());
+            // LEFT is a line of the base, RIGHT a line of the head.
+            if (comment.side() != null) commentNode.put("side", comment.side().name());
+            if (Boolean.TRUE.equals(comment.outdated())) commentNode.put("outdated", true);
+            commentNode.put("native_id", comment.nativeId());
+            if (comment.commit() != null) commentNode.put("commit_id", comment.commit());
+            String body = comment.body();
+            if (body != null && !body.isBlank()) CapturedReferences.include(Kind.INLINE_COMMENT, comment.nativeId());
             commentNode.put("body", body);
             if (body != null && body.contains(WorkspaceScmProjection.HEPHAESTUS_MARKER))
                 commentNode.put("quotesHephaestusMarker", true);
-            if (comment.getCreatedAt() != null) {
-                commentNode.put("created_at", comment.getCreatedAt().toString());
-            }
-            if (comment.getUpdatedAt() != null) {
-                commentNode.put("updated_at", comment.getUpdatedAt().toString());
-            }
-            if (comment.getAuthor() != null) {
-                commentNode.put("author", comment.getAuthor().getLogin());
-                commentNode.put("author_id", comment.getAuthor().getNativeId());
-                if (comment.getAuthor().getType() == User.Type.BOT) {
-                    commentNode.put("bot", true);
-                }
+            putInstant(commentNode, "created_at", comment.createdAt());
+            putInstant(commentNode, "updated_at", comment.updatedAt());
+            if (author != null) {
+                commentNode.put("author", author.getLogin());
+                commentNode.put("author_id", author.getNativeId());
+                if (author.getType() == User.Type.BOT) commentNode.put("bot", true);
             }
             commentsArray.add(commentNode);
         }
@@ -617,11 +588,10 @@ public class PullRequestContentSource {
     }
 
     private record CommentCapture(
-            List<PullRequestReviewComment> comments, DeliveredPullRequestCommentLookup.CommentIds posted) {
+            List<StoredLineComment> comments, DeliveredPullRequestCommentLookup.CommentIds posted) {
         @Nullable
-        String omittedParentReason(PullRequestReviewComment parent) {
-            var id = parent.getNativeId();
-            if (id == null) return null;
+        String omittedParentReason(StoredLineComment.Parent parent) {
+            long id = parent.nativeId();
             if (posted.inlineFeedback().contains(id)) return "DELIVERED_FEEDBACK";
             return posted.inline().contains(id) ? "FEEDBACK_MARKER" : null;
         }

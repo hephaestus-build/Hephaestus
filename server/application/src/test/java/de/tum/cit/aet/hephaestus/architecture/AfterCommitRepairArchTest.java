@@ -68,20 +68,6 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "mentor.conversation.ConversationTimeline.conversation",
                             false)),
             Map.entry(
-                    "reviews.review.ReviewWakes.run",
-                    new Repair(
-                            RepairKind.POLL,
-                            "The next sweep offers each wake that the worker did not acknowledge.",
-                            "reviews.job.ReviewJobCompletionService.tick",
-                            true)),
-            Map.entry(
-                    "reviews.review.ItemEventReviewListener.onOffered",
-                    new Repair(
-                            RepairKind.POLL,
-                            "The review occasion keeps the next retry time. The pending event sweep offers due occasions again.",
-                            "reviews.job.ReviewJobCompletionService.tick",
-                            true)),
-            Map.entry(
                     "mentor.integrations.slack.sync.SlackChannelSyncRequest.onChannelConsentActivated",
                     new Repair(
                             RepairKind.POLL,
@@ -109,7 +95,21 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "SyncRuns starts the GitHubScopeSync of each workspace, whose GitHubDataSyncService enrichment selects commits"
                                     + " with pending or failed metadata reads.",
                             "work.sync.SyncRuns.tick",
-                            true)));
+                            true)),
+            Map.entry(
+                    "reviews.runtime.RunEvaluationWork.changed",
+                    new Repair(
+                            RepairKind.POLL,
+                            "The signal only ends the wait of an evaluation early. The wait reads the open runs again every 100 ms.",
+                            "platform.evaluation.EvaluationObserver.await",
+                            false)),
+            Map.entry(
+                    "reviews.runtime.RunUpdates.changed",
+                    new Repair(
+                            RepairKind.POLL,
+                            "The signal only wakes an open page early. Its stream reads the stored run every 15 seconds.",
+                            "reviews.runtime.RunUpdates.subscribe",
+                            false)));
 
     @Test
     void shouldNameARepairForEveryPlainAfterCommitListener() {

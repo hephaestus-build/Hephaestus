@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
@@ -18,10 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturePreparation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -41,12 +39,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Prepares the evidence of SCM work: the capture of the current work or of what an occasion retained. The caller has
@@ -79,20 +79,6 @@ public class ScmWorkCapture {
         return retains(kind) && request.sources().stream().anyMatch(ScmDiscussionSource.PULL_REQUEST::contains);
     }
 
-    Optional<ScmDiscussionSource.Target> missingDiscussion(Issue work, IntegrationKind kind) {
-        if (IntegrationKind.GITLAB.equals(kind)) {
-            var notes = work.getDiscussionUnstoredNotes();
-            if (notes == null) return Optional.of(ScmDiscussionSource.Target.of(work));
-            // GitLab counts even the notes that we could not store. Sync owns the next read of a known gap.
-            if (!(work instanceof PullRequest) && work.getCommentsCount() != null && notes != UnstoredNotes.NONE)
-                return Optional.empty();
-        }
-        boolean reachedEnd = work instanceof PullRequest pull
-                ? Boolean.TRUE.equals(pull.getDiscussionReadWhole())
-                : issueContent.commentsComplete(work);
-        return reachedEnd ? Optional.empty() : Optional.of(ScmDiscussionSource.Target.of(work));
-    }
-
     /** The item kinds whose event reviews read only what their occasion retained. */
     static boolean retains(ItemKind kind) {
         return kind.equals(ScmItemEvents.PULL_REQUEST) || kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW);
@@ -123,7 +109,11 @@ public class ScmWorkCapture {
             return preparer.remote(
                     pinned, occasionEvidence.occasion(item, eventId).work());
         var current = workLookup.current(item);
-        return preparer.remote(pinned, ScmCapturedWork.of(current.work(), current.review()));
+        return preparer.remote(pinned, captured(current));
+    }
+
+    private static ScmCapturedWork captured(ScmWorkLookup.Work work) {
+        return ScmCapturedWork.of(work.work(), work.change(), work.review());
     }
 
     Optional<Set<PersonIdentity>> changeAuthors(ItemSnapshot pinned) {
@@ -131,9 +121,37 @@ public class ScmWorkCapture {
         return preparer.inMirror(remote).flatMap(contributors::changeAuthors);
     }
 
+    /** The issues that the words of {@code pinned} name, also in its commit messages if {@code commits} asks for them. */
+    IssueMentions issueMentions(ItemSnapshot pinned, boolean commits) {
+        var remote = reviewedRepository(pinned, null);
+        return linked.mentions(
+                remote.work(), commits ? preparer.inMirror(remote).orElse(null) : null);
+    }
+
+    /** The range of {@code pinned}, or empty if the mirror lacks it or one of its people may not be read. */
+    Optional<CommitRange> commitRange(ItemSnapshot pinned) {
+        var remote = reviewedRepository(pinned, null);
+        return preparer.inMirror(remote)
+                .filter(range -> contributors.changeAuthors(range).isPresent())
+                .map(range -> new CommitRange(range, remote.work()));
+    }
+
+    void readCommits(CommitRange commits, Consumer<ObjectNode> consumer) {
+        pullContent.readCommits(commits.range(), commits.work(), consumer);
+    }
+
+    record CommitRange(ReviewRepositoryPreparer.PreparedReview range, ScmCapturedWork work) {}
+
     /** Fetches the reviewed repository; the caller runs it with no transaction. */
     void fetch(ReviewRepositoryPreparer.Remote reviewed) {
         preparer.fetch(reviewed);
+    }
+
+    /** Fetches only a range that the mirror lacks; the caller runs it with no transaction. Returns whether it fetched. */
+    boolean fetchMissing(ReviewRepositoryPreparer.Remote reviewed) {
+        if (preparer.inMirror(reviewed).isPresent()) return false;
+        preparer.fetch(reviewed);
+        return true;
     }
 
     void fetchDiffVersion(ReviewRepositoryPreparer.Remote reviewed, ScmCapturePreparation preparation) {
@@ -163,21 +181,18 @@ public class ScmWorkCapture {
     Map<Long, ItemLabel> modelLabels(Map<Long, ItemLabel> labels, Collection<ItemRef> refs) {
         var readable = new HashMap<>(labels);
         var titled = refs.stream()
-                .filter(ref -> ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW) && ref.sourceId() != null)
+                .filter(ref -> ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW))
                 .toList();
-        var reviews = workLookup.withPullRequestAuthor(titled.stream()
+        var reviews = workLookup.reviews(titled.stream()
                 .map(ref -> Objects.requireNonNull(ref.sourceId()))
                 .collect(Collectors.toSet()));
         var contributor = contributors.contributorsFor(reviews.values().stream()
-                .map(PullRequestReview::getPullRequest)
-                .filter(Objects::nonNull)
-                .map(PullRequest::getAuthor)
+                .map(StoredReview::changeAuthor)
                 .filter(Objects::nonNull)
                 .toList());
         for (var ref : titled) {
             var review = reviews.get(Objects.requireNonNull(ref.sourceId()));
-            var pull = review == null ? null : review.getPullRequest();
-            var author = pull == null ? null : pull.getAuthor();
+            var author = review == null ? null : review.changeAuthor();
             if (author == null || !contributors.mayRead(contributor.apply(author)))
                 readable.computeIfPresent(ref.itemId(), (id, label) -> label.withoutTitle());
         }
@@ -191,21 +206,20 @@ public class ScmWorkCapture {
      */
     private ScmCaptureContext context(
             ItemSnapshot pinned, CaptureRequest request, VerifiedWork verified, ScmCapturePreparation preparation) {
-        var work = verified.work().work();
-        var review = verified.work().review();
+        var work = verified.work();
         var occasion = verified.occasion();
         List<ScmCaptureConsent.Contributor> retained = new ArrayList<>();
         List<ScmCaptureConsent.Contributor> retainedOthers = new ArrayList<>();
         if (occasion != null)
             for (var participant : occasion.participants())
                 (occasion.subject(participant) ? retained : retainedOthers).add(participant.contributor());
-        var stored = occasion != null ? occasion.work() : ScmCapturedWork.of(work, review);
+        var stored = occasion != null ? occasion.work() : captured(work);
         CapturedReferences.repository(stored.repositoryId());
         var captured = occasion == null ? null : occasion.captured();
         var capturedAt = clock.instant();
         var commitPeople = commitPeople(
                 new ScmCaptureContext(pinned, request, stored, preparation, capturedAt, captured, Set.of()));
-        var leftOut = contributors.require(work, review, request.sources(), commitPeople, retained);
+        var leftOut = contributors.require(work, request.sources(), commitPeople, retained);
         contributors.requireNamed(retainedOthers);
         // The retained author can differ from the author the stored work names now, so decide by the identity kept.
         if (occasion != null
@@ -219,8 +233,7 @@ public class ScmWorkCapture {
         if (request.sources().contains(PullRequestContentSource.CORE)
                 && !request.sources().contains(PullRequestContentSource.DIFF)
                 && request.permittedSources().contains(PullRequestContentSource.DIFF)
-                && !(commitPeople.complete()
-                        && contributors.permitsCommitRecords(work, review, commitPeople, retained))) {
+                && !(commitPeople.complete() && contributors.permitsCommitRecords(work, commitPeople, retained))) {
             // Withheld commit words do not withdraw the separately permitted pull request metadata.
             var permitted = new HashSet<>(request.permittedSources());
             permitted.remove(PullRequestContentSource.DIFF);

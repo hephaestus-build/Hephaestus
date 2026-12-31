@@ -2,8 +2,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import {
-	getSlackReadersNoticeOptions,
-	postSlackReadersNoticeMutation,
+	getConnectionReadersNoticeOptions,
+	postConnectionReadersNoticeMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
@@ -14,18 +14,24 @@ const BATCH = 1000;
 
 /**
  * The notice that tells a Slack channel who can read it in Hephaestus: its words, read while the
- * dialog is open, and the request that posts it. This is the one place that calls these addresses.
+ * dialog is open, and the request that posts it.
  */
-export function useSlackReadersNotice(workspaceSlug: string, onRequested: () => void) {
+export function useSlackReadersNotice(
+	path: { workspaceSlug: string; connectionId: number },
+	onRequested: () => void,
+) {
 	const [selection, setSelection] = useState<readonly string[] | null>(null);
 	const text = useQuery({
-		...getSlackReadersNoticeOptions({ path: { workspaceSlug } }),
+		...getConnectionReadersNoticeOptions({ path }),
 		enabled: selection !== null,
 	});
 	const post = useMutation({
-		...postSlackReadersNoticeMutation(),
+		...postConnectionReadersNoticeMutation(),
 		onError: (error) => {
-			toast.error("Couldn’t post the notice", { description: problemDetailOf(error) });
+			// Earlier requests of the same step can have reached their channels.
+			toast.error("Couldn’t confirm the request. Check the channel list before retrying.", {
+				description: problemDetailOf(error),
+			});
 		},
 		// After an error too: an earlier request of the same step can have reached some channels.
 		onSettled: onRequested,
@@ -39,21 +45,21 @@ export function useSlackReadersNotice(workspaceSlug: string, onRequested: () => 
 				setSelection(null);
 			}
 		},
-		onPost: async (slackChannelIds: readonly string[]) => {
+		onPost: async (nativeIds: readonly string[]) => {
 			let failed = 0;
-			for (let start = 0; start < slackChannelIds.length; start += BATCH) {
-				const answered = await post.mutateAsync({
-					path: { workspaceSlug },
-					body: { slackChannelIds: slackChannelIds.slice(start, start + BATCH) },
+			for (let start = 0; start < nativeIds.length; start += BATCH) {
+				const { channels } = await post.mutateAsync({
+					path,
+					body: { nativeIds: nativeIds.slice(start, start + BATCH) },
 				});
-				failed += answered.filter((channel) => channel.readersNotice === "FAILED").length;
+				failed += channels.filter((channel) => channel.readersNotice === "failed").length;
 			}
 			if (failed > 0) {
 				toast.error(
-					`Slack refused the notice in ${failed} ${failed === 1 ? "channel" : "channels"}. Post it there again.`,
+					`Couldn’t post the notice in ${failed} ${failed === 1 ? "channel. Try again in that channel." : "channels. Try again in those channels."}`,
 				);
 			} else {
-				toast.success("The notice is on its way");
+				toast.success("Notice requested");
 			}
 		},
 	};

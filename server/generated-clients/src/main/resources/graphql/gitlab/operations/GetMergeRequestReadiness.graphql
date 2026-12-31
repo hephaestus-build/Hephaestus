@@ -37,6 +37,7 @@ query GetMergeRequestReadiness($fullPath: ID!, $iid: String!) {
                 jobs(first: 20, retried: false) {
                     pageInfo {
                         hasNextPage
+                        endCursor
                     }
                     nodes {
                         name

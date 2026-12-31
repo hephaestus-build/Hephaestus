@@ -45,45 +45,51 @@ const ENTRY_STATE_DEFS = {
 		label: "Waiting",
 		icon: CircleDashedIcon,
 		badgeVariant: "outline",
-		description: "Nothing is read yet.",
+		description: "Sync hasn’t started.",
 	},
 	importing: {
 		label: "Importing",
 		icon: DownloadIcon,
 		badgeVariant: "secondary",
-		description: "Hephaestus reads the older work.",
+		description: "Hephaestus is importing existing work.",
 	},
 	reading: {
-		label: "Monitored",
+		label: "Active",
 		icon: CircleCheckIcon,
 		badgeVariant: "success",
-		description: "Hephaestus reads new work as it happens.",
+		description: "Hephaestus syncs changes.",
 	},
 	paused: {
 		label: "Paused",
 		icon: CirclePauseIcon,
 		badgeVariant: "outline",
-		description: "Hephaestus reads nothing new. The work it has stays.",
+		description: "Sync is paused. Previously synced work is still available.",
 	},
 	failed: {
 		label: "Failed",
 		icon: CircleXIcon,
 		badgeVariant: "destructive",
-		description: "The last read did not finish.",
+		description: "The last sync failed.",
 	},
 	archived: {
 		label: "Archived",
 		icon: ArchiveIcon,
 		badgeVariant: "outline",
-		description: "It is archived in the tool.",
+		description: "Archived in {tool}.",
 	},
 	not_found: {
 		label: "Not found",
 		icon: SearchXIcon,
 		badgeVariant: "warning",
-		description: "The connection no longer sees it.",
+		description: "Hephaestus can’t find this {kind}.",
 	},
 } satisfies StatusDefs<string>;
+
+/** The description of a state can name the tool and its noun. */
+function stateDef(state: string, tool: string, kind: string) {
+	const def = definitionFor(ENTRY_STATE_DEFS, state);
+	return { ...def, description: def.description.replace("{tool}", tool).replace("{kind}", kind) };
+}
 
 /** One repository, project, channel or collection that a connection includes. */
 export interface ConnectionEntry {
@@ -95,6 +101,8 @@ export interface ConnectionEntry {
 	state: string;
 	/** One sentence from the server, for a entry that waits, failed or is gone. */
 	reason?: string;
+	/** A second fact about the entry, beside what its state says. */
+	note?: { text: string; destructive?: boolean };
 	updatedAt?: Date;
 	/** Percent of the older work, while it is imported. */
 	progress?: number;
@@ -118,18 +126,26 @@ type EndingState =
 export interface WorkspaceConnectionEntriesProps {
 	/** The tool's own noun: repository, project, channel, collection. */
 	noun: { one: string; many: string };
+	/** The tool's name. */
+	tool: string;
 	state: RetainedReadState;
 	entries: readonly ConnectionEntry[];
-	/** A tool that chooses the entries itself: its name and where to change the choice. */
-	chosenInTool?: { name: string; manageUrl?: string };
+	/** A tool that chooses the entries itself, with where to change the choice. */
+	chosenInTool?: { manageUrl?: string };
 	/** Present where an admin can change whether new entries are included. */
 	newEntries?: { included: boolean; pending: boolean; onChange: (included: boolean) => void };
 	/** The control that opens the choice of more entries. */
 	add?: ReactElement;
 	/** The entry whose pause, resume or removal is in flight. */
 	pendingId?: string;
-	onPause: (entry: ConnectionEntry) => void;
-	onResume: (entry: ConnectionEntry) => void;
+	onPause?: (entry: ConnectionEntry) => void;
+	onResume?: (entry: ConnectionEntry) => void;
+	/** Opens the step that starts an entry which waits for it. */
+	onActivate?: (entry: ConnectionEntry) => void;
+	/** Present where an entry has a history of its changes. */
+	onViewHistory?: (entry: ConnectionEntry) => void;
+	/** Lets this connection, and no other that reads the entry, write the reviews of its work. */
+	onAct?: (entry: ConnectionEntry) => void;
 	/** The entry that the removal dialog is open for, and what the server says about its removal. */
 	ending?: { nativeId: string; state: EndingState };
 	onEndingChange: (entry: ConnectionEntry | undefined) => void;
@@ -138,18 +154,28 @@ export interface WorkspaceConnectionEntriesProps {
 
 function EntryRow({
 	entry,
+	tool,
+	kind,
 	pending,
 	onPause,
 	onResume,
+	onActivate,
+	onViewHistory,
+	onAct,
 	onRemove,
 }: {
 	entry: ConnectionEntry;
+	tool: string;
+	kind: string;
 	pending: boolean;
 	onPause: () => void;
 	onResume: () => void;
+	onActivate: () => void;
+	onViewHistory?: () => void;
+	onAct: () => void;
 	onRemove: () => void;
 }) {
-	const { name, path, url, state, reason, updatedAt, progress, can } = entry;
+	const { name, path, url, state, reason, note, updatedAt, progress, can } = entry;
 	const label = path ?? name;
 	const of = <span className="sr-only">{label}</span>;
 	return (
@@ -157,9 +183,14 @@ function EntryRow({
 			<ItemContent>
 				<ItemTitle>
 					{url === undefined ? label : <InlineLink href={url}>{label}</InlineLink>}
-					<StatusBadge def={definitionFor(ENTRY_STATE_DEFS, state)} />
+					<StatusBadge def={stateDef(state, tool, kind)} />
 				</ItemTitle>
 				{reason !== undefined && <ItemDescription>{reason}</ItemDescription>}
+				{note !== undefined && (
+					<ItemDescription className={note.destructive === true ? "text-destructive" : undefined}>
+						{note.text}
+					</ItemDescription>
+				)}
 				{state === "importing" && progress !== undefined && (
 					<div className="flex items-center gap-2">
 						<Progress value={progress} className="h-1 w-24" aria-label={`Import of ${label}`} />
@@ -168,11 +199,16 @@ function EntryRow({
 				)}
 				{updatedAt !== undefined && state !== "importing" && (
 					<ItemDescription>
-						Updated <RelativeTime value={updatedAt} />
+						Last synced <RelativeTime value={updatedAt} />
 					</ItemDescription>
 				)}
 			</ItemContent>
 			<ItemActions>
+				{can.includes("activate") && (
+					<Button variant="outline" size="sm" pending={pending} onClick={onActivate}>
+						Activate… {of}
+					</Button>
+				)}
 				{can.includes("pause") && (
 					<Button variant="outline" size="sm" pending={pending} onClick={onPause}>
 						Pause {of}
@@ -181,6 +217,16 @@ function EntryRow({
 				{can.includes("resume") && (
 					<Button variant="outline" size="sm" pending={pending} onClick={onResume}>
 						Resume {of}
+					</Button>
+				)}
+				{can.includes("act") && (
+					<Button variant="outline" size="sm" pending={pending} onClick={onAct}>
+						Review from this connection {of}
+					</Button>
+				)}
+				{onViewHistory !== undefined && (
+					<Button variant="ghost" size="sm" onClick={onViewHistory}>
+						History {of}
 					</Button>
 				)}
 				{can.includes("end") && (
@@ -198,13 +244,13 @@ function EndingBody({ state }: { state: EndingState }) {
 		return <Skeleton className="h-16 w-full" />;
 	}
 	if (state.status === "error") {
-		return <QueryErrorAlert title="Couldn’t load what the removal erases" {...state} />;
+		return <QueryErrorAlert title="Couldn’t load the list of data to delete" {...state} />;
 	}
 	return (
 		<div className="flex flex-col gap-2 text-sm">
 			{state.removes.length > 0 && (
 				<>
-					<p>This erases from Hephaestus:</p>
+					<p>Data to delete from Hephaestus</p>
 					<ul className="list-disc ps-5">
 						{state.removes.map((kind) => (
 							<li key={kind}>{capitalise(kind)}</li>
@@ -226,6 +272,7 @@ function EndingBody({ state }: { state: EndingState }) {
  */
 export function WorkspaceConnectionEntries({
 	noun,
+	tool,
 	state,
 	entries,
 	chosenInTool,
@@ -234,6 +281,9 @@ export function WorkspaceConnectionEntries({
 	pendingId,
 	onPause,
 	onResume,
+	onActivate,
+	onViewHistory,
+	onAct,
 	ending,
 	onEndingChange,
 	onEnd,
@@ -263,7 +313,7 @@ export function WorkspaceConnectionEntries({
 		list = (
 			<EmptyState
 				title={`No ${noun.many} yet`}
-				description={chosenInTool ? `Choose the ${noun.many} in ${chosenInTool.name}.` : undefined}
+				description={chosenInTool ? `Choose the ${noun.many} in ${tool}.` : undefined}
 			/>
 		);
 	} else {
@@ -279,7 +329,7 @@ export function WorkspaceConnectionEntries({
 				)}
 				{shown.length === 0 ? (
 					<p className="text-sm text-muted-foreground" role="status">
-						No {noun.one} matches “{query.trim()}”.
+						No matching {noun.many}
 					</p>
 				) : (
 					<ScrollArea viewportClassName="max-h-96">
@@ -288,9 +338,14 @@ export function WorkspaceConnectionEntries({
 								<EntryRow
 									key={entry.nativeId}
 									entry={entry}
+									tool={tool}
+									kind={noun.one}
 									pending={pendingId === entry.nativeId}
-									onPause={() => onPause(entry)}
-									onResume={() => onResume(entry)}
+									onPause={() => onPause?.(entry)}
+									onResume={() => onResume?.(entry)}
+									onActivate={() => onActivate?.(entry)}
+									onViewHistory={onViewHistory && (() => onViewHistory(entry))}
+									onAct={() => onAct?.(entry)}
 									onRemove={() => onEndingChange(entry)}
 								/>
 							))}
@@ -304,13 +359,13 @@ export function WorkspaceConnectionEntries({
 	const refreshFailure = state.status === "ready" ? state.refreshFailure : undefined;
 	const manage =
 		chosenInTool?.manageUrl === undefined ? undefined : (
-			<InlineLink href={chosenInTool.manageUrl}>Manage in {chosenInTool.name}</InlineLink>
+			<InlineLink href={chosenInTool.manageUrl}>Manage in {tool}</InlineLink>
 		);
 	return (
 		<Section title={capitalise(noun.many)} actions={chosenInTool ? manage : add} level={3}>
 			<div className="flex flex-col gap-4">
 				{refreshFailure !== undefined && (
-					<QueryErrorAlert title={`The ${noun.many} may be out of date`} {...refreshFailure} />
+					<QueryErrorAlert title={`Couldn’t refresh ${noun.many}`} {...refreshFailure} />
 				)}
 				{newEntries !== undefined && state.status === "ready" && (
 					<Field orientation="horizontal">

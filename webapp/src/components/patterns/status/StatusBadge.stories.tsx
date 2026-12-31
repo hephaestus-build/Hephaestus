@@ -4,10 +4,7 @@ import preview from "#.storybook/preview";
 
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
-import {
-	REVIEW_STATUS_DEFS,
-	REVIEW_JOB_PROCESSING_DEFS,
-} from "@/components/practice-vocabulary/review-status-defs";
+import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { StatusGallery } from "@/stories/status-gallery";
 import { definitionFor, type StatusDef } from "./status-def";
@@ -54,7 +51,6 @@ export const EveryRegistry = meta.story({
 			<StatusGallery heading="Outcome" defs={OUTCOME_DEFS} />
 			<StatusGallery heading="Severity" defs={SEVERITY_DEFS} />
 			<StatusGallery heading="Review status" defs={REVIEW_STATUS_DEFS} />
-			<StatusGallery heading="Job processing" defs={REVIEW_JOB_PROCESSING_DEFS} />
 			<section className="space-y-2">
 				<h3 className="text-sm font-semibold">Selected in Controls</h3>
 				<StatusBadge def={args.def} />
@@ -64,7 +60,6 @@ export const EveryRegistry = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("On the work");
 		canvas.getByText("Not met");
-		canvas.getByText("Processing failed");
 	},
 });
 

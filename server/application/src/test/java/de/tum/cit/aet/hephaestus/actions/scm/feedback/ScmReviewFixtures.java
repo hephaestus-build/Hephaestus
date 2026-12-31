@@ -54,9 +54,30 @@ public final class ScmReviewFixtures {
 
     public record Recorded(UUID reviewId, UUID resultId, UUID problemId, long itemId, long developerId) {}
 
+    /** A stored issue of any tool, as far as a recorded review needs it. */
+    public record Work(
+            long id,
+            long repositoryId,
+            User author,
+            String title,
+            @Nullable String body) {
+        public static Work of(Issue issue) {
+            return new Work(
+                    issue.getId(),
+                    Objects.requireNonNull(issue.getRepository()).getId(),
+                    Objects.requireNonNull(issue.getAuthor()),
+                    issue.getTitle(),
+                    issue.getBody());
+        }
+    }
+
     public Recorded result(long workspaceId, @Nullable Long connectionId, Issue issue, String version, Instant at) {
+        return result(workspaceId, connectionId, Work.of(issue), version, at);
+    }
+
+    public Recorded result(long workspaceId, @Nullable Long connectionId, Work issue, String version, Instant at) {
         return Objects.requireNonNull(transactions.execute(status -> {
-            User author = Objects.requireNonNull(issue.getAuthor());
+            User author = issue.author();
             long developer = people.ensureHuman(
                             new PersonIdentity(author.getProviderId(), Long.toString(author.getNativeId()), null),
                             author.getName() == null ? author.getLogin() : author.getName())
@@ -68,15 +89,10 @@ public final class ScmReviewFixtures {
                     workspaceId,
                     developer,
                     Timestamp.from(at));
-            var root = new ItemRegistration(
-                    workspaceId,
-                    ScmItemEvents.REPOSITORY,
-                    Objects.requireNonNull(issue.getRepository()).getId(),
-                    null,
-                    null);
+            var root = new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, issue.repositoryId(), null);
             var repository = connectionId == null ? items.upsert(root) : items.importRoot(root, connectionId);
             var item = items.upsert(
-                    new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), repository.itemId(), null));
+                    new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.id(), repository.itemId()));
             long practiceId = sequence("practice");
             long versionId = sequence("practice_version");
             String slug = "fixture-" + UUID.randomUUID();
@@ -97,7 +113,6 @@ public final class ScmReviewFixtures {
             reviewedBy.putArray("limits");
             definition.put("criteria", "Break work into trackable steps.");
             definition.putNull("script");
-            definition.putNull("scan");
             definition.put("lineNotes", false);
             var guidance = definition.putObject("guidance");
             for (String key : new String[] {"whyItMatters", "whatGoodLooksLike", "goingWell", "visual", "guide"})
@@ -140,40 +155,28 @@ public final class ScmReviewFixtures {
                     Timestamp.from(at));
             jdbc.update(
                     "INSERT INTO"
-                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,level)"
-                            + " VALUES (?,?,?,?,'DONE','ITEM')",
+                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status)"
+                            + " VALUES (?,?,?,?,'DONE')",
                     review,
                     practiceId,
                     workspaceId,
                     versionId);
             jdbc.update(
-                    "INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state) VALUES"
-                            + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'LISTED')",
+                    "INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_version,state) VALUES"
+                            + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'LISTED')",
                     workspaceId,
                     review,
                     practiceId,
                     item.itemId(),
                     item.itemId(),
                     workspaceId,
-                    item.itemId(),
-                    workspaceId,
                     version);
-            String quote = issue.getBody() == null || issue.getBody().isBlank() ? issue.getTitle() : issue.getBody();
-            var citation = mapper.createObjectNode()
-                    .put("sourceKind", "scm.issue.core")
-                    .put("sourcePath", "inputs/context/description.md")
-                    .put("path", "inputs/context/description.md")
-                    .put("startLine", 1)
-                    .put("endLine", quote.lines().count())
-                    .put("quote", quote);
-            citation.putObject("verification").put("status", "VERIFIED").put("sourceHash", hash(quote));
-            var citations = mapper.createArrayNode().add(citation);
-            var evidence = mapper.createObjectNode().set("citations", citations);
+            String quote = issue.body() == null || issue.body().isBlank() ? issue.title() : issue.body();
             jdbc.update(
                     "INSERT INTO"
-                            + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,outcome,severity,summary,explanation,evidence,evidence_version,recorded_at)"
-                            + " VALUES (?,?,?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,?,'NOT_MET','MAJOR','Work needs trackable steps','The fixture work"
-                            + " contains no trackable steps.',?::jsonb,1,?)",
+                            + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,explanation,source_kinds,evidence_version,recorded_at)"
+                            + " VALUES (?,?,?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,?,'AUTHOR','NOT_MET','Work needs trackable steps','The fixture work"
+                            + " contains no trackable steps.',ARRAY['scm.issue.core'],1,?)",
                     result,
                     workspaceId,
                     review,
@@ -182,22 +185,42 @@ public final class ScmReviewFixtures {
                     item.itemId(),
                     item.itemId(),
                     workspaceId,
-                    item.itemId(),
-                    workspaceId,
                     version,
                     developer,
-                    evidence.toString(),
                     Timestamp.from(at));
             jdbc.update(
-                    "INSERT INTO"
-                            + " problem(id,workspace_id,result_id,position,severity,summary,explanation,citations,basis)"
-                            + " VALUES (?,?,?,0,'MAJOR','Work needs trackable steps','The fixture work contains no"
-                            + " trackable steps.',?::jsonb,?::jsonb)",
+                    "INSERT INTO problem(id,workspace_id,item_id,practice_id,about_account_id,about_role,key)"
+                            + " VALUES (?,?,?,?,?,'AUTHOR','trackable-steps')",
                     problem,
                     workspaceId,
+                    item.itemId(),
+                    practiceId,
+                    developer);
+            jdbc.update(
+                    "INSERT INTO"
+                            + " sighting(result_id,problem_id,workspace_id,seen,position,severity,statement,explanation,basis)"
+                            + " VALUES (?,?,?,true,0,'MAJOR','Work needs trackable steps','The fixture work contains no"
+                            + " trackable steps.',?::jsonb)",
                     result,
-                    citations.toString(),
-                    "{\"type\":\"state\",\"explanation\":\"The full issue" + " description has no trackable steps.\"}");
+                    problem,
+                    workspaceId,
+                    "{\"type\":\"state\",\"explanation\":\"The full issue description has no trackable steps.\"}");
+            jdbc.update(
+                    "INSERT INTO"
+                            + " evidence(id,workspace_id,result_id,problem_id,ordinal,use,item_id,revision,source,source_path,path,from_pos,to_pos,quote,digest,source_digest)"
+                            + " VALUES (?,?,?,?,0,'CLAIM',?,?,'scm.issue.core',?,?,1,?,?,?,?)",
+                    UUID.randomUUID(),
+                    workspaceId,
+                    result,
+                    problem,
+                    item.itemId(),
+                    version,
+                    "inputs/context/description.md",
+                    "inputs/context/description.md",
+                    quote.lines().count(),
+                    quote,
+                    hash(quote),
+                    hash(quote));
             jdbc.update(
                     "UPDATE review_item SET state='JUDGED' WHERE workspace_id=? AND review_id=? AND"
                             + " practice_id=? AND item_id=?",
@@ -210,7 +233,7 @@ public final class ScmReviewFixtures {
     }
 
     private void delivered(
-            long workspaceId, @Nullable Long connectionId, Issue issue, String ref, @Nullable String url, Instant at) {
+            long workspaceId, @Nullable Long connectionId, Work issue, String ref, @Nullable String url, Instant at) {
         var recorded = result(workspaceId, connectionId, issue, "fixture:" + UUID.randomUUID(), at);
         UUID feedback = FeedbackIds.onWork(workspaceId, recorded.reviewId(), recorded.developerId());
         UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.SUMMARY, 0);
@@ -281,6 +304,16 @@ public final class ScmReviewFixtures {
 
     public static SharedComment deliveredToBoth(
             ApplicationContext context, long workspace, Issue issue, IdentityProvider provider, String ref) {
+        issue.setAuthor(author(context, provider));
+        return deliveredToBoth(context, workspace, Work.of(issue), ref);
+    }
+
+    /** The author of the issue that {@link #deliveredToBoth} records feedback for. */
+    public static User author(ApplicationContext context, IdentityProvider provider) {
+        return TestUserFactory.ensureUser(context.getBean(UserRepository.class), "issue-author", 7312345L, provider);
+    }
+
+    public static SharedComment deliveredToBoth(ApplicationContext context, long workspace, Work issue, String ref) {
         var other = context.getBean(WorkspaceRepository.class)
                 .save(WorkspaceTestFixtures.activeWorkspace("also-monitoring"));
         var fixtures = new ScmReviewFixtures(
@@ -289,8 +322,6 @@ public final class ScmReviewFixtures {
                 context.getBean(PeopleRegistry.class),
                 context.getBean(TransactionTemplate.class),
                 context.getBean(ObjectMapper.class));
-        issue.setAuthor(
-                TestUserFactory.ensureUser(context.getBean(UserRepository.class), "issue-author", 7312345L, provider));
         var comment = new SharedComment(workspace, Objects.requireNonNull(other.getId()), ref);
         fixtures.delivered(workspace, WorkspaceTestFixtures.sourceId(workspace), issue, ref, null, Instant.now());
         // The second workspace has a receipt but no connection to the repository.

@@ -15,6 +15,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -89,38 +90,38 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabDescendantGroupResponse;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuetype.GitLabIssueTypeSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabDiscussionSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Note;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.NoteRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabSyncResult;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupMember;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupMemberRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupReads;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupSync;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.MemberOrigin;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabRepositorySelectionService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSyncResult;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectVisibility;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabHeadPipeline;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadinessReader;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabDeletionSweepService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabRepositorySync;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabScopeSync;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
@@ -137,8 +138,6 @@ import de.tum.cit.aet.hephaestus.work.sync.api.ConnectionHealth;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncJobDTO;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncJobProgressDTO;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -236,12 +235,12 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         return executor;
     }
 
-    // Discovery and issue types are the only GitLab sync services that the scope sync uses here.
+    // Discovery and group members are the only GitLab sync services that the scope sync uses here.
     @MockitoBean
     private GitLabGroupSyncService groupSync;
 
-    @MockitoBean
-    private GitLabIssueTypeSyncService issueTypeSync;
+    // A plain mock: every other bean keeps the real service.
+    private final GroupSync memberSync = mock(GroupSync.class);
 
     @MockitoBean
     private GitLabWebhookClient gitLabWebhookClient;
@@ -268,7 +267,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private GitLabClient gitlab;
 
     @MockitoSpyBean
-    private GitLabTeamSyncService teamSyncService;
+    private GroupReads groupReads;
 
     @MockitoSpyBean
     private GitLabUserService gitLabUserService;
@@ -328,25 +327,25 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
-    private RepositoryToMonitorRepository repositoryToMonitorRepository;
+    private ConnectedProjectRepository connectedProjects;
 
     @Autowired
     private IdentityProviderRepository identityProviderRepository;
 
     @Autowired
-    private OrganizationRepository organizationRepository;
+    private GroupRepository groups;
 
     @Autowired
-    private RepositoryRepository repositoryRepository;
+    private ProjectRepository projects;
 
     @Autowired
-    private IssueRepository issueRepository;
+    private GitLabIssueRepository issueRepository;
 
     @Autowired
-    private IssueCommentRepository issueCommentRepository;
+    private NoteRepository noteRepository;
 
     @Autowired
-    private PullRequestRepository pullRequestRepository;
+    private MergeRequestRepository mergeRequests;
 
     @Autowired
     private SharedEventRecorder scmEvents;
@@ -407,10 +406,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Autowired
-    private TeamRepository teamRepository;
-
-    @Autowired
-    private TeamMembershipRepository teamMembershipRepository;
+    private GroupMemberRepository groupMembers;
 
     @Autowired
     private UserRepository userRepository;
@@ -467,9 +463,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .readWaiting(anyLong(), any(), any());
         when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL)))
                 .thenAnswer(invocation -> GitLabSyncResult.completed(List.of(discoveredRepository()), 1, 0, 0));
-        doAnswer(invocation -> repositoryRepository
-                        .findByNativeIdAndProviderId(REPOSITORY_NATIVE_ID, gitLabProviderId())
-                        .map(repository -> reported(REPOSITORY_NATIVE_ID, repository.getNameWithOwner())))
+        doAnswer(invocation -> projects.findByProviderIdAndNativeId(gitLabProviderId(), REPOSITORY_NATIVE_ID)
+                        .map(repository -> reported(REPOSITORY_NATIVE_ID, repository.getPathWithNamespace())))
                 .when(projectSyncService)
                 .fetchProjectById(anyLong(), eq(REPOSITORY_NATIVE_ID));
         // An explicit Add or a narrowing takes the access of its connection and asks GitLab with that. It gets what
@@ -781,8 +776,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPersistQueuedEventsWhileAStoredJobReadsTheGroup() throws Exception {
         Workspace restarted = persistedWorkspace();
-        repositoryToMonitorRepository.save(
-                WorkspaceTestFixtures.repositoryMonitor(restarted, REPOSITORY, REPOSITORY_NATIVE_ID));
+        connectProject(restarted, REPOSITORY, REPOSITORY_NATIVE_ID);
         discoveredRepository();
         deliverOnRoute(restarted, fixture("gitlab/issue.open.json"), "issue");
         deliverOnRoute(restarted, fixture("gitlab/note.issue.create.json"), "note");
@@ -815,11 +809,12 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
         assertThat(syncBlocked.await(30, SECONDS)).isTrue();
         assertThat(webhookId(connected)).isEqualTo(WEBHOOK_ID);
-        assertThat(repositoryRepository.findByNameWithOwner(REPOSITORY)).isEmpty();
+        assertThat(projects.findByProviderIdAndPathWithNamespace(gitLabProviderId(), REPOSITORY))
+                .isEmpty();
         deliver(connected, fixture("gitlab/issue.open.json"), "issue");
         deliver(connected, fixture("gitlab/note.issue.create.json"), "note");
         assertIssueAndNotePersistedOnce();
-        assertThat(repositoryToMonitorRepository.existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), REPOSITORY))
                 .isTrue();
     }
@@ -858,7 +853,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
         assertThat(webhookId(connected)).isEqualTo(WEBHOOK_ID);
-        assertThat(WorkspaceTestFixtures.organizationOf(
+        assertThat(WorkspaceTestFixtures.groupOf(
                         workspaceRepository.findById(connected.getId()).orElseThrow()))
                 .isNull();
 
@@ -866,13 +861,12 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(invocation -> GitLabSyncResult.completed(List.of(discoveredRepository()), 1, 0, 0));
         reconcile(connected);
 
-        assertThat(WorkspaceTestFixtures.organizationOf(
+        assertThat(WorkspaceTestFixtures.groupOf(
                         workspaceRepository.findById(connected.getId()).orElseThrow()))
-                .isEqualTo(organizationRepository
-                        .findByLoginIgnoreCaseAndProviderId(GROUP, gitLabProviderId())
+                .isEqualTo(groups.findByProviderIdAndNativeId(gitLabProviderId(), GROUP_ID)
                         .orElseThrow()
                         .getId());
-        assertThat(repositoryToMonitorRepository.existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), REPOSITORY))
                 .isTrue();
     }
@@ -881,17 +875,17 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     void shouldHandleANestedProjectAndItsFirstWorkWhenTheyArriveThroughTheConnectionRoute() throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
-        Team subgroup = subgroupTeam();
+        Group subgroup = subgroup();
         String subgroupPath = GROUP + "/test-subgroup";
         doReturn(Optional.of(reported(NESTED_PROJECT_ID, NESTED_PROJECT)))
                 .when(projectSyncService)
                 .fetchProjectById(connected.getId(), NESTED_PROJECT_ID);
         doReturn(Optional.of(new GitLabDescendantGroupResponse(
                         "gid://gitlab/Group/" + SUBGROUP_ID, subgroupPath, "test-subgroup", null, null, null, null)))
-                .when(teamSyncService)
+                .when(groupReads)
                 .fetchGroup(connected.getId(), SUBGROUP_ID);
-        doReturn(Optional.of(List.of(member("MAINTAINER", 40))))
-                .when(teamSyncService)
+        doReturn(Optional.of(List.of(new GroupReads.ReportedGrant(MemberOrigin.DIRECT, "MAINTAINER", null, null))))
+                .when(groupReads)
                 .fetchMembership(connected.getId(), subgroupPath, SUBGROUP_ID, MEMBER_USER_ID, false);
 
         deliver(connected, projectCreate(NESTED_PROJECT, NESTED_PROJECT_ID), "project");
@@ -908,10 +902,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, fixture("gitlab/member.add.json"), "member");
 
         assertIssueAndNotePersistedOnce();
-        Repository nested =
-                repositoryRepository.findByNameWithOwner(NESTED_PROJECT).orElseThrow();
+        Project nested = projects.findByProviderIdAndPathWithNamespace(gitLabProviderId(), NESTED_PROJECT)
+                .orElseThrow();
         assertThat(nested.getNativeId()).isEqualTo(NESTED_PROJECT_ID);
-        assertThat(repositoryToMonitorRepository.existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), NESTED_PROJECT))
                 .isTrue();
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
@@ -919,15 +913,15 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                     .findByNativeIdAndProviderId(MEMBER_USER_ID, gitLabProviderId())
                     .orElseThrow()
                     .getId();
-            assertThat(teamMembershipRepository.findById(new TeamMembership.Id(subgroup.getId(), userId)))
-                    .hasValueSatisfying(
-                            membership -> assertThat(membership.getRole()).isEqualTo(TeamMembership.Role.MAINTAINER));
+            assertThat(groupMembers.findById(new GroupMember.Id(subgroup.getId(), userId, MemberOrigin.DIRECT)))
+                    .hasValueSatisfying(membership ->
+                            assertThat(membership.getAccessLevel()).isEqualTo("MAINTAINER"));
         });
         Long userId = userRepository
                 .findByNativeIdAndProviderId(MEMBER_USER_ID, gitLabProviderId())
                 .orElseThrow()
                 .getId();
-        TeamMembership.Id membershipId = new TeamMembership.Id(subgroup.getId(), userId);
+        GroupMember.Id membershipId = new GroupMember.Id(subgroup.getId(), userId, MemberOrigin.DIRECT);
         assertThat(userRepository.findById(userId).orElseThrow().getName()).isEqualTo("Muster, Max (Erika)");
 
         // A removal GitLab contradicts keeps the access GitLab reports.
@@ -935,18 +929,18 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         removal.put("event_name", "user_remove_from_group");
         deliver(connected, removal, "member-removal");
         awaitAcknowledged();
-        assertThat(teamMembershipRepository.findById(membershipId)).isPresent();
+        assertThat(groupMembers.findById(membershipId)).isPresent();
 
         // Once GitLab reports no membership, even an addition claiming access removes it.
         doReturn(Optional.of(List.of()))
-                .when(teamSyncService)
+                .when(groupReads)
                 .fetchMembership(connected.getId(), subgroupPath, SUBGROUP_ID, MEMBER_USER_ID, false);
         ObjectNode addition = (ObjectNode) fixture("gitlab/member.add.json");
         addition.put("group_access", "Maintainer");
         deliver(connected, addition, "member-addition");
         await().atMost(Duration.ofSeconds(20))
-                .untilAsserted(() -> assertThat(teamMembershipRepository.findById(membershipId))
-                        .isEmpty());
+                .untilAsserted(
+                        () -> assertThat(groupMembers.findById(membershipId)).isEmpty());
     }
 
     @Test
@@ -959,9 +953,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 connectionRepository,
                 WorkspaceTestFixtures.gitLabPatWorkspace("othergroup"),
                 SERVER_URL);
-        Repository otherRepository = foreignRepository("othergroup/secret-project", 555L);
-        repositoryToMonitorRepository.save(WorkspaceTestFixtures.repositoryMonitor(
-                other, otherRepository.getNameWithOwner(), otherRepository.getNativeId()));
+        Project otherRepository = foreignRepository("othergroup/secret-project", 555L);
+        connectProject(other, otherRepository.getPathWithNamespace(), otherRepository.getNativeId());
         GitLabWebhookClient.WebhookConfig hook = registeredHooks.getLast();
         byte[] outside = bytes(onProject(fixture("gitlab/issue.open.json"), "othergroup/secret-project", 555L));
 
@@ -982,10 +975,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
         awaitAcknowledged();
         assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
-        assertThat(repositoryToMonitorRepository.existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(),
                         WorkspaceTestFixtures.sourceId(connected.getId()),
-                        otherRepository.getNameWithOwner()))
+                        otherRepository.getPathWithNamespace()))
                 .isFalse();
     }
 
@@ -999,7 +992,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                             IntegrationKind.GITLAB, connected.getId(), tokenOf(connected), true);
                     throw new IllegalStateException("GitLab refused the token");
                 })
-                .when(teamSyncService)
+                .when(groupReads)
                 .fetchGroup(connected.getId(), GROUP_ID);
 
         deliver(connected, onProject(fixture("gitlab/issue.open.json"), "othergroup/project", 555L), "outside");
@@ -1011,7 +1004,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                                 "SELECT count(*) FROM provider_event WHERE credential_wait_started_at IS NOT NULL",
                                 Long.class),
                         1L));
-        verify(teamSyncService, times(1)).fetchGroup(connected.getId(), GROUP_ID);
+        verify(groupReads, times(1)).fetchGroup(connected.getId(), GROUP_ID);
         assertThat(eventJdbc.queryForObject("SELECT count(*) FROM provider_event WHERE state = 'DEAD'", Long.class))
                 .isZero();
         // It waits for longer than this test, and tearDown() waits until no event is open.
@@ -1022,8 +1015,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     void shouldStoreTheSubgroupReportedOnTheAdmittedConnection() throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
-        // Stores the organization of the group too, without which no team is stored.
-        discoveredRepository();
         String path = GROUP + "/confirmed";
         doReturn(Optional.of(new GitLabDescendantGroupResponse(
                         "gid://gitlab/Group/" + SUBGROUP_ID,
@@ -1033,21 +1024,15 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         SERVER_URL + "/" + path,
                         "private",
                         null)))
-                .when(teamSyncService)
+                .when(groupReads)
                 .fetchGroup(connected.getId(), SUBGROUP_ID);
         deliver(connected, fixture("gitlab/subgroup.create.json"), "subgroup-created");
         awaitAcknowledged();
 
-        var provider = identityProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
-                .orElseThrow();
-        var stored = teamRepository
-                .findByNativeIdAndProviderId(SUBGROUP_ID, Objects.requireNonNull(provider.getId()))
+        Group stored = groups.findByProviderIdAndNativeId(gitLabProviderId(), SUBGROUP_ID)
                 .orElseThrow();
         assertThat(stored.getName()).isEqualTo("Confirmed");
-        assertThat(stored.getSlug()).isEqualTo("confirmed");
-        assertThat(storedOrganizationIdOf(stored))
-                .isEqualTo(organization(GROUP_ID, GROUP).getId());
+        assertThat(stored.getFullPath()).isEqualTo(path);
     }
 
     /** GitLab leaves the parent out when the connection cannot see it, which does not make the subgroup a top level. */
@@ -1057,11 +1042,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
-        Team root = team(GROUP_ID, organization(GROUP_ID, GROUP), "root");
-        Team former = team(888L, organization(GROUP_ID, GROUP), "former-parent");
-        Team subgroup = subgroupTeam();
-        subgroup.setParentId(former.getId());
-        teamRepository.save(subgroup);
+        Group root = group(GROUP_ID, GROUP);
+        Group former = group(888L, GROUP + "/former-parent");
+        Group subgroup = subgroup();
+        subgroup.setParentGroup(former);
+        groups.save(subgroup);
         String path = GROUP + "/test-subgroup";
         doReturn(Optional.of(new GitLabDescendantGroupResponse(
                         "gid://gitlab/Group/" + SUBGROUP_ID,
@@ -1073,38 +1058,39 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         reported
                                 ? new GitLabDescendantGroupResponse.ParentRef("gid://gitlab/Group/" + GROUP_ID, GROUP)
                                 : null)))
-                .when(teamSyncService)
+                .when(groupReads)
                 .fetchGroup(connected.getId(), SUBGROUP_ID);
 
         deliver(connected, fixture("gitlab/subgroup.create.json"), "subgroup-parent");
         awaitAcknowledged();
 
-        Team stored = teamRepository.findById(subgroup.getId()).orElseThrow();
+        Group stored = groups.findById(subgroup.getId()).orElseThrow();
         assertThat(stored.getName()).isEqualTo("Confirmed");
-        assertThat(stored.getParentId()).isEqualTo(reported ? root.getId() : former.getId());
+        assertThat(Objects.requireNonNull(stored.getParentGroup()).getId())
+                .isEqualTo(reported ? root.getId() : former.getId());
     }
 
     @Test
     void shouldNotLetAConnectedPathCarryAnotherWorkspacesProjectId() throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
-        Repository victim = foreignRepository("othergroup/secret-project", 555L);
+        Project victim = foreignRepository("othergroup/secret-project", 555L);
         String forgedPath = GROUP + "/renamed-secret";
-        doReturn(Optional.of(reported(555L, victim.getNameWithOwner())))
+        doReturn(Optional.of(reported(555L, victim.getPathWithNamespace())))
                 .when(projectSyncService)
                 .fetchProjectById(connected.getId(), 555L);
         doReturn(Optional.of(reported(discoveredRepository().getNativeId(), REPOSITORY)))
                 .when(projectSyncService)
                 .fetchProject(connected.getId(), REPOSITORY);
-        Team foreignTeam = team(888L, organization(OTHER_GROUP_ID, "othergroup"), "team");
+        Group foreignGroup = group(888L, "othergroup/team");
         doReturn(Optional.of(new GitLabDescendantGroupResponse(
                         "gid://gitlab/Group/888", "othergroup/team", "team", null, null, null, null)))
-                .when(teamSyncService)
+                .when(groupReads)
                 .fetchGroup(connected.getId(), 888L);
 
         ObjectNode rename = (ObjectNode) projectCreate(forgedPath, 555L);
         rename.put("event_name", "project_rename");
-        rename.put("old_path_with_namespace", victim.getNameWithOwner());
+        rename.put("old_path_with_namespace", victim.getPathWithNamespace());
         deliver(connected, rename, "forged-rename");
         ObjectNode transfer = rename.deepCopy();
         transfer.put("event_name", "project_transfer");
@@ -1118,14 +1104,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, subgroup, "forged-subgroup");
 
         awaitAcknowledged();
-        Team untouched = teamRepository.findById(foreignTeam.getId()).orElseThrow();
-        assertThat(untouched.getName()).isEqualTo("team");
-        assertThat(storedOrganizationIdOf(untouched))
-                .isEqualTo(organization(OTHER_GROUP_ID, "othergroup").getId());
-        Repository unchanged = repositoryRepository.findById(victim.getId()).orElseThrow();
-        assertThat(unchanged.getNameWithOwner()).isEqualTo("othergroup/secret-project");
+        assertThat(groups.findById(foreignGroup.getId()).orElseThrow().getFullPath())
+                .isEqualTo("othergroup/team");
+        Project unchanged = projects.findById(victim.getId()).orElseThrow();
+        assertThat(unchanged.getPathWithNamespace()).isEqualTo("othergroup/secret-project");
         assertThat(unchanged.getNativeId()).isEqualTo(555L);
-        assertThat(repositoryRepository.findByNameWithOwner(forgedPath)).isEmpty();
+        assertThat(projects.findByProviderIdAndPathWithNamespace(gitLabProviderId(), forgedPath))
+                .isEmpty();
         assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
     }
 
@@ -1143,7 +1128,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     void shouldEraseAProjectMovedOutWhenNoOtherWorkspaceMonitorsIt() throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
-        Repository project = discoveredRepository();
+        Project project = discoveredRepository();
         String moved = "othergroup/demo-repository";
         doReturn(Optional.of(reported(project.getNativeId(), moved)))
                 .when(projectSyncService)
@@ -1155,10 +1140,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, transfer, "moved-out-of-the-last-workspace");
 
         awaitAcknowledged();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), project.getNativeId()))
                 .isEmpty();
-        assertThat(repositoryRepository.findById(project.getId())).isEmpty();
+        assertThat(projects.findById(project.getId())).isEmpty();
     }
 
     @ParameterizedTest
@@ -1166,7 +1151,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     void shouldRemoveTheWorkOfAProjectThatIsGoneWithTheWordsItRetained(String gone) throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
-        Repository project = discoveredRepository();
+        Project project = discoveredRepository();
         long projectId = project.getNativeId();
         long item = issueWithWords(connected, projectId);
 
@@ -1193,7 +1178,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(eventJdbc.queryForObject("SELECT removed_at IS NOT NULL FROM item WHERE id=?", Boolean.class, item))
                 .as("removed")
                 .isTrue();
-        assertThat(repositoryRepository.findById(project.getId())).isEmpty();
+        assertThat(projects.findById(project.getId())).isEmpty();
     }
 
     @ParameterizedTest
@@ -1202,7 +1187,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
-        Repository project = discoveredRepository();
+        Project project = discoveredRepository();
         long projectId = project.getNativeId();
         long item = issueWithWords(connected, projectId);
         long issue = Objects.requireNonNull(
@@ -1241,7 +1226,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(retained(item)).as("own words").isZero();
         assertThat(retained(peerItem)).as("words of the other connection").isOne();
         assertThat(retained(otherItem)).as("words of the other workspace").isOne();
-        assertThat(repositoryRepository.findById(project.getId())).isPresent();
+        assertThat(projects.findById(project.getId())).isPresent();
     }
 
     @ParameterizedTest
@@ -1310,16 +1295,15 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The same issue as another connection imported it. */
-    private long importedWithWords(Workspace target, long connection, Repository project, long issue) {
-        repositoryToMonitorRepository.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                target, connection, project.getNameWithOwner(), project.getNativeId()));
+    private long importedWithWords(Workspace target, long connection, Project project, long issue) {
+        connectProject(target, connection, project.getPathWithNamespace(), project.getNativeId());
         long root = itemWriter
                 .importRoot(
-                        new ItemRegistration(target.getId(), ScmItemEvents.REPOSITORY, project.getId(), null, null),
+                        new ItemRegistration(target.getId(), ScmItemEvents.REPOSITORY, project.getId(), null),
                         connection)
                 .itemId();
         long item = itemWriter
-                .upsert(new ItemRegistration(target.getId(), ScmItemEvents.ISSUE, issue, root, null))
+                .upsert(new ItemRegistration(target.getId(), ScmItemEvents.ISSUE, issue, root))
                 .itemId();
         addWords(target, item);
         return item;
@@ -1347,11 +1331,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     void shouldFollowTheGroupToThePathThatItHasNow() throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
-        Repository project = discoveredRepository();
+        Project project = discoveredRepository();
         String renamed = "renamed-group/demo-repository";
-        Team team = subgroupTeam();
-        Organization before = organization(GROUP_ID + 1, "renamed-group");
-        Team teamBefore = team(SUBGROUP_ID + 1, before, "test-subgroup");
+        Group subgroup = subgroup();
+        Group before = group(GROUP_ID + 1, "renamed-group");
+        Group subgroupBefore = group(SUBGROUP_ID + 1, "renamed-group/test-subgroup");
+        subgroupBefore.setParentGroup(before);
+        groups.save(subgroupBefore);
         doReturn(Optional.of(reported(project.getNativeId(), renamed)))
                 .when(projectSyncService)
                 .fetchProjectById(connected.getId(), project.getNativeId());
@@ -1364,25 +1350,17 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         awaitAcknowledged();
         assertThat(workspaceRepository.findById(connected.getId()).orElseThrow().getAccountLogin())
                 .isEqualTo("renamed-group");
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), project.getNativeId()))
-                .hasSize(1);
-        assertThat(repositoryRepository.findById(project.getId()).orElseThrow().getNameWithOwner())
+                .isPresent();
+        assertThat(projects.findById(project.getId()).orElseThrow().getPathWithNamespace())
                 .isEqualTo(renamed);
-        assertThat(organizationRepository
-                        .findByNativeIdAndProviderId(GROUP_ID, gitLabProviderId())
-                        .orElseThrow()
-                        .getLogin())
-                .isEqualTo("renamed-group");
-        Team kept = teamRepository.findById(team.getId()).orElseThrow();
-        assertThat(kept.belongsTo(organization(GROUP_ID, "renamed-group").getId()))
-                .isTrue();
-        assertThat(kept.getSlug()).isEqualTo("test-subgroup");
-        // The group that had the path before keeps its team.
-        assertThat(organizationRepository.findById(before.getId()).orElseThrow().getLogin())
-                .isEqualTo("RENAMED_" + before.getId());
-        assertThat(teamRepository.findById(teamBefore.getId()).orElseThrow().belongsTo(before.getId()))
-                .isTrue();
+        Group root =
+                groups.findByProviderIdAndNativeId(gitLabProviderId(), GROUP_ID).orElseThrow();
+        assertThat(root.getFullPath()).isEqualTo("renamed-group");
+        assertThat(parentIdOf(subgroup)).isEqualTo(root.getId());
+        // The group that had the path before keeps its subgroup.
+        assertThat(parentIdOf(subgroupBefore)).isEqualTo(before.getId());
 
         // The hook from before the new path still delivers.
         deliver(connected, onProject(fixture("gitlab/issue.open.json"), renamed, project.getNativeId()), "work");
@@ -1394,14 +1372,14 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private void groupIsNowAt(Workspace connected, String path) {
         doReturn(Optional.of(new GitLabDescendantGroupResponse(
                         "gid://gitlab/Group/" + GROUP_ID, path, path, null, null, null, null)))
-                .when(teamSyncService)
+                .when(groupReads)
                 .fetchGroup(connected.getId(), GROUP_ID);
     }
 
     private void assertMoveOutStopsOnlyThisWorkspacesMonitor(boolean destinationFirst) throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
-        Repository project = discoveredRepository();
+        Project project = discoveredRepository();
         long projectId = project.getNativeId();
         String moved = "othergroup/demo-repository";
         Workspace destination = WorkspaceTestFixtures.persistGitLabWorkspace(
@@ -1409,16 +1387,15 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 connectionRepository,
                 WorkspaceTestFixtures.gitLabPatWorkspace("othergroup"),
                 SERVER_URL);
-        RepositoryToMonitor destinationMonitor = WorkspaceTestFixtures.repositoryMonitor(destination, moved, projectId);
-        repositoryToMonitorRepository.save(destinationMonitor);
-        RepositoryToMonitor own = repositoryToMonitorRepository
-                .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        connectProject(destination, moved, projectId);
+        ConnectedProject own = connectedProjects
+                .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), REPOSITORY)
                 .orElseThrow();
         assertThat(own.getNativeId()).isEqualTo(projectId);
         if (destinationFirst) {
-            project.setNameWithOwner(moved);
-            repositoryRepository.save(project);
+            project.setPathWithNamespace(moved);
+            projects.save(project);
         }
         doReturn(Optional.of(reported(projectId, moved)))
                 .when(projectSyncService)
@@ -1430,16 +1407,16 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, transfer, "moved-out");
 
         awaitAcknowledged();
-        assertThat(repositoryToMonitorRepository.existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), REPOSITORY))
                 .isFalse();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), projectId))
                 .isEmpty();
-        assertThat(repositoryToMonitorRepository.existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         destination.getId(), WorkspaceTestFixtures.sourceId(destination.getId()), moved))
                 .isTrue();
-        assertThat(repositoryRepository.findById(project.getId()).orElseThrow().getNameWithOwner())
+        assertThat(projects.findById(project.getId()).orElseThrow().getPathWithNamespace())
                 .isEqualTo(destinationFirst ? moved : REPOSITORY);
     }
 
@@ -1450,11 +1427,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         long workspaceId = connected.getId();
         Workspace selecting = workspaceRepository.findById(workspaceId).orElseThrow();
         WorkspaceTestFixtures.selectRepositories(selecting, RepositorySelection.SELECTED);
-        Repository project = discoveredRepository();
+        Project project = discoveredRepository();
         long projectId = project.getNativeId();
         String renamed = GROUP + "/renamed-repository";
-        project.setNameWithOwner(renamed);
-        repositoryRepository.save(project);
+        project.setPathWithNamespace(renamed);
+        projects.save(project);
         doReturn(Optional.of(reported(projectId, renamed)))
                 .when(projectSyncService)
                 .fetchProjectById(workspaceId, projectId);
@@ -1464,14 +1441,14 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, rename, "renamed-elsewhere-first");
 
         awaitAcknowledged();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), projectId))
-                .singleElement()
-                .satisfies(monitor -> assertThat(monitor.getNameWithOwner()).isEqualTo(renamed));
-        assertThat(repositoryToMonitorRepository.existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                .hasValueSatisfying(
+                        monitor -> assertThat(monitor.getPathWithNamespace()).isEqualTo(renamed));
+        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), REPOSITORY))
                 .isFalse();
-        assertThat(repositoryRepository.findById(project.getId()).orElseThrow().getNameWithOwner())
+        assertThat(projects.findById(project.getId()).orElseThrow().getPathWithNamespace())
                 .isEqualTo(renamed);
     }
 
@@ -1480,15 +1457,15 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
         long workspaceId = connected.getId();
-        long selected = repositoryToMonitorRepository
-                .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        long selected = connectedProjects
+                .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), REPOSITORY)
                 .orElseThrow()
                 .getId();
         Workspace selecting = workspaceRepository.findById(workspaceId).orElseThrow();
         WorkspaceTestFixtures.selectRepositories(selecting, RepositorySelection.SELECTED);
         long siblingId = 2_216_001L;
-        Repository sibling = foreignRepository(GROUP + "/unselected-sibling", siblingId);
+        Project sibling = foreignRepository(GROUP + "/unselected-sibling", siblingId);
         when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL)))
                 .thenAnswer(
                         invocation -> GitLabSyncResult.completed(List.of(discoveredRepository(), sibling), 1, 0, 0));
@@ -1496,13 +1473,12 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         initializationService.initialize(
                 workspaceRepository.findById(workspaceId).orElseThrow());
 
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), siblingId))
                 .isEmpty();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), REPOSITORY_NATIVE_ID))
-                .singleElement()
-                .satisfies(monitor -> assertThat(monitor.getId()).isEqualTo(selected));
+                .hasValueSatisfying(monitor -> assertThat(monitor.getId()).isEqualTo(selected));
     }
 
     @Test
@@ -1529,10 +1505,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, excludedIssue, "unselected-issue");
         awaitAcknowledged();
 
-        assertThat(repositoryRepository.findByNativeIdAndProviderId(unselectedId, gitLabProviderId()))
+        assertThat(projects.findByProviderIdAndNativeId(gitLabProviderId(), unselectedId))
                 .isEmpty();
-        assertThat(repositoryRepository.findByNameWithOwner(unselected)).isEmpty();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(projects.findByProviderIdAndPathWithNamespace(gitLabProviderId(), unselected))
+                .isEmpty();
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), unselectedId))
                 .isEmpty();
         assertThat(issueRepository.findAll()).noneMatch(issue -> Objects.equals(excludedIssueId, issue.getNativeId()));
@@ -1540,7 +1517,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, fixture("gitlab/issue.open.json"), "selected-issue");
         long selectedRepositoryId = discoveredRepository().getId();
         await().atMost(Duration.ofSeconds(20))
-                .untilAsserted(() -> assertThat(issueRepository.findByRepositoryIdAndNumber(selectedRepositoryId, 5))
+                .untilAsserted(() -> assertThat(
+                                issueRepository.findByProject_IdAndIidAndDeletedAtIsNull(selectedRepositoryId, 5))
                         .hasValueSatisfying(
                                 issue -> assertThat(issue.getNativeId()).isEqualTo(NATIVE_ISSUE_ID)));
     }
@@ -1550,8 +1528,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
         long workspaceId = connected.getId();
-        long kept = repositoryToMonitorRepository
-                .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        long kept = connectedProjects
+                .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), REPOSITORY)
                 .orElseThrow()
                 .getId();
@@ -1573,33 +1551,33 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, createdIssue, "issue-after-narrowing");
         awaitAcknowledged();
         long siblingId = 2_216_042L;
-        Repository sibling = foreignRepository(GROUP + "/discovered-after-narrowing", siblingId);
+        Project sibling = foreignRepository(GROUP + "/discovered-after-narrowing", siblingId);
         when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL)))
                 .thenAnswer(
                         invocation -> GitLabSyncResult.completed(List.of(discoveredRepository(), sibling), 1, 0, 0));
         initializationService.initialize(
                 workspaceRepository.findById(workspaceId).orElseThrow());
 
-        assertThat(repositoryRepository.findByNativeIdAndProviderId(createdId, gitLabProviderId()))
+        assertThat(projects.findByProviderIdAndNativeId(gitLabProviderId(), createdId))
                 .isEmpty();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), createdId))
                 .isEmpty();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), siblingId))
                 .isEmpty();
         assertThat(issueRepository.findAll()).noneMatch(issue -> Objects.equals(createdIssueId, issue.getNativeId()));
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), REPOSITORY_NATIVE_ID))
-                .singleElement()
-                .satisfies(monitor -> assertThat(monitor.getId()).isEqualTo(kept));
+                .hasValueSatisfying(monitor -> assertThat(monitor.getId()).isEqualTo(kept));
 
         deliver(connected, fixture("gitlab/issue.open.json"), "kept-issue-after-narrowing");
         long keptRepositoryId = discoveredRepository().getId();
         await().atMost(Duration.ofSeconds(20))
-                .untilAsserted(() -> assertThat(issueRepository.findByRepositoryIdAndNumber(keptRepositoryId, 5))
-                        .hasValueSatisfying(
-                                issue -> assertThat(issue.getNativeId()).isEqualTo(NATIVE_ISSUE_ID)));
+                .untilAsserted(
+                        () -> assertThat(issueRepository.findByProject_IdAndIidAndDeletedAtIsNull(keptRepositoryId, 5))
+                                .hasValueSatisfying(
+                                        issue -> assertThat(issue.getNativeId()).isEqualTo(NATIVE_ISSUE_ID)));
     }
 
     @Test
@@ -1607,8 +1585,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
         long workspaceId = connected.getId();
-        long kept = repositoryToMonitorRepository
-                .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        long kept = connectedProjects
+                .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), REPOSITORY)
                 .orElseThrow()
                 .getId();
@@ -1620,19 +1598,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 WorkspaceTestFixtures.gitLabPatWorkspace("selection-holder"),
                 SERVER_URL,
                 GROUP_ID + 1);
-        RepositoryToMonitor held = new RepositoryToMonitor();
-        held.setNameWithOwner(stoppedPath);
-        held.setNativeId(stoppedId);
-        held.setWorkspaceId(holder.getId());
-        WorkspaceTestFixtures.bindMonitor(held, WorkspaceTestFixtures.sourceId(holder.getId()));
-        held = repositoryToMonitorRepository.save(held);
-        Repository stopped = foreignRepository(stoppedPath, stoppedId);
-        RepositoryToMonitor stopping = new RepositoryToMonitor();
-        stopping.setNameWithOwner(stoppedPath);
-        stopping.setNativeId(stoppedId);
-        stopping.setWorkspaceId(connected.getId());
-        WorkspaceTestFixtures.bindMonitor(stopping, WorkspaceTestFixtures.sourceId(connected.getId()));
-        repositoryToMonitorRepository.save(stopping);
+        ConnectedProject held = connectProject(holder, stoppedPath, stoppedId);
+        Project stopped = foreignRepository(stoppedPath, stoppedId);
+        connectProject(connected, stoppedPath, stoppedId);
         workspaceRepositoryMonitorService.removeRepositoryFromMonitor(
                 connected.getWorkspaceSlug(), connectionId(connected), stoppedPath);
 
@@ -1640,34 +1608,31 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(selectProjects(connected, RepositorySelection.ALL)).isEqualTo(RepositorySelection.ALL);
 
         long siblingId = 2_216_051L;
-        Repository sibling = foreignRepository(GROUP + "/discovered-after-widening", siblingId);
-        Repository rediscovered = repositoryRepository
-                .findById(stopped.getId())
-                .orElseGet(() -> foreignRepository(stoppedPath, stoppedId));
+        Project sibling = foreignRepository(GROUP + "/discovered-after-widening", siblingId);
+        Project rediscovered =
+                projects.findById(stopped.getId()).orElseGet(() -> foreignRepository(stoppedPath, stoppedId));
         when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL)))
                 .thenAnswer(invocation ->
                         GitLabSyncResult.completed(List.of(discoveredRepository(), sibling, rediscovered), 1, 0, 0));
         initializationService.initialize(
                 workspaceRepository.findById(workspaceId).orElseThrow());
 
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), siblingId))
-                .singleElement()
-                .satisfies(monitor ->
-                        assertThat(monitor.getNameWithOwner()).isEqualTo(GROUP + "/discovered-after-widening"));
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+                .hasValueSatisfying(monitor ->
+                        assertThat(monitor.getPathWithNamespace()).isEqualTo(GROUP + "/discovered-after-widening"));
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), stoppedId))
                 .isEmpty();
-        assertThat(repositoryToMonitorRepository.existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), stoppedPath))
                 .isFalse();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), REPOSITORY_NATIVE_ID))
-                .singleElement()
-                .satisfies(monitor -> assertThat(monitor.getId()).isEqualTo(kept));
-        assertThat(repositoryToMonitorRepository.findById(held.getId())).hasValueSatisfying(monitor -> {
+                .hasValueSatisfying(monitor -> assertThat(monitor.getId()).isEqualTo(kept));
+        assertThat(connectedProjects.findById(held.getId())).hasValueSatisfying(monitor -> {
             assertThat(monitor.getNativeId()).isEqualTo(stoppedId);
-            assertThat(monitor.getNameWithOwner()).isEqualTo(stoppedPath);
+            assertThat(monitor.getPathWithNamespace()).isEqualTo(stoppedPath);
         });
         assertThat(WorkspaceTestFixtures.selectionOf(holder.getId())).isNull();
         assertThat(selectionChanges(connected))
@@ -1683,8 +1648,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         awaitMonitoringIdle();
         long workspaceId = connected.getId();
         long connectionId = connectionId(connected);
-        long kept = repositoryToMonitorRepository
-                .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        long kept = connectedProjects
+                .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), REPOSITORY)
                 .orElseThrow()
                 .getId();
@@ -1726,10 +1691,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             assertThat(holder.get(20, SECONDS)).isEqualTo(RepositorySelection.SELECTED);
             assertThat(WorkspaceTestFixtures.selectionOf(workspaceId)).isEqualTo(RepositorySelection.SELECTED);
             Throwable addOutcome = catchThrowable(() -> add.get(20, SECONDS));
-            List<RepositoryToMonitor> addedAtTarget =
-                    repositoryToMonitorRepository.findByWorkspaceId(workspaceId).stream()
-                            .filter(monitor -> monitor.getNameWithOwner().equals(target))
-                            .toList();
+            List<ConnectedProject> addedAtTarget = connectedProjects.findAllByWorkspaceId(workspaceId).stream()
+                    .filter(monitor -> monitor.getPathWithNamespace().equals(target))
+                    .toList();
             String created = addedAtTarget.stream()
                     .map(monitor -> monitor.getId() + ":" + monitor.getNativeId())
                     .toList()
@@ -1743,13 +1707,12 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                     .hasCauseInstanceOf(ResponseStatusException.class)
                     .hasMessageContaining("changed while we checked");
             assertThat(addedAtTarget).isEmpty();
-            assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+            assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                             workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), mirroredId))
                     .isEmpty();
-            assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+            assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                             workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), REPOSITORY_NATIVE_ID))
-                    .singleElement()
-                    .satisfies(monitor -> assertThat(monitor.getId()).isEqualTo(kept));
+                    .hasValueSatisfying(monitor -> assertThat(monitor.getId()).isEqualTo(kept));
         } finally {
             lockedBy.complete(-1);
             narrow.countDown();
@@ -1776,13 +1739,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         new TokenCheck.Repository(REPOSITORY_NATIVE_ID, REPOSITORY)))
                 .when(tokenCheck)
                 .check(any());
-        Repository sibling = foreignRepository(GROUP + "/unselected-at-creation", 2_216_006L);
-        AtomicReference<@Nullable List<RepositoryToMonitor>> seededAtDiscovery = new AtomicReference<>();
+        Project sibling = foreignRepository(GROUP + "/unselected-at-creation", 2_216_006L);
+        AtomicReference<@Nullable List<ConnectedProject>> seededAtDiscovery = new AtomicReference<>();
         AtomicReference<@Nullable RepositorySelection> modeAtDiscovery = new AtomicReference<>();
         AtomicReference<@Nullable Boolean> activeAtDiscovery = new AtomicReference<>();
         when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL))).thenAnswer(invocation -> {
             long scopeId = invocation.getArgument(0);
-            seededAtDiscovery.set(repositoryToMonitorRepository.findByWorkspaceId(scopeId));
+            seededAtDiscovery.set(connectedProjects.findAllByWorkspaceId(scopeId));
             modeAtDiscovery.set(WorkspaceTestFixtures.selectionOf(scopeId));
             activeAtDiscovery.set(connectionRepository
                     .findActive(scopeId, IntegrationKind.GITLAB)
@@ -1824,11 +1787,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(modeAtDiscovery.get()).isEqualTo(RepositorySelection.SELECTED);
         assertThat(activeAtDiscovery.get()).isTrue();
         assertThat(seededAtDiscovery.get())
-                .extracting(RepositoryToMonitor::getNativeId, RepositoryToMonitor::getNameWithOwner)
+                .extracting(ConnectedProject::getNativeId, ConnectedProject::getPathWithNamespace)
                 .containsExactlyInAnyOrder(
                         tuple(NESTED_PROJECT_ID, NESTED_PROJECT), tuple(REPOSITORY_NATIVE_ID, REPOSITORY));
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(created.id()))
-                .extracting(RepositoryToMonitor::getNativeId)
+        assertThat(connectedProjects.findAllByWorkspaceId(created.id()))
+                .extracting(ConnectedProject::getNativeId)
                 .containsExactlyInAnyOrder(NESTED_PROJECT_ID, REPOSITORY_NATIVE_ID);
     }
 
@@ -1865,7 +1828,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             assertThat(workspaceRepository.findByWorkspaceSlug(slug)).isEmpty();
         }
         awaitMonitoringIdle();
-        assertThat(repositoryToMonitorRepository.findAll())
+        assertThat(connectedProjects.findAll())
                 .noneMatch(monitor -> monitor.getNativeId() != null && monitor.getNativeId() == 2_216_007L);
         verify(groupSync, never()).syncGroupProjects(anyLong(), anyString(), any());
     }
@@ -1887,7 +1850,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 connected.getWorkspaceSlug(), connectionId(connected), NESTED_PROJECT);
 
         // A selected workspace's Add keeps GitLab's id even with no stop or mirror to look it up.
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), NESTED_PROJECT))
                 .hasValueSatisfying(monitor -> assertThat(monitor.getNativeId()).isEqualTo(NESTED_PROJECT_ID));
         assertThat(admission.discover(before, NESTED_PROJECT_ID, NESTED_PROJECT, SERVER_URL, () -> "written"))
@@ -1943,22 +1906,21 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 SERVER_URL);
         long sharedId = 2_216_005L;
         String sharedPath = GROUP + "/shared-sibling";
-        Repository shared = foreignRepository(sharedPath, sharedId);
-        RepositoryToMonitor held = WorkspaceTestFixtures.repositoryMonitor(holder, sharedPath, sharedId);
-        repositoryToMonitorRepository.save(held);
+        Project shared = foreignRepository(sharedPath, sharedId);
+        ConnectedProject held = connectProject(holder, sharedPath, sharedId);
         GitLabProjectAdmission.ConnectionRead read =
                 admission.captureConnection(workspaceId, gitLabProviderId()).orElseThrow();
 
         assertThat(admission.discover(read, sharedId, sharedPath, SERVER_URL, () -> "written"))
                 .isEmpty();
 
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), sharedId))
                 .isEmpty();
-        assertThat(repositoryToMonitorRepository.findById(held.getId())).isPresent();
-        assertThat(repositoryRepository.findById(shared.getId()))
-                .hasValueSatisfying(
-                        repository -> assertThat(repository.getNameWithOwner()).isEqualTo(sharedPath));
+        assertThat(connectedProjects.findById(held.getId())).isPresent();
+        assertThat(projects.findById(shared.getId()))
+                .hasValueSatisfying(repository ->
+                        assertThat(repository.getPathWithNamespace()).isEqualTo(sharedPath));
     }
 
     /** A caller whose one GitLab identity is on the connected instance, as workspace creation requires. */
@@ -1984,10 +1946,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
         long workspaceId = connected.getId();
-        Repository project = discoveredRepository();
+        Project project = discoveredRepository();
         long projectId = project.getNativeId();
-        long original = repositoryToMonitorRepository
-                .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        long original = connectedProjects
+                .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), REPOSITORY)
                 .orElseThrow()
                 .getId();
@@ -2006,18 +1968,17 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
         // Before the rename event: the work event alone must have moved the original monitor and
         // its review target.
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), projectId))
-                .singleElement()
-                .satisfies(monitor -> {
+                .hasValueSatisfying(monitor -> {
                     assertThat(monitor.getId()).isEqualTo(original);
-                    assertThat(monitor.getNameWithOwner()).isEqualTo(renamed);
+                    assertThat(monitor.getPathWithNamespace()).isEqualTo(renamed);
                 });
         assertThat(issueRepository.findAll()).anyMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
         Workspace reviewed = workspaceRepository.findById(workspaceId).orElseThrow();
         long repositoryItemId = itemWriter
                 .importRoot(
-                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null, null),
+                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null),
                         WorkspaceTestFixtures.sourceId(workspaceId))
                 .itemId();
         assertThat(practiceReviewCoverageService
@@ -2039,12 +2000,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, rename, "rename-after-work");
         awaitAcknowledged();
 
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), projectId))
-                .singleElement()
-                .satisfies(monitor -> {
+                .hasValueSatisfying(monitor -> {
                     assertThat(monitor.getId()).isEqualTo(original);
-                    assertThat(monitor.getNameWithOwner()).isEqualTo(renamed);
+                    assertThat(monitor.getPathWithNamespace()).isEqualTo(renamed);
                 });
     }
 
@@ -2053,15 +2013,15 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
         long workspaceId = connected.getId();
-        Repository project = discoveredRepository();
-        long original = repositoryToMonitorRepository
-                .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        Project project = discoveredRepository();
+        long original = connectedProjects
+                .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), REPOSITORY)
                 .orElseThrow()
                 .getId();
         String renamed = GROUP + "/renamed-repository";
-        project.setNameWithOwner(renamed);
-        Repository listed = repositoryRepository.save(project);
+        project.setPathWithNamespace(renamed);
+        Project listed = projects.save(project);
 
         assertThat(repositoryMonitors.monitorAllowed(
                         workspaceRepository.findById(workspaceId).orElseThrow(),
@@ -2069,12 +2029,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         List.of(listed)))
                 .isZero();
 
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), project.getNativeId()))
-                .singleElement()
-                .satisfies(monitor -> {
+                .hasValueSatisfying(monitor -> {
                     assertThat(monitor.getId()).isEqualTo(original);
-                    assertThat(monitor.getNameWithOwner()).isEqualTo(renamed);
+                    assertThat(monitor.getPathWithNamespace()).isEqualTo(renamed);
                 });
     }
 
@@ -2088,16 +2047,16 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.example.com")
                 .orElseGet(() -> identityProviderRepository.save(
                         new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com")));
-        Repository samePathElsewhere = foreignRepository(GROUP + "/on-another-instance", 901L);
+        Project samePathElsewhere = foreignRepository(GROUP + "/on-another-instance", 901L);
         samePathElsewhere.setProviderId(Objects.requireNonNull(otherInstance.getId()));
-        samePathElsewhere = repositoryRepository.save(samePathElsewhere);
-        Repository outsideGroup = foreignRepository("othergroup/outside", 902L);
+        samePathElsewhere = projects.save(samePathElsewhere);
+        Project outsideGroup = foreignRepository("othergroup/outside", 902L);
         Workspace loaded = workspaceRepository.findById(workspaceId).orElseThrow();
 
         assertThat(repositoryMonitors.monitorAllowed(loaded, connectionId, List.of(samePathElsewhere, outsideGroup)))
                 .isZero();
 
-        Repository project = foreignRepository(NESTED_PROJECT, NESTED_PROJECT_ID);
+        Project project = foreignRepository(NESTED_PROJECT, NESTED_PROJECT_ID);
         ExecutorService committer = Executors.newSingleThreadExecutor();
         try {
             Integer created = transactionTemplate.execute(status -> {
@@ -2144,11 +2103,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> workspaceRepositoryMonitorService.addRepositoryToMonitor(
                         connected.getWorkspaceSlug(), connectionId(connected), NESTED_PROJECT))
                 .isInstanceOf(RepositoryProviderNotConnectedException.class);
-        assertThat(repositoryToMonitorRepository.existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), NESTED_PROJECT))
                 .isFalse();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspaceId))
-                .extracting(RepositoryToMonitor::getNativeId)
+        assertThat(connectedProjects.findAllByWorkspaceId(workspaceId))
+                .extracting(ConnectedProject::getNativeId)
                 .doesNotContain(901L, 902L, NESTED_PROJECT_ID);
     }
 
@@ -2158,10 +2117,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         awaitMonitoringIdle();
         long workspaceId = connected.getId();
         long connectionId = connectionId(connected);
-        Repository project = discoveredRepository();
+        Project project = discoveredRepository();
         String renamed = GROUP + "/renamed-repository";
-        project.setNameWithOwner(renamed);
-        repositoryRepository.save(project);
+        project.setPathWithNamespace(renamed);
+        projects.save(project);
         doReturn(Optional.of(reported(project.getNativeId(), renamed)))
                 .when(projectSyncService)
                 .fetchProject(workspaceId, renamed);
@@ -2172,9 +2131,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> workspaceRepositoryMonitorService.addRepositoryToMonitor(
                         connected.getWorkspaceSlug(), connectionId(connected), renamed))
                 .isInstanceOf(RepositoryAlreadyMonitoredException.class);
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), project.getNativeId()))
-                .hasSize(1);
+                .isPresent();
 
         // Adding by hand waits on the same lifecycle lock as every automatic creator.
         CountDownLatch locked = new CountDownLatch(1);
@@ -2197,7 +2156,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             release.countDown();
             threads.shutdownNow();
         }
-        assertThat(repositoryToMonitorRepository.existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), NESTED_PROJECT))
                 .isTrue();
     }
@@ -2208,7 +2167,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         awaitMonitoringIdle();
         long workspaceId = connected.getId();
         long connectionId = connectionId(connected);
-        Repository project = foreignRepository(NESTED_PROJECT, NESTED_PROJECT_ID);
+        Project project = foreignRepository(NESTED_PROJECT, NESTED_PROJECT_ID);
         Workspace loaded = workspaceRepository.findById(workspaceId).orElseThrow();
         CountDownLatch locked = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -2235,25 +2194,25 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             release.countDown();
             threads.shutdownNow();
         }
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), NESTED_PROJECT_ID))
-                .singleElement()
-                .satisfies(monitor -> assertThat(monitor.getNameWithOwner()).isEqualTo(NESTED_PROJECT));
+                .hasValueSatisfying(
+                        monitor -> assertThat(monitor.getPathWithNamespace()).isEqualTo(NESTED_PROJECT));
     }
 
     @Test
     void shouldNotResumeMonitoringWhenTheMonitorIsRemovedWhileADeliveryIsPrepared() throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
-        assertThat(repositoryToMonitorRepository.existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), REPOSITORY))
                 .isTrue();
         // The project is moved out of the group while GitLab is asked for the users of work on it.
         doAnswer(invocation -> {
-                    repositoryToMonitorRepository
-                            .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                    connectedProjects
+                            .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                                     connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), REPOSITORY)
-                            .ifPresent(repositoryToMonitorRepository::delete);
+                            .ifPresent(connectedProjects::delete);
                     return Map.of();
                 })
                 .when(gitLabUserService)
@@ -2262,7 +2221,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, fixture("gitlab/issue.open.json"), "moved-while-prepared");
 
         awaitAcknowledged();
-        assertThat(repositoryToMonitorRepository.existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), REPOSITORY))
                 .isFalse();
         assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
@@ -2330,8 +2289,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITLAB,
                 config -> ((GitLabConfig) config).withGitlabGroupId(GROUP_ID));
         discoveredRepository();
-        repositoryToMonitorRepository.save(
-                WorkspaceTestFixtures.repositoryMonitor(elsewhere, REPOSITORY, REPOSITORY_NATIVE_ID));
+        connectProject(elsewhere, REPOSITORY, REPOSITORY_NATIVE_ID);
         long connectionId = connectionId(elsewhere);
         GitLabWebhookSecretToken.Issued issued = issueForHeldHook(elsewhere, "https://gitlab.example.com");
 
@@ -2385,41 +2343,38 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRecordWhatGitLabReadForAMergeRequestOnAProjectStillMonitored() throws Exception {
-        PullRequest mergeRequest = deliverMergeRequestUpdateWhileGitLabIsRead(connected -> {});
+        MergeRequest mergeRequest = deliverMergeRequestUpdateWhileGitLabIsRead(connected -> {});
 
-        assertThat(mergeRequest.getMergeable()).isTrue();
-        assertThat(pullRequestRepository.countClosingIssuesById(mergeRequest.getId()))
-                .isEqualTo(1);
+        assertThat(mergeRequest.getDetailedMergeStatus()).isEqualTo("mergeable");
+        assertThat(closingIssuesOf(mergeRequest)).isOne();
     }
 
     @Test
     void shouldRecordNothingReadForAMergeRequestWhoseProjectStopsBeingMonitoredWhileGitLabIsRead() throws Exception {
-        PullRequest mergeRequest = deliverMergeRequestUpdateWhileGitLabIsRead(connected -> repositoryToMonitorRepository
-                .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        MergeRequest mergeRequest = deliverMergeRequestUpdateWhileGitLabIsRead(connected -> connectedProjects
+                .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), REPOSITORY)
-                .ifPresent(repositoryToMonitorRepository::delete));
+                .ifPresent(connectedProjects::delete));
 
-        assertThat(mergeRequest.getMergeable()).isNull();
-        assertThat(pullRequestRepository.countClosingIssuesById(mergeRequest.getId()))
-                .isZero();
+        assertThat(mergeRequest.getDetailedMergeStatus()).isNull();
+        assertThat(closingIssuesOf(mergeRequest)).isZero();
     }
 
     @Test
     void shouldRecordNothingReadForAMergeRequestWhoseProjectMovesOutOfTheGroupWhileGitLabIsRead() throws Exception {
         // Another workspace's connection records the move; this connection and its monitor are left
         // as they were.
-        PullRequest mergeRequest = deliverMergeRequestUpdateWhileGitLabIsRead(
-                connected -> transactionTemplate.executeWithoutResult(status -> repositoryRepository
-                        .findByNameWithOwner(REPOSITORY)
-                        .orElseThrow()
-                        .setNameWithOwner("elsewhere/demo-repository")));
+        MergeRequest mergeRequest =
+                deliverMergeRequestUpdateWhileGitLabIsRead(connected -> transactionTemplate.executeWithoutResult(
+                        status -> projects.findByProviderIdAndPathWithNamespace(gitLabProviderId(), REPOSITORY)
+                                .orElseThrow()
+                                .setPathWithNamespace("elsewhere/demo-repository")));
 
-        assertThat(mergeRequest.getMergeable()).isNull();
-        assertThat(pullRequestRepository.countClosingIssuesById(mergeRequest.getId()))
-                .isZero();
+        assertThat(mergeRequest.getDetailedMergeStatus()).isNull();
+        assertThat(closingIssuesOf(mergeRequest)).isZero();
     }
 
-    private PullRequest deliverMergeRequestUpdateWhileGitLabIsRead(Consumer<Workspace> duringRead) throws Exception {
+    private MergeRequest deliverMergeRequestUpdateWhileGitLabIsRead(Consumer<Workspace> duringRead) throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
         deliver(connected, fixture("gitlab/issue.open.json"), "closed-issue");
@@ -2428,14 +2383,14 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         .anyMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId())));
         when(readinessReader.read(eq(connected.getId()), eq(REPOSITORY), eq(MERGE_REQUEST_IID)))
                 .thenAnswer(invocation -> {
-                    PullRequest stored = storedMergeRequest();
+                    MergeRequest stored = storedMergeRequest();
                     duringRead.accept(connected);
                     return new GitLabMergeRequestReadinessReader.Facts(
                             REPOSITORY_NATIVE_ID,
                             Objects.requireNonNull(stored.getNativeId()),
                             "opened",
                             Objects.requireNonNull(stored.getUpdatedAt()),
-                            Objects.requireNonNull(stored.getHeadRefOid()),
+                            Objects.requireNonNull(stored.getHeadSha()),
                             true,
                             "mergeable",
                             null,
@@ -2464,10 +2419,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRecordWhoMergedAndOfferTheMergeForReviewOnAProjectStillMonitored() throws Exception {
-        PullRequest merged = deliverMergeWhileGitLabIsRead(connected -> {});
+        MergeRequest merged = deliverMergeWhileGitLabIsRead(connected -> {});
 
-        assertThat(merged.getState()).isEqualTo(Issue.State.MERGED);
-        assertThat(Objects.requireNonNull(merged.getMergedBy()).getId()).isEqualTo(userId(MEMBER_USER_ID));
+        assertThat(merged.getState()).isEqualTo(MergeRequest.State.MERGED);
+        assertThat(Objects.requireNonNull(merged.getMergeUser()).getId()).isEqualTo(userId(MEMBER_USER_ID));
         assertThat(merged.getMergedAt()).isEqualTo(MERGED_AT);
         assertThat(mergesOffered(merged)).isEqualTo(1);
     }
@@ -2475,10 +2430,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheMergeButRecordNoMergerAndOfferNoReviewWhenTheProjectStopsBeingMonitoredWhileGitLabIsRead()
             throws Exception {
-        PullRequest merged = deliverMergeWhileGitLabIsRead(connected -> repositoryToMonitorRepository
-                .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        MergeRequest merged = deliverMergeWhileGitLabIsRead(connected -> connectedProjects
+                .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), REPOSITORY)
-                .ifPresent(repositoryToMonitorRepository::delete));
+                .ifPresent(connectedProjects::delete));
 
         assertKeptOnlyWhatTheHookSaid(merged);
     }
@@ -2488,19 +2443,18 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             throws Exception {
         // Another workspace's connection records the move; this connection and its monitor are left
         // as they were.
-        PullRequest merged = deliverMergeWhileGitLabIsRead(
-                connected -> transactionTemplate.executeWithoutResult(status -> repositoryRepository
-                        .findByNameWithOwner(REPOSITORY)
+        MergeRequest merged = deliverMergeWhileGitLabIsRead(connected -> transactionTemplate.executeWithoutResult(
+                status -> projects.findByProviderIdAndPathWithNamespace(gitLabProviderId(), REPOSITORY)
                         .orElseThrow()
-                        .setNameWithOwner("elsewhere/demo-repository")));
+                        .setPathWithNamespace("elsewhere/demo-repository")));
 
         assertKeptOnlyWhatTheHookSaid(merged);
     }
 
-    private void assertKeptOnlyWhatTheHookSaid(PullRequest merged) {
-        assertThat(merged.getState()).isEqualTo(Issue.State.MERGED);
+    private void assertKeptOnlyWhatTheHookSaid(MergeRequest merged) {
+        assertThat(merged.getState()).isEqualTo(MergeRequest.State.MERGED);
         assertThat(merged.getMergeCommitSha()).isEqualTo(HOOK_MERGE_COMMIT);
-        assertThat(merged.getMergedBy()).isNull();
+        assertThat(merged.getMergeUser()).isNull();
         assertThat(merged.getMergedAt()).isNull();
         assertThat(scmEvents.of(
                         ScmDomainEvent.PullRequestClosed.class,
@@ -2510,7 +2464,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(mergesOffered(merged)).isZero();
     }
 
-    private PullRequest deliverMergeWhileGitLabIsRead(Consumer<Workspace> duringRead) throws Exception {
+    private MergeRequest deliverMergeWhileGitLabIsRead(Consumer<Workspace> duringRead) throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
         deliver(connected, fixture("gitlab/merge_request.update.json"), "merge-request-opened");
@@ -2518,14 +2472,14 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         scmEvents.clear();
         when(readinessReader.read(eq(connected.getId()), eq(REPOSITORY), eq(MERGE_REQUEST_IID)))
                 .thenAnswer(invocation -> {
-                    PullRequest stored = storedMergeRequest();
+                    MergeRequest stored = storedMergeRequest();
                     duringRead.accept(connected);
                     return new GitLabMergeRequestReadinessReader.Facts(
                             REPOSITORY_NATIVE_ID,
                             Objects.requireNonNull(stored.getNativeId()),
                             "merged",
                             Objects.requireNonNull(stored.getUpdatedAt()),
-                            Objects.requireNonNull(stored.getHeadRefOid()),
+                            Objects.requireNonNull(stored.getHeadSha()),
                             null,
                             null,
                             null,
@@ -2558,7 +2512,14 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         return storedMergeRequest();
     }
 
-    private long mergesOffered(PullRequest mergeRequest) {
+    private long closingIssuesOf(MergeRequest mergeRequest) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM gitlab.merge_request_closing_issue WHERE merge_request_id = ?",
+                Long.class,
+                mergeRequest.getId()));
+    }
+
+    private long mergesOffered(MergeRequest mergeRequest) {
         return scmEvents.stream(
                         ScmDomainEvent.PullRequestMerged.class,
                         offered -> offered.pullRequest().id(),
@@ -2573,12 +2534,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .getId();
     }
 
-    private PullRequest storedMergeRequest() {
-        Repository repository = repositoryRepository
-                .findByNativeIdAndProviderId(REPOSITORY_NATIVE_ID, gitLabProviderId())
+    private MergeRequest storedMergeRequest() {
+        Project repository = projects.findByProviderIdAndNativeId(gitLabProviderId(), REPOSITORY_NATIVE_ID)
                 .orElseThrow();
-        return pullRequestRepository
-                .findByRepositoryIdAndNumber(repository.getId(), MERGE_REQUEST_IID)
+        return mergeRequests
+                .findByProject_IdAndIidAndDeletedAtIsNull(repository.getId(), MERGE_REQUEST_IID)
                 .orElseThrow();
     }
 
@@ -2778,24 +2738,31 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         return payload;
     }
 
-    private @Nullable Long storedOrganizationIdOf(Team team) {
-        return jdbc.queryForObject("SELECT organization_id FROM team WHERE id = ?", Long.class, team.getId());
+    private @Nullable Long parentIdOf(Group group) {
+        return jdbc.queryForObject(
+                "SELECT parent_group_id FROM gitlab.\"group\" WHERE id = ?", Long.class, group.getId());
     }
 
-    /** The subgroup the member fixture names, as team sync stores it. */
-    private Team subgroupTeam() {
-        return team(SUBGROUP_ID, organization(GROUP_ID, GROUP), "test-subgroup");
+    /** The subgroup the member fixture names, as the group sync stores it. */
+    private Group subgroup() {
+        Group root = group(GROUP_ID, GROUP);
+        Group subgroup = group(SUBGROUP_ID, GROUP + "/test-subgroup");
+        subgroup.setParentGroup(root);
+        return groups.save(subgroup);
     }
 
-    private Team team(long nativeId, Organization organization, String slug) {
-        Team team = new Team();
-        team.setNativeId(nativeId);
-        team.setProviderId(organization.getProviderId());
-        team.setName(slug);
-        team.setSlug(slug);
-        team.setHtmlUrl(SERVER_URL + "/" + organization.getLogin() + "/" + slug);
-        team.setOrganization(organization);
-        return teamRepository.save(team);
+    private ConnectedProject connectProject(Workspace target, String path, long nativeId) {
+        return connectProject(target, WorkspaceTestFixtures.sourceId(target.getId()), path, nativeId);
+    }
+
+    private ConnectedProject connectProject(Workspace target, long connection, String path, long nativeId) {
+        ConnectedProject project = new ConnectedProject();
+        project.setWorkspaceId(target.getId());
+        project.setConnectionId(connection);
+        project.setProviderId(Objects.requireNonNull(gitLabProvider().getId()));
+        project.setPathWithNamespace(path);
+        project.setNativeId(nativeId);
+        return connectedProjects.saveAndFlush(project);
     }
 
     /** A project as GitLab reports it. */
@@ -2814,23 +2781,14 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 null);
     }
 
-    private static GitLabGroupMemberResponse member(String access, int level) {
-        return new GitLabGroupMemberResponse(
-                new GitLabGroupMemberResponse.GitLabMemberUser(
-                        "gid://gitlab/User/" + MEMBER_USER_ID, "ab12cde", "Muster, Max (Erika)", null, null, null),
-                new GitLabGroupMemberResponse.GitLabAccessLevel(access, level),
-                null,
-                null);
-    }
-
     /** A repository another workspace owns, outside this test's connected group. */
-    private Repository foreignRepository(String nameWithOwner, long nativeId) {
-        Repository repository = new Repository();
+    private Project foreignRepository(String nameWithOwner, long nativeId) {
+        Project repository = new Project();
         repository.setNativeId(nativeId);
         repository.setName(nameWithOwner.substring(nameWithOwner.lastIndexOf('/') + 1));
-        repository.setNameWithOwner(nameWithOwner);
-        repository.setHtmlUrl(SERVER_URL + "/" + nameWithOwner);
-        repository.setVisibility(Repository.Visibility.PRIVATE);
+        repository.setPathWithNamespace(nameWithOwner);
+        repository.setWebUrl(SERVER_URL + "/" + nameWithOwner);
+        repository.setVisibility(ProjectVisibility.PRIVATE);
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
@@ -2838,14 +2796,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
                 .orElseThrow()
                 .getId()));
-        return repositoryRepository.save(repository);
+        return projects.save(repository);
     }
 
     private long gitLabProviderId() {
-        return Objects.requireNonNull(identityProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
-                .orElseThrow()
-                .getId());
+        return Objects.requireNonNull(gitLabProvider().getId());
     }
 
     /** Connects a GitLab group the way workspace creation does, which starts its initialization. */
@@ -2899,50 +2854,46 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The stored row of a group, which the group sync writes. */
-    private Organization organization(long nativeId, String path) {
+    private Group group(long nativeId, String path) {
         long providerId = gitLabProviderId();
-        return organizationRepository
-                .findByNativeIdAndProviderId(nativeId, providerId)
-                .orElseGet(() -> {
-                    Organization organization = new Organization();
-                    organization.setNativeId(nativeId);
-                    organization.setLogin(path);
-                    organization.setName(path);
-                    organization.setAvatarUrl("");
-                    organization.setHtmlUrl(SERVER_URL + "/" + path);
-                    organization.setCreatedAt(Instant.now());
-                    organization.setUpdatedAt(Instant.now());
-                    organization.setProviderId(providerId);
-                    return organizationRepository.save(organization);
-                });
-    }
-
-    /** The rows GitLab project discovery writes for the group's one project. */
-    private Repository discoveredRepository() {
-        return repositoryRepository.findByNameWithOwner(REPOSITORY).orElseGet(() -> {
-            IdentityProvider provider = gitLabProvider();
-            Organization organization = organization(GROUP_ID, GROUP);
-
-            Repository repository = new Repository();
-            repository.setNativeId(REPOSITORY_NATIVE_ID);
-            repository.setName("demo-repository");
-            repository.setNameWithOwner(REPOSITORY);
-            repository.setHtmlUrl(SERVER_URL + "/" + REPOSITORY);
-            repository.setVisibility(Repository.Visibility.PRIVATE);
-            repository.setDefaultBranch("main");
-            repository.setCreatedAt(Instant.now());
-            repository.setUpdatedAt(Instant.now());
-            repository.setOrganization(organization);
-            repository.setProviderId(Objects.requireNonNull(provider.getId()));
-            return repositoryRepository.save(repository);
+        return groups.findByProviderIdAndNativeId(providerId, nativeId).orElseGet(() -> {
+            Group group = new Group();
+            group.setNativeId(nativeId);
+            group.setProviderId(providerId);
+            group.setFullPath(path);
+            group.setName(path.substring(path.lastIndexOf('/') + 1));
+            group.setWebUrl(SERVER_URL + "/" + path);
+            return groups.save(group);
         });
     }
 
+    /** The rows GitLab project discovery writes for the group's one project. */
+    private Project discoveredRepository() {
+        return projects.findByProviderIdAndPathWithNamespace(gitLabProviderId(), REPOSITORY)
+                .orElseGet(() -> {
+                    IdentityProvider provider = gitLabProvider();
+                    Group group = group(GROUP_ID, GROUP);
+
+                    Project repository = new Project();
+                    repository.setNativeId(REPOSITORY_NATIVE_ID);
+                    repository.setName("demo-repository");
+                    repository.setPathWithNamespace(REPOSITORY);
+                    repository.setWebUrl(SERVER_URL + "/" + REPOSITORY);
+                    repository.setVisibility(ProjectVisibility.PRIVATE);
+                    repository.setDefaultBranch("main");
+                    repository.setCreatedAt(Instant.now());
+                    repository.setUpdatedAt(Instant.now());
+                    repository.setGroup(group);
+                    repository.setProviderId(Objects.requireNonNull(provider.getId()));
+                    return projects.save(repository);
+                });
+    }
+
     private void holdFullSync() {
-        when(issueTypeSync.syncIssueTypesForGroup(anyLong(), anyString())).thenAnswer(invocation -> {
+        when(memberSync.sync(anyLong())).thenAnswer(invocation -> {
             syncBlocked.countDown();
             releaseSync.await();
-            return 0;
+            return new GroupSync.Result(0, true, null, true);
         });
     }
 
@@ -2951,13 +2902,14 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         syncStatusService.triggerSync(target.getId(), connectionId(target), SyncJobType.RECONCILIATION, null);
     }
 
-    /** The scope sync with discovery and issue types, and no other GitLab sync service. */
+    /** The scope sync with discovery and group members, and no other GitLab sync service. */
     private GitLabScopeSync scopeSyncWithoutRepositoryServices() {
         SyncTargetProvider syncTargets = beans.getBean(SyncTargetProvider.class);
         RepositorySources repositorySources = beans.getBean(RepositorySources.class);
         GitLabRepositorySync repositorySync = new GitLabRepositorySync(
                 syncTargets,
-                repositoryRepository,
+                projects,
+                connectedProjects,
                 beans.getBean(GitLabGraphQlClientProvider.class),
                 repositorySources,
                 projectSyncService,
@@ -2983,8 +2935,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 beans.getBean(WorkspaceLookup.class),
                 repositorySync,
                 groupSync,
-                null,
-                issueTypeSync,
+                memberSync,
                 null,
                 null);
     }
@@ -3009,11 +2960,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(issueRepository.findAll())
                 .filteredOn(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()))
                 .singleElement()
-                .satisfies(issue -> assertThat(issue.getNumber()).isEqualTo(5));
-        transactionTemplate.executeWithoutResult(status -> assertThat(issueCommentRepository.findAll())
+                .satisfies(issue -> assertThat(issue.getIid()).isEqualTo(5));
+        transactionTemplate.executeWithoutResult(status -> assertThat(noteRepository.findAll())
                 .filteredOn(comment -> NATIVE_NOTE_ID.equals(comment.getNativeId()))
                 .singleElement()
-                .extracting(IssueComment::getIssue)
+                .extracting(Note::getIssue)
                 .satisfies(issue ->
                         assertThat(Objects.requireNonNull(issue).getNativeId()).isEqualTo(NATIVE_ISSUE_ID)));
         // The handler commits before its event ends, so the event's end can trail the rows.
@@ -3024,7 +2975,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     private long commentsWithNativeId() {
-        return issueCommentRepository.findAll().stream()
+        return noteRepository.findAll().stream()
                 .filter(comment -> NATIVE_NOTE_ID.equals(comment.getNativeId()))
                 .count();
     }

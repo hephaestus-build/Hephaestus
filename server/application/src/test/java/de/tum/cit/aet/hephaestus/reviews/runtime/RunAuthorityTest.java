@@ -1,0 +1,242 @@
+package de.tum.cit.aet.hephaestus.reviews.runtime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkspaceReviewScope;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+@Tag("unit")
+class RunAuthorityTest {
+    @Test
+    void shouldRejectAnotherItemBeforeLoadingPracticeAssignments() {
+        var tx = mock(ReviewRequestTransactions.class);
+        var reviews = mock(ReviewRepository.class);
+        var runs = mock(ReviewRunRepository.class);
+        var targets = mock(ReviewTargetRepository.class);
+        var assignments = mock(ReviewAssignmentQuery.class);
+        var policy = mock(ReviewMemberAiPolicy.class);
+        var members = mock(Members.class);
+        var authority = new RunAuthority(
+                tx,
+                reviews,
+                runs,
+                targets,
+                assignments,
+                policy,
+                members,
+                mock(PracticeReviewCoverageService.class),
+                mock(WorkspaceQueries.class),
+                mock(SavedTrialInputs.class),
+                mock(StandingWorkspaceAccess.class),
+                mock(ReviewWriteGuard.class));
+        var id = UUID.randomUUID();
+        var review = Review.builder()
+                .workspaceId(7)
+                .id(id)
+                .itemId(9)
+                .itemVersion("revision")
+                .audience(ReviewAudience.PERSONAL)
+                .build();
+        var run = new ReviewRun(7, id, RuntimeProtocol.object(), RuntimeProtocol.object(), null, Instant.EPOCH);
+        var target = new ReviewTarget(run, 5, 6, 10, null, null);
+        var audience = mock(ReviewRunRepository.Audience.class);
+        when(tx.writeOfWorkspace(eq(7L), any()))
+                .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+        when(tx.tryShareContext(7)).thenReturn(true);
+        when(runs.review(7, run.getRunId())).thenReturn(Optional.of(id));
+        when(runs.audience(7, id)).thenReturn(Optional.of(audience));
+        when(audience.getAudience()).thenReturn(ReviewAudience.PERSONAL);
+        when(audience.getRequestedById()).thenReturn(null);
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        when(reviews.lockByIdAndWorkspaceId(id, 7)).thenReturn(Optional.of(review));
+        when(runs.findByWorkspaceIdAndRunId(7, run.getRunId())).thenReturn(Optional.of(run));
+        when(targets.findByWorkspaceIdAndReviewIdOrderById(7, id)).thenReturn(List.of(target));
+
+        assertThatThrownBy(() -> authority.held(7, run.getRunId(), locked -> true))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("stale");
+        verifyNoInteractions(assignments, policy);
+    }
+
+    /** The version comes before the review in the order of the locks. */
+    @Test
+    void shouldRunNothingAndLockNoReviewOnceItsSubmittedVersionEnded() {
+        var tx = mock(ReviewRequestTransactions.class);
+        var reviews = mock(ReviewRepository.class);
+        var runs = mock(ReviewRunRepository.class);
+        var members = mock(Members.class);
+        var guard = mock(ReviewWriteGuard.class);
+        var audience = mock(ReviewRunRepository.Audience.class);
+        var authority = new RunAuthority(
+                tx,
+                reviews,
+                runs,
+                mock(ReviewTargetRepository.class),
+                mock(ReviewAssignmentQuery.class),
+                mock(ReviewMemberAiPolicy.class),
+                members,
+                mock(PracticeReviewCoverageService.class),
+                mock(WorkspaceQueries.class),
+                mock(SavedTrialInputs.class),
+                mock(StandingWorkspaceAccess.class),
+                guard);
+        var id = UUID.randomUUID();
+        var run = UUID.randomUUID();
+        when(tx.writeOfWorkspace(eq(7L), any()))
+                .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+        when(tx.tryShareContext(7)).thenReturn(true);
+        when(runs.review(7, run)).thenReturn(Optional.of(id));
+        when(runs.audience(7, id)).thenReturn(Optional.of(audience));
+        when(audience.getAudience()).thenReturn(ReviewAudience.BOARD);
+        when(audience.getRequestedById()).thenReturn(13L);
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        when(guard.holdsEndedVersion(7, id)).thenReturn(true);
+
+        assertThatThrownBy(() -> authority.held(7, run, locked -> fail("a result of an ended version")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("gone");
+        verify(reviews, never()).lockByIdAndWorkspaceId(any(), anyLong());
+    }
+
+    /** What can forbid a result after its run started. */
+    enum Change {
+        NOTHING,
+        SHARED_WORK_OFF,
+        REQUESTER_LEFT,
+        AI_REFUSED,
+        WORKSPACE_INACTIVE,
+        WORK_OUT_OF_SCOPE,
+        PERSON_NOT_ELIGIBLE,
+        PERSON_OUT_OF_SCOPE
+    }
+
+    @ParameterizedTest
+    @EnumSource(Change.class)
+    void shouldRefuseARunWhoseWorkOrPeopleMayNoLongerBeReviewed(Change change) {
+        var tx = mock(ReviewRequestTransactions.class);
+        var reviews = mock(ReviewRepository.class);
+        var runs = mock(ReviewRunRepository.class);
+        var targets = mock(ReviewTargetRepository.class);
+        var assignments = mock(ReviewAssignmentQuery.class);
+        var policy = mock(ReviewMemberAiPolicy.class);
+        var members = mock(Members.class);
+        var coverage = mock(PracticeReviewCoverageService.class);
+        var workspaces = mock(WorkspaceQueries.class);
+        var authority = new RunAuthority(
+                tx,
+                reviews,
+                runs,
+                targets,
+                assignments,
+                policy,
+                members,
+                coverage,
+                workspaces,
+                mock(SavedTrialInputs.class),
+                mock(StandingWorkspaceAccess.class),
+                mock(ReviewWriteGuard.class));
+        var id = UUID.randomUUID();
+        var review = Review.builder()
+                .workspaceId(7)
+                .id(id)
+                .itemId(9)
+                .itemVersion("revision")
+                .audience(ReviewAudience.PERSONAL)
+                .build();
+        var run = new ReviewRun(7, id, RuntimeProtocol.object(), RuntimeProtocol.object(), null, Instant.EPOCH);
+        var audience = mock(ReviewRunRepository.Audience.class);
+        var practice = mock(PinnedPractice.class);
+        var workspace = mock(ReviewWorkspace.class);
+        var scope = new WorkspaceReviewScope(
+                ReviewScopeMode.ALL,
+                ReviewScopeMode.SELECTED,
+                List.of(),
+                change == Change.PERSON_OUT_OF_SCOPE ? List.of() : List.of(13L));
+        when(tx.writeOfWorkspace(eq(7L), any()))
+                .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+        when(tx.tryShareContext(7)).thenReturn(true);
+        when(runs.review(7, run.getRunId())).thenReturn(Optional.of(id));
+        when(runs.audience(7, id)).thenReturn(Optional.of(audience));
+        when(runs.people(7, id)).thenReturn(Set.of(13L));
+        when(audience.getAudience()).thenReturn(ReviewAudience.PERSONAL);
+        when(audience.getRequestedById()).thenReturn(null);
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        when(reviews.lockByIdAndWorkspaceId(id, 7)).thenReturn(Optional.of(review));
+        when(runs.findByWorkspaceIdAndRunId(7, run.getRunId())).thenReturn(Optional.of(run));
+        when(targets.findByWorkspaceIdAndReviewIdOrderById(7, id))
+                .thenReturn(List.of(new ReviewTarget(run, 5, 6, 9, 13L, "AUTHOR")));
+        when(practice.practiceVersionId()).thenReturn(6L);
+        when(practice.about()).thenReturn(AboutRole.AUTHOR);
+        when(assignments.findForItem(7, id, 9, List.of(5L)))
+                .thenReturn(Map.of(
+                        5L,
+                        new ReviewAssignmentSnapshot(
+                                new ReviewAssignmentId(id, 5, 9),
+                                mock(ItemRef.class),
+                                new ItemVersion("revision", null),
+                                List.of(13L),
+                                "practice",
+                                practice)));
+        when(policy.permitsSharedWork(7, id)).thenReturn(change != Change.SHARED_WORK_OFF);
+        when(policy.requesterLeft(7, id)).thenReturn(change == Change.REQUESTER_LEFT);
+        when(policy.permitsAi(eq(7L), eq(id), any())).thenReturn(change != Change.AI_REFUSED);
+        when(policy.modelsOfRequester(7, id)).thenReturn(Set.of(DataHandlingTier.IN_HOUSE));
+        when(workspaces.findById(7)).thenReturn(Optional.of(workspace));
+        when(workspace.active()).thenReturn(change != Change.WORKSPACE_INACTIVE);
+        when(coverage.admission(workspace))
+                .thenReturn(new PracticeReviewCoverageService.Admission(
+                        change == Change.PERSON_NOT_ELIGIBLE ? Set.of() : Set.of(13L), scope));
+        when(coverage.admitsWork(7, scope, 9)).thenReturn(change != Change.WORK_OUT_OF_SCOPE);
+
+        if (change == Change.NOTHING) {
+            assertThat(authority.<Boolean>held(7, run.getRunId(), locked -> true))
+                    .isTrue();
+            return;
+        }
+        assertThatThrownBy(() -> authority.held(7, run.getRunId(), locked -> true))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("denied");
+    }
+}

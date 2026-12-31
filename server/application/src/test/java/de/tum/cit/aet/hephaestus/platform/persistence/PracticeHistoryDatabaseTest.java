@@ -53,19 +53,18 @@ class PracticeHistoryDatabaseTest {
     void shouldPreserveEachReleasedOutcomeAndNegativeSeverity(String context) throws Exception {
         var database = migratedDatabase(context);
         assertThat(column(database, """
-            SELECT r.id::text || '|' || r.outcome || '|' || coalesce(r.severity,'NONE') || '|'
-                || coalesce(p.severity,'NONE') || '|' || r.practice_version_id || '|' || (r.ended_at IS NULL)
-            FROM result r LEFT JOIN problem p ON p.result_id=r.id AND p.workspace_id=r.workspace_id
+            SELECT r.id::text || '|' || r.outcome || '|' || coalesce(s.severity,'NONE') || '|' || r.practice_version_id
+            FROM result r LEFT JOIN sighting s ON s.result_id=r.id AND s.workspace_id=r.workspace_id
             WHERE r.id BETWEEN '00000000-0000-0000-0000-000000992521'::uuid
                 AND '00000000-0000-0000-0000-000000992526'::uuid ORDER BY r.id
             """))
                 .containsExactly(
-                        "00000000-0000-0000-0000-000000992521|MET|NONE|NONE|992511|true",
-                        "00000000-0000-0000-0000-000000992522|DOES_NOT_APPLY|NONE|NONE|992512|true",
-                        "00000000-0000-0000-0000-000000992523|COULD_NOT_DETERMINE|NONE|NONE|992513|true",
-                        "00000000-0000-0000-0000-000000992524|NOT_MET|CRITICAL|CRITICAL|992514|true",
-                        "00000000-0000-0000-0000-000000992525|NOT_MET|MAJOR|MAJOR|992515|true",
-                        "00000000-0000-0000-0000-000000992526|NOT_MET|MINOR|MINOR|992516|true");
+                        "00000000-0000-0000-0000-000000992521|MET|NONE|992511",
+                        "00000000-0000-0000-0000-000000992522|DOES_NOT_APPLY|NONE|992512",
+                        "00000000-0000-0000-0000-000000992523|COULD_NOT_DETERMINE|NONE|992513",
+                        "00000000-0000-0000-0000-000000992524|NOT_MET|CRITICAL|992514",
+                        "00000000-0000-0000-0000-000000992525|NOT_MET|MAJOR|992515",
+                        "00000000-0000-0000-0000-000000992526|NOT_MET|MINOR|992516");
     }
 
     @ParameterizedTest
@@ -234,11 +233,6 @@ class PracticeHistoryDatabaseTest {
                     AND definition #> '{reads,contract}' IS NULL ORDER BY id
                 """))
                 .containsExactly("992131|scm.pull-request.core|REQUIRED", "992532|scm.pull-request.core|REQUIRED");
-        assertThat(column(
-                        database,
-                        "SELECT count(*)::text FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE"
-                                + " c.relname='uk_result_current' AND i.indisvalid AND i.indnullsnotdistinct"))
-                .containsExactly("1");
         assertThat(
                         column(
                                 database,
@@ -261,9 +255,9 @@ class PracticeHistoryDatabaseTest {
         assertThatThrownBy(() -> execute(
                         database,
                         "INSERT INTO"
-                                + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,outcome,summary,evidence_version,recorded_at)"
+                                + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,evidence_version,recorded_at)"
                                 + " SELECT"
-                                + " gen_random_uuid(),workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,outcome,summary,0,recorded_at"
+                                + " gen_random_uuid(),workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,0,recorded_at"
                                 + " FROM result WHERE id='"
                                 + RESULT + "'"))
                 .hasRootCauseInstanceOf(SQLException.class)
@@ -271,31 +265,13 @@ class PracticeHistoryDatabaseTest {
         assertThatThrownBy(() -> execute(
                         database,
                         "INSERT INTO"
-                                + " problem(id,workspace_id,result_id,position,severity,summary,explanation,citations)"
+                                + " evidence(id,workspace_id,result_id,ordinal,use,source,quote,digest)"
                                 + " VALUES(gen_random_uuid(),992201,'"
-                                + RESULT + "',1,'MINOR','Other','Other','[]')"))
+                                + RESULT + "',90,'CLAIM','scm.pull-request.core','x','x')"))
                 .rootCause()
                 .isInstanceOfSatisfying(
                         SQLException.class,
                         error -> assertThat(error.getSQLState()).isEqualTo("23503"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"prod", "dev"})
-    void shouldKeepAcceptedResultsCurrentWhenAnAcceptanceIsRemoved(String context) throws Exception {
-        var database = migratedDatabase(context);
-        execute(
-                database,
-                "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason) VALUES(gen_random_uuid(),992101,'"
-                        + RESULT + "','ACCEPTED','Accept this risk')");
-        assertThat(column(database, "SELECT (ended_at IS NULL)::text FROM result WHERE id='" + RESULT + "'"))
-                .containsExactly("true");
-        execute(
-                database,
-                "UPDATE result_mark SET removed_at=now(),removal_reason='Reconsidered' WHERE result_id='" + RESULT
-                        + "' AND kind='ACCEPTED'");
-        assertThat(column(database, "SELECT (ended_at IS NULL)::text FROM result WHERE id='" + RESULT + "'"))
-                .containsExactly("true");
     }
 
     @ParameterizedTest

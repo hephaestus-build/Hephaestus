@@ -14,9 +14,6 @@ import type {
 export const listConversationEntriesQueryKey = (options: Options<ListConversationEntriesData>) =>
 	createQueryKey("listConversationEntries", options, false, ["Conversation"]);
 
-/**
- * A page of top-level messages, oldest first; pass nextCursor as cursor for older ones
- */
 export const listConversationEntriesOptions = (options: Options<ListConversationEntriesData>) =>
 	queryOptions<
 		ListConversationEntriesResponse,
@@ -41,9 +38,6 @@ export const listConversationEntriesInfiniteQueryKey = (
 ): QueryKey<Options<ListConversationEntriesData>> =>
 	createQueryKey("listConversationEntries", options, true);
 
-/**
- * A page of top-level messages, oldest first; pass nextCursor as cursor for older ones
- */
 export const listConversationEntriesInfiniteOptions = (
 	options: Options<ListConversationEntriesData>,
 ) => {

@@ -1,0 +1,222 @@
+package de.tum.cit.aet.hephaestus.work.integrations.scm;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions.Occurrence;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+class LinkedIssuesTest extends BaseUnitTest {
+    private static final long CHANGE = 3;
+    private static final long REPOSITORY = 7;
+    private static final ItemRef ITEM = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 5L, "TOOL");
+    private static final ItemSnapshot PINNED =
+            new ItemSnapshot(ITEM, new ItemVersion("revision", null), null, Map.of(), List.of(), mock());
+    private static final SourceUsePurpose PURPOSE = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
+
+    private final StoredWorkReader stored = mock(StoredWorkReader.class);
+    private final ChangeDiscussion discussions = mock(ChangeDiscussion.class);
+    private final ScmItemService items = mock(ScmItemService.class);
+    private final ScmCaptureConsent consent = mock(ScmCaptureConsent.class);
+    private final LinkedIssues linked = new LinkedIssues(stored, discussions, items, consent);
+    private final User ada = user(55);
+    private final User declined = user(56);
+
+    @BeforeEach
+    void setUp() {
+        when(consent.mayRead(eq(ada), any())).thenReturn(true);
+    }
+
+    @Test
+    void readsWhatEachIssueSaysAndNamesWhatIsNotKnown() {
+        when(stored.closedBy(CHANGE)).thenReturn(List.of(issue(12, "Read a file twice", ada)));
+        var branch = new Occurrence("source_branch", 0, 3, 12, true);
+        names(new IssueMentions(
+                numbers(12, 20, 30, 40),
+                List.of(branch),
+                List.of(new IssueMentions.Elsewhere("acme/docs#4", false)),
+                true));
+        when(stored.issues(REPOSITORY, List.of(20, 30, 40)))
+                .thenReturn(List.of(issue(20, "Private words", declined), issue(30, "Confidential", ada)));
+        admits(ScmItemEvents.ISSUE, 12, 20);
+
+        var read = read(IdentityProviderType.GITLAB, true, true);
+
+        assertThat(read.items())
+                .extracting(LinkedIssues.Item::number, LinkedIssues.Item::how, LinkedIssues.Item::leftOut)
+                .containsExactly(tuple(12, "closesOnMerge", false), tuple(20, "mentions", true));
+        // The person who may not see issue 30 cannot tell it from issue 40, which nobody stored.
+        assertThat(read.unresolved()).containsExactly(30, 40);
+        assertThat(read.texts())
+                .containsExactly(new LinkedIssues.Text(
+                        12, "# Read a file twice\n\nIt fails.", new PersonIdentity(8, "55", null)));
+        assertThat(read.related()).containsExactly(4L, 1012L, 1020L);
+        assertThat(read.references()).containsExactly(new Occurrence("headBranch", 0, 3, 12, true));
+        assertThat(read.gaps())
+                .containsExactly(
+                        "Issues that GitLab links to this change and that Hephaestus has not read",
+                        "2 issues that this change names and that Hephaestus has not read",
+                        "1 issue that Hephaestus may not read");
+        assertThat(JsonMapper.builder().build().writeValueAsString(read))
+                .doesNotContain("Private words", "Confidential", "providerId");
+    }
+
+    @Test
+    void looksUpNoIssueForAReaderWhoMayNotReadIssues() {
+        when(stored.closedBy(CHANGE)).thenReturn(List.of(issue(12, "Read a file twice", ada)));
+        names(new IssueMentions(numbers(20), List.of(), List.of(), true));
+
+        var read = read(IdentityProviderType.GITLAB, false, true);
+
+        assertThat(read.items()).isEmpty();
+        assertThat(read.unresolved()).containsExactly(20);
+        assertThat(read.related()).isEmpty();
+        assertThat(read.gaps())
+                .contains("The issues of this repository, which this reader may not read on GitLab")
+                .noneMatch(gap -> gap.contains("12"));
+        verifyNoInteractions(stored);
+    }
+
+    @Test
+    void knowsThatANumberIsAPullRequestWhereBothShareOneSequence() {
+        names(new IssueMentions(numbers(12), List.of(), List.of(), true));
+        when(stored.changesNumbered(REPOSITORY, List.of(12))).thenReturn(Map.of(12, 112L));
+        admits(ScmItemEvents.PULL_REQUEST, 12);
+
+        var read = read(IdentityProviderType.GITHUB, true, true);
+
+        assertThat(read.items()).singleElement().satisfies(item -> {
+            assertThat(item.change()).isTrue();
+            assertThat(item.title()).isNull();
+        });
+        assertThat(read.unresolved()).isEmpty();
+        assertThat(read.related()).containsExactly(4L, 1012L);
+    }
+
+    @Test
+    void namesNothingOnlyWhenAllWordsWereRead() {
+        names(new IssueMentions(Set.of(), List.of(), List.of(), true));
+        assertThat(read(IdentityProviderType.GITHUB, true, true).namesNothing()).isTrue();
+
+        // The mirror lost the commits, so the messages are not known.
+        when(items.issueMentions(PINNED, true)).thenReturn(Optional.empty());
+        when(items.issueMentions(PINNED, false))
+                .thenReturn(Optional.of(new IssueMentions(Set.of(), List.of(), List.of(), false)));
+        var withoutCommits = read(IdentityProviderType.GITHUB, true, true);
+        assertThat(withoutCommits.namesNothing()).isFalse();
+        assertThat(withoutCommits.gaps()).contains("Issues that only the commit messages name");
+
+        when(items.issueMentions(PINNED, false)).thenReturn(Optional.empty());
+        assertThat(read(IdentityProviderType.GITHUB, true, true).gaps())
+                .contains("Issues that the words of this change name");
+    }
+
+    private LinkedIssues.Linked read(IdentityProviderType type, boolean issuesReadable, boolean codeReadable) {
+        var provider = new IdentityProviderLookup.Provider(8, type, "https://code.example.test");
+        return linked.read(PINNED, change(), provider, PURPOSE, issuesReadable, codeReadable);
+    }
+
+    private void names(IssueMentions mentions) {
+        when(items.issueMentions(eq(PINNED), anyBoolean())).thenReturn(Optional.of(mentions));
+    }
+
+    private void admits(ItemKind kind, int... numbers) {
+        when(discussions.admitted(eq(ITEM), eq(kind), anyLong(), any(), eq(PURPOSE)))
+                .thenAnswer(call -> {
+                    var admitted = new HashMap<Long, ItemRef>();
+                    for (int number : numbers)
+                        admitted.put(100L + number, new ItemRef(1, 1000 + number, kind, 100L + number, 4L, 5L, "TOOL"));
+                    return admitted;
+                });
+    }
+
+    /** In the order that a text names them. */
+    private static Set<Integer> numbers(Integer... numbers) {
+        return new LinkedHashSet<>(List.of(numbers));
+    }
+
+    private StoredChange change() {
+        return new StoredChange(
+                work(CHANGE, 1, "Close files", StoredWork.State.OPEN, ada),
+                null,
+                null,
+                null,
+                null,
+                false,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
+
+    private static StoredIssue issue(int number, String title, User author) {
+        return new StoredIssue(
+                work(100L + number, number, title, StoredWork.State.OPEN, author), null, null, false, null);
+    }
+
+    private static StoredWork work(long id, int number, String title, StoredWork.State state, User author) {
+        return new StoredWork(
+                id,
+                id,
+                new StoredRepository(REPOSITORY, 8, 90, "acme/app", null),
+                number,
+                null,
+                title,
+                "It fails.",
+                state,
+                author,
+                List.of(),
+                List.of(),
+                null,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
+
+    private static User user(long nativeId) {
+        var user = new User();
+        user.setId(nativeId);
+        user.setNativeId(nativeId);
+        user.setProviderId(8L);
+        return user;
+    }
+}

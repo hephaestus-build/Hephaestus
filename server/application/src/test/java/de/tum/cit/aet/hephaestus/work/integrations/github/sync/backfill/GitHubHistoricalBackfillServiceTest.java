@@ -13,27 +13,21 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssuePages;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubClosingIssueClient;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestPages;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubHistoricalBackfillService.BackfillCycleResult;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubHistoricalBackfillService.BackfillProgress;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
@@ -74,16 +68,10 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
     private GitHubGraphQlClientProvider graphQlClientProvider;
 
     @Mock
-    private GitHubIssueProcessor issueProcessor;
+    private GitHubIssuePages issuePages;
 
     @Mock
-    private GitHubIssueCommentProcessor issueCommentProcessor;
-
-    @Mock
-    private GitHubPullRequestProcessor prProcessor;
-
-    @Mock
-    private GitHubPullRequestReviewProcessor reviewProcessor;
+    private GitHubPullRequestPages pullRequestPages;
 
     @Mock
     private GitHubPullRequestReviewSyncService reviewSyncService;
@@ -184,12 +172,8 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                 schedulerProps,
                 syncProperties,
                 graphQlClientProvider,
-                mock(GitHubExceptionClassifier.class),
-                issueProcessor,
-                issueCommentProcessor,
-                prProcessor,
-                mock(GitHubClosingIssueClient.class),
-                reviewProcessor,
+                issuePages,
+                pullRequestPages,
                 reviewSyncService,
                 reviewCommentSyncService,
                 mock(GitHubIssueCommentSyncService.class),
@@ -199,8 +183,7 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                 Runnable::run // synchronous executor for tests
                 ,
                 mock(ActivityLedgerRepair.class),
-                backfillRepair,
-                mock(GitHubTimelineRecorder.class));
+                backfillRepair);
     }
 
     private SyncTarget createTargetWithIncrementalComplete(Long id, String repoName) {
@@ -208,8 +191,6 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
         return SyncTargetTestBuilder.syncTarget()
                 .id(id)
                 .scopeId(SCOPE_ID)
-                .installationId(INSTALLATION_ID)
-                .authMode(AuthMode.INSTALLATION_APP)
                 .repositoryNameWithOwner(repoName)
                 .lastLabelsSyncedAt(Instant.now())
                 .lastMilestonesSyncedAt(Instant.now())
@@ -225,8 +206,6 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
         return SyncTargetTestBuilder.syncTarget()
                 .id(id)
                 .scopeId(SCOPE_ID)
-                .installationId(INSTALLATION_ID)
-                .authMode(AuthMode.INSTALLATION_APP)
                 .repositoryNameWithOwner(repoName)
                 .build();
     }
@@ -236,8 +215,6 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
         return SyncTargetTestBuilder.syncTarget()
                 .id(id)
                 .scopeId(SCOPE_ID)
-                .installationId(INSTALLATION_ID)
-                .authMode(AuthMode.INSTALLATION_APP)
                 .repositoryNameWithOwner(repoName)
                 .lastLabelsSyncedAt(Instant.now())
                 .lastMilestonesSyncedAt(Instant.now())
@@ -258,8 +235,6 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
         return SyncTargetTestBuilder.syncTarget()
                 .id(id)
                 .scopeId(SCOPE_ID)
-                .installationId(INSTALLATION_ID)
-                .authMode(AuthMode.INSTALLATION_APP)
                 .repositoryNameWithOwner(repoName)
                 .lastLabelsSyncedAt(Instant.now())
                 .lastMilestonesSyncedAt(Instant.now())
@@ -420,8 +395,6 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
             var other = SyncTargetTestBuilder.syncTarget()
                     .id(SYNC_TARGET_ID_C)
                     .scopeId(101L)
-                    .installationId(201L)
-                    .authMode(AuthMode.INSTALLATION_APP)
                     .repositoryNameWithOwner("other/repo")
                     .build();
             var another = new SyncSession(
@@ -497,8 +470,6 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
             SyncTarget target = SyncTargetTestBuilder.syncTarget()
                     .id(SYNC_TARGET_ID_A)
                     .scopeId(SCOPE_ID)
-                    .installationId(INSTALLATION_ID)
-                    .authMode(AuthMode.INSTALLATION_APP)
                     .repositoryNameWithOwner("invalid-repo-name") // no owner/name separator
                     .lastIssuesSyncedAt(Instant.now())
                     .lastPullRequestsSyncedAt(Instant.now())
@@ -705,8 +676,6 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
             SyncTarget target = SyncTargetTestBuilder.syncTarget()
                     .id(SYNC_TARGET_ID_A)
                     .scopeId(SCOPE_ID)
-                    .installationId(INSTALLATION_ID)
-                    .authMode(AuthMode.INSTALLATION_APP)
                     .repositoryNameWithOwner("org/empty-repo")
                     .lastIssuesSyncedAt(Instant.now())
                     .lastPullRequestsSyncedAt(Instant.now())
@@ -730,8 +699,6 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
             SyncTarget target = SyncTargetTestBuilder.syncTarget()
                     .id(SYNC_TARGET_ID_A)
                     .scopeId(SCOPE_ID)
-                    .installationId(INSTALLATION_ID)
-                    .authMode(AuthMode.INSTALLATION_APP)
                     .repositoryNameWithOwner("org/repo-a")
                     .lastIssuesSyncedAt(Instant.now())
                     .lastPullRequestsSyncedAt(Instant.now())
@@ -864,8 +831,6 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
             SyncTarget targetInScope2 = SyncTargetTestBuilder.syncTarget()
                     .id(SYNC_TARGET_ID_B)
                     .scopeId(scopeId2)
-                    .installationId(installationId2)
-                    .authMode(AuthMode.INSTALLATION_APP)
                     .repositoryNameWithOwner("org2/repo-b")
                     .build();
 

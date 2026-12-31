@@ -1,29 +1,38 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
 import { useState } from "react";
-import { readRetry } from "@/lib/panel-state";
 
+import { getMentorProfileOptions, getMentorProfileQueryKey } from "@/api/@tanstack/react-query.gen";
 import {
-	forgetPersonalGoalMutation,
-	getPersonalGoalOptions,
-	getPersonalGoalQueryKey,
-	listWorkspacesQueryKey,
-	savePersonalGoalMutation,
-} from "@/api/@tanstack/react-query.gen";
+	addLearningGoal,
+	addOwnNote,
+	removeFeedbackPreference,
+	removeLearningGoal,
+	removeOwnNote,
+	saveFeedbackPreference,
+	saveLearningGoal,
+	saveOwnNote,
+} from "@/api/sdk.gen";
+import type { LearningGoal, MentorProfile } from "@/api/types.gen";
 import {
-	GoalEditor,
-	type GoalEditorState,
-	type GoalWriteFailure,
-} from "@/areas/work/our-work/GoalEditor";
+	MentorProfileSettings,
+	type MentorProfileState,
+} from "@/areas/mentoring/profile/MentorProfileSettings";
+import {
+	type ProfileText,
+	ProfileTextDialog,
+	type SavedText,
+	wordsOf,
+} from "@/areas/mentoring/profile/ProfileTextDialog";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { pageHead } from "@/lib/page-title";
+import { readRetry } from "@/lib/panel-state";
 import { problemStatusOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
-import { toast } from "@/lib/toast";
 import type { Route as RootRoute } from "@/routes/__root";
 
 export const Route = createFileRoute("/_authenticated/our-work")({
@@ -31,115 +40,103 @@ export const Route = createFileRoute("/_authenticated/our-work")({
 		middlewares: [retainSearchParams<typeof RootRoute.types.fullSearchSchema>(["chromeWorkspace"])],
 	},
 	head: pageHead(PAGE_LABELS["personal-goal"]),
-	component: OurWorkPage,
+	component: GoalsPage,
 });
 
-function OurWorkPage() {
+const REMOVAL = {
+	goal: "Delete this learning goal?",
+	preference: "Delete this preference?",
+	note: "Delete your note?",
+} satisfies Record<ProfileText["kind"], string>;
+
+function GoalsPage() {
 	const queryClient = useQueryClient();
-	const goalQuery = useQuery(getPersonalGoalOptions());
-	const [stale, setStale] = useState(false);
+	const profileQuery = useQuery(getMentorProfileOptions());
+	const [writing, setWriting] = useState<ProfileText>();
+	const [removing, setRemoving] = useState<SavedText | null>(null);
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
-	const {
-		workspaces,
-		chromeWorkspace,
-		isLoading: loadingWorkspaces,
-		error: workspacesError,
-		retryPending: retryingWorkspaces,
-	} = useActiveWorkspaceSlug();
 
-	// A 409 means the goal changed elsewhere: show the saved goal, and only then say so.
-	const reloadChanged = async () => {
-		await queryClient.refetchQueries({ queryKey: getPersonalGoalQueryKey() });
-		setStale(true);
+	const show = (profile: MentorProfile) => {
+		queryClient.setQueryData(getMentorProfileQueryKey(), profile);
 	};
-	const save = useMutation({
-		...savePersonalGoalMutation(),
-		onMutate: () => setStale(false),
-		onSuccess: (saved) => {
-			queryClient.setQueryData(getPersonalGoalQueryKey(), saved);
-			toast.success("Goal saved");
+	const reload = async () => queryClient.query({ ...getMentorProfileOptions(), staleTime: 0 });
+	const write = useMutation({
+		mutationFn: writeText,
+		onSuccess: (profile) => {
+			show(profile);
+			setWriting(undefined);
 		},
-		onError: (error) => {
+		// The dialog keeps the person's words, and shows what is saved now.
+		onError: async (error, { text }) => {
 			if (problemStatusOf(error) === 409) {
-				void reloadChanged();
+				setWriting(savedNow(text, await reload()));
 			}
 		},
 	});
-	const forget = useMutation({
-		...forgetPersonalGoalMutation(),
-		onMutate: () => setStale(false),
-		onSuccess: (forgotten) => {
-			queryClient.setQueryData(getPersonalGoalQueryKey(), forgotten);
-		},
-		onError: (error) => {
+	const change = useMutation({
+		mutationFn: applyChange,
+		onSuccess: show,
+		onError: async (error) => {
 			const stepUp = stepUpChallengeOf(error);
 			if (stepUp !== undefined) {
 				setChallenge(stepUp);
 			} else if (problemStatusOf(error) === 409) {
-				void reloadChanged();
+				await reload();
 			}
 		},
 	});
+	const open = (text: ProfileText | undefined) => {
+		write.reset();
+		change.reset();
+		setWriting(text);
+	};
 
-	let state: GoalEditorState;
-	// The page waits for the workspaces: a Save before they are known would take the goal out of answers without a word.
-	if (goalQuery.isPending || loadingWorkspaces) {
+	let state: MentorProfileState;
+	if (profileQuery.isPending) {
 		state = { status: "loading" };
-	} else if (goalQuery.isError) {
-		state = {
-			status: "error",
-			error: goalQuery.error,
-			...readRetry(goalQuery),
-		};
+	} else if (profileQuery.isError) {
+		state = { status: "error", error: profileQuery.error, ...readRetry(profileQuery) };
 	} else {
 		state = {
 			status: "ready",
-			goal: goalQuery.data,
-			workspaces: workspaces
-				.filter((workspace) => workspace.status === "ACTIVE")
-				.map((workspace) => ({
-					workspaceSlug: workspace.workspaceSlug,
-					workspaceName: workspace.displayName,
-				})),
-			workspacesFailed:
-				workspacesError !== null && workspaces.length === 0
-					? {
-							error: workspacesError,
-							pending: retryingWorkspaces,
-							onRetry: () => {
-								void queryClient.refetchQueries({ queryKey: listWorkspacesQueryKey() });
-							},
-						}
-					: undefined,
-			openWorkspaceSlug:
-				chromeWorkspace?.status === "ACTIVE" ? chromeWorkspace.workspaceSlug : undefined,
-			pending: pendingWrite(save.isPending, forget.isPending),
-			stale,
-			failed: failedWrite(save.error, forget.error),
+			profile: profileQuery.data,
+			pendingId: change.isPending ? change.variables.saved.id : undefined,
+			failed: stepUpChallengeOf(change.error) === undefined ? change.error : null,
 		};
 	}
 
 	return (
 		<PageLayout>
-			<PageHeader title="Personal goal" />
-			<GoalEditor
+			<PageHeader title="Goals and preferences" />
+			<MentorProfileSettings
 				state={state}
-				onSave={(revision, words, workspaceSlug) => {
-					forget.reset();
-					save.mutate({ body: { revision, words, workspaceSlug } });
-				}}
-				onForget={(revision) => {
-					save.reset();
-					forget.mutate({ query: { revision } });
-				}}
+				onWrite={open}
+				onRemove={setRemoving}
+				onGoalState={(saved, next) => change.mutate({ kind: "goal", saved, next })}
+			/>
+			<ProfileTextDialog
+				text={writing}
+				pending={write.isPending}
+				error={write.error}
+				onSave={(text, words) => write.mutate({ text, words })}
+				onClose={() => open(undefined)}
+			/>
+			<ConfirmDialog
+				subject={removing}
+				title={(text) => REMOVAL[text.kind]}
+				description="Hephaestus no longer uses it. What Hephaestus already said to you stays in your conversations. You cannot undo this."
+				details={(text) => <p className="text-sm whitespace-pre-wrap">{wordsOf(text)}</p>}
+				confirmLabel="Delete"
+				onConfirm={change.mutate}
+				onClose={() => setRemoving(null)}
 			/>
 			<ConfirmAccessDialog
 				open={challenge !== undefined}
-				onOpenChange={(open) => {
-					if (!open) {
+				onOpenChange={(opened) => {
+					if (!opened) {
 						setChallenge(undefined);
-						forget.reset();
+						change.reset();
 					}
 				}}
 				maxAgeSeconds={challenge?.maxAgeSeconds}
@@ -149,24 +146,57 @@ function OurWorkPage() {
 	);
 }
 
-function pendingWrite(saving: boolean, forgetting: boolean): "save" | "forget" | undefined {
-	if (saving) {
-		return "save";
+/** Without a saved text it adds one. */
+async function writeText({ text, words }: { text: ProfileText; words: string }) {
+	if (text.kind === "preference") {
+		const { onKind, onId } = text.saved ?? {};
+		return profileFrom(
+			saveFeedbackPreference({ body: { onKind, onId, words }, throwOnError: true }),
+		);
 	}
-	return forgetting ? "forget" : undefined;
+	if (text.saved === undefined) {
+		return profileFrom(
+			text.kind === "goal"
+				? addLearningGoal({ body: { words }, throwOnError: true })
+				: addOwnNote({ body: { text: words }, throwOnError: true }),
+		);
+	}
+	const { id, revision } = text.saved;
+	return profileFrom(
+		text.kind === "goal"
+			? saveLearningGoal({
+					path: { id },
+					body: { revision, words, state: text.saved.state },
+					throwOnError: true,
+				})
+			: saveOwnNote({ path: { id }, body: { revision, text: words }, throwOnError: true }),
+	);
 }
 
-/** A write that failed for a reason other than a changed goal or a sign-in that is too old. */
-function failedWrite(saveError: unknown, forgetError: unknown): GoalWriteFailure | undefined {
-	if (saveError !== null && problemStatusOf(saveError) !== 409) {
-		return { action: "save", error: saveError };
+/** Gives a goal its `next` state. Without one, it deletes the text. */
+async function applyChange(text: SavedText & { next?: LearningGoal["state"] }) {
+	const path = { id: text.saved.id };
+	if (text.kind === "preference") {
+		return profileFrom(removeFeedbackPreference({ path, throwOnError: true }));
 	}
-	if (
-		forgetError !== null &&
-		problemStatusOf(forgetError) !== 409 &&
-		stepUpChallengeOf(forgetError) === undefined
-	) {
-		return { action: "forget", error: forgetError };
+	const { revision } = text.saved;
+	if (text.kind === "goal" && text.next !== undefined) {
+		const body = { revision, words: text.saved.words, state: text.next };
+		return profileFrom(saveLearningGoal({ path, body, throwOnError: true }));
 	}
-	return undefined;
+	const removal = { path, query: { revision }, throwOnError: true } as const;
+	return profileFrom(text.kind === "goal" ? removeLearningGoal(removal) : removeOwnNote(removal));
+}
+
+async function profileFrom(answer: Promise<{ data: MentorProfile }>) {
+	const { data } = await answer;
+	return data;
+}
+
+/** The same text as it is saved now. Without `saved`, somebody deleted it. */
+function savedNow(text: ProfileText, profile: MentorProfile): ProfileText {
+	if (text.kind === "goal") {
+		return { kind: "goal", saved: profile.goals.find((goal) => goal.id === text.saved?.id) };
+	}
+	return text.kind === "note" ? { kind: "note", saved: profile.note ?? undefined } : text;
 }

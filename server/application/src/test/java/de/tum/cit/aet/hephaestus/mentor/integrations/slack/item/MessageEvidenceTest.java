@@ -6,6 +6,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
@@ -17,6 +21,7 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection.ThreadReadability;
+import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -27,6 +32,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -45,6 +51,9 @@ class MessageEvidenceTest {
     private final ThreadReferences references = mock();
     private static final Instant NOW = Instant.ofEpochSecond(15);
     private final ChannelReaders readers = mock();
+    private final GitProviderRegistry providers = mock();
+    private final AccountIdentityQuery identities = mock();
+    private final PersonKeys people = mock();
     private final MessageEvidence evidence = new MessageEvidence(
             teams,
             threads,
@@ -53,8 +62,9 @@ class MessageEvidenceTest {
             json,
             references,
             Optional.of(readers),
-            Clock.fixed(NOW, ZoneOffset.UTC));
-    private final ItemRef item = new ItemRef(1, 2, ThreadEvents.THREAD, 3L, null, null, 20L, "SLACK");
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            new ShownAuthors(providers, identities, people));
+    private final ItemRef item = new ItemRef(1, 2, ThreadEvents.THREAD, 3L, null, 20L, "SLACK");
     private final EvidenceReader.Citation citation = new EvidenceReader.Citation(
             ThreadItemDescriptor.RECORD_SOURCE,
             "context/conversation_thread.json#/messages/2/text",
@@ -71,7 +81,12 @@ class MessageEvidenceTest {
         var rows = payload.putArray("messages");
         rows.addObject().put("text", "Bearer secret").put("ts", "1").put("author", "A");
         rows.addObject().put("text", "Left out");
-        rows.addObject().put("text", "Hello").put("ts", "3").put("author", "C");
+        rows.addObject()
+                .put("text", "Hello")
+                .put("ts", "3")
+                .put("author", "C")
+                .put("accountId", "9")
+                .put("authorName", "Name at the review");
         rows.addObject().put("text", "<script>").put("ts", "4").put("author", "D");
         rows.addObject().put("text", "x".repeat(4100)).put("ts", "5").put("author", "E");
         rows.addObject().put("text", "outside").put("ts", "6").put("author", "F");
@@ -105,6 +120,34 @@ class MessageEvidenceTest {
 
     private EvidencePiece open() {
         return evidence.authorize(request).map(read -> read.get()).orElse(EvidencePiece.UNAVAILABLE);
+    }
+
+    @Test
+    void shouldNameAnAuthorOnlyWhileTheWorkspaceShowsThem() {
+        var member = new AccountRefDTO("9", Account.Status.ACTIVE, "Name now", null, List.of());
+        when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(5L));
+        when(identities.resolveActiveAccountIds(5L, Set.of("C"), "T")).thenReturn(Map.of("C", 9L));
+        when(people.standing(1, List.of())).thenReturn(new PersonKeys.Standing(Map.of(9L, member), Set.of(), null));
+        assertThat(author()).contains("Name now").doesNotContain("Name at the review");
+
+        // Hidden, gone, or the Slack user belongs to another account now: the stored name is not shown either.
+        when(people.standing(1, List.of())).thenReturn(new PersonKeys.Standing(Map.of(9L, member), Set.of(9L), null));
+        assertThat(author()).doesNotContain("Name");
+        when(people.standing(1, List.of())).thenReturn(new PersonKeys.Standing(Map.of(), Set.of(), null));
+        assertThat(author()).doesNotContain("Name");
+        when(people.standing(1, List.of())).thenReturn(new PersonKeys.Standing(Map.of(8L, member), Set.of(), null));
+        when(identities.resolveActiveAccountIds(5L, Set.of("C"), "T")).thenReturn(Map.of("C", 8L));
+        assertThat(author()).doesNotContain("Name");
+    }
+
+    private String author() {
+        return ((EvidencePiece.Message) open())
+                .turns().stream()
+                        .filter(turn -> turn.text().equals("Hello"))
+                        .findFirst()
+                        .orElseThrow()
+                        .author()
+                        .toString();
     }
 
     @Test

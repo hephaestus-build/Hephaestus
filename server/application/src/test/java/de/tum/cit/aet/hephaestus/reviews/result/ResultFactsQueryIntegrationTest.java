@@ -38,7 +38,8 @@ class ResultFactsQueryIntegrationTest extends BaseIntegrationTest {
                 .satisfies(facts -> {
                     assertThat(facts.id()).isEqualTo(named.getId());
                     assertThat(facts.workspaceId()).isEqualTo(own.workspace().getId());
-                    assertThat(facts.developerId()).isEqualTo(own.account().getId());
+                    assertThat(facts.about().accountId())
+                            .isEqualTo(own.account().getId());
                     assertThat(facts.outcome()).isEqualTo(ResultOutcome.NOT_MET);
                 });
         assertThat(query.facts(own.workspace().getId(), List.of(named.getId(), unnamed.getId())))

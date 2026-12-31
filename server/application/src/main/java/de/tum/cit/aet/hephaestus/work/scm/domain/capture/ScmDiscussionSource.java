@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
@@ -17,6 +18,11 @@ public interface ScmDiscussionSource {
 
     /** Only the authorized work's identity crosses the transaction boundary. */
     record Target(long id, int number, boolean pullRequest, String repositoryPath, long repositoryId) {
+        public static Target of(StoredWork work, boolean change) {
+            var repository = work.repository();
+            return new Target(work.id(), work.number(), change, repository.path(), repository.id());
+        }
+
         public static Target of(Issue work) {
             var repository = work.requireRepository();
             return new Target(

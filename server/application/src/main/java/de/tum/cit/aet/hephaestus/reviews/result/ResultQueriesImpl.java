@@ -1,17 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeFilters;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
-import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.sql.Array;
@@ -19,7 +18,6 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,8 +49,8 @@ public class ResultQueriesImpl implements ResultQueries {
     }
 
     private static final String RESULT_FROM = " FROM result r ";
-    private static final String PROBLEM_JOIN =
-            RESULT_FROM + " JOIN problem child ON child.result_id=r.id AND child.workspace_id=r.workspace_id ";
+    private static final String PROBLEM_JOIN = RESULT_FROM
+            + " JOIN sighting child ON child.result_id=r.id AND child.workspace_id=r.workspace_id AND child.seen ";
 
     private static final String INCORRECT =
             "EXISTS(SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id AND m.result_id=r.id AND"
@@ -61,7 +59,8 @@ public class ResultQueriesImpl implements ResultQueries {
             "EXISTS(SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id AND m.result_id=r.id AND"
                     + " m.kind='ACCEPTED' AND m.removed_at IS NULL)";
     private static final String CURRENTNESS = "CASE WHEN r.evidence_version=" + EvidenceVersion.MIGRATED
-            + " THEN 'UNVERIFIABLE' WHEN r.ended_at IS NOT NULL THEN 'STALE' WHEN r.practice_version_id IS NULL OR NOT ("
+            + " THEN 'UNVERIFIABLE' WHEN " + ResultRepository.REPLACED
+            + " THEN 'STALE' WHEN r.practice_version_id IS NULL OR NOT ("
             + Result.CAPTURED_PROOF_SQL
             + ") THEN 'UNVERIFIABLE' WHEN " + ReviewPracticeFilters.CURRENT_MEANING
             + " THEN 'CURRENT' ELSE 'STALE' END";
@@ -72,8 +71,7 @@ public class ResultQueriesImpl implements ResultQueries {
         var selection = resultSelection(workspaceId, filter, displayableOnly);
         String order = switch (sort) {
             case ACTIONABILITY ->
-                "CASE r.severity WHEN 'CRITICAL' THEN 0 WHEN 'MAJOR' THEN 1 WHEN 'MINOR' THEN 2 WHEN 'TRIVIAL'"
-                        + " THEN 3 ELSE 4 END,r.recorded_at DESC,r.id::text DESC";
+                "coalesce(" + ResultRepository.SEVERITY_RANK + ",4),r.recorded_at DESC,r.id::text DESC";
             case OLDEST -> "r.recorded_at ASC,r.id::text ASC";
             case NEWEST -> "r.recorded_at DESC,r.id::text DESC";
         };
@@ -110,7 +108,8 @@ public class ResultQueriesImpl implements ResultQueries {
     }
 
     @Override
-    public Page<Problem> problems(long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child, Pageable page) {
+    public Page<Sighting> problems(
+            long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child, Pageable page) {
         var selection = problemSelection(workspaceId, filter, child);
         long total = count(PROBLEM_JOIN, selection);
         var rows = session()
@@ -121,7 +120,7 @@ public class ResultQueriesImpl implements ResultQueries {
                                         ? "r.recorded_at ASC,r.id::text ASC"
                                         : "r.recorded_at DESC,r.id::text DESC")
                                 + ",child.position ASC LIMIT :limit OFFSET :offset",
-                        Problem.class)
+                        Sighting.class)
                 .setProperties(selection.params())
                 .setParameter("limit", page.getPageSize())
                 .setParameter("offset", page.getOffset())
@@ -144,7 +143,8 @@ public class ResultQueriesImpl implements ResultQueries {
         add(
                 where,
                 params,
-                "EXISTS(SELECT 1 FROM jsonb_array_elements(child.citations) c WHERE c->>'path'=:path)",
+                "EXISTS(SELECT 1 FROM evidence c WHERE c.workspace_id=child.workspace_id"
+                        + " AND c.result_id=child.result_id AND c.problem_id=child.problem_id AND c.path=:path)",
                 "path",
                 child.path());
         many(
@@ -156,8 +156,8 @@ public class ResultQueriesImpl implements ResultQueries {
                         ? null
                         : child.severities().stream().map(Enum::name).toList());
         if (child.openOnly())
-            where.append(
-                    " AND r.ended_at IS NULL AND r.outcome='NOT_MET' AND NOT " + INCORRECT + " AND NOT " + ACCEPTED);
+            where.append(" AND NOT " + ResultRepository.REPLACED + " AND r.outcome='NOT_MET' AND NOT " + INCORRECT
+                    + " AND NOT " + ACCEPTED);
         var wanted = filter.currentness();
         if (child.openOnly() && wanted != null && wanted != Currentness.CURRENT) where.append(" AND false");
         else if (child.openOnly()) sourceCurrentness(workspaceId, PROBLEM_JOIN, where, params, Currentness.CURRENT);
@@ -170,47 +170,29 @@ public class ResultQueriesImpl implements ResultQueries {
             long workspaceId, Collection<Long> developers, Instant since, boolean currentOnly) {
         if (developers.isEmpty()) return List.of();
         var where = new StringBuilder(
-                " WHERE r.workspace_id=:ws AND r.person_account_id IN (:developers) AND r.recorded_at>=:since AND "
+                " WHERE r.workspace_id=:ws AND r.about_account_id IN (:developers) AND r.recorded_at>=:since AND "
                         + BoardAudience.RESULT);
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", workspaceId);
         params.put("developers", developers);
         params.put("since", since);
         if (currentOnly) {
-            where.append(" AND r.ended_at IS NULL AND NOT ").append(INCORRECT);
+            where.append(" AND NOT " + ResultRepository.REPLACED + " AND NOT ").append(INCORRECT);
             sourceCurrentness(workspaceId, RESULT_FROM, where, params, Currentness.CURRENT);
         }
-        // Only the facts a history needs, with facts, explanation and evidence as presence flags and the source
-        // kinds that the result recorded: a recorded row loads no evidence. UUIDs compare as their text does, so the
-        // order of the earlier id::text sort is unchanged.
+        // Only the facts a history needs, with the explanation as a presence flag and the source kinds that the
+        // result recorded. UUIDs compare as their text does, so the order of the earlier id::text sort is unchanged.
         List<Object[]> rows = session()
                 .createNativeQuery(
                         "SELECT r.id,r.workspace_id,r.review_id,r.practice_id,"
-                                + "r.practice_version_id,r.item_id,r.item_version,r.person_account_id,r.outcome,r.severity,"
-                                + "r.summary,r.evidence_version,r.recorded_at,r.ended_at,r.end_reason,"
-                                + "r.explanation IS NOT NULL,r.evidence IS NOT NULL,"
+                                + "r.practice_version_id,r.item_id,r.revision,r.about_account_id,r.about_role,r.outcome,"
+                                + "r.summary,r.evidence_version,r.recorded_at,r.explanation IS NOT NULL,"
                                 + "r.source_kinds"
                                 + RESULT_FROM + where + " ORDER BY r.recorded_at DESC,r.id DESC",
                         Object[].class)
                 .setProperties(params)
                 .getResultList();
-        // A row without recorded kinds (an older server wrote it during an upgrade, or the upgrade has not reached it)
-        // is read whole, so its kinds come from its evidence as an insert records them.
-        var unrecorded = rows.stream()
-                .filter(row -> row[17] == null)
-                .map(row -> (UUID) row[0])
-                .toList();
-        Map<UUID, @Nullable List<String>> extracted = new HashMap<>();
-        if (!unrecorded.isEmpty())
-            session()
-                    .createSelectionQuery("FROM Result r WHERE r.workspaceId = :ws AND r.id IN :ids", Result.class)
-                    .setParameter("ws", workspaceId)
-                    .setParameterList("ids", unrecorded)
-                    .getResultList()
-                    .forEach(result -> extracted.put(result.getId(), result.sourceKinds()));
-        return rows.stream()
-                .map(row -> facts(row, row[17] != null ? kinds(row[17]) : extracted.get((UUID) row[0])))
-                .toList();
+        return rows.stream().map(ResultQueriesImpl::facts).toList();
     }
 
     private static List<String> kinds(Object array) {
@@ -222,7 +204,7 @@ public class ResultQueriesImpl implements ResultQueries {
         }
     }
 
-    private ResultFacts facts(Object[] row, @Nullable List<String> sourceKinds) {
+    private static ResultFacts facts(Object[] row) {
         return new ResultFacts(
                 (UUID) row[0],
                 ((Number) row[1]).longValue(),
@@ -231,17 +213,13 @@ public class ResultQueriesImpl implements ResultQueries {
                 row[4] == null ? null : ((Number) row[4]).longValue(),
                 ((Number) row[5]).longValue(),
                 (String) row[6],
-                row[7] == null ? null : ((Number) row[7]).longValue(),
-                ResultOutcome.valueOf((String) row[8]),
-                row[9] == null ? null : Severity.valueOf((String) row[9]),
+                new About(row[7] == null ? null : ((Number) row[7]).longValue(), (String) row[8]),
+                ResultOutcome.valueOf((String) row[9]),
                 (String) row[10],
                 ((Number) row[11]).shortValue() == EvidenceVersion.MIGRATED,
                 instant(row[12]),
-                row[13] == null ? null : instant(row[13]),
-                row[14] == null ? null : ResultEndReason.valueOf((String) row[14]),
-                (Boolean) row[15],
-                (Boolean) row[16],
-                sourceKinds);
+                (Boolean) row[13],
+                row[14] == null ? null : kinds(row[14]));
     }
 
     private static Instant instant(Object value) {
@@ -262,7 +240,7 @@ public class ResultQueriesImpl implements ResultQueries {
                                 + " AND rv.item_id IN (SELECT listed.item_id FROM review"
                                 + " listed WHERE listed.workspace_id=:ws AND listed.id IN (:reviews)) AND EXISTS(SELECT 1"
                                 + RESULT_FROM
-                                + "WHERE r.workspace_id=:ws AND r.review_id=rv.id AND r.person_account_id=:developer))"
+                                + "WHERE r.workspace_id=:ws AND r.review_id=rv.id AND r.about_account_id=:developer))"
                                 + " placed WHERE placed.id IN (:reviews)",
                         Object[].class)
                 .setParameter("ws", workspaceId)
@@ -279,8 +257,8 @@ public class ResultQueriesImpl implements ResultQueries {
     public List<Long> developersSince(long workspaceId, Instant since) {
         return session()
                 .createNativeQuery(
-                        "SELECT DISTINCT r.person_account_id FROM result r WHERE r.workspace_id=:ws"
-                                + " AND r.person_account_id IS NOT NULL AND r.recorded_at>=:since AND "
+                        "SELECT DISTINCT r.about_account_id FROM result r WHERE r.workspace_id=:ws"
+                                + " AND r.about_account_id IS NOT NULL AND r.recorded_at>=:since AND "
                                 + BoardAudience.RESULT,
                         Long.class)
                 .setParameter("ws", workspaceId)
@@ -306,8 +284,8 @@ public class ResultQueriesImpl implements ResultQueries {
         practices.bindCurrentPins(workspaceId, joined, where, params);
         var candidates = session()
                 .createNativeQuery(
-                        "SELECT DISTINCT r.id,r.workspace_id,r.review_id,r.practice_id,r.item_id,r.end_reason" + joined
-                                + where + " AND (" + CURRENTNESS + ")='CURRENT'",
+                        "SELECT DISTINCT r.id,r.workspace_id,r.review_id,r.practice_id,r.item_id" + joined + where
+                                + " AND (" + CURRENTNESS + ")='CURRENT'",
                         ResultFreshness.Claim.class)
                 .setProperties(params)
                 .getResultList();
@@ -336,7 +314,7 @@ public class ResultQueriesImpl implements ResultQueries {
         add(where, params, "r.item_id=:itemId", "itemId", f.itemId());
         add(where, params, "r.item_kind=:itemKind", "itemKind", f.itemKind());
         practices.bySlug(ws, f.practiceSlug(), f.groupSlug(), "r.practice_id", where, params);
-        add(where, params, "r.person_account_id=:developerId", "developerId", f.developerId());
+        add(where, params, "r.about_account_id=:developerId", "developerId", f.developerId());
         add(where, params, "r.recorded_at>=:from", "from", f.from());
         add(where, params, "r.recorded_at<:to", "to", f.to());
         many(
@@ -350,7 +328,7 @@ public class ResultQueriesImpl implements ResultQueries {
         many(
                 where,
                 params,
-                "r.severity",
+                ResultRepository.SEVERITY,
                 "severities",
                 f.severities() == null
                         ? null

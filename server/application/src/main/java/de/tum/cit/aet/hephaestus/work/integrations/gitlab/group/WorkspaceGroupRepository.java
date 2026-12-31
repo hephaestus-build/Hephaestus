@@ -1,8 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.group;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /** Which workspace holds a root group. */
 public interface WorkspaceGroupRepository extends JpaRepository<WorkspaceGroup, Long> {
@@ -10,4 +16,44 @@ public interface WorkspaceGroupRepository extends JpaRepository<WorkspaceGroup, 
 
     @WorkspaceAgnostic("Every workspace may read which workspace holds a group, so that a second claim is refused")
     Optional<WorkspaceGroup> findByGroupId(long groupId);
+
+    @Query("SELECT link.groupId FROM WorkspaceGroup link WHERE link.workspaceId = :workspaceId")
+    List<Long> linkedTo(@Param("workspaceId") long workspaceId);
+
+    record Link(long workspaceId, long groupId) {}
+
+    @WorkspaceAgnostic("A sync asks for the group ids of the given workspace and connection pairs")
+    @NativeQuery("""
+            SELECT link.workspace_id, link.group_id
+            FROM unnest(CAST(:workspaceIds AS bigint[]), CAST(:connectionIds AS bigint[])) requested(workspace_id, connection_id)
+            JOIN gitlab.workspace_group link USING (workspace_id, connection_id)
+            """)
+    List<Link> linked(@Param("workspaceIds") Long[] workspaceIds, @Param("connectionIds") Long[] connectionIds);
+
+    /** Stores the link. It answers 0 for an organization of another tool, and while the connection has another group. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @NativeQuery("""
+            INSERT INTO gitlab.workspace_group AS stored (workspace_id, connection_id, group_id)
+            SELECT :workspaceId, :connectionId, g.id FROM gitlab."group" g WHERE g.id = :groupId
+            ON CONFLICT (workspace_id, connection_id) DO UPDATE SET group_id = excluded.group_id
+            WHERE stored.group_id = excluded.group_id
+            """)
+    int link(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("groupId") long groupId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+            "DELETE FROM WorkspaceGroup link WHERE link.workspaceId = :workspaceId AND link.connectionId = :connectionId")
+    void unlink(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
+
+    @NativeQuery("""
+            WITH released AS (
+                DELETE FROM gitlab.workspace_group WHERE workspace_id = :workspaceId
+                  AND (CAST(:connectionId AS bigint) IS NULL OR connection_id = :connectionId)
+                RETURNING group_id)
+            SELECT group_id FROM released ORDER BY group_id
+            """)
+    List<Long> release(@Param("workspaceId") long workspaceId, @Param("connectionId") @Nullable Long connectionId);
 }

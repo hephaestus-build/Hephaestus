@@ -91,14 +91,14 @@ function filterOutputs(files: readonly string[]): Record<string, string> {
 }
 
 // A server change with its unit test, a web app change that also changes the Storybook setup, an
-// extension change, a patched package and a release note. None of them reaches the chart, the sandbox or the drills.
+// extension change, an install script and a release note. None of them reaches the chart, the runtime or the drills.
 const CHANGE = filterOutputs([
 	"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/practice/PracticeService.java",
 	"server/application/src/test/java/de/tum/cit/aet/hephaestus/practices/practice/PracticeServiceTest.java",
 	"webapp/src/components/practice/PracticeCard.tsx",
 	"webapp/.storybook/preview.tsx",
 	"extension/src/background/index.ts",
-	"patches/example.patch",
+	"scripts/enable-hooks.ts",
 	".changeset/draft-tier.md",
 ]);
 
@@ -399,7 +399,10 @@ function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_r
 		const runs = jobRuns(cicd, name, eventName, completions);
 		// The build reports what it pushed, and the publication the index that it signed.
 		const digests: Record<string, Record<string, string>> = {
-			"Image-build": { "amd64-digests": '{"server":"sha256:server","postgres":"sha256:postgres"}' },
+			"Image-build": {
+				"amd64-digests":
+					'{"server":"sha256:server","runtime":"sha256:runtime","postgres":"sha256:postgres"}',
+			},
 			Docker: { "server-digest": "sha256:index" },
 		};
 		completions[name] = {
@@ -540,7 +543,7 @@ void describe("ci-contract: draft tier", () => {
 		for (const name of [
 			"kubernetes",
 			"chart-upgrade",
-			"sandbox-qualification",
+			"runtime-qualification",
 			"migrations",
 			"postgres-drill",
 		]) {
@@ -642,7 +645,7 @@ void describe("ci-contract: draft tier", () => {
 	void test(
 		"the tooling tests run without read access to the pending changesets",
 		{ skip: process.platform === "win32" ? "Windows has no POSIX file modes" : false },
-		async () => {
+		async (t) => {
 			const quality = called.get("Quality");
 			assert.ok(quality);
 			const jobPath = ["jobs", "quality"];
@@ -657,6 +660,7 @@ void describe("ci-contract: draft tier", () => {
 			const names = steps.items.map((item) => (isMap(item) ? item.get("name") : undefined));
 			assert.ok(names.indexOf(name) < names.indexOf("Quality gates"));
 			const directory = await mkdtemp(path.join(tmpdir(), "pending-changesets-"));
+			t.after(async () => rm(directory, { recursive: true, force: true }));
 			await mkdir(path.join(directory, ".changeset/pre"), { recursive: true });
 			const files = ["README.md", "a.md", "b.c.md", "config.json", "pre/d.md"].map(
 				(file) => `.changeset/${file}`,
@@ -1332,7 +1336,10 @@ void describe("ci-contract: draft tier", () => {
 			// The stage skips itself when the build gave no digest of the server image. The gate then refuses the run.
 			const withoutServer = jobRuns(cicd, "Kubernetes", "pull_request", {
 				"detect-changes": { result: "success", outputs: ready.outputs },
-				"Image-build": { result: "success", outputs: { "amd64-digests": '{"agent":"sha256:a"}' } },
+				"Image-build": {
+					result: "success",
+					outputs: { "amd64-digests": '{"runtime":"sha256:a"}' },
+				},
 			});
 			assert.equal(withoutServer, false);
 			for (const [name, pullRequest] of Object.entries({

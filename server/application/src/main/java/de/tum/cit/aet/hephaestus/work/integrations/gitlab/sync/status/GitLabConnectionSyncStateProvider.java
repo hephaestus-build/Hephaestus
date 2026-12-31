@@ -6,12 +6,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Connec
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabInitializationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmBackfillRollup;
-import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader.ScmResourceCounts;
 import de.tum.cit.aet.hephaestus.work.spi.BackfillSummary;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
@@ -19,9 +19,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepoBackfillProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.sync.CronSchedules;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Clock;
 import java.time.Duration;
@@ -44,9 +42,8 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
 
     private final GitLabCalls gitlab;
     private final SyncSchedulerProperties syncSchedulerProperties;
-    private final WorkspaceRepositoryMonitors monitors;
-    private final RepositoryRepository repositoryRepository;
-    private final ScmResourceCountReader countReader;
+    private final ConnectedProjectRepository connected;
+    private final ProjectCounts counts;
     private final Clock clock;
 
     public GitLabConnectionSyncStateProvider(
@@ -54,17 +51,15 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
             ConnectionStatus connectionStatus,
             GitLabCalls gitlab,
             SyncSchedulerProperties syncSchedulerProperties,
-            WorkspaceRepositoryMonitors monitors,
-            RepositoryRepository repositoryRepository,
-            ScmResourceCountReader countReader,
+            ConnectedProjectRepository connected,
+            ProjectCounts counts,
             Clock clock) {
         this.sources = sources;
         this.connectionStatus = connectionStatus;
         this.gitlab = gitlab;
         this.syncSchedulerProperties = syncSchedulerProperties;
-        this.monitors = monitors;
-        this.repositoryRepository = repositoryRepository;
-        this.countReader = countReader;
+        this.connected = connected;
+        this.counts = counts;
         this.clock = clock;
     }
 
@@ -97,13 +92,12 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
                 active.isPresent() ? gitlab.limitOf(workspaceId, connectionId).orElse(null) : null;
 
         // GitLab's scheduled backfill (GitLabHistoricalBackfillService#runBackfillCycle) writes the same
-        // repository_to_monitor high-water-mark / checkpoint columns as GitHub, honors the same
+        // connected_project high-water-mark / checkpoint columns as GitHub, honors the same
         // hephaestus.sync.backfill.enabled flag, and its runner reports supportsBackfill()=true, so the
         // rollup is computed identically via the shared helper.
         BackfillSummary backfill = ScmBackfillRollup.summarize(
                 syncSchedulerProperties.backfill().enabled(),
-                monitors.monitors(workspaceId).stream()
-                        .filter(m -> m.getConnectionId() == connectionId)
+                connected.findAllByWorkspaceIdAndConnectionId(workspaceId, connectionId).stream()
                         .map(GitLabConnectionSyncStateProvider::toBackfillProgress)
                         .toList());
 
@@ -119,40 +113,35 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     @Override
     public List<SyncResourceState> resources(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
-        List<RepositoryToMonitor> monitored = monitors.monitors(workspaceId).stream()
-                .filter(m -> m.getConnectionId() == connectionId)
-                .toList();
+        List<ConnectedProject> monitored = connected.findAllByWorkspaceIdAndConnectionId(workspaceId, connectionId);
         if (monitored.isEmpty()) {
             return List.of();
         }
 
-        Map<String, Repository> reposByNameWithOwner =
-                repositoryRepository.findMonitoredOnConnection(workspaceId, connectionId).stream()
-                        .collect(Collectors.toMap(Repository::getNameWithOwner, r -> r, (a, b) -> a));
-
-        List<Long> repositoryIds =
-                reposByNameWithOwner.values().stream().map(Repository::getId).toList();
-        Map<Long, ScmResourceCounts> countsByRepositoryId = countReader.countsByRepositoryId(repositoryIds);
+        Map<Long, Project> projectsByNativeId = connected.findProjects(workspaceId, connectionId).stream()
+                .collect(Collectors.toMap(Project::getNativeId, project -> project));
+        Map<Long, ScmResourceCounts> countsByRepositoryId = counts.of(
+                projectsByNativeId.values().stream().map(Project::getId).toList());
 
         return monitored.stream()
-                .map(monitor -> toResourceState(monitor, reposByNameWithOwner, countsByRepositoryId))
+                .map(monitor -> toResourceState(monitor, projectsByNativeId, countsByRepositoryId))
                 .toList();
     }
 
     private SyncResourceState toResourceState(
-            RepositoryToMonitor monitor,
-            Map<String, Repository> reposByNameWithOwner,
+            ConnectedProject monitor,
+            Map<Long, Project> projectsByNativeId,
             Map<Long, ScmResourceCounts> countsByRepositoryId) {
-        Repository repo = reposByNameWithOwner.get(monitor.getNameWithOwner());
+        Project repo = projectsByNativeId.get(monitor.getNativeId());
         ScmResourceCounts counts =
                 repo == null ? null : countsByRepositoryId.getOrDefault(repo.getId(), ScmResourceCounts.empty());
         Long itemCount = counts == null ? null : counts.headlineItemCount();
 
         // GitLabRepositorySync's updateSyncTimestamp calls persist per-class watermarks on
-        // repository_to_monitor (issues_synced_at / pull_requests_synced_at) on every completed phase,
+        // connected_project (issues_synced_at / merge_requests_synced_at) on every completed phase,
         // keyed by the same monitor row iterated here.
         Instant issuesSyncedAt = monitor.getIssuesSyncedAt();
-        Instant pullRequestsSyncedAt = monitor.getPullRequestsSyncedAt();
+        Instant pullRequestsSyncedAt = monitor.getMergeRequestsSyncedAt();
         Instant lastSyncedAt = latestNonNull(
                 issuesSyncedAt,
                 pullRequestsSyncedAt,
@@ -162,8 +151,8 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
 
         return new SyncResourceState(
                 monitor.getId(),
-                monitor.getNameWithOwner(),
-                monitor.getNameWithOwner(),
+                monitor.getPathWithNamespace(),
+                monitor.getPathWithNamespace(),
                 SyncResourceState.Type.REPOSITORY,
                 state,
                 lastSyncedAt,
@@ -191,12 +180,12 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     }
 
     /** Projects a monitored-repository row into the vendor-neutral rollup input for {@link ScmBackfillRollup}. */
-    private static RepoBackfillProgress toBackfillProgress(RepositoryToMonitor monitor) {
+    private static RepoBackfillProgress toBackfillProgress(ConnectedProject monitor) {
         return new RepoBackfillProgress(
                 monitor.isBackfillInitialized(),
                 monitor.isBackfillComplete(),
                 monitor.getIssueBackfillHighWaterMark(),
-                monitor.getPullRequestBackfillHighWaterMark(),
+                monitor.getMergeRequestBackfillHighWaterMark(),
                 monitor.getBackfillRemaining());
     }
 }

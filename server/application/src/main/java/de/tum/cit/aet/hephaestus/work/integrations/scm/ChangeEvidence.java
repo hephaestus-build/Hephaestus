@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.work.spi.EvidencePiece.UNAVAILABLE;
 import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -15,23 +14,23 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.ToolChangeEvidence;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -53,7 +52,7 @@ import tools.jackson.databind.ObjectMapper;
 class ChangeEvidence implements EvidenceReader.Local {
     private static final Pattern BODY = Pattern.compile("context/comments[.]json#/(0|[1-9][0-9]?)/body");
     private static final Pattern SUGGESTION = Pattern.compile("\\A```suggestion\\r?\\n([^`]+?)\\r?\\n```\\s*\\z");
-    private final ScmEvidenceStore store;
+    private final List<ToolChangeEvidence> tools;
     private final RepositoryReadAccess access;
     private final ScmItemSourceAccess authors;
     private final ScmReferences references;
@@ -63,6 +62,7 @@ class ChangeEvidence implements EvidenceReader.Local {
     private final ScmCaptureConsent consent;
     private final ObjectMapper json;
     private final ScmLinks links;
+    private final StoredWorkReader stored;
 
     @Override
     public boolean supports(ItemKind kind) {
@@ -75,16 +75,13 @@ class ChangeEvidence implements EvidenceReader.Local {
         long ws = item.workspaceId();
         var connection = item.connectionId();
         if (connection == null || item.sourceTool() == null) return UNAVAILABLE;
-        var work = store.work(
-                        ws,
-                        item.itemId(),
-                        connection,
-                        item.sourceTool(),
-                        ScmItemAccess.KINDS,
-                        request.citation() == null
-                                || PullRequestContentSource.CHECKS.equals(
-                                        request.citation().source()))
-                .orElse(null);
+        var work = work(
+                item,
+                connection,
+                item.sourceTool(),
+                request.citation() == null
+                        || PullRequestContentSource.CHECKS.equals(
+                                request.citation().source()));
         if (work == null) return UNAVAILABLE;
         boolean issue = item.kind().equals(ScmItemEvents.ISSUE);
         boolean code = !issue
@@ -158,10 +155,28 @@ class ChangeEvidence implements EvidenceReader.Local {
         return discussion(request, work, source, citation);
     }
 
+    private ToolChangeEvidence.@Nullable Work work(ItemRef item, long connectionId, String tool, boolean header) {
+        return tools.stream()
+                .flatMap(from -> from.work(item.workspaceId(), connectionId, item.itemId(), tool, header).stream())
+                .findFirst()
+                .orElse(null);
+    }
+
+    private boolean boundedComments(long workspaceId, long connectionId, long changeId) {
+        return tools.stream().anyMatch(tool -> tool.boundedComments(workspaceId, connectionId, changeId));
+    }
+
+    private List<ToolChangeEvidence.ThreadState> thread(
+            long workspaceId, long connectionId, long changeId, long threadId) {
+        return tools.stream()
+                .flatMap(tool -> tool.thread(workspaceId, connectionId, changeId, threadId).stream())
+                .toList();
+    }
+
     private static final Pattern RUN = Pattern.compile(
             "context/checks[.]json#/head_check_runs/runs/(0|[1-9][0-9]{0,2})/(name|state|group|status|conclusion)");
 
-    private EvidencePiece checkedRun(Request request, ScmEvidenceStore.Work work, Visible source, Citation citation) {
+    private EvidencePiece checkedRun(Request request, ToolChangeEvidence.Work work, Visible source, Citation citation) {
         var path = RUN.matcher(citation.path());
         var expected = request.fingerprints().get(PullRequestContentSource.CHECKS);
         var runs = checks(work.checks());
@@ -225,7 +240,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                 source.asPlace());
     }
 
-    private EvidencePiece.Header header(Visible source, ScmEvidenceStore.Work work, boolean code) {
+    private EvidencePiece.Header header(Visible source, ToolChangeEvidence.Work work, boolean code) {
         var omissions = new ArrayList<String>();
         omissions.add("The stored header can differ from the version reviewed.");
         omissions.add("The current state isn’t available.");
@@ -294,7 +309,7 @@ class ChangeEvidence implements EvidenceReader.Local {
 
     private EvidencePiece diff(
             Request request,
-            ScmEvidenceStore.Work work,
+            ToolChangeEvidence.Work work,
             Visible source,
             Citation citation,
             ReviewedDiff.Location location) {
@@ -307,23 +322,17 @@ class ChangeEvidence implements EvidenceReader.Local {
                 location);
     }
 
-    private EvidencePiece discussion(Request request, ScmEvidenceStore.Work work, Visible source, Citation citation) {
+    private EvidencePiece discussion(Request request, ToolChangeEvidence.Work work, Visible source, Citation citation) {
         long ws = request.item().workspaceId();
         var provider = providers.findById(work.providerId()).orElse(null);
-        var kind = provider == null ? null : IntegrationKind.of(provider.type());
-        String notes = work.notes();
-        if ((notes != null && !"NONE".equals(notes))
-                || provider == null
-                || kind == null
-                || ScmDiscussionSource.limitation(
-                                kind, work.whole(), notes == null ? null : Issue.UnstoredNotes.valueOf(notes))
-                        != null
+        if (provider == null
+                || stored.discussion(work.id())
+                        .filter(discussion -> discussion.limitation() == null)
+                        .isEmpty()
                 || request.item().connectionId() == null
-                || !store.boundedComments(
-                        ws, request.item().connectionId(), work.id(), ScmItemEvents.PULL_REQUEST.value()))
-            return UNAVAILABLE;
+                || !boundedComments(ws, request.item().connectionId(), work.id())) return UNAVAILABLE;
         var writers = new HashMap<Long, Long>();
-        var record = comments.commentsForRead(work.id(), kind, user -> {
+        var record = comments.commentsForRead(work.id(), user -> {
             if (user == null || user.getId() == null || !consent.mayRead(user, provider)) return true;
             writers.put(user.getNativeId(), user.getId());
             return false;
@@ -362,9 +371,8 @@ class ChangeEvidence implements EvidenceReader.Local {
             if (!citation.matches(row.path("body").asString(""))) return citation.quoteOnly();
         }
         long threadId = row.path("thread").asLong(0);
-        var commentsById = new HashMap<Long, ScmEvidenceStore.ThreadState>();
-        for (var stateOfComment : store.thread(
-                ws, request.item().connectionId(), work.id(), ScmItemEvents.PULL_REQUEST.value(), threadId)) {
+        var commentsById = new HashMap<Long, ToolChangeEvidence.ThreadState>();
+        for (var stateOfComment : thread(ws, request.item().connectionId(), work.id(), threadId)) {
             if (commentsById.putIfAbsent(stateOfComment.commentId(), stateOfComment) != null) return UNAVAILABLE;
         }
         var thread = commentsById.get(row.path("id").asLong(0));

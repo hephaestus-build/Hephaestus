@@ -1,6 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 
-import type { ReviewBoundFeedback, ReviewDetail, ReviewJob, ReviewLineage } from "@/api/types.gen";
+import type { ReviewBoundFeedback, ReviewDetail, ReviewLineage, RunSummary } from "@/api/types.gen";
 import { REVIEW_STOP_REASON_SENTENCES } from "@/components/practice-vocabulary/review-status-defs";
 
 import { reviewDetailCompleted } from "./fixtures";
@@ -80,17 +80,15 @@ function pieceIn(lineage: ReviewLineage, state: ReviewBoundFeedback["state"]): T
 	return { kind: "feedback", id: found.id };
 }
 
-function job(fields: Partial<ReviewJob>): ReviewJob {
+function run(fields: Partial<RunSummary>): RunSummary {
 	return {
-		id: "job",
-		attempt: 0,
-		status: "COMPLETED",
-		processingStatus: "DONE",
-		availableAt: at("13:35:00"),
+		run: "run",
+		kind: "review",
+		state: "finished",
+		queuedAt: at("13:35:00"),
 		startedAt: at("13:36:00"),
-		completedAt: at("13:43:00"),
-		errorMessage: null,
-		traceId: "trace",
+		lastProgressAt: at("13:43:00"),
+		endedAt: at("13:43:00"),
 		...fields,
 	};
 }
@@ -119,25 +117,18 @@ function detailOf(key: string, overrides: Partial<ReviewDetail> = {}): ReviewDet
 			reviewId: ref.id,
 		},
 		stopReason: null,
-		runtime: { firstStartedAt: null, jobs: [job({})] },
+		firstStartedAt: at("13:36:00"),
+		runs: [run({})],
 		...overrides,
 	};
 }
 
 describe("traceBottleneck for the review itself", () => {
-	it("keeps returned worker time separate from an open review awaiting finalization", () => {
+	it("keeps the time of an ended run separate from a review that has not closed", () => {
 		const { lineage } = lineageStateCase("running");
 		const detail = detailOf("running", {
-			runtime: {
-				firstStartedAt: null,
-				jobs: [
-					job({
-						startedAt: at("16:41:00"),
-						completedAt: at("16:44:00"),
-						processingStatus: "PENDING",
-					}),
-				],
-			},
+			firstStartedAt: at("16:41:00"),
+			runs: [run({ startedAt: at("16:41:00"), endedAt: at("16:44:00") })],
 		});
 		expect(traceBottleneck(lineage, REVIEW, detail, NOW)).toMatchObject({
 			kind: "waiting",
@@ -149,34 +140,18 @@ describe("traceBottleneck for the review itself", () => {
 		expect(detail.status).toBe("RUNNING");
 	});
 
-	it.each(["QUEUED", "RUNNING"] as const)(
-		"keeps execution open when a sibling invocation is %s",
-		(status) => {
-			const { lineage } = lineageStateCase("running");
-			const detail = detailOf("running", {
-				runtime: {
-					firstStartedAt: null,
-					jobs: [job({ processingStatus: "PENDING" }), job({ status, completedAt: null })],
-				},
-			});
-			expect(traceBottleneck(lineage, REVIEW, detail, NOW).title).not.toBe("Awaiting finalization");
-			expect(traceSpans(lineage, REVIEW, detail).some((entry) => entry.kind === "run")).toBe(false);
+	it.each([
+		{ state: "queued", startedAt: undefined, said: { title: "Review still open" } },
+		{
+			state: "running",
+			startedAt: at("17:48:00"),
+			said: { title: "Running", text: "It has been running for 12 min." },
 		},
-	);
-
-	it("keeps failed invocation processing distinct from review success", () => {
+	])("measures no run while another run is $state", ({ said, ...open }) => {
 		const { lineage } = lineageStateCase("running");
-		const detail = detailOf("running", {
-			runtime: {
-				firstStartedAt: null,
-				jobs: [job({ status: "FAILED", processingStatus: "FAILED" })],
-			},
-		});
-		expect(traceBottleneck(lineage, REVIEW, detail, NOW)).toMatchObject({
-			kind: "waiting",
-			title: "Processing failed",
-		});
-		expect(detail.status).toBe("RUNNING");
+		const detail = detailOf("running", { runs: [run({}), run({ ...open, endedAt: undefined })] });
+		expect(traceBottleneck(lineage, REVIEW, detail, NOW)).toMatchObject(said);
+		expect(traceSpans(lineage, REVIEW, detail).some((entry) => entry.kind === "run")).toBe(false);
 	});
 
 	it("says why a failed review stopped", () => {
@@ -187,30 +162,6 @@ describe("traceBottleneck for the review itself", () => {
 			text: REVIEW_STOP_REASON_SENTENCES.EXECUTION_FAILED,
 			tone: "destructive",
 		});
-	});
-
-	// Attempts count from 0, so the job's attempt 1 is its second slot; it is not a count of runs.
-	it("prefers the runtime job's error and names the attempt it stopped on", () => {
-		const { lineage } = lineageStateCase("failed");
-		const failedOn = (jobs: ReviewJob[]) =>
-			traceBottleneck(
-				lineage,
-				REVIEW,
-				detailOf("failed", {
-					stopReason: "EXECUTION_FAILED",
-					runtime: { firstStartedAt: null, jobs },
-				}),
-				NOW,
-			).text;
-		const failed = { status: "FAILED", errorMessage: "The diff could not be read" } as const;
-		expect(failedOn([job({ ...failed, attempt: 1 })])).toBe(
-			"The diff could not be read. It stopped on attempt 2.",
-		);
-		expect(failedOn([job({ ...failed, attempt: 0 })])).toBe("The diff could not be read.");
-		// Two jobs on their second slots are not four tries, nor one review's attempt 2.
-		expect(
-			failedOn([job({ ...failed, attempt: 1 }), job({ ...failed, id: "other", attempt: 1 })]),
-		).toBe("The diff could not be read.");
 	});
 
 	it("says a failed review without a known reason plainly", () => {
@@ -243,19 +194,19 @@ describe("traceBottleneck for the review itself", () => {
 		expect(bottleneckOf("timed-out")).toMatchObject({ kind: "failed", title: "Review timed out" });
 	});
 
-	it("names why a review was cancelled", () => {
+	it("names why a review was canceled", () => {
 		expect(bottleneckOf("cancelled")).toMatchObject({
-			title: "Review cancelled",
+			title: "Review canceled",
 			text: REVIEW_STOP_REASON_SENTENCES.CANCELLED_BY_ADMIN,
 		});
 	});
 
-	it("gives a partial scan's recorded reason and what its results cover", () => {
-		expect(bottleneckOf("scan-many-jobs")).toMatchObject({
+	it("gives a partial review's recorded reason and what its results cover", () => {
+		expect(bottleneckOf("many-jobs")).toMatchObject({
 			kind: "lost",
 			stage: "review",
 			title: "Partial review",
-			text: "The review’s budget was used up. Its observations cover only the work it reached.",
+			text: "The review’s budget was used up. Its observations and feedback cover only the practices it reviewed.",
 			tone: "warning",
 		});
 	});
@@ -422,33 +373,14 @@ describe("traceBottleneck where nothing was lost", () => {
 		const { lineage } = lineageStateCase("complete");
 		const detail = detailOf("complete", {
 			completedAt: at("15:52:00"),
-			runtime: {
-				firstStartedAt: null,
-				jobs: [job({ startedAt: at("15:45:00"), completedAt: at("15:52:00") })],
-			},
+			firstStartedAt: at("15:45:00"),
+			runs: [run({ startedAt: at("15:45:00"), endedAt: at("15:52:00") })],
 		});
 		const bottleneck = traceBottleneck(lineage, REVIEW, detail, NOW);
 		expect(bottleneck).toMatchObject({ kind: "slow", title: "Slow queue", span: "queue" });
 		expect(bottleneck.text).toBe("The review waited 2 h 10 min in the queue for capacity.");
 	});
 });
-
-const continued = (attempt: number) =>
-	detailOf("complete", {
-		createdAt: at("13:28:20"),
-		completedAt: at("13:46:57"),
-		runtime: {
-			firstStartedAt: null,
-			jobs: [
-				job({
-					attempt,
-					availableAt: at("13:43:10"),
-					startedAt: at("13:43:14"),
-					completedAt: at("13:46:57"),
-				}),
-			],
-		},
-	});
 
 describe("traceSpans", () => {
 	it("measures each stage from the record, in order, and marks a long wait", () => {
@@ -469,24 +401,11 @@ describe("traceSpans", () => {
 		});
 	});
 
-	/**
-	 * A continued review keeps one job, whose start is now its latest attempt's. Measured from the
-	 * request, that start would call the first attempt's whole work a queue.
-	 */
-	it("measures no queue or run once the job continued past its first attempt", () => {
-		const { lineage } = lineageStateCase("complete");
-		const kinds = (detail: ReviewDetail) =>
-			traceSpans(lineage, REVIEW, detail).map((entry) => [entry.kind, entry.text]);
-		expect(kinds(continued(0))).toContainEqual(["queue", "15 min"]);
-		expect(kinds(continued(1)).map(([kind]) => kind)).not.toContain("queue");
-		expect(kinds(continued(1)).map(([kind]) => kind)).not.toContain("run");
-	});
-
 	it("leaves out what the record cannot tell", () => {
 		const { lineage } = lineageStateCase("queued");
 		expect(traceSpans(lineage, REVIEW)).toStrictEqual([]);
-		const expired = lineageStateCase("expired-runtime");
-		const kinds = traceSpans(expired.lineage, REVIEW, expired.review).map((entry) => entry.kind);
+		const noRuns = lineageStateCase("without-runs");
+		const kinds = traceSpans(noRuns.lineage, REVIEW, noRuns.review).map((entry) => entry.kind);
 		expect(kinds).not.toContain("queue");
 		expect(kinds).not.toContain("run");
 	});

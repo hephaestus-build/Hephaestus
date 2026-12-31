@@ -39,12 +39,11 @@ class ScmWorkItemIndex {
             if (kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
                 long pull = Objects.requireNonNull(row.getParentSourceId());
                 var parentItem = writer.upsert(
-                        new ItemRegistration(repository.workspaceId(), ScmItemEvents.PULL_REQUEST, pull, parent, null));
+                        new ItemRegistration(repository.workspaceId(), ScmItemEvents.PULL_REQUEST, pull, parent));
                 writer.restore(parentItem.workspaceId(), parentItem.itemId());
                 parent = parentItem.itemId();
             }
-            var item = writer.upsert(
-                    new ItemRegistration(repository.workspaceId(), kind, row.getSourceId(), parent, null));
+            var item = writer.upsert(new ItemRegistration(repository.workspaceId(), kind, row.getSourceId(), parent));
             writer.restore(item.workspaceId(), item.itemId());
             registered.add(item);
         }

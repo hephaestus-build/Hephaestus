@@ -2,21 +2,17 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -28,7 +24,7 @@ import org.springframework.stereotype.Component;
 /**
  * Admits a review request against its workspace, or returns the review that an earlier request with the same request
  * key or event already recorded. It refuses a request with a conflicting body, one that the request policy, the
- * workspace state, the gate, an active scan, or the budget refuses.
+ * workspace state, the gate, or the budget refuses.
  */
 @Component
 @ConditionalOnServerRole
@@ -45,7 +41,6 @@ class ReviewRequestAdmission {
     private final ReviewModelBindings bindings;
     private final WorkspaceQueries workspaces;
     private final ReviewPlanner planner;
-    private final ActingItems acting;
 
     sealed interface Admission {
         record Replay(UUID reviewId) implements Admission {}
@@ -81,7 +76,7 @@ class ReviewRequestAdmission {
 
     Optional<UUID> replay(long workspaceId, UUID key, @Nullable String digest, ReviewKind kind) {
         return reviews.findByWorkspaceIdAndRequestKey(workspaceId, key).map(existing -> {
-            if (!Objects.equals(existing.getRequestDigest(), digest)) throw replayConflict(existing, kind);
+            if (!Objects.equals(existing.getRequestDigest(), digest)) throw replayConflict(kind);
             return existing.getId();
         });
     }
@@ -97,19 +92,23 @@ class ReviewRequestAdmission {
             if (prior.isPresent())
                 return new Admission.Replay(prior.orElseThrow().getId());
         }
-        // A trial writes nothing to the work, so it can read either import. Under the workspace lock, a change of the
-        // connection that acts comes before or after this check, and a review that started keeps its connection.
-        if (request.kind() != ReviewKind.TRIAL
-                && acting.of(request.workspaceId(), request.itemId())
-                        .filter(item -> item == request.itemId())
-                        .isEmpty())
-            throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                    ReviewRefusal.OTHER_CONNECTION,
-                    ReviewRequestReason.CONCURRENT_DUPLICATE);
+        if (request.bySession()) {
+            var same = reviews.findSameLook(
+                    request.workspaceId(), request.itemId(), Objects.requireNonNull(request.requestDigest()));
+            if (same.isPresent()) return new Admission.Replay(same.orElseThrow());
+        }
         // A trial can name a draft. Only its plan knows whether the pinned version needs a model.
         if (request.kind() == ReviewKind.ITEM) requireReadyModel(workspace, request.origin());
-        if (request.origin() == ReviewOrigin.REQUEST && request.kind() == ReviewKind.ITEM) {
+        if (request.bySession()) {
+            // The person quota counts no look, so this ends the chain of a result, a question and the next result.
+            if (reviews.countLooks(
+                            request.workspaceId(),
+                            request.itemId(),
+                            Objects.requireNonNull(request.version()).value())
+                    >= SessionReviews.LOOKS_PER_REVISION)
+                throw new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.LOOKS_USED, "This revision had all its looks.");
+        } else if (request.origin() == ReviewOrigin.REQUEST && request.kind() == ReviewKind.ITEM) {
             long requester = Objects.requireNonNull(request.requestedById());
             boolean board = items.find(request.workspaceId(), request.itemId())
                     .filter(item -> item.kind().isCapturedWork())
@@ -127,9 +126,10 @@ class ReviewRequestAdmission {
                             OWN_QUOTA_EXHAUSTED,
                             ReviewRequestReason.REQUESTER_QUOTA_EXHAUSTED);
             } else {
-                policy.refusal(workspace, request.itemId(), requester).ifPresent(reason -> {
-                    throw new ReviewRequestRefused(reason);
-                });
+                policy.refusal(workspace, request.itemId(), requester, request.question() != null)
+                        .ifPresent(reason -> {
+                            throw new ReviewRequestRefused(reason);
+                        });
             }
         }
         if (!workspace.active())
@@ -139,24 +139,9 @@ class ReviewRequestAdmission {
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, skip.refusal(), skip.eventReason());
         });
-        if (request.kind() == ReviewKind.SCAN) {
-            var active = reviews.findFirstByWorkspaceIdAndKindAndStatusInOrderByCreatedAtAsc(
-                    request.workspaceId(), ReviewKind.SCAN, List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING));
-            if (active.isPresent()) {
-                var refusal = new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.SCAN_ACTIVE,
-                        "A repository review is already active in this workspace.");
-                refusal.getBody()
-                        .setProperty("activeReviewId", active.orElseThrow().getId());
-                throw refusal;
-            }
-            var cap = request.budgetUsd();
-            if (cap == null || cap.signum() <= 0) throw ReviewRequestRejected.budgetUnavailable();
-        }
-        boolean available = budget.canRequest(request.workspaceId(), request.kind(), request.budgetUsd());
-        if (!available
-                && (request.kind() == ReviewKind.SCAN || request.kind() == ReviewKind.ITEM)
-                && !planner.hasProgramPractice(request.workspaceId())) throw ReviewRequestRejected.budgetUnavailable();
+        boolean available = budget.canRequest(request.workspaceId());
+        if (!available && request.kind() == ReviewKind.ITEM && !planner.hasProgramPractice(request.workspaceId()))
+            throw ReviewRequestRejected.budgetUnavailable();
         return new Admission.Admitted(items.require(request.workspaceId(), request.itemId()), available);
     }
 
@@ -182,11 +167,9 @@ class ReviewRequestAdmission {
         }
     }
 
-    private static ReviewRequestRejected replayConflict(Review prior, ReviewKind kind) {
+    private static ReviewRequestRejected replayConflict(ReviewKind kind) {
         if (kind == ReviewKind.TRIAL) return ReviewRequestRejected.trialRefused(TrialRefusal.REQUEST_CONFLICT);
-        var refusal = new ReviewRequestRejected(
+        return new ReviewRequestRejected(
                 ReviewRequestRejected.Reason.REQUEST_CONFLICT, "This request key has a different body.");
-        if (prior.getKind() == ReviewKind.SCAN) refusal.getBody().setProperty("reviewId", prior.getId());
-        return refusal;
     }
 }

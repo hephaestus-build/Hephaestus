@@ -101,8 +101,7 @@ A **GitHub App** reads the repositories, receives their webhooks, and posts feed
 
 ## 6. Connect an AI provider
 
-Practice reviews need sandboxes.
-The one-host install, `small.yaml` and `cluster.yaml` turn them on. `dev.yaml` runs no practice reviews.
+Practice reviews run in the [workflow runtime](./sandboxes), which each chart profile installs.
 
 1. Connect the provider, then price, enable, and share a model, as [Connect an AI provider](./ai-providers) describes.
 2. As a workspace admin, assign the model to **Practice reviews** on the **AI models** page of the workspace.
@@ -129,7 +128,7 @@ Everyone who can see the work can read its feedback comments.
 4. Open **Automated review**, and turn on **Start practice reviews**.
    You can turn it on when the model that you assigned in [Connect an AI provider](#6-connect-an-ai-provider) is ready.
 5. Turn on **Start requested reviews**. Follow [Turn on practice reviews](/user/practice-reviews#turn-on-practice-reviews) to tell the members first and to save the settings.
-6. From **Activity**, [request a review](/user/activity#request-a-review) on your own open, ready pull request in a controlled repository.
+6. From **Work**, [request a review](/user/activity#request-a-review) on your own open, ready pull request in a controlled repository.
    Use one with a known problem that the practice checks.
 7. When the review finishes, decide how you continue.
    If other people will use the instance, first do [Prepare an instance for production](./go-live-checklist). Its last stage turns off silent mode.

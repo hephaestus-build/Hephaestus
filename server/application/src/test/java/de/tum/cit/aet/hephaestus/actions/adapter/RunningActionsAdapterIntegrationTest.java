@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.actions.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.util.List;
 import java.util.UUID;
@@ -21,7 +21,7 @@ class RunningActionsAdapterIntegrationTest extends BaseIntegrationTest {
             @Autowired RunningActions running, @Autowired AgentActions actions, @Autowired JdbcTemplate jdbc) {
         String key = "key:" + UUID.randomUUID();
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.EMAIL,
+                EmailAdapter.KIND,
                 null,
                 "lane:" + UUID.randomUUID(),
                 key,

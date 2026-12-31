@@ -1,0 +1,181 @@
+package de.tum.cit.aet.hephaestus.reviews.runtime;
+
+import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
+
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class RunAuthority {
+    private final ReviewRequestTransactions transactions;
+    private final ReviewRepository reviews;
+    private final ReviewRunRepository runs;
+    private final ReviewTargetRepository targets;
+    private final ReviewAssignmentQuery assignments;
+    private final ReviewMemberAiPolicy policy;
+    private final Members members;
+    private final PracticeReviewCoverageService coverage;
+    private final WorkspaceQueries workspaces;
+
+    private final SavedTrialInputs saved;
+    private final StandingWorkspaceAccess admins;
+    private final ReviewWriteGuard guard;
+
+    record Locked(
+            Review review,
+            ReviewRun run,
+            List<ReviewTarget> targets,
+            Map<Long, ReviewAssignmentSnapshot> assignments,
+            Set<DataHandlingTier> models) {
+        RuntimeBinding binding() {
+            return RuntimeBinding.of(review, run.getRunId());
+        }
+
+        PinnedSources.Access access() {
+            return binding().access("run", run.getRunId()).forCase(review.getSavedCaseId());
+        }
+
+        ReviewTarget target(String id) {
+            return targets.stream()
+                    .filter(t -> t.getId().toString().equals(id))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("denied"));
+        }
+
+        ReviewAssignmentSnapshot assignment(ReviewTarget target) {
+            return Objects.requireNonNull(assignments.get(target.getPracticeId()));
+        }
+
+        void active() {
+            require(
+                    !review.getStatus().isTerminal() && !review.isCancelRequested() && run.getEndedAt() == null,
+                    "stale");
+        }
+    }
+
+    /** A late bill is still due after revocation. This path grants no read and no new purchase. */
+    <T> T settle(RuntimeBinding binding, Function<UUID, T> work) {
+        long ws = binding.workspace();
+        return transactions.writeOfWorkspace(ws, () -> {
+            var id = runs.review(ws, binding.run()).orElseThrow(() -> new IllegalArgumentException("denied"));
+            var review =
+                    reviews.lockByIdAndWorkspaceId(id, ws).orElseThrow(() -> new IllegalArgumentException("denied"));
+            require(binding.equals(RuntimeBinding.of(review, binding.run())), "denied");
+            return work.apply(id);
+        });
+    }
+
+    <T> T held(long workspace, UUID runId, Function<Locked, T> action) {
+        return transactions.writeOfWorkspace(workspace, () -> heldInScope(workspace, runId, action));
+    }
+
+    /** The caller already bound a board and its workspace in this transaction. */
+    <T> T heldInScope(long workspace, UUID runId, Function<Locked, T> action) {
+        if (!transactions.tryShareContext(workspace)) throw new IllegalStateException("Review authority is busy");
+        var reviewId = runs.review(workspace, runId).orElseThrow(() -> new IllegalArgumentException("denied"));
+        // A projection keeps the unlocked parent out of the persistence context.
+        // Account absorption can change a recipient between the first read and the lock.
+        var before = runs.audience(workspace, reviewId).orElseThrow(() -> new IllegalArgumentException("denied"));
+        var recipients = runs.people(workspace, reviewId);
+        Members.Audience audience;
+        if (before.getAudience() == ReviewAudience.BOARD) {
+            var requester = before.getRequestedById();
+            if (requester == null) throw new IllegalArgumentException("denied");
+            audience = new Members.Board(requester);
+        } else audience = recipients.isEmpty() ? new Members.Nobody() : new Members.People(recipients);
+        var answer =
+                members.mayServeHeld(new Members.Work(workspace, audience, ServingUse.REVIEW, before.getCreatedAt()));
+        if (answer instanceof ServingAnswer.Wait) throw new IllegalStateException("Review authority is busy");
+        if (!(answer instanceof ServingAnswer.Go go)) throw new IllegalArgumentException("denied");
+        require(!guard.holdsEndedVersion(workspace, reviewId), "gone");
+        var review = reviews.lockByIdAndWorkspaceId(reviewId, workspace).orElseThrow();
+        if (review.getAudience() != before.getAudience()
+                || !Objects.equals(review.getRequestedById(), before.getRequestedById())
+                || !recipients.equals(runs.people(workspace, reviewId)))
+            throw new IllegalStateException("Review recipients changed while locking");
+        if (review.getKind() == ReviewKind.TRIAL) {
+            var requester = review.getRequestedById();
+            require(
+                    requester != null && admins.mayAdminister(workspace, requester) && saved.available(review),
+                    "denied");
+            if (review.isSavedTrial())
+                require(review.getSavedCaseId() != null && review.getRuntimePin() != null, "gone");
+        }
+        var run = runs.findByWorkspaceIdAndRunId(workspace, runId).orElseThrow();
+        var selected = targets.findByWorkspaceIdAndReviewIdOrderById(workspace, reviewId).stream()
+                .filter(t -> t.getRunId().equals(runId))
+                .toList();
+        require(!selected.isEmpty(), "gone");
+        require(selected.stream().allMatch(target -> target.getItemId() == review.getItemId()), "stale");
+        var pinned = assignments.findForItem(
+                workspace,
+                reviewId,
+                review.getItemId(),
+                selected.stream().map(ReviewTarget::getPracticeId).distinct().toList());
+        var people = new HashSet<Long>();
+        for (var target : selected) {
+            var a = pinned.get(target.getPracticeId());
+            if (a == null
+                    || a.practice().practiceVersionId() != target.getPracticeVersionId()
+                    || !a.version().value().equals(review.getItemVersion()))
+                throw new IllegalArgumentException("stale");
+            var person = target.getPerson();
+            if (person != null) {
+                require(
+                        a.people().contains(person)
+                                && a.practice().about() != null
+                                && Objects.requireNonNull(a.practice().about())
+                                        .name()
+                                        .equals(target.getRole()),
+                        "denied");
+                people.add(person);
+            } else require(a.practice().about() == null, "denied");
+        }
+        var all = List.copyOf(pinned.values());
+        require(
+                policy.suppressedAssignment(workspace, reviewId, all) == null
+                        && !policy.requesterLeft(workspace, reviewId)
+                        && policy.permitsSharedWork(workspace, reviewId)
+                        && policy.permitsAi(workspace, reviewId, all),
+                "denied");
+        var workspaceFacts = workspaces.findById(workspace).orElseThrow();
+        var admission = coverage.admission(workspaceFacts);
+        require(
+                workspaceFacts.active()
+                        && coverage.admitsWork(workspace, admission.scope(), review.getItemId())
+                        && admission.eligible().containsAll(people)
+                        && people.stream().allMatch(admission.scope()::admitsPerson),
+                "denied");
+        var models = new HashSet<>(go.models());
+        models.retainAll(policy.modelsOfRequester(workspace, reviewId));
+        return action.apply(new Locked(review, run, selected, pinned, models));
+    }
+}

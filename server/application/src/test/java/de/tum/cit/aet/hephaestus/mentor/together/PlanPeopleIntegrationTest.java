@@ -1,0 +1,309 @@
+package de.tum.cit.aet.hephaestus.mentor.together;
+
+import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.FeedbackPlanPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentor.together.Answer.Done;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Result;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Send;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** A person claims an account that a plan names, and a person whom plans name is erased. */
+class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final UUID P1 = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID P2 = UUID.fromString("00000000-0000-0000-0000-000000000002");
+    private static final UUID P3 = UUID.fromString("00000000-0000-0000-0000-000000000003");
+
+    @Autowired
+    private ItemPlans plans;
+
+    @Autowired
+    private ItemSends sends;
+
+    @Autowired
+    private PeopleRegistryService people;
+
+    @Autowired
+    private FeedbackPlanPersonDataCatalog catalog;
+
+    @Autowired
+    private TogetherCalls together;
+
+    @Autowired
+    private SharedEventRecorder recorder;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    /** Reads and writes the rows of every workspace, which the application cannot. */
+    private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    private long ws;
+    private long item;
+    private long maya;
+    private long jonas;
+    private String work;
+
+    @BeforeEach
+    void setUpItem() {
+        User author = persistUser("people-maya");
+        ws = createWorkspace("people", "Hephaestus", "people-org", AccountType.ORG, author)
+                .getId();
+        maya = accountId(author);
+        jonas = accountId(persistUser("people-jonas"));
+        jdbc.update("UPDATE account SET status='ACTIVE' WHERE id IN (?,?)", maya, jonas);
+        item = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',7101,now())"
+                        + " RETURNING id",
+                Long.class,
+                ws));
+        work = Sessions.work(item);
+    }
+
+    @Test
+    void shouldGiveTheEntriesOfAnUnclaimedAccountToThePersonWhoClaimsIt() {
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(ensureGitLabProvider().getId()),
+                UUID.randomUUID().toString(),
+                null);
+        long unclaimed = people.ensureHuman(identity, "Not signed in yet").requireAccountId();
+        String before = People.toolAccount(unclaimed);
+        review(found(P1, before), found(P2, People.person(jonas)));
+        assertThat(send("w1", new EntryKey(P1, before, Place.WORK), key(P2, jonas, Place.WORK)))
+                .isInstanceOf(Done.class);
+
+        together.appears(ws, work, List.of(before, People.person(jonas)));
+
+        people.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
+
+        assertThat(subjectsOf(work)).containsExactlyInAnyOrder(People.person(maya), People.person(jonas));
+        assertThat(told(work))
+                .extracting(SessionSubject::subject, SessionSubject::now)
+                .containsExactly(tuple(before, People.person(maya)));
+
+        assertThat(plans.picture(ws, item).entries())
+                .extracting(Entry::key, Entry::state)
+                .contains(
+                        tuple(key(P1, maya, Place.WORK), Entry.State.SAYING),
+                        tuple(key(P2, jonas, Place.WORK), Entry.State.SAYING));
+        assertThat(textsOnTheItem()).noneMatch(text -> text.contains(before));
+        // The send that had started for the account ends on the person's entry, and it is told only once.
+        sends.attempt(ws, item, "w1");
+        sends.receipt(ws, item, "w1", "comment-1");
+        assertThat(plans.picture(ws, item).entries())
+                .filteredOn(entry -> entry.key().person().equals(People.person(maya)))
+                .extracting(Entry::key, Entry::state)
+                .containsExactly(tuple(key(P1, maya, Place.WORK), Entry.State.SAID));
+    }
+
+    @Test
+    void shouldLeaveNothingOfAnErasedPersonAndKeepWhatTheOthersAreTold() {
+        String mentor = Sessions.mentor(ws, maya);
+        review(found(P1, People.person(maya)), found(P2, People.person(jonas)), found(P3, People.toolAccount(maya)));
+        assertThat(send("w1", key(P1, maya, Place.WORK), key(P2, jonas, Place.WORK)))
+                .isInstanceOf(Done.class);
+        assertThat(send("w2", new EntryKey(P3, People.toolAccount(maya), Place.WORK)))
+                .isInstanceOf(Done.class);
+        plans.advise(ws, item, "a1", mentor, maya, new ItemPlans.Word(Advice.Kind.WAIT, "She is away.", null, true));
+        plans.quiet(ws, "q1", mentor, maya, Instant.now().plus(1, ChronoUnit.DAYS));
+        // The end of the Mentor would take its advice too, so only the row that says so is here.
+        owner.update(
+                "INSERT INTO feedback_plan_ended_session(item_id,workspace_id,session) VALUES (?,?,?)",
+                item,
+                ws,
+                mentor);
+        owner.update(
+                "INSERT INTO session_item_read(item_id,workspace_id,session,n) VALUES (?,?,?,1)", item, ws, mentor);
+        owner.update("INSERT INTO send_pass(item_id,workspace_id,sender,n) VALUES (?,?,?,1)", item, ws, mentor);
+        together.appears(ws, work, List.of(People.person(maya), People.person(jonas)));
+        owner.update(
+                "INSERT INTO session_person(workspace_id,session,subject) VALUES (?,?,?)",
+                ws,
+                work,
+                People.toolAccount(maya));
+        together.appears(ws, mentor, List.of(People.person(jonas)));
+        var person = new PersonScope(maya, List.of(), List.of());
+
+        assertThat(catalog.contributors())
+                .allSatisfy(contributor -> transactions.executeWithoutResult(_ -> {
+                    owners.ofJob(maya);
+                    var store = (PersonDataCatalog.Store) contributor;
+                    var selected = store.select(person);
+                    assertThat(selected.rows()).as(store.store()).isNotEmpty();
+                    assertThat(store.export(selected, person)).as(store.store()).hasSameSizeAs(selected.rows());
+                    assertThat(store.erase(selected, person))
+                            .as(store.store())
+                            .isEqualTo(selected.rows().size());
+                    assertThat(store.left(person).rows()).as(store.store()).isEmpty();
+                }));
+
+        assertThat(textsOnTheItem())
+                .noneMatch(text -> text.contains("|" + maya + "|")
+                        || text.contains(People.toolAccount(maya))
+                        || text.contains(mentor)
+                        || text.contains("briefing:" + maya)
+                        || text.startsWith(maya + " wants"));
+        assertThat(subjectsOf(work)).containsExactly(People.person(jonas));
+        assertThat(subjectsOf(mentor)).isEmpty();
+        assertThat(told(work))
+                .extracting(SessionSubject::subject, SessionSubject::now)
+                .containsExactlyInAnyOrder(tuple(People.person(maya), null), tuple(People.toolAccount(maya), null));
+        // The person's own Mentor ends as a whole.
+        assertThat(told(mentor)).isEmpty();
+        Picture left = plans.picture(ws, item);
+        assertThat(left.problems()).extracting(Problem::id).containsExactly(P2);
+        sends.attempt(ws, item, "w1");
+        sends.receipt(ws, item, "w1", "comment-1");
+        assertThat(plans.picture(ws, item).entries())
+                .extracting(Entry::key, Entry::state)
+                .contains(tuple(key(P2, jonas, Place.WORK), Entry.State.SAID));
+        assertThat(owner.queryForList("SELECT intent_key FROM send_intent WHERE item_id = ?", String.class, item))
+                .containsExactly("w1");
+    }
+
+    @Test
+    void shouldGiveTheEntriesOfAnAccountToItsPersonAtTheFirstSignIn() {
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(ensureGitLabProvider().getId()),
+                UUID.randomUUID().toString(),
+                null);
+        long unclaimed = people.ensureHuman(identity, "Not signed in yet").requireAccountId();
+        String before = People.toolAccount(unclaimed);
+        String person = People.person(unclaimed);
+        review(found(P1, before));
+        together.appears(ws, work, List.of(before));
+
+        assertThat(people.claim(identity)).isEqualTo(unclaimed);
+
+        assertThat(plans.picture(ws, item).entries())
+                .extracting(entry -> entry.key().person())
+                .containsOnly(person);
+        assertThat(owner.queryForList("SELECT account_id FROM feedback_plan WHERE item_id = ?", Long.class, item))
+                .containsOnly(unclaimed);
+        assertThat(textsOnTheItem()).noneMatch(text -> text.contains(before));
+        assertThat(subjectsOf(work)).containsExactly(person);
+        assertThat(told(work))
+                .extracting(SessionSubject::subject, SessionSubject::now)
+                .containsExactly(tuple(before, person));
+    }
+
+    @Test
+    void shouldCorrectASessionThatNotesAnAccountUnderItsFormerName() {
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(ensureGitLabProvider().getId()),
+                UUID.randomUUID().toString(),
+                null);
+        long joined = people.ensureHuman(identity, "Not signed in yet").requireAccountId();
+        people.absorbUnclaimed(verifiedClaim(maya, joined, identity));
+
+        together.appears(ws, work, List.of(People.toolAccount(jonas), People.toolAccount(joined)));
+
+        assertThat(subjectsOf(work)).containsExactly(People.person(jonas));
+        // Nothing says any more who took over the joined account, so the session forgets that note.
+        assertThat(told(work))
+                .extracting(SessionSubject::subject, SessionSubject::now)
+                .containsExactlyInAnyOrder(
+                        tuple(People.toolAccount(jonas), People.person(jonas)),
+                        tuple(People.toolAccount(joined), null));
+    }
+
+    @Test
+    void shouldTellASessionThatNotesSomebodyWhoseRemovalStartedToForgetThem() {
+        jdbc.update("UPDATE account SET status='DELETING', deleted_at=now() WHERE id=?", maya);
+
+        together.appears(ws, work, List.of(People.person(maya), People.person(jonas)));
+
+        assertThat(subjectsOf(work)).containsExactly(People.person(jonas));
+        assertThat(told(work))
+                .extracting(SessionSubject::subject, SessionSubject::now)
+                .containsExactly(tuple(People.person(maya), null));
+    }
+
+    private List<@Nullable String> subjectsOf(String session) {
+        return owner.queryForList(
+                "SELECT subject FROM session_person WHERE workspace_id = ? AND session = ?", String.class, ws, session);
+    }
+
+    private List<SessionSubject> told(String session) {
+        return recorder.stream(SessionSubject.class, SessionSubject::session, session)
+                .toList();
+    }
+
+    /** Every text of the item's rows that can name a person or a session. */
+    private List<String> textsOnTheItem() {
+        List<String> texts = new ArrayList<>();
+        for (String sql : List.of(
+                "SELECT person FROM feedback_plan WHERE item_id = ?",
+                "SELECT unnest(covers || depends_on || by_session) FROM send_intent WHERE item_id = ?",
+                "SELECT unnest(touches || news_id || what || by_session) FROM item_news WHERE item_id = ?",
+                "SELECT session FROM feedback_plan_ended_session WHERE item_id = ?",
+                "SELECT session FROM session_item_read WHERE item_id = ?",
+                "SELECT sender FROM send_pass WHERE item_id = ?")) {
+            texts.addAll(owner.query(sql, (row, _) -> Objects.requireNonNullElse(row.getString(1), ""), item));
+        }
+        return texts;
+    }
+
+    private void review(Result... results) {
+        plans.reviewCompleted(ws, item, "review-1", "A", List.of(results));
+    }
+
+    private static Result found(UUID problem, String person) {
+        return new Result(problem, List.of(person), true, false, false, null, null);
+    }
+
+    private Answer<Intent> send(String key, EntryKey... covers) {
+        Map<EntryKey, String> words = new LinkedHashMap<>();
+        for (EntryKey cover : covers) {
+            words.put(cover, "words of " + cover.problem());
+        }
+        return sends.send(
+                ws,
+                item,
+                new Send(
+                        key,
+                        work,
+                        Intent.Kind.TELL,
+                        List.of(covers),
+                        List.of(Touch.briefing(covers[0].person())),
+                        plans.picture(ws, item).n(),
+                        String.join(". ", words.values()),
+                        null,
+                        words));
+    }
+
+    private static EntryKey key(UUID problem, long person, Place place) {
+        return new EntryKey(problem, People.person(person), place);
+    }
+}

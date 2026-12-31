@@ -3,15 +3,17 @@ import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { createInputController } from "@ui-sdk/core/input";
 // oxlint-disable-next-line no-restricted-imports -- React detaches and reattaches a ref callback whose identity changes. The observer must survive a render.
 import { useCallback, useState } from "react";
-import { conversationSearchSchema } from "@/areas/mentor/lib/conversation-search";
+import { conversationSearchSchema } from "@/areas/mentoring/lib/conversation-search";
+import { InlineLink } from "@/components/ui/inline-link";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
-import { ConversationMenu } from "@/areas/mentor/conversation/ConversationMenu";
-import { ConversationTopLine } from "@/areas/mentor/conversation/ConversationTopLine";
-import { pixelsPerRem, ThreadPanel } from "@/areas/mentor/conversation/ThreadPanel";
-import { useDeleteConversation } from "@/areas/mentor/hooks/use-conversation";
-import { useConversationLive } from "@/areas/mentor/hooks/use-conversation-live";
+import { ConversationMenu } from "@/areas/mentoring/conversation/ConversationMenu";
+import { ConversationTopLine } from "@/areas/mentoring/conversation/ConversationTopLine";
+import { pixelsPerRem, ThreadPanel } from "@/areas/mentoring/conversation/ThreadPanel";
+import { useDeleteConversation } from "@/areas/mentoring/hooks/use-conversation";
+import { useConversationLive } from "@/areas/mentoring/hooks/use-conversation-live";
+import { useAskedSubject } from "@/areas/mentoring/lib/question-subject";
 import { WorkspaceConversationNotice } from "@/areas/workspaces/onboarding/WorkspaceConversationNotice";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
@@ -32,7 +34,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/conversat
 	staticData: { surface: "fullscreen" },
 	validateSearch: conversationSearchSchema,
 	// A draft, an open thread and the live stream belong to one workspace.
-	remountDeps: ({ params }) => params.workspaceSlug,
+	remountDeps: ({ params, search }) => [params.workspaceSlug, search.conversation],
 	// Usually a cache hit, since the workspace gate fetched this on the way in; when the gate's
 	// fetch failed, a cold-load outage reaches the router error surface rather than a skeleton.
 	loader: async ({ context, params }) =>
@@ -51,7 +53,8 @@ function ConversationPage() {
 	const { isAdmin } = useWorkspaceAccess();
 	const preference = useSuspenseQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
 	const notice = conversationNotice(preference.data);
-	const { thread, entry } = Route.useSearch();
+	const { thread, entry, conversation } = Route.useSearch();
+	const room = conversation === "main" ? undefined : conversation;
 	const { href: returnTo, state } = useLocation();
 	const setSearch = useSearchState();
 	const [reply] = useState(createInputController);
@@ -73,7 +76,7 @@ function ConversationPage() {
 		observer.observe(element);
 		return () => observer.disconnect();
 	}, []);
-	const livePaused = useConversationLive(workspaceSlug);
+	const livePaused = useConversationLive(workspaceSlug, room);
 	const replyInThread = (id: string) => {
 		void setSearch((previous) => ({ ...previous, thread: id, entry: undefined }), {
 			state: { replyInThread: true },
@@ -82,8 +85,9 @@ function ConversationPage() {
 	const closeThread = () => {
 		void setSearch((previous) => ({ ...previous, thread: undefined, entry: undefined }));
 	};
-	const deletion = useDeleteConversation(workspaceSlug, closeThread);
+	const deletion = useDeleteConversation(workspaceSlug, closeThread, room);
 	const canAsk = notice === undefined;
+	const { subject } = useAskedSubject(workspaceSlug);
 	const workspacePath = `/w/${encodeURIComponent(workspaceSlug)}`;
 	const home = { path: workspacePath, name: "workspace home" };
 	const profile =
@@ -103,7 +107,16 @@ function ConversationPage() {
 						/>
 					}
 					workspaceName={workspace?.displayName}
-					menu={<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />}
+					menu={
+						<div className="flex items-center gap-2">
+							<InlineLink
+								render={<Link to="/w/$workspaceSlug/mentor" params={{ workspaceSlug }} />}
+							>
+								Activity
+							</InlineLink>
+							<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />
+						</div>
+					}
 				/>
 				{notice ? (
 					<WorkspaceConversationNotice
@@ -117,8 +130,10 @@ function ConversationPage() {
 				)}
 				<h2 className="sr-only">Your conversation</h2>
 				<MainConversation
+					room={room}
 					workspaceSlug={workspaceSlug}
 					canAsk={canAsk}
+					subject={subject}
 					livePaused={livePaused}
 					jumpTo={thread === undefined ? entry : undefined}
 					threadActions={(id) => ({
@@ -126,7 +141,7 @@ function ConversationPage() {
 							<Link
 								to="/w/$workspaceSlug/conversation"
 								params={{ workspaceSlug }}
-								search={{ thread: id }}
+								search={{ thread: id, conversation }}
 								resetScroll={false}
 							/>
 						),
@@ -142,6 +157,7 @@ function ConversationPage() {
 					onClose={closeThread}
 				>
 					<ThreadConversation
+						room={room}
 						workspaceSlug={workspaceSlug}
 						parentEntryId={thread}
 						canAsk={canAsk}

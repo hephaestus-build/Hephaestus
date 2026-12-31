@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { groupKey } from "@/integrations/gitlab/people";
-import { factsOf } from "@/integrations/places/people";
+import { factsOf } from "@/integrations/people/structure";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { directoryOf } from "./people-fixtures";
 
@@ -48,10 +48,10 @@ describe("People directory", () => {
 				id: "unlinked",
 				name: "Selected name",
 				avatarUrl: "https://example.org/a.png",
-				accounts: [{ key: account.key, places: [] }],
+				accounts: [{ key: account.key, structures: [] }],
 			},
 		]);
-		expect(data.places).toStrictEqual([]);
+		expect(data.structures).toStrictEqual([]);
 	});
 
 	it("keeps the keys of a member in three organizations and an unlinked namesake", () => {
@@ -101,12 +101,12 @@ describe("People directory", () => {
 		expect(directory.people[0]?.accounts).toMatchObject([
 			{
 				key: "source/actor?1",
-				places: ["alpha", "beta", "gamma"].map((id) => `github.organization.${id}`),
+				structures: ["alpha", "beta", "gamma"].map((id) => `github.organization.${id}`),
 				host: undefined,
 			},
 		]);
 		expect(directory.people[1]?.accounts[0]?.host).toBe("git.example.org");
-		expect(directory.places.map((root) => root.members[0]?.roleName)).toStrictEqual([
+		expect(directory.structures.map((root) => root.members[0]?.roleName)).toStrictEqual([
 			"Owner",
 			"Owner",
 			"Owner",
@@ -114,7 +114,7 @@ describe("People directory", () => {
 	});
 
 	it("builds GitHub's tree from its own lists: teams under their parent, repositories in both", () => {
-		const { places } = directoryOf(
+		const { structures } = directoryOf(
 			{
 				github: {
 					organizations: [{ ...organization("1"), name: "Atlas", server: "git.example.org" }],
@@ -138,8 +138,8 @@ describe("People directory", () => {
 			},
 			[],
 		);
-		const [atlas, orphan] = places;
-		expect(places.map((root) => root.key)).toStrictEqual([
+		const [atlas, orphan] = structures;
+		expect(structures.map((root) => root.key)).toStrictEqual([
 			"github.organization.1",
 			"github.team.7",
 		]);
@@ -175,7 +175,7 @@ describe("People directory", () => {
 			},
 		);
 		expect(data.people[0]?.accountId).toBeUndefined();
-		const members = new Map(data.places.map((root) => [root.name, root.members[0]]));
+		const members = new Map(data.structures.map((root) => [root.name, root.members[0]]));
 		expect(members.get("visitors")).toMatchObject({ origin: "DIRECT", from: undefined });
 		expect(members.get("lab")).toMatchObject({ origin: "INVITED", from: "visitors" });
 		expect(members.get("other")).toStrictEqual({
@@ -221,7 +221,7 @@ describe("People directory", () => {
 			},
 		];
 		const data = directoryOf(structures, [row], { chosen, gitlab: read });
-		const nested = data.places[0]?.children[0];
+		const nested = data.structures[0]?.children[0];
 		expect(nested?.kind).toBe("SUBGROUP");
 		expect(nested?.holds.map((held) => held.name)).toStrictEqual(["cluster"]);
 		expect(nested?.members).toStrictEqual([
@@ -243,8 +243,12 @@ describe("People directory", () => {
 			[row],
 			{ chosen },
 		);
-		expect(limited.places[0]).toMatchObject({ name: "parent", membersVisible: false, members: [] });
-		expect(limited.places[0]?.children[0]?.members[0]).toMatchObject({
+		expect(limited.structures[0]).toMatchObject({
+			name: "parent",
+			membersVisible: false,
+			members: [],
+		});
+		expect(limited.structures[0]?.children[0]?.members[0]).toMatchObject({
 			origin: "INHERITED",
 			from: undefined,
 		});
@@ -275,8 +279,8 @@ describe("People directory", () => {
 			},
 		);
 		expect(data.people.map((row) => row.id)).toStrictEqual(["member/1"]);
-		expect(data.places.map((root) => root.name)).toStrictEqual(["gamma", "beta"]);
-		expect(data.places.flatMap((root) => root.members)).toStrictEqual([]);
-		expect(data.people[0]?.accounts[0]?.places).toStrictEqual([]);
+		expect(data.structures.map((root) => root.name)).toStrictEqual(["gamma", "beta"]);
+		expect(data.structures.flatMap((root) => root.members)).toStrictEqual([]);
+		expect(data.people[0]?.accounts[0]?.structures).toStrictEqual([]);
 	});
 });

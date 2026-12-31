@@ -1,0 +1,102 @@
+package de.tum.cit.aet.hephaestus.reviews.review;
+
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCause;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQuestion;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+/**
+ * No person asks for another look, so the AI choices of the people of the work decide, as for a review that an event
+ * starts. The gate, the budget and the state of the workspace apply as for every requested review.
+ */
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class SessionReviews implements AnotherLook {
+    /** Each look reads the whole item again, and its result can lead the session to the next question. */
+    static final int LOOKS_PER_REVISION = 3;
+
+    private static final String NOT_REVIEWED = "No practice reviews this item now.";
+    private static final String UNREADABLE = "Hephaestus cannot read the item now.";
+
+    private final ReviewRepository reviews;
+    private final ProductItemQuery items;
+    private final ReviewService service;
+
+    @Override
+    public Answer request(Look look) {
+        if (look.question().length() > ReviewQuestion.MAX_LENGTH)
+            return new Answer.Refused("The question is too long. Ask one short question.");
+        var key = key(look);
+        // The first answer to this call can be lost. The item can have a newer revision since.
+        var prior = reviews.findByWorkspaceIdAndRequestKey(look.workspace(), key);
+        if (prior.isPresent()) return new Answer.Asked(prior.orElseThrow().getId());
+        ItemSnapshot pinned;
+        try {
+            var item = items.require(look.workspace(), look.item());
+            // A board is reviewed at a version that a person sent.
+            if (item.kind().isCapturedWork()) return new Answer.Refused(NOT_REVIEWED);
+            pinned = items.pin(item, null);
+        } catch (EntityNotFoundException gone) {
+            throw new SecurityException(gone);
+        } catch (ItemCaptureException unavailable) {
+            return new Answer.Refused(UNREADABLE);
+        }
+        String current = pinned.version().value();
+        if (look.revision() != null && !look.revision().equals(current))
+            return new Answer.Refused(
+                    "The item has a newer revision, %s. Read its results before you ask about it.".formatted(current));
+        try {
+            return new Answer.Asked(service.request(ReviewRequest.builder()
+                    .workspaceId(look.workspace())
+                    .itemId(look.item())
+                    .kind(ReviewKind.ITEM)
+                    .version(pinned.version())
+                    .origin(ReviewOrigin.REQUEST)
+                    .requestKey(key)
+                    .requestDigest(new CanonicalDigest()
+                            .add(Long.toString(look.item()))
+                            .add(current)
+                            .add(look.question())
+                            .hex())
+                    .practiceIds(List.of())
+                    .cause(new ReviewCause(ReviewCause.Source.SESSION, look.session(), look.root()))
+                    .question(new ReviewQuestion(look.question(), List.of()))
+                    .build()));
+        } catch (ReviewRequestRejected rejected) {
+            return new Answer.Refused(
+                    switch (rejected.reason()) {
+                        case LOOKS_USED ->
+                            "Hephaestus already took %d looks at this revision. Decide on what their results say."
+                                    .formatted(LOOKS_PER_REVISION);
+                        case ITEM_INELIGIBLE -> NOT_REVIEWED;
+                        default -> "A review cannot start now. Go on without it.";
+                    });
+        } catch (ItemCaptureException unavailable) {
+            return new Answer.Refused(UNREADABLE);
+        }
+    }
+
+    private static UUID key(Look look) {
+        var call = new CanonicalDigest()
+                .add(look.session())
+                .add(look.key())
+                .addNullable(look.revision())
+                .add(look.question())
+                .hex();
+        return UUID.nameUUIDFromBytes(call.getBytes(StandardCharsets.UTF_8));
+    }
+}

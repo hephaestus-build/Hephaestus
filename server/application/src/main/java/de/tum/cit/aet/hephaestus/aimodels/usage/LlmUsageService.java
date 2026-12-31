@@ -4,8 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -31,7 +29,6 @@ public class LlmUsageService {
     private final LlmBudgetService llmBudgetService;
 
     private final AuditLog configAudit;
-    private final AgentRuns runs;
 
     /** Display-only; no number it produces is ever compared against a budget. */
     private final FxRateLookup fxRateLookup;
@@ -42,14 +39,12 @@ public class LlmUsageService {
             WorkspaceBudgets workspaceBudgets,
             LlmBudgetService llmBudgetService,
             AuditLog configAudit,
-            AgentRuns runs,
             FxRateLookup fxRateLookup) {
         this.usageRepository = usageRepository;
         this.workspaceQueries = workspaceQueries;
         this.workspaceBudgets = workspaceBudgets;
         this.llmBudgetService = llmBudgetService;
         this.configAudit = configAudit;
-        this.runs = runs;
         this.fxRateLookup = fxRateLookup;
     }
 
@@ -154,9 +149,6 @@ public class LlmUsageService {
                         change.previousLimit(),
                         LlmBudgetChoice.of(change.previousLimit(), change.previousUnlimitedOrigin())),
                 new OwnProviderLlmBudgetSnapshot(monthlyBudgetUsd, LlmBudgetChoice.chosen(monthlyBudgetUsd))));
-        // A raised cap takes effect on the next claim rather than up to an hour later. A run released under a lowered
-        // cap is held again at its next claim.
-        runs.releaseHolds(workspaceId, AgentRunHold.BUDGET);
     }
 
     /**

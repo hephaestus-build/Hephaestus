@@ -72,7 +72,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLab
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
@@ -169,7 +169,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ActiveConnections sourceConnections;
 
     @Autowired
-    private RepositoryMonitorCommands repositoryMonitors;
+    private RepositoryMonitors repositoryMonitors;
 
     @Autowired
     private RepositoryToMonitorRepository repositoryToMonitorRepository;
@@ -458,7 +458,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             jdbcTemplate.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", removed.getId());
         });
         owner.update(
-                "INSERT INTO stopped_repository (workspace_id, connection_id, provider_id, native_id) VALUES (?, ?, ?, 7001)",
+                "INSERT INTO gitlab.stopped_project (workspace_id, connection_id, provider_id, native_id) VALUES (?, ?, ?, 7001)",
                 removed.getId(),
                 WorkspaceTestFixtures.sourceId(removed.getId()),
                 ensureGitLabProvider().getId());
@@ -498,7 +498,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         Workspace stoppedFirst = createGitLabWorkspaceWithData("stop-then-purge");
         var purgeWaits = meetings.meet(
-                Tx.stopping(() -> stopProject(stoppedFirst), "INSERT INTO stopped_repository"),
+                Tx.stopping(() -> stopProject(stoppedFirst), "INSERT INTO gitlab.stopped_project"),
                 Tx.running(() -> workspaceLifecycleService.purgeWorkspace(stoppedFirst.getWorkspaceSlug())));
 
         assertThat(purgeWaits.secondWaited()).isTrue();
@@ -510,7 +510,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var stopWaits = meetings.meet(
                 Tx.stopping(
                         () -> workspaceLifecycleService.purgeWorkspace(purgedFirst.getWorkspaceSlug()),
-                        "delete from stopped_repository sr1_0 where"),
+                        "delete from gitlab.stopped_project sp1_0 where"),
                 Tx.running(() -> stopProject(purgedFirst)));
 
         assertThat(stopWaits.secondWaited()).isTrue();
@@ -534,7 +534,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var syncWaits = meetings.meet(
                 Tx.stopping(
                         () -> workspaceLifecycleService.purgeWorkspace(purgedFirst.getWorkspaceSlug()),
-                        "delete from stopped_repository sr1_0 where"),
+                        "delete from gitlab.stopped_project sp1_0 where"),
                 Tx.running(() -> followAsASyncDoes(purgedFirst)));
 
         // A sync does not wait for a purge that holds the workspace. It gives up and follows nothing.
@@ -566,7 +566,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static List<@Nullable Long> stoppedBy(JdbcTemplate owner, Workspace workspace) {
         return owner.queryForList(
-                "SELECT native_id FROM stopped_repository WHERE workspace_id = ?", Long.class, workspace.getId());
+                "SELECT native_id FROM gitlab.stopped_project WHERE workspace_id = ?", Long.class, workspace.getId());
     }
 
     private void insertMessage(Long workspaceId, String slackTs, String slackThreadTs, Instant ingestedAt) {
@@ -677,8 +677,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var work = modelFixtures.work(workspace, "history-" + ws, "chat.thread", 1L);
         // The item foreign key must permit removal of a child and its parent in the same statement.
         jdbcTemplate.update("""
-                INSERT INTO item(workspace_id, kind, parent_id, path)
-                VALUES (?, 'chat.message', ?, 'reply')
+                INSERT INTO item(workspace_id, kind, parent_id, source_id)
+                VALUES (?, 'chat.message', ?, 2)
                 """, ws, work.item().getId());
         var result = modelFixtures.resultWithProblem(work, accountId, "Review", "Problem");
         modelFixtures.feedback(result, FeedbackDestination.CONVERSATION, FeedbackState.READY, "Guidance");

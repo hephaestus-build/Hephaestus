@@ -38,6 +38,7 @@ The manifest sets these addresses:
 | `settings.interactivity.request_url` | `https://<host>/webhooks/slack/interactivity` | Slack sends the buttons that members press in the App Home tab. |
 
 If you already installed the app, add `group_deleted` to its bot event subscriptions to receive private channel deletions.
+Also add `member_left_channel`. Without it, the nightly sync of the workspace removes a person who left a channel from the member list.
 
 ## Set the Helm values and Secret keys
 
@@ -98,11 +99,11 @@ After that, the server ignores the client ID and secret of the chart for account
 5. Activate one channel, as [Integrations](/user/integrations) describes.
    The channel shows **Activating** until Slack confirms the announcement of Hephaestus in the channel.
    Hephaestus reads no message of the channel before that confirmation.
-   Then the channel shows **Monitoring**, and Hephaestus reads its messages.
+   Then Hephaestus reads its messages, and the channel shows **Active** after the first import.
    It also reads earlier messages within the [message retention period](./data-retention.mdx).
    It leaves out the earlier messages of people who are no longer in the channel.
    If Slack cannot confirm the announcement, the channel shows **Activation failed**.
-   Select **Retry activation** in the actions menu of the channel.
+   Select **Activate…** for the channel, then **Retry activation**.
 
 Hephaestus starts a history sync when an admin activates a channel.
 If a server stops during that sync, another server can continue the job.
@@ -164,19 +165,20 @@ The row `HephaestusInboxFailedEvent` in the [runbook](./production-operations-ru
 
 ## What the app can read
 
-The manifest asks for these bot scopes, and Hephaestus uses no other scope:
+The manifest asks for these bot scopes:
 
 | Scope | Use |
 | --- | --- |
 | `chat:write` | Answers in direct messages and channel announcements |
 | `im:history` | Direct messages with their edits and deletions |
 | `channels:history`, `groups:history` | Messages in the public and private channels that a workspace admin activates |
-| `channels:read`, `groups:read` | The channel list for the channel picker, and channel names |
+| `channels:read`, `groups:read` | The channel list for the channel picker, channel names, and the members of a channel |
 | `channels:join` | A workspace admin adds a public channel from the picker. |
 | `users:read` | A Slack user's display name and current membership in the Slack workspace |
 
 Account linking uses the user scopes `openid`, `profile` and `email`.
-Hephaestus reads no reactions.
+The manifest does not ask for `reactions:read` and `files:read`.
+If you add them to your app, a thread in Hephaestus also shows the number of reactions, and the type and size of attached files.
 
 When a later release needs another scope, its release notes say so.
 Then apply the new manifest to the app, and a workspace admin selects **Reconnect Slack** in each workspace.

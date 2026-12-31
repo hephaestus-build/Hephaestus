@@ -3,6 +3,7 @@ import type {
 	ReviewPractice,
 	ReviewTrace,
 	ReviewTraceFeedbackOnWork,
+	ReviewTraceContent,
 } from "@/api/types.gen";
 import { PlannedPracticeList } from "@/areas/reviews/practice-trace/PlannedPracticeList";
 import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
@@ -30,7 +31,6 @@ import {
 	hasOneObservation,
 	onlyObservation,
 	plannedPractice,
-	readsManyFiles,
 	type TracedObservation,
 } from "./review-practices";
 import { ReviewListLink } from "./ReviewListLink";
@@ -75,13 +75,7 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 			<PlannedPracticeList
 				practices={review.practices.map((practice) => ({
 					...plannedPractice(review, practice),
-					detail: (
-						<PracticeDetail
-							review={review}
-							practice={practice}
-							observation={content === null ? undefined : onlyObservation(content, practice)}
-						/>
-					),
+					detail: observationDetail(content, practice),
 				}))}
 				practiceLink={(practiceSlug) => (
 					<ReviewRecordLink entry={practiceLevel(practiceSlug)} single />
@@ -133,22 +127,9 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 	);
 }
 
-function PracticeDetail({
-	review,
-	practice,
-	observation,
-}: {
-	review: ReviewDetail;
-	practice: ReviewPractice;
-	observation: TracedObservation | undefined;
-}) {
-	const files = readsManyFiles(review, practice) ? itemCountsLine(practice) : "";
-	return (
-		<>
-			{observation !== undefined && <Observation {...observation} />}
-			{files !== "" && <span className="block text-xs text-muted-foreground">Files: {files}</span>}
-		</>
-	);
+function observationDetail(content: ReviewTraceContent | null, practice: ReviewPractice) {
+	const observation = content === null ? undefined : onlyObservation(content, practice);
+	return observation && <Observation {...observation} />;
 }
 
 function Observation({ result, onWork, onPracticePage }: TracedObservation) {
@@ -199,18 +180,4 @@ function Observation({ result, onWork, onPracticePage }: TracedObservation) {
 function deliveryLabel({ state, deliveredAt }: ReviewTraceFeedbackOnWork): string {
 	const partial = isPartialDelivery({ destination: "ON_WORK", state, deliveredAt });
 	return definitionFor(partial ? OWN_DELIVERY_STATE_DEFS : DELIVERY_STATE_DEFS, state).label;
-}
-
-function itemCountsLine({ itemCounts }: ReviewPractice): string {
-	const { reviewed, withheld, notReviewed, listed } = itemCounts;
-	const counts: { count: number; label: string }[] = [
-		{ count: reviewed, label: "reviewed" },
-		{ count: withheld, label: "withheld" },
-		{ count: notReviewed, label: "not reviewed" },
-		{ count: listed, label: "listed" },
-	];
-	return counts
-		.filter(({ count }) => count > 0)
-		.map(({ count, label }) => `${formatNumber(count)} ${label}`)
-		.join(", ");
 }

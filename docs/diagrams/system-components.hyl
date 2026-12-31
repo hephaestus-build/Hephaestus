@@ -33,13 +33,9 @@ umlDiagram(showComponentKeyword = false) {
         pos = apos(600, 260)
         width = 260
     }
-    component("Agent control") layout {
-        pos = apos(0, 500)
-        width = 180
-    }
-    component("Sandbox gateway") layout {
-        pos = apos(580, 500)
-        width = 180
+    component("Runtime connection") layout {
+        pos = apos(300, 500)
+        width = 220
     }
     p0 = server.port(0.6543)
     server.provides("/api", 0.6543, dist = 40, namePos = [47, 0])
@@ -56,25 +52,15 @@ umlDiagram(showComponentKeyword = false) {
     p2 -- `Integration adapters` with {
         over = start(0.25).line(end(0.8462))
     }
-    p3 = server.port(0.3457)
-    server.requires("Kubernetes API", 0.3457, dist = 40, namePos = [89, 0])
-    p3 -- `Agent control` with {
-        over = start(0.75).line(end(0.25))
+    p3 = server.port(0.27926)
+    server.provides("/internal/runtime", 0.27926, dist = 40, namePos = [-100, 0])
+    p3 -- `Runtime connection` with {
+        over = start(0.75).line(end(0.30682))
     }
-    p4 = server.port(0.2101)
-    server.provides("/internal/agent", 0.2101, dist = 40, namePos = [-93, 0])
-    p4 -- `Sandbox gateway` with {
-        over = start(0.75).line(end(0.3472))
-    }
-    p6 = server.port(0.1968)
-    server.provides("/internal/llm", 0.1968, dist = 40, namePos = [0, 34])
-    p6 -- `Sandbox gateway` with {
-        over = start(0.75).line(end(0.2778))
-    }
-    p5 = server.port(0.1835)
-    server.requires("model API", 0.1835, dist = 40, namePos = [68, 0])
-    p5 -- `Sandbox gateway` with {
-        over = start(0.75).line(end(0.2083))
+    p4 = server.port(0.25266)
+    server.requires("runtime API", 0.25266, dist = 40, namePos = [78, 0])
+    p4 -- `Runtime connection` with {
+        over = start(0.75).line(end(0.19318))
     }
     mcs = `Conversation`.provides("ConversationService", 0.6806, dist = 92, namePos = [112, 32])
     `Web API`.requires(0.3194, mcs)
@@ -102,22 +88,19 @@ umlDiagram(showComponentKeyword = false) {
     `Conversation`.requires(0, actionsL)
     actionsR = `Action outbox`.provides("AgentActions", 0, dist = 40, namePos = [0, 32])
     `Review pipeline`.requires(0.5, actionsR)
-    runs = `Agent control`.provides("AgentRuns", 0, dist = 90, namePos = [0, 32])
-    `Sandbox gateway`.requires(0.5, runs)
-    convRuns = `Conversation`.requires(0.3194, dist = 30)
-    convRuns dependsOn runs with {
-        over = start(0).line(apos(-50, 430)).line(apos(180, 430)).line(end(0.75))
+    runtime = `Runtime connection`.provides("RuntimeClient", 0.5, dist = 60, namePos = [0, 32])
+    convRuntime = `Conversation`.requires(0.3194, dist = 30)
+    convRuntime dependsOn runtime with {
+        over = start(0).line(apos(-50, 430)).line(apos(130, 430)).line(end(0.75))
     }
-    pipeRuns = `Review pipeline`.requires(0.2885, dist = 30)
-    pipeRuns dependsOn runs with {
-        over = start(0).line(apos(560, 430)).line(apos(180, 430)).line(end(0.75))
+    pipeRuntime = `Review pipeline`.requires(0.2885, dist = 30)
+    pipeRuntime dependsOn runtime with {
+        over = start(0).line(apos(560, 430)).line(apos(130, 430)).line(end(0.75))
     }
-    pipeKind = `Review pipeline`.provides("SandboxRunKind", 0.2308, dist = 55, namePos = [89, 0])
-    `Sandbox gateway`.requires(0.8056, pipeKind)
-    convKind = `Conversation`.provides("SandboxRunKind", 0.1944, dist = 55, namePos = [89, 0])
-    gwConv = `Sandbox gateway`.requires(0.7708, dist = 30)
-    gwConv dependsOn convKind with {
-        over = start(0).line(apos(595, 402)).line(apos(40, 402)).line(end(0.25))
+    callbacks = `Conversation`.provides("SessionCallbacks", 0.1944, dist = 55, namePos = [89, 0])
+    runtimeCallbacks = `Runtime connection`.requires(0.75, dist = 25)
+    runtimeCallbacks dependsOn callbacks with {
+        over = start(0).line(apos(300, 402)).line(apos(40, 402)).line(end(0.25))
     }
     feedbackSend = `Review pipeline`.provides("ActionAdapter", 0.3558, dist = 60, namePos = [0, 30])
     outboxFeedback = `Action outbox`.requires(0.25, dist = 25)

@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import java.time.Instant;
 import java.util.Collection;
@@ -107,9 +107,9 @@ public class FeedbackDeliveryPolicy {
         for (var held : basis) {
             switch (held) {
                 case Results.Held.MarkedIncorrect _ -> marked = true;
-                case Results.Held.Ended end -> {
+                case Results.Held.Lapsed lapsed -> {
                     ended = true;
-                    workChanged |= end.reason() == ResultEndReason.WORK_CHANGED;
+                    workChanged |= lapsed.reason() == NoLongerHolds.WORK_CHANGED;
                 }
                 // The gate refuses each migrated result, with or without its text, so this reason adds nothing here.
                 case Results.Held.Emptied _ -> {}
@@ -119,13 +119,14 @@ public class FeedbackDeliveryPolicy {
             }
         }
         var evaluated = gate.evaluate(row, FeedbackCheckStage.COMPOSITION);
-        // The gate reads results that this transaction can have loaded before it held them, so it can miss an end.
+        // Reviews answered under its locks, so its answer decides, also when the gate read the results otherwise.
         var check = record(row, ended ? evaluated.withEndedResult(workChanged) : evaluated);
+        // A copy on the work that rests on a marked result names the mark, whatever stops the others.
+        if (marked && row.getDestination() == FeedbackDestination.ON_WORK)
+            copies.withholdIncorrect(row.getWorkspaceId(), row.getId());
         if (!check.allowed()) {
             withhold(row, Objects.requireNonNull(check.reason()));
         } else if (row.getDestination() == FeedbackDestination.ON_WORK) {
-            // The piece has a copy that rests on no marked result; the others end, as a later mark ends them.
-            if (marked) copies.withholdIncorrect(row.getWorkspaceId(), row.getId());
             var automatic = check(row, FeedbackCheckStage.AUTOMATIC);
             if (!automatic.allowed()) withhold(row, Objects.requireNonNull(automatic.reason()));
             else if (!sendQueue.queueBySeal(row, deadline)) withhold(row, FeedbackStopReason.ITEM_NOT_VISIBLE);

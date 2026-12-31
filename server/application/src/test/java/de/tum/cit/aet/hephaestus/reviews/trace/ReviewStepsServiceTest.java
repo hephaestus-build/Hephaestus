@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunHistory;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -46,7 +47,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -65,6 +66,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         when(own.followed(1L, 3L, id)).thenReturn(page);
         var steps = mock(ReviewStepQuery.class);
         var service = new ReviewStepsService(
+                mock(RunHistory.class),
                 mock(ReviewSummaryQueryService.class),
                 steps,
                 people,
@@ -89,6 +91,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         when(reviews.requireForTrialReader(1L, id, 2L)).thenReturn(review);
         var steps = mock(ReviewStepQuery.class);
         var service = new ReviewStepsService(
+                mock(RunHistory.class),
                 reviews,
                 steps,
                 mock(ReviewItemRepository.class),
@@ -125,6 +128,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         when(steps.ofReview(1L, id)).thenReturn(List.of(kept));
         when(steps.one(1L, id, call)).thenReturn(Optional.of(kept));
         var service = new ReviewStepsService(
+                mock(RunHistory.class),
                 reviews,
                 steps,
                 mock(ReviewItemRepository.class),
@@ -146,10 +150,10 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         assertThat(service.ofReview(1L, id, 2L).calls()).containsExactly(opened.call());
     }
 
-    /** The work of a trial can link issues that a reader of the work cannot open. */
+    /** The work of a trial can link issues that a reader of the work cannot open, and the work itself can close. */
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldShowTheContentsOfATrialOnlyToAReaderWhoMayReadAllThatItQuotes(boolean quotes) {
+    @CsvSource({"true, true", "false, true", "true, false"})
+    void shouldShowTheContentsOfATrialOnlyToAReaderWhoMayReadAllThatItQuotes(boolean quotes, boolean opens) {
         var id = UUID.randomUUID();
         var call = UUID.randomUUID();
         var job = UUID.randomUUID();
@@ -172,8 +176,9 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         var access = mock(WorkReadAccess.class);
         when(access.permitsTrialQuotes(review, 2L)).thenReturn(quotes);
         var work = mock(OpenWork.class);
-        lenient().when(work.opens(eq(1L), any(), eq(3L))).thenReturn(true);
+        lenient().when(work.opens(eq(1L), any(), eq(3L))).thenReturn(opens);
         var service = new ReviewStepsService(
+                mock(RunHistory.class),
                 reviews,
                 steps,
                 mock(ReviewItemRepository.class),
@@ -191,10 +196,11 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 .build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(token));
         try {
-            var state = quotes ? ContentState.KEPT : ContentState.HIDDEN;
+            boolean shown = quotes && opens;
+            var state = shown ? ContentState.KEPT : ContentState.HIDDEN;
             var opened = service.one(1L, id, call, 2L);
             assertThat(opened.call().contentState()).isEqualTo(state);
-            assertThat(opened.answer() != null).isEqualTo(quotes);
+            assertThat(opened.answer() != null).isEqualTo(shown);
             assertThat(service.ofReview(1L, id, 2L).calls())
                     .singleElement()
                     .satisfies(row -> assertThat(row.contentState()).isEqualTo(state));
@@ -289,6 +295,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         var privateCalls = mock(PrivateFeedbackCalls.class);
         when(privateCalls.readable(1L, 2L, List.of(callId))).thenReturn(Set.of());
         var service = new ReviewStepsService(
+                mock(RunHistory.class),
                 mock(ReviewSummaryQueryService.class),
                 steps,
                 mock(ReviewItemRepository.class),
@@ -375,6 +382,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
 
     private static ReviewStepsService own(ReviewStepQuery steps, OwnItemTraceQueryService own) {
         return new ReviewStepsService(
+                mock(RunHistory.class),
                 mock(ReviewSummaryQueryService.class),
                 steps,
                 mock(ReviewItemRepository.class),
@@ -404,6 +412,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ReviewRefDTO.class),
                 List.of(),
                 results,
-                new ReviewLiveDTO(status, false, null, rows, null));
+                new ReviewLiveDTO(status, false, null, rows, null),
+                List.of(),
+                List.of());
     }
 }

@@ -152,6 +152,8 @@ erDiagram
         UUID conversation_turn_id FK
         TEXT provenance
         TIMESTAMPTZ removal_asked_at
+        TEXT chat_locator
+        TEXT chat_earlier
     }
 
     FeedbackCopyLocation {
@@ -159,7 +161,7 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
         UUID copy_id "NOT NULL"
         TEXT locator "NOT NULL"
-        TIMESTAMPTZ recorded_at "NOT NULL"
+        TIMESTAMPTZ recorded_at
         BIGINT person_account_id FK
         VARCHAR(16) provider_type
         VARCHAR(1024) provider_origin
@@ -177,6 +179,62 @@ erDiagram
         TEXT note
         VARCHAR(64) content_digest
         TIMESTAMPTZ decided_at "NOT NULL"
+    }
+
+    FeedbackPlan {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID problem_id PK,FK
+        TEXT person PK
+        BIGINT account_id FK
+        VARCHAR(8) place PK
+        VARCHAR(8) state "NOT NULL"
+        TEXT held
+        TEXT receipt
+        BOOLEAN owes "NOT NULL"
+        BOOLEAN took_back "NOT NULL"
+        BOOLEAN unsure "NOT NULL"
+        BOOLEAN elsewhere "NOT NULL"
+        TEXT reason
+        VARCHAR(16) because
+    }
+
+    FeedbackPlanAdvice {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT account_id PK,FK
+        VARCHAR(8) kind "NOT NULL"
+        TEXT text
+        TEXT until
+        BIGINT n "NOT NULL"
+    }
+
+    FeedbackPlanEndedSession {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        TEXT session PK
+    }
+
+    FeedbackPlanProblem {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID problem_id PK
+        VARCHAR(16) state "NOT NULL"
+        INTEGER version "NOT NULL"
+        TEXT revision "NOT NULL"
+        BOOLEAN personal "NOT NULL"
+        BOOLEAN serious "NOT NULL"
+        ARRAY places "NOT NULL"
+        ARRAY names "NOT NULL"
+    }
+
+    FeedbackPreference {
+        UUID id PK
+        BIGINT account_id FK,UK "NOT NULL"
+        TEXT on_kind UK
+        TEXT on_id UK
+        TEXT words "NOT NULL"
+        ARRAY joined_ids "NOT NULL"
     }
 
     FeedbackResponse {
@@ -207,51 +265,32 @@ erDiagram
         BIGINT workspace_id FK,UK "NOT NULL"
     }
 
-    MentorAttempt {
-        UUID id PK,UK
-        UUID request_id FK "NOT NULL"
-        INTEGER request_version "NOT NULL"
-        VARCHAR(16) work_class "NOT NULL"
-        VARCHAR(16) state "NOT NULL"
-        VARCHAR(32) end_reason
-        INTEGER claims "NOT NULL"
-        BIGINT lease_epoch "NOT NULL"
-        UUID lease_token
-        TIMESTAMPTZ leased_until
-        TIMESTAMPTZ due_at "NOT NULL"
-        TIMESTAMPTZ deadline "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ ended_at
-        BIGINT route_workspace_id
-        BIGINT route_model_id
-        BIGINT route_connection_id
-        BIGINT workspace_id FK,UK "NOT NULL"
-        VARCHAR(16) route_model_catalog
-        BIGINT board_id FK,UK "NOT NULL"
-    }
-
-    MentorAttemptBasi {
-        UUID attempt_id PK,FK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        TIMESTAMPTZ oldest_edge_at
-        TIMESTAMPTZ recorded_at "NOT NULL"
-        BIGINT board_id FK,UK "NOT NULL"
-    }
-
-    MentorAttemptBasisEdge {
-        UUID attempt_id PK,FK
-        INTEGER ordinal PK
+    ItemNew {
+        BIGINT item_id PK,FK,UK
         BIGINT workspace_id FK "NOT NULL"
-        VARCHAR(16) kind "NOT NULL"
-        VARCHAR(64) ref_id "NOT NULL"
-        VARCHAR(64) ref_revision
-        TIMESTAMPTZ ref_at
-        BIGINT board_id FK "NOT NULL"
+        BIGINT n PK
+        TEXT news_id UK "NOT NULL"
+        TEXT what "NOT NULL"
+        ARRAY touches "NOT NULL"
+        VARCHAR(8) stops "NOT NULL"
+        TEXT by_session
     }
 
-    MentorBoardOwner {
-        BIGINT workspace_id PK,FK
-        BIGINT board_id PK,FK
+    ItemNewsHead {
+        BIGINT item_id PK,FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT n "NOT NULL"
+        TEXT revision "NOT NULL"
+    }
+
+    LearningGoal {
+        UUID id PK
+        BIGINT account_id FK "NOT NULL"
+        TEXT words "NOT NULL"
+        TEXT started_by "NOT NULL"
+        TEXT state "NOT NULL"
+        BIGINT revision "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
     }
 
     MentorCheckIn {
@@ -276,41 +315,6 @@ erDiagram
         BIGINT revision "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at "NOT NULL"
-    }
-
-    MentorEvent {
-        UUID id PK
-        VARCHAR(32) kind "NOT NULL"
-        UUID request_id FK
-        VARCHAR(16) disposition "NOT NULL"
-        VARCHAR(32) reason
-        TIMESTAMPTZ occurred_at "NOT NULL"
-        TIMESTAMPTZ received_at "NOT NULL"
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID review_id FK,UK
-        UUID job_id
-        VARCHAR(64) admission_digest
-        BIGINT board_id FK "NOT NULL"
-    }
-
-    MentorRequest {
-        UUID id PK,UK
-        INTEGER version "NOT NULL"
-        VARCHAR(16) state "NOT NULL"
-        TIMESTAMPTZ opened_at "NOT NULL"
-        TIMESTAMPTZ deadline "NOT NULL"
-        VARCHAR(32) end_reason
-        TIMESTAMPTZ settled_at
-        BIGINT workspace_id FK,UK "NOT NULL"
-        VARCHAR(16) kind "NOT NULL"
-        UUID event_id UK
-        UUID review_id FK
-        VARCHAR(32) work_outcome
-        VARCHAR(32) advice_outcome
-        VARCHAR(32) contact_outcome
-        VARCHAR(32) post_outcome
-        VARCHAR(32) work_refusal
-        BIGINT board_id FK,UK "NOT NULL"
     }
 
     MentoringPlan {
@@ -350,6 +354,20 @@ erDiagram
         TIMESTAMPTZ published_at "NOT NULL"
     }
 
+    OwnNote {
+        UUID id PK
+        BIGINT account_id FK,UK "NOT NULL"
+        TEXT text "NOT NULL"
+        BIGINT revision "NOT NULL"
+        ARRAY joined_ids "NOT NULL"
+    }
+
+    PersonQuiet {
+        BIGINT workspace_id PK,FK
+        BIGINT account_id PK,FK
+        TIMESTAMPTZ quiet_until "NOT NULL"
+    }
+
     PersonalGoal {
         BIGINT account_id PK,FK
         UUID goal_id UK
@@ -375,6 +393,48 @@ erDiagram
         VARCHAR(16) state "NOT NULL"
         VARCHAR(32) reason
         TIMESTAMPTZ changed_at "NOT NULL"
+    }
+
+    SendIntent {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        TEXT intent_key PK,UK
+        TEXT by_session "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        ARRAY covers "NOT NULL"
+        ARRAY depends_on "NOT NULL"
+        BIGINT seen "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        TEXT reason
+        TEXT receipt
+    }
+
+    SendPass {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        TEXT sender PK
+        BIGINT n "NOT NULL"
+    }
+
+    Session {
+        TEXT address PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT account_id FK
+        TEXT state "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    SessionItemRead {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        TEXT session PK
+        BIGINT n "NOT NULL"
+    }
+
+    SessionPerson {
+        BIGINT workspace_id PK,FK
+        TEXT session PK
+        TEXT subject PK
     }
 
     SlackChannelConsentEvent {
@@ -403,6 +463,14 @@ erDiagram
         BIGINT author_account_id FK
         BIGINT connection_id FK,UK
         JSONB current_details
+    }
+
+    SlackChannelMember {
+        BIGINT workspace_id PK,FK "NOT NULL"
+        BIGINT connection_id PK,FK "NOT NULL"
+        VARCHAR(32) slack_team_id PK,FK "NOT NULL"
+        VARCHAR(32) slack_channel_id PK,FK "NOT NULL"
+        VARCHAR(32) slack_user_id PK "NOT NULL"
     }
 
     SlackMonitoredChannel {
@@ -512,9 +580,9 @@ erDiagram
     Connection["Connection · Connections"]
     Item["Item · Work"]
     Membership["Membership · Workspaces"]
-    Problem["Problem · Reviews"]
     Result["Result · Reviews"]
     Review["Review · Reviews"]
+    Sighting["Sighting · Reviews"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
@@ -523,10 +591,10 @@ erDiagram
     ConversationEntry ||--|| Conversation : references
     AgentRun ||--|| ConversationTurn : has
     Workspace ||--|| FeedbackSetting : has
-    MentorAttempt ||--|| MentorAttemptBasi : references
+    Item ||--|| ItemNewsHead : has
     Account ||--|| MentorContactSetting : has
-    Review ||--|| MentorEvent : has
     MentoringPlanVersion ||--|| MentoringPlan : has
+    Account ||--|| OwnNote : has
     Account ||--|| PersonalGoal : has
 
     %% One-to-Many relationships
@@ -557,17 +625,20 @@ erDiagram
     Account ||--o{ FeedbackDecision : has
     Feedback ||--o{ FeedbackDecision : has
     Workspace ||--o{ FeedbackDecision : has
+    Account ||--o{ FeedbackPlan : has
+    ItemNewsHead ||--o{ FeedbackPlan : has
+    FeedbackPlanProblem ||--o{ FeedbackPlan : references
+    Account ||--o{ FeedbackPlanAdvice : has
+    ItemNewsHead ||--o{ FeedbackPlanAdvice : has
+    ItemNewsHead ||--o{ FeedbackPlanEndedSession : has
+    ItemNewsHead ||--o{ FeedbackPlanProblem : has
+    Account ||--o{ FeedbackPreference : has
     Feedback ||--o{ FeedbackResponse : has
     Workspace ||--o{ FeedbackResponse : has
     FeedbackCopy ||--o{ FeedbackThreadResolution : has
-    CapturedWork ||--o{ MentorAttempt : references
-    MentorRequest ||--o{ MentorAttempt : references
-    MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : references
+    ItemNewsHead ||--o{ ItemNew : has
+    Account ||--o{ LearningGoal : has
     Account ||--o{ MentorCheckIn : has
-    CapturedWork ||--o{ MentorEvent : references
-    MentorRequest ||--o{ MentorEvent : references
-    CapturedWork ||--o{ MentorRequest : references
-    Review ||--o{ MentorRequest : has
     Workspace ||--o{ MentoringPlan : has
     Account ||--o{ MentoringPlanPerson : has
     MentoringPlan ||--o{ MentoringPlanPerson : has
@@ -576,8 +647,15 @@ erDiagram
     MentoringPlan ||--o{ MentoringPlanVersion : has
     Account ||--o{ ReviewFeedback : reviewed
     Review ||--o{ ReviewFeedback : reviewed
+    ItemNewsHead ||--o{ SendIntent : has
+    ItemNewsHead ||--o{ SendPass : has
+    Account ||--o{ Session : has
+    Workspace ||--o{ Session : has
+    ItemNewsHead ||--o{ SessionItemRead : has
+    Workspace ||--o{ SessionPerson : has
     Account ||--o{ SlackChannelConsentEvent : has
     Workspace ||--o{ SlackChannelConsentEvent : has
+    SlackMonitoredChannel ||--o{ SlackChannelMember : references
     Membership ||--o{ SlackMessage : references
     SlackMonitoredChannel ||--o{ SlackMessage : references
     Workspace ||--o{ SlackMessage : has
@@ -592,15 +670,15 @@ erDiagram
     ConversationEntry ||--o{ TextSource : has
     Feedback ||--o{ TextSource : feedback_id
     Feedback ||--o{ TextSource : feedback_id
-    Problem ||--o{ TextSource : has
+    Sighting ||--o{ TextSource : references
     Result ||--o{ TextSource : result_id
     Result ||--o{ TextSource : result_id
     ConversationTurn ||--o{ TextSource : has
     Workspace ||--o{ TextSource : has
 
     %% Many-to-Many relationships
-    CapturedWork }o--o{ MentorBoardOwner : references
-    Workspace }o--o{ MentorBoardOwner : has
+    Account }o--o{ PersonQuiet : has
+    Workspace }o--o{ PersonQuiet : has
     Account }o--o{ WorkCopyGeneration : has
     Workspace }o--o{ WorkCopyGeneration : has
 
@@ -617,7 +695,8 @@ erDiagram
     class Connection referenceEntity
     class Item referenceEntity
     class Membership referenceEntity
-    class Problem referenceEntity
     class Result referenceEntity
     class Review referenceEntity
+    class Sighting referenceEntity
     class Workspace referenceEntity
+    class Session metadataEntity

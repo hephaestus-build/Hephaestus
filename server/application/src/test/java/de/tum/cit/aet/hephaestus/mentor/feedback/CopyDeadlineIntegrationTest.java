@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.actions.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.actions.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -53,7 +54,8 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
             assertThat(copy.getWriteStartedAt()).isNull();
             assertThat(copy.getLastError()).isEqualTo(detail);
         });
-        assertThat(read.detail(workspace.getId(), feedbackId).copies())
+        assertThat(read.detail(workspace.getId(), feedbackId, QuoteAccess.CLOSED)
+                        .copies())
                 .hasSize(2)
                 .allSatisfy(copy -> {
                     assertThat(copy.state()).isEqualTo(FeedbackCopyState.FAILED);
@@ -341,7 +343,7 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
     }
 
     @Test
-    void shouldGiveOnlyTheSealsOwnSendADeadline() {
+    void shouldGiveOnlyTheReviewsOwnSendADeadline() {
         sealedAgo(Duration.ofMinutes(30));
         prepare(false);
         assertThat(newestExpiry()).isNotNull();
@@ -391,7 +393,7 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
                 workspace.getId()));
     }
 
-    /** Records the review's seal that long ago; a review keeps its first seal. */
+    /** Records the review's first result that long ago; a review keeps this time. */
     private void sealedAgo(Duration age) {
         assertThat(jdbc.update(
                         "UPDATE review SET sealed_at = now() - make_interval(secs => ?) WHERE id = ? AND sealed_at IS NULL",

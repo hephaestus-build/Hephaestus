@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
@@ -55,7 +54,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -150,9 +148,6 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConversationTurnClaims claims;
-
-    @Autowired
-    private ConversationContextPathBuilder paths;
 
     @Autowired
     private ProductItemDirectoryQuery itemDirectory;
@@ -329,7 +324,11 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         documents.saveAndFlush(document);
         long itemId = Objects.requireNonNull(
                 jdbc.queryForObject("""
-                INSERT INTO item (workspace_id,kind,source_id,connection_id,source_tool) VALUES (?,'docs.document',?,?,'OUTLINE') RETURNING id
+                WITH added AS (
+                    INSERT INTO item (workspace_id,kind,source_id,source_tool) VALUES (?,'docs.document',?,'OUTLINE')
+                    RETURNING id,workspace_id,source_tool)
+                INSERT INTO item_connection(item_id,workspace_id,connection_id,source_tool)
+                SELECT id,workspace_id,?,source_tool FROM added RETURNING item_id
                 """, Long.class, workspaceId, document.getId(), connection.getId()));
         return new OwnedAnswer(
                 member,
@@ -617,7 +616,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                         null,
                         null));
         var later = claims.claimNext().orElseThrow();
-        paths.forTurn(workspaceId, later.getId(), ZoneOffset.UTC);
+        claims.read(later);
         turns.end(
                 workspaceId,
                 later.getId(),
@@ -855,7 +854,11 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         documents.saveAndFlush(document);
         long itemId = Objects.requireNonNull(
                 jdbc.queryForObject("""
-                INSERT INTO item (workspace_id,kind,source_id,connection_id,source_tool) VALUES (?,'docs.document',?,?,'OUTLINE') RETURNING id
+                WITH added AS (
+                    INSERT INTO item (workspace_id,kind,source_id,source_tool) VALUES (?,'docs.document',?,'OUTLINE')
+                    RETURNING id,workspace_id,source_tool)
+                INSERT INTO item_connection(item_id,workspace_id,connection_id,source_tool)
+                SELECT id,workspace_id,?,source_tool FROM added RETURNING item_id
                 """, Long.class, workspace.getId(), document.getId(), connection.getId()));
         return copyInConversation(document, connection, accountId, itemId, copies);
     }
@@ -891,7 +894,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         List<JsonNode> ending = List.of(tool, reply);
         if (copies == Copies.EDGE) {
             // The handoff binds the archive's document, and the attempt opens the archive file.
-            paths.forTurn(workspaceId, turn.getId(), ZoneOffset.UTC);
+            claims.read(turn);
             new TransactionTemplate(transactionManager)
                     .executeWithoutResult(status -> assertThat(context.bindSources(
                                     workspaceId,

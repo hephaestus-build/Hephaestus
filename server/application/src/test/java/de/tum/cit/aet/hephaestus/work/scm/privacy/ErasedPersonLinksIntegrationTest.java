@@ -20,24 +20,23 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.WorkActors;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThreadRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.WorkActors;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ToolPersonRows;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -46,7 +45,6 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -79,6 +77,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     private static final long REPOSITORY_ID = 961880002L;
     private static final long ERASED_ID = 961880003L;
     private static final long OTHER_ID = 961880004L;
+    private static final long ISSUE_OFFSET = 5_000_000_000L;
     private static final Instant CREATED = Instant.parse("2026-11-01T10:00:00Z");
     private static final Instant BEFORE_ERASURE = Instant.parse("2026-11-02T10:00:00Z");
     private static final Instant AFTER_ERASURE = Instant.parse("2026-11-03T10:00:00Z");
@@ -128,6 +127,9 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     private ScmRestrictedIdentitySweep sweep;
 
     @Autowired
+    private List<ToolPersonRows> tools;
+
+    @Autowired
     private ErasureRequestRows requestRows;
 
     @Autowired
@@ -141,9 +143,6 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkActors workActors;
-
-    @Autowired
-    private TeamRepository teams;
 
     @Autowired
     private PullRequestReviewThreadRepository threads;
@@ -276,7 +275,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         long threadId = 961_880_100L;
         new SchemaRowSeeder(jdbc)
                 .insert(
-                        "pull_request_review_thread",
+                        "github.review_thread",
                         Map.of(
                                 "id", threadId,
                                 "native_id", threadId,
@@ -297,9 +296,8 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                     .isNotNull();
             // The erasure clears both links in its own transaction and commits while the session is still open.
             CompletableFuture.runAsync(() -> {
-                        jdbc.update(
-                                "UPDATE pull_request_review_thread SET resolved_by_id = NULL WHERE id = ?", threadId);
-                        jdbc.update("UPDATE issue SET merged_by_id = NULL WHERE id = ?", pullRequestId);
+                        jdbc.update("UPDATE github.review_thread SET resolved_by_id = NULL WHERE id = ?", threadId);
+                        jdbc.update("UPDATE github.pull_request SET merged_by_id = NULL WHERE id = ?", pullRequestId);
                     })
                     .join();
             thread.setResolvedAt(AFTER_ERASURE);
@@ -307,7 +305,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         });
 
         assertThat(jdbc.queryForMap(
-                        "SELECT resolved_by_id, resolved_at FROM pull_request_review_thread WHERE id = ?", threadId))
+                        "SELECT resolved_by_id, resolved_at FROM github.review_thread WHERE id = ?", threadId))
                 .as("the resolver stays cleared and the session's change lands")
                 .containsEntry("resolved_by_id", null)
                 .doesNotContainEntry("resolved_at", null);
@@ -339,10 +337,10 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
             assertThat(count(link.getKey(), link.getValue(), erased))
                     .as("the erased person's " + link.getKey())
                     .isZero();
-        assertThat(count("issue_assignee", "user_id", other))
+        assertThat(count("github.issue_assignee", "user_id", other))
                 .as("the assignee row keeps the other person")
                 .isEqualTo(1L);
-        assertThat(count("pull_request_requested_reviewers", "user_id", other))
+        assertThat(count("github.requested_reviewer", "user_id", other))
                 .as("the reviewer row keeps the other person")
                 .isEqualTo(1L);
     }
@@ -375,7 +373,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         long threadId = 961_880_101L;
         new SchemaRowSeeder(jdbc)
                 .insert(
-                        "pull_request_review_thread",
+                        "github.review_thread",
                         Map.of(
                                 "id",
                                 threadId,
@@ -397,8 +395,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
             thread.setResolvedAt(AFTER_ERASURE);
             threads.saveAndFlush(thread);
             assertThat(jdbc.queryForMap(
-                            "SELECT resolved_by_id, resolved_at FROM pull_request_review_thread WHERE id = ?",
-                            threadId))
+                            "SELECT resolved_by_id, resolved_at FROM github.review_thread WHERE id = ?", threadId))
                     .as("the update names no resolver and keeps the rest of the change")
                     .containsEntry("resolved_by_id", null)
                     .doesNotContainEntry("resolved_at", null);
@@ -422,17 +419,16 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
             var pullRequest = pullRequestRows.findById(pullRequestId).orElseThrow();
             var person = users.findById(erasedUser).orElseThrow();
             pullRequest.getAssignees().add(person);
-            Map<User, RequestedReviewer.@Nullable ReviewState> reviewers = new HashMap<>();
-            reviewers.put(person, null);
-            reviewers.put(users.findById(otherUser).orElseThrow(), null);
-            pullRequest.replaceRequestedReviewers(reviewers, Instant.now());
+            pullRequest.replaceRequestedReviewers(
+                    Set.of(person, users.findById(otherUser).orElseThrow()), Instant.now());
             pullRequest.setTitle("A title the session changed");
             pullRequest.setAdditions(7);
         });
 
         assertThat(assignees(pullRequestId)).containsExactly(otherUser);
         assertThat(reviewers(pullRequestId)).containsExactly(otherUser);
-        assertThat(jdbc.queryForObject("SELECT additions FROM issue WHERE id = ?", Integer.class, pullRequestId))
+        assertThat(jdbc.queryForObject(
+                        "SELECT additions FROM github.pull_request WHERE id = ?", Integer.class, pullRequestId))
                 .as("the rest of the transaction commits")
                 .isEqualTo(7);
         assertThat(item(pullRequestId))
@@ -454,10 +450,13 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         long otherUser = userId(OTHER_ID);
         long providerId = Objects.requireNonNull(gitHub.getId());
         long teamId = 960_100L;
-        jdbc.update("UPDATE issue SET state = 'CLOSED', closed_at = ? WHERE id = ?", Timestamp.from(CREATED), issueId);
+        jdbc.update(
+                "UPDATE github.issue SET state = 'CLOSED', closed_at = ? WHERE id = ?",
+                Timestamp.from(CREATED),
+                issueId);
         new SchemaRowSeeder(jdbc)
                 .insert(
-                        "team",
+                        "github.team",
                         Map.of(
                                 "id", teamId,
                                 "provider_id", providerId,
@@ -466,47 +465,38 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                         Objects.requireNonNull(repository.getOrganization())
                                                 .getId(),
                                 "name", "erasure-team"));
-        jdbc.update(
-                "INSERT INTO pull_request_requested_team(pull_request_id, team_id) VALUES (?, ?)",
-                pullRequestId,
-                teamId);
+        jdbc.update("INSERT INTO github.requested_team(pull_request_id, team_id) VALUES (?, ?)", pullRequestId, teamId);
         Runnable sync = () -> transactions.executeWithoutResult(status -> {
-            workActors.closed(issueId, CREATED, erasedUser);
+            workActors.closedIssue(issueId, CREATED, erasedUser);
             workActors.requestedPerson(pullRequestId, otherUser, AFTER_ERASURE, erasedUser);
             workActors.requestedTeam(pullRequestId, providerId, teamId, AFTER_ERASURE, erasedUser);
-            teams.insertInherited(teamId, erasedUser, "DEVELOPER", null, null);
-            teams.insertInherited(teamId, otherUser, "DEVELOPER", null, null);
         });
         sync.run();
-        assertThat(count("issue", "closed_by_id", erasedUser)).as("the closer").isOne();
-        assertThat(count("pull_request_requested_reviewers", "requested_by_id", erasedUser))
+        assertThat(count("github.issue", "closed_by_id", erasedUser))
+                .as("the closer")
+                .isOne();
+        assertThat(count("github.requested_reviewer", "requested_by_id", erasedUser))
                 .as("the requester of a person")
                 .isOne();
-        assertThat(count("pull_request_requested_team", "requested_by_id", erasedUser))
+        assertThat(count("github.requested_team", "requested_by_id", erasedUser))
                 .as("the requester of a team")
-                .isOne();
-        assertThat(count("team_inherited_member", "user_id", erasedUser))
-                .as("the inherited member")
                 .isOne();
 
         erase(erasedUser);
 
-        assertThat(count("issue", "closed_by_id", erasedUser))
+        assertThat(count("github.issue", "closed_by_id", erasedUser))
                 .as("the erasure clears the closer")
                 .isZero();
-        assertThat(count("pull_request_requested_reviewers", "requested_by_id", erasedUser))
+        assertThat(count("github.requested_reviewer", "requested_by_id", erasedUser))
                 .as("the erasure clears the requester of a person")
                 .isZero();
-        assertThat(count("pull_request_requested_team", "requested_by_id", erasedUser))
+        assertThat(count("github.requested_team", "requested_by_id", erasedUser))
                 .as("the erasure clears the requester of a team")
-                .isZero();
-        assertThat(count("team_inherited_member", "user_id", erasedUser))
-                .as("the erasure deletes the inherited membership")
                 .isZero();
 
         sync.run();
 
-        for (String table : List.of("pull_request_requested_reviewers", "pull_request_requested_team")) {
+        for (String table : List.of("github.requested_reviewer", "github.requested_team")) {
             assertThat(count(table, "requested_by_id", erasedUser)).as(table).isZero();
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM " + table + " WHERE pull_request_id = ? AND requested_at = ?"
@@ -517,16 +507,12 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                     .as("the later request of " + table + " stays, without a name")
                     .isOne();
         }
-        assertThat(count("issue", "closed_by_id", erasedUser)).as("no closer").isZero();
-        assertThat(jdbc.queryForObject("SELECT closed_by_id FROM issue WHERE id = ?", Long.class, issueId))
+        assertThat(count("github.issue", "closed_by_id", erasedUser))
+                .as("no closer")
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT closed_by_id FROM github.issue WHERE id = ?", Long.class, issueId))
                 .as("the close of the erased person has no name")
                 .isNull();
-        assertThat(count("team_inherited_member", "user_id", erasedUser))
-                .as("no inherited membership")
-                .isZero();
-        assertThat(count("team_inherited_member", "user_id", otherUser))
-                .as("the other member stays")
-                .isOne();
     }
 
     @Test
@@ -538,17 +524,19 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         // Foreign keys are not checked in replica mode; the ENABLE ALWAYS triggers still fire.
         seedLinks(960_001L, List.of(erased, other));
 
-        assertThat(count("issue_assignee", "user_id", erased))
+        assertThat(count("github.issue_assignee", "user_id", erased))
                 .as("no assignee row")
                 .isZero();
-        assertThat(count("pull_request_requested_reviewers", "user_id", erased))
+        assertThat(count("github.requested_reviewer", "user_id", erased))
                 .as("no reviewer row")
                 .isZero();
-        assertThat(count("issue", "merged_by_id", erased)).as("no merger").isZero();
-        assertThat(count("issue", "author_id", erased))
+        assertThat(count("github.pull_request", "merged_by_id", erased))
+                .as("no merger")
+                .isZero();
+        assertThat(count("github.pull_request", "author_id", erased))
                 .as("the author trigger, not the merger trigger, clears the author and marks the item (#6208)")
                 .isZero();
-        assertThat(count("pull_request_review_thread", "resolved_by_id", erased))
+        assertThat(count("github.review_thread", "resolved_by_id", erased))
                 .as("no resolver")
                 .isZero();
         assertThat(count("item_event", "actor_user_id", erased))
@@ -603,10 +591,10 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                     .as("the other person's " + link.getKey())
                     .isEqualTo(1L);
         }
-        assertThat(count("issue", "author_id", erased))
+        assertThat(count("github.pull_request", "author_id", erased))
                 .as("the sweep also redacts the erased author's item (#6208)")
                 .isZero();
-        assertThat(count("issue", "author_id", other))
+        assertThat(count("github.pull_request", "author_id", other))
                 .as("the other person's item keeps its author")
                 .isEqualTo(1L);
         assertThat(sweep.repairAll())
@@ -629,7 +617,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 jdbc,
                 () -> assertThat(jdbc.update(
-                                "DELETE FROM pull_request_requested_reviewers WHERE pull_request_id = ? AND user_id = ?",
+                                "DELETE FROM github.requested_reviewer WHERE pull_request_id = ? AND user_id = ?",
                                 pullRequestId,
                                 erasedUser))
                         .isEqualTo(1));
@@ -654,7 +642,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
         assertThat(reviewers(pullRequestId)).containsExactly(userId(OTHER_ID));
         assertThat(jdbc.queryForObject(
-                        "SELECT updated_at = CAST(? AS timestamptz) FROM issue WHERE id = ?",
+                        "SELECT updated_at = CAST(? AS timestamptz) FROM github.pull_request WHERE id = ?",
                         Boolean.class,
                         AFTER_ERASURE.toString(),
                         pullRequestId))
@@ -763,13 +751,15 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     /** Each link table and the column that names the person. */
     private static final List<Map.Entry<String, String>> LINKS = List.of(
-            Map.entry("issue_assignee", "user_id"),
-            Map.entry("pull_request_requested_reviewers", "user_id"),
-            Map.entry("pull_request_requested_reviewers", "requested_by_id"),
-            Map.entry("pull_request_requested_team", "requested_by_id"),
-            Map.entry("issue", "merged_by_id"),
-            Map.entry("issue", "closed_by_id"),
-            Map.entry("pull_request_review_thread", "resolved_by_id"),
+            Map.entry("github.issue_assignee", "user_id"),
+            Map.entry("github.pull_request_assignee", "user_id"),
+            Map.entry("github.requested_reviewer", "user_id"),
+            Map.entry("github.requested_reviewer", "requested_by_id"),
+            Map.entry("github.requested_team", "requested_by_id"),
+            Map.entry("github.pull_request", "merged_by_id"),
+            Map.entry("github.pull_request", "closed_by_id"),
+            Map.entry("github.issue", "closed_by_id"),
+            Map.entry("github.review_thread", "resolved_by_id"),
             Map.entry("item_event", "actor_user_id"));
 
     /** One read of the item events finds every erased person whose only link is an actor. */
@@ -805,6 +795,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 catalog,
                 new ItemEventPersonDataCatalog(itemEventReads, mapper),
+                tools,
                 requestRows,
                 transactionManager,
                 new SimpleMeterRegistry(),
@@ -870,12 +861,12 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
             assertThat(selected.rows())
                     .as("the erased person's merger row is selected")
                     .hasSize(1);
-            jdbc.update("UPDATE issue SET merged_by_id = ? WHERE merged_by_id = ?", other, erased);
+            jdbc.update("UPDATE github.pull_request SET merged_by_id = ? WHERE merged_by_id = ?", other, erased);
             return ((StillMatchingErasure) merger).eraseStillMatching(selected, scope);
         }));
 
         assertThat(erasedRows).isZero();
-        assertThat(count("issue", "merged_by_id", other))
+        assertThat(count("github.pull_request", "merged_by_id", other))
                 .as("the other person stays the merger")
                 .isEqualTo(1L);
     }
@@ -897,7 +888,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         sweep.repairAll();
 
         assertThat(count("item_person", "user_id", erased)).isZero();
-        assertThat(count("pull_request_review", "author_id", erased)).isZero();
+        assertThat(count("github.review", "author_id", erased)).isZero();
         refreshItems(imports);
         assertThat(peopleOf(imports))
                 .as("both imports stay listed with their author, and a refresh does not bring the person back")
@@ -923,10 +914,9 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
             var rows = new SchemaRowSeeder(jdbc);
             rows.insert(
-                    "issue",
+                    "github.pull_request",
                     Map.ofEntries(
                             Map.entry("id", pullRequest),
-                            Map.entry("issue_type", "PULL_REQUEST"),
                             Map.entry("state", "OPEN"),
                             Map.entry("number", 5),
                             Map.entry("title", "Another person's pull request"),
@@ -935,7 +925,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                             Map.entry("repository_id", source),
                             Map.entry("author_id", author)));
             rows.insert(
-                    "pull_request_review",
+                    "github.review",
                     Map.of(
                             "id",
                             pullRequest,
@@ -1013,18 +1003,29 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
             var rows = new SchemaRowSeeder(jdbc);
             for (long person : people) {
-                rows.insert("issue_assignee", Map.of("issue_id", item, "user_id", person));
+                rows.insert("github.issue_assignee", Map.of("issue_id", item, "user_id", person));
+                rows.insert("github.pull_request_assignee", Map.of("pull_request_id", item, "user_id", person));
+                // An issue that the person closed. Its ID and number are apart from those of the pull request.
                 rows.insert(
-                        "pull_request_requested_reviewers",
+                        "github.issue",
+                        Map.ofEntries(
+                                Map.entry("id", person + ISSUE_OFFSET),
+                                Map.entry("state", "CLOSED"),
+                                Map.entry("number", (int) (person % 100_000) + 100_000),
+                                Map.entry("native_id", person + ISSUE_OFFSET),
+                                Map.entry("provider_id", Objects.requireNonNull(gitHub.getId())),
+                                Map.entry("repository_id", Objects.requireNonNull(repository.getId())),
+                                Map.entry("closed_by_id", person)));
+                rows.insert(
+                        "github.requested_reviewer",
                         Map.of("pull_request_id", item, "user_id", person, "requested_by_id", person));
                 rows.insert(
-                        "pull_request_requested_team",
+                        "github.requested_team",
                         Map.of("pull_request_id", item, "team_id", person, "requested_by_id", person));
                 rows.insert(
-                        "issue",
+                        "github.pull_request",
                         Map.ofEntries(
                                 Map.entry("id", person),
-                                Map.entry("issue_type", "PULL_REQUEST"),
                                 Map.entry("state", "MERGED"),
                                 Map.entry("number", (int) (person % 100_000)),
                                 Map.entry("native_id", person),
@@ -1034,7 +1035,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 Map.entry("closed_by_id", person),
                                 Map.entry("author_id", person)));
                 rows.insert(
-                        "pull_request_review_thread",
+                        "github.review_thread",
                         Map.of(
                                 "id",
                                 person,
@@ -1088,7 +1089,13 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     private long itemId(int number) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM issue WHERE repository_id=? AND number=?", Long.class, repository.getId(), number));
+                "SELECT id FROM github.pull_request WHERE repository_id=? AND number=?"
+                        + " UNION ALL SELECT id FROM github.issue WHERE repository_id=? AND number=?",
+                Long.class,
+                repository.getId(),
+                number,
+                repository.getId(),
+                number));
     }
 
     private long userId(long nativeId) {
@@ -1098,15 +1105,24 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     }
 
     private Map<String, @Nullable Object> item(long id) {
-        return jdbc.queryForMap("SELECT author_id,merged_by_id,title,body,html_url FROM issue WHERE id=?", id);
+        return jdbc.queryForMap(
+                "SELECT author_id,merged_by_id,title,body,html_url FROM github.pull_request WHERE id=?"
+                        + " UNION ALL SELECT author_id,NULL::bigint,title,body,html_url FROM github.issue WHERE id=?",
+                id,
+                id);
     }
 
     private List<@Nullable Long> assignees(long itemId) {
-        return jdbc.queryForList("SELECT user_id FROM issue_assignee WHERE issue_id=?", Long.class, itemId);
+        return jdbc.queryForList(
+                "SELECT user_id FROM github.issue_assignee WHERE issue_id=?"
+                        + " UNION ALL SELECT user_id FROM github.pull_request_assignee WHERE pull_request_id=?",
+                Long.class,
+                itemId,
+                itemId);
     }
 
     private List<@Nullable Long> reviewers(long itemId) {
         return jdbc.queryForList(
-                "SELECT user_id FROM pull_request_requested_reviewers WHERE pull_request_id=?", Long.class, itemId);
+                "SELECT user_id FROM github.requested_reviewer WHERE pull_request_id=?", Long.class, itemId);
     }
 }

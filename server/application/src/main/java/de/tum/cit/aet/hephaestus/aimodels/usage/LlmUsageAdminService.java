@@ -4,8 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.aimodels.usage.AdminLlmUsageReportDTO.InstallationBudgetChoice;
 import de.tum.cit.aet.hephaestus.aimodels.usage.AdminLlmUsageReportDTO.InstallationUsageDTO;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateInfoDTO;
@@ -33,7 +31,6 @@ public class LlmUsageAdminService {
     private final LlmBudgetRepository budgetRepository;
     private final WorkspaceBudgets workspaceBudgets;
     private final AuditLog configAudit;
-    private final AgentRuns runs;
 
     /** Display-only; never an input to a cap comparison. */
     private final FxRateLookup fxRateLookup;
@@ -43,13 +40,11 @@ public class LlmUsageAdminService {
             LlmBudgetRepository budgetRepository,
             WorkspaceBudgets workspaceBudgets,
             AuditLog configAudit,
-            AgentRuns runs,
             FxRateLookup fxRateLookup) {
         this.usageRepository = usageRepository;
         this.budgetRepository = budgetRepository;
         this.workspaceBudgets = workspaceBudgets;
         this.configAudit = configAudit;
-        this.runs = runs;
         this.fxRateLookup = fxRateLookup;
     }
 
@@ -96,9 +91,6 @@ public class LlmUsageAdminService {
                         change.previousLimit(),
                         LlmBudgetChoice.of(change.previousLimit(), change.previousUnlimitedOrigin())),
                 new LlmBudgetSnapshot(amountUsd, LlmBudgetChoice.chosen(amountUsd))));
-        // A raised cap takes effect on the next claim rather than up to an hour later. A run released under a lowered
-        // cap is held again at its next claim.
-        runs.releaseHolds(change.workspaceId(), AgentRunHold.BUDGET);
     }
 
     private static AdminWorkspaceLlmUsageDTO toRollup(

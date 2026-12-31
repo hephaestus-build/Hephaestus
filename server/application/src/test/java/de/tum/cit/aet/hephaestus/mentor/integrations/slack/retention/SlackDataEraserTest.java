@@ -11,18 +11,21 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
+import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;
@@ -42,6 +45,9 @@ class SlackDataEraserTest extends BaseUnitTest {
 
     @Mock
     private SlackThreadRepository slackThreadRepository;
+
+    @Mock
+    private SlackThreadRemoval threadRemoval;
 
     @Mock
     private SlackMonitoredChannelRepository slackMonitoredChannelRepository;
@@ -67,6 +73,9 @@ class SlackDataEraserTest extends BaseUnitTest {
     @Mock
     private SlackPersonalContextGrantRepository personalContext;
 
+    @Mock
+    private ToolDisconnects mentors;
+
     @InjectMocks
     private SlackDataEraser eraser;
 
@@ -74,6 +83,7 @@ class SlackDataEraserTest extends BaseUnitTest {
     void eraseWorkspace_dropsAllIngestedContentAndConsent() {
         Instant firstRead = Instant.parse("2026-01-01T00:00:00Z");
         when(consentEvents.findFirstActiveTime(42L)).thenReturn(Optional.of(firstRead));
+        when(slackThreadRepository.findIdsByWorkspaceId(42L)).thenReturn(List.of(5L));
 
         eraser.eraseWorkspace(42L);
 
@@ -81,10 +91,12 @@ class SlackDataEraserTest extends BaseUnitTest {
 
         // The Slack notices, joins and consent announcements of the workspace.
         verify(actions)
-                .eraseKinds(42L, List.of(ActionKind.SLACK_NOTICE, ActionKind.SLACK_JOIN, ActionKind.SLACK_CONSENT));
+                .eraseKinds(
+                        42L,
+                        List.of(SlackMessageAdapter.NOTICE, SlackChannelJoinActions.KIND, SlackMessageAdapter.CONSENT));
         // Ingested content.
         verify(slackMessageRepository).deleteByWorkspaceId(42L);
-        verify(slackThreadRepository).deleteByWorkspaceId(42L);
+        verify(threadRemoval).remove(42L, List.of(5L));
         // Consent registrations (per-channel) are cleared. Each person's own choice stays.
         verify(slackMonitoredChannelRepository).deleteByWorkspaceId(42L);
         // Every Hephaestus entry written in Slack, and the Slack DM identities of Hephaestus conversations.
@@ -126,14 +138,19 @@ class SlackDataEraserTest extends BaseUnitTest {
     @Test
     void shouldEraseTheRowsUnderTheFenceThatConnectionsHolds() {
         when(contextFence.heldExclusively(42L)).thenReturn(true);
+        when(slackThreadRepository.findIdsByWorkspaceId(42L)).thenReturn(List.of(5L));
+        Instant firstRead = Instant.parse("2026-01-01T00:00:00Z");
+        when(consentEvents.findFirstActiveTime(42L)).thenReturn(Optional.of(firstRead));
 
         eraser.erase(REF);
 
         verify(slackMessageRepository).deleteByWorkspaceId(42L);
-        verify(slackThreadRepository).deleteByWorkspaceId(42L);
+        verify(threadRemoval).remove(42L, List.of(5L));
         verify(slackMonitoredChannelRepository).deleteByWorkspaceId(42L);
         verify(contextFence, never()).exclude(any());
         verify(actions).eraseKinds(eq(42L), anyList());
+        verify(mentors).forgetTool(42L, "T1");
+        verify(mentors).forgetLooks(42L, firstRead);
     }
 
     @Test

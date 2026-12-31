@@ -1,29 +1,21 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import ch.qos.logback.classic.Level;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookLabel;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,25 +38,11 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
     @Mock
     private UserRepository userRepository;
 
-    @Mock
-    private LabelRepository labelRepository;
-
     private TestProcessor processor;
-    private Repository testRepo;
 
     @BeforeEach
     void setUp() {
-        processor = new TestProcessor(gitLabUserService, userRepository, labelRepository);
-
-        IdentityProvider gitLabProvider = new IdentityProvider();
-        gitLabProvider.setId(2L);
-        gitLabProvider.setType(IdentityProviderType.GITLAB);
-        gitLabProvider.setServerUrl("https://gitlab.lrz.de");
-
-        testRepo = new Repository();
-        testRepo.setId(-246765L);
-        testRepo.setNameWithOwner("hephaestustest/demo-repository");
-        testRepo.setProviderId(Objects.requireNonNull(gitLabProvider.getId()));
+        processor = new TestProcessor(gitLabUserService, userRepository);
     }
 
     @Nested
@@ -244,58 +222,6 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
     }
 
     @Nested
-    class LabelResolution {
-
-        @Test
-        void returnsExistingLabel() {
-            Label existing = new Label();
-            existing.setId(-85907L);
-            existing.setName("enhancement");
-
-            when(labelRepository.findByRepositoryIdAndName(testRepo.getId(), "enhancement"))
-                    .thenReturn(Optional.of(existing));
-
-            GitLabWebhookLabel dto = new GitLabWebhookLabel(85907L, "enhancement", "#a2eeef");
-            Label result = processor.callFindOrCreateLabel(dto, testRepo);
-
-            assertThat(result).isSameAs(existing);
-            verify(labelRepository, never()).insertIfAbsent(anyLong(), anyLong(), anyString(), anyString(), anyLong());
-        }
-
-        @Test
-        void createsNewLabelWithNativeId() {
-            Label created = new Label();
-            created.setId(85907L);
-            created.setName("enhancement");
-
-            when(labelRepository.findByRepositoryIdAndName(testRepo.getId(), "enhancement"))
-                    .thenReturn(Optional.empty())
-                    .thenReturn(Optional.of(created));
-            when(labelRepository.insertIfAbsent(85907L, 2L, "enhancement", "#a2eeef", testRepo.getId()))
-                    .thenReturn(1);
-
-            GitLabWebhookLabel dto = new GitLabWebhookLabel(85907L, "enhancement", "#a2eeef");
-            Label result = processor.callFindOrCreateLabel(dto, testRepo);
-
-            assertThat(result).isNotNull();
-            assertThat(result.getId()).isEqualTo(85907L);
-        }
-
-        @Test
-        void returnsNullForNullLabel() {
-            Label result = processor.callFindOrCreateLabel((GitLabWebhookLabel) null, testRepo);
-            assertThat(result).isNull();
-        }
-
-        @Test
-        void returnsNullForBlankTitle() {
-            GitLabWebhookLabel dto = new GitLabWebhookLabel(85907L, "  ", "#a2eeef");
-            Label result = processor.callFindOrCreateLabel(dto, testRepo);
-            assertThat(result).isNull();
-        }
-    }
-
-    @Nested
     class IdMapping {
 
         @ParameterizedTest(name = "toEntityId({0}) = {1}")
@@ -316,11 +242,23 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
         }
     }
 
+    /** A value that is no time can be anything, also an address with a secret. */
+    @Test
+    void shouldLogOnlyTheLengthOfATimestampWhenItDoesNotParse() {
+        String value = "2026-01-01 https://bot:synthetic-secret@git.example.test/";
+
+        try (var logs = new LogCapture(BaseGitLabProcessor.class)) {
+            assertThat(BaseGitLabProcessor.parseGitLabTimestamp(value)).isNull();
+
+            assertThat(logs.messagesAtLeast(Level.WARN))
+                    .containsExactly("Could not parse GitLab timestamp: length=" + value.length());
+        }
+    }
+
     private static class TestProcessor extends BaseGitLabProcessor {
 
-        TestProcessor(
-                GitLabUserService gitLabUserService, UserRepository userRepository, LabelRepository labelRepository) {
-            super(gitLabUserService, userRepository, labelRepository);
+        TestProcessor(GitLabUserService gitLabUserService, UserRepository userRepository) {
+            super(gitLabUserService, userRepository);
         }
 
         @Nullable
@@ -345,11 +283,6 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
 
         boolean callUpdateAssignees(List<GitLabWebhookUser> dtos, Set<User> assignees) {
             return updateAssignees(dtos, assignees, 1L);
-        }
-
-        @Nullable
-        Label callFindOrCreateLabel(@Nullable GitLabWebhookLabel dto, Repository repository) {
-            return findOrCreateLabel(dto, repository);
         }
     }
 }

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit;
 
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.util.Locale;
@@ -58,17 +58,17 @@ class GitLabCommitAuthors {
      * Resolves each harvested {@code (author ID → email)} pair to a local {@code User}
      * row and backfills {@code commit_contributor.user_id} and the denormalized
      * {@code git_commit.author_id} and {@code git_commit.committer_id} columns, all scoped to
-     * this repository, so that commit queries see the attributed user. An author without a row
+     * this project, so that commit queries see the attributed user. An author without a row
      * gets one from {@code reported}, for example a former member of the group.
      */
     int attribute(
             Map<Long, Set<String>> authorEmails,
             Map<Long, GitLabUserLookup> reported,
             long providerId,
-            Repository repository,
+            Project project,
             String safeProjectPath) {
         if (authorEmails.isEmpty()) return 0;
-        long repositoryId = repository.getId();
+        long repositoryId = project.getId();
 
         int contributorRowsUpdated = 0;
         int commitAuthorRowsUpdated = 0;

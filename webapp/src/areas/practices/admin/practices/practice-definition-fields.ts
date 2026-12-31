@@ -5,7 +5,6 @@ import type {
 	PracticeReadSource,
 	PracticeReads,
 	ReviewedBy,
-	ScanDefinition,
 } from "@/api/types.gen";
 import { aboutLabel } from "@/areas/practices/vocabulary/about-role-labels";
 import {
@@ -13,7 +12,6 @@ import {
 	REVIEWED_BY_LABELS,
 } from "@/components/practice-vocabulary/reviewed-by-defs";
 import { equalDraftValues } from "@/lib/equal-draft-values";
-import { ITEM_KIND, isKnownItemKind, itemKindLabel } from "@/lib/item-kinds";
 import {
 	PRACTICE_DEFINITION_FIELDS,
 	type PracticeDefinitionField,
@@ -29,7 +27,6 @@ export const FIELD_ORDER = [
 	"REVIEWED_BY",
 	"CRITERIA",
 	"SCRIPT",
-	"SCAN",
 	"LINE_NOTES",
 	"GUIDANCE",
 ] as const satisfies readonly PracticeDefinitionField[];
@@ -107,40 +104,20 @@ export function reviewOnLines(
 		: [...reviewOn.events.map(eventLabel), ...stateLines];
 }
 
+export function fileExtensionsLine(extensions: readonly string[]) {
+	return `Only files ending in ${extensions.join(", ")}`;
+}
+
 export function readLines(
 	reads: PracticeReads,
 	sourceLabel: (source: string) => string = (source) => source,
 ): string[] {
-	return reads.sources.map(
-		({ source, need }) => `${sourceLabel(source)} (${READ_NEED_LABELS[need]})`,
-	);
-}
-
-/** What a practice does in a repository review. One about the repository itself chooses no files. */
-export function scanLines(scan: ScanDefinition | null, itemKind?: string): string[] {
-	if (itemKind === ITEM_KIND.repository) {
-		return ["Judges the repository itself"];
-	}
-	if (scan === null) {
-		return ["Not used in repository reviews"];
-	}
 	return [
-		`Include: ${scan.include.join(", ")}`,
-		...(scan.exclude.length > 0 ? [`Exclude: ${scan.exclude.join(", ")}`] : []),
-		...(scan.context.length > 0 ? [`Context: ${scan.context.join(", ")}`] : []),
+		...reads.sources.map(
+			({ source, need }) => `${sourceLabel(source)} (${READ_NEED_LABELS[need]})`,
+		),
+		...(reads.extensions ? [fileExtensionsLine(reads.extensions)] : []),
 	];
-}
-
-export function scanComparisonLines(
-	scan: ScanDefinition | null,
-	itemKind?: string,
-	sourceLabel?: (source: string) => string,
-): string[] {
-	if (scan === null) {
-		return scanLines(scan, itemKind);
-	}
-	const kind = isKnownItemKind(scan.itemKind) ? itemKindLabel(scan.itemKind) : scan.itemKind;
-	return [`Item kind: ${kind}`, ...readLines(scan.reads, sourceLabel), ...scanLines(scan)];
 }
 
 export function definitionFieldText(
@@ -170,9 +147,6 @@ export function definitionFieldText(
 		}
 		case "APPLIES_WHEN": {
 			return appliesWhenLines(definition.appliesWhen, itemType).join("\n");
-		}
-		case "SCAN": {
-			return scanComparisonLines(definition.scan, itemType?.kind, sourceLabel).join("\n");
 		}
 		case "READS": {
 			return readLines(definition.reads, sourceLabel).join("\n");

@@ -14,14 +14,19 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * The ID sequences behind the whole-number IDs that a privacy fact can name. A restore takes each sequence back to its
  * backup, but the journal keeps the IDs of later facts, so recovery moves each sequence past them. Each column is a
- * bigint identity column with {@code CACHE 1}. Every other ID that a fact names is a UUID, a provider's ID or a day.
+ * bigint column whose sequence has {@code CACHE 1}. The rows of all tools share one sequence, so an ID names one row.
+ * Every other ID that a fact names is a UUID, a provider's ID or a day.
  */
 enum JournalIdSequence {
     ACCOUNT("account", "accountId"),
     WORKSPACE("workspace", "workspaceId"),
     CONNECTION("connection", "connectionId"),
-    REPOSITORY("repository", "repositoryId"),
-    REPOSITORY_MONITOR("repository_to_monitor", "monitorId"),
+    REPOSITORY("repository", "repositoryId", "public.tool_row_id_seq", List.of("github.repository", "gitlab.project")),
+    REPOSITORY_MONITOR(
+            "repository_to_monitor",
+            "monitorId",
+            "public.tool_row_id_seq",
+            List.of("github.connected_repository", "gitlab.connected_project")),
     ITEM("item", "itemId"),
     SLACK_MESSAGE("slack_message", "messageId"),
     CONSENT_DECISION("consent_decision", "consentId"),
@@ -29,19 +34,34 @@ enum JournalIdSequence {
 
     private final String table;
     private final String reference;
+    private final String sequence;
+    private final String highestStored;
 
     JournalIdSequence(String table, String reference) {
-        this.table = table;
-        this.reference = reference;
+        this(table, reference, "public." + table + "_id_seq", List.of("public." + table));
     }
 
-    /** The name of the sequence in the journal event and in a manifest fact's {@code idMarks}: its table. */
+    JournalIdSequence(String table, String reference, String sequence, List<String> stored) {
+        this.table = table;
+        this.reference = reference;
+        this.sequence = sequence;
+        this.highestStored = stored.stream()
+                .map(name -> "SELECT max(id) AS id FROM " + name)
+                .collect(Collectors.joining(" UNION ALL ", "SELECT COALESCE(max(id), 0) FROM (", ") rows"));
+    }
+
+    /** The name in the journal event and in a manifest fact's {@code idMarks}. It stays when the rows move. */
     String table() {
         return table;
     }
 
     String sequence() {
-        return "public." + table + "_id_seq";
+        return sequence;
+    }
+
+    /** The highest ID that a row has, as a query. */
+    String highestStored() {
+        return highestStored;
     }
 
     /**

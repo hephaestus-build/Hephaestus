@@ -88,7 +88,8 @@ When you disconnect, it asks Outline to remove the subscription.
 
 A review of a document records its observations on the author's Practices page.
 Hephaestus writes no feedback about a document.
-Members can connect their Outline account in [their settings](./user-settings#connected-accounts), so that Hephaestus knows which documents they wrote.
+Members connect their Outline account in [their settings](./user-settings#connected-accounts).
+Without it, a member finds no Outline documents under **Work**, and Hephaestus does not know which documents they wrote.
 
 ## Connect Slack
 
@@ -101,16 +102,16 @@ Finish the connection in the same browser where you started it.
 
 ## Monitor a Slack channel
 
-1. On the **Slack** page, select **Add channel**.
-2. Choose a channel from the list, or paste a channel link or ID.
-3. Select **Add channel**.
-   The channel shows **Not started**.
-4. Open the actions menu of the channel, and select **Activate monitoring…**.
-5. Read the dialog, then select **Activate monitoring**.
+1. On the **Slack** page, select **Add channels**.
+2. Select the channels, then select **Add**.
+   A private channel is in the list only after someone runs `/invite @Hephaestus` in it.
+   Each added channel shows **Not started**.
+3. Select **Activate…** for a channel.
+4. Read the dialog, then select **Activate monitoring**.
 
 Hephaestus posts a visible announcement in the channel.
 While Slack confirms the announcement, the channel shows **Activating**, and Hephaestus reads no messages.
-When Slack confirms it, the channel shows **Monitoring**.
+When Slack confirms it, the channel shows **Importing**, and then **Active**.
 Hephaestus then reads the channel's messages, including earlier ones within the [message retention period](../admin/data-retention.mdx).
 Hephaestus adds only full members of the Slack workspace to your Hephaestus workspace through channel monitoring.
 It skips messages from guests.
@@ -121,7 +122,7 @@ In a busy channel, it can miss the oldest messages and replies in older threads.
 Practice reviews then treat the affected threads as incomplete.
 
 If Slack cannot confirm the announcement, the channel shows **Activation failed**.
-Check that Slack is still connected and that the Hephaestus app is still in the channel, then select **Retry activation**.
+Check that Slack is still connected and that the Hephaestus app is still in the channel, then select **Activate…** and **Retry activation**.
 A retry first looks for the earlier announcement, so it does not post a second one.
 If the retry still fails, check that the app can read the channel history, or remove the channel and add it again.
 
@@ -133,18 +134,17 @@ A review of a channel thread records its observations on the author's Practices 
 Hephaestus writes no feedback about a thread.
 Hephaestus may use a thread in an answer to you if [you can read the thread in Hephaestus](./privacy.mdx#slack).
 
-In the actions menu of a channel, **Pause** stops reading and **Resume** starts again.
+For each channel, **Pause** stops reading and **Resume** starts again.
+**History** shows each change of the consent.
 Messages from the pause stay unread.
 
-Under its status, a monitored channel shows who can read its threads in Hephaestus.
-**Thread authors can read** means that only the people who wrote in a thread can read it.
+A monitored channel shows who can read its threads in Hephaestus.
+Under **Thread participants only**, only people who posted in a thread can read it in Hephaestus.
+To extend access to [other eligible workspace members](./privacy.mdx#slack), select **Post notice…** above the list.
+Review the notice, select the channels, then select the **Post** button, for example **Post in 2 channels**.
+If the post fails, select **Post notice…** again.
 
-To let everyone who can open the channel read its threads, post the notice.
-Select **Post notice…** above the list, or **Post the readers notice…** in the actions menu of the channel.
-The dialog shows the exact words of the notice. Select the channels, then select the **Post** button.
-If a channel shows **Readers notice not posted**, post the notice again.
-
-**Remove and erase…** removes the channel and erases the messages that Hephaestus stored from it.
+**Remove…** removes the channel and erases the messages that Hephaestus stored from it.
 It also erases the answers from Hephaestus that could have used those messages.
 Hephaestus does not record which channel an answer used.
 So everyone in the workspace can lose answers from after you activated the channel, up to 400 days back unless your operator sets another period.
@@ -175,7 +175,7 @@ Ask your instance operator to update the Slack app, then select **Reconnect Slac
 5. Select **Connect Outline**.
    If Hephaestus asks you to confirm access, sign in again and repeat steps 4 and 5.
 6. Select **Add collections**.
-7. Select the collections that Hephaestus reads, then select the **Add** button.
+7. Select the collections to sync, then select **Add**.
    If Hephaestus cannot add a collection, the collection stays selected and the page says why.
 
 The documents of each collection appear after its first sync.

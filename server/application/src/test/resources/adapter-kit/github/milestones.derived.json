@@ -169,10 +169,7 @@
                   "updatedAt": "2026-01-04T00:00:00Z",
                   "id": "MI_2",
                   "number": 2,
-                  "url": "https://github.example.test/kit-group/sample/milestone/2",
-                  "progressPercentage": 0,
-                  "openIssueCount": 0,
-                  "closedIssueCount": 0
+                  "url": "https://github.example.test/kit-group/sample/milestone/2"
                 }
               ]
             }
@@ -201,10 +198,7 @@
                   "updatedAt": "2026-01-03T00:00:00Z",
                   "id": "MI_1",
                   "number": 1,
-                  "url": "https://github.example.test/kit-group/sample/milestone/1",
-                  "progressPercentage": 0,
-                  "openIssueCount": 0,
-                  "closedIssueCount": 0
+                  "url": "https://github.example.test/kit-group/sample/milestone/1"
                 }
               ]
             }

@@ -409,13 +409,6 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 			return quote(captured, undefined, [field]);
 		},
 	};
-	const scan = {
-		get record() {
-			return record(records["scm.file"].schema);
-		},
-		file,
-		grep,
-	};
 	const doc = {
 		get record() {
 			return record(records["docs.document"].schema, undefined, "createdByAccountId");
@@ -522,14 +515,6 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 		"scm.pull_request": pr,
 		"scm.pull_request_review": pr,
 		"scm.issue": issue,
-		"scm.file": scan,
-		"scm.repository": {
-			get record() {
-				return record(records["scm.repository"].schema);
-			},
-			file,
-			grep,
-		},
 		"docs.document": doc,
 		"chat.thread": chat,
 		"design.board": board,

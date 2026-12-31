@@ -4,11 +4,9 @@ import java.nio.file.Path;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/** Server-local Git operation spool and active attempt folders; neither is durable application state. */
+/** The server-local home of Git mirrors and of the capture spool; neither is durable application state. */
 @Component
 public class FabricLayout {
-
-    private static final String JOBS = "jobs";
 
     private final Path root;
     private final EvidenceSpool spool;
@@ -24,9 +22,5 @@ public class FabricLayout {
 
     public EvidenceSpool spool() {
         return spool;
-    }
-
-    public Path jobsRoot() {
-        return root.resolve(JOBS);
     }
 }

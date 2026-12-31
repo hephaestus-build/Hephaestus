@@ -19,12 +19,10 @@ public record ReviewQueueDTO(
         @Nullable
         Instant oldestWaitingSince,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long heldForBudget,
-
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 description = "The jobs that have waited longest, among the reviews that the reader may read. A job of"
-                        + " a board review counts in running, waiting and heldForBudget,"
+                        + " a board review counts in running and waiting,"
                         + " but is not here.")
         List<ReviewQueueItemDTO> head,
 

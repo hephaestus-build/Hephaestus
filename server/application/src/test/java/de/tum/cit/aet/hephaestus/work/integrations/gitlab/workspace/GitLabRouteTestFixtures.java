@@ -8,12 +8,14 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabProofFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -106,7 +108,7 @@ public final class GitLabRouteTestFixtures {
     /**
      * Delivers handler calls for a GitLab workspace as its connection's route would, in an integration test: the route
      * names the workspace's active connection and group, the project read is what admission captures for the
-     * repository, and GitLab reports each user the event names with the event's own profile.
+     * project, and GitLab reports each user the event names with the event's own profile.
      */
     public static final class Deliveries {
 
@@ -138,9 +140,9 @@ public final class GitLabRouteTestFixtures {
             this.proofs = proofs;
         }
 
-        /** Runs {@code handling} as the delivery of {@code event} for {@code repository} on {@code workspace}'s route. */
-        public void handle(Workspace workspace, Repository repository, Object event, Runnable handling) {
-            call(workspace, repository, event, () -> {
+        /** Runs {@code handling} as the delivery of {@code event} for {@code project} on {@code workspace}'s route. */
+        public void handle(Workspace workspace, Project project, Object event, Runnable handling) {
+            call(workspace, project, event, () -> {
                 handling.run();
                 return null;
             });
@@ -148,13 +150,24 @@ public final class GitLabRouteTestFixtures {
 
         /** {@link #handle} for a handler call with a result. */
         public <T> @Nullable T call(
-                Workspace workspace, Repository repository, Object event, Supplier<@Nullable T> handling) {
-            GitLabEventPreparation.AdmittedRoute route = route(workspace, repository);
+                Workspace workspace, Project project, Object event, Supplier<@Nullable T> handling) {
+            return call(
+                    route(workspace, project.getProviderId()),
+                    read -> admission.capture(read, project),
+                    event,
+                    handling);
+        }
+
+        private <T> @Nullable T call(
+                GitLabEventPreparation.AdmittedRoute route,
+                Function<GitLabProjectAdmission.ConnectionRead, Optional<GitLabProjectAdmission.ProjectRead>> capture,
+                Object event,
+                Supplier<@Nullable T> handling) {
             var delivery = Objects.requireNonNull(transactions.execute(status -> {
                 var read = admission
                         .captureConnection(route.workspaceId(), route.providerId())
                         .orElseGet(() -> unusedRead(route));
-                var project = admission.capture(read, repository).orElse(null);
+                var project = capture.apply(read).orElse(null);
                 return new GitLabEventPreparation.Delivery(
                         route, read, reportedUsers(objectMapper.valueToTree(event), serverUrl), null, null, project);
             }));
@@ -162,7 +175,11 @@ public final class GitLabRouteTestFixtures {
         }
 
         /** The route of {@code workspace}'s active GitLab connection, given a group id if it has none. */
-        public GitLabEventPreparation.AdmittedRoute route(Workspace workspace, Repository repository) {
+        public GitLabEventPreparation.AdmittedRoute route(Workspace workspace, Project project) {
+            return route(workspace, project.getProviderId());
+        }
+
+        private GitLabEventPreparation.AdmittedRoute route(Workspace workspace, long providerId) {
             long workspaceId = Objects.requireNonNull(workspace.getId());
             var connection =
                     connections.findActive(workspaceId, IntegrationKind.GITLAB).orElseThrow();
@@ -178,7 +195,7 @@ public final class GitLabRouteTestFixtures {
             return new GitLabEventPreparation.AdmittedRoute(
                     Objects.requireNonNull(connection.getId()),
                     workspaceId,
-                    repository.getProviderId(),
+                    providerId,
                     groupId,
                     Objects.requireNonNull(workspace.getAccountLogin()),
                     GitLabProofFixture.reference(

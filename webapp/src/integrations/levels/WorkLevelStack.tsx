@@ -94,10 +94,10 @@ export function WorkLevelStack<TKind extends WorkLevelKind>({
 					path: {
 						onClose: closeTo,
 						trail: level.depth === shown.length - 1 ? wayBack : undefined,
-						// Only a place and the page are not a person or their work (ADR 0170).
+						// Only an organization, group or team and the page are not a person or their work (ADR 0170).
 						behind: behind.map((crumb) => ({
 							...crumb,
-							personal: crumb.depth > 0 && shown[crumb.depth - 1]?.kind !== "place",
+							personal: crumb.depth > 0 && shown[crumb.depth - 1]?.kind !== "structure",
 						})),
 					},
 				});

@@ -11,11 +11,13 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,6 +25,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -113,25 +116,73 @@ class GitLabMergeRequestReadinessReaderTest extends BaseUnitTest {
                         "jobs",
                         Map.of("pageInfo", Map.of("hasNextPage", false), "nodes", List.of(job, other))));
         var reported = decode(mr, List.of()).headPipeline();
-        var work = new PullRequest();
-        work.setHeadRefOid(HEAD);
+        var work = new MergeRequest();
+        work.setHeadSha(HEAD);
         var time = Instant.parse("2026-09-30T10:00:00Z");
         assertThat(reported.observeOn(work, time)).isTrue();
         assertThat(GitLabHeadPipeline.NO_PIPELINE.observeOn(work, time.minusSeconds(1)))
                 .isFalse();
-        var details = Objects.requireNonNull(work.getHeadPipelineDetails());
+        var details = Objects.requireNonNull(work.getHeadPipeline());
         assertThat(details.complete()).isFalse();
         assertThat(details.jobs()).singleElement().satisfies(run -> {
             assertThat(run.name()).isEqualTo("Build");
             assertThat(run.stage()).isEqualTo("Compile");
             assertThat(run.finishedAt()).isEqualTo(time.minusSeconds(3600));
         });
-        assertThat(work.getHeadCheckRuns()).isNull();
+        assertThat(work.getHeadPipelineStatus()).isEqualTo("success");
         assertThat(decode(mr, List.of(error("workPipeline", "jobs"))).headPipeline())
                 .isEqualTo(GitLabHeadPipeline.reported("SUCCESS", HEAD));
         assertThat(GitLabHeadPipeline.NO_PIPELINE.observeOn(work, time.plusSeconds(1)))
                 .isTrue();
-        assertThat(work.getHeadPipelineDetails()).isNull();
+        assertThat(work.getHeadPipeline()).isNull();
+    }
+
+    @Test
+    void shouldReadEveryPageOfTheJobsOfOnePipeline() {
+        String path = "/group/project/-/pipelines/20";
+        var mr = mergeRequest();
+        mr.put("workPipeline", Map.of("sha", HEAD, "status", "SUCCESS", "path", path, "jobs", jobs(1, "more")));
+        var later = new AtomicReference<>(path);
+        var clients = mock(GitLabGraphQlClientProvider.class);
+        when(clients.forScope(any(), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
+            if (request.document().equals(GitLabMergeRequestReadinessReader.DOCUMENT))
+                return Mono.just(response(mr, List.of()));
+            assertThat(request.document()).isEqualTo("GetMergeRequestJobs");
+            boolean last = request.text("after").equals("last");
+            var pipeline = Map.of("sha", HEAD, "path", later.get(), "jobs", last ? jobs(3, null) : jobs(2, "last"));
+            return Mono.just(GraphQlResponses.of(
+                    Map.of("project", Map.of("mergeRequest", Map.of("headPipeline", pipeline))), List.of()));
+        }));
+        var reader = new GitLabMergeRequestReadinessReader(
+                clients,
+                new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
+                new GitLabSyncProperties(Duration.ofSeconds(3), Duration.ofSeconds(3), Duration.ZERO),
+                mock());
+
+        var whole = Objects.requireNonNull(Objects.requireNonNull(reader.read(1L, "group/project", 3))
+                .headPipeline()
+                .details());
+        assertThat(whole.complete()).isTrue();
+        assertThat(whole.jobs()).extracting(HeadPipelineDetails.Job::name).containsExactly("job 1", "job 2", "job 3");
+
+        // A new pipeline started between the two reads.
+        later.set("/group/project/-/pipelines/21");
+        var cut = Objects.requireNonNull(Objects.requireNonNull(reader.read(1L, "group/project", 3))
+                .headPipeline()
+                .details());
+        assertThat(cut.complete()).isFalse();
+        assertThat(cut.jobs()).hasSize(1);
+    }
+
+    private static Map<String, Object> jobs(int number, @Nullable String next) {
+        var page = new HashMap<String, Object>(Map.of("hasNextPage", next != null));
+        if (next != null) page.put("endCursor", next);
+        return Map.of(
+                "pageInfo",
+                page,
+                "nodes",
+                List.of(Map.of(
+                        "name", "job " + number, "status", "SUCCESS", "webPath", "/group/project/-/jobs/" + number)));
     }
 
     @Test

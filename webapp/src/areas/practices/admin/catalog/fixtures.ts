@@ -15,7 +15,6 @@ export function catalogPracticeDefinition(
 		reviewedBy: mockPullRequestReviewedBy,
 		criteria: "The description states why the change is needed and how it was verified.",
 		script: null,
-		scan: null,
 		lineNotes: true,
 		guidance: {
 			whyItMatters: "Reviewers should not need to reconstruct the author's intent.",

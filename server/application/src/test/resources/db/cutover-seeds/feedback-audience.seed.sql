@@ -27,7 +27,7 @@ SELECT written.* FROM generate_series(2, 3) n JOIN release ON teams, jsonb_popul
     'id', '00000000-0000-0000-0000-00000098532' || n, 'workspace_id', 985300,
     'review_id', '00000000-0000-0000-0000-00000098531' || n, 'practice_id', 985300, 'item_id', 985300 + n,
     'item_kind', CASE n WHEN 3 THEN 'design.board' ELSE 'test.item' END, 'person_account_id', 985300,
-    'outcome', 'MET', 'evidence_version', 0, 'recorded_at', now())) written;
+    'about_account_id', 985300, 'about_role', 'AUTHOR', 'outcome', 'MET', 'evidence_version', 0, 'recorded_at', now())) written;
 INSERT INTO feedback
 SELECT written.* FROM (VALUES (1, 1, 'OPEN', NULL),
                               (2, 2, 'TEAM', '00000000-0000-0000-0000-000000985390'),

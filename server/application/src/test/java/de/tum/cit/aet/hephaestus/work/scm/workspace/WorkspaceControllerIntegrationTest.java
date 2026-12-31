@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserTeamsDTO;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
@@ -671,68 +670,6 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @WithAdminUser
-    void workspaceUsersEndpointIsScopedToRequestedWorkspace() {
-        User ownerAlpha = persistUser("alpha-users-owner");
-        User ownerBeta = persistUser("beta-users-owner");
-        User contributor = persistUser("workspace-contributor");
-
-        Workspace workspaceAlpha =
-                createWorkspace("alpha-users", "Alpha Users", "alpha-users", AccountType.ORG, ownerAlpha);
-        Workspace workspaceBeta = createWorkspace("beta-users", "Beta Users", "beta-users", AccountType.ORG, ownerBeta);
-
-        ensureAdminMembership(workspaceAlpha);
-        ensureAdminMembership(workspaceBeta);
-        connect.withToken(workspaceAlpha.getId(), new GitHubPatConfig(null), "alpha", "test-token", "alpha");
-        connect.withToken(workspaceBeta.getId(), new GitHubPatConfig(null), "beta", "test-token", "beta");
-
-        workspaceMembershipService.createMembership(
-                workspaceAlpha, accountId(contributor), Membership.WorkspaceRole.MEMBER);
-
-        List<UserTeamsDTO> alphaUsers = webTestClient
-                .get()
-                .uri("/workspaces/{workspaceSlug}/users", workspaceAlpha.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBodyList(UserTeamsDTO.class)
-                .returnResult()
-                .getResponseBody();
-        assertThat(alphaUsers).isNotNull();
-        List<String> alphaLogins = alphaUsers.stream()
-                .map(UserTeamsDTO::login)
-                .filter(login -> !"admin".equals(login))
-                .toList();
-        assertThat(alphaLogins).containsExactlyInAnyOrder(ownerAlpha.getLogin(), contributor.getLogin());
-        webTestClient
-                .get()
-                .uri("/workspaces/{workspaceSlug}/users", workspaceAlpha.getWorkspaceSlug())
-                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(contributor)))
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
-
-        List<UserTeamsDTO> betaUsers = webTestClient
-                .get()
-                .uri("/workspaces/{workspaceSlug}/users", workspaceBeta.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBodyList(UserTeamsDTO.class)
-                .returnResult()
-                .getResponseBody();
-        assertThat(betaUsers).isNotNull();
-        List<String> betaLogins = betaUsers.stream()
-                .map(UserTeamsDTO::login)
-                .filter(login -> !"admin".equals(login))
-                .toList();
-        assertThat(betaLogins).containsExactly(ownerBeta.getLogin());
-    }
-
-    @Test
-    @WithAdminUser
     void repositoryAlreadyMonitoredReturnsProblemDetail() {
         User owner = persistUser("repo-conflict-owner");
         Workspace workspace =
@@ -1190,7 +1127,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         UUID joinedReceipt = gitLabStoppedProjectService
                 .getStoppedProjects(joined.getId(), WorkspaceTestFixtures.sourceId(joined.getId()))
                 .getFirst()
-                .stopReceipt();
+                .receipt();
 
         webTestClient
                 .get()
@@ -1396,10 +1333,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         return gitLabStoppedProjectService
                 .getStoppedProjects(workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .stream()
-                .filter(project -> project.repositoryItemId().equals(String.valueOf(root)))
+                .filter(project -> project.itemId() == root)
                 .findFirst()
                 .orElseThrow()
-                .stopReceipt();
+                .receipt();
     }
 
     private List<ConfigAuditRows.Row> stoppedProjectRemovals(Workspace workspace) {

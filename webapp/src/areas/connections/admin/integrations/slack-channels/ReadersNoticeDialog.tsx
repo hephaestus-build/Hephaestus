@@ -1,9 +1,7 @@
 import { CheckIcon } from "lucide-react";
 import { useState } from "react";
-import { ItemReference } from "@/integrations/items/ItemReference";
-import { refText } from "@/integrations/items/sentence";
 
-import type { SlackMonitoredChannel } from "@/api/types.gen";
+import type { ConnectionChannel } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,22 +20,20 @@ import type { PanelState } from "@/lib/panel-state";
 /** The exact words that Hephaestus posts, read while the dialog is open. */
 export type ReadersNoticeText = PanelState<{ paragraphs: readonly string[] }>;
 
-/** A channel can get the notice while Hephaestus reads it and the notice is not there or on its way. */
-export function needsReadersNotice({ consentState, readersNotice }: SlackMonitoredChannel) {
-	return (
-		consentState === "ACTIVE" && (readersNotice === "NOT_POSTED" || readersNotice === "FAILED")
-	);
+/** The server says which channels can get the notice now. */
+export function needsReadersNotice({ can }: ConnectionChannel) {
+	return can.includes("post_readers_notice");
 }
 
 export interface ReadersNoticeDialogProps {
 	/** The channels that the dialog opened for. Null closes it. */
 	selection: readonly string[] | null;
 	/** Each channel that can get the notice now. */
-	channels: readonly SlackMonitoredChannel[];
+	channels: readonly ConnectionChannel[];
 	text: ReadersNoticeText;
 	onOpenChange: (open: boolean) => void;
 	/** Resolves when the server took the request, and rejects to keep the dialog open. */
-	onPost: (slackChannelIds: readonly string[]) => Promise<void> | void;
+	onPost: (nativeIds: readonly string[]) => Promise<void> | void;
 }
 
 /** Shows the notice word for word and the channels that get it, before anything is posted. */
@@ -63,10 +59,12 @@ export function ReadersNoticeDialog({
 		>
 			<DialogContent className="sm:max-w-lg" showCloseButton={!submitting}>
 				<DialogHeader>
-					<DialogTitle>Post the notice about who can read a channel</DialogTitle>
+					<DialogTitle>Post thread access notice</DialogTitle>
 					<DialogDescription>
-						Before the notice, only the people who wrote in a thread can read it in Hephaestus.
-						After the notice, everyone who can open the channel in Slack can read its threads.
+						Only people who posted in a thread can currently read it in Hephaestus. Once Slack
+						confirms the post, other members of this Hephaestus workspace can read it too. All
+						readers must link their account from this Slack workspace and still have access to the
+						channel.
 					</DialogDescription>
 				</DialogHeader>
 				{selection !== null && (
@@ -103,7 +101,7 @@ function NoticeText({ text }: { text: ReadersNoticeText }) {
 	}
 	return (
 		<figure className="space-y-1.5">
-			<figcaption className="text-sm font-medium">The notice</figcaption>
+			<figcaption className="text-sm font-medium">Notice preview</figcaption>
 			<blockquote className="space-y-2 border-s-2 ps-3 text-sm text-muted-foreground">
 				{text.paragraphs.map((paragraph) => (
 					<p key={paragraph}>{paragraph}</p>
@@ -121,16 +119,16 @@ function NoticeForm({
 	onSubmit,
 }: {
 	initial: readonly string[];
-	channels: readonly SlackMonitoredChannel[];
+	channels: readonly ConnectionChannel[];
 	text: ReadersNoticeText;
 	submitting: boolean;
-	onSubmit: (slackChannelIds: readonly string[]) => Promise<void>;
+	onSubmit: (nativeIds: readonly string[]) => Promise<void>;
 }) {
 	const [chosen, setChosen] = useState(initial);
 	// A channel that got the notice or left the list in the meantime is not sent.
 	const selected = submitting
 		? chosen
-		: chosen.filter((id) => channels.some((channel) => channel.slackChannelId === id));
+		: chosen.filter((id) => channels.some((channel) => channel.nativeId === id));
 	const count = selected.length;
 	return (
 		<form
@@ -143,28 +141,22 @@ function NoticeForm({
 			<NoticeText text={text} />
 			<div className="rounded-lg border">
 				<Listbox
-					aria-label="Channels that get the notice"
+					aria-label="Select channels"
 					value={selected}
 					onValueChange={setChosen}
 					disabled={submitting}
 				>
 					{channels.map((channel) => (
-						<ListboxItem
-							key={channel.slackChannelId}
-							value={channel.slackChannelId}
-							label={refText(channel.reference)}
-						>
+						<ListboxItem key={channel.nativeId} value={channel.nativeId} label={channel.name}>
 							<span
 								aria-hidden="true"
 								className="flex size-4 shrink-0 items-center justify-center rounded-xs border border-control-edge"
 							>
-								{selected.includes(channel.slackChannelId) && <CheckIcon className="size-3.5" />}
+								{selected.includes(channel.nativeId) && <CheckIcon className="size-3.5" />}
 							</span>
-							<span className="min-w-0 flex-1 truncate text-sm font-medium">
-								<ItemReference to={channel.reference} level="short" interactive={false} />
-							</span>
-							{channel.readersNotice === "FAILED" && (
-								<span className="text-xs text-destructive">Last post failed</span>
+							<span className="min-w-0 flex-1 truncate text-sm font-medium">#{channel.name}</span>
+							{channel.readersNotice === "failed" && (
+								<span className="text-xs text-destructive">Previous attempt failed</span>
 							)}
 						</ListboxItem>
 					))}

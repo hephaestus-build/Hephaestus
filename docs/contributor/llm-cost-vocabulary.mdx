@@ -71,7 +71,7 @@ The field names are history.** Do not rename copy to match a field.
 `PRICED` / `NO_CHARGE` / `UNPRICED` and `WITHIN` / `EXHAUSTED` / `UNVERIFIABLE` are internal states.
 None of those words appears on screen.
 
-For price, `webapp/src/areas/ai-models/lib/llm-pricing.ts#priceLabel` owns the word choice, and it varies by audience:
+For price, `webapp/src/areas/ai/lib/llm-pricing.ts#priceLabel` owns the word choice, and it varies by audience:
 
 - `PRICED` → the number itself, never the word ("$0.075 input · $0.30 output / 1M tokens")
 - `NO_CHARGE` → "No metered API cost"
@@ -197,7 +197,7 @@ Meters print "X of Y" and derive the difference for display only.
 ## Rule 7 — Say what the bound is, not how it feels
 
 Where an effect is not immediate, copy states the bound the system actually keeps rather than hedging.
-Saving a cap says "New calls resume **within a minute**" because `ProxyBudgetGate` caches its verdict for 5 seconds.
+Saving a cap says "New calls resume **within a minute**" because the server reads the budget again for each call.
 "Resumes now" would be false.
 "About a minute" would give no firm bound.
 See [ADR 0027](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0027-dialog-lifetime-and-where-a-write-outcome-lands.md) for where the confirmation itself is allowed to appear.
@@ -237,12 +237,8 @@ This distinction does not establish complete call coverage.
 
 ## Rule 10 — Each model call is one ledger row
 
-The proxy measures every model call, and each call has one `llm_usage_event` row ([agent runs](agent-runs#model-calls)).
+Each model call has one `llm_usage_event` row ([model calls](./practice-review-runtime.mdx#model-calls)).
 The row freezes the model, the funding source and the rates of the call's model kind when the call opens. A call is dated by its start, so a call that ends after midnight on the 1st stays in the month it started in.
-The runner's own usage report is not a billing source.
-
-The proxy checks the work limits of the review attempt and the model call limit of each agent.
-It returns `AGENT_LIMIT` when the agent has reached its limit for model calls.
 New input includes cache writes and excludes cache reads.
 Each open call counts as one call. Its tokens count when the measurement arrives.
 
@@ -274,7 +270,7 @@ Each protocol identifies the final report differently.
 - The Responses API reports usage in `response.completed`, `response.incomplete`, or `response.failed`.
 - Anthropic Messages reports `output_tokens` in a `message_delta` with a `stop_reason`. The proxy keeps the input and cache counts from earlier events.
 
-The budget caps, the scan budget and the reports read the rows.
+The budget caps and the reports read the rows.
 [Rule 11](#rule-11--an-unmeasured-call-counts-at-its-upper-bound) says what each row adds to a total.
 
 A late completion replaces a settlement with the measurement at the initial price mode and frozen rates.
@@ -311,7 +307,7 @@ A row adds its upper bound to every spend total while its call is open or the ro
 Otherwise it adds its cost.
 `LlmUsageEventRepository.SPEND` applies this rule to individual calls.
 The function `llm_charge` applies it to the migration and to changes to `llm_usage_event`.
-The scan budget, the scan call guard, the batch budget and the mean cost per review still use individual calls.
+The mean cost per review still uses individual calls.
 
 Each row of `llm_budget` holds the limit, the choice and the totals for one UTC month.
 A workspace has separate rows for shared models and its own provider.
@@ -339,7 +335,7 @@ It refuses a transaction that declares another isolation, because a REPEATABLE R
 A capped purse refuses a call without a bound, and a purse whose month has a row of unknown cost.
 
 The row is the reservation: the call's measurement, its end before the send at zero, and recovery at the bound release or keep it.
-`ProxyBudgetGate#refusal` maps a verdict that only the open calls cause to `BUDGET_HELD` for a Mentor call, and every other refusal to `BUDGET`.
+If only the open calls take the rest of the budget, the runtime waits and asks again (`LlmBudgetHold.HELD_BY_OPEN_CALLS`). A spent budget refuses the call.
 Thus, an open call holds its bound while it is at its provider, and a call whose usage was not measured keeps its bound.
 Such a call does not make a purse or a review unverifiable.
 Only a row with neither a price nor a bound does ([Rule 4](#rule-4--never-render-a-pricing-or-budget-enum)).
@@ -431,7 +427,6 @@ A missing row means `NOT_CHOSEN`.
 A `NOT_CHOSEN` budget refuses every call that it pays for, except a call of a `NO_CHARGE` model.
 An `UNPRICED` model's call is refused too, because nobody chose to pay for an unknown cost.
 Admission refuses with the verdict `NOT_CHOSEN` only for a known route, so a check without a model skips it.
-A repository review is refused before it starts, and an open one waits until its deadline.
 
 `LlmBudgetService#hold` refuses the same call before it opens a usage row.
 The proxy maps that hold to its `BUDGET` refusal.
@@ -447,10 +442,10 @@ The new release enforces any budget that still has the state `NOT_CHOSEN`.
 
 | Concern | Owner |
 | --- | --- |
-| Price wording (rules 1, 4) | `webapp/src/areas/ai-models/lib/llm-pricing.ts` |
+| Price wording (rules 1, 4) | `webapp/src/areas/ai/lib/llm-pricing.ts` |
 | USD rendering (rules 1, 5) | `webapp/src/lib/money.ts` |
 | Which purse, and whether it pauses (rules 2, 4) | `LlmBudgetVerdict`, `UsageFundingSource`, `LlmBudgetService` |
-| What a budget is (rule 13) | `LlmBudgetChoice`, `LlmBudgetOrigin`, `UpdateLlmBudgetRequestDTO`, `webapp/src/areas/ai-models/vocabulary/cap-state-defs.ts` |
+| What a budget is (rule 13) | `LlmBudgetChoice`, `LlmBudgetOrigin`, `UpdateLlmBudgetRequestDTO`, `webapp/src/areas/ai/vocabulary/cap-state-defs.ts` |
 | The budget a new workspace starts with (rule 13) | `WorkspaceBudgets#onWorkspaceCreated` |
 | Which calls wait for a choice (rule 13) | `LlmBudgetService#verdict`, `LlmBudgetService#hold`, `ModelCharges` |
 | Measurement acceptance and repair eligibility (rule 9) | `MeasurementVerification`, `LlmUsageRecorder`, `LlmUsageRepricer`, `LlmUsageEventRepository` |

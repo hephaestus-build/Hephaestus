@@ -15,17 +15,17 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -151,7 +151,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         testIssue.setNativeId(issueId);
         testIssue.setNumber(number);
         testIssue.setTitle("Test Issue");
-        testIssue.setState(Issue.State.OPEN);
+        testIssue.setState(GitHubWork.State.OPEN);
         testIssue.setRepository(testRepository);
         testIssue.setCreatedAt(Instant.now());
         testIssue.setUpdatedAt(Instant.now());
@@ -254,11 +254,17 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         // Load deleted event
         GitHubIssueCommentEventDTO deleteEvent = loadPayload("issue_comment.deleted");
 
+        var author = ScmReviewFixtures.author(context, gitProvider);
+        testIssue.setAuthor(author);
         var shared = ScmReviewFixtures.deliveredToBoth(
                 context,
                 workspaceId,
-                testIssue,
-                gitProvider,
+                new ScmReviewFixtures.Work(
+                        testIssue.getId(),
+                        testIssue.getRepository().getId(),
+                        author,
+                        testIssue.getTitle(),
+                        testIssue.getBody()),
                 Objects.requireNonNull(deleteEvent.comment().nodeId()));
         handleIn(workspaceId, handler, deleteEvent);
         shared.assertSeen("GONE");
@@ -343,10 +349,8 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
     private long importPullRequest(PullRequest pull) {
         long source = WorkspaceTestFixtures.sourceId(workspaceId);
         var repository = items.importRoot(
-                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, testRepository.getId(), null, null),
-                source);
-        items.upsert(
-                new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pull.getId(), repository.itemId(), null));
+                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, testRepository.getId(), null), source);
+        items.upsert(new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pull.getId(), repository.itemId()));
         return source;
     }
 
@@ -364,7 +368,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         pull.setNativeId(2956850041L);
         pull.setNumber(number);
         pull.setTitle("Test pull request");
-        pull.setState(Issue.State.OPEN);
+        pull.setState(GitHubWork.State.OPEN);
         pull.setRepository(testRepository);
         pull.setCreatedAt(Instant.now());
         pull.setUpdatedAt(Instant.now());

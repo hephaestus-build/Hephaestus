@@ -1,7 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ComponentType, lazy, Suspense, useState } from "react";
 
-import { getIntegrationCatalogOptions, listOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	getIntegrationCatalogOptions,
+	listConnectionsOptions,
+} from "@/api/@tanstack/react-query.gen";
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import {
 	WorkspaceConnectionList,
@@ -105,7 +108,7 @@ export interface IntegrationsProps {
 export function Integrations({ workspaceSlug, search, draft, headingId }: IntegrationsProps) {
 	const path = { workspaceSlug };
 	// Each connection is a row of this read, with its problem, its next step and how far its sync is.
-	const connectionsOptions = listOptions({ path });
+	const connectionsOptions = listConnectionsOptions({ path });
 	const connectionsQuery = useQuery({
 		...connectionsOptions,
 		// The provider's answer says only that one came. This read says what is connected.

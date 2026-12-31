@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest;
 
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWord;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabel;
@@ -24,7 +25,10 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -34,6 +38,8 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** A merge request of a project. A row without a title was only named by another item and waits for its first read. */
 @Entity
@@ -42,7 +48,7 @@ import org.jspecify.annotations.Nullable;
 @Setter
 @NoArgsConstructor
 @ToString(callSuper = true)
-public class MergeRequest extends BaseGitServiceEntity {
+public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "project_id", foreignKey = @ForeignKey(name = "fk_merge_request_project"))
@@ -201,11 +207,83 @@ public class MergeRequest extends BaseGitServiceEntity {
     @ToString.Exclude
     private Set<Commit> listedCommits = new HashSet<>();
 
+    public boolean isOpen() {
+        return state != null && state.isOpen();
+    }
+
+    public boolean isMerged() {
+        return state == State.MERGED;
+    }
+
+    /**
+     * Whether what Hephaestus received at {@code observedAt} about the reviews is not older than what is stored: the
+     * reviewers, one person's approval, or a read of the approvals. If so, it dates the stored reviews. An approval
+     * webhook that is processed after a later read of the same reviews then changes nothing, and neither does a read
+     * that began before a later webhook. The caller holds the lock on this row.
+     */
+    public boolean takesReviewSnapshotAt(Instant observedAt) {
+        Instant stored = observedAt.truncatedTo(ChronoUnit.MICROS);
+        if (reviewersObservedAt != null && stored.isBefore(reviewersObservedAt)) return false;
+        reviewersObservedAt = stored;
+        return true;
+    }
+
+    /**
+     * Records what GitLab said at {@code observedAt} about the pipeline of {@code sha}. An older answer than the stored
+     * one changes nothing, whichever commit either is about. No status means that the commit has no pipeline.
+     *
+     * @return whether anything changed
+     */
+    public boolean observeHeadPipeline(String sha, @Nullable String status, Instant observedAt) {
+        Instant stored = observedAt.truncatedTo(ChronoUnit.MICROS);
+        if (headPipelineObservedAt != null && stored.isBefore(headPipelineObservedAt)) return false;
+        boolean changed = !sha.equals(headPipelineSha)
+                || !Objects.equals(status, headPipelineStatus)
+                || !stored.equals(headPipelineObservedAt);
+        headPipelineSha = sha;
+        headPipelineStatus = status;
+        headPipelineObservedAt = stored;
+        return changed;
+    }
+
+    /**
+     * Replaces the issues that GitLab says the merge request closes. The set is GitLab's statement of now.
+     *
+     * @return whether the set changed
+     */
+    public boolean replaceClosingIssues(Set<GitLabIssue> issues) {
+        if (closingIssues.equals(issues)) return false;
+        closingIssues.clear();
+        closingIssues.addAll(issues);
+        return true;
+    }
+
     public enum State {
         OPENED,
         CLOSED,
         LOCKED,
-        MERGED,
+        MERGED;
+
+        private static final Logger log = LoggerFactory.getLogger(State.class);
+
+        /** GitLab locks a merge request while it merges it. If the merge fails, it is open again. */
+        public boolean isOpen() {
+            return this == OPENED || this == LOCKED;
+        }
+
+        /** The state that GitLab's {@code word} names. No word, or an unknown one, is an open merge request. */
+        public static State of(@Nullable String word) {
+            return switch (word == null ? "opened" : word.toLowerCase(Locale.ROOT)) {
+                case "opened" -> OPENED;
+                case "closed" -> CLOSED;
+                case "locked" -> LOCKED;
+                case "merged" -> MERGED;
+                default -> {
+                    log.warn("Unknown state of a GitLab merge request, taken as open");
+                    yield OPENED;
+                }
+            };
+        }
     }
 
     @Converter
@@ -213,5 +291,9 @@ public class MergeRequest extends BaseGitServiceEntity {
         StateWord() {
             super(State.class);
         }
+    }
+
+    public boolean hasUnstoredNotes() {
+        return discussionsUnstoredNotes != null && discussionsUnstoredNotes != UnstoredNotes.NONE;
     }
 }

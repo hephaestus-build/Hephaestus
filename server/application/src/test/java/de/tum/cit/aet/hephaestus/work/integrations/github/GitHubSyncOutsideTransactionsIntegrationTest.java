@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
-import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixtures.confirm;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubTestEntities.confirm;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
@@ -34,38 +34,39 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubR
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlFragments;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.GitHubIssueTypeSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.IssueTypeRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.GitHubLabelProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.GitHubLabelSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.GitHubMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.GitHubMilestoneSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.GitHubOrganizationProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.GitHubOrganizationSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationMembershipRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositorySyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubCollaboratorSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubCollaboratorSyncService.CollaboratorListing;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubReaderRemovals;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.GitHubTeamProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.GitHubTeamSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnclaimedTeamRetentionJob;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
@@ -1159,7 +1160,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private void deleteUnclaimedTeamsOnDay(int day) {
         var job = new UnclaimedTeamRetentionJob(
-                context.getBean(TeamRepository.class),
+                context.getBean(de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository.class),
                 context.getBean(WorkspaceSyncStates.class),
                 Clock.offset(Clock.systemUTC(), Duration.ofDays(day)));
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> job.deleteUnclaimed());
@@ -1232,9 +1233,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         if (anotherTransactionWinsFirst) loseTheFirstAttemptOfEachWrite();
         serve(milestonePage());
 
-        int synced = milestones().syncMilestonesForRepository(workspaceId, repositoryId);
+        var synced = milestones().syncMilestonesForRepository(workspaceId, repositoryId);
 
-        assertThat(synced).isEqualTo(1);
+        assertThat(synced).isEqualTo(SyncResult.completed(1));
         assertThat(requests).containsExactly(new Request(Thread.currentThread().getName(), false));
         assertThat(jdbc.queryForObject(
                         "SELECT title FROM milestone WHERE repository_id = ? AND number = 7",
@@ -1249,9 +1250,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         if (anotherTransactionWinsFirst) loseTheFirstAttemptOfEachWrite();
         serve(labelPage());
 
-        int synced = labels().syncLabelsForRepository(workspaceId, repositoryId);
+        var synced = labels().syncLabelsForRepository(workspaceId, repositoryId);
 
-        assertThat(synced).isEqualTo(1);
+        assertThat(synced).isEqualTo(SyncResult.completed(1));
         assertThat(requests).containsExactly(new Request(Thread.currentThread().getName(), false));
         assertThat(jdbc.queryForObject(
                         "SELECT color FROM label WHERE repository_id = ? AND name = 'bug'", String.class, repositoryId))
@@ -2051,10 +2052,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                                 .replace("\"nodes\":[]", "\"nodes\":[null]");
                     default -> failure;
                 });
-        int stored = label
+        SyncResult stored = label
                 ? labels().syncLabelsForRepository(workspaceId, repositoryId)
                 : milestones().syncMilestonesForRepository(workspaceId, repositoryId);
-        assertThat(stored).isZero();
+        assertThat(stored).isEqualTo(SyncResult.abortedError(0));
         assertThat(requests).hasSize(2);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM label WHERE repository_id = ?", Long.class, repositoryId))
                 .isZero();

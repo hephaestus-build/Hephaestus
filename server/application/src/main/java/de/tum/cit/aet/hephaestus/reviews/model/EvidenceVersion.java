@@ -20,12 +20,6 @@ public final class EvidenceVersion {
      */
     public static final String CLEARED_SUMMARY = "Erased text";
 
-    /**
-     * The evidence of a cleared result without recorded source kinds, as SQL. Its citation names no source, so the
-     * source check still withholds the result. A cleared result with recorded source kinds holds no evidence.
-     */
-    public static final String CLEARED_EVIDENCE = "CAST('{\"citations\":[{}]}' AS jsonb)";
-
     /** Evidence captured under the established capture contract. */
     public static final short CAPTURED = 1;
 }

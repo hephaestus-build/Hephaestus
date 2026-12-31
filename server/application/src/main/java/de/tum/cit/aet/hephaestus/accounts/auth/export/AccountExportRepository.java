@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -43,6 +44,21 @@ public interface AccountExportRepository extends JpaRepository<AccountExport, Lo
                     + " hashtext(CAST(:accountId AS text)) & 63)) fence",
             nativeQuery = true)
     long lockSources(@Param("accountId") Long accountId);
+
+    @Query(
+            value = "SELECT count(*) FROM (SELECT pg_advisory_xact_lock_shared(hashtext('account-export-sources'),"
+                    + " hashtext(CAST(:accountId AS text)) & 63)) fence",
+            nativeQuery = true)
+    long lockSourceChange(@Param("accountId") long accountId);
+
+    @Modifying
+    @Query(value = """
+                WITH locked AS MATERIALIZED (
+                    SELECT id FROM account_export WHERE account_id = :accountId AND status = 'READY' ORDER BY id FOR UPDATE
+                )
+                UPDATE account_export SET status = 'EXPIRED', payload = NULL WHERE id IN (SELECT id FROM locked)
+                """, nativeQuery = true)
+    void expireReadyForOwner(@Param("accountId") long accountId);
 
     /** The ownership-scoped row, locked through the terminal state change. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

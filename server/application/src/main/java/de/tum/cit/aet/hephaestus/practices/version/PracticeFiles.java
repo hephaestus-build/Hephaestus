@@ -65,7 +65,6 @@ public class PracticeFiles {
             "reads",
             "reviewedBy",
             "lineNotes",
-            "scan",
             "guidance");
     private static final Map<String, String> FIELD_LABELS = Map.of(
             "name", "Name",
@@ -149,7 +148,6 @@ public class PracticeFiles {
         if (definition.reviewedBy().limits().isEmpty()) reviewedBy.remove("limits");
         front.set("reviewedBy", reviewedBy);
         if (definition.lineNotes()) front.put("lineNotes", true);
-        if (definition.scan() != null) front.set("scan", tree.get("scan"));
         var guidance = definition.guidance();
         var guidanceNode = json.createObjectNode();
         if (guidance.whyItMatters() != null) guidanceNode.put("whyItMatters", guidance.whyItMatters());
@@ -515,7 +513,6 @@ public class PracticeFiles {
         definition.set("reviewedBy", reviewedBy);
         definition.put("criteria", criteria);
         definition.putNull("script");
-        definition.set("scan", front.has("scan") ? front.get("scan") : JsonNodeFactory.instance.nullNode());
         definition.set(
                 "lineNotes",
                 front.has("lineNotes") ? front.get("lineNotes") : JsonNodeFactory.instance.booleanNode(false));

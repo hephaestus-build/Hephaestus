@@ -16,17 +16,23 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -45,6 +51,7 @@ import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -61,7 +68,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.JsonNodeFactory;
 
 public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
@@ -103,15 +109,14 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         work.setCreatedAt(AT);
         var storedWork = issues.saveAndFlush(work);
         var holder = itemIndex.importRoot(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, stored.getId(), null, null),
+                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, stored.getId(), null),
                 WorkspaceTestFixtures.sourceId(workspace.getId()));
         return itemIndex
                 .upsert(new ItemRegistration(
                         workspace.getId(),
                         pullRequest ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE,
                         storedWork.getId(),
-                        holder.itemId(),
-                        null))
+                        holder.itemId()))
                 .itemId();
     }
 
@@ -149,7 +154,10 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     protected ResultRepository results;
 
     @Autowired
-    protected ProblemRepository problems;
+    protected SightingRepository sightings;
+
+    @Autowired
+    protected StoredResults stored;
 
     @Autowired
     protected JsonMapper mapper;
@@ -301,7 +309,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         doReturn(new ProductItemQuery.FingerprintRead(CURRENT_SOURCES, null))
                 .when(productItems)
                 .read(
-                        eq(new ItemRef(workspace.getId(), itemId, new ItemKind(itemKind), 42L, null, null)),
+                        eq(new ItemRef(workspace.getId(), itemId, new ItemKind(itemKind), 42L, null)),
                         any(),
                         any(),
                         any());
@@ -336,7 +344,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                      "reviewOn":{"events":["scm.pull_request.updated"],"state":{}},"appliesWhen":null,
                      "reads":{"sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
                      "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},
-                     "script":null,"scan":null,"lineNotes":false,
+                     "script":null,"lineNotes":false,
                      "guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}
                     """.replace(
                                     "\"state\":{}",
@@ -346,8 +354,8 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                                                     + mapper.writeValueAsString(value) + "]}"));
             jdbc.update(
                     "INSERT INTO"
-                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,capture_decision,level)"
-                            + " VALUES (?,?,?,?,'READY',?::jsonb,?::jsonb,'ITEM')",
+                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,capture_decision)"
+                            + " VALUES (?,?,?,?,'READY',?::jsonb,?::jsonb)",
                     reviewId,
                     practiceId,
                     workspace.getId(),
@@ -356,18 +364,21 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     mapper.writeValueAsString(Map.of("sourceFingerprints", Map.of(CORE.value(), "a".repeat(64)))));
             jdbc.update(
                     "INSERT INTO"
-                            + " review_item(review_id,practice_id,item_id,item_kind,item_path,workspace_id,item_version,state)"
-                            + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'v1','LISTED')",
+                            + " review_item(review_id,practice_id,item_id,item_kind,workspace_id,item_version,state)"
+                            + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'v1','LISTED')",
                     reviewId,
                     practiceId,
                     itemId,
                     itemId,
                     workspace.getId(),
-                    itemId,
-                    workspace.getId(),
                     workspace.getId());
         });
-        return resultRow(Objects.requireNonNull(practiceId), versionId, outcome, AT);
+        return resultRow(Objects.requireNonNull(practiceId), versionId, outcome, recordedAt());
+    }
+
+    /** When a result is recorded. The time that a copy on the work has starts here. */
+    protected Instant recordedAt() {
+        return AT;
     }
 
     /**
@@ -388,8 +399,8 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             jdbc.update(
                     "INSERT INTO"
-                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,capture_decision,level)"
-                            + " SELECT ?,practice_id,workspace_id,practice_version_id,status,method,capture_decision,level"
+                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,capture_decision)"
+                            + " SELECT ?,practice_id,workspace_id,practice_version_id,status,method,capture_decision"
                             + " FROM review_practice WHERE workspace_id=? AND review_id=? AND practice_id=?",
                     reviewId,
                     workspace.getId(),
@@ -397,13 +408,11 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     sibling.getPracticeId());
             jdbc.update(
                     "INSERT INTO"
-                            + " review_item(review_id,practice_id,item_id,item_kind,item_path,workspace_id,item_version,state)"
-                            + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'v1','LISTED')",
+                            + " review_item(review_id,practice_id,item_id,item_kind,workspace_id,item_version,state)"
+                            + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'v1','LISTED')",
                     reviewId,
                     sibling.getPracticeId(),
                     itemId,
-                    itemId,
-                    workspace.getId(),
                     itemId,
                     workspace.getId(),
                     workspace.getId());
@@ -412,57 +421,36 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     }
 
     private Result resultRow(long practiceId, @Nullable Long versionId, ResultOutcome outcome, Instant recordedAt) {
-        var evidence = AdmittedResultFixtures.evidence("scm.pull-request.core");
-        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
-            var row = results.saveAndFlush(Result.builder()
-                    .id(UUID.randomUUID())
-                    .workspaceId(workspace.getId())
-                    .reviewId(reviewId)
-                    .practiceId(practiceId)
-                    .practiceVersionId(versionId)
-                    .itemId(itemId)
-                    .itemKind(itemKind)
-                    .itemVersion("v1")
-                    .developerId(developerId)
-                    .outcome(outcome)
-                    .severity(outcome == ResultOutcome.NOT_MET ? Severity.MAJOR : null)
-                    .summary(
-                            outcome == ResultOutcome.NOT_MET
-                                    ? "Cover the failure" + " case."
-                                    : "The tests cover the" + " failure" + " case.")
-                    .explanation("The recorded test coverage" + " supports this result.")
-                    .facts(JsonNodeFactory.instance
-                            .objectNode()
-                            .put("source", "host")
-                            .put("complete", true)
-                            .put("reads", 1)
-                            .put("truncatedReads", 0)
-                            .put("failedReads", 0)
-                            .set("receipts", JsonNodeFactory.instance.arrayNode()))
-                    .evidence(evidence)
-                    .evidenceVersion((short) 1)
-                    .recordedAt(recordedAt)
-                    .build());
-            if (outcome == ResultOutcome.NOT_MET) {
-                problems.saveAndFlush(Problem.builder()
-                        .id(UUID.randomUUID())
-                        .workspaceId(workspace.getId())
-                        .resultId(row.getId())
-                        .position(0)
-                        .severity(Severity.MAJOR)
-                        .summary("Cover the failure case.")
-                        .explanation("The captured event requires" + " regression coverage.")
-                        .citations(evidence.path("citations"))
-                        .basis(JsonNodeFactory.instance
-                                .objectNode()
-                                .put("type", "duty")
-                                .put("criterionQuote", "Cover failures.")
-                                .put("event", 0)
-                                .put("explanation", "The captured event" + " requires" + " regression" + " coverage."))
-                        .build());
-            }
-            return row;
-        }));
+        var quote = AdmittedResultFixtures.citation("scm.pull-request.core");
+        boolean negative = outcome == ResultOutcome.NOT_MET;
+        var problem = new ProblemCandidate(
+                0,
+                null,
+                Severity.MAJOR,
+                "Cover the failure case.",
+                "The captured event requires regression coverage.",
+                List.of(quote),
+                new DutyBasis("Cover failures.", 0, "The captured event requires regression coverage."),
+                null);
+        return stored.store(
+                workspace.getId(),
+                reviewId,
+                itemKind,
+                new ResultCandidate(
+                        practiceId,
+                        Objects.requireNonNull(versionId),
+                        itemId,
+                        "v1",
+                        About.account(developerId, AboutRole.AUTHOR.name()),
+                        outcome,
+                        negative ? "Cover the failure case." : "The tests cover the failure case.",
+                        "The recorded test coverage supports this result.",
+                        new ResultEvidence(List.of(quote), null, null, List.of()),
+                        null,
+                        WorkflowFacts.empty(),
+                        negative ? List.of(problem) : List.of()),
+                null,
+                recordedAt);
     }
 
     protected void bind(Feedback parent, Result result) {

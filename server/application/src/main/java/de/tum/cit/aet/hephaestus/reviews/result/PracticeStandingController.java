@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -28,7 +31,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class PracticeStandingController {
 
     private final PracticeStandingService practiceStandingService;
+    private final ResultReaders readers;
+    private final CurrentDeveloperLookup currentDeveloper;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @Operation(
             operationId = "getOwnPracticeStandings",
@@ -39,6 +45,11 @@ public class PracticeStandingController {
             description = "Practice standings returned",
             content = @Content(array = @ArraySchema(schema = @Schema(implementation = PracticeStandingDTO.class))))
     public ResponseEntity<List<PracticeStandingDTO>> listPracticeStandings(WorkspaceContext workspaceContext) {
-        return ResponseEntity.ok(practiceStandingService.getStandings(workspaceContext.id()));
+        long workspaceId = workspaceContext.id();
+        return ResponseEntity.ok(currentDeveloper
+                .currentDeveloperId()
+                .map(reader -> readers.withQuotes(
+                        workspaceId, reader, access -> practiceStandingService.getStandings(workspaceId, access)))
+                .orElse(List.of()));
     }
 }

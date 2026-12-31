@@ -27,28 +27,6 @@ public record GitLabMembershipEvidence(Map<String, Map<Long, Grant>> relations) 
             @Nullable Long groupId,
             @Nullable Instant expiresAt) {}
 
-    /** What supplied a role. GitLab does not name the group to a token that cannot read it. */
-    public record Source(
-            String origin, @Nullable Long groupId, @Nullable Instant expiresAt) {}
-
-    /** A tie between two grants does not identify a unique source for the role. */
-    public @Nullable Source source(long userId, @Nullable String role, boolean effective) {
-        Source found = null;
-        for (String relation :
-                effective ? GitLabGroupMemberResponse.EFFECTIVE_RELATIONS : GitLabGroupMemberResponse.TEAM_RELATIONS) {
-            var grant = relations.getOrDefault(relation, Map.of()).get(userId);
-            if (grant == null || !grant.role().equals(role)) continue;
-            if (found != null) return null;
-            found = new Source(
-                    relation.equals("SHARED_FROM_GROUPS") ? "INVITED" : relation, grant.groupId(), grant.expiresAt());
-        }
-        return found;
-    }
-
-    public Map<Long, Grant> inherited() {
-        return relations.getOrDefault("INHERITED", Map.of());
-    }
-
     /** Evidence reads run outside the grant transaction. Failure cannot add or revoke workspace access. */
     public static Optional<GitLabMembershipEvidence> read(
             HttpGraphQlClient client,
@@ -59,7 +37,7 @@ public record GitLabMembershipEvidence(Map<String, Map<Long, Grant>> relations) 
             long groupId) {
         var relations = new HashMap<String, Map<Long, Grant>>();
         try {
-            for (String relation : GitLabGroupMemberResponse.EFFECTIVE_RELATIONS) {
+            for (String relation : GitLabGroupMemberResponse.RELATIONS) {
                 var grants = new HashMap<Long, Grant>();
                 if (!readRelation(client, clients, handler, workspaceId, path, groupId, relation, grants)) {
                     log.warn("Incomplete GitLab membership evidence: groupId={}, relation={}", groupId, relation);
@@ -135,7 +113,7 @@ public record GitLabMembershipEvidence(Map<String, Map<Long, Grant>> relations) 
                                 lookup,
                                 access.stringValue(),
                                 access.integerValue(),
-                                groupId(member),
+                                member.grantingGroupId(),
                                 BaseGitLabProcessor.parseGitLabTimestamp(member.expiresAt())),
                         (a, b) -> a.level() >= b.level() ? a : b);
             }
@@ -146,10 +124,5 @@ public record GitLabMembershipEvidence(Map<String, Map<Long, Grant>> relations) 
             if (members.isEmpty() || cursor == null || cursor.isBlank() || !cursors.add(cursor)) return false;
         }
         return false;
-    }
-
-    private static @Nullable Long groupId(GitLabGroupMemberResponse member) {
-        var group = member.group();
-        return group == null || group.id() == null ? null : GitLabSyncConstants.extractNumericId(group.id());
     }
 }

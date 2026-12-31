@@ -7,9 +7,9 @@ export const workflows = [
 			[
 				"Understand practice feedback",
 				[
-					["Practices", "mentor-feedback-practiceprofilepage--default"],
-					["Evidence", "mentor-feedback-practicedetaillevel--selected-observation"],
-					["Discuss a reply", "mentor-conversation-conversationtimeline--reply-in-thread"],
+					["Practices", "mentoring-feedback-practiceprofilepage--default"],
+					["Evidence", "mentoring-feedback-practicedetaillevel--selected-observation"],
+					["Discuss a reply", "mentoring-conversation-conversationtimeline--reply-in-thread"],
 				],
 			],
 			[
@@ -32,7 +32,7 @@ export const workflows = [
 				"Set up practice reviews",
 				[
 					["Choose practices", "practices-admin-practices-workspacepracticecatalog--populated"],
-					["Assign a model", "ai-models-admin-workspace-llm-modelassignmentspage--default"],
+					["Assign a model", "ai-admin-workspace-llm-modelassignmentspage--default"],
 					[
 						"Review settings",
 						"practices-admin-practices-review-reviewsettingspage--automated-review",
@@ -43,8 +43,8 @@ export const workflows = [
 				"Investigate a failed review",
 				[
 					["Reviews", "reviews-admin-practice-reviews-reviewspage--status-filter"],
-					["Failure details", "reviews-admin-practice-reviews-reviewlevel--processing-failed"],
-					["Retry history", "reviews-admin-practice-reviews-tracelevel--scan-jobs-with-a-retry"],
+					["Failure details", "reviews-admin-practice-reviews-reviewlevel--failed-in-preparation"],
+					["Run history", "reviews-admin-practice-reviews-reviewlevel--many-runs"],
 				],
 			],
 			[
@@ -128,7 +128,7 @@ export const recipes = [
 			{ label: "Filter toolbar", href: patternDocs("results", "FilterToolbar") },
 			{
 				label: "Practice observations",
-				href: "./?path=/docs/product-reviews-practice-profile-practiceobservations--docs",
+				href: "./?path=/docs/product-reviews-standing-practiceobservations--docs",
 			},
 		],
 	},
@@ -179,7 +179,7 @@ export const recipes = [
 			{ label: "Empty state", href: patternDocs("status", "EmptyState") },
 			{
 				label: "Practices",
-				href: "./?path=/docs/product-mentor-feedback-practiceprofilepage--docs",
+				href: "./?path=/docs/product-mentoring-feedback-practiceprofilepage--docs",
 			},
 		],
 	},
@@ -191,7 +191,7 @@ export const recipes = [
 			{ label: "Query error", href: patternDocs("status", "QueryErrorAlert") },
 			{
 				label: "Work",
-				href: "./?path=/docs/product-work-overview-workspaceactivitypage--docs",
+				href: "./?path=/docs/product-work-workpage--docs",
 			},
 		],
 	},
@@ -217,7 +217,7 @@ export const recipes = [
 			{ label: "Detail drawers", href: patternDocs("details", "DetailDrawerStack") },
 			{
 				label: "Practice group",
-				href: "./?path=/docs/product-mentor-feedback-practicegroupdetaildrawer--docs",
+				href: "./?path=/docs/product-mentoring-feedback-practicegroupdetaildrawer--docs",
 			},
 		],
 	},

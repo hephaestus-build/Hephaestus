@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The GitHub issues of product-feedback reports, as their {@link ActionKind#FILE_ISSUE} actions know them. One action
+ * The GitHub issues of product-feedback reports, as their {@link #KIND} actions know them. One action
  * owns one issue from its first write to its removal, so its row stays until the issue needs nothing more.
  *
  * <p>The second part of a lane, {@code file_issue:<report>} or {@code file_issue:<report>:<marker>}, is the report. It
@@ -17,6 +17,17 @@ import tools.jackson.databind.JsonNode;
  * keeps it. {@link IssueRemovals} has what an erasure asks of them.
  */
 public interface IssueActions {
+    /**
+     * One GitHub issue of a product-feedback report, for the instance, from its first write to its removal: file it,
+     * publish it as a new public issue, move it to the private repository, or scrub it ({@link Wanted#GONE}). Its marker
+     * or its number finds it, so an attempt whose write may have started looks before it writes. The removal has no
+     * report left to take the restore time from, and each of its steps can repeat.
+     */
+    ActionKind KIND = ActionKind.readBack("FILE_ISSUE", "task", RestoreScopeRule.SOURCE_TIME)
+            .forInstance()
+            .wantedAgain()
+            .removalRepeats();
+
     /**
      * @param mayExist a write may have made the issue, a restore check found it and no later read missed it, or a
      *     check still has to look for it. False proves nothing after a restore: before the barrier marks an action, and

@@ -19,17 +19,19 @@ import de.tum.cit.aet.hephaestus.testconfig.LiveGitLabTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionJob;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -82,10 +84,13 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private RepositoryRepository repositories;
+    private ProjectRepository projectRows;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedProjectRepository connected;
+
+    @Autowired
+    private ProjectObservationStore observations;
 
     @Autowired
     private SyncTargetProvider targets;
@@ -166,19 +171,21 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
             Scope scope = scope(fixture);
             long captured = capture(scope, fixture.commit("transfer.txt"));
             fixture.transfer();
-            var metadata = targets.beginRepositoryReads(
+            var metadata = observations
+                    .capture(
                             scope.workspaceId(),
                             scope.providerId(),
-                            WorkspaceTestFixtures.sourceId(scope.workspaceId()))
+                            WorkspaceTestFixtures.sourceId(scope.workspaceId()),
+                            null)
                     .forRepository(fixture.projectId());
             var discovered = projects.fetchProjectById(scope.workspaceId(), fixture.projectId())
                     .orElseThrow();
-            Repository moved = projects.persistProject(discovered, scope.providerId(), metadata)
+            Project moved = projects.persistProject(discovered, scope.providerId(), metadata)
                     .orElseThrow();
             assertThat(moved.getId()).isEqualTo(scope.repositoryId());
             assertThat(moved.getNativeId()).isEqualTo(fixture.projectId());
-            targets.reconcileSyncTargetIdentity(scope.monitorId(), moved.getNativeId(), moved.getNameWithOwner());
-            assertThat(monitors.findById(scope.monitorId()).orElseThrow().getNameWithOwner())
+            targets.reconcileSyncTargetIdentity(scope.monitorId(), moved.getNativeId(), moved.getPathWithNamespace());
+            assertThat(connected.findById(scope.monitorId()).orElseThrow().getPathWithNamespace())
                     .isEqualTo(fixture.projectPath());
             seedAndRun(scope);
             long account = author(captured);
@@ -206,11 +213,10 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         connection.setCredentials(new BearerToken(fixture.token(), null), converter);
         connection = connections.saveAndFlush(connection);
         ConnectionFixtures.connect(connectionLifecycle, connection);
-        Repository repository = projects.syncProject(workspace.getId(), fixture.server(), fixture.projectPath())
+        Project project = projects.syncProject(workspace.getId(), fixture.server(), fixture.projectPath())
                 .orElseThrow();
-        repositoryIds.add(repository.getId());
-        var monitor = monitors.saveAndFlush(
-                WorkspaceTestFixtures.repositoryMonitor(workspace, repository.getNameWithOwner(), fixture.projectId()));
+        repositoryIds.add(project.getId());
+        var monitor = connected.saveAndFlush(ConnectedProjectFixtures.connected(workspace.getId(), project));
         var wrong = new User();
         wrong.setProviderId(Objects.requireNonNull(provider.getId()));
         wrong.setNativeId(1_000_000_000L + fixture.userId());
@@ -219,7 +225,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         wrong = users.saveAndFlush(wrong);
         return new Scope(
                 workspace.getId(),
-                repository.getId(),
+                project.getId(),
                 Objects.requireNonNull(provider.getId()),
                 Objects.requireNonNull(wrong.getId()),
                 Objects.requireNonNull(monitor.getId()));
@@ -303,6 +309,6 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         for (long id : workspaceIds) {
             lifecycle.purgeWorkspace(workspaces.findById(id).orElseThrow().getWorkspaceSlug());
         }
-        for (long id : repositoryIds) repositories.deleteById(id);
+        for (long id : repositoryIds) projectRows.deleteById(id);
     }
 }

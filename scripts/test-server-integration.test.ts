@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -40,14 +40,7 @@ void test("one Gradle invocation runs both complete shard parts, but an affected
 });
 
 void test("every spelling of a test selection selects the tests", () => {
-	for (const selection of [
-		["--tests", "*Foo"],
-		["--tests=*Foo"],
-		["-PcriteriaCases=dependency-label"],
-		["-P", "criteriaCases=dependency-label"],
-		["--project-prop", "criteriaCases=dependency-label"],
-		["--project-prop=criteriaCases=dependency-label"],
-	]) {
+	for (const selection of [["--tests", "*Foo"], ["--tests=*Foo"]]) {
 		assert.equal(selectsTests(["--continue", ...selection]), true, selection.join(" "));
 		assert.deepEqual(integrationTasks("review", true, selection), [":application:integrationTest"]);
 	}
@@ -56,8 +49,9 @@ void test("every spelling of a test selection selects the tests", () => {
 	}
 });
 
-void test("a shard's reports move aside, so the next shard cannot replace them", () => {
+void test("a shard's reports move aside, so the next shard cannot replace them", (t) => {
 	const build = mkdtempSync(path.join(tmpdir(), "integration-reports-"));
+	t.after(() => rmSync(build, { recursive: true, force: true }));
 	const results = path.join(build, "test-results/integrationTest");
 	mkdirSync(results, { recursive: true });
 	writeFileSync(path.join(results, "TEST-Failed.xml"), "first run");

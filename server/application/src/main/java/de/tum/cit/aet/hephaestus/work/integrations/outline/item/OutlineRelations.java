@@ -70,7 +70,6 @@ class OutlineRelations implements WorkRelations {
                             DocumentEvents.DOCUMENT,
                             link.targetDocument(),
                             null,
-                            null,
                             link.connection(),
                             IntegrationKind.OUTLINE.name()));
         }

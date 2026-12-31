@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueC
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestConnection;
 import java.io.IOException;
 import java.io.InputStream;
-import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -44,8 +43,6 @@ class GitHubDeletionSweepDocumentDecodingTest extends BaseUnitTest {
         return switch (fieldName) {
             case "__typename" -> graphQlTypeName;
             case "number" -> 42;
-            // GitHub sends a BigInt as a string. This one is larger than an int.
-            case "fullDatabaseId" -> "4294967297";
             default ->
                 throw new IllegalStateException("Document selects field '" + fieldName
                         + "' that this test has no sample value for. Add one so the new selection is proven "
@@ -61,7 +58,6 @@ class GitHubDeletionSweepDocumentDecodingTest extends BaseUnitTest {
                 GitHubGraphQlTestMapper.create().readValue(json, GHPullRequestConnection.class);
 
         assertThat(connection.getNodes()).extracting("number").containsExactly(42);
-        assertThat(connection.getNodes()).extracting("fullDatabaseId").containsExactly(new BigInteger("4294967297"));
     }
 
     @Test
@@ -71,7 +67,6 @@ class GitHubDeletionSweepDocumentDecodingTest extends BaseUnitTest {
         GHIssueConnection connection = GitHubGraphQlTestMapper.create().readValue(json, GHIssueConnection.class);
 
         assertThat(connection.getNodes()).extracting("number").containsExactly(42);
-        assertThat(connection.getNodes()).extracting("fullDatabaseId").containsExactly(new BigInteger("4294967297"));
     }
 
     @Test

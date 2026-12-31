@@ -5,8 +5,8 @@ import type {
 	PracticeDefinitionOptions,
 	PracticeGuide,
 	PracticeItemTypeOption,
+	PracticeReads,
 	PracticeVisual,
-	ScanDefinition,
 } from "@/api/types.gen";
 import type { AboutRole } from "@/areas/practices/vocabulary/about-role-labels";
 import type { FormError } from "@/components/patterns/forms/form-error";
@@ -61,8 +61,8 @@ export interface PracticeDefinitionDraft {
 	about: AboutRole | null;
 	reviewedBy: ReviewedByDraft;
 	criteria: string;
-	/** Kept unchanged because this form does not edit scan settings. */
-	scan: ScanDefinition | null;
+	/** Which files the practice reads. Kept unchanged because this form does not edit it. */
+	extensions: PracticeReads["extensions"];
 	lineNotes: boolean;
 	whyItMatters: string;
 	whatGoodLooksLike: string;
@@ -74,7 +74,7 @@ export interface PracticeDefinitionDraft {
 /** What one kind of item owns, stashed so switching kind and back does not discard the work. */
 export type KindDraft = Pick<
 	PracticeDefinitionDraft,
-	"settings" | "appliesWhen" | "about" | "scan"
+	"settings" | "appliesWhen" | "about" | "extensions"
 >;
 
 export function kindDraftOf(draft: PracticeDefinitionDraft): KindDraft {
@@ -82,7 +82,7 @@ export function kindDraftOf(draft: PracticeDefinitionDraft): KindDraft {
 		settings: draft.settings,
 		appliesWhen: draft.appliesWhen,
 		about: draft.about,
-		scan: draft.scan,
+		extensions: draft.extensions,
 	};
 }
 
@@ -94,7 +94,7 @@ export function freshKindDraft(itemType: PracticeItemTypeOption | undefined): Ki
 		},
 		appliesWhen: { clauses: [], otherwise: "" },
 		about: itemType?.aboutRoles[0] ?? null,
-		scan: null,
+		extensions: undefined,
 	};
 }
 
@@ -132,7 +132,7 @@ export function draftOf(value: PracticeDefinitionValue): PracticeDefinitionDraft
 		about: definition.about,
 		reviewedBy: reviewedByDraftOf(definition.reviewedBy),
 		criteria: definition.criteria,
-		scan: definition.scan,
+		extensions: definition.reads.extensions,
 		lineNotes: definition.lineNotes,
 		whyItMatters: guidance.whyItMatters ?? "",
 		whatGoodLooksLike: guidance.whatGoodLooksLike ?? "",
@@ -149,7 +149,6 @@ export function keptUnused(draft: PracticeDefinitionDraft): string[] {
 	}
 	return [
 		draft.settings.reads.length > 0 && "the read sources",
-		draft.scan !== null && "the repository review settings",
 		draft.reviewedBy.limits.length > 0 && "the review limits",
 	].filter((phrase): phrase is string => phrase !== false);
 }
@@ -164,7 +163,7 @@ function reviewTextOrNull(text: string): string | null {
 	return hasText(text.trim()) ? text : null;
 }
 
-/** Only Hephaestus uses the reads, scan and limits. Keep them when the reviewer changes. */
+/** Only Hephaestus uses the reads and limits. Keep them when the reviewer changes. */
 export function definitionOfDraft(
 	draft: PracticeDefinitionDraft,
 	itemType: PracticeItemTypeOption | undefined,
@@ -174,11 +173,13 @@ export function definitionOfDraft(
 		reviewOn: normalizeReviewOn(draft.settings.reviewOn),
 		appliesWhen: parseAppliesWhen(draft.appliesWhen, itemType).value,
 		about: draft.about,
-		reads: { sources: draft.settings.reads },
+		reads: {
+			sources: draft.settings.reads,
+			...(draft.extensions ? { extensions: draft.extensions } : {}),
+		},
 		reviewedBy: reviewedByOf(draft.reviewedBy),
 		criteria: draft.criteria,
 		script: null,
-		scan: draft.scan,
 		lineNotes: draft.lineNotes,
 		guidance: {
 			whyItMatters: reviewTextOrNull(draft.whyItMatters),

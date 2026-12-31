@@ -184,7 +184,9 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
     private static boolean isMirror(@Nullable Class<?> type) {
         for (Class<?> entity = type; entity != null; entity = entity.getSuperclass()) {
             Table table = entity.getDeclaredAnnotation(Table.class);
-            if (table != null) return WorkspaceScopedTables.MIRROR_TABLES.contains(table.name());
+            if (table != null)
+                return WorkspaceScopedTables.MIRROR_TABLES.contains(
+                        table.schema().isEmpty() ? table.name() : table.schema() + "." + table.name());
         }
         return false;
     }

@@ -1,0 +1,178 @@
+package de.tum.cit.aet.hephaestus.work.integrations.github;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople;
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
+import org.springframework.stereotype.Component;
+
+/** Who has a role on GitHub's issues and pull requests. */
+@Component
+@RequiredArgsConstructor
+class GitHubWorkPeople implements ToolWorkPeople {
+    private static final Map<Part, String> ROLES = Map.of(
+            Part.AUTHOR,
+            """
+            SELECT id AS item_id,author_id AS user_id FROM github.issue
+            UNION ALL SELECT id,author_id FROM github.pull_request
+            """,
+            Part.COMMENT,
+            """
+            SELECT issue_id AS item_id,author_id AS user_id FROM github.comment WHERE issue_id IS NOT NULL
+            UNION ALL SELECT pull_request_id,author_id FROM github.comment WHERE pull_request_id IS NOT NULL
+            """,
+            Part.DIFF_COMMENT,
+            "SELECT pull_request_id AS item_id,author_id AS user_id FROM github.review_comment",
+            Part.REVIEW,
+            "SELECT pull_request_id AS item_id,author_id AS user_id FROM github.review",
+            Part.THREAD,
+            "SELECT pull_request_id AS item_id,resolved_by_id AS user_id FROM github.review_thread",
+            Part.COMMIT_AUTHOR,
+            """
+            SELECT pc.pull_request_id AS item_id,c.author_id AS user_id FROM github.pull_request_commit pc
+            JOIN git_commit c ON c.id=pc.commit_id
+            UNION ALL SELECT pc.pull_request_id,c.user_id FROM github.pull_request_commit pc
+            JOIN commit_contributor c ON c.commit_id=pc.commit_id WHERE c.role<>'COMMITTER'
+            """,
+            Part.COMMITTER,
+            """
+            SELECT pc.pull_request_id AS item_id,c.committer_id AS user_id FROM github.pull_request_commit pc
+            JOIN git_commit c ON c.id=pc.commit_id
+            UNION ALL SELECT pc.pull_request_id,c.user_id FROM github.pull_request_commit pc
+            JOIN commit_contributor c ON c.commit_id=pc.commit_id WHERE c.role='COMMITTER'
+            """,
+            Part.OTHER,
+            """
+            SELECT id AS item_id,merged_by_id AS user_id FROM github.pull_request
+            UNION ALL SELECT id,closed_by_id FROM github.pull_request
+            UNION ALL SELECT id,closed_by_id FROM github.issue
+            UNION ALL SELECT issue_id,user_id FROM github.issue_assignee
+            UNION ALL SELECT pull_request_id,user_id FROM github.pull_request_assignee
+            UNION ALL SELECT pull_request_id,user_id FROM github.requested_reviewer
+            UNION ALL SELECT pull_request_id,requested_by_id FROM github.requested_reviewer
+            UNION ALL SELECT pull_request_id,requested_by_id FROM github.requested_team
+            """);
+
+    private final JdbcTemplate jdbc;
+
+    // The condition is on the key of the union: a condition on a joined row does not reach every branch of it.
+    @Override
+    public List<Role> roles(Collection<Long> itemIds, Set<Part> parts) {
+        if (parts.isEmpty()) return List.of();
+        return jdbc.query(
+                "SELECT DISTINCT roles.item_id,u.id,u.provider_id,u.native_id::text FROM (" + union(parts)
+                        + ") roles JOIN \"user\" u ON u.id=roles.user_id WHERE roles.item_id=ANY(?)",
+                (rs, row) -> new Role(
+                        rs.getLong(1), rs.getLong(2), person(rs.getLong(3), Objects.requireNonNull(rs.getString(4)))),
+                bigints(itemIds));
+    }
+
+    @Override
+    public List<Long> itemsNaming(Collection<Long> userIds) {
+        return ids(
+                "SELECT DISTINCT item_id FROM (" + union(EnumSet.allOf(Part.class)) + ") roles WHERE user_id=ANY(?)",
+                userIds);
+    }
+
+    @Override
+    public List<StoredWork> stored(Collection<Long> itemIds) {
+        return jdbc.query(
+                """
+                SELECT w.id,w.change,w.authored_text_erased,r.id,r.provider_id,r.native_id,s.type,s.server_url
+                FROM (SELECT id,false AS change,authored_text_erased,repository_id FROM github.issue
+                    UNION ALL SELECT id,true,authored_text_erased,repository_id FROM github.pull_request) w
+                JOIN github.repository r ON r.id=w.repository_id JOIN identity_provider_view s ON s.id=r.provider_id
+                WHERE w.id=ANY(?)
+                """,
+                (rs, row) -> new StoredWork(
+                        rs.getLong(1),
+                        rs.getBoolean(2),
+                        rs.getBoolean(3),
+                        new Place(
+                                rs.getLong(4),
+                                rs.getLong(5),
+                                rs.getLong(6),
+                                Objects.requireNonNull(rs.getString(7)),
+                                Objects.requireNonNull(rs.getString(8)))),
+                bigints(itemIds));
+    }
+
+    @Override
+    public List<StoredReview> reviews(Collection<Long> reviewIds) {
+        return jdbc.query(
+                """
+                SELECT review.id,review.pull_request_id,review.authored_text_erased OR pull.authored_text_erased,
+                    u.provider_id,u.native_id::text
+                FROM github.review review JOIN github.pull_request pull ON pull.id=review.pull_request_id
+                LEFT JOIN "user" u ON u.id=review.author_id WHERE review.id=ANY(?)
+                """,
+                (rs, row) -> {
+                    @Nullable String author = rs.getString(5);
+                    return new StoredReview(
+                            rs.getLong(1),
+                            rs.getLong(2),
+                            rs.getBoolean(3),
+                            author == null ? null : person(rs.getLong(4), author));
+                },
+                bigints(reviewIds));
+    }
+
+    @Override
+    public List<Long> reviewsOf(Collection<Long> changeIds) {
+        return ids("SELECT id FROM github.review WHERE pull_request_id=ANY(?)", changeIds);
+    }
+
+    @Override
+    public List<Long> changesWrittenBy(Collection<Long> userIds) {
+        var users = bigints(userIds);
+        return jdbc.query("""
+                SELECT DISTINCT pc.pull_request_id FROM github.pull_request_commit pc WHERE pc.commit_id IN (
+                    SELECT id FROM git_commit WHERE author_id=ANY(?)
+                    UNION ALL SELECT id FROM git_commit WHERE committer_id=ANY(?) AND author_id IS NULL
+                        AND author_email<>'' AND lower(author_email)=lower(committer_email)
+                    UNION ALL SELECT commit_id FROM commit_contributor
+                    WHERE user_id=ANY(?) AND role IN ('AUTHOR','CO_AUTHOR'))
+                """, (rs, row) -> rs.getLong(1), users, users, users);
+    }
+
+    @Override
+    public List<Long> changesWithErasedCommitAuthor(Collection<Long> changeIds) {
+        return ids("""
+                SELECT DISTINCT pc.pull_request_id FROM github.pull_request_commit pc
+                JOIN git_commit c ON c.id=pc.commit_id WHERE pc.pull_request_id=ANY(?) AND c.authored_text_erased
+                """, changeIds);
+    }
+
+    @Override
+    public List<Long> changesWithUnlinkedCommitAuthor(Collection<Long> changeIds) {
+        return ids("""
+                SELECT DISTINCT pc.pull_request_id FROM github.pull_request_commit pc
+                JOIN git_commit c ON c.id=pc.commit_id WHERE pc.pull_request_id=ANY(?) AND
+                """ + UNLINKED_COMMIT, changeIds);
+    }
+
+    private static String union(Set<Part> parts) {
+        return parts.stream().map(ROLES::get).collect(Collectors.joining(" UNION ALL "));
+    }
+
+    private List<Long> ids(String sql, Collection<Long> asked) {
+        return jdbc.query(sql, (rs, row) -> rs.getLong(1), bigints(asked));
+    }
+
+    private static PersonIdentity person(long providerId, String nativeId) {
+        return new PersonIdentity(providerId, nativeId, null);
+    }
+
+    private static SqlArrayValue bigints(Collection<Long> ids) {
+        return new SqlArrayValue("bigint", ids.toArray());
+    }
+}

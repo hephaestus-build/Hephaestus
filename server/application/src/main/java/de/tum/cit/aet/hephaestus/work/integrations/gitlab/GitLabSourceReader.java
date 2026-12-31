@@ -1,173 +1,104 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.people.People;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Files;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Tree;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
-import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 @RequiredArgsConstructor
 class GitLabSourceReader implements SourceOperationManifest.Reader {
-    private final GitLabWorkRepository work;
-    private final ActiveConnections connections;
-    private final IdentityProviderLookup providers;
-    private final RepositoryReadAccess readers;
-    private final ScmItemSourceAccess permissions;
-    private final PersonIdentityResolver identities;
-    private final People people;
-    private final Removals removals;
+    private final GitLabActivity activity;
     private final ScmItemService items;
-    private final ScmItemAccess rows;
-    private final Clock clock;
-
-    private record Admission(GitLabWorkRepository.Origin origin, Proof proof) {}
+    private final ChangeSections change;
+    private final ObjectMapper mapper;
 
     @Override
-    @Transactional(readOnly = true)
     public Optional<Proof> authorize(Access access, ItemRef item, String revision) {
-        return admit(access, item, revision).map(Admission::proof);
-    }
-
-    private Optional<Admission> admit(Access access, ItemRef item, String revision) {
-        Long connection = item.connectionId();
-        Long source = item.sourceId();
-        long workspace = item.workspaceId();
-        if (connection == null
-                || source == null
-                || access.workspaceId() != workspace
-                || !IntegrationKind.GITLAB.name().equals(item.sourceTool())
-                || !(access.ownerKind().equals("calibration")
-                        ? access.audience().equals("OPERATIONAL")
-                        : access.audience().equals("PERSONAL"))
-                || access.accountId() <= 0
-                || !(item.kind().equals(ScmItemEvents.PULL_REQUEST)
-                        || item.kind().equals(ScmItemEvents.ISSUE))) return Optional.empty();
-        var active = connections
-                .findActive(workspace, connection)
-                .filter(row -> row.connectionId() == connection && row.kind().equals(IntegrationKind.GITLAB))
-                .orElse(null);
-        if (active == null || active.origin() == null) return Optional.empty();
-        var origin = work.origin(
-                        workspace,
-                        item.itemId(),
-                        connection,
-                        source,
-                        item.kind().value())
-                .orElse(null);
-        if (origin == null
-                || providers
-                        .findById(origin.providerId())
-                        .filter(provider -> provider.type() == IdentityProviderType.GITLAB
-                                && ScmOrigin.same(provider.serverUrl(), active.origin()))
-                        .isEmpty()) return Optional.empty();
-        var grant = readers.proof(
-                        workspace,
-                        connection,
-                        origin.repositoryId(),
-                        access.accountId(),
-                        Set.of(item.kind().equals(ScmItemEvents.ISSUE) ? Feature.ISSUES : Feature.CHANGES))
-                .filter(proof -> proof.expiresAt().isAfter(clock.instant()))
-                .orElse(null);
-        var purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
-        if (grant == null || !permissions.permits(item, purpose)) return Optional.empty();
-        var identity = new PersonIdentity(origin.providerId(), Long.toString(origin.authorId()), null);
-        var author = identities
-                .accountFor(identity)
-                .flatMap(people::find)
-                .filter(person -> person.active() && person.aiChoice() == AiChoice.CLOUD && person.aiChoiceAt() != null)
-                .orElse(null);
-        if (author == null
-                || removals.isRemoved(identity.providerId(), identity.subject(), null)
-                || !removals.removedAccounts(List.of(author.id())).isEmpty()
-                || items.currentVersion(item)
-                        .filter(version -> version.value().equals(revision))
-                        .isEmpty()) return Optional.empty();
-        String occurrence = ScmVersion.ofContentDigest(
-                        item.toString(),
-                        revision,
-                        origin.toString(),
-                        active.origin(),
-                        Long.toString(active.fencingToken().lifecycleGeneration()),
-                        Long.toString(active.fencingToken().credentialGeneration()),
-                        Long.toString(active.version()),
-                        Long.toString(author.id()),
-                        String.valueOf(author.aiChoiceAt()),
-                        purpose.name())
-                .value();
-        return Optional.of(new Admission(
-                origin, new Proof(grant.expiresAt(), List.of(grant.dependency(), occurrence), List.of(author.id()))));
+        return activity.read(access, item, revision).map(GitLabActivity.Snapshot::proof);
     }
 
     @Override
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public boolean prepare(Access access, ItemSnapshot pinned) {
+        return items.fetchMissing(pinned);
+    }
+
+    @Override
+    public Optional<Files> files(Access access, ItemRef item, String revision, Tree tree) {
+        if (access.ownerKind().equals("mentor") || !tree.kind().equals(RepositoryTreeContentSource.KIND))
+            return Optional.empty();
+        var pinned = items.pin(item, new ItemVersion(revision, null));
+        if (!ScmVersion.reviewedHead(pinned.version()).equals(tree.revision())) return Optional.empty();
+        return Optional.of(items.reviewedFiles(pinned));
+    }
+
+    @Override
     public List<Section> read(Access access, ItemSnapshot pinned) {
         var item = pinned.item();
         var revision = pinned.version().value();
-        var admitted = admit(access, item, revision).orElse(null);
+        var admitted = activity.read(access, item, revision).orElse(null);
         if (admitted == null) return List.of();
-        var current =
-                rows.work(item.kind(), Objects.requireNonNull(item.sourceId())).orElse(null);
-        if (current == null
-                || current.getDeleted()
-                || current.getTitle() == null
-                || current.getTitle().isBlank()
-                || current.getTitle().length() > 4096) return List.of();
+        var current = admitted.current();
         var origin = admitted.origin();
         boolean merge = item.kind().equals(ScmItemEvents.PULL_REQUEST);
         var kind = merge ? PullRequestContentSource.CORE : IssueContentSource.CORE;
         String key = ScmVersion.ofContentDigest("gitlab", item.toString(), origin.toString())
                 .value();
+        var record = mapper.createObjectNode();
+        record.put("title", current.title());
+        record.put("body", current.body());
+        record.put("repository", origin.repository());
+        record.put("repositoryId", origin.projectId());
+        record.put("number", origin.iid());
+        record.put("nativeId", origin.nativeId());
+        if (merge) {
+            var parsed = ScmVersion.parse(pinned.version()).orElse(null);
+            if (parsed == null
+                    || !parsed.head().equals(current.head())
+                    || !parsed.base().equals(current.base())) return List.of();
+            record.put("headBranch", current.sourceBranch());
+            record.put("base", parsed.base());
+            record.put("commit_sha", parsed.head());
+        }
         List<Entry> entries = new ArrayList<>();
+        var writers = List.of(admitted.author());
         entries.add(new Entry(
-                ScmVersion.ofContentDigest(key, "title").value(),
+                ScmVersion.ofContentDigest(key, "record").value(),
                 revision,
-                "item/title.txt",
-                current.getTitle(),
+                "item/record.json",
+                mapper.writeValueAsString(record),
                 null,
                 null,
                 null,
                 List.of(),
                 kind,
-                null));
-        String body = current.getBody();
-        if (body != null && !body.isBlank() && body.length() <= 65536)
+                null,
+                writers));
+        String body = current.body();
+        if (body != null && !body.isBlank())
             entries.add(new Entry(
                     ScmVersion.ofContentDigest(key, "description").value(),
                     revision,
@@ -178,7 +109,24 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
                     null,
                     List.of(),
                     kind,
-                    null));
-        return List.of(new Section("record", "partial", entries, List.of("INCOMPLETE")));
+                    null,
+                    writers));
+        var result = new ArrayList<Section>();
+        result.add(new Section("record", "complete", entries, List.of()));
+        var merged = admitted.merge();
+        String head = current.head();
+        if (merged == null || head == null) return result;
+        var place = new ChangeSections.Place(key, admitted.grant(), pinned.version());
+        result.add(change.decisions(place, merged.said()));
+        result.add(change.checks(place, merged.checks(), head, "GitLab"));
+        result.add(change.discussion(place, merged.said()));
+        if (merged.issues() != null) result.add(change.issues(place, merged.issues()));
+        if (access.ownerKind().equals("mentor")) return result;
+        var authors = merged.changeAuthors();
+        result.addAll(
+                authors == null
+                        ? ChangeSections.unavailable(head)
+                        : change.change(place, pinned, activity.readsRepository(), authors));
+        return result;
     }
 }

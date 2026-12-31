@@ -176,7 +176,7 @@ jobs:
           install: "frozen"
       # The Docker Hub images that integration fixtures start. A pull at test time can stall past the
       # test's timeout when Docker Hub fails, so the job loads them first and fails here if it cannot.
-      # JournalMinio.java and EmailSmtpIntegrationTest.java pin the same references.
+      # JournalMinio.java, runtime/test/state.ts and EmailSmtpIntegrationTest.java pin the same references.
       - uses: ./.github/actions/pinned-images
         with:
           images: |
@@ -190,6 +190,16 @@ jobs:
       - uses: ./.github/actions/postgres-image
         with:
           phase: wait
+      # Start the workers only for this class. The other test JVMs use their own runtime settings.
+      - name: Verify workflow result admission
+        if: env.INTEGRATION_SHARD == 'review'
+        env:
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+        run: node --test runtime/test/review.ts
+      - name: Verify runtime state in a bucket
+        if: env.INTEGRATION_SHARD == 'review'
+        run: node --test runtime/test/state.ts
       - name: Run integration tests
         env:
           HEPHAESTUS_SPLIT_INTEGRATION: "true"

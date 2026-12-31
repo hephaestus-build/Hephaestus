@@ -134,25 +134,6 @@ dependencies {
     }
 }
 
-val agentJavaScript = layout.buildDirectory.dir("generated/agent-runtime")
-val compileAgentRuntime by
-    tasks.registering(Exec::class) {
-        inputs.files(fileTree("src/main/resources/agent") { include("*.ts") })
-        inputs.files(
-            rootProject.file("../tsconfig.agent-runtime.json"),
-            rootProject.file("../package.json"),
-            rootProject.file("../pnpm-lock.yaml"),
-            rootProject.file("../scripts/compile-agent-runtime.ts"),
-        )
-        outputs.dir(agentJavaScript)
-        workingDir(rootProject.projectDir.parentFile)
-        commandLine(
-            "node",
-            rootProject.file("../scripts/compile-agent-runtime.ts").absolutePath,
-            agentJavaScript.get().asFile.absolutePath,
-        )
-    }
-
 val workflowTypes = layout.buildDirectory.dir("generated/workflow-types")
 val workflowToolkit = rootProject.file("../docker/agents/practice-scripts")
 val compileWorkflowTypes by
@@ -182,21 +163,39 @@ val compileWorkflowTypes by
         )
     }
 
-// agent/work/ holds the toolkit link for editors and tests; the practice runtime creates the real
-// one.
+val workflowRelease = layout.buildDirectory.file("generated/workflows/release.json")
+val compileShippedWorkflows by
+    tasks.registering(Exec::class) {
+        val runtime = rootProject.file("../runtime")
+        inputs.files(
+            fileTree(runtime) {
+                include(
+                    "package.json",
+                    "src/converter/server-release.ts",
+                    "src/converter/release.ts",
+                    "src/converter/conversion.ts",
+                    "src/converter/workflows/*.ts",
+                    "src/graph/**/*.ts",
+                    "src/contract/**/*.ts",
+                )
+            }
+        )
+        inputs.files(rootProject.file("../package.json"), rootProject.file("../pnpm-lock.yaml"))
+        outputs.file(workflowRelease)
+        commandLine(
+            "node",
+            runtime.resolve("src/converter/server-release.ts").absolutePath,
+            workflowRelease.get().asFile.absolutePath,
+        )
+    }
+
 tasks.processResources {
-    dependsOn(compileAgentRuntime, compileWorkflowTypes)
+    dependsOn(compileWorkflowTypes, compileShippedWorkflows)
+    from(workflowRelease) { into("workflows") }
     from(workflowTypes) {
         include("lib/**/*.d.ts", "kits/**/*.d.ts")
         into("workflows/types")
     }
-    from(agentJavaScript) {
-        include("*.js")
-        into("agent")
-    }
-    exclude("agent/work/**")
-    exclude("agent/*.ts")
-    from(rootProject.file("../docs/contributor/practice-feedback-language.mdx")) { into("agent") }
     // One copy of the learning bundle schema: the docs site publishes it, and the JAR carries it.
     from(rootProject.file("../docs/public/schemas/learning-bundle-v1.schema.json")) {
         into("learning-bundle")
@@ -332,19 +331,6 @@ val affectedIntegrationTests =
     }
 val testPostgresImage = providers.environmentVariable("HEPHAESTUS_TEST_POSTGRES_IMAGE").orElse("")
 val packagedServer = providers.gradleProperty("packagedServer").map(String::toBoolean).orElse(false)
-// Stable catalogue case IDs for live checks and their credential-free staging proof.
-val criteriaCases = providers.gradleProperty("criteriaCases")
-// Optional ceiling on the upstream model requests that each selected live case sends.
-val criteriaRequestLimit = providers.gradleProperty("criteriaRequestLimit")
-// Optional model settings for selected live cases; an absent one keeps the harness default.
-val criteriaTokenSettings = listOf("criteriaContextWindow", "criteriaMaxOutputTokens")
-val criteriaReasoningEffort = providers.gradleProperty("criteriaReasoningEffort")
-
-// Fails at configuration, before any test JVM starts. The live test checks the same values again
-// when it runs.
-fun requirePositiveInt(name: String, value: String) =
-    require((value.toIntOrNull() ?: 0) > 0) { "$name must be a positive integer, not '$value'" }
-
 val testTiers =
     mapOf(
         "test" to "unit",
@@ -355,7 +341,7 @@ val testTiers =
     )
 
 // The integration shards: `review` runs on every pull request that selects the server suites.
-// It holds one review from its request to its admitted results, and the contract tests. Each
+// It holds the reviews of the agent runtime, and the contract tests. Each
 // contract test checks the code against a file that ships beside it, such as the migrated schema
 // or the alert rules, or bounds the statements of one request. It also proves scheduler locks
 // with two replicas. A numbered shard would first run
@@ -364,7 +350,7 @@ val testTiers =
 // (docs/contributor/ci-cd.mdx § Integration shards).
 val reviewShardTests =
     listOf(
-        "de.tum.cit.aet.hephaestus.reviews.review.ReviewEndToEndIntegrationTest",
+        "de.tum.cit.aet.hephaestus.reviews.runtime.ReviewRuntimeIntegrationTest",
         "de.tum.cit.aet.hephaestus.architecture.*",
         "de.tum.cit.aet.hephaestus.Schema*IntegrationTest",
         "de.tum.cit.aet.hephaestus.platform.runtime.ScheduledWorkAcrossReplicasIntegrationTest",
@@ -773,9 +759,6 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" } + splitTasks) {
                     )
                 }
             }
-            require(!criteriaCases.isPresent || integrationShard.get().isEmpty()) {
-                "criteriaCases cannot be combined with HEPHAESTUS_INTEGRATION_SHARD"
-            }
             val part = integrationParts[taskName]
             selectIntegrationShard(integrationShard.get(), integrationPartition, part)
             if (part != null) {
@@ -797,43 +780,6 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" } + splitTasks) {
                     Duration.ofMinutes(25)
                 }
             )
-        }
-        if (tag in setOf("live", "integration") && criteriaCases.isPresent) {
-            // Validate the selected inputs before live credentials or model setup are reached.
-            if (tag == "live") dependsOn("integrationTest")
-            systemProperty("hephaestus.live.criteriaCases", criteriaCases.get())
-            val criteriaMethod =
-                if (tag == "live") {
-                    "PracticeRunnerLiveLlmTest.shouldApplyCatalogueBoundaryWhenEvidenceMatchesCase"
-                } else {
-                    "PracticeCriteriaCaseStagingIntegrationTest.shouldStageCompleteSourcesAndShippedCriteriaWithoutReferenceAnswers"
-                }
-            filter {
-                includeTestsMatching(
-                    "de.tum.cit.aet.hephaestus.agentruns.practice.live.$criteriaMethod"
-                )
-            }
-        }
-        if (tag == "live" && criteriaRequestLimit.isPresent) {
-            val limit = criteriaRequestLimit.get()
-            require(criteriaCases.isPresent) { "criteriaRequestLimit needs criteriaCases" }
-            requirePositiveInt("criteriaRequestLimit", limit)
-            systemProperty("hephaestus.live.criteriaRequestLimit", limit)
-        }
-        if (tag == "live") {
-            for (name in criteriaTokenSettings) {
-                val value = providers.gradleProperty(name).orNull ?: continue
-                require(criteriaCases.isPresent) { "$name needs criteriaCases" }
-                requirePositiveInt(name, value)
-                systemProperty("hephaestus.live.$name", value)
-            }
-            if (criteriaReasoningEffort.isPresent) {
-                require(criteriaCases.isPresent) { "criteriaReasoningEffort needs criteriaCases" }
-                systemProperty(
-                    "hephaestus.live.criteriaReasoningEffort",
-                    criteriaReasoningEffort.get(),
-                )
-            }
         }
     }
 }
@@ -944,7 +890,6 @@ tasks.jacocoTestCoverageVerification {
                 listOf(
                     "de.tum.cit.aet.hephaestus.work.integrations.outline.webhook",
                     "de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook",
-                    "de.tum.cit.aet.hephaestus.agentruns.context",
                     "de.tum.cit.aet.hephaestus.mentor.context",
                     "de.tum.cit.aet.hephaestus.reviews.context",
                     "de.tum.cit.aet.hephaestus.work.context",
@@ -991,7 +936,7 @@ tasks.jacocoTestCoverageVerification {
         mapOf(
                 "reviews.review.admission" to "0.81",
                 "reviews.review.admission.candidate" to "0.83",
-                "mentor.feedback.text" to "0.85",
+                "delivery.text" to "0.85",
             )
             .forEach { (packageName, floor) ->
                 rule {
@@ -1143,6 +1088,9 @@ for ((taskName, command) in
                 // tests insert the duplicate that each one refuses.
                 // review_history records when a review became context. review_person records who
                 // holds a role in it. Neither table has an entity.
+                // Work uses JDBC for artifact and artifact_dependency. The unique target indexes
+                // cover pending subjects and accepted results. Hibernate cannot describe their
+                // predicates.
                 // workspace_source_provider is the view that Connections offers to the SQL of
                 // other modules.
                 // repository_proof is the view of Work that says which proofs of repository access
@@ -1151,7 +1099,15 @@ for ((taskName, command) in
                 // person_view, account_view, identity_provider_view and standing_link_view are the
                 // views that Accounts offers to the SQL of other modules.
                 // Delivery uses thread_actor_receipt for export and erasure.
-                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:restore_barrier,table:review_history,table:review_person,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
+                // item_connection holds which connections read an item. Only database functions
+                // write it, and
+                // item_reader, item_actor and item_source answer from it.
+                // item_roots, item_facts and item_people say what the stored rows of a tool say of
+                // an
+                // item. item_stale holds rows only inside a transaction. Only the database
+                // functions of
+                // the item read them.
+                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:restore_barrier,table:review_history,table:review_person,table:artifact,table:artifact_dependency,index:uk_review_target_subject,index:uk_review_target_result,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version,view:item_reader,view:item_actor,view:item_source,view:item_roots,view:item_facts,view:item_people,table:item_connection,table:item_stale",
             )
         }
     }

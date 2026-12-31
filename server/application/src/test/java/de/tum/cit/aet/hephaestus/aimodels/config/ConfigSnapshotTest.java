@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
+import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ResolvedLlmModel;
@@ -83,7 +83,7 @@ class ConfigSnapshotTest extends BaseUnitTest {
 
     @Test
     void enforcesTheRunnerTimeoutFloorAndRejectsNonpositiveTimeouts() {
-        assertThat(snapshot(1).timeoutSeconds()).isEqualTo(PiRuntimeFactory.MIN_TIMEOUT_SECONDS);
+        assertThat(snapshot(1).timeoutSeconds()).isEqualTo(ModelAssignmentLimits.MIN_RUN_SECONDS);
         assertThatThrownBy(() -> snapshot(0)).isInstanceOf(IllegalArgumentException.class);
     }
 

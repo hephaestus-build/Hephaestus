@@ -603,11 +603,6 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         UUID id = report();
 
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.ANSWERED);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM agent_run WHERE concurrency_key = ? AND kind = 'DRAFT_REPORT'",
-                        Long.class,
-                        "draft:" + id + ":1"))
-                .isZero();
         routing.routeAnswered();
 
         ProductFeedbackFiling routed = filings.findById(id).orElseThrow();

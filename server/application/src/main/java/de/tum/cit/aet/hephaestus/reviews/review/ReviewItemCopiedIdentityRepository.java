@@ -56,8 +56,7 @@ public interface ReviewItemCopiedIdentityRepository extends JpaRepository<Review
 
     /**
      * The stored custody of exactly the given members and their copied identities, in one statement, so both come from
-     * one snapshot. {@code members} is a JSON array of {@code {review_id, practice_id, item_id}}: complete keys, so
-     * two scans that covered the same files return only the pairs asked for.
+     * one snapshot. {@code members} is a JSON array of {@code {review_id, practice_id, item_id}}: complete keys.
      */
     @Query(value = """
                     SELECT m.review_id AS "reviewId", m.practice_id AS "practiceId", m.item_id AS "itemId",

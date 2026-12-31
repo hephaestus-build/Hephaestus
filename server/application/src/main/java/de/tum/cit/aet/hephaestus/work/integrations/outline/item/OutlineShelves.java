@@ -53,7 +53,7 @@ class OutlineShelves {
             .thenComparing(collection -> collection.reference().id());
 
     /** The collections with a document that the reader may list, by name. */
-    List<Collected> collections(Access reading) {
+    public List<Collected> collections(Access reading) {
         return collections(reading, listed(reading, access.occurrences(reading)));
     }
 

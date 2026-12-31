@@ -29,10 +29,6 @@ public record FeedbackCompositionTrace(
         this(copies, withheld, replacesId, primaryResultId, null);
     }
 
-    public FeedbackCompositionTrace withPublicationContext(@Nullable String context) {
-        return new FeedbackCompositionTrace(copies, withheld, replacesId, primaryResultId, context);
-    }
-
     public record Support(UUID resultId, @Nullable UUID problemId) {}
 
     public record CopySupport(FeedbackCopyKind kind, int position, List<Support> basedOn) {

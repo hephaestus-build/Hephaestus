@@ -1,0 +1,163 @@
+package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.mentor.together.SessionSubject;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * Where the feedback plan of an item names the person: as somebody to tell, and as the owner of the Mentor that wrote,
+ * read or ended there. The plan names a person by their account ID, or by {@code tool:<account ID>} while they cannot
+ * sign in, and a Mentor by its address. Such a text has no foreign key, so the deletion of the account does not take it.
+ *
+ * <p>The rows open only to their workspace, and a request spans workspaces while its account is bound. So it reaches
+ * them through {@code person_plan_rows} and {@code erase_person_plan_rows}, which compare the bound account. These
+ * functions also say which rows name a person.
+ *
+ * <p>All stores are live: the sessions of an item write until the erasure stops them.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@PersonDataStores({
+    "feedback_plan",
+    "send_intent",
+    "item_news",
+    "feedback_plan_advice",
+    "person_quiet",
+    "send_pass",
+    "session_item_read",
+    "feedback_plan_ended_session",
+    "session_person"
+})
+@ErasesColumns({
+    "feedback_plan.account_id",
+    "feedback_plan_advice.account_id",
+    "person_quiet.account_id",
+    "send_pass.sender",
+    "session_person.subject"
+})
+public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorStores {
+    private static final String SESSION_PERSON = "session_person";
+
+    private final NamedParameterJdbcTemplate jdbc;
+    private final ObjectMapper mapper;
+    private final ApplicationEventPublisher events;
+
+    @Override
+    public List<PersonDataContributor> contributors() {
+        return List.of(
+                new Rows(
+                        "feedback_plan",
+                        "item_id,problem_id,person,place",
+                        "item_id,workspace_id,problem_id,person,place,state,receipt,owes,took_back,unsure,elsewhere,"
+                                + "reason,because"),
+                new Rows(
+                        "send_intent",
+                        "item_id,intent_key",
+                        "item_id,workspace_id,intent_key,kind,state,reason,receipt"),
+                new Rows("item_news", "item_id,n", "item_id,workspace_id,n,what"),
+                new Rows("feedback_plan_advice", "item_id,account_id", "item_id,workspace_id,kind,text,until"),
+                new Rows("person_quiet", "workspace_id,account_id", "workspace_id,quiet_until"),
+                new Rows("send_pass", "item_id,sender", "item_id,workspace_id,n"),
+                new Rows("session_item_read", "item_id,session", "item_id,workspace_id,n"),
+                new Rows("feedback_plan_ended_session", "item_id,session", "item_id,workspace_id"),
+                new Rows(SESSION_PERSON, "workspace_id,session,subject", "workspace_id"));
+    }
+
+    /** The rows of one table that name the person. */
+    private final class Rows implements PersonDataCatalog.Store {
+        private final String table;
+        private final List<String> keys;
+        private final List<String> exported;
+
+        Rows(String table, String keys, String exported) {
+            this.table = table;
+            this.keys = List.of(keys.split(","));
+            this.exported = List.of(exported.split(","));
+        }
+
+        @Override
+        public String store() {
+            return table;
+        }
+
+        @Override
+        public boolean selectionMustStayUnchanged() {
+            return false;
+        }
+
+        @Override
+        public PersonDataSelection select(PersonScope scope) {
+            return new PersonDataSelection(
+                    rows("person_plan_rows", scope).stream().map(this::key).toList());
+        }
+
+        @Override
+        public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+            if (selection.rows().isEmpty()) return List.of();
+            var selected = new HashSet<>(selection.rows());
+            return rows("person_plan_rows", frozenScope).stream()
+                    .filter(row -> selected.contains(key(row)))
+                    .map(this::shown)
+                    .toList();
+        }
+
+        /** Takes the person out of every row, also out of one that came after the admission. */
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            var gone = rows("erase_person_plan_rows", frozenScope);
+            if (table.equals(SESSION_PERSON)) gone.forEach(row -> tell(row, frozenScope));
+            return gone.size();
+        }
+
+        private List<JsonNode> rows(String function, PersonScope scope) {
+            // Without an account no plan names the person.
+            if (scope.accountId() == null) return List.of();
+            return jdbc.query(
+                    "SELECT r::text FROM public." + function + "(:table) r ORDER BY r::text",
+                    Map.of("table", table),
+                    (row, _) -> mapper.readTree(Objects.requireNonNull(row.getString(1))));
+        }
+
+        private PersonDataSelection.RowKey key(JsonNode row) {
+            var values = new LinkedHashMap<String, String>();
+            keys.forEach(key -> values.put(key, row.required(key).asString()));
+            return new PersonDataSelection.RowKey(values);
+        }
+
+        private JsonNode shown(JsonNode row) {
+            ObjectNode shown = mapper.createObjectNode();
+            exported.forEach(column -> shown.set(column, row.required(column)));
+            return shown;
+        }
+    }
+
+    /**
+     * After the row is gone nothing else knows that the session holds notes about the person, so it hears of the
+     * erasure from an event of the same transaction. The person's own Mentor hears nothing: it ends as a whole.
+     */
+    private void tell(JsonNode gone, PersonScope scope) {
+        long workspaceId = gone.path("workspace_id").asLong();
+        String session = gone.path("session").asString();
+        if (session.equals("mentor:" + workspaceId + "/" + scope.accountId())) return;
+        events.publishEvent(
+                SessionSubject.erased(workspaceId, session, gone.path("subject").asString()));
+    }
+}

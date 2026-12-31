@@ -10,9 +10,6 @@ import type {
 	ClearConversationVoteResponse,
 } from "../../types.gen.js";
 
-/**
- * Clear the vote on one of Hephaestus's messages
- */
 export const clearConversationVoteMutation = (
 	options?: Partial<Options<ClearConversationVoteData>>,
 ): UseMutationOptions<

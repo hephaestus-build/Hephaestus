@@ -81,7 +81,7 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
 
     @Override
     protected Set<String> missing() {
-        return Set.of(COUNTS, "/work/slack/threads", "/work/slack/insights", "/work/slack/channels");
+        return Set.of("/work/slack/insights");
     }
 
     /** Both members have an account in the Slack workspace, and only the reader is in the private channel. */
@@ -129,7 +129,7 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
         threads.upsertOnMessage(ws, TEAM, CHANNEL, root, root, reader);
         var thread = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(ws, TEAM, CHANNEL, root)
                 .orElseThrow();
-        var item = index.importRoot(new ItemRegistration(ws, ThreadEvents.THREAD, thread.getId(), null, null), source);
+        var item = index.importRoot(new ItemRegistration(ws, ThreadEvents.THREAD, thread.getId(), null), source);
         return new Work("slack-contract", reader, stranger, Map.of("slack.thread", Long.toString(item.itemId())));
     }
 

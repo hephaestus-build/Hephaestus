@@ -77,9 +77,12 @@ public class GroupSync {
      *
      * @param groups   the groups that GitLab listed and this sync stored
      * @param complete whether GitLab listed the whole tree and all members of each group
+     * @param root     the connected group as this sync stored it, or null when it stored none
+     * @param rootWhole whether GitLab listed every member of the connected group
      */
-    public record Result(int groups, boolean complete) {
-        static final Result NOTHING = new Result(0, false);
+    public record Result(
+            int groups, boolean complete, @Nullable Group root, boolean rootWhole) {
+        static final Result NOTHING = new Result(0, false, null, false);
     }
 
     /**
@@ -182,7 +185,14 @@ public class GroupSync {
         applyWorkspaceMembers(grant, storedRoot, rootWhole);
         boolean complete = treeWhole && membersWhole;
         log.info("Synced groups: workspaceId={}, groups={}, complete={}", workspaceId, stored.size(), complete);
-        return new Result(stored.size(), complete);
+        return new Result(stored.size(), complete, storedRoot, rootWhole);
+    }
+
+    /** Applies the workspace's members again, after the sync of the projects also stored who is in a project. */
+    public void applyProjectMembers(long workspaceId, Result groupsRead) {
+        Group root = groupsRead.root();
+        if (root == null) return;
+        applyWorkspaceMembers(sourceWrites.begin(workspaceId, IntegrationKind.GITLAB), root, groupsRead.rootWhole());
     }
 
     /** The groups are stored, so a failure here leaves the workspace's members to the next sync. */

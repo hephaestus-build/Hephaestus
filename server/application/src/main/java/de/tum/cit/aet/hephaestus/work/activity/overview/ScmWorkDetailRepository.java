@@ -135,11 +135,11 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
         FROM item i
         JOIN pull_request_requested_team r ON r.pull_request_id=i.source_id
         JOIN team t ON t.id=r.team_id AND t.provider_id=:providerId
-        JOIN workspace_organization link ON link.workspace_id=i.workspace_id AND link.connection_id=i.connection_id
+        JOIN workspace_organization link ON link.workspace_id=i.workspace_id AND link.connection_id=:connectionId
             AND link.organization_id=t.organization_id
         LEFT JOIN "user" a ON a.id=r.requested_by_id AND a.provider_id=t.provider_id
             AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
-        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND i.connection_id=:connectionId
+        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND EXISTS (SELECT FROM item_reader r WHERE r.item_id=i.id AND r.connection_id=:connectionId AND r.ended_at IS NULL)
             AND i.removed_at IS NULL AND t.id NOT IN (SELECT team_id FROM hidden)
         ORDER BY t.name,t.id
         """)
@@ -168,7 +168,7 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
         ) x ON x.user_id IS NOT NULL
         JOIN "user" a ON a.id=x.user_id AND a.provider_id=w.provider_id AND a.login IS NOT NULL
           AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
-        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND i.connection_id=:connectionId
+        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND EXISTS (SELECT FROM item_reader r WHERE r.item_id=i.id AND r.connection_id=:connectionId AND r.ended_at IS NULL)
           AND i.source_id=:sourceId AND i.removed_at IS NULL
         ORDER BY x.role,a.login,a.id
         """)
@@ -191,7 +191,7 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
         LEFT JOIN "user" a ON a.id=c.author_id AND a.provider_id=w.provider_id AND a.login IS NOT NULL
           AND NOT c.author_erased
           AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
-        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND i.connection_id=:connectionId
+        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND EXISTS (SELECT FROM item_reader r WHERE r.item_id=i.id AND r.connection_id=:connectionId AND r.ended_at IS NULL)
           AND i.source_id=:sourceId AND i.removed_at IS NULL
         """)
     List<CommitAuthor> commitAuthors(
@@ -235,7 +235,7 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
           SELECT c.id,'issue_comment',c.author_id,c.body,NULL,NULL,NULL,NULL,c.html_url FROM issue_comment c
           WHERE c.issue_id=:sourceId AND c.provider_id=:providerId AND NOT c.authored_text_erased
           UNION ALL
-          SELECT c.id,'review_comment',c.author_id,c.body,c.path,CASE WHEN c.line>0 THEN c.line END,CAST(thread.id AS text),NULL,c.html_url FROM pull_request_review_comment c
+          SELECT c.id,'review_comment',c.author_id,c.body,c.path,CASE WHEN c.line>0 THEN c.line END,COALESCE(thread.node_id,CAST(thread.id AS text)),NULL,c.html_url FROM pull_request_review_comment c
           LEFT JOIN pull_request_review_thread thread ON thread.id=c.thread_id AND thread.pull_request_id=c.pull_request_id AND thread.provider_id=c.provider_id
           WHERE c.pull_request_id=:sourceId AND c.provider_id=:providerId AND NOT c.authored_text_erased
             AND\s""" + PullRequestReviewCommentRepository.SUBMITTED + """
@@ -263,8 +263,9 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
     List<Event> history(
             long workspaceId, long connectionId, long sourceId, long providerId, Set<String> kinds, int maximum);
 
+    /** @param threadId the id of the tool, which the Mentor reads too, or the id of the row if the tool gave none */
     record Reply(
-            long threadId,
+            String threadId,
             @Nullable Boolean resolved,
             @Nullable Boolean outdated,
             long id,
@@ -289,7 +290,7 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
 
     // Limit conversations separately from the activity feed. Each comment needs its own event on this import.
     @NativeQuery("""
-        SELECT t.id, CASE t.state WHEN 'RESOLVED' THEN true WHEN 'UNRESOLVED' THEN false END, t.outdated,
+        SELECT COALESCE(t.node_id,CAST(t.id AS text)), CASE t.state WHEN 'RESOLVED' THEN true WHEN 'UNRESOLVED' THEN false END, t.outdated,
                c.id, COALESCE(c.created_at,e.occurred_at), c.body, c.html_url,
                a.id,a.login,a.name,a.avatar_url,a.html_url,
                CASE WHEN t.root_comment_id IS NULL THEN c.in_reply_to_id IS NULL ELSE t.root_comment_id=c.id END,

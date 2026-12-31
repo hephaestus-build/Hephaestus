@@ -2,7 +2,7 @@ import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { PracticeProposal, Trial } from "@/api/types.gen";
-import { mockDefinitionOptions, mockScan } from "@/areas/practices/admin/practice-editor/fixtures";
+import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
 import { definitionOf } from "@/mocks/fixtures/practice";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 
@@ -116,7 +116,6 @@ export const NewPracticeNotTried = meta.story({
 			...draft,
 			definition: {
 				...draft.definition,
-				scan: mockScan,
 				appliesWhen: {
 					anyOf: [{ hasItems: "scm.review-threads" }],
 					otherwise: "There are no review threads.",
@@ -132,7 +131,6 @@ export const NewPracticeNotTried = meta.story({
 		).toBeVisible();
 		await expect(canvas.getByText(/Repository files and history \(optional\)/u)).toBeVisible();
 		await expect(canvas.getByText(/Has items in “Review threads”/u)).toBeVisible();
-		await expect(canvas.getByText(/Item kind: File/u)).toBeVisible();
 		await expect(canvas.queryByText("Practice script")).toBeNull();
 		await expect(canvas.queryByText("Built-in")).toBeNull();
 		await expect(canvas.getByText("Nobody has tried this on real work yet.")).toBeVisible();

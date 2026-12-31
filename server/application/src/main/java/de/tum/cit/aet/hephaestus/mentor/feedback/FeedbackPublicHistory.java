@@ -50,7 +50,7 @@ public class FeedbackPublicHistory {
     private final Practices practices;
     private final FeedbackCopyRepository copies;
     private final ProblemIdentityQuery problemIdentities;
-    private final MirroredThreadStateQuery mirroredThreads;
+    private final List<MirroredThreadStateQuery> mirroredThreads;
     private final FeedbackCopiedIdentities copied;
 
     public record AuthorizedSupport(UUID resultId, String practiceSlug, HistoryCustody custody) {}
@@ -73,10 +73,11 @@ public class FeedbackPublicHistory {
             long workspaceId, Collection<Long> itemIds, Collection<String> threadRefs) {
         if (itemIds.isEmpty() || threadRefs.isEmpty()) return Map.of();
         var states = new HashMap<String, NoteThreadState>();
-        mirroredThreads
-                .resolved(workspaceId, itemIds, threadRefs)
-                .forEach(
-                        (ref, resolved) -> states.put(ref, resolved ? NoteThreadState.RESOLVED : NoteThreadState.OPEN));
+        for (var tool : mirroredThreads) {
+            tool.resolved(workspaceId, itemIds, threadRefs)
+                    .forEach((ref, resolved) ->
+                            states.put(ref, resolved ? NoteThreadState.RESOLVED : NoteThreadState.OPEN));
+        }
         return states;
     }
 
@@ -137,12 +138,7 @@ public class FeedbackPublicHistory {
 
     /** One delivered piece on the work as the public history shows it. */
     public JsonNode render(
-            Feedback row,
-            PublicSupport support,
-            List<FeedbackCopy> confirmed,
-            boolean withdrawn,
-            boolean textAllowed,
-            boolean forPublicReview) {
+            Feedback row, PublicSupport support, List<FeedbackCopy> confirmed, boolean withdrawn, boolean textAllowed) {
         Currentness freshness = currentness(row.getWorkspaceId(), support.results());
         var byId = support.authorized().stream().collect(Collectors.toMap(AuthorizedSupport::resultId, entry -> entry));
         var review = reviews.trace(row.getWorkspaceId(), row.getReviewId()).orElseThrow();
@@ -167,7 +163,7 @@ public class FeedbackPublicHistory {
                 summary,
                 confirmed.stream().anyMatch(copy -> copy.getKind() == FeedbackCopyKind.SUMMARY)
                         ? row.getBody() == null
-                        : !forPublicReview && row.getBody() != null,
+                        : row.getBody() != null,
                 freshness,
                 withdrawn,
                 closedPractices(trace, confirmed, closed, byId),

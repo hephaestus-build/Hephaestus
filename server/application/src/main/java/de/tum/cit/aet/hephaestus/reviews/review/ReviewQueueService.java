@@ -68,7 +68,6 @@ public class ReviewQueueService {
                             job.jobId(),
                             job.reviewId(),
                             job.status(),
-                            job.heldForBudget(),
                             shown.contains(job.reviewId()) ? item : ReviewContentStates.withheld(item),
                             job.since(),
                             progress.get(job.reviewId()));
@@ -79,7 +78,6 @@ public class ReviewQueueService {
                 snapshot.running(),
                 snapshot.waiting(),
                 snapshot.oldestWaitingSince(),
-                snapshot.heldForBudget(),
                 head,
                 snapshot.finishedLastHour(),
                 snapshot.finishedLastDay(),

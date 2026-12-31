@@ -17,13 +17,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.HeadCheckRunsRecorder;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRunsRecorder;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Clock;
 import java.time.Duration;
@@ -74,7 +74,7 @@ class GitHubHeadCheckRunsRereadTest extends BaseUnitTest {
         var finished = pullRequest("b".repeat(40), "b".repeat(40), PASSED, NOW.minus(Duration.ofHours(1)));
         var dayOld = pullRequest("c".repeat(40), "c".repeat(40), RUNNING, NOW.minus(Duration.ofHours(25)));
         var pushedSince = pullRequest("d".repeat(40), "e".repeat(40), RUNNING, NOW.minus(Duration.ofHours(1)));
-        when(pullRequests.findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(7L, Issue.State.OPEN))
+        when(pullRequests.findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(7L, GitHubWork.State.OPEN))
                 .thenReturn(List.of(stillRunning, finished, dayOld, pushedSince));
         var settled = new HeadCheckRuns(lagging, List.of(PASSED), true, NOW, null);
         doAnswer(call -> {
@@ -115,7 +115,7 @@ class GitHubHeadCheckRunsRereadTest extends BaseUnitTest {
         when(repositories.findByNameWithOwnerAndProviderId(REPOSITORY, GITHUB)).thenReturn(Optional.of(repository));
         String sha = "a".repeat(40);
         var pending = pullRequest(sha, sha, RUNNING, NOW.minus(Duration.ofHours(1)));
-        when(pullRequests.findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(7L, Issue.State.OPEN))
+        when(pullRequests.findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(7L, GitHubWork.State.OPEN))
                 .thenReturn(List.of(pending));
         var lost = mock(SyncRunLostException.class);
         doThrow(lost).when(checkRuns).read(eq(3L), eq(REPOSITORY), eq(sha), any(), eq(true));

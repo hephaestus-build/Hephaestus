@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,11 +25,9 @@ import de.tum.cit.aet.hephaestus.actions.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityKind;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
@@ -42,11 +39,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmMonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
@@ -68,16 +62,10 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     public abstract IntegrationManifest manifest();
 
     private final ActiveConnections connections = mock(ActiveConnections.class, CALLS_REAL_METHODS);
-    private final RepositoryRepository repositories = mock(RepositoryRepository.class);
+    private final StoredWorkReader stored = mock(StoredWorkReader.class);
     private final ScmItemAccess items = mock(ScmItemAccess.class);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
-    private final ScmRepositoryAccess access = new ScmRepositoryAccess(
-            connections,
-            items,
-            repositories,
-            new GitCredentials(List.of()),
-            mock(GitRepositoryManager.class),
-            providers);
+    private final ScmRepositoryAccess access = new ScmRepositoryAccess(connections, stored, providers);
 
     record Summary(SummaryCommentWriter writer, SummaryReceipt handle) {}
 
@@ -88,28 +76,25 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 token(connection.getKind(), connection.getId(), serverUrl), connection.getProviderAccountId());
     }
 
-    private Repository monitoredRepository(Connection connection) {
-        var repository = TestEntities.repository(SOURCE, "owner/repo");
-        repository.setProviderId(1L);
+    private StoredRepository monitoredRepository(Connection connection) {
         when(providers.findById(1L))
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
                         1L, connection.getKind().scmProviderType(), origin())));
-        when(repositories.monitors(WORKSPACE, connection.getId(), SOURCE)).thenReturn(true);
+        when(stored.monitors(WORKSPACE, connection.getId(), SOURCE, false)).thenReturn(true);
         when(connections.findActive(WORKSPACE, connection.getId()))
                 .thenReturn(Optional.of(source(connection, origin())));
-        return repository;
+        return new StoredRepository(SOURCE, 1L, SOURCE, "owner/repo", null);
     }
 
     @Override
     Read readableItem(Connection connection) {
         var repository = monitoredRepository(connection);
-        when(repositories.findById(SOURCE)).thenReturn(Optional.of(repository));
+        when(stored.repository(SOURCE)).thenReturn(Optional.of(repository));
         var index = mock(ItemIndexService.class);
         var reader = new ScmItemSourceAccess(
                 items,
                 index,
-                repositories,
-                mock(PullRequestReviewRepository.class),
+                stored,
                 access,
                 mock(ScmPersonSourceIdentityContributor.class),
                 mock(Removals.class),
@@ -122,7 +107,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 denial -> {
                     switch (denial) {
                         case ITEM_WITHDRAWN ->
-                            when(repositories.monitors(WORKSPACE, connection.getId(), SOURCE))
+                            when(stored.monitors(WORKSPACE, connection.getId(), SOURCE, false))
                                     .thenReturn(false);
                         case DISCONNECTED ->
                             when(connections.findActive(WORKSPACE, connection.getId()))
@@ -132,11 +117,11 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                                     .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
                                             1L, connection.getKind().scmProviderType(), "https://other.example")));
                         case OTHER_WORKSPACE ->
-                            when(repositories.monitors(WORKSPACE + 1, connection.getId(), SOURCE))
+                            when(stored.monitors(WORKSPACE + 1, connection.getId(), SOURCE, false))
                                     .thenReturn(false);
                     }
                 },
-                () -> verify(repositories, never()).save(any()));
+                () -> {} /* The reader has no write. */);
     }
 
     @Test
@@ -174,7 +159,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         when(connections.activeSources(WORKSPACE)).thenReturn(List.of(peer, source(original, origin())));
         var integration = access.authorize(WORKSPACE, original.getId(), repository);
         assertThat(integration).isEqualTo(original.toRef());
-        var item = new ItemRef(WORKSPACE, 17L, ScmItemEvents.PULL_REQUEST, 31L, 16L, null);
+        var item = new ItemRef(WORKSPACE, 17L, ScmItemEvents.PULL_REQUEST, 31L, 16L);
         String base = "a".repeat(40), head = "b".repeat(40);
         String subject =
                 "owner/repo" + (IntegrationKind.GITLAB.equals(manifest().kind()) ? "!" : "#") + 42;
@@ -212,8 +197,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     @Test
     void shouldDeclareSubmittedReviewEventsAndDeliveryOnTheirOwnItemKind() {
         var contribution = manifest().reviewContribution();
-        assertThat(contribution.observes())
-                .contains(ScmItemEvents.PULL_REQUEST_REVIEW, ScmItemEvents.REPOSITORY, ScmItemEvents.FILE);
+        assertThat(contribution.observes()).contains(ScmItemEvents.PULL_REQUEST_REVIEW, ScmItemEvents.REPOSITORY);
         assertThat(contribution.raises())
                 .contains(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED)
                 .doesNotContain(ScmItemEvents.ISSUE_DELETED);
@@ -247,7 +231,6 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 new PullRequestItemDescriptor(),
                 new IssueItemDescriptor(),
                 new PullRequestReviewItemDescriptor(),
-                new RepositoryItemDescriptor(),
-                new FileItemDescriptor());
+                new RepositoryItemDescriptor());
     }
 }

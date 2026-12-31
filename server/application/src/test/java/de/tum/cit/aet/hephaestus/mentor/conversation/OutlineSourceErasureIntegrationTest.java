@@ -48,7 +48,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -87,7 +86,6 @@ import tools.jackson.databind.node.ObjectNode;
         })
 class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
-    private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
     private static final String FILE = "inputs/context/outline_docs.json";
     private static final String TEAM = "team-docs";
     private static final String BLOCK = "test_block_outline_erasure";
@@ -112,9 +110,6 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private ConversationTurnRepository turnRepository;
-
-    @Autowired
-    private ConversationContextPathBuilder paths;
 
     @Autowired
     private ConnectionRepository connections;
@@ -648,8 +643,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldEraseTheWithdrawnToolsContributionWithoutErasingTheSameNumberOnOutline() {
         var wiki = document("Plan");
-        index.importRoot(
-                new ItemRegistration(ws, DocumentEvents.DOCUMENT, wiki.getId(), null, null), connection.getId());
+        index.importRoot(new ItemRegistration(ws, DocumentEvents.DOCUMENT, wiki.getId(), null), connection.getId());
         var peer = answerReadingArchive(List.of(wiki), readCall(FILE), "Published.");
         var mixed = answerReadingArchive(List.of(wiki), readCall(FILE), "Published and draft.");
 
@@ -668,15 +662,18 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         var source = new WorkspaceConnectionRef(QuillroomConnection.KIND, ws, null, id);
         long item = Objects.requireNonNull(schemaOwner.queryForObject(
                 """
-                INSERT INTO item (workspace_id, kind, source_id, connection_id, source_tool)
-                VALUES (?, ?, ?, ?, ?) RETURNING id
+                WITH added AS (
+                    INSERT INTO item (workspace_id, kind, source_id, source_tool)
+                    VALUES (?, ?, ?, ?) RETURNING id, workspace_id, source_tool)
+                INSERT INTO item_connection(item_id,workspace_id,connection_id,source_tool)
+                SELECT id, workspace_id, ?, source_tool FROM added RETURNING item_id
                 """,
                 Long.class,
                 ws,
                 DocumentEvents.DOCUMENT.value(),
                 wiki.getId(),
-                id,
-                source.kind().name()));
+                source.kind().name(),
+                id));
         assertThat(schemaOwner.update("""
                 INSERT INTO text_source (workspace_id, basis_id, turn_id, source_kind, read_id, via, file)
                 SELECT workspace_id, basis_id, turn_id, 'DOCUMENT_ITEM', ?, via, file
@@ -717,7 +714,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         OutlineDocument document = document("withdrawn");
         ConversationTurnService.Submission asked = ask("What does it say?");
         ConversationTurn turn = claims.claim(asked.turn());
-        String prompt = paths.forTurn(ws, turn.getId(), BERLIN).prompt();
+        String prompt = claims.read(turn);
         transactions.executeWithoutResult(status -> assertThat(contextStore.bindSources(
                         ws,
                         turn.getId(),
@@ -814,7 +811,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     private Answered answerFromSources(List<ConversationBasis.Source> sources, ObjectNode call, String answer) {
         ConversationTurnService.Submission asked = ask("What do the docs say?");
         ConversationTurn turn = claims.claim(asked.turn());
-        String prompt = paths.forTurn(ws, turn.getId(), BERLIN).prompt();
+        String prompt = claims.read(turn);
         transactions.executeWithoutResult(status ->
                 assertThat(contextStore.bindSources(ws, turn.getId(), sources)).isTrue());
         JsonNode result = ConversationLedgerFixtures.toolResult(
@@ -834,7 +831,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     /** One turn that reads only its path, and the answer it stores. */
     private UUID answer(String question, String answer) {
         ConversationTurn turn = claims.claim(ask(question).turn());
-        return end(turn, paths.forTurn(ws, turn.getId(), BERLIN).prompt(), List.of(), answer);
+        return end(turn, claims.read(turn), List.of(), answer);
     }
 
     private ConversationTurnService.Submission ask(String text) {

@@ -561,7 +561,6 @@ export type PracticeFileSize = {
 };
 
 export type ProblemDetail = {
-	activeReviewId?: string;
 	/**
 	 * Extensible enum: a client accepts a value that the examples do not name. Why a connection did not finish.
 	 */
@@ -570,7 +569,6 @@ export type ProblemDetail = {
 	 * The practices that changed after the client read them
 	 */
 	conflicts?: Array<PracticeConflict>;
-	currentVersion?: string;
 	currentVersionId?: string;
 	declaredTier?: string;
 	detail?: string;
@@ -608,12 +606,9 @@ export type ProblemDetail = {
 	 */
 	requestId?: string;
 	retryAfterSeconds?: number;
-	reviewId?: string;
 	sizeBytes?: number;
 	slackError?: string;
 	status: number;
-	stop?: string;
-	supportedRef?: string;
 	title: string;
 	type?: ProblemType;
 	what?: string;

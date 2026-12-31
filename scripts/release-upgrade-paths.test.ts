@@ -59,6 +59,13 @@ const floor = upgradeFloor().release.slice(1);
 const afterFloor = `1.0.0-rc.${(parseVersion(floor)?.rc ?? 0) + 1}`;
 const resolutions = [
 	{
+		source: "dispatch",
+		version: "1.1.0",
+		tags: "v1.0.0 v1.1.0",
+		previous: "1.1.0",
+		latest: "",
+	},
+	{
 		source: "release",
 		version: "0.95.0",
 		tags: `v0.95.0 v1.0.0-rc.1 v${floor} v${afterFloor}`,
@@ -95,12 +102,11 @@ const resolutions = [
 	},
 ] as const;
 
-// In these rows, the candidates and the releases before them publish the server and agent images under their former
-// names, and 1.0.0 under the new ones. The resolver reads the names from each tag's inventory, not from its version.
+// Each tag has its own inventory, independently of the checkout that runs the drill.
 const imagesOf = (version: string) =>
 	version.startsWith("1.0.0-") || version.startsWith("0.")
-		? { server: "application-server", agent: "agent-pi" }
-		: { server: "server", agent: "agent" };
+		? { server: "application-server", execution: "agent-pi" }
+		: { server: "server", execution: version === "1.0.0" ? "agent" : "runtime" };
 const built = { server: `sha256:${"c".repeat(64)}`, postgres: `sha256:${"d".repeat(64)}` };
 for (const { source, version, tags, previous, latest } of resolutions) {
 	await test(`${source}: ${version} resolves its immutable image, and ${latest || "no"} latest release`, () => {
@@ -109,7 +115,7 @@ for (const { source, version, tags, previous, latest } of resolutions) {
 				const names = imagesOf(tag.slice(1));
 				return [
 					tag,
-					JSON.stringify({ images: [names.server, names.agent, "postgres"], upstream: [] }),
+					JSON.stringify({ images: [names.server, names.execution, "postgres"], upstream: [] }),
 				];
 			}),
 		);
@@ -179,7 +185,7 @@ stubChildProcesses(
 			);
 			assert.match(
 				readFileSync(output, "utf8"),
-				new RegExp(`^previous-agent=.*/${released.agent}@sha256:[a-f0-9]{64}$`, "mu"),
+				new RegExp(`^previous-execution=.*/${released.execution}@sha256:[a-f0-9]{64}$`, "mu"),
 			);
 			assert.match(readFileSync(output, "utf8"), /^candidate-app=.*@sha256:[a-f0-9]{64}$/mu);
 			if (source === "dispatch") {
@@ -208,7 +214,7 @@ stubChildProcesses(
 			if (latest !== "") {
 				assert.ok(
 					readFileSync(invocations, "utf8").includes(
-						`${releaseIdentityFor(latest).namespace}/${imagesOf(latest).agent}:${latest} `,
+						`${releaseIdentityFor(latest).namespace}/${imagesOf(latest).execution}:${latest} `,
 					),
 				);
 			}
@@ -227,11 +233,16 @@ const REPLAY_FAULTS = {
 };
 for (const scenario of [
 	"rolling",
+	"rolling with runtime",
 	"stopped",
 	"a repeated migration changes the history",
 	"a repeated migration changes a seeded row",
 ] as const) {
-	const stopped = scenario !== "rolling";
+	const stopped = scenario !== "rolling" && scenario !== "rolling with runtime";
+	const executionImage =
+		scenario === "rolling with runtime"
+			? `ghcr.io/hephaestus-build/runtime@sha256:${"a".repeat(64)}`
+			: "agent-image";
 	// Without a committed conversion seed, no seeded row exists that a migration could change.
 	const skip =
 		scenario === "a repeated migration changes a seeded row" && readCutoverSeeds().length === 0;
@@ -320,7 +331,8 @@ stubChildProcesses((executable, args, options) => {
     return { status: 1, stdout: "", stderr: "the seeded row changed" };
   }
   let stdout = "", stderr = "", status = 0;
-  if (args[0] === "port") stdout = "127.0.0.1:18080";
+  if (args[0] === "image" && args[1] === "inspect") status = 1;
+  else if (args[0] === "port") stdout = "127.0.0.1:18080";
   else if (args[0] === "inspect") stdout = "running";
   else if (args.includes("--command")) {
     const sql = args.at(-1);
@@ -355,11 +367,14 @@ stubChildProcesses((executable, args, options) => {
 					env: {
 						...process.env,
 						PREVIOUS_VERSION: "0.95.1",
-						PREVIOUS_AGENT_IMAGE: "agent-image",
+						PREVIOUS_EXECUTION_IMAGE: executionImage,
 					},
 				},
 			);
-			if (scenario !== "rolling" && scenario !== "stopped") {
+			if (
+				scenario === "a repeated migration changes the history" ||
+				scenario === "a repeated migration changes a seeded row"
+			) {
 				assert.equal(result.status, 1, result.stdout + result.stderr);
 				assert.match(result.stderr, REPLAY_FAULTS[scenario]);
 				return;
@@ -423,8 +438,12 @@ stubChildProcesses((executable, args, options) => {
 					assert.deepEqual(shapes("old-image"), shapes("target-image"), role);
 				}
 				assert.equal(
-					calls.some((call) => call[0] === "pull" && call.includes("agent-image")),
+					calls.some((call) => call[0] === "pull" && call.includes(executionImage)),
 					!stopped,
+				);
+				assert.equal(
+					boots.some((call) => call.includes(`HEPHAESTUS_AGENT_IMAGE_REFERENCE=${executionImage}`)),
+					scenario === "rolling",
 				);
 				// Every image that the drill runs is pulled first, under the registry retry.
 				for (const image of ["old-image", "target-image", "postgres-image"]) {

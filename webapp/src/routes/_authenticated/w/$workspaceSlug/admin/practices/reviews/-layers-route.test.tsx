@@ -149,6 +149,9 @@ beforeEach(() => {
 				id: String(params.feedbackId),
 			}),
 		),
+		http.get("*/workspaces/:workspaceSlug/runs/:run/events", () =>
+			HttpResponse.json({ content: [] }),
+		),
 		...reviewHandlers(),
 	);
 });
@@ -314,7 +317,8 @@ describe("a row's own record, Track and Trace", () => {
 			expect(router.history.location.pathname).toBe(`/w/acme/reviews/${REVIEW}`);
 			expect(new URLSearchParams(router.history.location.search).get("view")).toBe("workspace");
 		});
-		await screen.findByRole("heading", { name: "State and history" }, ROUTE_RENDER_WAIT);
+		// A review with workflow runs opens as the live page of the review.
+		await screen.findByRole("region", { name: "Summary" }, ROUTE_RENDER_WAIT);
 		await act(async () => router.history.back());
 		await waitFor(() => expect(router.history.location.pathname).toBe(REVIEWS), ROUTE_RENDER_WAIT);
 
@@ -716,7 +720,6 @@ describe("the reviews of a piece of work", () => {
 					...trace,
 					reviews: trace.reviews.map((review) => ({
 						...review,
-						kind: "SCAN",
 						item: { ...review.item, id: "9999" },
 					})),
 				}),

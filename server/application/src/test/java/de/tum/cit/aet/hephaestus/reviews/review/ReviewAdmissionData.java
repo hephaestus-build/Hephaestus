@@ -1,19 +1,24 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmission;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ProblemComparison;
+import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
+import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -25,8 +30,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -41,6 +44,7 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -51,6 +55,7 @@ import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @TestComponent
 @RequiredArgsConstructor
@@ -58,7 +63,8 @@ public class ReviewAdmissionData {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
-    private final ReviewAssignmentStore capture;
+    private final ResultAdmission admission;
+    private final FeedbackModeQuery modes;
     private final JsonMapper json;
     private final JdbcClient jdbc;
     private final PracticeVersionService versions;
@@ -173,11 +179,8 @@ public class ReviewAdmissionData {
                 .reviewId(review.getId())
                 .practiceId(scenario.practice().getId())
                 .practiceVersionId(scenario.practice().getCurrentVersion().getId())
-                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.READY)
                 .captureDecision(resultData.capturedSources(scenario))
-                .itemsListed(1)
-                .listingComplete(true)
                 .method(resultData.method())
                 .build());
         var job = UUID.randomUUID();
@@ -201,7 +204,7 @@ public class ReviewAdmissionData {
                 .param("at", Timestamp.from(now))
                 .param("input", json.writeValueAsString(input))
                 .update();
-        var detail = json.createObjectNode();
+        var detail = copiesRecorded();
         resultData.freeze(review, developerId, scenario.practice());
         items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(scenario.workspace().getId())
@@ -209,12 +212,17 @@ public class ReviewAdmissionData {
                 .practiceId(scenario.practice().getId())
                 .itemId(scenario.item().getId())
                 .itemKind(scenario.item().getKind().value())
-                .itemPath(scenario.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .jobId(job)
                 .detail(detail)
                 .build());
         return new Pending(scenario, review, job, developerId);
+    }
+
+    /** The record that the capture named every person whose words it copied, here nobody. */
+    private ObjectNode copiesRecorded() {
+        var complete = new HistoryCustody(true, false, List.of(), List.of(), List.of());
+        return json.createObjectNode().set("custody", json.valueToTree(complete));
     }
 
     /** Freezes a cloud model of the workspace on the job, so that the rule about models has one to judge. */
@@ -274,11 +282,8 @@ public class ReviewAdmissionData {
                 .reviewId(pending.review().getId())
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
-                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.WITHHELD)
                 .reason(reason)
-                .itemsListed(1)
-                .listingComplete(true)
                 .method(pinned.getMethod())
                 .build());
         items.saveAndFlush(ReviewItem.builder()
@@ -287,38 +292,11 @@ public class ReviewAdmissionData {
                 .practiceId(practice.getId())
                 .itemId(scenario.item().getId())
                 .itemKind(scenario.item().getKind().value())
-                .itemPath(scenario.item().getPath())
                 .itemVersion(pending.review().getItemVersion())
                 .state(ReviewItemState.WITHHELD)
                 .reason(reason)
                 .detail(json.createObjectNode())
                 .build());
-    }
-
-    /** Records a fixture's captured evidence on the practices that are still open. */
-    @Transactional
-    public void captured(ReviewJob job, UUID copy) {
-        long workspace = job.getWorkspaceId();
-        UUID review = job.getReviewId();
-        var decisions = items
-                .findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(workspace, review, job.getId())
-                .stream()
-                .filter(row -> row.getState() == ReviewItemState.LISTED)
-                .map(ReviewItem::getPracticeId)
-                .distinct()
-                .map(practice -> {
-                    var pinned = practices
-                            .findByWorkspaceIdAndReviewIdAndPracticeId(workspace, review, practice)
-                            .orElseThrow();
-                    var facts = pinned.getCaptureDecision();
-                    return new ReviewCaptureDecision(
-                            practice,
-                            ReviewPracticeStatus.READY,
-                            null,
-                            facts == null ? json.createObjectNode() : facts);
-                })
-                .toList();
-        if (!decisions.isEmpty()) capture.capture(workspace, review, job.getId(), job.getAttempt(), copy, decisions);
     }
 
     /** Adds {@code practice} at its current version to the pending review and to its job, still listed. */
@@ -336,10 +314,7 @@ public class ReviewAdmissionData {
                 .reviewId(pending.review().getId())
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
-                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.READY)
-                .itemsListed(1)
-                .listingComplete(true)
                 .method(pinned.getMethod())
                 .build());
         jdbc.sql(
@@ -354,7 +329,7 @@ public class ReviewAdmissionData {
                 .param("ws", pending.review().getWorkspaceId())
                 .param("job", pending.jobId())
                 .update();
-        var detail = json.createObjectNode();
+        var detail = copiesRecorded();
         resultData.freeze(pending.review(), pending.developerId(), practice);
         items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(scenario.workspace().getId())
@@ -362,7 +337,6 @@ public class ReviewAdmissionData {
                 .practiceId(practice.getId())
                 .itemId(scenario.item().getId())
                 .itemKind(scenario.item().getKind().value())
-                .itemPath(scenario.item().getPath())
                 .itemVersion(pending.review().getItemVersion())
                 .jobId(pending.jobId())
                 .detail(detail)
@@ -389,6 +363,51 @@ public class ReviewAdmissionData {
                 .param("id", pending.jobId())
                 .update();
         jdbc.sql("DELETE FROM agent_run WHERE id=:id").param("id", previous).update();
+        resultData.openRun(pending.review());
+    }
+
+    /** Stores answers that say nothing about the text of earlier problems. */
+    @Transactional
+    public List<UUID> admit(Pending pending, ResultCandidate... answers) {
+        return admit(pending, CapturedTextProbe.NONE, answers);
+    }
+
+    /**
+     * Stores the answers as a run that closes its targets does: under the locks of the review and its items, through
+     * {@link ResultAdmission}. The answers of a trial go to its report, and it has no result IDs.
+     */
+    @Transactional
+    public List<UUID> admit(Pending pending, CapturedTextProbe captured, ResultCandidate... answers) {
+        long workspace = pending.review().getWorkspaceId();
+        var review = reviews.lockByIdAndWorkspaceId(pending.review().getId(), workspace)
+                .orElseThrow();
+        // RunAuthority.Locked.active refuses this for a run.
+        if (review.getStatus().isTerminal() || review.isCancelRequested()) throw new IllegalArgumentException("stale");
+        var at = Instant.now();
+        var admitted = new ArrayList<UUID>();
+        for (var answer : answers) {
+            var item = items.lockAssignment(workspace, review.getId(), answer.practiceId(), answer.itemId())
+                    .orElseThrow();
+            if (review.getAdmittedAt() == null) review.setAdmittedAt(at);
+            if (review.getKind() == ReviewKind.TRIAL) {
+                var report = review.getReport() == null
+                        ? TrialReport.empty()
+                        : json.treeToValue(review.getReport(), TrialReport.class);
+                review.setReport(json.valueToTree(report.with(answer)));
+                if (item.getState() == ReviewItemState.LISTED) item.tried();
+                continue;
+            }
+            var practice = practices
+                    .findByWorkspaceIdAndReviewIdAndPracticeId(workspace, review.getId(), answer.practiceId())
+                    .orElseThrow();
+            if (practice.getSealedFeedbackMode() == null)
+                practice.setSealedFeedbackMode(modes.effectiveModes(workspace, List.of(answer.practiceId()))
+                        .getOrDefault(answer.practiceId(), FeedbackMode.OFF));
+            var closed = new ResultAdmission.Closed(answer, null, null, null, null, null, captured);
+            admitted.add(admission.admit(workspace, review, closed, at).result().getId());
+            if (item.getState() == ReviewItemState.LISTED) item.judge();
+        }
+        return admitted;
     }
 
     @Transactional
@@ -433,7 +452,10 @@ public class ReviewAdmissionData {
                 versionId,
                 pending.scenario().item().getId(),
                 Objects.requireNonNull(pending.review().getItemVersion()),
-                pending.developerId(),
+                pending.developerId() == null
+                        ? About.WORK
+                        : resultData.about(
+                                pending.developerId(), pending.scenario().practice()),
                 outcome,
                 "Recorded result",
                 "The captured work supports this result.",

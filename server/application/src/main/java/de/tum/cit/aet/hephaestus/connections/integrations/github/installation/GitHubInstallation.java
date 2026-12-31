@@ -20,10 +20,11 @@ import org.jspecify.annotations.Nullable;
  */
 @Entity
 @Table(
-        name = "github_installation",
+        name = "installation",
+        schema = "github",
         indexes = {
-            @Index(name = "idx_github_installation_decided_by", columnList = "decided_by_account_id"),
-            @Index(name = "idx_github_installation_workspace", columnList = "workspace_id"),
+            @Index(name = "idx_installation_decided_by", columnList = "decided_by_account_id"),
+            @Index(name = "idx_installation_workspace", columnList = "workspace_id"),
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

@@ -80,7 +80,7 @@ class ReviewResultListReadCostIntegrationTest extends BaseIntegrationTest {
                         .getContent())
                 .extracting(ReviewResultDTO::id)
                 .containsExactly(tied.getLast());
-        assertThat(results.list(ws, byKind("scm.file"), ResultSort.NEWEST, PageRequest.of(0, 2))
+        assertThat(results.list(ws, byKind("outline.document"), ResultSort.NEWEST, PageRequest.of(0, 2))
                         .getContent())
                 .isEmpty();
     }

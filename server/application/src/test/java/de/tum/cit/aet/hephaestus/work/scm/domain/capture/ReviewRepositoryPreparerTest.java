@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubApp;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.holds;
+import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.over;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -45,8 +47,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkCapture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchFailures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
@@ -58,6 +61,10 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository.FeatureLevels;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.spi.ToolRepositories;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -76,6 +83,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Mock;
 import tools.jackson.databind.ObjectMapper;
 
 class ReviewRepositoryPreparerTest extends BaseUnitTest {
@@ -88,8 +96,12 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     private final ActiveConnections connections = mock(ActiveConnections.class, CALLS_REAL_METHODS);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
     private final GitCredentials credentials = mock(GitCredentials.class);
+    private final StoredWorkReader stored = over(pullRequests, repositories, providers);
     private ScmCaptureContext context;
     private ReviewRepositoryPreparer preparer;
+
+    @Mock
+    private ToolRepositories tool;
 
     @BeforeEach
     void setupPinnedWork() {
@@ -103,8 +115,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                         .put("base_ref_oid", "b".repeat(40)),
                 1L,
                 false);
-        when(pullRequests.findReviewRepository(3L))
-                .thenReturn(Optional.of(new PullRequestRepository.ReviewRepository(2L, 4L, "owner/repo")));
+        holds(pullRequests, 3L, pull("owner/repo"));
         when(repositories.monitors(1L, ScmCaptureFixtures.CONNECTION_ID, 2L)).thenReturn(true);
         when(connections.findActive(1L, ScmCaptureFixtures.CONNECTION_ID))
                 .thenReturn(Optional.of(gitHubToken(ScmCaptureFixtures.CONNECTION_ID, "https://scm.example")));
@@ -113,7 +124,8 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         when(providers.findById(4L))
                 .thenReturn(Optional.of(
                         new IdentityProviderLookup.Provider(4L, IdentityProviderType.GITHUB, "https://scm.example")));
-        preparer = new ReviewRepositoryPreparer(git, pullRequests, connections, credentials, repositories, providers);
+        preparer = new ReviewRepositoryPreparer(
+                git, stored, connections, credentials, new RepositoryMonitors(List.of(tool)), providers);
     }
 
     @TempDir
@@ -318,16 +330,22 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 new FabricLayout(root.toString()),
                 GitTransportFixtures.guarded(),
                 new SimpleMeterRegistry());
-        var realPreparer =
-                new ReviewRepositoryPreparer(manager, pullRequests, connections, credentials, repositories, providers);
-        when(pullRequests.findById(3L)).thenReturn(Optional.of(new PullRequest()));
+        var realPreparer = new ReviewRepositoryPreparer(
+                manager, stored, connections, credentials, new RepositoryMonitors(List.of(tool)), providers);
         return new PullRequestContentSource(
-                mapper,
-                manager,
-                pullRequests,
-                mock(PullRequestReviewCommentRepository.class),
-                realPreparer,
-                mock(DeliveredPullRequestCommentLookup.class));
+                mapper, manager, stored, realPreparer, mock(DeliveredPullRequestCommentLookup.class));
+    }
+
+    private static PullRequest pull(String path) {
+        var repository = new Repository();
+        repository.setId(2L);
+        repository.setProviderId(4L);
+        repository.setNameWithOwner(path);
+        var pull = new PullRequest();
+        pull.setId(3L);
+        pull.setProviderId(4L);
+        pull.setRepository(repository);
+        return pull;
     }
 
     private ScmCaptureContext context(RevCommit target, RevCommit head) {
@@ -399,16 +417,10 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
 
     @Test
     void shouldPermitOnlyTheMonitoredRepositoriesOfTheConnectedServer() {
-        var own = mock(RepositoryRepository.MonitoredRepositoryRow.class);
         when(connections.activeSources(1L))
                 .thenReturn(List.of(gitHubToken(7L, "https://scm.example"), gitHubToken(8L, "https://scm.example")));
-        when(own.getConnectionId()).thenReturn(8L);
-        when(own.getProviderId()).thenReturn(4L);
-        when(own.getNameWithOwner()).thenReturn("owner/repo");
-        var foreign = mock(RepositoryRepository.MonitoredRepositoryRow.class);
-        when(foreign.getConnectionId()).thenReturn(7L);
-        when(foreign.getProviderId()).thenReturn(5L);
-        when(repositories.findMonitoredRepositories(1L)).thenReturn(List.of(own, foreign));
+        when(tool.repositories(1L))
+                .thenReturn(List.of(repository(1L, 8L, 4L, "owner/repo"), repository(2L, 7L, 5L, "foreign/repo")));
         when(providers.requireByIds(Set.of(4L, 5L)))
                 .thenReturn(Map.of(
                         4L,
@@ -469,8 +481,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     /** A repository that Hephaestus stored with a path that is no provider path is invalid: no retry repairs it. */
     @Test
     void shouldRefuseARepositoryWithAnInvalidProviderPathAsAnInvalidStoredRecord() {
-        when(pullRequests.findReviewRepository(3L))
-                .thenReturn(Optional.of(new PullRequestRepository.ReviewRepository(2L, 4L, "owner/../repo")));
+        holds(pullRequests, 3L, pull("owner/../repo"));
         var invalid = ScmCaptureFixtures.context(
                 new ObjectMapper()
                         .createObjectNode()
@@ -506,5 +517,20 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 .isInstanceOf(ItemCaptureException.class)
                 .hasMessageContaining("Pinned review diff range");
         verify(git, never()).commitExists(any(), anyString());
+    }
+
+    private static MonitoredRepository repository(long id, long connectionId, long providerId, String path) {
+        return new MonitoredRepository(
+                id * 10,
+                connectionId,
+                id,
+                id * 100,
+                providerId,
+                path,
+                null,
+                true,
+                false,
+                null,
+                new FeatureLevels(Set.of(), Set.of(), null));
     }
 }

@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryHoldings;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
@@ -39,8 +38,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ExcludedRepositoryWithdrawalService {
     private static final Logger log = LoggerFactory.getLogger(ExcludedRepositoryWithdrawalService.class);
 
-    private final RepositoryMonitorQuery monitors;
-    private final RepositoryRepository repositories;
+    private final RepositoryMonitors monitors;
+    private final StoredWorkReader work;
     private final IdentityProviderLookup identityProviders;
     private final ItemIndexService items;
     private final RepositoryHoldings activity;
@@ -88,7 +87,8 @@ public class ExcludedRepositoryWithdrawalService {
      * last one deletes the mirror row, and Activity then loses the repository id that finds it.
      */
     private int withdrawHoldings(RepositoryExcludedFromWorkspacesEvent event, long providerId) {
-        List<Long> repositoryIds = repositories.findIdsByProvider(providerId, Set.of(event.nativeId()));
+        List<Long> repositoryIds =
+                work.repositoryId(providerId, event.nativeId()).stream().toList();
         if (repositoryIds.isEmpty()) return 0;
         SortedSet<Long> holders =
                 new TreeSet<>(items.workspacesHoldingSources(ScmItemEvents.REPOSITORY.value(), repositoryIds));

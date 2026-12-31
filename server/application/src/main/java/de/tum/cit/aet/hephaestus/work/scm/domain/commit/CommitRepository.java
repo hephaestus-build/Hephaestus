@@ -106,30 +106,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     Set<String> findGitDetailsCapturedShas(@Param("repositoryId") Long repositoryId, @Param("shas") List<String> shas);
 
     /**
-     * The numbers of the merge requests updated before {@code before}, of those that are open or were updated since
-     * {@code since}, that hold a commit with no linked author, or that hold more commits than are linked to them. An
-     * unlinked commit can have an author whom nobody asked for: it was stored after the merge request was last read. The
-     * head counts by itself, because the links to the commits that a force push replaced stay.
-     */
-    @WorkspaceAgnostic("Names the merge requests of one shared repository that its sync asks the provider about")
-    @Query(value = """
-        SELECT CAST(i.number AS text) FROM issue i
-        WHERE i.repository_id = :repositoryId AND i.issue_type = 'PULL_REQUEST' AND i.deleted_at IS NULL
-          AND i.updated_at < :before AND (i.state = 'OPEN' OR i.updated_at >= :since)
-          AND (i.commits > (SELECT COUNT(*) FROM commit_pull_request cp WHERE cp.pull_request_id = i.id)
-            OR EXISTS (
-              SELECT 1 FROM commit_pull_request cp JOIN git_commit gc ON gc.id = cp.commit_id
-              WHERE cp.pull_request_id = i.id AND gc.author_id IS NULL
-            ) OR EXISTS (
-              SELECT 1 FROM git_commit head
-              WHERE head.repository_id = i.repository_id AND head.sha = i.head_ref_oid AND head.author_id IS NULL
-            ))
-        ORDER BY i.updated_at DESC
-        """, nativeQuery = true)
-    List<String> findMergeRequestsWithUnlinkedAuthors(
-            @Param("repositoryId") Long repositoryId, @Param("since") Instant since, @Param("before") Instant before);
-
-    /**
      * Whether the person a provider names by its own user id for this commit is erased (#6189). The id is read on the
      * provider of the commit's repository, as {@link CommitContributorRepository#upsertContributorByNativeUserId}
      * resolves it; null when the commit is gone.

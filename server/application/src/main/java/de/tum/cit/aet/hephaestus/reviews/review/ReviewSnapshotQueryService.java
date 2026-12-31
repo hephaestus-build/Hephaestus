@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -56,13 +55,6 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
         return reviews.findAudienceRow(workspaceId, reviewId)
                 .flatMap(row -> items.find(workspaceId, row.itemId())
                         .map(item -> new AudienceFacts(row.kind(), row.origin(), item)));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<BigDecimal> budgetUsd(long workspaceId, UUID reviewId) {
-        return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .flatMap(review -> Optional.ofNullable(review.getBudgetUsd()));
     }
 
     @Override
@@ -135,13 +127,6 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
         return pinned;
     }
 
-    String scanItemKind(long workspaceId, ReviewPractice practice) {
-        var pin = PracticeVersionFacts.pinned(
-                versionsOf(workspaceId, List.of(practice)), practice.getPracticeId(), practice.getPracticeVersionId());
-        if (pin == null) throw new IllegalArgumentException("The selected practice version is unavailable.");
-        return pin.definition().path("scan").path("itemKind").asString("");
-    }
-
     private Map<Long, PracticeVersionFacts> versionsOf(long workspaceId, List<ReviewPractice> rows) {
         var ids = rows.stream()
                 .map(ReviewPractice::getPracticeVersionId)
@@ -160,8 +145,7 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
             if (v == null || method == null) continue;
             var definition = PracticeDefinition.readable(json, v.definition());
             if (definition == null) continue;
-            pinned.add(new PinnedPractice(
-                    assignment.getPracticeId(), v.id(), definition, v.reviewDigest(), method, assignment.getLevel()));
+            pinned.add(new PinnedPractice(assignment.getPracticeId(), v.id(), definition, v.reviewDigest(), method));
         }
         return List.copyOf(pinned);
     }

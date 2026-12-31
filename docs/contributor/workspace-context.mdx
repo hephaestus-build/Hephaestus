@@ -78,6 +78,19 @@ only when all three conditions hold.
 - The row contains no words and names no person.
 - The strict policy would require a function for each access.
 
+`problem`, `sighting` and `evidence` are the one exception, because they are parts of `result`.
+They contain words, and a quote can name its writers.
+`result` has no owner policy: it is on the list of older tables.
+Under the strict policy, a reader without a bound workspace would see a result without its problems and quotes.
+That result would look like one without a problem.
+
+So the policy alone does not separate workspaces here.
+An ordinary read of these tables names the workspace, also when it does not join `result`.
+A personal export or an erasure can cross workspaces, and selects by the person.
+
+The erasure of a person ends their quotes in every workspace while the account is bound.
+When `result` gets its strict policy, these three tables get it in the same change.
+
 A bound workspace still limits access to its own rows.
 Without a bound workspace, each statement must select the workspace explicitly.
 A missing binding under the strict policy can hide an existing comment and cause a second post.
@@ -95,6 +108,11 @@ A person-data request keeps its account binding across workspaces.
 `card_command_export` checks the frozen keys and returns the command only to the account that owns the page.
 For another person's feedback it returns only the keys.
 When erasure deletes either the page or the copy, the foreign key deletes the command.
+
+`slack_channel_member` has the workspace policy and two policies for a person.
+`OwnerScope.ofPerson` binds the Slack users of one person for an export, an erasure, an opt-out or an unlink.
+The request can then read and delete the rows of these users in every workspace. It cannot write a row.
+A transaction never holds this binding together with a workspace or a board.
 
 The two global rows of `llm_budget` have no workspace. Other rows require the bound workspace.
 A workspace creation, a budget edit and a team workspace purge bind the workspace before they write.
@@ -175,10 +193,16 @@ It takes the workspace and the IDs, and returns only the packages of that worksp
 The purge of a personal space runs while its account is bound.
 Thus `PracticePurgeRepository` deletes the packages through the owner function `delete_practice_workflows`.
 While another workspace is bound, both functions refuse the call.
+`SessionRecordRepository` takes the `session` rows of a purge or an account claim through the owner function `take_sessions`.
+The caller stores a publication for each row that the function returns, so each store keeps a name until it is erased.
 
 The publication of a practice version also binds its workspace.
 The export and the erasure of a person are bound to an account and span workspaces.
 Thus they read and clear `practice_version_publication` through `person_practice_publications` and `erase_person_practice_publications`, which compare the bound account.
+
+The account can read its own workflow decisions.
+When erasure clears the account ID, the row becomes invisible to that account.
+The owner function `erase_person_workflow_decisions` clears the ID only for the bound account.
 
 For `review_step`, the routes of the runner and the reads of a review bind the workspace of the job.
 These owner functions serve the transactions that span workspaces or keep another binding.
@@ -191,6 +215,22 @@ These owner functions serve the transactions that span workspaces or keep anothe
 
 The functions that take a workspace change nothing while another workspace is bound.
 A purge needs no function, because the foreign key deletes the steps with their job.
+
+For the 11 tables of a feedback plan, each step binds the workspace of the item.
+`PlanLock` and `Together` keep the binding of their caller and refuse the step while an account is bound.
+These owner functions serve the transactions that span workspaces.
+
+- `person_plan_rows` returns the rows of one table that name the bound account.
+- `erase_person_plan_rows` takes the bound account out of one table. A row that also names others stays without the person.
+- `claim_person_plan_rows` gives the rows of an unclaimed account to the person who claims it. For two accounts, it requires the same admission as `person_row_sweep`. For one account, it requires that the account is active.
+- `workspaces_with_quiet_over` returns only the workspace IDs where a quiet time is over. The clock ends each quiet time in its workspace.
+
+The purge of a team workspace binds the workspace.
+The purge of a personal space needs no function, because the foreign keys delete its plans.
+
+For `workspace_action_setting`, the settings page and the purge bind the workspace.
+A transaction that proposes or sends an action keeps the binding of its caller.
+It reads one choice through the owner function `workspace_action_choice`, which answers that the action is off while another workspace is bound.
 
 ## Person-owned tables
 
@@ -267,8 +307,7 @@ They name the personal space only by its slug and creation time (`PersonalSpaceP
 
 The erasure of an account ends its personal space (`WorkspaceLifecycleService.erasePersonalSpace`).
 First, it suspends the space, so no request enters it and no queued run starts (ADR 0126).
-Next, the conversation copy store deletes the space's sandboxes, as it does for the person's team workspaces.
-A failed sandbox deletion stops the erasure, and a resumed erasure deletes the sandbox again.
+Next, the conversation copy store deletes the rows of the space's sandboxes from an earlier release.
 Then the cleanup owners of a workspace purge (`WorkspacePurgeContributor`) remove what lives in the space, and the space goes.
 The slug reservation keeps only a keyed token of the slug (`WorkspaceNamespaceReservation`), as for an erased personal namespace.
 
@@ -424,12 +463,10 @@ The [data map](/admin/dsms/personal-data-map) owns erasure and restrictions.
 not propagate Spring authentication or `CurrentScmIdentityHolder`. Tasks that need the authenticated
 actor must carry that identity separately.
 
-A conversation turn needs no request identity.
-Its attempt token (`AttemptJwt`) names the turn.
-The server that claimed the turn knows its conversation and the account that owns the conversation.
-It builds the turn's context for that account.
+A question that the runtime answers needs no request identity.
+Each callback names the conversation and the person, and `MentorCallbacks` checks that the person may still use it.
 The server finds a conversation by account, never by an SCM identity
-([Conversation runtime](./unified-pi-runtime.mdx#owner-and-tenancy)).
+([Conversation records](./unified-pi-runtime.mdx#owner-and-tenancy)).
 
 For work that needs only workspace context:
 
@@ -451,7 +488,7 @@ When the check fails, do the same: the client opens a new stream, and the filter
   It does not apply the filter's rule that only the owner enters a personal space.
   It reads the account, the workspace and the membership, not the session token.
   It asks for no passkey and writes no elevation audit row.
-- For a stream of a person's own conversation, use the authority stamp, as `ConversationLiveHub` does.
+- For a stream of a person's own conversation, check the membership with `Members.tryHold` around each read, as `MentorOperations.request` does.
 
 ## Values kept in memory
 
@@ -499,7 +536,7 @@ The controller rule in `MultiTenancyArchitectureTest` decides by exact type and 
 - A controller that touches workspace data takes its workspace from a verified credential.
   Or it takes the workspace from the caller's own account or membership.
   It is listed by class in `OUTSIDE_ANY_WORKSPACE`, with that source named.
-  Examples are the sandbox token, the Slack request signature and GitHub's own authorization.
+  Examples are the signature of the runtime, the Slack request signature and GitHub's own authorization.
   A test proves that the credential bounds the workspace.
 
 ### Reads across the caller's workspaces

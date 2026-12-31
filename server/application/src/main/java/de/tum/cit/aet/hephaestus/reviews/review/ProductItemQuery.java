@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemChecksSource;
@@ -44,7 +43,6 @@ import tools.jackson.databind.ObjectMapper;
 public class ProductItemQuery {
     private static final Logger log = LoggerFactory.getLogger(ProductItemQuery.class);
 
-    // Repository/file current sources can fetch Git and do not describe the frozen scan context.
     // A submitted review also embeds mutable parent context; its own events retain currentness authority.
     private static final Set<String> WORK_KINDS = Set.of("scm.issue", "scm.pull_request");
     private final WorkItems rows;
@@ -55,7 +53,6 @@ public class ProductItemQuery {
     private final List<ItemChecksSource> checks;
     private final ObjectMapper mapper;
     private final List<ItemFingerprintReader> fingerprintReaders;
-    private final ScanScopes scanScopes;
     private final ReviewWriters writers;
 
     public Optional<ItemRef> find(long workspaceId, long itemId) {
@@ -87,18 +84,12 @@ public class ProductItemQuery {
                 new ItemKind(row.kind()),
                 row.sourceId(),
                 row.parentId(),
-                row.path(),
                 row.connectionId(),
                 row.sourceTool());
     }
 
     public ItemRef require(long workspaceId, long itemId) {
         return find(workspaceId, itemId).orElseThrow(() -> new EntityNotFoundException("Item", Long.toString(itemId)));
-    }
-
-    /** Whether a scan reviews an item of this kind as a whole, such as a repository. */
-    public boolean isScanScope(ItemKind kind) {
-        return scanScopes.contains(kind);
     }
 
     /** The item kind's checks source and what it says for this review, or empty when the kind has no checks. */
@@ -193,13 +184,18 @@ public class ProductItemQuery {
         }
     }
 
+    /** Whether {@link #currentWorkVersion} can know the version of an item of this kind. */
+    static boolean hasWorkVersion(String kind) {
+        return WORK_KINDS.contains(kind);
+    }
+
     /**
      * The version of an issue's or a pull request's work as Hephaestus stores it now, read within the caller's
      * transaction. Any other kind is unknown without a read of its source. A capture failure propagates.
      */
     public CurrentWorkVersion currentWorkVersion(long workspaceId, long itemId) {
         var row = rows.items(workspaceId, Set.of(itemId)).stream().findFirst().orElseThrow();
-        if (!WORK_KINDS.contains(row.kind())) return CurrentWorkVersion.Unknown.INSTANCE;
+        if (!hasWorkVersion(row.kind())) return CurrentWorkVersion.Unknown.INSTANCE;
         if (row.removedAt() != null) return CurrentWorkVersion.Removed.INSTANCE;
         var item = ref(workspaceId, row);
         try {

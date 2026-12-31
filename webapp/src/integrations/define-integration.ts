@@ -1,7 +1,6 @@
 import { lazy, type ComponentType, type ReactElement, type ReactNode } from "react";
 import type {
 	GetWorkItemResponse,
-	SourceActivity,
 	SourceOccurrence,
 	WorkItem,
 	WorkItemPage,
@@ -13,9 +12,9 @@ import type { Glyph } from "@/components/patterns/status/status-def";
 import type { CitationViews } from "./citations/views";
 import type { WorkListItem, WorkPerson } from "./items/work-list-item";
 import type { NativeProps } from "./native";
-import type { PeopleAdapter } from "./places/people";
+import type { PeopleAdapter } from "./people/structure";
 
-export type Prefix = "GH" | "GL" | "SL" | "OL" | "FG";
+export type Prefix = "GH" | "GL" | "SL" | "FG";
 export type PieceId = `${Prefix}-${number}`;
 export type Section =
 	| "brand"
@@ -129,8 +128,13 @@ export type OwnItemRead = (
 /** What the page of one tool under Work lists. A tool without one has the list that all tools share. */
 export type WorkPage = "documents";
 
+/** A filter of Work by a noun of one tool, as an address names it. */
+export type WorkFilter = "repository" | "project";
+
 export interface LibraryAdapter extends Tool {
 	workPage?: WorkPage;
+	/** The filters that Work offers while this is its one tool, in their order. */
+	workFilters?: readonly WorkFilter[];
 	item?: OwnItemRead;
 	partLabel?: (anchor: string, response: GetWorkItemResponse) => string | null;
 	activityMeasures?: readonly ActivityMeasure[];
@@ -176,8 +180,8 @@ export interface ItemParts extends ItemLinks {
 	open?: ReactElement;
 }
 
-/** Why work waits for its reader: a review is asked of them, or their own work came back. */
-export type WorkReason = "requests" | "changes" | "failed";
+/** Why work waits for its reader: a review is asked of them, or their own work came back or is approved. */
+export type WorkReason = "requests" | "changes" | "failed" | "approved";
 
 export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
 	item: WorkItem | WorkListItem;
@@ -193,7 +197,6 @@ export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLi
 }
 
 export interface NativeSourceProps extends Omit<NativeWorkProps, "item"> {
-	activity?: SourceActivity;
 	listed?: WorkListItem;
 }
 

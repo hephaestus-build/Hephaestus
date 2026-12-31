@@ -3,9 +3,9 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
-import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
+import { exampleReference } from "@/stories/integrations/test-data";
 
-import type { SlackMonitoredChannel } from "@/api/types.gen";
+import type { ConnectionChannel } from "@/api/types.gen";
 import { ReadersNoticeDialog } from "@/areas/connections/admin/integrations/slack-channels/ReadersNoticeDialog";
 import { server } from "@/mocks/server";
 
@@ -15,47 +15,39 @@ vi.mock("@/lib/toast", () => ({
 	toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
 }));
 
-const NOTICE = "*/workspaces/demo/slack/channels/readers-notice";
+const NOTICE = "*/workspaces/demo/connections/7/channels/readers-notice";
 
-function channel(id: string, nativeLabel: string): SlackMonitoredChannel {
+function channel(nativeId: string, name: string): ConnectionChannel {
 	return {
-		id,
-		slackTeamId: "T0000000000",
-		slackChannelId: id,
-		reference: exampleReference({ kind: "chat.channel", provider: "SLACK", id, nativeLabel }),
-		consentState: "ACTIVE",
-		consentAnnouncedAt: null,
-		pauseReason: null,
+		nativeId,
+		channelId: nativeId,
+		name,
+		reference: exampleReference({
+			kind: "chat.channel",
+			provider: "SLACK",
+			id: nativeId,
+			nativeLabel: `#${name}`,
+		}),
+		state: "reading",
+		consent: "active",
 		archived: false,
-		readersNotice: "NOT_POSTED",
-		readersNoticeAt: null,
-		createdAt: new Date("2026-01-01T00:00:00Z"),
+		readersNotice: "not_posted",
+		can: ["pause", "post_readers_notice", "end"],
+		version: "1.1",
 	};
 }
-const channels = [channel("C01", "#standup"), channel("C02", "#design")];
+const channels = [channel("C01", "standup"), channel("C02", "design")];
 
 /** What the server answers for a channel: only the state of its notice matters here. */
-function answered(id: string, readersNotice: SlackMonitoredChannel["readersNotice"]) {
-	return {
-		id,
-		slackTeamId: "T0000000000",
-		slackChannelId: id,
-		reference: exampleWireReference({ kind: "chat.channel", provider: "SLACK", id }),
-		consentState: "ACTIVE",
-		consentAnnouncedAt: null,
-		pauseReason: null,
-		archived: false,
-		readersNotice,
-		readersNoticeAt: null,
-		createdAt: "2026-01-01T00:00:00Z",
-	};
+function answered(nativeId: string, readersNotice: ConnectionChannel["readersNotice"]) {
+	return { nativeId, readersNotice };
 }
 
 const onRequested = vi.fn();
 
 /** The page's wiring of the dialog: the hook reads and posts, the dialog shows. */
 function Notice() {
-	const notice = useSlackReadersNotice("demo", onRequested);
+	const notice = useSlackReadersNotice({ workspaceSlug: "demo", connectionId: 7 }, onRequested);
 	return (
 		<>
 			<button type="button" onClick={() => notice.onOpen(["C01", "C02"])}>
@@ -110,7 +102,9 @@ describe("useSlackReadersNotice", () => {
 		server.use(
 			http.post(NOTICE, async ({ request }) => {
 				body = await request.json();
-				return HttpResponse.json([answered("C01", "POSTING"), answered("C02", "POSTING")]);
+				return HttpResponse.json({
+					channels: [answered("C01", "posting"), answered("C02", "posting")],
+				});
 			}),
 		);
 		renderNotice();
@@ -119,16 +113,16 @@ describe("useSlackReadersNotice", () => {
 		await openAndPost();
 
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-		expect(body).toStrictEqual({ slackChannelIds: ["C01", "C02"] });
+		expect(body).toStrictEqual({ nativeIds: ["C01", "C02"] });
 		expect(reads).toBe(1);
-		expect(toast.success).toHaveBeenCalledWith("The notice is on its way");
+		expect(toast.success).toHaveBeenCalledWith("Notice requested");
 		expect(onRequested).toHaveBeenCalledOnce();
 	});
 
-	it("says in how many channels Slack refused the notice", async () => {
+	it("says in how many channels the notice was not posted", async () => {
 		server.use(
 			http.post(NOTICE, () =>
-				HttpResponse.json([answered("C01", "POSTING"), answered("C02", "FAILED")]),
+				HttpResponse.json({ channels: [answered("C01", "posting"), answered("C02", "failed")] }),
 			),
 		);
 		renderNotice();
@@ -137,7 +131,7 @@ describe("useSlackReadersNotice", () => {
 
 		await waitFor(() =>
 			expect(toast.error).toHaveBeenCalledWith(
-				"Slack refused the notice in 1 channel. Post it there again.",
+				"Couldn’t post the notice in 1 channel. Try again in that channel.",
 			),
 		);
 		expect(toast.success).not.toHaveBeenCalled();
@@ -158,9 +152,12 @@ describe("useSlackReadersNotice", () => {
 		await openAndPost();
 
 		await waitFor(() =>
-			expect(toast.error).toHaveBeenCalledWith("Couldn’t post the notice", {
-				description: "Slack is not connected.",
-			}),
+			expect(toast.error).toHaveBeenCalledWith(
+				"Couldn’t confirm the request. Check the channel list before retrying.",
+				{
+					description: "Slack is not connected.",
+				},
+			),
 		);
 		const dialog = screen.getByRole("dialog");
 		await waitFor(() =>

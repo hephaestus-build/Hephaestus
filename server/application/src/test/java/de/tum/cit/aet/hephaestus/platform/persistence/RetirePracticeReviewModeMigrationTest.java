@@ -25,9 +25,9 @@ class RetirePracticeReviewModeMigrationTest {
             FROM practice_version WHERE workspace_id = 978001 ORDER BY practice_id, number
             """;
     private static final String CATALOG_BASE =
-            "SELECT (base #- '{definition,reads,contract}')::text FROM catalog_entry WHERE slug='catalog-with-history'";
+            "SELECT (base #- '{definition,reads,contract}' #- '{definition,scan}')::text FROM catalog_entry WHERE slug='catalog-with-history'";
     private static final String PRACTICE_BASE =
-            "SELECT (catalog_base #- '{definition,reads,contract}')::text FROM practice WHERE id=978004";
+            "SELECT (catalog_base #- '{definition,reads,contract}' #- '{definition,scan}')::text FROM practice WHERE id=978004";
 
     @Test
     void shouldRefuseDefinitionsWithQuestionsWhenTheyAreCurrentOrInAWaitingProposal() throws Exception {

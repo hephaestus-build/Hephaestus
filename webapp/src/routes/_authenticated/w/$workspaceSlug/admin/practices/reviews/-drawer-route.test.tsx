@@ -103,9 +103,9 @@ afterEach(() => {
 	server.events.removeListener("request:start", record);
 });
 
-/** A review of work, not a scan, that recorded a Not met result, with the counts it shows. */
+/** A review that recorded a Not met result, with the counts it shows. */
 function reviewWithNotMet() {
-	const review = reviews.find((row) => (row.results?.notMet ?? 0) > 0 && row.kind !== "SCAN");
+	const review = reviews.find((row) => (row.results?.notMet ?? 0) > 0);
 	return review?.results ? { ...review, results: review.results } : undefined;
 }
 
@@ -1011,6 +1011,11 @@ describe("the way to a review an accepted ask created", () => {
 			[OLD_ID]: () => HttpResponse.json(reviewAs(OLD_ID, "PARTIAL")),
 			[NEW_ID]: () => HttpResponse.json(reviewAs(NEW_ID, "RUNNING")),
 		});
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/runs/:run/events", () =>
+				HttpResponse.json({ content: [] }),
+			),
+		);
 		const bodies = answerAsks(
 			() => HttpResponse.json(accepted),
 			() => HttpResponse.json(accepted),
@@ -1054,7 +1059,8 @@ describe("the way to a review an accepted ask created", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		expect(new URLSearchParams(router.history.location.search).get("view")).toBe("workspace");
-		await screen.findAllByText("Running", undefined, ROUTE_RENDER_WAIT);
+		// A review with workflow runs opens as the live page of the review.
+		await screen.findByRole("region", { name: "Summary" }, ROUTE_RENDER_WAIT);
 		expect(readsOf(NEW_ID).length).toBeGreaterThan(0);
 		expect(bodies).toHaveLength(1);
 		expect(
@@ -1090,7 +1096,10 @@ describe("the way to a review an accepted ask created", () => {
 	});
 
 	it("keeps the way to the new review while the work's sheet and the first read of that review fail", async () => {
-		serveReviews({ [NEW_ID]: () => HttpResponse.json(reviewAs(NEW_ID, "QUEUED")) });
+		// A queued review has no workflow run yet.
+		serveReviews({
+			[NEW_ID]: () => HttpResponse.json({ ...reviewAs(NEW_ID, "QUEUED"), runs: [] }),
+		});
 		const trace = `*/workspaces/:workspaceSlug/practices/items/${base.item.id}/trace`;
 		server.use(
 			http.get(

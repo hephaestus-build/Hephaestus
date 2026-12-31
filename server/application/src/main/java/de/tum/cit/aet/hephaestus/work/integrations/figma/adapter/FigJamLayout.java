@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.figma.adapter;
 
 import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
+import de.tum.cit.aet.hephaestus.work.integrations.figma.adapter.FigmaSelectionIndexer.Look;
 import de.tum.cit.aet.hephaestus.work.spi.FigJamSectionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.FigJamSectionDTO.Bounds;
 import de.tum.cit.aet.hephaestus.work.spi.FigJamSectionDTO.Element;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SnapshotRefusedException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -57,6 +59,21 @@ final class FigJamLayout {
                 box.path("height").doubleValue());
     }
 
+    static Map<String, Look> looks(JsonNode elements) {
+        var looks = new HashMap<String, Look>();
+        for (var node : elements)
+            looks.put(node.path("id").stringValue(), new Look(bounds(node), color(node), author(node)));
+        return Map.copyOf(looks);
+    }
+
+    private static @Nullable String color(JsonNode node) {
+        return node.has("color") ? node.path("color").stringValue() : null;
+    }
+
+    private static @Nullable String author(JsonNode node) {
+        return node.has("displayedAuthor") ? plain(node.path("displayedAuthor").stringValue()) : null;
+    }
+
     static List<FigJamSectionDTO> sections(JsonNode elements) {
         var notes = new HashMap<String, List<Element>>();
         var standalone = new ArrayList<Element>();
@@ -71,10 +88,8 @@ final class FigJamLayout {
                     node.path("id").stringValue(),
                     kind,
                     plain(node.path("text").stringValue()),
-                    node.has("displayedAuthor")
-                            ? plain(node.path("displayedAuthor").stringValue())
-                            : null,
-                    node.has("color") ? node.path("color").stringValue() : null,
+                    author(node),
+                    color(node),
                     bounds(node)));
         }
         var result = new ArrayList<FigJamSectionDTO>();

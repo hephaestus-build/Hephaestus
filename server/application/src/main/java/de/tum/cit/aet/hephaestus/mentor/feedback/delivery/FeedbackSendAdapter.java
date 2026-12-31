@@ -9,7 +9,9 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.CheckResult;
 import de.tum.cit.aet.hephaestus.actions.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreFollowUp;
+import de.tum.cit.aet.hephaestus.actions.action.RestoreScopeRule;
 import de.tum.cit.aet.hephaestus.actions.action.ToolActionAdapter;
+import de.tum.cit.aet.hephaestus.actions.action.Wanted;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -34,10 +36,17 @@ public record FeedbackSendAdapter(
         ActiveConnections sources,
         FeedbackRestoreCheck restore)
         implements ToolActionAdapter, RestoreFollowUp {
+    /**
+     * The comments of one feedback on the reviewed work. {@link FeedbackSendAction} says what the action does. Each
+     * comment carries a marker, so an attempt whose write may have started reads back first. A removal wants {@link
+     * Wanted#PRESENT}, the change made, because the adapter decides at the attempt which of the two it is.
+     */
+    public static final ActionKind KIND =
+            ActionKind.readBack("WORK_COMMENT", "work", RestoreScopeRule.TARGET).withOperation();
 
     @Override
     public ActionKind kind() {
-        return ActionKind.WORK_COMMENT;
+        return KIND;
     }
 
     /** Every write passes its own check to the fence, which reads the feedback and its copies under their locks. */

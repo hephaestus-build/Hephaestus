@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabRepos
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabRepositorySelectionService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserTeamsDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -45,7 +44,6 @@ import org.springframework.web.util.UriComponentsBuilder;
 public class ScmWorkspaceController {
     private final WorkspaceRepositoryMonitorService workspaceRepositoryMonitorService;
     private final PublicApiUrls publicApiUrls;
-    private final UsersWithTeamsService usersWithTeams;
     private final GitLabRepositorySelectionService gitLabRepositorySelectionService;
     private final GitLabStoppedProjectService gitLabStoppedProjectService;
 
@@ -87,7 +85,11 @@ public class ScmWorkspaceController {
     @RequireAtLeastWorkspaceAdmin
     public ResponseEntity<List<GitLabStoppedProjectDTO>> getStoppedGitLabProjects(
             WorkspaceContext workspaceContext, @RequestParam long connectionId) {
-        return ResponseEntity.ok(gitLabStoppedProjectService.getStoppedProjects(workspaceContext.id(), connectionId));
+        return ResponseEntity.ok(
+                gitLabStoppedProjectService.getStoppedProjects(workspaceContext.id(), connectionId).stream()
+                        .map(kept ->
+                                new GitLabStoppedProjectDTO(String.valueOf(kept.itemId()), kept.path(), kept.receipt()))
+                        .toList());
     }
 
     @RecentSignInExempt(reason = "a workspace admin can add the project again, and the next sync restores its work")
@@ -101,7 +103,7 @@ public class ScmWorkspaceController {
             @RequestParam long connectionId,
             @PathVariable long repositoryItemId,
             @RequestParam UUID stopReceipt) {
-        gitLabStoppedProjectService.removeStoppedProject(
+        gitLabStoppedProjectService.removeStoppedProjectOfItem(
                 workspaceContext.id(), connectionId, repositoryItemId, stopReceipt);
     }
 
@@ -127,12 +129,5 @@ public class ScmWorkspaceController {
         return ResponseEntity.ok(
                 new GitLabRepositorySelectionDTO(gitLabRepositorySelectionService.updateGitLabRepositorySelection(
                         workspaceContext, connectionId, request.repositorySelection())));
-    }
-
-    @GetMapping("/users")
-    @RequireAtLeastWorkspaceAdmin
-    @Operation(summary = "List workspace users and the teams they belong to")
-    public ResponseEntity<List<UserTeamsDTO>> getUsersWithTeams(WorkspaceContext workspaceContext) {
-        return ResponseEntity.ok(usersWithTeams.getUsersWithTeams(workspaceContext));
     }
 }

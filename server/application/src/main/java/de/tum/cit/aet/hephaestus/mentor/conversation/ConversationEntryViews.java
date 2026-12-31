@@ -216,6 +216,7 @@ class ConversationEntryViews {
                 },
                 entry.getSurface(),
                 entry.getText(),
+                null,
                 entry.getRequestId(),
                 entry.getTurnId(),
                 questionTurn == null ? null : questionTurn.getStatus(),
@@ -227,7 +228,8 @@ class ConversationEntryViews {
                 entry.getVote(),
                 links,
                 thread,
-                used);
+                used,
+                0);
     }
 
     /**
@@ -285,13 +287,6 @@ class ConversationEntryViews {
                                 outcome.getCallId(), outcome.getTool(), outcome.getError(), outcome.getErased()));
             }
         }
-        var answered = turns.findAllById(anchors.keySet()).stream()
-                .filter(turn -> turn.getWorkspaceId() == workspaceId)
-                .toList();
-        Set<UUID> fromPage = answered.stream()
-                .filter(turn -> hasText(turn.getPageContext()))
-                .map(ConversationTurn::getId)
-                .collect(Collectors.toSet());
         // The answer's basis id is the id of the attempt that wrote it, so the attempt's basis edges are its sources.
         bases.keySet().retainAll(anchors.keySet());
         Map<UUID, List<AnswerSources.Source>> read =
@@ -306,14 +301,9 @@ class ConversationEntryViews {
                             calls.getOrDefault(turnId, List.of()),
                             outcomes.getOrDefault(turnId, List.of()),
                             citing.contains(turnId),
-                            fromPage.contains(turnId),
                             basis == null ? List.of() : read.getOrDefault(basis, List.of())));
         });
         return uses;
-    }
-
-    private static boolean hasText(@Nullable String text) {
-        return text != null && !text.isBlank();
     }
 
     /** How a Slack question's reply stands: its outbox action, including its terminal outcome. */

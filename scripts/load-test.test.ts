@@ -14,8 +14,6 @@ const env = {
 	BASE_URL: "https://load.example.test",
 	GITHUB_WEBHOOK_SECRET: "do-not-record",
 	AUTH_TOKEN: "also-secret",
-	SANDBOX_API_MAX_REQUEST_BYTES: "1048576",
-	SANDBOX_API_REQUESTS_PER_MINUTE: "120",
 };
 const detectionEnv = { ...env, WORKSPACE_SLUG: "capacity-test", ARTIFACT_IDS: "1,2" };
 const template = await readFile(
@@ -59,23 +57,11 @@ await test("runner records the inputs a scenario ran under and never records sec
 	assert.deepEqual(Object.keys(configuration("webhook-burst", env).inputs), ["BASE_URL"]);
 	assert.deepEqual(
 		Object.keys(configuration("detection-conversation", detectionEnv).inputs).toSorted(),
-		[
-			"ARTIFACT_IDS",
-			"BASE_URL",
-			"SANDBOX_API_MAX_REQUEST_BYTES",
-			"SANDBOX_API_REQUESTS_PER_MINUTE",
-			"WORKSPACE_SLUG",
-		],
+		["ARTIFACT_IDS", "BASE_URL", "WORKSPACE_SLUG"],
 	);
 	for (const key of ["BASE_URL", "GITHUB_WEBHOOK_SECRET"]) {
 		assert.throws(
 			() => configuration("webhook-burst", { ...env, [key]: "" }),
-			new RegExp(key, "u"),
-		);
-	}
-	for (const key of ["SANDBOX_API_MAX_REQUEST_BYTES", "SANDBOX_API_REQUESTS_PER_MINUTE"]) {
-		assert.throws(
-			() => configuration("detection-conversation", { ...detectionEnv, [key]: "" }),
 			new RegExp(key, "u"),
 		);
 	}
@@ -84,12 +70,6 @@ await test("runner records the inputs a scenario ran under and never records sec
 	}
 	assert.throws(() => configuration("unknown", env));
 	assert.throws(() => configuration("detection-conversation", env), /WORKSPACE_SLUG/u);
-	assert.throws(() =>
-		configuration("detection-conversation", {
-			...detectionEnv,
-			SANDBOX_API_REQUESTS_PER_MINUTE: "0",
-		}),
-	);
 });
 
 await test("the Hephaestus scenario takes one token or one per developer and records neither", () => {
@@ -134,11 +114,6 @@ await test("renders k6 threshold verdicts without claiming host qualification", 
 	assert.match(report, /qualification: PENDING/u);
 	assert.match(report, /p\(99\) \| 30/u);
 	assert.ok(!report.includes("{{"));
-	assert.ok(!report.includes("SANDBOX_API"));
-	assert.match(
-		renderBaseline(summary, conversationMetadata, template),
-		/SANDBOX_API_REQUESTS_PER_MINUTE \| 120/u,
-	);
 	assert.match(
 		renderBaseline(summary, { ...metadata, exitCode: 99 }, template),
 		/Automated result: FAIL/u,
@@ -222,23 +197,9 @@ await test("rejects incomplete threshold evidence, malformed values and invalid 
 		{ exitCode: "0" },
 		{ options: {} },
 		{ inputs: { ...metadata.inputs, AUTH_TOKEN: "must-not-render" } },
-		{ inputs: { ...metadata.inputs, SANDBOX_API_REQUESTS_PER_MINUTE: "120" } },
+		{ inputs: { ...metadata.inputs, UNKNOWN_INPUT: "120" } },
 	]) {
 		assert.throws(() => renderBaseline(summary, { ...metadata, ...change }, template));
-	}
-	for (const change of [
-		{
-			inputs: {
-				...conversationMetadata.inputs,
-				SANDBOX_API_REQUESTS_PER_MINUTE: "9007199254740992",
-			},
-		},
-		{ inputs: { BASE_URL: env.BASE_URL } },
-	]) {
-		assert.throws(
-			() => renderBaseline(summary, { ...conversationMetadata, ...change }, template),
-			/gateway limit/u,
-		);
 	}
 	assert.match(
 		renderBaseline(summary, { ...metadata, exitCode: null }, template),

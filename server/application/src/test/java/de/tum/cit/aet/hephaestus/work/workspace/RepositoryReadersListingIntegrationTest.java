@@ -31,7 +31,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservatio
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -71,7 +71,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private RepositoryToMonitorRepository monitors;
 
     @Autowired
-    private RepositoryMonitorCommands commands;
+    private RepositoryMonitors commands;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -913,20 +913,13 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(readers(monitor)).isEmpty();
     }
 
-    /** Both take the monitor and the conversation sandboxes of the workspace. */
+    /** Both take the monitor of the repository. */
     @Test
     void shouldEndTheConnectionWhileAnEventMakesThePublicRepositoryPrivate() {
         var monitor = monitor("ended-privatized");
         confirm(observations, read(monitor), true);
         assertThat(monitors.findWorkspaceIdsWithPublicProof(gitHub, repositoryNativeId))
                 .containsExactly(scope(monitor));
-        jdbc.update(
-                "INSERT INTO agent_sandbox(id,workspace_id,subject_key,kind,claim_name,shutdown_at)"
-                        + " VALUES (?,?,?,'CONVERSATION',?,now()+interval '1 hour')",
-                UUID.randomUUID(),
-                scope(monitor),
-                "conversation-" + repositoryNativeId,
-                "claim-" + repositoryNativeId);
         var event = RepositoryObservationStore.providerEvent(gitHub, repositoryNativeId, observations.databaseTime());
         var connection = connections.findByWorkspaceId(scope(monitor)).getFirst();
 
@@ -942,11 +935,6 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(met.secondWaited()).isTrue();
         assertThat(monitors.findWorkspaceIdsWithPublicProof(gitHub, repositoryNativeId))
                 .isEmpty();
-        assertThat(jdbc.queryForObject(
-                        "SELECT state FROM agent_sandbox WHERE claim_name = ?",
-                        String.class,
-                        "claim-" + repositoryNativeId))
-                .isEqualTo("DELETING");
     }
 
     /** The age tells the operator how long a repository waits, so a repair of the connection does not hide it. */

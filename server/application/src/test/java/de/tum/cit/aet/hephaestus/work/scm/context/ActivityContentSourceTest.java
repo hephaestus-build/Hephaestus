@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -14,22 +15,23 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Activity;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.GivenReview;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Reader;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Work;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.WrittenComment;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.domain.Pageable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -37,21 +39,20 @@ class ActivityContentSourceTest extends BaseUnitTest {
 
     private static final Instant NOW = Instant.parse("2026-10-14T10:00:00Z");
 
-    private final ConversationContextQueryRepository queries = mock(ConversationContextQueryRepository.class);
+    private final ToolOwnWork tool = mock(ToolOwnWork.class);
     private final ScmConversationWorkQuery work = mock(ScmConversationWorkQuery.class);
     private final ObjectMapper mapper = new ObjectMapper();
     private ActivityContentSource source;
 
     @BeforeEach
     void setUp() {
-        source = new ActivityContentSource(queries, work, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
+        when(tool.tools()).thenReturn(Set.of(IntegrationKind.GITHUB));
+        source = new ActivityContentSource(new OwnWork(List.of(tool)), work, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
     void shouldSayTheActivityIsUnknownAndListNothingWhenTheAccountIsNotLinked() {
-        when(work.actors(1L, 2L))
-                .thenReturn(
-                        List.of(new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(), Map.of())));
+        when(work.actors(1L, 2L)).thenReturn(List.of(new Reader(5L, IntegrationKind.GITHUB, List.of(), Map.of())));
 
         JsonNode payload = source.buildPayload(1L, 2L);
 
@@ -64,23 +65,22 @@ class ActivityContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldDropWordsThenTheOldestRowsOfTheLongestListAndNameWhatItLeftOut() {
-        when(work.actors(1L, 2L))
-                .thenReturn(List.of(
-                        new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(200L), Map.of())));
-        Repository repository = new Repository();
-        repository.setNameWithOwner("course/intro");
-        List<PullRequestReview> reviews = IntStream.range(0, 30)
-                .mapToObj(i -> review(pullRequest(repository, 100 + i), "R".repeat(400)))
+        when(work.actors(1L, 2L)).thenReturn(List.of(new Reader(5L, IntegrationKind.GITHUB, List.of(200L), Map.of())));
+        List<GivenReview> reviews = IntStream.range(0, 30)
+                .mapToObj(i -> {
+                    Work on = pullRequest(100 + i);
+                    return new GivenReview(
+                            on, "COMMENTED", NOW.minusSeconds(60), on.url() + "#review", "R".repeat(400));
+                })
                 .toList();
-        List<IssueComment> comments = IntStream.range(0, 30)
-                .mapToObj(i -> comment(pullRequest(repository, 200 + i), "C".repeat(400)))
+        List<WrittenComment> comments = IntStream.range(0, 30)
+                .mapToObj(i -> {
+                    Work on = pullRequest(200 + i);
+                    return new WrittenComment(on, null, NOW.minusSeconds(60), on.url() + "#comment", "C".repeat(400));
+                })
                 .toList();
-        when(queries.findReviewsGivenSince(
-                        eq(1L), any(ScmConversationWorkQuery.Actors.class), any(Instant.class), any(Pageable.class)))
-                .thenReturn(reviews);
-        when(queries.findCommentsWrittenSince(
-                        eq(1L), any(ScmConversationWorkQuery.Actors.class), any(Instant.class), any(Pageable.class)))
-                .thenReturn(comments);
+        when(tool.activity(eq(1L), any(Reader.class), any(Instant.class), anyInt(), anyInt()))
+                .thenReturn(new Activity(List.of(), List.of(), reviews, comments, List.of(), List.of()));
 
         JsonNode payload = source.buildPayload(1L, 2L);
 
@@ -124,37 +124,26 @@ class ActivityContentSourceTest extends BaseUnitTest {
 
         assertThat(payload.path("status").asString()).isEqualTo("UNAVAILABLE");
         assertThat(payload.has("pullRequests")).isFalse();
-        verify(queries, never()).findCommitsAuthoredSince(anyLong(), any(), any(), any());
+        verify(tool, never()).activity(anyLong(), any(), any(), anyInt(), anyInt());
     }
 
-    private static PullRequest pullRequest(Repository repository, int number) {
-        PullRequest pr = new PullRequest();
-        pr.setId((long) number);
-        pr.setProviderId(5L);
-        pr.setNumber(number);
-        pr.setTitle("T".repeat(1_000));
-        pr.setState(Issue.State.OPEN);
-        pr.setRepository(repository);
-        pr.setHtmlUrl("https://gitlab.example/course/intro/-/merge_requests/" + number);
-        return pr;
-    }
-
-    private static PullRequestReview review(PullRequest pr, String body) {
-        PullRequestReview review = new PullRequestReview();
-        review.setPullRequest(pr);
-        review.setState(PullRequestReview.State.COMMENTED);
-        review.setBody(body);
-        review.setSubmittedAt(NOW.minusSeconds(60));
-        review.setHtmlUrl(pr.getHtmlUrl() + "#review");
-        return review;
-    }
-
-    private static IssueComment comment(Issue on, String body) {
-        IssueComment comment = new IssueComment();
-        comment.setIssue(on);
-        comment.setBody(body);
-        comment.setCreatedAt(NOW.minusSeconds(60));
-        comment.setHtmlUrl(on.getHtmlUrl() + "#note_1");
-        return comment;
+    private static Work pullRequest(int number) {
+        return new Work(
+                number,
+                true,
+                number,
+                "T".repeat(1_000),
+                "https://github.com/course/intro/pull/" + number,
+                42L,
+                "course/intro",
+                "OPEN",
+                false,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                true);
     }
 }

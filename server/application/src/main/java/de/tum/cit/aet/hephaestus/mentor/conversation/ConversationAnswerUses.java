@@ -28,7 +28,7 @@ final class ConversationAnswerUses {
     /** Where the turn's working directory is, as the host names paths in it. */
     private static final String ROOT = "/workspace/work/";
 
-    /** The sandbox's home directory, which a leading {@code ~} names ({@code PiRunnerProfile.AGENT_HOME}). */
+    /** The sandbox's home directory, which a leading {@code ~} names. */
     private static final String HOME = "/tmp/home";
 
     private static final String DOCUMENTS = "inputs/context/";
@@ -49,7 +49,6 @@ final class ConversationAnswerUses {
      * @param uses the turn's calls of {@link #OPENING_TOOLS}, in call order
      * @param outcomes the outcomes of those calls, paired with a call by its id and tool
      * @param cited whether a message of the answer links an observation, a problem or feedback
-     * @param askedFromPage whether the person asked from a page of the app
      * @param sources the sources that the answer's attempt recorded, in the order of their first use ({@link
      *     AnswerSources})
      */
@@ -58,10 +57,9 @@ final class ConversationAnswerUses {
             List<ToolUse> uses,
             List<Outcome> outcomes,
             boolean cited,
-            boolean askedFromPage,
             List<AnswerSources.Source> sources) {
         List<ConversationAnswerRefDTO> refs = refs(sources);
-        if (!recorded) return ConversationAnswerUseDTO.unrecorded(cited, askedFromPage, refs);
+        if (!recorded) return ConversationAnswerUseDTO.unrecorded(cited, refs);
         Map<String, Outcome> byCall = new HashMap<>();
         for (Outcome outcome : outcomes) byCall.put(outcome.callId() + ":" + outcome.tool(), outcome);
         Sources read = new Sources();
@@ -89,7 +87,7 @@ final class ConversationAnswerUses {
                 default -> {}
             }
         }
-        return new ConversationAnswerUseDTO(true, read.list(), couldNot.list(), cited, askedFromPage, refs);
+        return new ConversationAnswerUseDTO(true, read.list(), couldNot.list(), cited, refs);
     }
 
     /** The sources as the app shows them, in the order of their first use. */

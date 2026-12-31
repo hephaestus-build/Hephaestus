@@ -286,9 +286,11 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         long own = Objects.requireNonNull(course.item().getId());
         long foreign = Objects.requireNonNull(other.item().getId());
         data.onOtherWork(course);
-        jdbc.sql("UPDATE item SET removed_at = now() WHERE workspace_id = ? AND id = ?")
-                .params(workspace, own)
-                .update();
+        assertThat(jdbc.sql("SELECT item_end(?, ?, now())")
+                        .params(workspace, own)
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
 
         assertThat(workItems.kinds(workspace, Set.of(own, foreign, -1L)))
                 .containsOnlyKeys(own)
@@ -412,8 +414,8 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
 
     private void assign(Result own, Practice practice) {
         jdbc.sql("INSERT INTO"
-                        + " review_practice(review_id,workspace_id,practice_id,practice_version_id,status,items_listed,listing_complete,capture_decision,method,level)"
-                        + " SELECT review_id,workspace_id,?,?,status,items_listed,listing_complete,capture_decision,method,level"
+                        + " review_practice(review_id,workspace_id,practice_id,practice_version_id,status,capture_decision,method)"
+                        + " SELECT review_id,workspace_id,?,?,status,capture_decision,method"
                         + " FROM review_practice WHERE workspace_id=? AND review_id=? AND practice_id=?")
                 .params(practice.getId(), version(practice), workspace, own.getReviewId(), own.getPracticeId())
                 .update();

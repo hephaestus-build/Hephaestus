@@ -784,7 +784,7 @@ Decision 2 of [ADR 0145](./0145-pi-runs-every-agent-loop-behind-the-pi-runtime-i
 
 `ModelSession` is removed. The product feedback draft stays the outbox action `DRAFT_REPORT`. Its one tool-free call is written and read by the model proxy's draft gateway (`ProductFeedbackModelGateway`), so no server code outside the proxy speaks a model protocol.
 
-Three checks hold this. [The session factory](../contributor/unified-pi-runtime.mdx#the-session-factory) in the contributor guide states the exact scope and the limits of each:
+Three checks hold this. [The session factory](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/contributor/unified-pi-runtime.mdx#the-session-factory) in the contributor guide states the exact scope and the limits of each:
 
 - `ModelEgressConfig` guards every HTTP client that server code builds from the application's Spring builders. Such a client refuses a model request that the proxy did not send. The guard tells a model request by the shape of its JSON body, whatever content type the request declares. A vendor SDK's own transport, such as Slack's, is outside this check.
 - `ModelCallBoundaryArchTest` forbids server-built OkHttp clients, direct Reactor Netty requests, and reads of a resolved model's provider key outside the proxy.
@@ -810,7 +810,7 @@ Every tool is a descendant of the processes that hold the token. So the token ca
    So a command of an earlier attempt cannot change the programs of the next one.
 5. The entrypoint sets the core file size to 0, so no process that holds the token leaves a core file.
 
-Under runc, the node sets the Yama ptrace scope, and the admin guide requires 1 or higher ([The sandbox token](../admin/sandboxes.mdx#the-sandbox-token)).
+Under runc, the node sets the Yama ptrace scope, and the admin guide requires 1 or higher.
 The driver does not refuse a lower scope: the local k3d clusters on Docker Desktop have no Yama, and their sandboxes must still run.
 
 `tool-environment.spec.ts` and the sandbox security replay run a tool that reads every process environment that it can, and neither finds the token.

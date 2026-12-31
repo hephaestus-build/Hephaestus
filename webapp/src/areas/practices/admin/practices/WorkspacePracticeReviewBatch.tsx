@@ -162,7 +162,7 @@ function EstimateSection({
 	onEstimate: (request: CreateReviewBatchRequest) => void;
 }) {
 	const options = useWorkOptions();
-	const kinds = reviewTargets(options, "past");
+	const kinds = reviewTargets(options);
 	const [selected, setSelected] = useState<string>();
 	const itemKind = kinds.find((kind) => kind.value === selected)?.value ?? kinds[0]?.value;
 	const [days, setDays] = useState("30");
@@ -180,7 +180,7 @@ function EstimateSection({
 
 	const estimate = () => {
 		const to = new Date();
-		onEstimate({ itemKind, from: subDays(to, Number(days)), to, budgetUsd: null });
+		onEstimate({ itemKind, from: subDays(to, Number(days)), to });
 	};
 
 	return (

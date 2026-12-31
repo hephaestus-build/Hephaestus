@@ -16,8 +16,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository.FeatureLevels;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +34,7 @@ class ScmReferencesTest extends BaseUnitTest {
     private static final String SERVER = "https://code.example:8443";
     private final RepositorySources connections = mock(RepositorySources.class);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
-    private final RepositoryRepository repositories = mock(RepositoryRepository.class);
+    private final RepositoryMonitors repositories = mock(RepositoryMonitors.class);
     private final ScmReferences references = new ScmReferences(
             connections,
             repositories,
@@ -141,10 +143,10 @@ class ScmReferencesTest extends BaseUnitTest {
     void shouldRejectMissingAndAmbiguousConnections() {
         connect(IntegrationKind.GITHUB);
         when(connections.providerIds(4L)).thenReturn(Map.of(8L, 7L, 9L, 7L));
-        var monitor = mock(RepositoryRepository.MonitoredRepositoryRow.class);
-        when(monitor.getId()).thenReturn(12L);
-        when(monitor.getConnectionId()).thenReturn(9L);
-        when(repositories.findMonitoredRepositories(4L)).thenReturn(List.of(monitor));
+        var levels = new FeatureLevels(Set.of(), Set.of(), null);
+        when(repositories.repositories(4L))
+                .thenReturn(List.of(new MonitoredRepository(
+                        1L, 9L, 12L, 1L, 7L, "group/project", null, false, true, null, levels)));
         var page = references.page(4L);
         var place = (Visible) page.repository(7L, 12L, "group/project");
         assertThat(place.origin().sourceKey()).isEqualTo("9");
@@ -179,12 +181,12 @@ class ScmReferencesTest extends BaseUnitTest {
         when(queries.atAddress(eq(4L), eq(9L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(row));
         var url = SERVER + "/group/project/-/merge_requests/3";
         assertThat(resolver.resolve(4L, url, null))
-                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 50L, 35L, null, 9L, "GITLAB"));
+                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 50L, 35L, 9L, "GITLAB"));
         assertThat(resolver.resolve(4L, url, "8")).isEmpty();
         when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(row));
         assertThat(resolver.resolve(4L, url, null)).isEmpty();
         assertThat(resolver.resolve(4L, url, "9"))
-                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 50L, 35L, null, 9L, "GITLAB"));
+                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 50L, 35L, 9L, "GITLAB"));
     }
 
     @Test
@@ -205,13 +207,13 @@ class ScmReferencesTest extends BaseUnitTest {
         when(access.features(4L, 1L))
                 .thenReturn(Map.of(new RepositoryReadAccess.Source(8, 51), RepositoryReadAccess.Feature.ALL))
                 .thenReturn(Map.of(new RepositoryReadAccess.Source(9, 51), RepositoryReadAccess.Feature.ALL));
-        var item = new ItemRef(4L, 41L, ScmItemEvents.REPOSITORY, 51L, null, null, 9L, "GITHUB");
+        var item = new ItemRef(4L, 41L, ScmItemEvents.REPOSITORY, 51L, null, 9L, "GITHUB");
         assertThat(source.preview(4L, 1L, List.of(item))).isEmpty();
         var reference = (Visible)
                 Objects.requireNonNull(source.preview(4L, 1L, List.of(item)).get(41L))
                         .reference();
         assertThat(reference.origin().sourceKey()).isEqualTo("9");
-        var stale = new ItemRef(4L, 41L, ScmItemEvents.REPOSITORY, 51L, null, null, 8L, "GITHUB");
+        var stale = new ItemRef(4L, 41L, ScmItemEvents.REPOSITORY, 51L, null, 8L, "GITHUB");
         assertThat(source.preview(4L, 1L, List.of(stale))).isEmpty();
     }
 
@@ -223,7 +225,7 @@ class ScmReferencesTest extends BaseUnitTest {
         var source = new ScmItemReferences(queries, access, references);
         var ids = LongStream.rangeClosed(1, 100).boxed().toList();
         var items = ids.stream()
-                .map(id -> new ItemRef(4L, id, ScmItemEvents.REPOSITORY, id, null, null))
+                .map(id -> new ItemRef(4L, id, ScmItemEvents.REPOSITORY, id, null))
                 .toList();
         var rows = ids.stream()
                 .map(id -> {

@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeDraftController;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeDraftService;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDraftDTO;
-import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeFileCheckRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.SavePracticeDraftRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFolderInvalidException;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -43,6 +43,9 @@ class SavePracticeDraftTool implements McpTool {
                "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "The folder name, which is the practice slug"},
                "expectedVersionId": {"type": ["string", "null"], "pattern": "^[1-9][0-9]{0,17}$",
                  "description": "The practice's current version, as get_practice or list_practice_proposals returned it. Required for a practice or draft that exists, and null or absent for a new slug. If the practice changed since, nothing is saved"},
+               "workflowBase": {"type":"object", "required":["draftRevision","practices"], "additionalProperties":false,
+                 "properties":{"expectedVersion":{"type":["string","null"]},"draftRevision":{"type":"integer","minimum":0},
+                   "practices":{"type":"object","additionalProperties":{"type":"string"}}}},
                "files": {"type": "object", "minProperties": 1, "maxProperties": 72,
                          "description": "File contents by path in the folder: practice.md, and optionally guide.md, visual.svg and figures/<name>.svg, and the workflow package in workflow/. Without a package, the standard review checks the practice",
                          "additionalProperties": {"type": "string", "maxLength": 786432}}}}
@@ -106,13 +109,13 @@ class SavePracticeDraftTool implements McpTool {
         var expected = McpTools.optionalString(arguments, "expectedVersionId").orElse(null);
         var body = new HashMap<String, Object>();
         body.put("files", arguments.get("files"));
-        var request = McpTools.input(jsonMapper, validator, body, PracticeFileCheckRequestDTO.class);
+        body.put("expectedVersionId", expected);
+        if (arguments.containsKey("workflowBase")) body.put("workflowBase", arguments.get("workflowBase"));
+        var request = McpTools.input(jsonMapper, validator, body, SavePracticeDraftRequestDTO.class);
         try {
-            var saved = McpPracticeChanges.withoutContentOfConflicts(() -> drafts.save(
-                    WorkspaceContextHolder.getContext(),
-                    slug,
-                    request.files(),
-                    expected == null ? null : Long.valueOf(expected)));
+            var saved = McpPracticeChanges.withoutContentOfConflicts(
+                    () -> drafts.save(WorkspaceContextHolder.getContext(), slug, request)
+                            .getFirst());
             return McpTools.result(jsonMapper.convertValue(SavedDraft.of(saved), Map.class));
         } catch (PracticeFolderInvalidException invalid) {
             var refused = new ResponseStatusException(

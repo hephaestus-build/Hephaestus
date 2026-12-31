@@ -30,41 +30,6 @@ interface StoppedRepositoryRepository extends JpaRepository<StoppedRepository, L
             @Param("connectionId") long connectionId);
 
     @Modifying
-    @Query(value = """
-            INSERT INTO stopped_repository (workspace_id, connection_id, provider_id, native_id, receipt)
-            VALUES (:workspaceId, :connectionId, :providerId, :nativeId, CAST(:receipt AS uuid))
-            ON CONFLICT (workspace_id, connection_id, provider_id, native_id) DO UPDATE SET receipt = EXCLUDED.receipt, included = false
-            """, nativeQuery = true)
-    void stop(
-            @Param("workspaceId") long workspaceId,
-            @Param("providerId") long providerId,
-            @Param("connectionId") long connectionId,
-            @Param("nativeId") long nativeId,
-            @Param("receipt") @Nullable UUID receipt);
-
-    @Modifying
-    @Query("""
-            DELETE FROM StoppedRepository s
-            WHERE s.workspaceId = :workspaceId AND s.providerId = :providerId
-                AND s.connectionId = :connectionId AND s.nativeId = :nativeId
-            """)
-    void include(
-            @Param("workspaceId") long workspaceId,
-            @Param("providerId") long providerId,
-            @Param("connectionId") long connectionId,
-            @Param("nativeId") long nativeId);
-
-    // A legacy stop still applies to every other possible owner, including a disconnected one.
-    @Modifying
-    @Query(value = """
-            INSERT INTO stopped_repository (workspace_id, connection_id, provider_id, native_id, included)
-            SELECT workspace_id, :connectionId, provider_id, native_id, true FROM stopped_repository
-            WHERE workspace_id = :workspaceId AND provider_id = :providerId
-                AND connection_id IS NULL AND native_id = :nativeId
-            """, nativeQuery = true)
-    void overrideUnassigned(long workspaceId, long providerId, long connectionId, long nativeId);
-
-    @Modifying
     @Query("DELETE FROM StoppedRepository s WHERE s.workspaceId = :workspaceId")
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
 }

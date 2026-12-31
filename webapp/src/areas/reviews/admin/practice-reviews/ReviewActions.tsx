@@ -8,7 +8,7 @@ export interface ReviewActionsProps {
 	onCancel: () => void;
 }
 
-/** Cancel for a review that still runs: it asks first, because a cancelled review cannot resume. */
+/** Cancel for a review that still runs: it asks first, because a canceled review cannot resume. */
 export function ReviewActions({ pending, onCancel }: ReviewActionsProps) {
 	const { actionRef, finalFocus } = useLevelActionFocus();
 	return (

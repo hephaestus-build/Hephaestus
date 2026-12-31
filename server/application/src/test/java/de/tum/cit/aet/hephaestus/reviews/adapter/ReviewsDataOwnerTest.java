@@ -26,7 +26,7 @@ class ReviewsDataOwnerTest extends BaseUnitTest {
         var person = new PersonScope(7L, List.of(), List.of()).withEvidence(List.of(known), List.of());
         var folders = mock(EvidenceFolderPersonDataCatalog.class);
         var people = mock(ReviewPeoplePersonDataCatalog.class);
-        var reviewers = stores("review_person");
+        var reviewers = stores("review_person", "review_target", "evidence_author");
         when(people.contributors()).thenReturn(reviewers);
         var occasions = mock(ReviewOccasionPersonDataCatalog.class);
         var stores = stores(
@@ -34,6 +34,7 @@ class ReviewsDataOwnerTest extends BaseUnitTest {
                 "review_attempt_input",
                 "review_step",
                 "calibration_capture",
+                "calibration_session",
                 "calibration_file");
         var occasion = stores("review_occasion");
         when(folders.contributors()).thenReturn(stores);

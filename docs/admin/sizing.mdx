@@ -1,6 +1,6 @@
 ---
 title: Sizing and scaling
-description: The nodes, requests, reviews and conversation turns of each chart profile, how to raise capacity, and the database connection budget.
+description: The nodes, resource requests of each chart profile, how to raise capacity, and the database connection budget.
 page_type: reference
 ---
 
@@ -10,121 +10,30 @@ They are scheduling requests, not measured peaks. Keep room for the operating sy
 
 ## Profiles at a glance
 
-| Profile | Nodes | Servers | Requests of each server | PostgreSQL requests and volume | Reviews at once | Conversation turns at once |
-| --- | --- | --- | --- | --- | --- | --- |
-| `dev.yaml` | One workstation node | 2 | 250m CPU, 3 GiB memory, 5 GiB Git cache | 100m CPU, 4601 MiB memory, 5 GiB volume | 0: sandboxes are off | 0 |
-| `small.yaml` | One node of 4 vCPU, at least 16 GiB of memory and 150 GiB of disk | 1 | 500m CPU, 3 GiB memory, 20 GiB Git cache | 250m CPU, 4020 MiB memory, 20 GiB volume | 5 | 3, also with backups on (`auto`) |
-| [One host](./k3s): `small.yaml` with `k3s-values.yaml` | The node of `small.yaml` | 1 | As `small.yaml` | As `small.yaml` | 4 | 3, or 2 with backups on (`auto`) |
-| `cluster.yaml` | Several nodes, with sandbox nodes that hold the review and conversation quotas | 2 | 500m CPU, 3 GiB memory, 70 GiB Git cache | 250m CPU, 9251 MiB memory, 20 GiB volume | 12 | 8 |
-
-Turn swap off on each node.
-With swap on, the kernel can move the memory of a Pod to disk, and the Pod slows down with no OOM kill.
-
-Each server's memory request equals its limit, because the JVM sizes its heap from the limit.
-The server's CPU limit is 4 cores, and 2 with `dev.yaml`.
-The Git cache is node storage of each server ([Storage and retention](./helm-chart#storage-and-retention)).
-
-The one host has fewer reviews than `small.yaml` alone, because each gVisor sandbox Pod also takes 48 MiB and 10m CPU of RuntimeClass overhead.
-With backups, database metrics and the bundled monitoring stack all on, `small.yaml` runs 2 turns and the one host 1 ([Node reserve](#node-reserve)).
-
-The sandbox quotas hold these requests at full load, with any RuntimeClass overhead:
-
-| Profile | Review quota | Conversation quota |
-| --- | --- | --- |
-| `small.yaml` | 5 Pods: 500m CPU, 2560 MiB memory | 3 Pods: 300m CPU, 1152 MiB memory |
-| One host | 4 Pods: 440m CPU, 2240 MiB memory | 3 Pods: 330m CPU, 1296 MiB memory |
-| `cluster.yaml` | 12 Pods: 1200m CPU, 6144 MiB memory | 8 Pods: 800m CPU, 3072 MiB memory |
-
-Add the agent image DaemonSet (1m CPU and 16 MiB on each sandbox node).
-With `cluster.yaml`, also add the agent-sandbox controller (10m CPU, 64 MiB).
-During an install or an upgrade, the migration Job requests 250m CPU and 1536 MiB more.
-Check the rendered requests against the allocatable resources of your nodes before you install.
-
-## Measured throughput and latency
-
-These measurements used the `small.yaml` cell of that time: one server with a CPU limit of 4 cores, 5 reviews and 11 conversation turns at once.
-The sandboxes ran without gVisor. The one host with `k3s-values.yaml` uses gVisor, so it runs fewer reviews and turns at once.
-Your model provider sets most of the time. Measure with your own model before you promise a time to your users.
-
-### Reviews
-
-A node with about 16 GiB of allocatable memory ran 5 reviews at once, with an open-weight model of 27 billion parameters.
-Each round started the same five pull requests at the same time.
-The server had a 2,304 MiB memory limit in both rounds ([Memory headroom](#memory-headroom)).
-
-| Round | Review time, p50 and p95 | Model calls | Mean model call | Mean wait for a model permit | Reviews each hour |
-| --- | --- | --- | --- | --- | --- |
-| First | 14.2 and 14.3 min | 107 | 72 s | 44 s | About 21 |
-| Second | 8.5 and 10.5 min | 57 | 41 s | 33 s | About 29 |
-
-Reviews each hour is 5 reviews divided by the time until the last review ended.
-In the first round, the reviews sent almost twice as many model calls, and each call took 76 % longer.
-Thus, the same node finished fewer reviews each hour.
-`gen_ai_client_operation_duration_seconds` shows the model call time on your installation.
-`llm_pool_permit_wait_seconds` with `reason="capacity"` shows the wait for a model permit ([Metrics](./metrics.mdx)).
-
-### Conversation turns
-
-A test cluster on a shared host of 20 cores ran the `small.yaml` server with its 3 GiB memory limit.
-A replay model sent its first token after 300 ms, and then 50 tokens each second.
-Its answers had 100, 600 or 2,000 tokens.
-In each run, all users arrived within about one second.
-Each user asked three questions, 30 seconds apart.
-The first answer text is the time from a question to the first text that the user sees.
-
-| Users at once | First answer text, p50 | First answer text, p95 | Questions answered within 10 seconds | Runs |
+| Profile | Servers | Request per server | Git cache per server | PostgreSQL request and volume |
 | --- | --- | --- | --- | --- |
-| 5 | 4.3 s | 31.6 s | 10 of 15 | 1 |
-| 11 | 3.3 to 7.3 s | 7.6 to 32.9 s | 19 to 33 of 33 | 6 |
-| 40 | 36 to 49 s | 77 to 86 s | 3 to 11 of 120 | 3 |
+| `dev.yaml` | 2 | 250m CPU, 3 GiB | 5 GiB | 100m CPU, 4601 MiB, 5 GiB |
+| `small.yaml` | 1 | 500m CPU, 3 GiB | 20 GiB | 250m CPU, 4020 MiB, 20 GiB |
+| `cluster.yaml` | 2 | 500m CPU, 3 GiB | 70 GiB | 250m CPU, 9251 MiB, 20 GiB |
 
-With 40 users, the node completed 1,250 to 1,570 turns each hour while the queue drained.
-
-After a turn started, its first answer text came 0.7 to 1.1 seconds later.
-The rest of the time is the wait for the turn to start.
-Above 11 users, questions wait for a free turn.
-Right after a server start, the first turns waited 13 to 21 seconds at the p50.
-The host ran other work, so the p95 values changed from run to run.
-
-Add your model's time to first token to these numbers.
-`conversation_turn_queue_wait_seconds` shows the wait before a turn starts on your installation.
-It also counts the wait behind an earlier question of the same conversation.
-
-### What these measurements qualify
-
-Hephaestus 1.0 is qualified at the caps of `small.yaml` on one node of 4 vCPU and 16 GiB.
-The caps are 5 reviews and 11 conversation turns at once.
-The server keeps its 3 GiB memory limit ([Memory headroom](#memory-headroom)).
-
-These measurements leave some loads out.
-Reviews and conversation turns did not run at full load in the same server at the same time.
-No round ran more than 5 reviews at once, or looked for the load at which a model provider slows down.
-Each round lasted less than one hour, so no peak of two hours and no soak of one day ran.
-The one host with gVisor was not measured.
-
-If you raise a cap, measure your installation with the signals in [Raise capacity](#raise-capacity).
+Add one [runtime Pod](./sandboxes#sandbox-sizes) to each profile.
+It requests 500m CPU, 768 MiB of memory and 320 MiB of ephemeral storage.
+Leave space for its storage limits and the server Git cache on the node.
+Each server requests its memory limit because the JVM sizes its heap from that limit.
 
 ## Raise capacity
 
-| To get | Change | Also needs |
+| Need | Change | Check |
 | --- | --- | --- |
-| More reviews at once | `sandbox.reviewMemory`: 512 MiB more for each review, plus the RuntimeClass overhead | That memory on the sandbox nodes. Each review also takes three database connections of the server's pool. |
-| More conversation turns at once | `sandbox.conversationTurns`, or with `auto` a larger `sandbox.budget` | 384 MiB and 100m CPU on the sandbox nodes for each turn ([Sandbox capacity budget](./helm-chart#sandbox-capacity-budget)) |
-| More API capacity, and reception during a restart | `server.replicas` | A server request for each replica, and its database connections. More servers do not add reviews or turns. |
-| Larger repositories | `server.gitCache.snapshotLimit` for one repository, and `server.gitCache.sizeLimit` for the volume | That much free ephemeral storage on each server's node ([Storage and retention](./helm-chart#storage-and-retention)) |
-| More database space | `postgresql.persistence.size` | [Change a volume size](./upgrade#change-a-volume-size) |
-| A larger review or conversation sandbox | `sandbox.templates.<kind>.resources` | The quotas follow the requests ([Sandbox sizes](./sandboxes#sandbox-sizes)) |
+| More API capacity | Increase `server.replicas`. | Allow for the extra [database connections](#database-connections) and the server requests during rollout. |
+| Larger repositories | Increase `server.gitCache.snapshotLimit` and `server.gitCache.sizeLimit`. | Check free ephemeral storage on each server node. |
+| More database space | Increase `postgresql.persistence.size`. | Follow [Change a volume size](./upgrade#change-a-volume-size). |
 
-These signals show that a capacity limit holds work back:
-
-| Signal | Meaning |
-| --- | --- |
-| `agent_run_oldest_due_age_seconds`, `HephaestusAgentQueueStalled` | Reviews wait for a review sandbox. |
-| `conversation_turn_queued`, `conversation_turn_queue_wait_seconds` | Questions wait for a conversation turn. |
-| `hikaricp_connections_pending`, `HephaestusDatabaseConnectionTimeouts` | Server threads wait for a database connection. |
-| `HephaestusSandboxGatewayConnectionsHigh` | The sandbox gateway is near `sandbox.gateway.maxConnections`. |
-| `HephaestusGitCacheNearlyFull` | The Git cache is near `server.gitCache.sizeLimit`. |
-| `llm_pool_permit_wait_seconds` | Calls wait for the model provider, not for the cluster ([Call pool metrics](./metrics.mdx#call-pool-metrics)). |
+Check the waiting work and model calls in Runs before you add server replicas.
+A provider limit can keep a model call waiting even when the node has free CPU.
+Keep a single runtime replica for the bucket lease.
+The engine stops when it cannot renew this lease. Then Kubernetes starts it again.
+If the state bucket runs on the same small server, reserve CPU for it.
 
 ## PostgreSQL memory
 
@@ -132,7 +41,7 @@ The chart sizes the memory of the bundled PostgreSQL from its memory settings an
 With `memory: auto` in `postgresql.resources`, the default, the request and the limit both take that size.
 The chart refuses an explicit limit below it, and names each part in the error.
 An explicit request stays as you set it, up to the limit.
-A request below the derived size lets the node hold more sandboxes than the database can then use.
+A request below the derived size can leave too little memory for PostgreSQL under load.
 
 ```text
 memory          = shared memory + max_connections × each connection + maintenance + processes
@@ -220,37 +129,23 @@ With backups on, the pgBackRest sidecar also requests its full 256 MiB limit.
 
 ## Node reserve
 
-The single-node profiles state `sandbox.budget` as the node's allocatable resources, read from the node.
-Before the chart derives the turns, it keeps a reserve out of the budget:
+Check the allocatable CPU and memory on each node.
+Reserve space for the operating system, DNS, the Gateway and the storage provisioner.
+Include monitoring if you use it.
 
-- The requests of the workloads outside the release on the same node, `sandbox.budget.outsideRelease`.
-- 5 % of the budget as headroom, for memory that no request names, such as cert-manager and the kernel.
-
-The turns come from what remains, at steady state and at the upgrade peak.
-For `small.yaml`, the workloads outside the release are those of the [one-host platform](./k3s), at the pinned k3s version:
+The [one-host platform](./k3s) requests this beside the release:
 
 | Workload | Requests | Source |
 | --- | --- | --- |
 | Traefik | 100m CPU, 128Mi | `deploy/platform/k3s-platform.yaml` |
-| The agent-sandbox controller | 10m CPU, 64Mi | `deploy/platform/k3s-agent-sandbox.yaml` |
 | CoreDNS | 100m CPU, 70Mi | k3s's `manifests/coredns.yaml` at the version that `k3s-platform.yaml` pins |
 
-cert-manager and the local-path provisioner set no requests, and the headroom covers them.
-`small.yaml` states 210m CPU and 262Mi, and a chart test compares that sum with these files and this table.
-Of the 14196 MiB of a 16 GiB node, the reserve keeps 972 MiB, and the release can use 13224 MiB.
+cert-manager and the local-path provisioner set no requests.
 
-Every upgrade with backups on runs the stanza Job beside the migration, so the upgrade peak counts it, with 64 MiB.
-The upgrade peak does not count a scheduled backup that starts during an upgrade, for 256 MiB.
-Such a backup fits in the headroom, or it waits for room.
-
-With sandboxes, backup Pods take the lowest priority, which never preempts.
-This decides who yields when the requests on the node are full.
-A backup waits for room, and a Pod of a higher priority preempts a running backup before a conversation sandbox.
-A backup and a review sandbox share the lowest priority.
-
-A preemption or an eviction does not count as a failed attempt, so the Job runs the backup again.
-PostgreSQL archives its WAL from its own Pod while a backup waits, so no change is lost.
-The steady state counts one backup, so that a backup gets its room when no upgrade runs.
+During a server update, allow room for a replacement server while the old Pod drains.
+Count the migration Job and the stanza Job when backups are on.
+A scheduled backup can also start during the update.
+It waits for resources if the node is full because its PriorityClass cannot preempt other Pods.
 
 `postgresql.backup.resources` sizes pgBackRest's TLS server beside PostgreSQL and the scheduled backup Jobs, with 256 MiB each.
 
@@ -264,45 +159,17 @@ The measurement wrote to a local repository. An S3 repository was not measured.
 A restore writes every data file, and the kernel charges the written pages to its limit until they reach the disk.
 It failed with 256 MiB and passed with 512 MiB, so `postgresql.backup.restore.resources` keeps 512 MiB.
 
-On a 16 GiB node, the upgrade peak sets the turns.
-The free memory is what the node keeps free at the peak with every turn in use, after the requests of the release and of `outsideRelease`:
-
-| Install | Release requests at the upgrade peak, before turns | Conversation turns | Free memory at the peak |
-| --- | --- | --- | --- |
-| `small.yaml` | 11716 MiB | 3 | 1066 MiB |
-| `small.yaml`, backups on | 12036 MiB | 3 | 746 MiB |
-| `small.yaml`, backups, database metrics and the monitoring stack | 12452 MiB | 2 | 714 MiB |
-| One host | 11764 MiB | 3 | 874 MiB |
-| One host, backups on | 12084 MiB | 2 | 986 MiB |
-| One host, backups, database metrics and the monitoring stack | 12500 MiB | 1 | 1002 MiB |
-
-A scheduled backup that starts during an upgrade takes 256 MiB of that free memory.
-
 ## Database connections
 
-Each chart role has `databasePool.maximumPoolSize` and `databasePool.minimumIdle`.
-With `maximumPoolSize: auto`, the chart derives the server pool from the caps that it gives the server:
+The minimum `server.databasePool.maximumPoolSize` is `server.inboxClaimers` plus 13.
+The server reserves eight connections for sync, four for HTTP requests and control operations, and one for startup.
+With `maximumPoolSize: auto`, the chart adds 27 connections for capture and callbacks.
+With the default eight inbox handlers, the minimum is 21 and the automatic size is 48.
 
-```text
-pool = inbox handlers + 3 × reviews at once + 2 × long-load preparations
-     + permit maintenance threads + boot + sync reserve + HTTP/control reserve
-```
-
-| Part | Connections | Source |
-| --- | --- | --- |
-| Inbox handlers | 8 | `server.inboxClaimers` |
-| Review captures | 3 for each review at once | `sandbox.reviewMemory` |
-| Long-load preparations | 4, with sandboxes on | Fixed |
-| Permit maintenance | 2, with sandboxes on | Fixed |
-| Boot work | 1 | Inside the pool |
-| Sync reserve | 8, for four syncs | Fixed |
-| HTTP and control reserve | 4 | Fixed |
-
-The three connections of a review capture are its capture lease, a session lock and a transaction.
-
-The result is 21 for `dev.yaml`, 42 for `small.yaml`, 39 on one host, and 63 for `cluster.yaml`.
-An explicit `server.databasePool.maximumPoolSize` must hold the derived count. The chart refuses a smaller one.
-A model stream and a sandbox hold no pooled connection. Sandboxes reach the server through the gateway and have no database pool.
+The profiles set an explicit pool size to preserve the database connection budget.
+The sizes are 21 for `dev.yaml`, 42 for `small.yaml` and 63 for `cluster.yaml`.
+The chart refuses a size below the minimum.
+The workflow runtime has no database pool.
 
 The chart derives `max_connections` for one rolling update, in which every old server can still drain beside its replacement:
 
@@ -384,6 +251,6 @@ Thus, `small.yaml` and the one host keep the 3 GiB limit.
 
 ## Disk
 
-Budget the node's images, logs and sandbox scratch space separately from the PostgreSQL volume and the Git cache.
-The sandbox templates bound their ephemeral storage ([Sandbox sizes](./sandboxes#sandbox-sizes)).
+Budget the node's images, logs and runtime scratch space separately from the PostgreSQL volume and the Git cache.
+See the [runtime storage limits](./sandboxes#sandbox-sizes).
 The `small` profile needs 150 GiB of disk on its node.

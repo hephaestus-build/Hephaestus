@@ -30,9 +30,13 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubException
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlConfig;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubBranchRefDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
@@ -41,14 +45,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -246,7 +244,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         var classifier = context.getBean(GitHubExceptionClassifier.class);
         service = service();
         metadata = new CommitMetadataEnrichmentService(
-                commits, contributors, clients, coordinator, classifier, sourceWrites, erased);
+                commits, pullRequests, contributors, clients, coordinator, classifier, sourceWrites, erased);
     }
 
     private Workspace workspace(long installationId) {
@@ -275,7 +273,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     void shouldStoreAndLinkTheCommitsOfAPullRequestThatWasClosedWithoutAMerge() {
         users.save(TestUserFactory.createUser(ada.id(), ada.login(), provider));
         users.save(TestUserFactory.createUser(grace.id(), grace.login(), provider));
-        PullRequest closed = pullRequest(1, Issue.State.CLOSED, NOW);
+        PullRequest closed = pullRequest(1, GitHubWork.State.CLOSED, NOW);
         lists(closed, commit("a"), commit("b"));
 
         sync();
@@ -304,10 +302,10 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLinkCommitsThatWereReadBeforeThePullRequestOpened() {
-        lists(pullRequest(1, Issue.State.OPEN, NOW), commit("a"));
+        lists(pullRequest(1, GitHubWork.State.OPEN, NOW), commit("a"));
         sync();
         var stored = jdbc.queryForMap("SELECT * FROM git_commit WHERE repository_id = ?", repository.getId());
-        PullRequest later = pullRequest(2, Issue.State.OPEN, NOW);
+        PullRequest later = pullRequest(2, GitHubWork.State.OPEN, NOW);
         lists(later, commit("a"));
 
         service.readCommits(workspaceId, repository, null);
@@ -319,7 +317,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadAListOfSeveralPagesToItsEnd() {
-        PullRequest long_ = pullRequest(1, Issue.State.OPEN, NOW);
+        PullRequest long_ = pullRequest(1, GitHubWork.State.OPEN, NOW);
         lists(long_, commits("c", 230));
 
         service.readCommits(workspaceId, repository, null);
@@ -333,7 +331,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldStoreNothingWhenTheListChangesBetweenTwoPages(boolean byAPush) {
-        PullRequest changing = pullRequest(1, Issue.State.OPEN, NOW);
+        PullRequest changing = pullRequest(1, GitHubWork.State.OPEN, NOW);
         lists(changing, commits("c", 150));
         List<OnGitHub> second = new ArrayList<>(List.of(commits("c", 150)));
         second.removeFirst();
@@ -351,7 +349,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldStoreNothingOfAListThatHoldsFewerCommitsThanGitHubCounts() {
-        PullRequest partial = pullRequest(1, Issue.State.OPEN, NOW);
+        PullRequest partial = pullRequest(1, GitHubWork.State.OPEN, NOW);
         lists(partial, commit("a"), commit("b"));
         lists.put(1, new Listed(sha("b"), "main", 3, List.of(commit("a"), commit("b"))));
 
@@ -364,7 +362,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldStoreNothingOfAListWithoutTheHead() {
-        PullRequest odd = pullRequest(1, Issue.State.OPEN, NOW);
+        PullRequest odd = pullRequest(1, GitHubWork.State.OPEN, NOW);
         lists.put(1, new Listed(head(odd), "main", 1, List.of(commit("a"))));
 
         sync();
@@ -376,7 +374,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     /** GitHub counts 416 commits and lists 250 of them. The stored count is unknown here, so it cannot say so. */
     @Test
     void shouldAskOnlyOnceForAListThatGitHubDoesNotGiveWhole() {
-        PullRequest huge = pullRequest(1, Issue.State.OPEN, NOW);
+        PullRequest huge = pullRequest(1, GitHubWork.State.OPEN, NOW);
         assertThat(huge.countsKnown()).isFalse();
         lists.put(1, new Listed(head(huge), "main", 416, List.of(commit("a"))));
 
@@ -403,7 +401,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                 "deleted_at = now(), retired = true"
             })
     void shouldStoreNothingWhenThePullRequestIsAnotherOneByThen(String change) {
-        PullRequest changing = pullRequest(1, Issue.State.OPEN, NOW);
+        PullRequest changing = pullRequest(1, GitHubWork.State.OPEN, NOW);
         lists(changing, commit("a"));
         whileGitHubAnswers = () -> jdbc.update("UPDATE issue SET " + change + " WHERE id = ?", changing.getId());
 
@@ -418,7 +416,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(ints = {2, 416})
     void shouldReadTheListAgainForAnotherTarget(int total) {
-        PullRequest stacked = pullRequest(1, Issue.State.OPEN, NOW);
+        PullRequest stacked = pullRequest(1, GitHubWork.State.OPEN, NOW);
         lists(stacked, commit("a"), commit("b"));
         lists.put(1, new Listed(sha("b"), "main", total, List.of(commit("a"), commit("b"))));
         service.readCommits(workspaceId, repository, null);
@@ -434,7 +432,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKnowThatAPullRequestHasNoCommits() {
-        PullRequest empty = pullRequest(1, Issue.State.CLOSED, NOW);
+        PullRequest empty = pullRequest(1, GitHubWork.State.CLOSED, NOW);
         lists(empty);
 
         sync();
@@ -446,7 +444,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadTheListAgainAfterAPush() {
-        PullRequest pushed = pullRequest(1, Issue.State.OPEN, NOW);
+        PullRequest pushed = pullRequest(1, GitHubWork.State.OPEN, NOW);
         lists(pushed, commit("a"));
         sync();
         push(pushed, "b");
@@ -462,11 +460,11 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     /** An old pull request gets its commits when an event started a review of it here, and nothing else happens. */
     @Test
     void shouldReadOldPullRequestsOnlyWhenAnEventStartedTheirReview() {
-        PullRequest reviewed = pullRequest(1, Issue.State.CLOSED, LONG_AGO);
-        PullRequest withheld = pullRequest(2, Issue.State.CLOSED, LONG_AGO);
-        PullRequest untouched = pullRequest(3, Issue.State.CLOSED, LONG_AGO);
-        PullRequest reviewedElsewhere = pullRequest(4, Issue.State.CLOSED, LONG_AGO);
-        PullRequest deleted = pullRequest(5, Issue.State.CLOSED, LONG_AGO);
+        PullRequest reviewed = pullRequest(1, GitHubWork.State.CLOSED, LONG_AGO);
+        PullRequest withheld = pullRequest(2, GitHubWork.State.CLOSED, LONG_AGO);
+        PullRequest untouched = pullRequest(3, GitHubWork.State.CLOSED, LONG_AGO);
+        PullRequest reviewedElsewhere = pullRequest(4, GitHubWork.State.CLOSED, LONG_AGO);
+        PullRequest deleted = pullRequest(5, GitHubWork.State.CLOSED, LONG_AGO);
         for (PullRequest each : List.of(reviewed, withheld, untouched, reviewedElsewhere, deleted))
             lists(each, commit("of-" + each.getNumber()));
         event(item(reviewed), "STARTED");
@@ -489,7 +487,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     /** The window reaches back to the last whole pass when that is longer ago than the first window. */
     @Test
     void shouldReadWhatChangedSinceTheLastSyncAlsoWhenThatIsLongAgo() {
-        PullRequest missed = pullRequest(1, Issue.State.CLOSED, NOW.minus(Duration.ofDays(20)));
+        PullRequest missed = pullRequest(1, GitHubWork.State.CLOSED, NOW.minus(Duration.ofDays(20)));
         lists(missed, commit("a"));
 
         service.readCommits(workspaceId, repository, NOW.minus(Duration.ofDays(1)));
@@ -503,7 +501,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadTheOthersWhenOnePullRequestAlwaysFails() {
         for (int number = 1; number <= 3; number++)
-            lists(pullRequest(number, Issue.State.OPEN, NOW), commit("of-" + number));
+            lists(pullRequest(number, GitHubWork.State.OPEN, NOW), commit("of-" + number));
         neverAnswered = 2;
 
         sync();
@@ -516,7 +514,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     /** Six common calls fail one after the other, and each is followed by the calls of its own pull requests. */
     @Test
     void shouldReadEachPullRequestInOneRunAlsoWhenTheCommonCallsFail() {
-        for (int number = 1; number <= 101; number++) lists(pullRequest(number, Issue.State.OPEN, NOW));
+        for (int number = 1; number <= 101; number++) lists(pullRequest(number, GitHubWork.State.OPEN, NOW));
         mostInOneCall = 1;
 
         service.readCommits(workspaceId, repository, null);
@@ -527,7 +525,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldStopAfterAFewFailedCalls() {
-        for (int number = 1; number <= 10; number++) pullRequest(number, Issue.State.OPEN, NOW);
+        for (int number = 1; number <= 10; number++) pullRequest(number, GitHubWork.State.OPEN, NOW);
         neverAnswered = 0;
 
         service.readCommits(workspaceId, repository, null);
@@ -537,7 +535,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAskNothingWhenTheRateLimitIsCritical() {
-        lists(pullRequest(1, Issue.State.OPEN, NOW), commit("a"));
+        lists(pullRequest(1, GitHubWork.State.OPEN, NOW), commit("a"));
         when(clients.isRateLimitCritical(workspaceId)).thenReturn(true);
 
         service.readCommits(workspaceId, repository, null);
@@ -548,7 +546,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     /** What GitHub answered to a connection that ended by then. */
     @Test
     void shouldStoreNothingWhenTheConnectionWasReplacedWhileGitHubAnswered() {
-        PullRequest pullRequest = pullRequest(1, Issue.State.OPEN, NOW);
+        PullRequest pullRequest = pullRequest(1, GitHubWork.State.OPEN, NOW);
         lists(pullRequest, commit("a"));
         whileGitHubAnswers = () -> assertThat(jdbc.update(
                         "UPDATE connection SET lifecycle_generation = lifecycle_generation + 1 WHERE workspace_id = ?",
@@ -565,7 +563,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     /** An erased person whose account GitHub cannot name just then looks like a person without an account. */
     @Test
     void shouldStoreNothingOfAnAnswerWithErrors() {
-        PullRequest pullRequest = pullRequest(1, Issue.State.OPEN, NOW);
+        PullRequest pullRequest = pullRequest(1, GitHubWork.State.OPEN, NOW);
         databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), Long.toString(ada.id()), null);
         lists(pullRequest, commit("a"));
         accountsFail = true;
@@ -580,8 +578,8 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldKeepOneCommitWhenAListedCommitIsCaptured(boolean mergeFirst) {
-        lists(pullRequest(1, Issue.State.OPEN, NOW), commit("a"));
-        PullRequest merged = pullRequest(2, Issue.State.OPEN, LONG_AGO);
+        lists(pullRequest(1, GitHubWork.State.OPEN, NOW), commit("a"));
+        PullRequest merged = pullRequest(2, GitHubWork.State.OPEN, LONG_AGO);
         service.readCommits(workspaceId, repository, null);
         assertThat(storedCommits()).isOne();
         Runnable merge = () -> observe(merged, "main", commit("a"));
@@ -599,7 +597,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(Place.class)
     void shouldNotBringAnErasedPersonBack(Place place) {
-        PullRequest pullRequest = pullRequest(1, Issue.State.CLOSED, NOW);
+        PullRequest pullRequest = pullRequest(1, GitHubWork.State.CLOSED, NOW);
         databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), Long.toString(ada.id()), null);
         lists(pullRequest, commitWith(ada, place));
 
@@ -627,7 +625,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRemoveAnErasedPersonFromTheCommitsThatWereStoredBefore() {
         User other = users.save(TestUserFactory.createUser(grace.id(), grace.login(), provider));
-        PullRequest pullRequest = pullRequest(1, Issue.State.CLOSED, NOW);
+        PullRequest pullRequest = pullRequest(1, GitHubWork.State.CLOSED, NOW);
         lists(pullRequest, commit("a"));
         storeAsAClone(commit("a"));
         storeAsAClone(commit("b"));
@@ -655,7 +653,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldRemoveAnErasedPersonWhomAListNamesThatGitHubDoesNotGiveWhole(boolean account) {
-        PullRequest huge = pullRequest(1, Issue.State.OPEN, NOW);
+        PullRequest huge = pullRequest(1, GitHubWork.State.OPEN, NOW);
         lists.put(1, new Listed(head(huge), "main", 416, List.of(commit("a"))));
         storeAsAClone(commit("a"));
         if (account) databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), Long.toString(ada.id()), null);
@@ -673,7 +671,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(Place.class)
     void shouldNotBringAnErasedPersonBackWhenGitHubNamesNoAccountForTheirEmail(Place gone) {
-        PullRequest pullRequest = pullRequest(1, Issue.State.CLOSED, NOW);
+        PullRequest pullRequest = pullRequest(1, GitHubWork.State.CLOSED, NOW);
         erasedAddresses.keep(Objects.requireNonNull(provider.getId()), ada.email());
         withoutAccount = ada;
         lists(pullRequest, commitWith(ada, gone));
@@ -690,7 +688,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldRemoveAnErasedPersonWithoutAnAccountFromAStoredCommit(boolean author) {
-        PullRequest pullRequest = pullRequest(1, Issue.State.CLOSED, NOW);
+        PullRequest pullRequest = pullRequest(1, GitHubWork.State.CLOSED, NOW);
         OnGitHub listed = commitWith(ada, author ? Place.AUTHOR : Place.COMMITTER);
         storeAsAClone(listed);
         erasedAddresses.keep(Objects.requireNonNull(provider.getId()), ada.email());
@@ -706,7 +704,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNotStoreAPersonWhoIsErasedWhileGitHubAnswers() {
-        PullRequest pullRequest = pullRequest(1, Issue.State.CLOSED, NOW);
+        PullRequest pullRequest = pullRequest(1, GitHubWork.State.CLOSED, NOW);
         lists(pullRequest, commit("a"));
         whileGitHubAnswers =
                 () -> databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), Long.toString(ada.id()), null);
@@ -720,7 +718,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     /** An erasure that starts while the list is stored waits, and then finds the commits. */
     @Test
     void shouldHoldThePeopleOfTheListWhileItIsStored() {
-        PullRequest pullRequest = pullRequest(1, Issue.State.CLOSED, NOW);
+        PullRequest pullRequest = pullRequest(1, GitHubWork.State.CLOSED, NOW);
         lists(pullRequest, commit("a"));
         var refusals = new AtomicInteger();
         erased = new ErasedCommitActors(commits, removals, context.getBean(CommitErasure.class)) {
@@ -755,7 +753,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     /** The signature of a commit names the login of the signer. */
     @Test
     void shouldNotAskGitHubWhoSignedACommit() {
-        lists(pullRequest(1, Issue.State.CLOSED, NOW), commit("a"));
+        lists(pullRequest(1, GitHubWork.State.CLOSED, NOW), commit("a"));
 
         service.readCommits(workspaceId, repository, null);
         assertThat(document).doesNotContain("sign");
@@ -769,14 +767,14 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldKeepTheChangeOfAPersonWithNoAiOrABlockFromAiReads(boolean fromTheList) {
         Account account = account(ada);
-        PullRequest pullRequest = pullRequest(1, Issue.State.CLOSED, NOW);
+        PullRequest pullRequest = pullRequest(1, GitHubWork.State.CLOSED, NOW);
         lists(pullRequest, commit("a"));
         ItemRef item = item(pullRequest);
         if (fromTheList) {
             service.readCommits(workspaceId, repository, null);
         } else {
             storeAsAClone(commit("a"));
-            commits.linkPullRequestToCommits(repository.getId(), pullRequest.getNativeId(), List.of(sha("a")));
+            pullRequests.linkCommits(pullRequest.getId(), List.of(sha("a")));
             enrich();
         }
         assertThat(withheld(item)).isFalse();
@@ -804,7 +802,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         metadata.enrichCommitMetadata(repository.getId(), fullName, workspaceId);
     }
 
-    private PullRequest pullRequest(int number, Issue.State state, Instant updatedAt) {
+    private PullRequest pullRequest(int number, GitHubWork.State state, Instant updatedAt) {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setNativeId(id + 100 + number);
         pullRequest.setProviderId(Objects.requireNonNull(provider.getId()));
@@ -902,7 +900,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                         List.of(),
                         List.of(),
                         "Headline"),
-                repository,
+                repository.ref(),
                 new CommitDetailsPersister.Origin(
                         workspaceId, DataSource.GRAPHQL_SYNC, IdentityProviderType.GITHUB, sha -> sha, email -> null),
                 EventSteps.untracked());
@@ -990,7 +988,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO item(workspace_id, kind, source_id, created_at) VALUES (?, 'scm.pull_request', ?, now())
                 RETURNING id
                 """, Long.class, workspaceId, pullRequest.getId()));
-        return new ItemRef(workspaceId, id, ScmItemEvents.PULL_REQUEST, pullRequest.getId(), null, null);
+        return new ItemRef(workspaceId, id, ScmItemEvents.PULL_REQUEST, pullRequest.getId(), null);
     }
 
     private void event(ItemRef item, String state) {

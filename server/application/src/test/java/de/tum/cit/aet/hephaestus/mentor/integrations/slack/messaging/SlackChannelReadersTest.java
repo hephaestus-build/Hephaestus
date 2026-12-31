@@ -188,7 +188,7 @@ class SlackChannelReadersTest extends BaseUnitTest {
             return ChannelAccess.PUBLIC;
         });
         var open = readers.open(7, 9);
-        assertThat(open.channels()).containsExactly(new ChannelReaders.Channel(42, "T1", "C1"));
+        assertThat(open.channels()).containsExactly(new ChannelReaders.Channel(42, "T1", "C1", false));
         assertThat(open.unanswered()).containsExactly(42L);
         assertThat(open.recheck(List.of(8L))).containsOnlyKeys(8L);
         when(first.getSlackChannelId()).thenReturn("C2");
@@ -229,6 +229,14 @@ class SlackChannelReadersTest extends BaseUnitTest {
             now.addAndGet(Duration.ofSeconds(5).toNanos());
             assertThat(readers.check(7, 9, 8)).isPresent();
             now.incrementAndGet();
+            assertThat(readers.check(7, 9, 8)).isEmpty();
+
+            when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.PUBLIC);
+            now.addAndGet(Duration.ofSeconds(6).toNanos());
+            assertThat(readers.check(7, 9, 8)).isPresent();
+            // An earlier yes opens nothing when Slack does not answer the next question.
+            when(slack.channelAccess(GRANT, "C1")).thenThrow(new IllegalStateException("fixture"));
+            now.addAndGet(Duration.ofSeconds(6).toNanos());
             assertThat(readers.check(7, 9, 8)).isEmpty();
         } finally {
             RequestContextHolder.resetRequestAttributes();

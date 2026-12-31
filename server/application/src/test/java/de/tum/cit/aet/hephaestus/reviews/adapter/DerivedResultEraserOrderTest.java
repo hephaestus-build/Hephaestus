@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.LockedReview;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
@@ -24,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -39,14 +39,13 @@ class DerivedResultEraserOrderTest {
     private final PracticesPrivacyRepository rows = mock(PracticesPrivacyRepository.class);
     private final FeedbackErasure erasure = mock(FeedbackErasure.class);
     private final PrivateFeedbackCalls calls = mock(PrivateFeedbackCalls.class);
-    private final ScanReportService reports = mock(ScanReportService.class);
     private final ResultRepository results = mock(ResultRepository.class);
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
     private final ReviewTermination termination = mock(ReviewTermination.class);
-    private final ReviewCopies copies = mock(ReviewCopies.class);
+    private final EndedVersionRepository reviews = mock(EndedVersionRepository.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
-    private final DerivedResultEraser eraser =
-            new DerivedResultEraser(rows, calls, termination, copies, erasure, reports, results, context, items);
+    private final DerivedResultEraser eraser = new DerivedResultEraser(
+            rows, Optional.empty(), calls, termination, reviews, erasure, results, context, items);
 
     @Test
     void shouldNeverExpandAnEmptyImportToAllSavedTrialsOrReviews() {
@@ -79,12 +78,12 @@ class DerivedResultEraserOrderTest {
 
         assertThat(eraser.erase(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL)).isEqualTo(5);
 
-        var order = inOrder(context, reports, results, calls, erasure, rows);
+        var order = inOrder(context, results, calls, erasure, rows);
         order.verify(context).requireExcluded(WORKSPACE);
-        order.verify(reports).eraseResultReferences(WORKSPACE, ids);
         order.verify(results).lockInIdOrder(WORKSPACE, selected);
         order.verify(calls).clearEarlierResults(WORKSPACE, ids);
         order.verify(erasure).eraseBasedOn(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL);
+        order.verify(results).keepReplaced(WORKSPACE, selected);
         order.verify(rows).deleteResults(WORKSPACE, selected);
     }
 
@@ -93,22 +92,18 @@ class DerivedResultEraserOrderTest {
     void shouldStopTheOpenReviewsOfTheWorkBeforeItSelectsTheResults() {
         var open = review("RUNNING");
         var ended = review("COMPLETE");
-        var resumed = review("PARTIAL");
         var work = ErasedWork.DOCUMENTS;
         when(rows.lockReviews(WORKSPACE, "docs.%", true, new Long[0], null, null))
-                .thenReturn(List.of(open, ended, resumed));
-        when(rows.reviewsWithOpenJob(WORKSPACE, new UUID[] {ended.getId(), resumed.getId()}))
-                .thenReturn(List.of(resumed.getId()));
+                .thenReturn(List.of(open, ended));
 
         eraser.erase(WORKSPACE, work);
 
-        var order = inOrder(context, rows, termination, copies);
+        var order = inOrder(context, rows, termination, reviews);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(rows).lockReviews(WORKSPACE, "docs.%", true, new Long[0], null, null);
         order.verify(termination).cancel(WORKSPACE, open.getId());
-        order.verify(termination).stopResumed(WORKSPACE, resumed.getId());
         order.verify(rows).resultIds(WORKSPACE, "docs.%", true, new Long[0], null);
-        order.verify(copies).clear(WORKSPACE, List.of(open.getId(), ended.getId(), resumed.getId()));
+        order.verify(reviews).clearTrialReports(WORKSPACE, new UUID[] {open.getId(), ended.getId()});
         verifyNoMoreInteractions(termination, items);
     }
 

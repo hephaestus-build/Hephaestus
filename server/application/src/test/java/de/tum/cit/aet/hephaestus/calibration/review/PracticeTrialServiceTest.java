@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemCaptureProblemAdvice;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -70,7 +71,7 @@ class PracticeTrialServiceTest {
     private static final long ITEM = 42;
     private static final UUID TRIAL = UUID.randomUUID();
     private static final long REQUESTER = 3;
-    private static final ItemRef WORK = new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null, null);
+    private static final ItemRef WORK = new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null);
     private static final ItemCaptureProblemAdvice ADVICE = new ItemCaptureProblemAdvice(new SimpleMeterRegistry());
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);
@@ -86,7 +87,7 @@ class PracticeTrialServiceTest {
             reviews,
             trials,
             mock(WorkspaceAdminAssurance.class),
-            mock(ItemDescriptorRegistry.class),
+            new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())),
             removals,
             sources,
             JsonMapper.builder().build(),
@@ -170,7 +171,7 @@ class PracticeTrialServiceTest {
         when(trials.find(WORKSPACE, TRIAL, REQUESTER)).thenReturn(Optional.of(individualWorkTrial()));
         givenPracticeVersion();
         when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of(new TrialItem(ReviewItemState.TRIED, null, null)));
-        var document = new ItemRef(WORKSPACE, ITEM, DocumentEvents.DOCUMENT, 101L, null, null, 21L, "OUTLINE");
+        var document = new ItemRef(WORKSPACE, ITEM, DocumentEvents.DOCUMENT, 101L, null, 21L, "OUTLINE");
         when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(document));
         when(sources.document(document)).thenReturn(SourceSuppression.NONE);
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);

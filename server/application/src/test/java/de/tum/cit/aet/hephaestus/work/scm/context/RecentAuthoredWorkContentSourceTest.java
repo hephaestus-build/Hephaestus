@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -14,12 +15,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
-import java.time.Instant;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Reader;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.RecentWork;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Work;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,10 +28,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
-import org.springframework.data.domain.Pageable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -40,7 +39,7 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
     AccountSummaryQuery accounts;
 
     @Mock
-    ConversationContextQueryRepository queryRepository;
+    ToolOwnWork tool;
 
     @Mock
     ScmConversationWorkQuery work;
@@ -48,11 +47,12 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
     @Spy
     ObjectMapper objectMapper = new ObjectMapper();
 
-    @InjectMocks
     RecentAuthoredWorkContentSource source;
 
     @BeforeEach
     void account() {
+        when(tool.tools()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
+        source = new RecentAuthoredWorkContentSource(accounts, new OwnWork(List.of(tool)), work, objectMapper);
         when(accounts.findAllByIds(List.of(2L)))
                 .thenReturn(Map.of(2L, new AccountSummaryQuery.AccountSummary(2, "Student", null)));
     }
@@ -60,22 +60,13 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
     @Test
     void shouldOmitBranchesAndCodeResourcesWhenOnlyTheMergeRequestIsReadable() {
         when(work.actors(1L, 2L))
-                .thenReturn(List.of(new ScmConversationWorkQuery.Actors(
+                .thenReturn(List.of(new Reader(
                         5L,
                         IntegrationKind.GITLAB,
                         List.of(200L),
                         Map.of(new Source(7, 42), Set.of(Feature.CHANGES)))));
-        var repo = new Repository();
-        repo.setId(42L);
-        var pull = new PullRequest();
-        pull.setProviderId(5L);
-        pull.setRepository(repo);
-        pull.setId(50L);
-        pull.setTitle("Fix login");
-        pull.setHeadRefName("changes");
-        pull.setReadWholeAt(Instant.EPOCH);
-        when(queryRepository.findRecentAuthoredPullRequests(eq(1L), any(), any()))
-                .thenReturn(List.of(pull));
+        when(tool.recentChanges(eq(1L), any(), anyInt()))
+                .thenReturn(List.of(new RecentWork(work(50L, true, "Fix login", false), List.of(), null, null, null)));
         var row = source.buildPayload(1L, 2L).path("pullRequests").path(0);
         assertThat(row.path("title").asString()).isEqualTo("Fix login");
         for (String field : List.of("branch", "additions", "deletions", "resource", "reviewsResource"))
@@ -84,26 +75,13 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldPublishMergedPullRequestResourcesUsingItsSourceId() {
-        when(work.actors(1L, 2L))
-                .thenReturn(List.of(
-                        new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(200L), Map.of())));
-        PullRequest merged = new PullRequest();
-        merged.setId(4009553323L);
-        merged.setProviderId(5L);
-        merged.setNumber(9);
-        merged.setTitle("Add the simulator note");
-        merged.setState(Issue.State.MERGED);
-        when(queryRepository.findRecentAuthoredPullRequests(
-                        eq(1L), any(ScmConversationWorkQuery.Actors.class), any(Pageable.class)))
-                .thenReturn(List.of(merged));
-        Issue issue = new Issue();
-        issue.setId(77L);
-        issue.setNumber(14);
-        issue.setTitle("Follow up on the runtime check");
-        issue.setState(Issue.State.OPEN);
-        when(queryRepository.findRecentAuthoredIssues(
-                        eq(1L), any(ScmConversationWorkQuery.Actors.class), any(Pageable.class)))
-                .thenReturn(List.of(issue));
+        when(work.actors(1L, 2L)).thenReturn(List.of(new Reader(5L, IntegrationKind.GITHUB, List.of(200L), Map.of())));
+        Work merged = work(4009553323L, true, "Add the simulator note", true);
+        when(tool.recentChanges(eq(1L), any(), anyInt()))
+                .thenReturn(List.of(new RecentWork(merged, List.of(), null, null, null)));
+        when(tool.recentIssues(eq(1L), any(), anyInt()))
+                .thenReturn(List.of(new RecentWork(
+                        work(77L, false, "Follow up on the runtime check", false), List.of(), null, null, null)));
 
         JsonNode payload = source.buildPayload(1L, 2L);
 
@@ -112,7 +90,8 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
         assertThat(MergeReadinessContentSource.pullRequestIdOf(resource)).contains(4009553323L);
         assertThat(payload.get("pullRequests").get(0).has("additions")).isFalse();
         assertThat(payload.get("pullRequests").get(0).has("deletions")).isFalse();
-        merged.setReadWholeAt(Instant.parse("2026-10-14T10:00:00Z"));
+        when(tool.recentChanges(eq(1L), any(), anyInt()))
+                .thenReturn(List.of(new RecentWork(merged, List.of(), 0, 0, null)));
         JsonNode read = source.buildPayload(1L, 2L).get("pullRequests").get(0);
         assertThat(read.get("additions").asInt()).isZero();
         assertThat(read.get("deletions").asInt()).isZero();
@@ -133,9 +112,7 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldSayTheListIsUnknownWhenTheAccountIsNotLinked() {
-        when(work.actors(1L, 2L))
-                .thenReturn(
-                        List.of(new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(), Map.of())));
+        when(work.actors(1L, 2L)).thenReturn(List.of(new Reader(5L, IntegrationKind.GITHUB, List.of(), Map.of())));
 
         JsonNode payload = source.buildPayload(1L, 2L);
 
@@ -143,7 +120,7 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
         assertThat(payload.path("reason").asString()).contains("no linked identity");
         assertThat(payload.has("pullRequests")).isFalse();
         assertThat(payload.has("issues")).isFalse();
-        verify(queryRepository, never()).findRecentAuthoredPullRequests(anyLong(), any(), any());
+        verify(tool, never()).recentChanges(anyLong(), any(), anyInt());
     }
 
     @Test
@@ -155,6 +132,26 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
         assertThat(payload.path("status").asString()).isEqualTo("UNAVAILABLE");
         assertThat(payload.path("pullRequests")).isEmpty();
         assertThat(payload.path("issues")).isEmpty();
-        verify(queryRepository, never()).findRecentAuthoredPullRequests(anyLong(), any(), any());
+        verify(tool, never()).recentChanges(anyLong(), any(), anyInt());
+    }
+
+    private static Work work(long id, boolean change, String title, boolean codeReadable) {
+        return new Work(
+                id,
+                change,
+                9,
+                title,
+                null,
+                42L,
+                null,
+                "OPEN",
+                false,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                codeReadable);
     }
 }

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
@@ -13,17 +12,16 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReade
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabRetryPage;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.SyncLabelData;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabPageInfo;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabNoteSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.backfill.BackfillBatchResult;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabReadProgress;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -34,6 +32,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -100,7 +99,7 @@ public class GitLabIssueSyncService {
      * @param updatedAfter optional timestamp for incremental sync (null = full sync)
      * @return sync result indicating completion status and count
      */
-    public SyncResult syncIssues(Long scopeId, Repository repository, @Nullable OffsetDateTime updatedAfter) {
+    public SyncResult syncIssues(Long scopeId, Project repository, @Nullable OffsetDateTime updatedAfter) {
         return admission
                 .capture(scopeId, repository)
                 .map(read -> syncIssues(scopeId, repository, updatedAfter, null, read)
@@ -116,11 +115,11 @@ public class GitLabIssueSyncService {
      */
     public RecentSyncResult syncIssues(
             Long scopeId,
-            Repository repository,
+            Project repository,
             @Nullable OffsetDateTime updatedAfter,
             @Nullable RecentWindow window,
             GitLabProjectAdmission.ProjectRead read) {
-        String projectPath = repository.getNameWithOwner();
+        String projectPath = repository.getPathWithNamespace();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
 
         log.info(
@@ -184,6 +183,8 @@ public class GitLabIssueSyncService {
                         | ProviderReply.ThrottleException
                         | ConcurrencyFailureException stop) {
                     throw stop;
+                } catch (CancellationException cancelled) {
+                    throw cancelled;
                 } catch (RuntimeException failure) {
                     if (!retry || Thread.currentThread().isInterrupted()) throw failure;
                     log.warn(
@@ -214,6 +215,8 @@ public class GitLabIssueSyncService {
                                     reportedTotalCount,
                                     safeProjectPath);
                         }
+                    } catch (CancellationException cancelled) {
+                        throw cancelled;
                     } catch (Exception e) {
                         log.debug("Could not extract issue count: projectPath={}", safeProjectPath);
                     }
@@ -259,6 +262,8 @@ public class GitLabIssueSyncService {
                         }
                     } catch (ConcurrencyFailureException | SyncRunLostException conflict) {
                         throw conflict;
+                    } catch (CancellationException cancelled) {
+                        throw cancelled;
                     } catch (Exception e) {
                         if (Thread.currentThread().isInterrupted()) throw e;
                         retries.failed(pageRead, issueNode);
@@ -320,6 +325,8 @@ public class GitLabIssueSyncService {
             errorAborted = true;
         } catch (ProviderReply.ThrottleException throttle) {
             rateLimitAborted = true;
+        } catch (CancellationException cancelled) {
+            throw cancelled;
         } catch (Exception e) {
             log.error("Issue sync failed: scopeId={}, projectPath={}", scopeId, safeProjectPath, e);
             errorAborted = true;
@@ -374,8 +381,7 @@ public class GitLabIssueSyncService {
      * @param maxItems   max items to process in this batch
      * @return backfill batch result with IID range and next cursor
      */
-    public BackfillBatchResult backfillIssues(
-            Long scopeId, Repository repository, @Nullable String cursor, int maxItems) {
+    public BackfillBatchResult backfillIssues(Long scopeId, Project repository, @Nullable String cursor, int maxItems) {
         return admission
                 .capture(scopeId, repository)
                 .map(read -> backfillIssues(scopeId, repository, cursor, maxItems, read))
@@ -384,11 +390,11 @@ public class GitLabIssueSyncService {
 
     public BackfillBatchResult backfillIssues(
             Long scopeId,
-            Repository repository,
+            Project repository,
             @Nullable String cursor,
             int maxItems,
             GitLabProjectAdmission.ProjectRead read) {
-        String projectPath = repository.getNameWithOwner();
+        String projectPath = repository.getPathWithNamespace();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
 
         int totalProcessed = 0;
@@ -460,6 +466,8 @@ public class GitLabIssueSyncService {
                         totalProcessed++;
                     } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
                         throw conflict;
+                    } catch (CancellationException cancelled) {
+                        throw cancelled;
                     } catch (Exception e) {
                         if (skipped++ == 0) retryCursor = currentCursor;
                         log.warn(
@@ -526,6 +534,8 @@ public class GitLabIssueSyncService {
             return BackfillBatchResult.abortedWithError();
         } catch (SyncRunLostException lost) {
             throw lost;
+        } catch (CancellationException cancelled) {
+            throw cancelled;
         } catch (Exception e) {
             log.warn("Historical issue backfill failed: project={}", safeProjectPath, e);
             return BackfillBatchResult.abortedWithError();
@@ -544,17 +554,17 @@ public class GitLabIssueSyncService {
      */
     @SuppressWarnings("unchecked")
     @Nullable
-    private GitLabItemWrite<Issue> processIssueNode(
+    private GitLabItemWrite<GitLabIssue> processIssueNode(
             ClientGraphQlResponse response,
             String nodePath,
             Map<String, Object> node,
-            Repository repository,
+            Project repository,
             Long scopeId,
             GitLabProjectAdmission.ProjectRead read,
             Instant observedAt) {
         String globalId = (String) node.get("id");
         String iid = String.valueOf(node.get("iid"));
-        String issueContext = sanitizeForLog(repository.getNameWithOwner()) + "#" + iid;
+        String issueContext = sanitizeForLog(repository.getPathWithNamespace()) + "#" + iid;
         String title = (String) node.get("title");
         String description = (String) node.get("description");
         String state = (String) node.get("state");
@@ -624,23 +634,24 @@ public class GitLabIssueSyncService {
                 milestone,
                 typeName,
                 closedAsDuplicateOfGid);
-        GitLabItemWrite<Issue> write = admission
+        GitLabItemWrite<GitLabIssue> write = admission
                 .write(
                         read,
                         () -> issueProcessor.processFromSync(
                                 syncData,
-                                ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITLAB)
-                                        .withObservedAt(observedAt)))
+                                ProcessingContext.forSync(scopeId, repository).withObservedAt(observedAt)))
                 .orElse(null);
         // A refused issue is not synced and has no notes to read: its number holds another issue.
-        Issue issue = write instanceof GitLabItemWrite.Stored<Issue> stored ? stored.item() : null;
+        GitLabIssue issue = write instanceof GitLabItemWrite.Stored<GitLabIssue> stored ? stored.item() : null;
 
         // A whole read can clear a previous gap even when the new count is zero.
         if (issue != null && ((userNotesCount != null && userNotesCount > 0) || issue.hasUnstoredNotes())) {
             try {
-                noteSyncService.syncNotesForIssue(scopeId, repository, Integer.parseInt(iid), issue, read);
+                noteSyncService.syncNotesForIssue(scopeId, repository, issue, read);
             } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
                 throw conflict;
+            } catch (CancellationException cancelled) {
+                throw cancelled;
             } catch (Exception e) {
                 log.error("Note sync failed for issue: context={}", issueContext, e);
             }
@@ -651,13 +662,13 @@ public class GitLabIssueSyncService {
 
     private static <T> GitLabListReader.Query<T> listOf(
             Map<String, Object> issue,
-            Repository repository,
+            Project repository,
             String document,
             String list,
             Function<Map<String, Object>, @Nullable T> entry) {
         return new GitLabListReader.Query<>(
                 document,
-                Map.of("fullPath", repository.getNameWithOwner(), "iid", String.valueOf(issue.get("iid"))),
+                Map.of("fullPath", repository.getPathWithNamespace(), "iid", String.valueOf(issue.get("iid"))),
                 "project.issues.nodes[0]",
                 String.valueOf(issue.get("id")),
                 list,

@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
@@ -86,6 +88,9 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Autowired
     private PullRequestReviewCommentRepository comments;
 
+    @Autowired
+    private IssueCommentRepository generalComments;
+
     @ParameterizedTest
     @EnumSource(
             value = IdentityProviderType.class,
@@ -108,12 +113,10 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 workspace, repository.getNameWithOwner(), repository.getNativeId()));
         list(monitor, Set.of(author.getNativeId()));
         long repo = Objects.requireNonNull(repository.getId());
-        var root =
-                index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, repo, null, null), connection);
+        var root = index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, repo, null), connection);
         var pull = pull(author, repository, gitlab);
         if (!gitlab) inline(pull, author);
-        var item = index.upsert(
-                new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId(), null));
+        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId()));
         String work = Long.toString(item.itemId());
         var allowed = new SourceOperations.Access(space, accountId(author), "review", "fixture", 1, "PERSONAL");
         var denied = new SourceOperations.Access(space, accountId(other), "review", "fixture", 1, "PERSONAL");
@@ -129,7 +132,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .flatMap(section -> section.entries().stream())
                 .map(SourceOperations.Entry::path)
                 .toList();
-        if (gitlab) assertThat(paths).containsExactly("item/title.txt", "item/description.md");
+        if (gitlab) assertThat(paths).contains("item/description.md");
         else assertThat(paths).contains("item/record.json", "item/checks.json", "item/comments/872006.json");
         assertThat(operations.permits(allowed, work, revision, snapshot.dependencies()))
                 .isTrue();
@@ -137,6 +140,37 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(refused).isEmpty();
         assertThat(operations.permits(denied, work, revision, snapshot.dependencies()))
                 .isFalse();
+
+        // A review takes minutes. People go on talking, a check finishes and the list of readers is confirmed again.
+        var later = pulls.findById(pull.getId()).orElseThrow();
+        var finished = Instant.parse("2026-06-08T11:20:00Z");
+        later.observeHeadCheckRuns(new HeadCheckRuns(
+                Objects.requireNonNull(later.getHeadRefOid()),
+                List.of(new HeadCheckRuns.Run(
+                        "Map tests", null, "failure", true, null, finished.minusSeconds(90), finished)),
+                true,
+                finished,
+                null));
+        later.setUpdatedAt(finished);
+        later = pulls.saveAndFlush(later);
+        var reply = new IssueComment();
+        reply.setNativeId(872007L);
+        reply.setProviderId(later.getProviderId());
+        reply.setIssue(later);
+        reply.setAuthor(author);
+        reply.setBody("The reload test covers this.");
+        reply.setHtmlUrl(later.getHtmlUrl() + "#note_872007");
+        reply.setCreatedAt(finished);
+        generalComments.saveAndFlush(reply);
+        list(monitor, Set.of(author.getNativeId()));
+        assertThat(operations.permits(allowed, work, revision, snapshot.dependencies()))
+                .isTrue();
+        assertThat(operations.permits(denied, work, revision, snapshot.dependencies()))
+                .isFalse();
+        assertThat(operations.capture(allowed, work, revision).orElseThrow().sections())
+                .flatExtracting(SourceOperations.Section::entries)
+                .extracting(SourceOperations.Entry::text)
+                .anyMatch(text -> text.contains("The reload test covers this."));
 
         list(monitor, Set.of());
         assertThat(operations.permits(allowed, work, revision, snapshot.dependencies()))

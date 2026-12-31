@@ -82,13 +82,18 @@ public class SlackChannelAdminController {
     @Operation(
             operationId = "listSlackChannelCandidates",
             summary = "List Slack channels available to add to monitoring")
-    @ApiResponse(
-            responseCode = "200",
-            description =
-                    "Each channel that Slack returned. The list is empty if Slack is not connected or gives no answer.")
+    @ApiResponse(responseCode = "200", description = "Each channel that Slack returned")
     @ApiResponse(
             responseCode = "404",
             description = "The workspace does not exist, or the account cannot open it",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "412",
+            description = "Slack is not connected, or its token or a scope no longer works",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "502",
+            description = "Slack gave no complete answer, or it limits requests",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<List<SlackChannelCandidateDTO>> listSlackChannelCandidates(WorkspaceContext workspace) {
         return ResponseEntity.ok(directoryService.listCandidates(workspace.id()));

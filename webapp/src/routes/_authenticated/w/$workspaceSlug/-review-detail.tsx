@@ -10,14 +10,16 @@ import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { listReviewedPracticesOptions } from "@/api/@tanstack/react-query.gen";
 import { usePracticeProfileReviews } from "@/areas/reviews/hooks/use-practice-profile-reviews";
-import { ProfileReviewLevel } from "@/areas/reviews/practice-profile/ProfileReviewLevel";
 import type { ReviewPracticeFilters } from "@/areas/reviews/practice-trace/ReviewPracticeTable";
+import { ProfileReviewLevel } from "@/areas/reviews/standing/ProfileReviewLevel";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { useDetailLink } from "@/components/patterns/details/detail-link";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LevelLoading } from "@/integrations/levels/LevelStates";
 
+import { LiveReviewContent } from "./-LiveReviewContent";
 import { OwnObservationDetail } from "./-OwnObservationDetail";
+import type { ReviewPlace } from "./-review-search";
 
 /** Only an admin opens the workspace view of a review. */
 const ReviewLevelRead = lazyRouteComponent(
@@ -31,13 +33,40 @@ interface ReviewTarget {
 	view?: "workspace";
 }
 
-export function ReviewDetailContent({ workspaceSlug, reviewId, view }: ReviewTarget) {
-	return view === "workspace" ? (
-		<Suspense fallback={<LevelLoading label="Loading review…" />}>
-			<ReviewLevelRead key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
-		</Suspense>
-	) : (
-		<OwnReview key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
+interface ReviewDetailContentProps extends ReviewTarget {
+	/** The place that the address of a page names. A drawer keeps the place itself. */
+	place?: ReviewPlace;
+	onPlaceChange?: (place: ReviewPlace) => void;
+}
+
+export function ReviewDetailContent({
+	workspaceSlug,
+	reviewId,
+	view,
+	place,
+	onPlaceChange,
+}: ReviewDetailContentProps) {
+	return (
+		<LiveReviewContent
+			key={reviewId + view}
+			workspaceSlug={workspaceSlug}
+			reviewId={reviewId}
+			own={view !== "workspace"}
+			place={place}
+			onPlaceChange={onPlaceChange}
+			fallback={
+				// A review without workflow runs is a reading column, also on a wide page.
+				<div className="max-w-3xl">
+					{view === "workspace" ? (
+						<Suspense fallback={<LevelLoading label="Loading review…" />}>
+							<ReviewLevelRead key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
+						</Suspense>
+					) : (
+						<OwnReview key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
+					)}
+				</div>
+			}
+		/>
 	);
 }
 

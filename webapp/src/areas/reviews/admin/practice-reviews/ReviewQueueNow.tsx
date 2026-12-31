@@ -1,4 +1,4 @@
-import { ClockIcon, ListOrderedIcon, LoaderIcon, PauseIcon, TriangleAlertIcon } from "lucide-react";
+import { ClockIcon, ListOrderedIcon, LoaderIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { LoadingRegion } from "@/components/ui/loading-region";
@@ -50,8 +50,7 @@ export interface ReviewQueueNowProps {
 }
 
 /**
- * The status of a row: the review registry's words for running and queued, and a hold of its own,
- * since a review held for budget waits for the cap and not for a worker.
+ * The status of a row: the review registry's words for running and queued.
  */
 const QUEUE_ITEM_DEFS: Record<QueueItemState, StatusDef & { short: string }> = {
 	running: {
@@ -67,13 +66,6 @@ const QUEUE_ITEM_DEFS: Record<QueueItemState, StatusDef & { short: string }> = {
 		icon: ClockIcon,
 		badgeVariant: "secondary",
 		description: "Waiting for capacity.",
-	},
-	held: {
-		label: "On hold for budget",
-		short: "On hold",
-		icon: PauseIcon,
-		badgeVariant: "destructive",
-		description: "The monthly AI budget is used up or not chosen yet, so this review waits for it.",
 	},
 };
 
@@ -124,7 +116,7 @@ export function ReviewQueueNow({ workspaceSlug, state }: ReviewQueueNowProps) {
 const QUEUE_INFO: readonly InfoLine[] = [
 	{
 		term: "Waiting",
-		text: "counts reviews that wait for capacity now, a retry included, but not those on hold. The count opens them.",
+		text: "counts reviews that wait for capacity now, a retry included. The count opens them.",
 	},
 	{
 		term: "Running",
@@ -135,16 +127,12 @@ const QUEUE_INFO: readonly InfoLine[] = [
 		text: "marks a waiting review whose earlier attempts finished some of its practices. A slow AI provider can take several attempts. It counts as waiting.",
 	},
 	{
-		term: "On hold for budget",
-		text: "counts reviews that wait now because the monthly AI budget is used up or not chosen yet. A hold is red. The count opens them.",
-	},
-	{
 		term: "Oldest wait",
 		text: "is how long the first waiting review has waited; from 30 minutes it is marked. It opens that review while the review is among the first in line. It is left out while nothing waits.",
 	},
 	{
 		term: "Since / Waited",
-		text: "is how long a review has run or waited. For a review on hold, it counts from its request.",
+		text: "is how long a review has run or waited.",
 	},
 ];
 
@@ -167,18 +155,6 @@ function QueueFigures({ workspaceSlug, queue }: { workspaceSlug: string; queue: 
 			none: queue.running === 0,
 			link: queueLink(workspaceSlug, "RUNNING", queue.running),
 		},
-		{
-			key: "held",
-			term: "on hold for budget",
-			value: (
-				<QueueHold show={queue.heldForBudget > 0} broken>
-					{queue.heldForBudget}
-				</QueueHold>
-			),
-			none: queue.heldForBudget === 0,
-			// The link takes its name from its content, the hold's hidden "Needs a look" included.
-			link: queueLink(workspaceSlug, "HELD", queue.heldForBudget),
-		},
 	];
 	// While nothing waits there is no oldest wait to tell: "0 waiting" says it already.
 	if (oldest !== undefined) {
@@ -200,7 +176,7 @@ function QueueFigures({ workspaceSlug, queue }: { workspaceSlug: string; queue: 
 									view="workspace"
 								/>
 							),
-							// The name says the figure too: the link's own name hides the hold's words.
+							// The name says the figure too: the link's own name hides the mark's words.
 							label: `${durationText(oldest)} oldest wait${waitsLong(queue) ? ", needs a look" : ""}: open that review`,
 						},
 		});
@@ -267,24 +243,15 @@ function longestWaiting(queue: ReviewQueue): ReviewQueueItem | undefined {
 
 /**
  * A figure that needs a look: the mark and weight, and the same said in words to a screen reader,
- * which hears neither. By the overview's colour rule (`review-attention-thresholds.ts`), only a
- * broken figure, reviews held for budget, is red; a long wait is advice, in the text's colour.
+ * which hears neither. By the overview's colour rule (`review-attention-thresholds.ts`), a long wait
+ * is advice, in the text's colour.
  */
-function QueueHold({
-	show,
-	broken = false,
-	children,
-}: {
-	show: boolean;
-	/** Nothing runs until an admin acts: the mark is red. */
-	broken?: boolean;
-	children: ReactNode;
-}) {
+function QueueHold({ show, children }: { show: boolean; children: ReactNode }) {
 	if (!show) {
 		return <span>{children}</span>;
 	}
 	return (
-		<span className={cn("font-semibold", broken && statusToneClass("destructive"))}>
+		<span className="font-semibold">
 			<span className="sr-only">Needs a look:</span>{" "}
 			<TriangleAlertIcon aria-hidden className="mr-1 inline size-3.5 align-[-0.125em]" />
 			{children}
@@ -299,8 +266,7 @@ const QUEUE_CELL = "px-0 py-0.5";
 /**
  * The first reviews in line as a small table: the work, which opens the review, the state and how
  * long it has run or waited. It names no developer (ADR 0125). Each column lines up down the rows;
- * the work takes what room is left and truncates first, so the time is never cut off. A held
- * review's time runs from its request, since its hold points at the next check of the cap.
+ * the work takes what room is left and truncates first, so the time is never cut off.
  */
 function QueueTable({
 	workspaceSlug,

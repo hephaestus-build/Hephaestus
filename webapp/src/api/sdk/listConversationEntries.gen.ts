@@ -10,9 +10,6 @@ import type {
 	ListConversationEntriesResponses,
 } from "../types.gen.js";
 
-/**
- * A page of top-level messages, oldest first; pass nextCursor as cursor for older ones
- */
 export const listConversationEntries = <ThrowOnError extends boolean = false>(
 	options: Options<ListConversationEntriesData, ThrowOnError>,
 ): RequestResult<ListConversationEntriesResponses, ListConversationEntriesErrors, ThrowOnError> =>

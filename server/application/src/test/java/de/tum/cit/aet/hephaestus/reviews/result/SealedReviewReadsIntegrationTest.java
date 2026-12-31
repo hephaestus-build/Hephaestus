@@ -24,9 +24,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import java.sql.Timestamp;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +37,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * Which sealed rows the mentor reads for a board review and for a person's review. A board review is written with SQL as
@@ -222,110 +221,12 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         assertThat(reads.forBoard(id(course), board, review)).isEmpty();
     }
 
-    @Test
-    void shouldReadThePreviousReviewOfTheBoard() {
-        Instant first = Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        UUID previous = review("BOARD", version, first);
-        UUID previousResult = result(previous, null, true);
-        UUID next = version();
-        UUID current = review("BOARD", next, first.plus(1, ChronoUnit.HOURS));
-        result(current, null, false);
-
-        assertThat(reads.previousForBoard(id(course), board, current)).hasValueSatisfying(read -> {
-            assertThat(read.reviewId()).isEqualTo(previous);
-            assertThat(read.sealedAt()).isEqualTo(first);
-            assertThat(read.results()).singleElement().satisfies(row -> {
-                assertThat(row.result().id()).isEqualTo(previousResult);
-                assertThat(row.versionId()).isEqualTo(version);
-            });
-        });
-        assertThat(reads.previousForBoard(id(course), board, previous))
-                .as("the first review has none before it")
-                .isEmpty();
-    }
-
-    /** The previous review is read as {@code forBoard} reads it, so a restriction withholds it too. */
-    @Test
-    void shouldReadNoPreviousReviewWhileTheSubmitterIsRestricted() {
-        Instant first = Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        UUID previous = review("BOARD", version, first);
-        result(previous, null, true);
-        UUID current = review("BOARD", version(), first.plus(1, ChronoUnit.HOURS));
-        result(current, null, false);
-        assertThat(reads.previousForBoard(id(course), board, current)).isPresent();
-
-        UUID restriction = restrict(student);
-        assertThat(reads.previousForBoard(id(course), board, current)).isEmpty();
-
-        jdbc.update("DELETE FROM identity_restriction WHERE id = ?", restriction);
-        assertThat(reads.previousForBoard(id(course), board, current))
-                .hasValueSatisfying(read -> assertThat(read.reviewId()).isEqualTo(previous));
-    }
-
-    @Test
-    void shouldReadNoOlderReviewWhenThePreviousOneReadsNothing() {
-        Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        result(review("BOARD", version, first), null, false);
-        UUID middle = version();
-        result(review("BOARD", middle, first.plus(1, ChronoUnit.HOURS)), null, false);
-        UUID current = review("BOARD", version(), first.plus(2, ChronoUnit.HOURS));
-        delete(middle);
-
-        assertThat(reads.previousForBoard(id(course), board, current)).isEmpty();
-    }
-
-    /** V66: only a review that the board producer took counts; one of another producer in between is skipped. */
-    @Test
-    void shouldSkipAReviewOfAnotherProducerBetween() {
-        Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        UUID previous = review("BOARD", version, first);
-        result(previous, null, false);
-        UUID between = version();
-        result(review("OBSERVATIONS", between, first.plus(1, ChronoUnit.HOURS)), null, false);
-        UUID current = review("BOARD", version(), first.plus(2, ChronoUnit.HOURS));
-
-        assertThat(reads.previousForBoard(id(course), board, current))
-                .map(SealedReviewReads.PreviousBoardReview::reviewId)
-                .hasValue(previous);
-    }
-
-    @Test
-    void shouldReadNoPreviousReviewOfAnotherBoard() {
-        Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        result(review("BOARD", version, first), null, false);
-        UUID current = review("BOARD", version(), first.plus(2, ChronoUnit.HOURS));
-
-        long another = BoardRows.board(id(course));
-        boards.item(course, another);
-        assertThat(reads.previousForBoard(id(course), another, current)).isEmpty();
-        assertThat(reads.previousForBoard(id(data.scenario().workspace()), board, current))
-                .isEmpty();
-    }
-
-    /** SONNET-V5667: an erasure that froze a result of the previous review keeps the whole review out. */
-    @Test
-    void shouldReadNoPreviousReviewWhileAnErasureFrozeOneOfItsResults() {
-        Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        UUID previous = review("BOARD", version, first);
-        UUID frozen = result(previous, null, true);
-        UUID current = review("BOARD", version(), first.plus(2, ChronoUnit.HOURS));
-        jdbc.update(
-                "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
-                        + " counts_json, completed_json) VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, ?,"
-                        + " '{}', '{}')",
-                UUID.randomUUID(),
-                "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + frozen + "\",\"workspace_id\":\"" + id(course)
-                        + "\"}}]}}");
-
-        assertThat(reads.previousForBoard(id(course), board, current)).isEmpty();
-    }
-
     /** A board review of the version, copied from the scenario's personal review, with this producer. */
     private UUID review(String producer) {
         return review(producer, version, Instant.now());
     }
 
-    /** A board review of {@code reviewed} by {@code producer} that sealed at {@code sealedAt}. */
+    /** A board review of {@code reviewed} by {@code producer} whose results are recorded at {@code sealedAt}. */
     private UUID review(String producer, UUID reviewed, Instant sealedAt) {
         Result base = data.result(scenario, ResultOutcome.DOES_NOT_APPLY, sealedAt, sealedAt, reviewed.toString());
         UUID review = UUID.randomUUID();
@@ -333,9 +234,9 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
                   'id', ?::text, 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL, 'item_id', ?::bigint,
                   'item_kind', 'design.board', 'audience', 'BOARD', 'version_kind', 'SUBMITTED_VERSION',
-                  'feedback_producer', ?::text, 'sealed_at', ?::timestamptz))).*
+                  'feedback_producer', ?::text))).*
                 FROM review v WHERE v.id = ? AND v.workspace_id = ?
-                """, review.toString(), item, producer, Timestamp.from(sealedAt), base.getReviewId(), id(course));
+                """, review.toString(), item, producer, base.getReviewId(), id(course));
         jdbc.update("""
                 INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
                   || jsonb_build_object('review_id', ?::text))).*
@@ -347,63 +248,59 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                     'job_id', NULL))).*
                 FROM review_item m WHERE m.review_id = ? AND m.workspace_id = ?
                 """, review.toString(), item, base.getReviewId(), id(course));
-        // The personal original ends, so the next scenario result is the only current one of its practice and item.
-        jdbc.update(
-                "UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = ? AND workspace_id = ?",
-                base.getId(),
-                id(course));
         bases.put(review, base);
         return review;
     }
 
-    /**
-     * A copy of the review's base result on the board item, ended so that several copies are never current at once. With
-     * {@code withProblem}, the copy is {@code NOT_MET} with one problem, written in one statement because the database
-     * checks the problem count at the end of the statement. A review holds one result of a practice for each person,
-     * so a second copy on one review names a person.
-     */
+    /** The review's base result and its quote, copied to the board item about {@code person}, or about the board. */
+    private static final String COPY = """
+            WITH copied AS (
+              INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
+                'id', CAST(:result AS text), 'review_id', CAST(:review AS text), 'item_id', CAST(:item AS bigint),
+                'item_kind', 'design.board', 'about_account_id', CAST(:person AS bigint),
+                'about_role', CASE WHEN CAST(:person AS bigint) IS NOT NULL THEN 'AUTHOR' END,
+                'outcome', CAST(:outcome AS text),
+                'warrants', CASE WHEN CAST(:outcome AS text) = 'DOES_NOT_APPLY' THEN r.warrants END))).*
+              FROM result r WHERE r.id = :base AND r.workspace_id = :workspace
+              RETURNING *),
+            quoted AS (
+              INSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(e) || jsonb_build_object(
+                'id', gen_random_uuid(), 'result_id', c.id, 'item_id', c.item_id))).*
+              FROM evidence e JOIN copied c ON c.workspace_id = e.workspace_id WHERE e.result_id = :base
+              RETURNING *)
+            """;
+
+    /** With {@code withProblem}, the copy is {@code NOT_MET} with one problem that rests on the same quote. */
     private UUID result(UUID review, @Nullable Long person, boolean withProblem) {
         Result base = Objects.requireNonNull(bases.get(review));
         UUID result = UUID.randomUUID();
-        String copy = """
-                INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
-                  'id', ?::text, 'review_id', ?::text, 'item_id', ?::bigint, 'item_kind', 'design.board',
-                  'person_account_id', ?::bigint,
-                  'outcome', ?::text, 'ended_at', r.recorded_at, 'end_reason', 'REPLACED',
-                  'evidence', CASE WHEN ?::text = 'DOES_NOT_APPLY' THEN r.evidence
-                    ELSE r.evidence - 'inapplicability' END))).*
-                FROM result r WHERE r.id = ? AND r.workspace_id = ?
-                """;
-        if (withProblem) {
-            jdbc.update(
-                    "WITH copied AS (" + copy + " RETURNING id, workspace_id)"
-                            + " INSERT INTO problem(id, workspace_id, result_id, position, severity, summary,"
-                            + " explanation, citations, basis, identity) SELECT gen_random_uuid(), workspace_id, id, 0,"
-                            + " 'MINOR',"
-                            + " 'The route has no fallback', 'The route has no fallback',"
-                            + " '[{\"path\":\"context/board.json\",\"startLine\":1,\"endLine\":1}]'::jsonb,"
-                            + " '{\"type\":\"duty\",\"criterionQuote\":\"Plan a fallback\",\"event\":0,"
-                            + "\"explanation\":\"The route has no fallback\"}'::jsonb, 'key:route-fallback' FROM copied",
-                    result.toString(),
-                    review.toString(),
-                    item,
-                    person,
-                    "NOT_MET",
-                    "NOT_MET",
-                    base.getId(),
-                    id(course));
-        } else {
-            jdbc.update(
-                    copy,
-                    result.toString(),
-                    review.toString(),
-                    item,
-                    person,
-                    "DOES_NOT_APPLY",
-                    "DOES_NOT_APPLY",
-                    base.getId(),
-                    id(course));
-        }
+        var copy = COPY + (withProblem ? """
+                , found AS (
+                  INSERT INTO problem(id, workspace_id, item_id, practice_id, about_account_id, about_role, key)
+                  SELECT gen_random_uuid(), workspace_id, item_id, practice_id, about_account_id, about_role,
+                    'key:route-fallback' FROM copied RETURNING id),
+                seen AS (
+                  INSERT INTO sighting(workspace_id, result_id, problem_id, seen, position, severity, statement,
+                    explanation, basis)
+                  SELECT c.workspace_id, c.id, p.id, true, 0, 'MINOR', 'The route has no fallback',
+                    'The route has no fallback', '{"type":"duty","criterionQuote":"Plan a fallback","event":0,
+                    "explanation":"The route has no fallback"}'::jsonb
+                  FROM copied c CROSS JOIN found p)
+                INSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(q) || jsonb_build_object(
+                  'id', gen_random_uuid(), 'problem_id', p.id, 'ordinal', q.ordinal + 1))).*
+                FROM quoted q CROSS JOIN found p
+                """ : "SELECT id FROM copied");
+        var statement = JdbcClient.create(jdbc)
+                .sql(copy)
+                .param("result", result.toString())
+                .param("review", review.toString())
+                .param("item", item)
+                .param("person", person)
+                .param("outcome", withProblem ? "NOT_MET" : "DOES_NOT_APPLY")
+                .param("base", base.getId())
+                .param("workspace", id(course));
+        if (withProblem) statement.update();
+        else statement.query(UUID.class).single();
         return result;
     }
 
@@ -414,7 +311,10 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     private UUID problemOf(UUID result) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM problem WHERE result_id = ? AND workspace_id = ?", UUID.class, result, id(course)));
+                "SELECT problem_id FROM sighting WHERE result_id = ? AND workspace_id = ?",
+                UUID.class,
+                result,
+                id(course)));
     }
 
     private static long id(Workspace workspace) {

@@ -1,16 +1,16 @@
 import { ConfirmDialog, type ConfirmDialogProps } from "@/components/patterns/forms/ConfirmDialog";
 
-import type { WorkspaceMemberRow } from "./workspace-members";
+import type { MemberAccessRow } from "./workspace-members";
 
 export interface WorkspaceRemoveMemberDialogProps {
 	/** The member waiting for the reader's confirmation; `null` keeps the dialog closed. */
-	member: WorkspaceMemberRow | null;
+	member: MemberAccessRow | null;
 	hasRoster?: boolean;
-	onConfirm: (member: WorkspaceMemberRow) => void;
+	onConfirm: (member: MemberAccessRow) => void;
 	/** Clears `member`. Called on dismissal and right after `onConfirm`. */
 	onClose: () => void;
 	/** The member's Actions menu, which the removal came from. */
-	finalFocus?: ConfirmDialogProps<WorkspaceMemberRow>["finalFocus"];
+	finalFocus?: ConfirmDialogProps<MemberAccessRow>["finalFocus"];
 }
 
 /**

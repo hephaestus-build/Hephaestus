@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
@@ -31,6 +30,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
@@ -38,6 +39,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.ToolChangeEvidence;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -55,7 +57,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("unit")
 class ChangeEvidenceTest {
     private static final String HEAD = "a".repeat(40);
-    private final ScmEvidenceStore store = mock();
+    private final ToolChangeEvidence store = mock();
     private final RepositoryReadAccess access = mock();
     private final ScmItemSourceAccess authors = mock();
     private final ScmReferences references = mock();
@@ -64,9 +66,10 @@ class ChangeEvidenceTest {
     private final ReviewedDiff diffs = mock();
     private final PullRequestContentSource comments = mock();
     private final ScmCaptureConsent consent = mock();
+    private final StoredWorkReader stored = mock();
     private final JsonMapper json = new JsonMapper();
     private final ChangeEvidence evidence = new ChangeEvidence(
-            store,
+            List.of(store),
             access,
             authors,
             references,
@@ -75,8 +78,9 @@ class ChangeEvidenceTest {
             comments,
             consent,
             json,
-            new ScmLinks(ScmLabelFixtures.manifests()));
-    private final ItemRef item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, null, 7L, "GITHUB");
+            new ScmLinks(ScmLabelFixtures.manifests()),
+            stored);
+    private final ItemRef item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 7L, "GITHUB");
     private final EvidenceReader.Request header =
             new EvidenceReader.Request(item, 8, "earlier", null, Map.of(), null, false);
     private final ProviderReference.Origin origin = new ProviderReference.Origin("7", "GITHUB", "Tool", null);
@@ -115,7 +119,7 @@ class ChangeEvidenceTest {
         var run = new HeadCheckRuns.Run(
                 "Build", "CI", "failed", true, "https://ci.example.org/job?key=value", null, null);
         var checks = json.writeValueAsString(new HeadCheckRuns(checksFor, List.of(run), true, Instant.EPOCH, null));
-        var row = new ScmEvidenceStore.Work(
+        var row = new ToolChangeEvidence.Work(
                 3,
                 6,
                 5,
@@ -136,8 +140,10 @@ class ChangeEvidenceTest {
                 true,
                 notes,
                 Instant.EPOCH);
-        when(store.work(eq(1L), eq(2L), eq(7L), eq(tool), eq(ScmItemAccess.KINDS), anyBoolean()))
-                .thenReturn(Optional.of(row));
+        when(store.work(eq(1L), eq(7L), eq(2L), eq(tool), anyBoolean())).thenReturn(Optional.of(row));
+        when(stored.discussion(3))
+                .thenReturn(Optional.of(
+                        notes.equals("NONE") ? StoredDiscussion.WHOLE : new StoredDiscussion("INTERNAL_NOTES", false)));
     }
 
     @Test
@@ -275,7 +281,7 @@ class ChangeEvidenceTest {
         var provider = new IdentityProviderLookup.Provider(6, type, "https://source.example.org");
         when(providers.findById(6)).thenReturn(Optional.of(provider));
         var kind = Objects.requireNonNull(IntegrationKind.of(type));
-        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, null, 7L, kind.name());
+        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 7L, kind.name());
         var origin = new ProviderReference.Origin("7", kind.name(), kind.name(), null);
         var place = origin.tool("repo", false);
         var source = new ProviderReference.Visible(
@@ -334,18 +340,18 @@ class ChangeEvidenceTest {
         assertThat(evidence.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(comments);
         work("NONE", HEAD, kind.name());
-        when(store.boundedComments(1, 7, 3, item.kind().value())).thenReturn(true);
-        when(store.thread(1, 7, 3, item.kind().value(), 12))
+        when(store.boundedComments(1, 7, 3)).thenReturn(true);
+        when(store.thread(1, 7, 3, 12))
                 .thenReturn(List.of(
-                        new ScmEvidenceStore.ThreadState(
+                        new ToolChangeEvidence.ThreadState(
                                 10, "RESOLVED", Instant.EPOCH, null, null, source.url() + anchor + "17"),
-                        new ScmEvidenceStore.ThreadState(
+                        new ToolChangeEvidence.ThreadState(
                                 9, "RESOLVED", Instant.EPOCH, null, null, source.url() + anchor + "16")));
         User writer = mock();
         when(writer.getId()).thenReturn(45L);
         when(writer.getNativeId()).thenReturn(42L);
-        when(comments.commentsForRead(eq(3L), eq(kind), any())).thenAnswer(call -> {
-            Predicate<User> refused = call.getArgument(2);
+        when(comments.commentsForRead(eq(3L), any())).thenAnswer(call -> {
+            Predicate<User> refused = call.getArgument(1);
             return refused.test(writer) ? json.createArrayNode() : rows;
         });
         assertThat(evidence.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);

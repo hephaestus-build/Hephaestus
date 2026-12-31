@@ -8,7 +8,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.longThat;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -43,48 +42,35 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
-import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultCurrentness;
+import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultsNow;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingResultDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasions;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewWakeEvent;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.api.ItemSourceObserved;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
-import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
@@ -132,9 +118,10 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewStateValue;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople.Part;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
@@ -143,8 +130,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -169,7 +154,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -198,11 +182,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PracticeVersionService practiceVersions;
 
-    @MockitoSpyBean
-    private ResultCurrentness currentness;
-
     @Autowired
-    private ReviewOccasionRepository reviewOccasions;
+    private ResultsNow resultsNow;
 
     @Autowired
     private ScmItemService sources;
@@ -265,9 +246,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private ItemEventRepository events;
 
     @Autowired
-    private ReviewOccasions decisions;
-
-    @Autowired
     private MonitoredRepositoryQuery monitored;
 
     @Autowired
@@ -292,6 +270,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private ScmContributorQueryRepository contributorQueries;
 
     @Autowired
+    private WorkPeople workPeople;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -305,15 +286,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private FeedbackTargetResolver targets;
-
-    @Autowired
-    private JobEvidenceFiles evidenceFiles;
-
-    @Autowired
-    private EvidenceFolderPersonDataCatalog evidenceCopies;
-
-    @Autowired
-    private ReviewJobRepository jobs;
 
     @Autowired
     private PracticeModelTestFixtures practiceModel;
@@ -338,7 +310,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         // Only legacy or hand-written rows lack a parent. The check stops at the missing parent, before it reads the
         // work, so the source id names no pull request.
         var orphan = writer.upsert(new ItemRegistration(
-                workspaceId, ScmItemEvents.PULL_REQUEST, fixture.repository().getId(), null, null));
+                workspaceId, ScmItemEvents.PULL_REQUEST, fixture.repository().getId(), null));
         assertThat(orphan.parentId()).isNull();
 
         for (var audience : SourceReadAudience.values())
@@ -357,28 +329,31 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldReadOnlyConfirmedReferencesWithTheSameStatementCountForOneOrManyFiles(IdentityProviderType type) {
+    void shouldReadOnlyConfirmedReferencesWithTheSameStatementCountForOneOrManyItems(IdentityProviderType type) {
         var fixture = fixture(type);
         long workspace = fixture.workspace().getId();
         var repository = fixture.repository();
         var root = importRepository(workspace, repository.getId());
-        var files = new ArrayList<ItemRef>();
-        for (int i = 0; i < 20; i++)
-            files.add(writer.upsert(
-                    new ItemRegistration(workspace, ScmItemEvents.FILE, null, root.itemId(), "src/" + i + ".java")));
-        assertThat(references.references(workspace, 73L, files)).isEmpty();
+        var issues = new ArrayList<ItemRef>();
+        for (int i = 1; i <= 20; i++)
+            issues.add(writer.upsert(new ItemRegistration(
+                    workspace,
+                    ScmItemEvents.ISSUE,
+                    Objects.requireNonNull(progressIssue(fixture, i, null).getId()),
+                    root.itemId())));
+        assertThat(references.references(workspace, 73L, issues)).isEmpty();
         confirmPublic(workspace);
-        var small = reads.measure(() -> references.references(workspace, 73L, List.of(files.getFirst())));
-        var large = reads.measure(() -> references.references(workspace, 73L, files));
-        assertThat(large.value()).hasSize(files.size());
+        var small = reads.measure(() -> references.references(workspace, 73L, List.of(issues.getFirst())));
+        var large = reads.measure(() -> references.references(workspace, 73L, issues));
+        assertThat(large.value()).hasSize(issues.size());
         var first = (ProviderReference.Visible)
-                Objects.requireNonNull(large.value().get(files.getFirst().itemId()));
-        assertThat(first.path()).isEqualTo("src/0.java");
+                Objects.requireNonNull(large.value().get(issues.getFirst().itemId()));
+        assertThat(first.title()).isEqualTo("Tracked work 1");
         assertThat(((ProviderReference.VisiblePlace) Objects.requireNonNull(first.place())).path())
                 .isEqualTo(repository.getNameWithOwner());
         assertThat(large.cost().statements()).isEqualTo(small.cost().statements());
         jdbc.update("UPDATE repository_to_monitor SET unavailable_since=now() WHERE workspace_id=?", workspace);
-        assertThat(references.references(workspace, 73L, files)).isEmpty();
+        assertThat(references.references(workspace, 73L, issues)).isEmpty();
     }
 
     @Autowired
@@ -395,8 +370,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long pullId = Objects.requireNonNull(pull.sourceId());
         var issue = progressIssue(fixture, 74, null);
         long issueId = Objects.requireNonNull(issue.getId());
-        var target =
-                writer.upsert(new ItemRegistration(workspace, ScmItemEvents.ISSUE, issueId, pull.parentId(), null));
+        var target = writer.upsert(new ItemRegistration(workspace, ScmItemEvents.ISSUE, issueId, pull.parentId()));
         confirmPublic(workspace);
         var names = references.references(workspace, 73L, List.of(pull, target));
         var change = (ProviderReference.Visible) Objects.requireNonNull(names.get(pull.itemId()));
@@ -430,8 +404,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long workspace = fixture.workspace().getId();
         var issue = progressIssue(fixture, 130, null);
         var root = importRepository(workspace, fixture.repository().getId());
-        var item =
-                writer.upsert(new ItemRegistration(workspace, ScmItemEvents.ISSUE, issue.getId(), root.itemId(), null));
+        var item = writer.upsert(new ItemRegistration(workspace, ScmItemEvents.ISSUE, issue.getId(), root.itemId()));
         confirmPublic(workspace);
         assertThat(references.references(workspace, 73L, List.of(item))).containsKey(item.itemId());
         assertThat(issues.tombstoneConfidentialIssue(
@@ -447,7 +420,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     private ItemRef importRepository(long workspace, long repository) {
         return writer.importRoot(
-                new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repository, null, null),
+                new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repository, null),
                 WorkspaceTestFixtures.sourceId(workspace));
     }
 
@@ -468,7 +441,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long second = connections.saveAndFlush(nested).getId();
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, second, repository.getNameWithOwner(), repository.getNativeId()));
-        var registration = new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repository.getId(), null, null);
+        var registration = new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repository.getId(), null);
         var parentImport = writer.importRoot(registration, first);
         var nestedImport = writer.importRoot(registration, second);
         var imports = List.of(parentImport, nestedImport);
@@ -496,7 +469,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var workspace = fixture.workspace();
         long id = workspace.getId();
         var registration = new ItemRegistration(
-                id, ScmItemEvents.REPOSITORY, fixture.repository().getId(), null, null);
+                id, ScmItemEvents.REPOSITORY, fixture.repository().getId(), null);
         var unbound = writer.upsert(registration);
         var previous = writer.importRoot(registration, WorkspaceTestFixtures.sourceId(id));
         confirmPublic(id);
@@ -547,15 +520,13 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(reference.repositoryItemId()).isEqualTo(root.itemId());
         assertThat(reference.monitorId()).isEqualTo(monitor.getId());
         assertThat(reference.nameWithOwner()).isEqualTo(fixture.repository().getNameWithOwner());
-        var file =
-                writer.upsert(new ItemRegistration(workspaceId, ScmItemEvents.FILE, null, root.itemId(), "src/a.ts"));
-        assertThat(sourceAccess.permits(file, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+        assertThat(sourceAccess.permits(root, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isTrue();
         var foreign = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
                 "foreign-access-" + UUID.randomUUID().toString().substring(0, 12)));
         assertThat(monitored.repositories(foreign.getId())).isEmpty();
         assertThat(sourceAccess.permits(
-                        new ItemRef(foreign.getId(), file.itemId(), file.kind(), null, root.itemId(), file.path()),
+                        new ItemRef(foreign.getId(), root.itemId(), root.kind(), root.sourceId(), null),
                         SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
         var otherProvider = providers.saveAndFlush(
@@ -571,7 +542,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         other.setUpdatedAt(Instant.now());
         other = repositories.saveAndFlush(other);
         var otherItem = writer.importRoot(
-                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, other.getId(), null, null),
+                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, other.getId(), null),
                 WorkspaceTestFixtures.sourceId(workspaceId));
         assertThat(monitored.repositories(workspaceId)).containsOnlyKeys(root.itemId());
         assertThat(sourceAccess.permits(otherItem, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
@@ -579,17 +550,17 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         monitor.setNativeId(fixture.repository().getNativeId() == 13L ? 14L : 13L);
         monitors.saveAndFlush(monitor);
         assertThat(monitored.repositories(workspaceId)).isEmpty();
-        assertThat(sourceAccess.permits(file, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+        assertThat(sourceAccess.permits(root, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
         monitor.setNativeId(fixture.repository().getNativeId());
         monitors.saveAndFlush(monitor);
         writer.remove(workspaceId, root.itemId(), Instant.now());
         assertThat(monitored.repositories(workspaceId)).isEmpty();
-        assertThat(sourceAccess.permits(file, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+        assertThat(sourceAccess.permits(root, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
         writer.restore(workspaceId, root.itemId());
         assertThat(monitored.repositories(workspaceId)).containsOnlyKeys(root.itemId());
-        assertThat(sourceAccess.permits(file, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+        assertThat(sourceAccess.permits(root, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isTrue();
     }
 
@@ -656,9 +627,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         ItemRef holder = importRepository(
                 fixture.workspace().getId(), fixture.repository().getId());
         ItemRef issueRef = writer.upsert(
-                new ItemRegistration(holder.workspaceId(), ScmItemEvents.ISSUE, issue.getId(), holder.itemId(), null));
-        ItemRef pullRef = writer.upsert(new ItemRegistration(
-                holder.workspaceId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId(), null));
+                new ItemRegistration(holder.workspaceId(), ScmItemEvents.ISSUE, issue.getId(), holder.itemId()));
+        ItemRef pullRef = writer.upsert(
+                new ItemRegistration(holder.workspaceId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId()));
         var issueSnapshot = sources.pin(issueRef, null);
         var pullSnapshot = sources.pin(pullRef, null);
         // The stored-work version is the pinned one, with the issue's discussion and the closing-issue context.
@@ -741,7 +712,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     assertThat(text.sha256()).isEqualTo(ScmVersion.contentHash(linkedWords));
                 });
         var wrongKind = writer.upsert(
-                new ItemRegistration(holder.workspaceId(), ScmItemEvents.ISSUE, pull.getId(), holder.itemId(), null));
+                new ItemRegistration(holder.workspaceId(), ScmItemEvents.ISSUE, pull.getId(), holder.itemId()));
         assertThatThrownBy(() -> sources.pin(wrongKind, null))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class, e -> assertThat(e.code()).isEqualTo(ItemCaptureCode.ITEM_REMOVED));
@@ -757,7 +728,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         review.setSubmittedAt(Instant.now());
         review = reviews.saveAndFlush(review);
         var reviewRef = writer.upsert(new ItemRegistration(
-                holder.workspaceId(), ScmItemEvents.PULL_REQUEST_REVIEW, review.getId(), pullRef.itemId(), null));
+                holder.workspaceId(), ScmItemEvents.PULL_REQUEST_REVIEW, review.getId(), pullRef.itemId()));
         var reviewSnapshot = sources.pin(reviewRef, null);
         assertThat(reviewSnapshot.roles()).extracting(RoleHolder::role).containsExactly(AboutRole.REVIEWER);
         var second = connectedWorkspace(type, fixture.provider().getServerUrl(), "second-" + UUID.randomUUID());
@@ -783,9 +754,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             var repositoryItem =
                     importRepository(workspaceId, fixture.repository().getId());
             var parent = writer.upsert(new ItemRegistration(
-                    workspaceId, ScmItemEvents.PULL_REQUEST, pull.getId(), repositoryItem.itemId(), null));
+                    workspaceId, ScmItemEvents.PULL_REQUEST, pull.getId(), repositoryItem.itemId()));
             var child = writer.upsert(new ItemRegistration(
-                    workspaceId, ScmItemEvents.PULL_REQUEST_REVIEW, review.getId(), parent.itemId(), null));
+                    workspaceId, ScmItemEvents.PULL_REQUEST_REVIEW, review.getId(), parent.itemId()));
             var event = events.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
                             workspaceId,
                             child.itemId(),
@@ -803,16 +774,12 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 fixture.repository().getNativeId()));
         var otherRoot = importRepository(
                 otherFixture.workspace().getId(), otherFixture.repository().getId());
-        var wrongIssueParent = writer.upsert(new ItemRegistration(
-                otherRoot.workspaceId(), ScmItemEvents.ISSUE, issue.getId(), otherRoot.itemId(), null));
+        var wrongIssueParent = writer.upsert(
+                new ItemRegistration(otherRoot.workspaceId(), ScmItemEvents.ISSUE, issue.getId(), otherRoot.itemId()));
         var wrongPullParent = writer.upsert(new ItemRegistration(
-                otherRoot.workspaceId(), ScmItemEvents.PULL_REQUEST, pull.getId(), otherRoot.itemId(), null));
+                otherRoot.workspaceId(), ScmItemEvents.PULL_REQUEST, pull.getId(), otherRoot.itemId()));
         var wrongReviewAncestor = writer.upsert(new ItemRegistration(
-                otherRoot.workspaceId(),
-                ScmItemEvents.PULL_REQUEST_REVIEW,
-                review.getId(),
-                wrongPullParent.itemId(),
-                null));
+                otherRoot.workspaceId(), ScmItemEvents.PULL_REQUEST_REVIEW, review.getId(), wrongPullParent.itemId()));
         assertThat(sources.labels(
                         otherRoot.workspaceId(), List.of(wrongIssueParent, wrongPullParent, wrongReviewAncestor)))
                 .isEmpty();
@@ -914,7 +881,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrderEntriesOf(Map.of(pullRef.itemId(), mergedAt, reviewRef.itemId(), mergedAt));
         writer.restore(holder.workspaceId(), pullRef.itemId());
         var missingTiming = writer.upsert(new ItemRegistration(
-                holder.workspaceId(), ScmItemEvents.PULL_REQUEST, Long.MAX_VALUE - 1, holder.itemId(), null));
+                holder.workspaceId(), ScmItemEvents.PULL_REQUEST, Long.MAX_VALUE - 1, holder.itemId()));
         assertThat(mergeTimes.mergedAt(holder.workspaceId(), List.of(missingTiming, pullRef)))
                 .as("work without merge facts keeps an unknown merge time, and the other work keeps its own")
                 .containsExactlyEntriesOf(Map.of(pullRef.itemId(), mergedAt));
@@ -929,7 +896,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         e -> assertThat(e.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
         var foreign = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("foreign-" + UUID.randomUUID()));
         var spoof = new ItemRef(
-                foreign.getId(), issueRef.itemId(), issueRef.kind(), issueRef.sourceId(), issueRef.parentId(), null);
+                foreign.getId(), issueRef.itemId(), issueRef.kind(), issueRef.sourceId(), issueRef.parentId());
         assertUnavailable(spoof, ItemCaptureCode.ITEM_NOT_VISIBLE);
         writer.remove(holder.workspaceId(), issueRef.itemId(), Instant.now());
         var removedLabel = Objects.requireNonNull(
@@ -996,11 +963,11 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         ItemRef holder = importRepository(
                 fixture.workspace().getId(), fixture.repository().getId());
         var titledWork = Map.of(
-                writer.upsert(new ItemRegistration(
-                        holder.workspaceId(), ScmItemEvents.ISSUE, issueId, holder.itemId(), null)),
+                writer.upsert(
+                        new ItemRegistration(holder.workspaceId(), ScmItemEvents.ISSUE, issueId, holder.itemId())),
                 "A titled issue",
                 writer.upsert(new ItemRegistration(
-                        holder.workspaceId(), ScmItemEvents.PULL_REQUEST, pullId, holder.itemId(), null)),
+                        holder.workspaceId(), ScmItemEvents.PULL_REQUEST, pullId, holder.itemId())),
                 "A titled pull request");
         for (var work : titledWork.entrySet()) {
             ItemRef ref = work.getKey();
@@ -1054,7 +1021,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var holder = importRepository(
                 fixture.workspace().getId(), fixture.repository().getId());
         var item = writer.upsert(new ItemRegistration(
-                fixture.workspace().getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId(), null));
+                fixture.workspace().getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId()));
         // Without a version or a fence, a later read cannot prove it describes this work, so the occasion is withheld.
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForList(
@@ -1112,7 +1079,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var holder = importRepository(
                 fixture.workspace().getId(), fixture.repository().getId());
         var item = writer.upsert(new ItemRegistration(
-                fixture.workspace().getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId(), null));
+                fixture.workspace().getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId()));
         var originalSnapshot = sources.pin(item, null);
         var original = originalSnapshot.version();
         var context = new EventContext(
@@ -1183,7 +1150,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var holder = importRepository(
                 fixture.workspace().getId(), fixture.repository().getId());
         var item = writer.upsert(new ItemRegistration(
-                fixture.workspace().getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId(), null));
+                fixture.workspace().getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId()));
         var unknown = sources.pin(item, null).version();
         parent.setLastSyncAt(Instant.now());
         issues.saveAndFlush(parent);
@@ -1203,31 +1170,24 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldRetireCurrentParentResultsThroughTheNativeChildFlow(IdentityProviderType type) {
+    void shouldNoLongerHoldAParentResultWhenTheNativeChildFlowChangesItsProgress(IdentityProviderType type) {
         var fixture = fixture(type);
         var parent = progressIssue(fixture, 40, null);
         var child = progressIssue(fixture, 41, parent);
         var holder = importRepository(
                 fixture.workspace().getId(), fixture.repository().getId());
         var item = writer.upsert(new ItemRegistration(
-                fixture.workspace().getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId(), null));
+                fixture.workspace().getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId()));
         var scenario = parentScenario(fixture, item);
-        var other = resultData.scenario();
-        var untouched =
-                resultData.result(other, ResultOutcome.MET, Instant.now().minusSeconds(30));
         var prior =
                 resultData.result(scenario, ResultOutcome.NOT_MET, Instant.now().minusSeconds(30));
         var closedContext = progressContext(fixture, type);
         changeChildState(child.getId(), Issue.State.CLOSED, closedContext, type);
-        assertThat(results.findById(prior.getId()).orElseThrow().getEndReason())
-                .isEqualTo(ResultEndReason.WORK_CHANGED);
-        assertThat(results.findById(untouched.getId()).orElseThrow().getEndedAt())
-                .isNull();
+        assertThat(lapsed(prior)).isEqualTo(NoLongerHolds.WORK_CHANGED);
         var closedResult =
                 resultData.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(1));
         changeChildState(child.getId(), Issue.State.OPEN, progressContext(fixture, type), type);
-        assertThat(results.findById(closedResult.getId()).orElseThrow().getEndReason())
-                .isEqualTo(ResultEndReason.WORK_CHANGED);
+        assertThat(lapsed(closedResult)).isEqualTo(NoLongerHolds.WORK_CHANGED);
     }
 
     @ParameterizedTest
@@ -1246,7 +1206,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var holder = importRepository(
                 fixture.workspace().getId(), fixture.repository().getId());
         var item = writer.upsert(new ItemRegistration(
-                fixture.workspace().getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId(), null));
+                fixture.workspace().getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId()));
         changeChildState(child.getId(), Issue.State.CLOSED, progressContext(fixture, type), type);
         var snapshot = sources.pin(item, null);
         var captured = sources.capture(
@@ -1268,14 +1228,14 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldRetireAReopenedParentResultWhenTheSameChildClosesAgain(IdentityProviderType type) {
+    void shouldNoLongerHoldAReopenedParentResultWhenTheSameChildClosesAgain(IdentityProviderType type) {
         var fixture = fixture(type);
         var parent = progressIssue(fixture, 60, null);
         var child = progressIssue(fixture, 61, parent);
         var holder = importRepository(
                 fixture.workspace().getId(), fixture.repository().getId());
         var item = writer.upsert(new ItemRegistration(
-                fixture.workspace().getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId(), null));
+                fixture.workspace().getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId()));
         var scenario = parentScenario(fixture, item);
         changeChildState(child.getId(), Issue.State.CLOSED, progressContext(fixture, type), type);
         var closedVersion = sources.pin(item, null).version();
@@ -1295,8 +1255,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(results.forDevelopersSince(
                         item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
                 .isEmpty();
-        assertThat(results.findById(reopened.getId()).orElseThrow().getEndReason())
-                .isEqualTo(ResultEndReason.WORK_CHANGED);
+        assertThat(lapsed(reopened)).isEqualTo(NoLongerHolds.WORK_CHANGED);
     }
 
     @Autowired
@@ -1320,8 +1279,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long workspaceId = fixture.workspace().getId();
         var issue = progressIssue(fixture, 150, null);
         var holder = importRepository(workspaceId, fixture.repository().getId());
-        var item = writer.upsert(
-                new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), holder.itemId(), null));
+        var item =
+                writer.upsert(new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), holder.itemId()));
         var scenario = parentScenario(fixture, item);
         long developer = Objects.requireNonNull(scenario.account().getId());
         var start = Instant.now().minus(1, ChronoUnit.HOURS);
@@ -1329,7 +1288,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         Runnable more = () -> {
             for (int index = 0; index < 3; index++) {
                 var at = start.plusSeconds(60L * recorded.size());
-                if (!recorded.isEmpty()) resultData.end(recorded.getLast(), at);
                 var result = resultData.result(
                         scenario, recorded.size() % 3 == 0 ? ResultOutcome.NOT_MET : ResultOutcome.MET, at);
                 recorded.add(result);
@@ -1376,7 +1334,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     issues.saveAndFlush(issue);
                 }
                 refs.add(writer.upsert(
-                        new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), holder.itemId(), null)));
+                        new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), holder.itemId())));
             }
         };
         var purpose = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
@@ -1427,8 +1385,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long workspaceId = fixture.workspace().getId();
         var holder = importRepository(workspaceId, fixture.repository().getId());
         var issue = progressIssue(fixture, 330, null);
-        var ref = writer.upsert(
-                new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), holder.itemId(), null));
+        var ref = writer.upsert(new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), holder.itemId()));
         var purpose = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
         var snapshot = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
         snapshot.setReadOnly(true);
@@ -1460,14 +1417,14 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long workspaceId = fixture.workspace().getId();
         var repository = fixture.repository();
         var holder = writer.importRoot(
-                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repository.getId(), null),
                 WorkspaceTestFixtures.sourceId(workspaceId));
         var firstWork = progressIssue(fixture, 310, null);
         var nextWork = progressIssue(fixture, 311, null);
         var firstItem = writer.upsert(
-                new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, firstWork.getId(), holder.itemId(), null));
+                new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, firstWork.getId(), holder.itemId()));
         var nextItem = writer.upsert(
-                new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, nextWork.getId(), holder.itemId(), null));
+                new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, nextWork.getId(), holder.itemId()));
         var at = Instant.now();
         var first = resultData.result(parentScenario(fixture, firstItem), ResultOutcome.MET, at);
         var next = resultData.result(parentScenario(fixture, nextItem), ResultOutcome.MET, at);
@@ -1520,14 +1477,14 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long workspaceId = fixture.workspace().getId();
         var repository = fixture.repository();
         var holder = writer.importRoot(
-                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repository.getId(), null),
                 WorkspaceTestFixtures.sourceId(workspaceId));
         var firstWork = progressIssue(fixture, 320, null);
         var nextWork = progressIssue(fixture, 321, null);
         var firstItem = writer.upsert(
-                new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, firstWork.getId(), holder.itemId(), null));
+                new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, firstWork.getId(), holder.itemId()));
         var nextItem = writer.upsert(
-                new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, nextWork.getId(), holder.itemId(), null));
+                new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, nextWork.getId(), holder.itemId()));
         var scenario = parentScenario(fixture, firstItem);
         var onNext = new ReviewIntegrationData.Scenario(
                 scenario.workspace(),
@@ -1561,9 +1518,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(developer));
         try {
-            var during = strengths(standings.getStandings(workspaceId), slug);
+            var during = strengths(standings.getStandings(workspaceId, QuoteAccess.CLOSED), slug);
             assertThat(withdrawn).isTrue();
-            var after = strengths(standings.getStandings(workspaceId), slug);
+            var after = strengths(standings.getStandings(workspaceId, QuoteAccess.CLOSED), slug);
 
             assertThat(during).as("both works, read as of the read's start").hasSize(2);
             assertThat(after).as("the next read, after the withdrawal").isEmpty();
@@ -1590,8 +1547,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long workspaceId = fixture.workspace().getId();
         var holder = importRepository(workspaceId, fixture.repository().getId());
         var issue = progressIssue(fixture, 331, null);
-        var ref = writer.upsert(
-                new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), holder.itemId(), null));
+        var ref = writer.upsert(new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), holder.itemId()));
         var purpose = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
         var readCommitted = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
         readCommitted.setReadOnly(true);
@@ -1638,8 +1594,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long workspaceId = fixture.workspace().getId();
         var issue = progressIssue(fixture, 130, null);
         var holder = importRepository(workspaceId, fixture.repository().getId());
-        var item = writer.upsert(
-                new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), holder.itemId(), null));
+        var item =
+                writer.upsert(new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), holder.itemId()));
         var scenario = parentScenario(fixture, item);
         var recorded =
                 resultData.result(scenario, ResultOutcome.NOT_MET, Instant.now().minusSeconds(30));
@@ -1921,9 +1877,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
             jdbc.update("UPDATE result SET evidence_version=0 WHERE id=?", migrated.getId());
-            jdbc.update(
-                    "UPDATE result SET source_kinds=NULL,evidence=evidence #- '{citations,0,sourceKind}' WHERE id=?",
-                    unnamedSource.getId());
+            jdbc.update("UPDATE result SET source_kinds=NULL WHERE id=?", unnamedSource.getId());
         });
         var ofOthers = resultOn(fixture, recordedPullRequest(fixture, 42), person(fixture, "sixth"));
 
@@ -2047,7 +2001,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 base.reviewedBy(),
                 base.criteria(),
                 base.script(),
-                base.scan(),
                 base.lineNotes(),
                 base.guidance());
     }
@@ -2098,7 +2051,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         review.setSubmittedAt(Instant.parse("2026-10-01T11:00:00Z"));
         review = reviews.saveAndFlush(review);
         var reviewRef = writer.upsert(new ItemRegistration(
-                pullRef.workspaceId(), ScmItemEvents.PULL_REQUEST_REVIEW, review.getId(), pullRef.itemId(), null));
+                pullRef.workspaceId(), ScmItemEvents.PULL_REQUEST_REVIEW, review.getId(), pullRef.itemId()));
         refuse(link(fixture, fixture.author(), resultData.member(pullRef.workspaceId())));
         var scenario = parentScenario(fixture, reviewRef);
         link(fixture, reviewer, scenario.account());
@@ -2118,6 +2071,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isNotEqualTo(title);
     }
 
+    private @Nullable NoLongerHolds lapsed(Result result) {
+        return resultsNow.lapsed(result.getWorkspaceId(), List.of(result)).get(result.getId());
+    }
+
     private boolean deliverable(Result result) {
         return authorization.permits(
                 result.getWorkspaceId(), result.getId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
@@ -2130,15 +2087,18 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         return resultData.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(30));
     }
 
-    /** Points the result's one citation at {@code kind}, as a review that never read the change records it. */
+    /** Points the result's one quote at {@code kind}, as a review that never read the change records it. */
     private void citeOnly(Result result, SourceKind kind) {
         // Only admission writes evidence.
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
             jdbc.update(
-                    "UPDATE result SET evidence=jsonb_set(evidence,'{citations,0,sourceKind}',to_jsonb(CAST(? AS"
-                            + " text))),source_kinds=ARRAY[CAST(? AS text)] WHERE workspace_id=? AND id=?",
+                    "UPDATE evidence SET source=? WHERE workspace_id=? AND result_id=?",
                     kind.value(),
+                    result.getWorkspaceId(),
+                    result.getId());
+            jdbc.update(
+                    "UPDATE result SET source_kinds=ARRAY[CAST(? AS text)] WHERE workspace_id=? AND id=?",
                     kind.value(),
                     result.getWorkspaceId(),
                     result.getId());
@@ -2231,7 +2191,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var holder = importRepository(
                 fixture.workspace().getId(), fixture.repository().getId());
         var item = writer.upsert(new ItemRegistration(
-                fixture.workspace().getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId(), null));
+                fixture.workspace().getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId()));
         var canonical = sources.pin(item, null).version();
         var scenario = parentScenario(fixture, item);
         var at = Instant.now();
@@ -2245,10 +2205,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         monitors.saveAndFlush(monitor);
         assertUnavailable(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
 
-        transactions.executeWithoutResult(
-                ignored -> publisher.publishEvent(new ItemSourceObserved(item.workspaceId(), item.itemId())));
-
-        assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isNull();
+        assertThat(lapsed(current)).isNull();
         assertThat(itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
                         .orElseThrow()
                         .getRemovedAt())
@@ -2266,8 +2223,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long workspaceId = fixture.workspace().getId();
         var issue = progressIssue(fixture, 74, null);
         var holder = importRepository(workspaceId, fixture.repository().getId());
-        var item = writer.upsert(
-                new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), holder.itemId(), null));
+        var item =
+                writer.upsert(new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), holder.itemId()));
         assertThat(sourceAccess.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
         var connection = connections
@@ -2293,8 +2250,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long workspaceId = fixture.workspace().getId();
         var issue = progressIssue(fixture, 72, null);
         var holder = importRepository(workspaceId, fixture.repository().getId());
-        var item = writer.upsert(
-                new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), holder.itemId(), null));
+        var item =
+                writer.upsert(new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), holder.itemId()));
         var canonical = sources.pin(item, null).version();
         var scenario = parentScenario(fixture, item);
         var at = Instant.now();
@@ -2338,20 +2295,18 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var stopped = stoppedProjects.getStoppedProjects(workspaceId, WorkspaceTestFixtures.sourceId(workspaceId));
         assertThat(stopped)
                 .singleElement()
-                .satisfies(
-                        project -> assertThat(project.repositoryItemId()).isEqualTo(String.valueOf(holder.itemId())));
+                .satisfies(project -> assertThat(project.itemId()).isEqualTo(holder.itemId()));
         stoppedProjects.removeStoppedProject(
                 workspaceId,
                 WorkspaceTestFixtures.sourceId(workspaceId),
-                holder.itemId(),
-                stopped.getFirst().stopReceipt());
+                fixture.repository().getNativeId(),
+                stopped.getFirst().receipt());
 
         assertThat(itemRows.findByIdAndWorkspaceId(holder.itemId(), workspaceId))
                 .hasValueSatisfying(
                         removed -> assertThat(removed.getRemovedAt()).isNotNull());
         assertThat(repositories.findById(fixture.repository().getId())).isEmpty();
-        assertThat(results.findById(result.getId()))
-                .hasValueSatisfying(kept -> assertThat(kept.getEndedAt()).isNull());
+        assertThat(results.findById(result.getId())).isPresent();
         assertThat(feedbackRows.findById(pending.getId()))
                 .hasValueSatisfying(kept -> assertThat(kept.getState()).isEqualTo(FeedbackState.READY));
         assertThat(itemRows.findByIdAndWorkspaceId(item.itemId(), workspaceId)).isPresent();
@@ -2361,158 +2316,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldRedeliverACoalescedSourceObservationAgainstCurrentFacts(IdentityProviderType type) {
-        var setup = progressFixture(type, 80);
-        var item = setup.item();
-        changeChildState(setup.child().getId(), Issue.State.CLOSED, progressContext(setup.fixture(), type), type);
-        var closed = sources.pin(item, null).version();
-        changeChildState(setup.child().getId(), Issue.State.OPEN, progressContext(setup.fixture(), type), type);
-        var reopened = sources.pin(item, null).version();
-        var at = Instant.now();
-        var current = resultData.result(setup.scenario(), ResultOutcome.MET, at, at, reopened.value());
-        var occasions = jdbc.queryForList(
-                "SELECT id FROM item_event WHERE workspace_id=? AND item_id=?",
-                UUID.class,
-                item.workspaceId(),
-                item.itemId());
-        transactions.executeWithoutResult(
-                ignored -> doThrow(new IllegalStateException("Planned source observation failure"))
-                        .doCallRealMethod()
-                        .when(currentness)
-                        .stale(item.workspaceId(), item.itemId()));
-
-        changeChildState(setup.child().getId(), Issue.State.CLOSED, progressContext(setup.fixture(), type), type);
-
-        assertThat(sourcePublications(item)).isEmpty();
-        assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isNull();
-        var missed = pendingWake(item, null);
-        // Replay the old wake after the work changed again. It must read today's source.
-        changeChildState(setup.child().getId(), Issue.State.OPEN, progressContext(setup.fixture(), type), type);
-        transactions.executeWithoutResult(ignored -> publisher.publishEvent(missed));
-        assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isNull();
-
-        changeChildState(setup.child().getId(), Issue.State.CLOSED, progressContext(setup.fixture(), type), type);
-        var endedAt = results.findById(current.getId()).orElseThrow().getEndedAt();
-        assertThat(endedAt).isNotNull();
-        at = Instant.now();
-        var matching = resultData.result(setup.scenario(), ResultOutcome.MET, at, at, closed.value());
-        transactions.executeWithoutResult(
-                ignored -> publisher.publishEvent(new ItemSourceObserved(item.workspaceId(), item.itemId())));
-        assertThat(results.findById(matching.getId()).orElseThrow().getEndedAt())
-                .isNull();
-        assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isEqualTo(endedAt);
-        assertThat(jdbc.queryForList(
-                        "SELECT id FROM item_event WHERE workspace_id=? AND item_id=?",
-                        UUID.class,
-                        item.workspaceId(),
-                        item.itemId()))
-                .containsExactlyInAnyOrderElementsOf(occasions);
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldRollBackTheSourceMutationAndItsCoalescedPublicationTogether(IdentityProviderType type) {
-        var setup = progressFixture(type, 90);
-        var item = setup.item();
-        changeChildState(setup.child().getId(), Issue.State.CLOSED, progressContext(setup.fixture(), type), type);
-        changeChildState(setup.child().getId(), Issue.State.OPEN, progressContext(setup.fixture(), type), type);
-        var reopened = sources.pin(item, null).version();
-        var at = Instant.now();
-        var current = resultData.result(setup.scenario(), ResultOutcome.MET, at, at, reopened.value());
-
-        transactions.executeWithoutResult(status -> {
-            writer.lock(item.workspaceId(), item.itemId());
-            var child = issues.findById(setup.child().getId()).orElseThrow();
-            child.setState(Issue.State.CLOSED);
-            issues.saveAndFlush(child);
-            var version = sources.pin(item, null).version();
-            writer.record(new ItemEventInput(
-                    item.workspaceId(),
-                    item.itemId(),
-                    ScmItemEvents.ISSUE_UPDATED,
-                    version.value(),
-                    Instant.now(),
-                    FoundBy.SYNC,
-                    null,
-                    null));
-            assertThat(sourcePublications(item)).hasSize(1);
-            status.setRollbackOnly();
-        });
-
-        assertThat(sourcePublications(item)).isEmpty();
-        assertThat(issues.findById(setup.child().getId()).orElseThrow().getState())
-                .isEqualTo(Issue.State.OPEN);
-        assertThat(sources.pin(item, null).version()).isEqualTo(reopened);
-        assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isNull();
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldReconcileAnExpiredOccasionWhenItsDurablePublicationIsRetried(IdentityProviderType type) {
-        var setup = progressFixture(type, 100);
-        var item = setup.item();
-        var version = sources.pin(item, null).version();
-        var at = Instant.now();
-        var current = resultData.result(setup.scenario(), ResultOutcome.MET, at, at, version.value());
-        transactions.executeWithoutResult(
-                ignored -> doThrow(new IllegalStateException("Planned recorded occasion failure"))
-                        .doCallRealMethod()
-                        .when(currentness)
-                        .stale(item.workspaceId(), item.itemId()));
-
-        changeChildState(setup.child().getId(), Issue.State.CLOSED, progressContext(setup.fixture(), type), type);
-
-        var occasionId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM item_event WHERE workspace_id=? AND item_id=?",
-                UUID.class,
-                item.workspaceId(),
-                item.itemId()));
-        assertThat(occasionId).isNotNull();
-        assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isNull();
-        var missed = pendingWake(item, occasionId);
-        // Apply the reaper's terminal transition only to this fixture's delayed occasion.
-        assertThat(decisions.decide(
-                        item.workspaceId(),
-                        occasionId,
-                        ItemEventState.RECORDED,
-                        ItemEventState.EXPIRED,
-                        ReviewRequestReason.PENDING_DEADLINE_EXCEEDED))
-                .isTrue();
-
-        transactions.executeWithoutResult(ignored -> publisher.publishEvent(missed));
-        assertThat(reviewOccasions.due(Instant.now().plusSeconds(301), Integer.MAX_VALUE))
-                .doesNotContain(missed);
-        assertThat(results.findById(current.getId()).orElseThrow().getEndReason())
-                .isEqualTo(ResultEndReason.WORK_CHANGED);
-        assertThat(events.findByIdAndWorkspaceId(occasionId, item.workspaceId())
-                        .map(OccasionHistory::of)
-                        .orElseThrow()
-                        .getState())
-                .isEqualTo(ItemEventState.EXPIRED);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM review WHERE workspace_id=? AND event_id=?",
-                        Long.class,
-                        item.workspaceId(),
-                        occasionId))
-                .isZero();
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM event_publication WHERE event_type=?"
-                                + " AND serialized_event::jsonb->>'eventId'=?",
-                        Long.class,
-                        ItemEventRecorded.class.getName(),
-                        occasionId.toString()))
-                .isZero();
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldKeepChangedLabelEvidenceHistoricalWithoutInventingANewOccasion(IdentityProviderType type) {
+    void shouldLapseAResultOnceTheEvidenceHasAnotherLabel(IdentityProviderType type) {
         var setup = progressFixture(type, 110);
         var item = setup.item();
         var before = sources.pin(item, null).version();
@@ -2531,25 +2335,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             label = labels.saveAndFlush(label);
             parent.getLabels().add(label);
             issues.saveAndFlush(parent);
-            publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
-                    ScmEventPayload.IssueData.from(parent),
-                    Set.of("relationships"),
-                    progressContext(setup.fixture(), type)));
         });
         assertThat(sources.pin(item, null).version()).isNotEqualTo(before);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM item_event WHERE workspace_id=? AND item_id=?",
-                        Long.class,
-                        item.workspaceId(),
-                        item.itemId()))
-                .isZero();
-
-        var reason =
-                transactions.execute(ignored -> currentness.prepareClaim(item.workspaceId(), current, Instant.now()));
-
-        assertThat(reason).isEqualTo(ResultEndReason.WORK_CHANGED);
-        assertThat(results.findById(current.getId()).orElseThrow().getEndReason())
-                .isEqualTo(ResultEndReason.WORK_CHANGED);
+        assertThat(lapsed(current)).isEqualTo(NoLongerHolds.WORK_CHANGED);
     }
 
     @ParameterizedTest
@@ -2578,7 +2366,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var holder = importRepository(
                 fixture.workspace().getId(), fixture.repository().getId());
         var item = writer.upsert(
-                new ItemRegistration(holder.workspaceId(), ScmItemEvents.PULL_REQUEST, pullId, holder.itemId(), null));
+                new ItemRegistration(holder.workspaceId(), ScmItemEvents.PULL_REQUEST, pullId, holder.itemId()));
         var pinned = sources.pin(item, null);
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(PullRequestContentSource.CORE), "3.4.0", 3);
@@ -2605,26 +2393,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
-    }
-
-    private ReviewWakeEvent pendingWake(ItemRef item, @Nullable UUID event) {
-        var pending = reviewOccasions.due(Instant.now().plusSeconds(301), Integer.MAX_VALUE).stream()
-                .filter(wake -> wake.workspaceId() == item.workspaceId()
-                        && wake.itemId() == item.itemId()
-                        && Objects.equals(event, wake.eventId()))
-                .toList();
-        assertThat(pending).hasSize(1);
-        return pending.getFirst();
-    }
-
-    private List<Map<String, @Nullable Object>> sourcePublications(ItemRef item) {
-        return jdbc.queryForList(
-                "SELECT id,status FROM event_publication WHERE event_type=? AND"
-                        + " (serialized_event::jsonb->>'workspaceId')::bigint=? AND"
-                        + " (serialized_event::jsonb->>'itemId')::bigint=?",
-                ItemSourceObserved.class.getName(),
-                item.workspaceId(),
-                item.itemId());
     }
 
     @ParameterizedTest
@@ -2683,7 +2451,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({"GITHUB, false", "GITHUB, true", "GITLAB, false", "GITLAB, true"})
-    void shouldEndTheResultsOfTheParentAndReviewOnlyRecentProgressWhenASyncFindsAClosedChild(
+    void shouldNoLongerHoldTheParentResultAndReviewOnlyRecentProgressWhenASyncFindsAClosedChild(
             IdentityProviderType type, boolean old) {
         var setup = progressFixture(type, 110);
         var item = setup.item();
@@ -2706,9 +2474,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                                 item.itemId(),
                                 ScmItemEvents.ISSUE_UPDATED.value()))
                 .isEqualTo(old);
-        var ended = results.findById(current.getId()).orElseThrow();
-        assertThat(ended.getEndedAt()).isNotNull();
-        assertThat(ended.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
+        assertThat(lapsed(current)).isEqualTo(NoLongerHolds.WORK_CHANGED);
     }
 
     @ParameterizedTest
@@ -2753,7 +2519,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
                     ScmEventPayload.IssueData.from(parent),
                     Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD),
-                    expired ? null : Instant.now(),
+                    Instant.now().minus(Duration.ofHours(expired ? 7 : 0)),
                     foundBySync(setup.fixture(), type)));
         });
 
@@ -2779,7 +2545,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var holder = importRepository(
                 fixture.workspace().getId(), fixture.repository().getId());
         var item = writer.upsert(new ItemRegistration(
-                fixture.workspace().getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId(), null));
+                fixture.workspace().getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId()));
         return new ProgressFixture(fixture, child, item, parentScenario(fixture, item));
     }
 
@@ -2860,8 +2626,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long pullId = pulls.saveAndFlush(pull).getId();
         long workspaceId = fixture.workspace().getId();
         var holder = importRepository(workspaceId, fixture.repository().getId());
-        var item = writer.upsert(
-                new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pullId, holder.itemId(), null));
+        var item =
+                writer.upsert(new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pullId, holder.itemId()));
 
         confirmPublic(workspaceId);
         var preview = Objects.requireNonNull(
@@ -2905,8 +2671,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo("ITEM_NOT_VISIBLE");
 
             long unavailableId = Objects.requireNonNull(jdbc.queryForObject(
-                    "INSERT INTO item(workspace_id,kind,source_id,parent_id,created_at,connection_id,source_tool)"
-                            + " SELECT workspace_id,'scm.pull_request',?,id,?,connection_id,source_tool FROM item"
+                    "INSERT INTO item(workspace_id,kind,source_id,parent_id,created_at,source_tool)"
+                            + " SELECT workspace_id,'scm.pull_request',?,id,?,source_tool FROM item"
                             + " WHERE workspace_id=? AND id=? RETURNING id",
                     Long.class,
                     Long.MAX_VALUE,
@@ -2982,8 +2748,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 fixture.author().getId());
         ItemRef holder = importRepository(
                 fixture.workspace().getId(), fixture.repository().getId());
-        ItemRef pullRef = writer.upsert(new ItemRegistration(
-                holder.workspaceId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId(), null));
+        ItemRef pullRef = writer.upsert(
+                new ItemRegistration(holder.workspaceId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId()));
         Set<SourceKind> kinds = Set.of(
                 PullRequestContentSource.CORE,
                 PullRequestContentSource.COMMENTS,
@@ -3012,8 +2778,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
         try (var evidence = contexts.prepare(
                 snapshot,
-                new CaptureRequest(
-                        UUID.randomUUID(), UUID.randomUUID(), 0, kinds, "3.4.0", 3, null, kinds, occasion))) {
+                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, kinds, "3.4.0", 3, kinds, occasion))) {
             var captured = CapturedSourceFingerprints.of(mapper, evidence);
             assertThat(captured).isNotEmpty();
             // The sync then finishes without finding anything new: the work itself did not change.
@@ -3216,77 +2981,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldEraseAThreadOnlyCaptureOfAnApprovalEvenWithoutItsMirrorRow(boolean removeReview) throws Exception {
-        var fixture = fixture(IdentityProviderType.GITLAB);
-        var item = recordedPullRequest(fixture);
-        var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
-        var approver = users.saveAndFlush(TestUserFactory.createUser(
-                ThreadLocalRandom.current().nextLong(1, Integer.MAX_VALUE),
-                "thread-approver-" + UUID.randomUUID(),
-                fixture.provider()));
-        var approval = new PullRequestReview();
-        approval.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
-        approval.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        approval.setPullRequest(pull);
-        approval.setAuthor(approver);
-        approval.setState(PullRequestReview.State.APPROVED);
-        approval.setHtmlUrl(pull.getHtmlUrl() + "#approvals");
-        var saved = reviews.saveAndFlush(approval);
-        var work = practiceModel.work(
-                fixture.workspace(),
-                "review-thread-" + UUID.randomUUID(),
-                "chat.thread",
-                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        var job = work.job();
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
-        job = RuntimeJobTestData.save(transactions, jdbc, jobs, job);
-        var request = new CaptureRequest(
-                job.getId(), job.getRunId(), job.getAttempt(), Set.of(ReviewThreadContentSource.KIND), "3.4.0", 3);
-        evidenceFiles.beginPersonCapture(job);
-        var capturedPath = "context/review_threads.json";
-        Path file;
-        try {
-            var captured = sources.capture(sources.pin(item, null), request);
-            try (var inputs = evidenceFiles.prepare(job, new PreparedEvidence(captured.files(), null), null)) {
-                file = Objects.requireNonNull(inputs.filesOnDisk().get(capturedPath));
-                var evidence = mapper.readTree(Files.readAllBytes(file));
-                assertThat(evidence.path("reviewDecisions")
-                                .path(0)
-                                .path("nativeId")
-                                .asLong())
-                        .isEqualTo(saved.getNativeId());
-                assertThat(jdbc.queryForObject("""
-                    SELECT EXISTS(SELECT 1 FROM person_evidence_copy c,
-                        jsonb_array_elements(c.payload->'identities') p
-                        WHERE c.job_id=? AND p->>'subject'=?)
-                    """, Boolean.class, job.getId(), Long.toString(approver.getNativeId())))
-                        .isTrue();
-            }
-        } finally {
-            evidenceFiles.abortPersonCapture(job);
-        }
-        assertThat(file).exists();
-
-        if (removeReview) reviews.deleteById(Objects.requireNonNull(saved.getId()));
-        erase(fixture, approver);
-        evidenceCopies.removeErasedFolders();
-
-        assertThat(jdbc.queryForObject(
-                        "SELECT state FROM person_evidence_copy WHERE job_id=?", String.class, job.getId()))
-                .isEqualTo("ERASED");
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM review_attempt_input WHERE job_id=?", Long.class, job.getId()))
-                .isZero();
-        assertThat(file).doesNotExist();
-        var refreshed = sources.capture(sources.pin(item, null), request);
-        assertThat(mapper.readTree(Objects.requireNonNull(refreshed.files().get(capturedPath)))
-                        .path("reviewDecisions")
-                        .isEmpty())
-                .isTrue();
-    }
-
     /**
      * The database takes an erased author off the stored work (#6208), so no contributor is left to refuse it. The mark
      * on the work must refuse it instead, for each read and for a capture. Work of another person stays readable.
@@ -3312,8 +3006,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 workspaceId,
                 ScmItemEvents.ISSUE,
                 progressIssue(fixture, 42, null).getId(),
-                pull.parentId(),
-                null));
+                pull.parentId()));
         var byColleague = new Fixture(fixture.workspace(), fixture.provider(), fixture.repository(), colleague);
         var colleaguesPull = recordedPullRequest(byColleague, 44);
         var erased = new LinkedHashMap<ItemRef, SourceKind>();
@@ -3328,8 +3021,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         workspaceId,
                         ScmItemEvents.ISSUE,
                         progressIssue(byColleague, 43, null).getId(),
-                        pull.parentId(),
-                        null)),
+                        pull.parentId())),
                 IssueContentSource.CORE,
                 colleaguesPull,
                 PullRequestContentSource.CORE);
@@ -3390,82 +3082,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 pull.workspaceId(),
                 ScmItemEvents.PULL_REQUEST_REVIEW,
                 reviews.saveAndFlush(review).getId(),
-                pull.itemId(),
-                null));
-    }
-
-    /**
-     * A review that reads the repository's tree names the people on the work. The repository holds the commits of many
-     * others, whose words the review does not copy. A receipt that named them too would let the erasure of one past
-     * committer delete what other developers were told.
-     */
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldNameOnlyThePeopleOnTheWorkWhenAReviewReadsTheRepositoryTree(IdentityProviderType type) {
-        var fixture = fixture(type);
-        var item = recordedPullRequest(fixture);
-        long pull = Objects.requireNonNull(item.sourceId());
-        var committer = person(fixture, "committer");
-        var commenter = person(fixture, "commenter");
-        var onTheWork = commit(fixture, "a", committer, null);
-        jdbc.update("INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", onTheWork.getId(), pull);
-        jdbc.update(
-                """
-                INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,created_at,author_id)
-                VALUES (?,?,?,'A remark','https://example.test/comment/tree',now(),?)
-                """,
-                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
-                fixture.provider().getId(),
-                pull,
-                commenter.getId());
-        var earlier = commit(fixture, "b", person(fixture, "past-author"), person(fixture, "past-committer"));
-        jdbc.update(
-                "INSERT INTO commit_contributor(commit_id,user_id,role,name,email,ordinal) VALUES (?,?,?,?,?,1)",
-                earlier.getId(),
-                person(fixture, "past-co-author").getId(),
-                "CO_AUTHOR",
-                "Past co-author",
-                "past-co-author@example.test");
-        var work = practiceModel.work(
-                fixture.workspace(),
-                "tree-" + UUID.randomUUID(),
-                "chat.thread",
-                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        var job = work.job();
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
-        job = RuntimeJobTestData.save(transactions, jdbc, jobs, job);
-        var request = new CaptureRequest(
-                job.getId(),
-                job.getRunId(),
-                job.getAttempt(),
-                Set.of(
-                        PullRequestContentSource.CORE,
-                        GeneralReviewCommentContentSource.KIND,
-                        ReviewThreadContentSource.KIND,
-                        RepositoryTreeContentSource.KIND),
-                "3.4.0",
-                3);
-
-        evidenceFiles.beginPersonCapture(job);
-        try {
-            var captured = sources.capture(sources.pin(item, null), request);
-            evidenceFiles
-                    .prepare(job, new PreparedEvidence(captured.files(), null), null)
-                    .close();
-        } finally {
-            evidenceFiles.abortPersonCapture(job);
-        }
-
-        assertThat(jdbc.queryForList("""
-            SELECT p->>'subject' FROM person_evidence_copy c, jsonb_array_elements(c.payload->'identities') p
-            WHERE c.job_id=? AND c.state='READY'
-            """, String.class, job.getId()))
-                .containsExactlyInAnyOrder(
-                        Long.toString(fixture.author().getNativeId()),
-                        Long.toString(committer.getNativeId()),
-                        Long.toString(commenter.getNativeId()));
+                pull.itemId()));
     }
 
     /** A person can be linked on the commit or on its contributor row. The same commit in a fork has its own links. */
@@ -3586,9 +3203,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             jdbc.update(
                     "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", commit.getId(), pull);
 
-        assertThat(contributorQueries.diffContributors(pull))
+        assertThat(workPeople.usersOf(pull, Part.COMMIT_AUTHOR, Part.COMMITTER))
                 .containsExactlyInAnyOrder(author.getId(), committer.getId(), coAuthor.getId(), both.getId());
-        assertThat(contributorQueries.diffAuthors(pull))
+        assertThat(workPeople.usersOf(pull, Part.COMMIT_AUTHOR))
                 .containsExactlyInAnyOrder(author.getId(), coAuthor.getId(), both.getId());
     }
 
@@ -3635,8 +3252,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         pull = pulls.saveAndFlush(pull);
         ItemRef holder = importRepository(
                 fixture.workspace().getId(), fixture.repository().getId());
-        return writer.upsert(new ItemRegistration(
-                holder.workspaceId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId(), null));
+        return writer.upsert(
+                new ItemRegistration(holder.workspaceId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId()));
     }
 
     private Fixture fixture(IdentityProviderType type) {

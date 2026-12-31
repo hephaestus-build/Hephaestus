@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubManifest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabManifest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.List;
 import java.util.Optional;
@@ -25,13 +26,13 @@ public final class ScmLabelFixtures {
             when(index.find(ref.workspaceId(), ref.itemId()))
                     .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ref, false, 1L)));
         }
-        return new ScmItemAccess(index, mock(ScmItemQueryRepository.class), manifests(), descriptors());
+        return new ScmItemAccess(
+                index, mock(ScmItemQueryRepository.class), mock(StoredWorkReader.class), manifests(), descriptors());
     }
 
     static ItemDescriptorRegistry descriptors() {
         return new ItemDescriptorRegistry(List.of(
                 new RepositoryItemDescriptor(),
-                new FileItemDescriptor(),
                 new IssueItemDescriptor(),
                 new PullRequestItemDescriptor(),
                 new PullRequestReviewItemDescriptor()));

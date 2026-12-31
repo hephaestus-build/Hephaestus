@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
@@ -53,7 +52,7 @@ class FeedbackAdmissionReasonsTest {
     private final ReviewSnapshot snapshot = new ReviewSnapshot(
             reviewId,
             1,
-            new ItemRef(1, 3, new ItemKind("scm.pull_request"), 42L, null, null),
+            new ItemRef(1, 3, new ItemKind("scm.pull_request"), 42L, null),
             ReviewKind.ITEM,
             null,
             ReviewOrigin.EVENT,
@@ -63,8 +62,7 @@ class FeedbackAdmissionReasonsTest {
                     8,
                     DefinitionTestFixtures.definition(),
                     "v6:" + "a".repeat(64),
-                    new ReviewMethod(6, "a".repeat(64), List.of()),
-                    PracticeLevel.ITEM)));
+                    new ReviewMethod(6, "a".repeat(64), List.of()))));
     private final Result current = Result.builder()
             .id(UUID.randomUUID())
             .workspaceId(1)
@@ -72,7 +70,8 @@ class FeedbackAdmissionReasonsTest {
             .practiceId(5)
             .practiceVersionId(8L)
             .itemId(3)
-            .developerId(7L)
+            .aboutAccountId(7L)
+            .aboutRole("AUTHOR")
             .outcome(ResultOutcome.NOT_MET)
             .evidenceVersion((short) 1)
             .summary("Add a focused test.")
@@ -102,8 +101,7 @@ class FeedbackAdmissionReasonsTest {
         when(practices.versions(1, Set.of(8L))).thenReturn(Map.of(8L, version));
         when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(version)));
         when(previous.find(1, 7, 5L, null, now, null)).thenReturn(Optional.empty());
-        when(queries.findPageSupport(anyLong(), anyLong(), anyLong(), any(), any()))
-                .thenReturn(List.of(current));
+        when(queries.findPageSupport(anyLong(), anyLong(), anyLong(), any())).thenReturn(List.of(current));
     }
 
     @Test
@@ -112,8 +110,7 @@ class FeedbackAdmissionReasonsTest {
                 .recordedAt(now.minusSeconds(100 * 86400L))
                 .build();
         var historical = resultBuilder(current).id(UUID.randomUUID()).itemId(4).build();
-        when(queries.findPageSupport(anyLong(), anyLong(), anyLong(), any(), any()))
-                .thenReturn(List.of(historical));
+        when(queries.findPageSupport(anyLong(), anyLong(), anyLong(), any())).thenReturn(List.of(historical));
         when(gate.evaluateComposition(any(), anyLong(), anyList(), any())).thenAnswer(call -> {
             List<Result> rows = call.getArgument(2);
             boolean allowed = rows.equals(List.of(about));

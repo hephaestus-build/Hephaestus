@@ -31,7 +31,6 @@ class PracticeDefinitionTest extends BaseUnitTest {
                         "reviewedBy",
                         "criteria",
                         "script",
-                        "scan",
                         "lineNotes",
                         "guidance");
         assertThat(mapper.treeToValue(json, PracticeDefinition.class)).isEqualTo(definition);
@@ -50,7 +49,6 @@ class PracticeDefinitionTest extends BaseUnitTest {
                 new ReviewedBy(ReviewedByKind.NOBODY, null, List.of()),
                 "Follow the team guidance.",
                 null,
-                null,
                 false,
                 new PracticeGuidance(null, null, null, null, null));
         assertThat(definition.about()).isNull();
@@ -62,7 +60,8 @@ class PracticeDefinitionTest extends BaseUnitTest {
         var mapper = JsonMapper.builder().build();
         var json = mapper.valueToTree(DefinitionTestFixtures.definition());
         if (!(json instanceof ObjectNode object)) throw new IllegalStateException();
-        for (String field : List.of("signals", "subject", "practiceScript", "groupSlug", "automatedReviewPolicy")) {
+        for (String field :
+                List.of("signals", "subject", "practiceScript", "groupSlug", "automatedReviewPolicy", "scan")) {
             var invalid = object.deepCopy();
             invalid.put(field, "removed");
             assertThatThrownBy(() -> mapper.treeToValue(invalid, PracticeDefinition.class))
@@ -91,7 +90,6 @@ class PracticeDefinitionTest extends BaseUnitTest {
                 original.reviewedBy(),
                 criteria,
                 script,
-                null,
                 true,
                 original.guidance());
         assertThat(definition.criteria()).isEqualTo(criteria);
@@ -102,7 +100,7 @@ class PracticeDefinitionTest extends BaseUnitTest {
     void shouldRejectMissingRequiredNullableKeysAndDuplicatedStateValues() {
         var mapper = JsonMapper.builder().build();
         var json = (ObjectNode) mapper.valueToTree(DefinitionTestFixtures.definition());
-        for (String field : List.of("about", "script", "scan", "appliesWhen")) {
+        for (String field : List.of("about", "script", "appliesWhen")) {
             var invalid = json.deepCopy();
             invalid.remove(field);
             assertThatThrownBy(() -> mapper.treeToValue(invalid, PracticeDefinition.class))

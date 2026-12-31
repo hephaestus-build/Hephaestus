@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
+import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
@@ -12,11 +12,14 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Set;
@@ -39,6 +42,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
 
     private final SlackMessageRepository slackMessageRepository;
     private final SlackThreadRepository slackThreadRepository;
+    private final SlackThreadRemoval threadRemoval;
     private final SlackMonitoredChannelRepository slackMonitoredChannelRepository;
     private final SlackChannelConsentEventRepository consentEvents;
     private final ConversationEntryService conversationEntries;
@@ -47,6 +51,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
     private final AgentActions actions;
     private final StoredEvents events;
     private final SlackPersonalContextGrantRepository personalContext;
+    private final ToolDisconnects mentors;
 
     @Override
     public boolean covers(IntegrationKind kind) {
@@ -81,6 +86,13 @@ public class SlackDataEraser implements ConnectionDataErasure {
             throw new IllegalStateException(
                     "The Slack rows of workspace " + ref.workspaceId() + " go only under its context fence");
         eraseRows(ref.workspaceId());
+        // Without a team, no message was admitted over this connection.
+        String team = ref.providerAccountId();
+        if (team != null) mentors.forgetTool(ref.workspaceId(), team);
+        // An answer or a note can repeat a channel message that a tool showed.
+        consentEvents
+                .findFirstActiveTime(ref.workspaceId())
+                .ifPresent(since -> mentors.forgetLooks(ref.workspaceId(), since));
         log.info("slack.audit: erase — cleared ingested Slack content and consent for workspace={}", ref.workspaceId());
         return ErasureProgress.DONE;
     }
@@ -101,7 +113,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
     private void eraseRows(long workspaceId) {
         events.deleteForDisconnect(workspaceId, IntegrationKind.SLACK);
         slackMessageRepository.deleteByWorkspaceId(workspaceId);
-        slackThreadRepository.deleteByWorkspaceId(workspaceId);
+        threadRemoval.remove(workspaceId, slackThreadRepository.findIdsByWorkspaceId(workspaceId));
         slackMonitoredChannelRepository.deleteByWorkspaceId(workspaceId);
         conversationEntries.redactSlackEntries(workspaceId);
         // The tool results that could have copied a channel message go with the messages they copied.
@@ -116,6 +128,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
         var _ = personalContext.deleteByWorkspaceId(workspaceId);
         // Last: an attempt holds the row that it serves and then waits for its action.
         actions.eraseKinds(
-                workspaceId, List.of(ActionKind.SLACK_NOTICE, ActionKind.SLACK_JOIN, ActionKind.SLACK_CONSENT));
+                workspaceId,
+                List.of(SlackMessageAdapter.NOTICE, SlackChannelJoinActions.KIND, SlackMessageAdapter.CONSENT));
     }
 }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { rmSync } from "node:fs";
 import {
 	copyFile,
 	cp,
@@ -14,7 +15,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { after as afterTests, test } from "node:test";
+import { test } from "node:test";
 
 import { parse } from "yaml";
 
@@ -314,7 +315,7 @@ const chartChannelImages = (omit?: string): Record<string, string> =>
 	Object.fromEntries(
 		(
 			[
-				["HEPHAESTUS_IMAGE_AGENT", `ghcr.io/hephaestus-build/agent@sha256:${"1".repeat(64)}`],
+				["HEPHAESTUS_IMAGE_RUNTIME", `ghcr.io/hephaestus-build/runtime@sha256:${"1".repeat(64)}`],
 				["HEPHAESTUS_IMAGE_SERVER", `ghcr.io/hephaestus-build/server@sha256:${"2".repeat(64)}`],
 				[
 					"HEPHAESTUS_IMAGE_VICTORIA_METRICS",
@@ -942,9 +943,10 @@ interface ReleaseCheckout {
 }
 
 const releaseCheckouts = new Map<string, ReleaseCheckout>();
-afterTests(async () => {
+// This file awaits its tests, so Node runs a file-level `after` hook before the later tests make their checkouts.
+process.once("exit", () => {
 	for (const { directory } of releaseCheckouts.values()) {
-		await rm(directory, { recursive: true, force: true });
+		rmSync(directory, { recursive: true, force: true });
 	}
 });
 
@@ -998,7 +1000,7 @@ async function releaseCheckout(
 	await writeFile(
 		path.join(checkout, "security/release-images.json"),
 		JSON.stringify({
-			images: ["webapp", "server", "agent", "postgres"],
+			images: ["webapp", "server", "runtime", "postgres"],
 			upstream: [
 				{
 					name: "victoria-metrics",
@@ -2379,6 +2381,7 @@ for (const failure of [
 	"completed before record",
 	"failed migration",
 	"sandboxes disabled",
+	"no sandbox values",
 	"verification",
 	"apply",
 	"pending",
@@ -2414,6 +2417,7 @@ for (const failure of [
 					HELM_VALUES:
 						'{"server":{"replicas":1,"stopped":true},"sandbox":{"enabled":false,"namespace":""}}',
 				},
+				"no sandbox values": { HELM_VALUES: '{"server":{"replicas":1,"stopped":true}}' },
 				verification: { FAIL_CHART_VERIFY: "1" },
 				apply: { FAIL_HELM: "1" },
 				pending: { HELM_STATUS: "pending-upgrade" },
@@ -2443,6 +2447,7 @@ for (const failure of [
 			if (
 				failure === "none" ||
 				failure === "sandboxes disabled" ||
+				failure === "no sandbox values" ||
 				failure === "completed before record" ||
 				failure === "reload" ||
 				failure === "unitcopy"

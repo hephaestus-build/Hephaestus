@@ -132,10 +132,10 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         long issueId = storedIssues.save(issue).getId();
         for (var scope : Set.of(workspace, elsewhere)) {
             var parent = itemWriter.importRoot(
-                    new ItemRegistration(scope.getId(), ScmItemEvents.REPOSITORY, project.getId(), null, null),
+                    new ItemRegistration(scope.getId(), ScmItemEvents.REPOSITORY, project.getId(), null),
                     source(scope, project));
             var item = itemWriter.upsert(
-                    new ItemRegistration(scope.getId(), ScmItemEvents.ISSUE, issueId, parent.itemId(), null));
+                    new ItemRegistration(scope.getId(), ScmItemEvents.ISSUE, issueId, parent.itemId()));
             var summary =
                     RetainedFeedbackTestData.onWork(jdbc, feedback, item, recipientAccountId, FeedbackState.DELIVERED);
             copy(summary, FeedbackCopyKind.SUMMARY, "gid://gitlab/Note/" + scope.getId(), null);
@@ -367,10 +367,10 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     private ItemRef imported(Workspace scope, PullRequest work) {
         var project = work.requireRepository();
         var parent = itemWriter.importRoot(
-                new ItemRegistration(scope.getId(), ScmItemEvents.REPOSITORY, project.getId(), null, null),
+                new ItemRegistration(scope.getId(), ScmItemEvents.REPOSITORY, project.getId(), null),
                 source(scope, project));
         return itemWriter.upsert(
-                new ItemRegistration(scope.getId(), ScmItemEvents.PULL_REQUEST, work.getId(), parent.itemId(), null));
+                new ItemRegistration(scope.getId(), ScmItemEvents.PULL_REQUEST, work.getId(), parent.itemId()));
     }
 
     private Feedback save(Workspace scope, PullRequest work, FeedbackState state) {

@@ -7,9 +7,8 @@ import java.util.Set;
 
 /**
  * A call permit waits in its pool's queue, holds a grant while its call runs, and closes when the call's transport
- * ends. Removing an abandoned or pruned row is not a transition. {@code LlmCallPermitRepository} writes every move as
- * one atomic native statement whose {@code WHERE} names the legal source state; {@code LlmCallPermitSqlTest} holds
- * those statements to this table.
+ * ends. {@link LlmCallPoolRepository} writes and deletes only waiting permits: an earlier release wrote the other
+ * states.
  */
 public enum LlmCallPermitState implements Lifecycle<LlmCallPermitState> {
     WAITING,

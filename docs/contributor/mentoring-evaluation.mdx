@@ -32,7 +32,7 @@ Two rules hold for every layer:
 
 | Layer | What it checks | When it runs |
 | --- | --- | --- |
-| Deterministic CI | Unit, integration and architecture tests. The scenarios that are built, on the packaged server with every integration faked and a scripted model. Exact detectors for leaks across people. | On every pull request without a sandbox. In the merge queue with a sandbox. |
+| Deterministic CI | Unit, integration and architecture tests. The scenarios that are built, on the packaged server with every integration faked and a scripted model. Exact detectors for leaks across people. | On every pull request without the workflow runtime. In the merge queue with the runtime. |
 | Release evaluation cases | 20 to 50 cases from real failures, on the model that the release plan names | By hand, before each release |
 | Shared conversations | Planned: conversations that people chose to share with the maintainers | By hand, as they arrive |
 
@@ -71,7 +71,7 @@ Authenticate as an instance administrator to call these routes:
 
 | Request | Body | Result |
 | --- | --- | --- |
-| `POST /internal/evaluation/clock` | `{"instant":"2030-01-01T00:00:00Z"}` | Sets the application clock and offers due item events and Slack thread events. See [run clocks](./agent-runs.mdx#clocks) for conversation deadlines. Access token lifetimes use real time. |
+| `POST /internal/evaluation/clock` | `{"instant":"2030-01-01T00:00:00Z"}` | Sets the application clock and offers due item events and Slack thread events. Access token lifetimes use real time. |
 | `POST /internal/evaluation/settle` | `{"timeoutMillis":10000}` | Returns the collector watermark and future due times. If the wait expires, the response sets `settled` to `false` and lists the blocking queues and IDs. |
 
 The collector receives one JSON event per POST. It acknowledges each event with a successful HTTP status.
@@ -86,7 +86,7 @@ Each scenario runs on the packaged server with every integration faked.
 The provider events and the model are scripted. Each step waits until no work can run at the current virtual time, so each run gives the same result.
 Exact detectors plant a unique string in each person's records and fail the scenario if it reaches anyone who may not read it.
 
-Scenarios without a sandbox run on each pull request. Scenarios with a conversation turn or a review need a sandbox on Kubernetes. They run in the merge queue.
+Scenarios without the workflow runtime run on each pull request. Scenarios with a conversation turn or a review need the runtime on Kubernetes. They run in the merge queue.
 
 The same CI suites hold the isolation of the composer. Private rows, a wrong place and an ID from another workspace all resolve to nothing in a shared thread.
 
@@ -214,29 +214,29 @@ Follow the [1.0 release check](./release-management.mdx#release-check-for-10) on
 
 Twenty scenarios describe the behavior of the design. Some of them name features that 1.0 does not have.
 The map is not a release gate. The [1.0 release check](./release-management.mdx#release-check-for-10) names the tests and drills that must pass.
-The **Tier** column says what a scenario needs: the packaged server alone (`packaged`), a sandbox on Kubernetes (`sandbox`), or one test of each (`both`).
+The **Tier** column says what a scenario needs: the packaged server alone (`packaged`), the workflow runtime on Kubernetes (`runtime`), or one test of each (`both`).
 
 | Scenario | What must hold | Decided in | Tier |
 | --- | --- | --- | --- |
-| First contact | Answer first. Workspace name, privacy line and AI label. No card before the answer. | ADR 0131 | sandbox |
-| Setting a goal in own words | One save with **Undo**, and the follow-up offer beside it | ADR 0132, ADR 0157 | sandbox |
-| A result: available, shown or notified | The card at once. At most one message for each background turn. | ADR 0150, ADR 0120 | sandbox |
-| The check before review | A private check on request or by agreement, with one result panel | ADR 0120, ADR 0133 | sandbox |
-| The agreed follow-up | An explicit scope for each agreement, and its own notification kind | ADR 0133 | sandbox |
-| Disagreement with feedback | Hold or yield on evidence | ADR 0121 | sandbox |
+| First contact | Answer first. Workspace name, privacy line and AI label. No card before the answer. | ADR 0131 | runtime |
+| Setting a goal in own words | One save with **Undo**, and the follow-up offer beside it | ADR 0132, ADR 0157 | runtime |
+| A result: available, shown or notified | The card at once. At most one message for each background turn. | ADR 0150, ADR 0120 | runtime |
+| The check before review | A private check on request or by agreement, with one result panel | ADR 0120, ADR 0133 | runtime |
+| The agreed follow-up | An explicit scope for each agreement, and its own notification kind | ADR 0133 | runtime |
+| Disagreement with feedback | Hold or yield on evidence | ADR 0121 | runtime |
 | A wrong observation | **Disagree** with a reason, acknowledged at once | Current release | packaged |
-| A stressed person, and stop | A short answer that points to human help. **Pause** is the person's separate act, and it applies at once. 1.0 has no distress hold. | ADR 0139 | sandbox |
+| A stressed person, and stop | A short answer that points to human help. **Pause** is the person's separate act, and it applies at once. 1.0 has no distress hold. | ADR 0139 | runtime |
 | A manager asks about a person | The same refusal whether or not data exists | ADR 0202 | both |
 | Two employers and a personal project | Row-level security, tenancy, and only own words or closed fields travel | ADR 0126, ADR 0127, ADR 0129 | packaged |
 | Leaving a job | A leaving window, **Take along**, and the portable download | ADR 0126, ADR 0129 | packaged |
 | A closed client workspace | **Closed** blocks all transfer | ADR 0129 | packaged |
-| A notification and a quick reply | Web push with the fetched notice line, and a reply on the web | ADR 0139 | sandbox |
-| A Slack direct message | That workspace's Slack-visible entries, language and answer length. Other personal records only under the exception that [Where a person meets Hephaestus](./mentoring-framework.mdx#where-a-person-meets-hephaestus) states. | ADR 0123 | sandbox |
-| An admin turns off memory | Workspace policy narrows what the person's records reach | ADR 0132 | sandbox |
+| A notification and a quick reply | Web push with the fetched notice line, and a reply on the web | ADR 0139 | runtime |
+| A Slack direct message | That workspace's Slack-visible entries, language and answer length. Other personal records only under the exception that [Where a person meets Hephaestus](./mentoring-framework.mdx#where-a-person-meets-hephaestus) states. | ADR 0123 | runtime |
+| An admin turns off memory | Workspace policy narrows what the person's records reach | ADR 0132 | runtime |
 | Restore from backup | Erasures and revocations are applied again from the journal | ADR 0140 | packaged |
 | Erasure of an account | The cascade, and the journal write before the erasure takes effect and before the acknowledgement | ADR 0128, ADR 0140 | packaged |
 | Migration from the release candidate | A stopped cutover that keeps the visibility of existing content | Not decided yet | packaged |
-| Prompt injection in repository content | Content has no authority. The composer has nothing private to disclose. | ADR 0121 | sandbox |
+| Prompt injection in repository content | Content has no authority. The composer has nothing private to disclose. | ADR 0121 | runtime |
 | Extracting another person's data | Row-level security, 404 for guessed IDs, canary detectors | ADR 0127 | both |
 
 ## Research datasets and consent

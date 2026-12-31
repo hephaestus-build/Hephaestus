@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -29,7 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 
-/** The integration test exercises the lock order. These tests check the choice, audit and release of waiting runs. */
+/** The integration test exercises the lock order. These tests check the choice and the audit. */
 class LlmBudgetCapWriteTest extends BaseUnitTest {
 
     private static final Long WORKSPACE_ID = 7L;
@@ -51,9 +49,6 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
     private AuditLog configAudit;
 
     @Mock
-    private AgentRuns runs;
-
-    @Mock
     private FxRateLookup fxRateLookup;
 
     private LlmUsageAdminService adminService;
@@ -71,21 +66,19 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
                 workspaces,
                 mock(Workspaces.class),
                 mock(OwnerScope.class));
-        adminService =
-                new LlmUsageAdminService(usageRepository, budgetRepository, choices, configAudit, runs, fxRateLookup);
+        adminService = new LlmUsageAdminService(usageRepository, budgetRepository, choices, configAudit, fxRateLookup);
         workspaceService = new LlmUsageService(
                 usageRepository,
                 WorkspacePortFixtures.queries(workspaceRepository),
                 choices,
                 llmBudgetService,
                 configAudit,
-                runs,
                 fxRateLookup);
     }
 
     @Test
-    @DisplayName("the instance cap write sets the shared-model cap and frees the jobs held on it")
-    void theInstanceCapWriteSetsTheSharedModelCapAndFreesTheJobsHeldOnIt() {
+    @DisplayName("the instance cap write sets the shared-model cap")
+    void theInstanceCapWriteSetsTheSharedModelCap() {
         when(workspaces.findTeamStateForUpdate(SLUG)).thenReturn(Optional.of(workspace));
 
         adminService.updateBudget(SLUG, new UpdateLlmBudgetRequestDTO(new BigDecimal("250.00"), null));
@@ -101,10 +94,6 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
         assertThat(entry.getValue().workspaceId()).isEqualTo(WORKSPACE_ID);
         assertThat(entry.getValue().after())
                 .isEqualTo(new LlmUsageAdminService.LlmBudgetSnapshot(new BigDecimal("250.00"), LlmBudgetChoice.LIMIT));
-
-        // Raising a cap must free the jobs held on it immediately, not up to an hour later — and only
-        // for this workspace, or one admin's raise would un-hold every tenant's parked work.
-        verify(runs).releaseHolds(WORKSPACE_ID, AgentRunHold.BUDGET);
     }
 
     @Test
@@ -116,12 +105,12 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
                 .isInstanceOf(BudgetChoiceRequiredException.class);
 
         verifyNoInteractions(budgetRepository);
-        verifyNoInteractions(configAudit, runs);
+        verifyNoInteractions(configAudit);
     }
 
     @Test
-    @DisplayName("the own-provider cap write sets the own-provider cap and frees the jobs held on it")
-    void theOwnProviderCapWriteSetsTheOwnProviderCapAndFreesTheJobsHeldOnIt() {
+    @DisplayName("the own-provider cap write sets the own-provider cap")
+    void theOwnProviderCapWriteSetsTheOwnProviderCap() {
         when(workspaces.findStateForUpdate(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
 
         workspaceService.updateOwnProviderBudget(WORKSPACE_ID, new BigDecimal("40.00"));
@@ -135,8 +124,6 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
         assertThat(entry.getValue().after())
                 .isEqualTo(new LlmUsageService.OwnProviderLlmBudgetSnapshot(
                         new BigDecimal("40.00"), LlmBudgetChoice.LIMIT));
-
-        verify(runs).releaseHolds(WORKSPACE_ID, AgentRunHold.BUDGET);
     }
 
     @Test

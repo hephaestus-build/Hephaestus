@@ -155,7 +155,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	WORK_AND_PRACTICE_CHANGED:
 		"Both the work and the practice changed before Hephaestus could send this feedback.",
 	SOURCE_BRANCH_MISSING: "The open merge request’s source branch is missing.",
-	REVIEW_CANCELLED: "The review was cancelled before another write could start.",
+	REVIEW_CANCELLED: "The review was canceled before another write could start.",
 	VOLUME_CAPPED: "Over the limit on how much feedback one person gets from a single review.",
 	PRACTICE_REQUIRES_APPROVAL: "This feedback is waiting for a workspace admin to approve it.",
 	BACKFILL_QUIET: "Found while reviewing past work, which is measured but never sent.",

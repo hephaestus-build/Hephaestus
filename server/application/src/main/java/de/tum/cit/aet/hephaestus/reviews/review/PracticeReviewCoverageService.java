@@ -2,21 +2,18 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -31,51 +28,41 @@ public class PracticeReviewCoverageService {
     static final int ESTIMATE_WINDOW_DAYS = 30;
     private final ReviewSettingsRepository settings;
     private final ReviewRepositorySelection targets;
-    private final RepositoryMonitorQuery monitorQuery;
-    private final RepositoryMonitorCommands monitorCommands;
+    private final RepositoryMonitors monitors;
     private final WorkItems items;
     private final MonitoredRepositoryQuery monitored;
     private final MembershipReviewSelection selections;
     private final ProductItemQuery productItems;
-    private final ActingItems acting;
 
     private Map<Long, Long> indexedByMonitor(long workspaceId) {
         return monitored.repositories(workspaceId).values().stream()
                 .collect(Collectors.toMap(ref -> ref.monitorId(), ref -> ref.repositoryItemId()));
     }
 
-    /** A choice for a repository counts for the connection that reviews there, whichever import an admin selected. */
-    private Map<Long, Long> reviewedByMonitor(long workspaceId) {
-        var replaced = acting.replacedRepositories(workspaceId);
-        return monitored.repositories(workspaceId).values().stream()
-                .collect(Collectors.toMap(
-                        ref -> ref.monitorId(),
-                        ref -> replaced.getOrDefault(ref.repositoryItemId(), ref.repositoryItemId())));
-    }
-
     public Map<String, List<String>> generatedPaths(ReviewWorkspace workspace) {
         var indexed = indexedByMonitor(workspace.id());
-        return monitorQuery.repositorySettings(workspace.id()).stream()
+        return monitors.ofWorkspace(workspace.id()).stream()
                 .filter(m -> indexed.containsKey(m.id()) && !m.generatedPaths().isEmpty())
                 .collect(Collectors.toUnmodifiableMap(
                         m -> Long.toString(Objects.requireNonNull(indexed.get(m.id()))),
-                        m -> List.copyOf(m.generatedPaths())));
+                        RepositoryMonitor::generatedPaths));
     }
 
     @Transactional
     public void patchGeneratedPaths(ReviewWorkspace workspace, Map<String, List<String>> requested) {
         var indexed = monitored.repositories(workspace.id());
-        var monitors = monitorQuery.repositorySettings(workspace.id()).stream()
-                .collect(Collectors.toMap(RepositoryMonitorQuery.RepositorySettings::id, Function.identity()));
+        var stored = monitors.ofWorkspace(workspace.id()).stream()
+                .map(RepositoryMonitor::id)
+                .collect(Collectors.toSet());
         var validated = new HashMap<Long, List<String>>();
         requested.forEach((key, patterns) -> {
             long itemId = positiveId(key);
             var repository = indexed.get(itemId);
-            if (repository == null || !monitors.containsKey(repository.monitorId()))
+            if (repository == null || !stored.contains(repository.monitorId()))
                 throw new InvalidReviewScopeException("Select a repository this workspace monitors.");
             validated.put(repository.monitorId(), GeneratedPaths.normalize(patterns));
         });
-        monitorCommands.patchGeneratedPaths(workspace.id(), validated);
+        monitors.patchGeneratedPaths(workspace.id(), validated);
     }
 
     public static long positiveId(String value) {
@@ -93,7 +80,7 @@ public class PracticeReviewCoverageService {
     }
 
     public WorkspaceReviewScope scope(ReviewWorkspace workspace) {
-        var repositories = targets.indexedTargets(workspace.id(), reviewedByMonitor(workspace.id()));
+        var repositories = targets.indexedTargets(workspace.id(), monitored.itemsByMonitor(workspace.id()));
         List<Long> selected = selections.selectedAccountIds(workspace.id());
         var s = settings.modes(workspace.id()).orElseThrow();
         return new WorkspaceReviewScope(s.repositories(), s.people(), repositories, selected);
@@ -115,28 +102,14 @@ public class PracticeReviewCoverageService {
 
     public WorkspaceReviewScope fromWire(long workspaceId, WorkspaceReviewScopeDTO dto) {
         var indexed = monitored.repositories(workspaceId);
-        var replaced = acting.replacedRepositories(workspaceId);
-        var selected = new LinkedHashMap<Long, List<String>>();
         var repositories = new ArrayList<ReviewRepositoryTarget>();
         for (var target : dto.selectedRepositories()) {
             long itemId = positiveId(target.repositoryItemId());
             if (!indexed.containsKey(itemId))
                 throw new InvalidReviewScopeException("Select a repository this workspace monitors.");
-            var reviewed = replaced.get(itemId);
             // The scope itself refuses a repository that is selected twice.
-            if (reviewed == null) repositories.add(new ReviewRepositoryTarget(itemId, target.baseBranches()));
-            else selected.merge(reviewed, target.baseBranches(), ReviewRepositorySelection::both);
+            repositories.add(new ReviewRepositoryTarget(itemId, target.baseBranches()));
         }
-        selected.forEach((itemId, branches) -> {
-            var own = repositories.stream()
-                    .filter(target -> target.repositoryItemId() == itemId)
-                    .findFirst();
-            own.ifPresent(repositories::remove);
-            repositories.add(new ReviewRepositoryTarget(
-                    itemId,
-                    own.map(target -> ReviewRepositorySelection.both(target.baseBranches(), branches))
-                            .orElse(branches)));
-        });
         return new WorkspaceReviewScope(
                 dto.repositories(),
                 dto.people(),
@@ -146,19 +119,12 @@ public class PracticeReviewCoverageService {
                         .toList());
     }
 
-    public boolean admitsRepositoryItem(ReviewWorkspace workspace, long itemId) {
-        var repository = monitored.repositories(workspace.id()).get(itemId);
-        return repository != null
-                && !acting.replacedRepositories(workspace.id()).containsKey(itemId)
-                && scope(workspace).admitsRepository(itemId, null, false);
-    }
-
     public PracticeReviewScopeSummaryDTO summary(ReviewWorkspace workspace, int volume) {
         return summary(workspace, scope(workspace), volume);
     }
 
     private PracticeReviewScopeSummaryDTO summary(ReviewWorkspace workspace, WorkspaceReviewScope scope, int volume) {
-        int monitored = monitorQuery.repositorySettings(workspace.id()).size();
+        int monitored = monitors.ofWorkspace(workspace.id()).size();
         // Every person the scope can hold, as the members list marks them. Their own settings are private.
         var selectable = selections.selectableAccountIds(workspace.id());
         return new PracticeReviewScopeSummaryDTO(
@@ -216,7 +182,7 @@ public class PracticeReviewCoverageService {
 
     /**
      * Whether the review scope covers the repository and the base branch of work that is already under review, as both
-     * are now. Work without a base branch, such as an issue or a repository under a scan, needs only its repository.
+     * are now. Work without a base branch, such as an issue, needs only its repository.
      * Work that cannot be read stays covered: that is no scope decision, and the capture and the feedback gate name the
      * reason.
      */
@@ -226,7 +192,6 @@ public class PracticeReviewCoverageService {
         if (repository == null || scope.admitsRepository(repository, null, true)) return true;
         if (!scope.admitsRepository(repository, null, false)) return false;
         var work = productItems.find(workspaceId, itemId).orElse(null);
-        // A pin of a repository or a file fetches its mirror, which no transaction may do.
         if (work == null || !ReviewPlanner.hasBaseBranch(work.kind())) return true;
         try {
             String branch = productItems.pin(work, null).state().get("baseBranch");

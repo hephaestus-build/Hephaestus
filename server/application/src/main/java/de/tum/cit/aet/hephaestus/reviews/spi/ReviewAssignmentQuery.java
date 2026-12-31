@@ -24,7 +24,7 @@ public interface ReviewAssignmentQuery {
      * Who a retained assignment was about, for history only: the item and the developer its review row names. Unlike
      * {@link #find}, it needs no executable practice version, so a retired practice still has its history.
      *
-     * @param people the people the review attributed the item to; {@code null} for a scan, or where the review
+     * @param people the people the review attributed the item to; {@code null} where the review
      *     attributed it to nobody
      */
     record Retained(ReviewAssignmentId id, ItemRef item, List<Long> people) {}
@@ -54,7 +54,7 @@ public interface ReviewAssignmentQuery {
      *
      * @param stopReason why the review stopped; {@code null} where it recorded none
      * @param counts {@code null} where one of the item's assignments in the review cannot say whose work it was, so a
-     *     count could miss the developer's own, or where none of them names the developer; also for a scan
+     *     count could miss the developer's own, or where none of them names the developer
      */
     record Recorded(
             ReviewStatus status,

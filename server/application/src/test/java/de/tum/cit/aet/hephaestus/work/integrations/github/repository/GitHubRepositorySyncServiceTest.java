@@ -23,13 +23,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSy
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlTestMapper;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore.Result;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeFilter;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
@@ -214,9 +212,8 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
         verifyNoInteractions(repositories, organizations);
     }
 
-    @ParameterizedTest
-    @CsvSource({"Organization,false", "User,true"})
-    void shouldPersistRepositoryWhenMonitoredIdentityMatches(String owner, boolean ownedByPerson) {
+    @Test
+    void shouldPersistRepositoryWhenMonitoredIdentityMatches() {
         var repositories = mock(RepositoryObservationStore.class);
         var organizations = mock(OrganizationRepository.class);
         when(repositories.observe(any(), any())).thenReturn(new Result(true, new Repository()));
@@ -224,17 +221,15 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                 {"data":{"repository":{"databaseId":123,"name":"project","nameWithOwner":"course/project",
                 "url":"https://github.com/course/project","isPrivate":false,"isArchived":false,
                 "isDisabled":false,
-                "owner":{"__typename":"%s","databaseId":33,"login":"course"}}}}
-                """.formatted(owner), repositories, organizations);
+                "owner":{"__typename":"Organization","databaseId":33,"login":"course"}}}}
+                """, repositories, organizations);
 
         assertThat(service.syncRepository(7L, "course/project", 100L, 123L, unmonitoredRead()))
                 .isPresent();
 
         var observation = ArgumentCaptor.forClass(RepositoryObservationStore.Observation.class);
         verify(repositories).observe(eq(unmonitoredRead()), observation.capture());
-        assertThat(observation.getValue().patch())
-                .containsEntry("name_with_owner", "course/project")
-                .containsEntry("owned_by_person", ownedByPerson);
+        assertThat(observation.getValue().patch()).containsEntry("name_with_owner", "course/project");
         verify(organizations).upsert(33L, 100L, "course", "course", null, null);
     }
 

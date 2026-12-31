@@ -49,11 +49,16 @@ public enum RateLimit {
      * return from the provider spend it too.
      */
     OPEN_REQUEST("open-request", Key.ACCOUNT_OR_NETWORK, Outage.ALLOW, Refusal.COUNTED),
+    /**
+     * The pages of work, reviews and feedback. Such a page asks again every few seconds while a review runs, and an
+     * answer can ask Slack whether the reader may still see a channel.
+     */
+    WORK_READ("work-read", Key.ACCOUNT, Outage.ALLOW),
     /** Asks a connected provider, such as GitHub, GitLab, Slack, Outline, an identity provider or a mail server. */
     PROVIDER_CALL("provider-call", Key.ACCOUNT, Outage.REFUSE),
     /** Sends test calls to an AI provider. */
     MODEL_CHECK("model-check", Key.ACCOUNT, Outage.REFUSE),
-    /** Queues background work, such as a scan, a trial, a delivery or the draft of a report. */
+    /** Queues background work, such as a trial, a delivery or the draft of a report. */
     START_WORK("start-work", Key.ACCOUNT, Outage.REFUSE),
     /** Builds a file from stored records at each call. */
     FILE_EXPORT("file-export", Key.ACCOUNT, Outage.REFUSE);

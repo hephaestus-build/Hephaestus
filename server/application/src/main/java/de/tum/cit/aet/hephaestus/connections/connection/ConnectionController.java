@@ -206,6 +206,7 @@ public class ConnectionController {
     }
 
     /** The row stays, as DISCONNECTED: the provider cleanup and a later reconnect need it. */
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @DeleteMapping("/{id}")
     @Operation(
             operationId = "disconnectConnection",

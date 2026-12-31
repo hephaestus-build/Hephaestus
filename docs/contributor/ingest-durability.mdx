@@ -316,7 +316,7 @@ The inbox is a live-predicate erasure store: its preview counts can change witho
 Each erasure pass deletes current matches as well as the frozen keys, and resume repeats the pass even after an earlier receipt.
 Each pass covers deliveries stored before its inbox step. Webhook admission stays available during erasure.
 Both inbox stores run after ordinary source erasure and before the final conversation copy scrub.
-That scrub must stay last: it holds the context fence of the workspaces it selects and revokes their turn sandboxes.
+That scrub must stay last: it holds the context fence of the workspaces that it selects.
 So a turn there cannot store a tool result that read erased data
 ([Personal-data map](/admin/dsms/personal-data-map#shared-source-content-and-hephaestus-tool-results)).
 A named write step holds copy admission, the workspace and the event until commit, in this order.
@@ -390,7 +390,7 @@ Do not carry an inbox step into a later job by thread-local context.
 | --- | --- |
 | `ScmItemEventRecorder`, `ScmRepositoryItemLifecycle`, `ConnectionProblemService` and `ConnectionResultErasure.onAccessEnded` | Synchronous or `BEFORE_COMMIT` writes join the publisher's transaction and inbox step. Item event identities also prevent duplicate occasions. |
 | `ActivityEventListener` | Its `BEFORE_COMMIT` methods write the act in the publisher's transaction and inbox step. A failed write rolls both back. The inbox or the sync then handles it as a change that was not stored. A missing workspace, a repository that the workspace does not follow and an erased person get no act and no failure. |
-| `GitHubReviewCommands` and `GitLabReviewCommands` | Work stores a comment and publishes `ReviewCommandStored`. These `BEFORE_COMMIT` listeners of the Mentor request the review in the same transaction and inbox step. If one fails, the comment is not stored either, and the inbox runs the event again. Without the Mentor, Work stores the comment and no review starts. |
+| `ReviewCommands` | Work stores a comment and publishes `ReviewCommandStored`. These `BEFORE_COMMIT` listeners of the Mentor request the review in the same transaction and inbox step. If one fails, the comment is not stored either, and the inbox runs the event again. Without the Mentor, Work stores the comment and no review starts. |
 | `CommitEnrichmentEventListener` | Async work has no inbox scope. It reads [commit metadata](./sync-lifecycle.mdx#github-commit-metadata). The next repository sync retries a missed read. |
 | `ConnectionUpkeep.onActivated` and `SlackChannelSyncRequest` | Check webhooks or start a sync after commit. Scheduled checks and syncs cover a missed change. |
 | `ConnectionActivityRecorder` | Invalidates local lookups after commit. This effect does not write provider state. |
@@ -408,10 +408,8 @@ Therefore a registry redelivery still needs an idempotency rule; the framework c
 | Listener | Existing rule on redelivery |
 | --- | --- |
 | `ItemEventReviewListener.on(ItemEventRecorded)` | Records a request on the occasion. The worker uses the event ID to find a review that already started. |
-| `ItemEventReviewListener.on(ItemSourceObserved)` | Records one request per item to check the source again. This request cannot start a review. |
 | `ReviewCommandListener.on(BotCommandReceivedEvent)` | The provider, comment id and kind derive the review request key. The reply to a refusal has the comment as its key, so a repeat queues no second one. |
 | `CommandAnswers.on(CommentedReviewDecided)` | Reads the ended review and the record of the work, and queues the reply in its own transaction. The reply has the comment as its key, so a repeat queues no second one. |
-| `ReviewJobCompletionService.cancel` | Cancels only queued or running jobs, under the job lifecycle's state guard. |
 | `ConversationTurnCompletion.billTakenBack` | Each model call already has its ledger row, so a repeat bills nothing twice; the cost metric can repeat. |
 | `ConversationTurnCompletion.settle` | Settles the remaining conversation-copy claims by their persisted receipt identity. |
 | `ReviewedItemListener.onReviewCompleted` | Slack advances the thread watermark only if the current version still matches the reviewed version. |

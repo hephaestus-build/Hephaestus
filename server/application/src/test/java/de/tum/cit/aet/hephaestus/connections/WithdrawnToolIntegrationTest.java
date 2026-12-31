@@ -167,7 +167,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
                 DocumentEvents.DOCUMENT,
                 source,
                 OutlineTestFixtures.connection(connections, other.workspace()).getId());
-        var item = items.importRoot(new ItemRegistration(ws, DocumentEvents.DOCUMENT, source, null, null), id);
+        var item = items.importRoot(new ItemRegistration(ws, DocumentEvents.DOCUMENT, source, null), id);
         assertThat(item.itemId()).isEqualTo(target.item().getId());
         assertThat(item.sourceTool()).isEqualTo(stored.getKind().name());
         var removed = data.result(target, ResultOutcome.NOT_MET, Instant.now()).getId();
@@ -178,9 +178,9 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         assertThat(items.workspacesWithSources(Set.of(DocumentEvents.DOCUMENT.value()), List.of(source)))
                 .containsExactly(ws);
         var partKind = new ItemKind("test.part");
-        var child = items.upsert(
-                new ItemRegistration(ws, partKind, null, peer.item().getId(), "notes"));
-        items.upsert(new ItemRegistration(ws, partKind, null, item.itemId(), "notes"));
+        var child =
+                items.upsert(new ItemRegistration(ws, partKind, 1L, peer.item().getId()));
+        items.upsert(new ItemRegistration(ws, partKind, 2L, item.itemId()));
         var exported = new SourceItems.Match(ws, peer.item().getId(), true);
         var part = new SourceItems.Match(ws, child.itemId(), false);
         assertThat(personalReviews.reviewIds(null, List.of(), List.of(), List.of(source)))

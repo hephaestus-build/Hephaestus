@@ -4,7 +4,7 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
-import { loadShellPages, ORBIT, ShellExample } from "@/stories/shell-pages";
+import { ORBIT, ShellExample } from "@/stories/shell-pages";
 import { hoursBefore } from "@/stories/story-clock";
 import { precedes } from "@/test/dom";
 
@@ -62,7 +62,6 @@ async function openPhoneNavigation(canvas: Canvas) {
  * and back.
  */
 const meta = preview.meta({
-	loaders: [loadShellPages],
 	component: ShellExample,
 	subcomponents: {
 		AppShell,

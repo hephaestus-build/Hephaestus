@@ -4,25 +4,29 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.PersonSourceScope;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
+import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople.Part;
+import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople.Place;
+import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople.StoredReview;
+import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople.StoredWork;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 
 /**
@@ -36,33 +40,11 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
     private final JdbcTemplate jdbc;
     private final ItemIndexService index;
     private final RecordedConnections connections;
-    static final String ROLES = """
-        SELECT id AS source_id,author_id AS user_id FROM issue
-        UNION ALL SELECT id,merged_by_id FROM issue
-        UNION ALL SELECT id,closed_by_id FROM issue
-        UNION ALL SELECT pull_request_id,requested_by_id FROM pull_request_requested_reviewers
-        UNION ALL SELECT pull_request_id,requested_by_id FROM pull_request_requested_team
-        UNION ALL SELECT issue_id,user_id FROM issue_assignee
-        UNION ALL SELECT pull_request_id,user_id FROM pull_request_requested_reviewers
-        UNION ALL SELECT issue_id,author_id FROM issue_comment
-        UNION ALL SELECT pull_request_id,author_id FROM pull_request_review
-        UNION ALL SELECT pull_request_id,resolved_by_id FROM pull_request_review_thread
-        UNION ALL SELECT pull_request_id,author_id FROM pull_request_review_comment
-        UNION ALL SELECT cp.pull_request_id,c.author_id FROM commit_pull_request cp JOIN git_commit c ON c.id=cp.commit_id
-        UNION ALL SELECT cp.pull_request_id,c.committer_id FROM commit_pull_request cp JOIN git_commit c ON c.id=cp.commit_id
-        UNION ALL SELECT cp.pull_request_id,c.user_id FROM commit_pull_request cp JOIN commit_contributor c ON c.commit_id=cp.commit_id
-        """;
+    private final WorkPeople work;
+    private final RepositoryMonitors monitors;
 
-    /** The role whose work the whole item is: its author. */
-    private static final String AUTHOR_ROLE = "SELECT id AS source_id,author_id AS user_id FROM issue\n";
-
-    /** The people whose work a pull request's change is: its author, and who wrote its commits. */
-    private static final String CHANGE_ROLES = """
-        SELECT id AS source_id,author_id AS user_id FROM issue
-        UNION ALL SELECT cp.pull_request_id,c.author_id FROM commit_pull_request cp JOIN git_commit c ON c.id=cp.commit_id
-        UNION ALL SELECT cp.pull_request_id,c.committer_id FROM commit_pull_request cp JOIN git_commit c ON c.id=cp.commit_id
-        UNION ALL SELECT cp.pull_request_id,c.user_id FROM commit_pull_request cp JOIN commit_contributor c ON c.commit_id=cp.commit_id
-        """;
+    /** Whose work the change of a pull request is: its author, and who wrote or committed its commits. */
+    private static final Set<Part> CHANGE = Set.of(Part.AUTHOR, Part.COMMIT_AUTHOR, Part.COMMITTER);
 
     @Override
     public PersonSourceScope scope() {
@@ -75,32 +57,30 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
                 ScmItemEvents.ISSUE.value(),
                 ScmItemEvents.PULL_REQUEST.value(),
                 ScmItemEvents.PULL_REQUEST_REVIEW.value(),
-                ScmItemEvents.REPOSITORY.value(),
-                ScmItemEvents.FILE.value());
+                ScmItemEvents.REPOSITORY.value());
     }
 
     @Override
     public List<Long> sourceIds(PersonScope person) {
-        return jdbc.query(
-                "SELECT DISTINCT source_id FROM (" + ROLES + ") roles WHERE user_id=ANY(?) ORDER BY source_id",
-                (rs, row) -> rs.getLong(1),
-                new SqlArrayValue("bigint", person.userIds().toArray()));
+        return work.itemsNaming(person.userIds());
     }
 
     @Override
     public List<PersonIdentity> identitiesForSource(long workspaceId, String itemKind, long sourceId) {
         // Tree captures omit Git authorship; person attribution stays with the source work.
-        if (itemKind.equals(ScmItemEvents.REPOSITORY.value()) || itemKind.equals(ScmItemEvents.FILE.value()))
-            return List.of();
+        if (itemKind.equals(ScmItemEvents.REPOSITORY.value())) return List.of();
         if (!itemKinds().contains(itemKind)) throw new IllegalArgumentException("Unsupported SCM item kind");
         if (itemKind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value())) {
+            var review = work.reviews(List.of(sourceId)).get(sourceId);
+            if (review == null) return List.of();
             var parents = jdbc.query(
-                    "SELECT parent.source_id FROM item child JOIN item parent ON parent.workspace_id=child.workspace_id AND parent.id=child.parent_id JOIN pull_request_review review ON review.id=child.source_id AND review.pull_request_id=parent.source_id WHERE child.workspace_id=? AND child.kind=? AND child.source_id=? AND parent.kind=?",
+                    "SELECT parent.source_id FROM item child JOIN item parent ON parent.workspace_id=child.workspace_id AND parent.id=child.parent_id WHERE child.workspace_id=? AND child.kind=? AND child.source_id=? AND parent.kind=? AND parent.source_id=?",
                     (rs, row) -> rs.getLong("source_id"),
                     workspaceId,
                     ScmItemEvents.PULL_REQUEST_REVIEW.value(),
                     sourceId,
-                    ScmItemEvents.PULL_REQUEST.value());
+                    ScmItemEvents.PULL_REQUEST.value(),
+                    review.changeId());
             return parents.isEmpty()
                     ? List.of()
                     : identitiesForSource(workspaceId, ScmItemEvents.PULL_REQUEST.value(), parents.getFirst());
@@ -123,23 +103,14 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
     public Map<Long, List<PersonIdentity>> subjectsForSources(
             long workspaceId, String itemKind, Collection<Long> sourceIds) {
         if (itemKind.equals(ScmItemEvents.ISSUE.value()) || itemKind.equals(ScmItemEvents.PULL_REQUEST.value()))
-            return rolesForSources(AUTHOR_ROLE, workspaceId, itemKind, sourceIds);
+            return rolesForSources(Set.of(Part.AUTHOR), workspaceId, itemKind, sourceIds);
         // A repository or a file attributes no one; see identitiesForSource.
         Map<Long, List<PersonIdentity>> subjects = new LinkedHashMap<>();
         sourceIds.forEach(id -> subjects.put(id, List.of()));
         if (!itemKind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value()) || subjects.isEmpty()) return subjects;
-        jdbc.query(
-                """
-                SELECT review.id,u.provider_id,u.native_id::text FROM pull_request_review review
-                JOIN "user" u ON u.id=review.author_id
-                WHERE review.id=ANY(?)
-                """,
-                rs -> {
-                    subjects.put(
-                            rs.getLong(1),
-                            List.of(new PersonIdentity(rs.getLong(2), Objects.requireNonNull(rs.getString(3)), null)));
-                },
-                new SqlArrayValue("bigint", subjects.keySet().toArray()));
+        work.reviews(sourceIds).forEach((id, review) -> {
+            if (review.author() != null) subjects.put(id, List.of(review.author()));
+        });
         return subjects;
     }
 
@@ -152,8 +123,8 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
     public Map<Long, List<PersonIdentity>> changeSubjects(
             long workspaceId, String itemKind, Collection<Long> sourceIds) {
         var pulls = pullsOf(itemKind, sourceIds);
-        var people = rolesForSources(
-                CHANGE_ROLES, workspaceId, ScmItemEvents.PULL_REQUEST.value(), Set.copyOf(pulls.values()));
+        var people =
+                rolesForSources(CHANGE, workspaceId, ScmItemEvents.PULL_REQUEST.value(), Set.copyOf(pulls.values()));
         Map<Long, List<PersonIdentity>> subjects = new HashMap<>();
         pulls.forEach((id, pull) -> subjects.put(id, Objects.requireNonNull(people.get(pull))));
         return subjects;
@@ -165,55 +136,30 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
      */
     public Set<Long> sourcesOfErasedChangeAuthors(String itemKind, Collection<Long> sourceIds) {
         var pulls = pullsOf(itemKind, sourceIds);
-        if (pulls.isEmpty()) return Set.of();
-        var erased = Set.copyOf(jdbc.query(
-                """
-                SELECT DISTINCT cp.pull_request_id FROM commit_pull_request cp JOIN git_commit c ON c.id=cp.commit_id
-                WHERE cp.pull_request_id=ANY(?) AND c.authored_text_erased
-                """,
-                (rs, row) -> rs.getLong(1),
-                new SqlArrayValue("bigint", Set.copyOf(pulls.values()).toArray())));
+        var erased = work.changesWithErasedCommitAuthor(Set.copyOf(pulls.values()));
         return pulls.entrySet().stream()
                 .filter(entry -> erased.contains(entry.getValue()))
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    /**
-     * The sources whose change has a commit that the person wrote, by item kind: as its author or a co-author, or as its
-     * committer when nobody is linked as the author and both roles have the same email. The erasure takes that author off
-     * the commit too, so this condition follows the trigger function {@code git_commit_keeps_erased}.
-     */
+    /** The sources whose change has a commit that the person wrote, by item kind ({@link WorkPeople#changesWrittenBy}). */
     public Map<String, Set<Long>> sourcesWithChangeBy(PersonScope person) {
-        if (person.userIds().isEmpty()) return Map.of();
-        var users = new SqlArrayValue("bigint", person.userIds().toArray());
-        var pulls = Set.copyOf(jdbc.query("""
-                SELECT DISTINCT cp.pull_request_id FROM commit_pull_request cp WHERE cp.commit_id IN (
-                    SELECT id FROM git_commit WHERE author_id=ANY(?)
-                    UNION ALL SELECT id FROM git_commit WHERE committer_id=ANY(?) AND author_id IS NULL
-                        AND author_email<>'' AND lower(author_email)=lower(committer_email)
-                    UNION ALL SELECT commit_id FROM commit_contributor
-                    WHERE user_id=ANY(?) AND role IN ('AUTHOR','CO_AUTHOR'))
-                """, (rs, row) -> rs.getLong(1), users, users, users));
+        var pulls = work.changesWrittenBy(person.userIds());
         if (pulls.isEmpty()) return Map.of();
-        var reviews = Set.copyOf(jdbc.query(
-                "SELECT id FROM pull_request_review WHERE pull_request_id=ANY(?)",
-                (rs, row) -> rs.getLong(1),
-                new SqlArrayValue("bigint", pulls.toArray())));
-        return Map.of(ScmItemEvents.PULL_REQUEST.value(), pulls, ScmItemEvents.PULL_REQUEST_REVIEW.value(), reviews);
+        return Map.of(
+                ScmItemEvents.PULL_REQUEST.value(),
+                pulls,
+                ScmItemEvents.PULL_REQUEST_REVIEW.value(),
+                work.reviewsOf(pulls));
     }
 
     /** The pull request whose change each source holds: itself, or that of a submitted review. No other kind has one. */
     private Map<Long, Long> pullsOf(String itemKind, Collection<Long> sourceIds) {
         Map<Long, Long> pulls = new HashMap<>();
         if (itemKind.equals(ScmItemEvents.PULL_REQUEST.value())) sourceIds.forEach(id -> pulls.put(id, id));
-        else if (itemKind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value()) && !sourceIds.isEmpty())
-            jdbc.query(
-                    "SELECT id,pull_request_id FROM pull_request_review WHERE id=ANY(?)",
-                    rs -> {
-                        pulls.put(rs.getLong(1), rs.getLong(2));
-                    },
-                    new SqlArrayValue("bigint", sourceIds.toArray()));
+        else if (itemKind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value()))
+            work.reviews(sourceIds).forEach((id, review) -> pulls.put(id, review.changeId()));
         return pulls;
     }
 
@@ -229,35 +175,26 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
         if (!itemKinds().contains(itemKind)) throw new IllegalArgumentException("Unsupported SCM item kind");
         if (!itemKind.equals(ScmItemEvents.ISSUE.value()) && !itemKind.equals(ScmItemEvents.PULL_REQUEST.value()))
             return SourcePeople.super.identitiesForSources(workspaceId, itemKind, sourceIds);
-        return rolesForSources(ROLES, workspaceId, itemKind, sourceIds);
+        return rolesForSources(EnumSet.allOf(Part.class), workspaceId, itemKind, sourceIds);
     }
 
     private Map<Long, List<PersonIdentity>> rolesForSources(
-            String roles, long workspaceId, String itemKind, Collection<Long> sourceIds) {
+            Set<Part> parts, long workspaceId, String itemKind, Collection<Long> sourceIds) {
         Map<Long, List<PersonIdentity>> identities = new LinkedHashMap<>();
         sourceIds.forEach(id -> identities.put(id, new ArrayList<>()));
         if (identities.isEmpty()) return identities;
-        var ids = new SqlArrayValue("bigint", identities.keySet().toArray());
-        var connected = connected(workspaceId, ids);
-        // Constrain the union key directly. The joined issue filter alone does not reach every commit role branch.
-        jdbc.query(
-                "SELECT DISTINCT i.id,u.provider_id,u.native_id::text FROM (" + roles + """
-                    ) roles JOIN issue i ON i.id=roles.source_id
-                    JOIN "user" u ON u.id=roles.user_id
-                    WHERE roles.source_id=ANY(?) AND i.repository_id IS NOT NULL AND (
-                        i.id=ANY(?)
-                        OR EXISTS (SELECT 1 FROM item a WHERE a.workspace_id=?
-                            AND a.kind=? AND a.source_id=i.id)) AND i.issue_type=?
-                    """,
-                rs -> {
-                    Objects.requireNonNull(identities.get(rs.getLong(1)))
-                            .add(new PersonIdentity(rs.getLong(2), Objects.requireNonNull(rs.getString(3)), null));
-                },
-                ids,
-                new SqlArrayValue("bigint", connected.toArray()),
-                workspaceId,
-                itemKind,
-                issueType(itemKind));
+        var ofKind = work.stored(identities.keySet()).values().stream()
+                .filter(item -> item.repository() != null && item.change() == isChange(itemKind))
+                .toList();
+        var counted = new HashSet<>(connected(workspaceId, ofKind));
+        var others = ofKind.stream()
+                .map(StoredWork::id)
+                .filter(id -> !counted.contains(id))
+                .toList();
+        counted.addAll(indexed(workspaceId, itemKind, others));
+        work.roles(counted, parts)
+                .forEach(role ->
+                        Objects.requireNonNull(identities.get(role.itemId())).add(role.person()));
         identities.replaceAll((id, people) -> List.copyOf(people));
         return identities;
     }
@@ -275,80 +212,64 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
     @Override
     public Set<Long> sourcesOfErasedAuthors(long workspaceId, String itemKind, Collection<Long> sourceIds) {
         if (sourceIds.isEmpty()) return Set.of();
-        var ids = new SqlArrayValue("bigint", sourceIds.toArray());
-        boolean submittedReview = itemKind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value());
-        List<Long> erased;
-        if (submittedReview) erased = jdbc.query("""
-                    SELECT review.id FROM pull_request_review review JOIN issue pull ON pull.id=review.pull_request_id
-                    WHERE review.id=ANY(?) AND (review.authored_text_erased OR pull.authored_text_erased)
-                    """, (rs, row) -> rs.getLong(1), ids);
-        else if (itemKind.equals(ScmItemEvents.ISSUE.value()) || itemKind.equals(ScmItemEvents.PULL_REQUEST.value()))
-            erased = jdbc.query(
-                    "SELECT id FROM issue WHERE id=ANY(?) AND issue_type=? AND authored_text_erased",
-                    (rs, row) -> rs.getLong(1),
-                    ids,
-                    issueType(itemKind));
-        else return Set.of();
-        Set<Long> ofWorkspace = index
+        if (itemKind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value()))
+            return indexed(
+                    workspaceId,
+                    itemKind,
+                    work.reviews(sourceIds).values().stream()
+                            .filter(StoredReview::authorErased)
+                            .map(StoredReview::id)
+                            .toList());
+        if (!itemKind.equals(ScmItemEvents.ISSUE.value()) && !itemKind.equals(ScmItemEvents.PULL_REQUEST.value()))
+            return Set.of();
+        var erased = work.stored(sourceIds).values().stream()
+                .filter(item -> item.authorErased() && item.change() == isChange(itemKind))
+                .toList();
+        var ofWorkspace = new HashSet<>(indexed(
+                workspaceId, itemKind, erased.stream().map(StoredWork::id).toList()));
+        var others =
+                erased.stream().filter(item -> !ofWorkspace.contains(item.id())).toList();
+        ofWorkspace.addAll(connected(workspaceId, others));
+        return Set.copyOf(ofWorkspace);
+    }
+
+    private static boolean isChange(String itemKind) {
+        return itemKind.equals(ScmItemEvents.PULL_REQUEST.value());
+    }
+
+    /** Those of the sources that the workspace holds an item of. */
+    private Set<Long> indexed(long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        if (sourceIds.isEmpty()) return Set.of();
+        return index
                 .idsOfSources(
                         workspaceId,
-                        erased.stream()
+                        sourceIds.stream()
                                 .map(id -> new ItemIndexService.Source(itemKind, id))
                                 .toList())
                 .values()
                 .stream()
                 .map(ItemIndexService.Source::sourceId)
-                .collect(Collectors.toCollection(HashSet::new));
-        if (!submittedReview && !ofWorkspace.containsAll(erased))
-            ofWorkspace.addAll(connected(workspaceId, new SqlArrayValue("bigint", erased.toArray())));
-        return Set.copyOf(ofWorkspace);
+                .collect(Collectors.toUnmodifiableSet());
     }
 
-    private static String issueType(String itemKind) {
-        return itemKind.equals(ScmItemEvents.PULL_REQUEST.value()) ? "PULL_REQUEST" : "ISSUE";
-    }
-
-    /** The issues and pull requests among {@code ids} whose repository is connected to the workspace. */
-    private Set<Long> connected(long workspaceId, SqlArrayValue ids) {
-        Map<Long, RepositorySource> repositoryOf = new HashMap<>();
-        jdbc.query(
-                """
-                SELECT i.id,r.native_id,p.type,p.server_url FROM issue i
-                JOIN repository r ON r.id=i.repository_id JOIN identity_provider_view p ON p.id=r.provider_id
-                WHERE i.id=ANY(?)
-                """,
-                rs -> {
-                    repositoryOf.put(
-                            rs.getLong(1),
-                            new RepositorySource(
-                                    rs.getLong(2),
-                                    Objects.requireNonNull(rs.getString(3)),
-                                    ScmOrigin.of(rs.getString(4))));
-                },
-                ids);
+    /** The issues and pull requests among {@code items} whose repository is connected to the workspace. */
+    private Set<Long> connected(long workspaceId, Collection<StoredWork> items) {
+        if (items.isEmpty()) return Set.of();
         // A disconnected connection still says which server the workspace read from.
         List<RecordedConnection> servers = connections.findAll(workspaceId);
-        Map<RepositorySource, Boolean> connectedRepository = new HashMap<>();
-        return repositoryOf.entrySet().stream()
-                .filter(entry -> connectedRepository.computeIfAbsent(
-                        entry.getValue(),
-                        source -> servers.stream().anyMatch(source::isAt) && monitors(workspaceId, source)))
-                .map(Map.Entry::getKey)
-                .collect(Collectors.toSet());
+        Map<Place, Boolean> connectedRepository = new HashMap<>();
+        return items.stream()
+                .filter(item -> item.repository() != null
+                        && connectedRepository.computeIfAbsent(
+                                item.repository(),
+                                place -> servers.stream().anyMatch(server -> isAt(place, server))
+                                        && monitors.workspacesMonitoring(place.providerId(), place.nativeId())
+                                                .contains(workspaceId)))
+                .map(StoredWork::id)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
-    private boolean monitors(long workspaceId, RepositorySource source) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM repository_to_monitor rm WHERE rm.workspace_id=? AND rm.native_id=?)",
-                Boolean.class,
-                workspaceId,
-                source.nativeRepositoryId()));
-    }
-
-    private record RepositorySource(long nativeRepositoryId, String type, Optional<String> origin) {
-        boolean isAt(RecordedConnection connection) {
-            return connection.kind().name().equals(type)
-                    && origin.filter(connection::isAt).isPresent();
-        }
+    private static boolean isAt(Place place, RecordedConnection connection) {
+        return connection.kind().name().equals(place.tool()) && connection.isAt(place.serverUrl());
     }
 }

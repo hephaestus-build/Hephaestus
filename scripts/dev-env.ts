@@ -216,7 +216,7 @@ export async function ensureComposeProject({
 export const PORTS = [
 	{ name: "POSTGRES_PORT", port: 5432, label: "PostgreSQL" },
 	{ name: "SERVER_PORT", port: 8080, label: "Application server" },
-	{ name: "SANDBOX_API_PORT", port: 8081, label: "Sandbox gateway" },
+	{ name: "HEPHAESTUS_RUNTIME_PORT", port: 8081, label: "Runtime callback" },
 	{ name: "MAILPIT_SMTP_PORT", port: 1025, label: "Mailpit SMTP" },
 	{ name: "MAILPIT_UI_PORT", port: 8025, label: "Mailpit UI" },
 	{ name: "WEBAPP_PORT", port: 4200, label: "Webapp (Vite)" },

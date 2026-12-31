@@ -4,22 +4,21 @@ import { exampleWireReference, exampleReference } from "@/stories/integrations/t
 import type {
 	AccountAiChoice,
 	Person,
-	ActivityWork,
-	ActivityWorkList,
 	AdmittedWorkDetail,
 	ConsentStatus,
 	IdentityView,
 	MentoringPlan,
+	MentorProfile,
 	HostPairingRequest,
 	NotificationPreferences,
 	PasskeyStatus,
 	ProductFeedbackSharing,
 	SlackUserPreferences,
 	ConnectionDetail,
+	ConnectionChannel,
 	ConnectionSummary,
 	ConnectionSyncStatus,
 	ConnectionCollection,
-	SlackMonitoredChannel,
 	FeedbackModeRollup,
 	GitHubInstallation,
 	IntegrationCatalogEntry,
@@ -32,17 +31,21 @@ import type {
 	LoginProviderView,
 	ProductFeedbackDestinations,
 	ReleaseStatus,
+	RunEvent,
+	RunSummary,
 	WorkspaceProviders,
+	WorkCounts,
+	WorkItemRow,
 } from "@/api/types.gen";
-import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
-import { mockAvailableModels, servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
+import { adminUsageReport, usageReport } from "@/areas/ai/admin/usage/fixtures";
+import { mockAvailableModels, servedAlone } from "@/areas/ai/admin/workspace-llm/fixtures";
 import {
 	DRAFT_PLAN,
 	PLAN_SUMMARIES,
 	TIMELINES,
 	VERSIONS,
-} from "@/areas/mentor/admin/plans/fixtures";
-import { OWN_PLAN } from "@/areas/mentor/plans/fixtures";
+} from "@/areas/mentoring/admin/plans/fixtures";
+import { OWN_PLAN } from "@/areas/mentoring/plans/fixtures";
 import { myReports } from "@/areas/operations/product-feedback/fixtures";
 import {
 	catalogGroup,
@@ -62,6 +65,7 @@ import {
 	feedbackDecisions,
 	feedbackDetail,
 	idleReviewQueue,
+	monitoredRepository,
 	practiceGroups,
 	practiceReviewOverview,
 	practiceReviewTiming,
@@ -71,31 +75,15 @@ import {
 	resultDetail,
 	reviewDetail,
 	reviews,
-	scannedRepository,
 	withheldByReasonCounts,
 	workspacePractices,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
-import {
-	COMPLETE_REPORT,
-	COMPLETE_REVIEW,
-	ITEM_ENTRIES,
-	PROBLEM_ENTRIES,
-} from "@/areas/reviews/admin/practice-reviews/report/fixtures";
+import workflow from "@/areas/reviews/admin/workflows/closed-issue.fixture.json";
 import { mockMemberships, mockTeams } from "@/areas/workspaces/admin/members/fixtures";
 import type { Wire } from "@/lib/dates";
-import { activityFor } from "@/mocks/fixtures/activity";
 import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
-import {
-	ada,
-	OPEN_WORK,
-	PEOPLE,
-	peopleOf,
-	REPOSITORIES,
-	TEAMS,
-	WORK_LOG,
-	WORKSPACE_WORK_LOG,
-} from "@/stories/activity-story-data";
+import { ada, bob } from "@/stories/activity-story-data";
 import { issue, pull } from "@/stories/integrations/examples";
 import {
 	groupStandings,
@@ -564,30 +552,33 @@ const connections = integrations.map(
 		}) satisfies Wire<ConnectionSummary>,
 );
 
+const slackChannel = {
+	nativeId: "C0DEV",
+	channelId: "s1",
+	name: "dev",
+	reference: exampleWireReference({
+		provider: "SLACK",
+		kind: "chat.channel",
+		id: "C0DEV",
+		nativeLabel: "#dev",
+		title: "dev",
+	}),
+	state: "reading",
+	consent: "active",
+	consentAnnouncedAt: CREATED,
+	archived: false,
+	readersNotice: "not_posted",
+	can: ["pause", "post_readers_notice", "end"],
+	version: "s1.1",
+} satisfies Wire<ConnectionChannel>;
+
 const slackChannels = [
+	slackChannel,
 	{
-		id: "s1",
-		slackChannelId: "C0DEV",
-		slackTeamId: "T0ACME",
-		reference: exampleWireReference({
-			provider: "SLACK",
-			kind: "chat.channel",
-			id: "C0DEV",
-			nativeLabel: "#dev",
-			title: "dev",
-		}),
-		consentState: "ACTIVE",
-		consentAnnouncedAt: CREATED,
-		pauseReason: null,
-		archived: false,
-		readersNotice: "NOT_POSTED",
-		readersNoticeAt: null,
-		createdAt: CREATED,
-	},
-	{
-		id: "s2",
-		slackChannelId: "C0OPS",
-		slackTeamId: "T0ACME",
+		...slackChannel,
+		nativeId: "C0OPS",
+		channelId: "s2",
+		name: "ops",
 		reference: exampleWireReference({
 			provider: "SLACK",
 			kind: "chat.channel",
@@ -595,15 +586,12 @@ const slackChannels = [
 			nativeLabel: "#ops",
 			title: "ops",
 		}),
-		consentState: "PAUSED",
-		consentAnnouncedAt: CREATED,
-		pauseReason: null,
-		archived: false,
-		readersNotice: "NOT_POSTED",
-		readersNoticeAt: null,
-		createdAt: CREATED,
+		state: "paused",
+		consent: "paused",
+		can: ["resume", "end"],
+		version: "s2.1",
 	},
-] satisfies Wire<SlackMonitoredChannel>[];
+] satisfies Wire<ConnectionChannel>[];
 
 const outlineCollections = [
 	{
@@ -677,14 +665,234 @@ export const directoryHandlers = [
 	),
 ];
 
-const people = peopleOf(PEOPLE);
+/** Work of another person that waits for the reader. */
+const WORK_OF_BOB = {
+	id: "102",
+	type: "github.pull_request",
+	reference: { ...pull, title: "Show open work on the Activity page" },
+	status: "review",
+	people: [
+		{ role: "author", person: { key: "member.2", name: "Bob Brenner", account: bob.reference } },
+	],
+	waitingSince: minutesBefore(90),
+} satisfies WorkItemRow;
 
-/** The answer that the text to copy is made from: opening the dialog reads it. */
-function wholeRange(content: ActivityWork[]): ActivityWorkList {
-	return { content, coverage: people.coverage, from: people.from, to: people.to, tooLong: false };
+/** One group of the table of Work, which starts closed over its latest work. */
+const WORK_COUNTS = {
+	asOf: minutesBefore(1),
+	groups: [
+		{
+			by: { type: WORK_OF_BOB.type },
+			query: `type=${WORK_OF_BOB.type}`,
+			count: 4,
+			latest: [
+				{
+					id: "103",
+					type: WORK_OF_BOB.type,
+					reference: { ...pull, title: "Group the timeline by the work it happened on" },
+					at: minutesBefore(30),
+				},
+			],
+		},
+	],
+	moreGroups: false,
+	incomplete: [],
+} satisfies WorkCounts;
+
+const RUN_REVIEW = reviewDetail();
+
+/** The review with a workflow run, the run, and the workflow of the run. */
+export const RUN_ADDRESS = {
+	review: RUN_REVIEW.id,
+	run: "9449e7ad-c954-4f34-8397-0ec7575a92bd",
+	workflow: "default",
+};
+
+const runSummary = {
+	run: RUN_ADDRESS.run,
+	kind: "review",
+	reviewId: RUN_ADDRESS.review,
+	workflow: RUN_ADDRESS.workflow,
+	version: "420",
+	state: "finished",
+	queuedAt: minutesBefore(12),
+	startedAt: minutesBefore(12),
+	lastProgressAt: minutesBefore(11),
+	endedAt: minutesBefore(11),
+	position: 2,
+	attempts: 1,
+	costUsd: 0.03,
+} satisfies RunSummary;
+
+const runEvents: RunEvent[] = [
+	{
+		position: 1,
+		kind: "progress",
+		operation: "read",
+		node: "source",
+		path: ["source", "0"],
+		at: minutesBefore(11),
+		state: "finished",
+		attempts: [],
+		ids: [],
+		sourcePath: [],
+		detailId: "read-one",
+		attempt: 1,
+	},
+	{ position: 2, kind: "end", state: "finished", path: [], attempts: [], ids: [], sourcePath: [] },
+];
+
+const workflowView = {
+	workflow: RUN_ADDRESS.workflow,
+	state: "ready",
+	active: "420",
+	draft: "429",
+	draftRevision: 1,
+	version: "429",
+	files: { "workflow.ts": workflow.source },
+	practices: { "explain-the-change": "72" },
+	versions: [
+		{ id: "420", version: 7, runnable: true, createdAt: minutesBefore(600) },
+		{ id: "429", version: 8, runnable: true, createdAt: minutesBefore(60) },
+	],
+	setting: {
+		workflow: RUN_ADDRESS.workflow,
+		mode: "manual",
+		revision: 0,
+		requireRepair: false,
+		cases: [],
+	},
+	history: [],
+	graph: workflow,
+};
+
+const savedCase = {
+	caseRef: "5d0a3f0e-58c5-4a40-9c57-3f6a4d1f2c11",
+	itemId: "101",
+	itemVersion: "7",
+	capturedAt: minutesBefore(90),
+	expiresAt: minutesAfter(600),
+	limitations: [],
+	expected: null,
+	reference: exampleWireReference({
+		provider: "GITHUB",
+		kind: "scm.pull_request",
+		id: "42",
+		title: "Retry a timed out payment",
+		path: "acme/app",
+	}),
+};
+
+/** The reader's own reads of the review with a run. Another review has no run that the reader may see. */
+const ownTrace = {
+	review: RUN_REVIEW,
+	item: RUN_REVIEW.item,
+	live: RUN_REVIEW.live,
+	events: [],
+	results: [],
+	runs: [runSummary],
+	outcomes: [],
+};
+
+const stepDetail = { state: "available", value: "Read README.md, lines 3–9." };
+
+/** The workflow runs, the workflows and the mentor's activity of the workspace `acme`. */
+function runtimeHandlers() {
+	const ownRun = `*/workspaces/${WORKSPACE}/my-reviews/${RUN_ADDRESS.review}/runs/${RUN_ADDRESS.run}`;
+	const run = `*/workspaces/${WORKSPACE}/runs/${RUN_ADDRESS.run}`;
+	return [
+		http.get(`*/workspaces/${WORKSPACE}/runs`, () =>
+			HttpResponse.json({ page: 0, totalPages: 1, totalElements: 1, content: [runSummary] }),
+		),
+		http.get(`${run}/events`, () => HttpResponse.json({ content: runEvents })),
+		http.get(`${run}/steps/:path`, () => HttpResponse.json(stepDetail)),
+		http.get(`${run}/evidence/:id`, () => HttpResponse.json({ state: "unavailable" })),
+		http.get(`*/workspaces/${WORKSPACE}/my-reviews/:reviewId`, ({ params }) =>
+			params.reviewId === RUN_ADDRESS.review
+				? HttpResponse.json(ownTrace)
+				: new HttpResponse(null, { status: 404 }),
+		),
+		http.get(`${ownRun}/page`, () =>
+			HttpResponse.json({
+				canStop: false,
+				availability: "available",
+				graph: { name: workflow.name, sequence: workflow.sequence },
+			}),
+		),
+		http.get(`${ownRun}/events`, () => HttpResponse.json({ content: runEvents })),
+		http.get(`${ownRun}/steps/:path`, () => HttpResponse.json(stepDetail)),
+		http.get(`*/workspaces/${WORKSPACE}/calibration/workflows`, () =>
+			HttpResponse.json([
+				{ key: RUN_ADDRESS.workflow, name: workflow.name, active: "420", draft: "429" },
+			]),
+		),
+		// The read of a workflow version is a POST.
+		http.post(`*/workspaces/${WORKSPACE}/calibration/workflow`, async ({ request }) => {
+			const body: unknown = await request.json();
+			const version =
+				typeof body === "object" && body !== null && "version" in body ? body.version : undefined;
+			return HttpResponse.json({ ...workflowView, version: version ?? workflowView.version });
+		}),
+		http.get(`*/workspaces/${WORKSPACE}/practice-trials/cases`, () =>
+			HttpResponse.json({ content: [savedCase] }),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/calibration/cases/:caseId/reports`, () =>
+			HttpResponse.json([]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/calibration/test-cases`, () =>
+			HttpResponse.json({
+				content: [
+					{
+						id: savedCase.caseRef,
+						itemId: savedCase.itemId,
+						reference: savedCase.reference,
+						itemVersion: savedCase.itemVersion,
+						capturedAt: savedCase.capturedAt,
+						expiresAt: savedCase.expiresAt,
+						limitations: [],
+						expectations: [],
+					},
+				],
+			}),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/calibration/tests`, () =>
+			HttpResponse.json({
+				workflow: RUN_ADDRESS.workflow,
+				version: "429",
+				active: "420",
+				refused: [],
+				rows: [],
+			}),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/mentor/activity`, () =>
+			HttpResponse.json({
+				content: [
+					{
+						position: 1,
+						at: minutesBefore(30),
+						source: "person",
+						kind: "said",
+						conversation: "main",
+					},
+				],
+			}),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/mentor/notes`, () =>
+			HttpResponse.json([
+				{ id: "n1", revision: 1, own: true, text: "I prefer short pull requests." },
+			]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/conversations`, () =>
+			HttpResponse.json([{ id: "ec480f4b-44fe-43b7-af14-e764be71976e", archived: false }]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/conversations/search`, () =>
+			HttpResponse.json({ content: [] }),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/practices/items/:itemId/own-trace`, () =>
+			HttpResponse.json(ownTrace),
+		),
+	];
 }
-
-export const ownActivity = activityFor(ada, people.from, people.to);
 
 /**
  * The workspace `acme`, its administration and the reader's own pages in it. The conversation has an
@@ -700,6 +908,7 @@ export function workspaceHandlers() {
 	const gitLab = (slug: unknown) => slug === GITLAB_WORKSPACE;
 	return [
 		...conversations.flatMap((conversation) => conversation.handlers()),
+		...runtimeHandlers(),
 		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 			HttpResponse.json(gitLab(params.workspaceSlug) ? gitLabWorkspace : workspace),
 		),
@@ -758,22 +967,22 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/slack/scopes", () =>
 			HttpResponse.json({ missingScopes: [] }),
 		),
-		http.get("*/workspaces/:workspaceSlug/slack/channels", () => HttpResponse.json(slackChannels)),
-		http.get("*/workspaces/:workspaceSlug/slack/channels/opt-outs", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/slack/channels/candidates", () =>
-			HttpResponse.json([
-				{
-					slackChannelId: "C0NEW",
-					reference: exampleWireReference({
-						provider: "SLACK",
-						kind: "chat.channel",
-						id: "C0NEW",
-						nativeLabel: "#design",
-						title: "design",
-					}),
-					member: true,
-				},
-			]),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/channels", () =>
+			HttpResponse.json({ channels: slackChannels }),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/opt-outs", () =>
+			HttpResponse.json([]),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/channels/available", () =>
+			HttpResponse.json({
+				channels: [{ nativeId: "C0NEW", name: "design", privateChannel: false }],
+			}),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/channels/:nativeId", () =>
+			HttpResponse.json({
+				channel: slackChannel,
+				ending: { removes: [], keeps: ["The messages stay in Slack."] },
+			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/collections", () =>
 			HttpResponse.json({ collections: outlineCollections }),
@@ -870,7 +1079,7 @@ export function workspaceHandlers() {
 			HttpResponse.json(page([reviewBatch()])),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/items", () =>
-			HttpResponse.json(page([scannedRepository])),
+			HttpResponse.json(page([monitoredRepository])),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/locations", () =>
 			HttpResponse.json(deliveredByLocationCounts),
@@ -917,20 +1126,12 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/reviews", () =>
 			HttpResponse.json(page(reviews)),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/report", () =>
-			HttpResponse.json(COMPLETE_REPORT),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/report/items", () =>
-			HttpResponse.json({ content: ITEM_ENTRIES }),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/report/problems", () =>
-			HttpResponse.json({ content: PROBLEM_ENTRIES }),
-		),
-		http.get(`*/workspaces/:workspaceSlug/practices/reviews/${COMPLETE_REVIEW.id}`, () =>
-			HttpResponse.json(COMPLETE_REVIEW),
-		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId", ({ params }) =>
-			HttpResponse.json(reviewDetail(String(params.reviewId))),
+			HttpResponse.json(
+				params.reviewId === RUN_ADDRESS.review
+					? { ...RUN_REVIEW, runs: [runSummary], outcomes: [] }
+					: reviewDetail(String(params.reviewId)),
+			),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/reviews", () =>
 			HttpResponse.json(page(profileReviews)),
@@ -950,32 +1151,18 @@ export function workspaceHandlers() {
 		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/versions`, () =>
 			HttpResponse.json(VERSIONS),
 		),
-		http.get("*/workspaces/:workspaceSlug/activity/me/work", () =>
-			HttpResponse.json({ content: WORK_LOG }),
-		),
-		http.get("*/workspaces/:workspaceSlug/activity/me/work/list", () =>
-			HttpResponse.json(wholeRange(WORK_LOG)),
-		),
-		http.get("*/workspaces/:workspaceSlug/activity/me", () => HttpResponse.json(ownActivity)),
-		http.get("*/workspaces/:workspaceSlug/activity/me/open-work", () =>
-			HttpResponse.json(OPEN_WORK),
-		),
-		http.get("*/workspaces/:workspaceSlug/activity/people", () => HttpResponse.json(people)),
+		http.get("*/workspaces/:workspaceSlug/activity/by-source", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/activity/me/by-source", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/work/items/101", () =>
 			HttpResponse.json({ ...WORK_ITEM_DETAIL, item: { ...WORK_ITEM_DETAIL.item, id: "101" } }),
 		),
 		http.get(`*/workspaces/:workspaceSlug/work/items/${WORK_ITEM_DETAIL.item.id}`, () =>
 			HttpResponse.json(WORK_ITEM_DETAIL),
 		),
-		http.get("*/workspaces/:workspaceSlug/activity/work", () =>
-			HttpResponse.json({ content: WORKSPACE_WORK_LOG }),
+		http.get("*/workspaces/:workspaceSlug/work/items", () =>
+			HttpResponse.json({ content: [WORK_OF_BOB] }),
 		),
-		http.get("*/workspaces/:workspaceSlug/activity/work/list", () =>
-			HttpResponse.json(wholeRange(WORKSPACE_WORK_LOG)),
-		),
-		http.get("*/workspaces/:workspaceSlug/activity/facets", () =>
-			HttpResponse.json({ repositories: REPOSITORIES, teams: TEAMS }),
-		),
+		http.get("*/workspaces/:workspaceSlug/work/counts", () => HttpResponse.json(WORK_COUNTS)),
 		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
 			HttpResponse.json(OVERVIEW_FIXTURE),
 		),
@@ -1016,8 +1203,20 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/tiles", () =>
 			HttpResponse.json(ACROSS_WORKSPACE_TILES),
 		),
-		http.get("*/user/personal-goal", () =>
-			HttpResponse.json({ revision: 1, words: "Keep my pull requests small" }),
+		http.get("*/user/mentor-profile", () =>
+			HttpResponse.json({
+				goals: [
+					{
+						id: "goal",
+						revision: 1,
+						words: "Keep my pull requests small",
+						startedBy: "PERSON",
+						state: "ACTIVE",
+					},
+				],
+				preferences: [{ id: "preference", words: "Ask me a question first" }],
+				note: { id: "note", revision: 1, text: "I am new to this language" },
+			} satisfies MentorProfile),
 		),
 	];
 }

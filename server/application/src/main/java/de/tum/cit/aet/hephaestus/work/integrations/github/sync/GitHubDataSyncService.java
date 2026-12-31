@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubException
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuedependency.GitHubIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.GitHubIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.GitHubLabelSyncService;
@@ -28,7 +27,9 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.organization.GitHubOrg
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestCommitSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositorySyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryIdentityMismatchException;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubCollaboratorSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubCollaboratorSyncService.CollaboratorListing;
 import de.tum.cit.aet.hephaestus.work.integrations.github.subissue.GitHubSubIssueSyncService;
@@ -36,8 +37,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.team.GitHubTeamSyncSer
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchError;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
@@ -106,7 +105,6 @@ public class GitHubDataSyncService {
     private static final String GITHUB_SERVER_URL = "https://github.com";
 
     private final ActivityLedgerRepair activityLedgerRepair;
-    private final GitHubIssueCommentSyncService commentSyncService;
     private final SyncSchedulerProperties syncSchedulerProperties;
 
     private final IdentityProviderLookup identityProviders;
@@ -159,7 +157,6 @@ public class GitHubDataSyncService {
             GitHubTokenAccounts tokenAccounts,
             GitHubGraphQlClientProvider graphQlClientProvider,
             ActivityLedgerRepair activityLedgerRepair,
-            GitHubIssueCommentSyncService commentSyncService,
             SourceWrites sourceWrites) {
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.identityProviders = identityProviders;
@@ -185,7 +182,6 @@ public class GitHubDataSyncService {
         this.tokenAccounts = tokenAccounts;
         this.graphQlClientProvider = graphQlClientProvider;
         this.activityLedgerRepair = activityLedgerRepair;
-        this.commentSyncService = commentSyncService;
         this.sourceWrites = sourceWrites;
     }
 
@@ -466,15 +462,6 @@ public class GitHubDataSyncService {
             }
             if (error == null) {
                 error = commitBackfillError;
-            }
-            // Comment parents before the ledger: the activity read groups a comment by its stored parent.
-            try {
-                commentSyncService.repairCanonicalParents(repositoryId);
-            } catch (ConnectionEndedException | SyncRunLostException e) {
-                throw e;
-            } catch (RuntimeException e) {
-                log.warn("Comment parent repair failed: workspaceId={}, repositoryId={}", scopeId, repositoryId, e);
-                if (error == null) error = "Comment parent repair failed";
             }
             try {
                 activityLedgerRepair.reconcileRepository(scopeId, repositoryId);
@@ -1029,12 +1016,12 @@ public class GitHubDataSyncService {
             return -1;
         }
 
-        int count = labelSyncService.syncLabelsForRepository(scopeId, repositoryId);
-
-        if (!Thread.currentThread().isInterrupted())
+        SyncResult result = labelSyncService.syncLabelsForRepository(scopeId, repositoryId);
+        // After an incomplete list the next sync asks again.
+        if (result.isCompleted() && !Thread.currentThread().isInterrupted())
             syncTargetProvider.updateSyncTimestamp(syncTarget.id(), SyncType.LABELS, Instant.now());
 
-        return count;
+        return result.count();
     }
 
     /**
@@ -1058,12 +1045,12 @@ public class GitHubDataSyncService {
             return -1;
         }
 
-        int count = milestoneSyncService.syncMilestonesForRepository(scopeId, repositoryId);
-
-        if (!Thread.currentThread().isInterrupted())
+        SyncResult result = milestoneSyncService.syncMilestonesForRepository(scopeId, repositoryId);
+        // After an incomplete list the next sync asks again.
+        if (result.isCompleted() && !Thread.currentThread().isInterrupted())
             syncTargetProvider.updateSyncTimestamp(syncTarget.id(), SyncType.MILESTONES, Instant.now());
 
-        return count;
+        return result.count();
     }
 
     private boolean shouldSync(SyncTarget target) {

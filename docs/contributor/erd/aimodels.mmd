@@ -77,9 +77,6 @@ erDiagram
         INTEGER limit_credit "NOT NULL"
         TIMESTAMPTZ throttled_at
         BOOLEAN dedicated "NOT NULL"
-        INTEGER baseline_first_token_ms
-        INTEGER window_first_token_ms
-        INTEGER window_samples "NOT NULL"
         BIGINT input_tokens_per_minute
         BIGINT output_tokens_per_minute
     }
@@ -147,8 +144,8 @@ erDiagram
         BIGINT workspace_id FK,UK
         VARCHAR(40) job_type "NOT NULL"
         VARCHAR(32) source_type "NOT NULL"
-        UUID source_id
-        INTEGER source_attempt "NOT NULL"
+        UUID source_id UK
+        INTEGER source_attempt UK "NOT NULL"
         VARCHAR(128) model
         BIGINT input_tokens "NOT NULL"
         BIGINT output_tokens "NOT NULL"
@@ -187,6 +184,11 @@ erDiagram
         BIGINT payer_account_id FK
         TIMESTAMPTZ ended_at
         UUID review_step_id
+        VARCHAR(512) runtime_call UK
+        BIGINT runtime_pool_id
+        JSONB runtime_attempt
+        TIMESTAMPTZ dispatched_at
+        TIMESTAMPTZ runtime_expires_at
     }
 
     PersonalModelAssignment {

@@ -4,8 +4,6 @@ import de.tum.cit.aet.hephaestus.actions.silentmode.SilentModeService;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -32,11 +30,9 @@ public class RestoreBarrier implements RestoreBarrierHistory {
     static final String DOWN =
             "(NOT EXISTS (SELECT 1 FROM restore_barrier WHERE held_since IS NOT NULL AND lifted_at IS NULL))";
 
-    static final List<String> CHECK = kinds(RestoreTreatment.CHECK);
-    static final List<String> SUPPRESS = kinds(RestoreTreatment.SUPPRESS);
-
     private final RestoreBarrierRepository barrier;
     private final SilentModeService silentMode;
+    private final ActionKinds kinds;
 
     /** Whether a restore holds every send now. Read uncached, so that a raise stops the next write. */
     @Transactional(readOnly = true)
@@ -86,13 +82,6 @@ public class RestoreBarrier implements RestoreBarrierHistory {
 
     private Raised raiseAndMark(@Nullable Instant raisedForRestorePoint) {
         Instant heldSince = barrier.raise(raisedForRestorePoint);
-        return new Raised(heldSince, barrier.mark(heldSince, ActionKind.names()));
-    }
-
-    private static List<String> kinds(RestoreTreatment treatment) {
-        return Arrays.stream(ActionKind.values())
-                .filter(kind -> kind.restoreTreatment() == treatment)
-                .map(ActionKind::name)
-                .toList();
+        return new Raised(heldSince, barrier.mark(heldSince, kinds.names()));
     }
 }

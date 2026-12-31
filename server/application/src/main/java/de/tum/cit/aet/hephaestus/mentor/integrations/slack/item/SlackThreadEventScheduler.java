@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.integrations.slack.item;
 
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadCandidateSource;
 import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
@@ -38,6 +39,7 @@ public class SlackThreadEventScheduler {
     private static final int MIN_GROWTH = 2;
     private static final Duration QUIESCENCE = Duration.ofMinutes(10);
     private final SlackThreadCandidateSource candidates;
+    private final SlackMonitoredChannelRepository channels;
     private final ThreadItemSource source;
     private final ItemIndexService items;
     private final TransactionTemplate transactions;
@@ -45,11 +47,13 @@ public class SlackThreadEventScheduler {
 
     public SlackThreadEventScheduler(
             SlackThreadCandidateSource candidates,
+            SlackMonitoredChannelRepository channels,
             ThreadItemSource source,
             ItemIndexService items,
             TransactionTemplate transactions,
             Clock clock) {
         this.candidates = candidates;
+        this.channels = channels;
         this.source = source;
         this.items = items;
         this.transactions = transactions;
@@ -96,13 +100,25 @@ public class SlackThreadEventScheduler {
                 Boolean recorded = transactions.execute(status -> {
                     var item = items.importRoot(
                             new ItemRegistration(
-                                    candidate.workspaceId(), ThreadEvents.THREAD, candidate.threadId(), null, null),
+                                    candidate.workspaceId(), ThreadEvents.THREAD, candidate.threadId(), null),
                             connectionId);
+                    // An erasure holds the channel, deletes the thread and ends the items that it finds. Under this
+                    // share it
+                    // finds the new item, or the thread is gone and the item is not kept. The connection comes before
+                    // the
+                    // channel, as in a disconnect: the row of a new item refers to it.
+                    if (channels.holdForWrite(candidate.workspaceId(), candidate.channelId())
+                            .isEmpty()) {
+                        status.setRollbackOnly();
+                        return false;
+                    }
                     ItemSnapshot pinned;
                     try {
                         pinned = source.pin(item, null);
                     } catch (ItemCaptureException unavailable) {
-                        // A removed, withheld or unreadable thread offers no review; its code is the source's.
+                        // A removed, withheld or unreadable thread offers no review; its code is the source's. It gets
+                        // no item.
+                        status.setRollbackOnly();
                         return false;
                     }
                     items.record(new ItemEventInput(

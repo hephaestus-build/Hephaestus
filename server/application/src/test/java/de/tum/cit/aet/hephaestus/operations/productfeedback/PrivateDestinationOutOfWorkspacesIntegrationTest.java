@@ -41,17 +41,17 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSy
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.InstallationRepositoryListing.InstallationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositorySyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ManualRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryExcludedFromWorkspacesException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeFilter;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
@@ -162,7 +162,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     private RepositoryToMonitorRepository monitorRows;
 
     @Autowired
-    private RepositoryMonitorQuery monitorQuery;
+    private RepositoryMonitors monitorQuery;
 
     @Autowired
     private SqlStatementCounter statements;
@@ -287,8 +287,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 holder.getId(),
                 repository);
         long item = number("""
-                INSERT INTO item(workspace_id, connection_id, source_tool, kind, parent_id, source_id, created_at)
-                SELECT workspace_id, connection_id, source_tool, 'scm.issue', id, ?, now()
+                INSERT INTO item(workspace_id, source_tool, kind, parent_id, source_id, created_at)
+                SELECT workspace_id, source_tool, 'scm.issue', id, ?, now()
                 FROM item WHERE workspace_id = ? AND id = ? RETURNING id
                 """, issueId, holder.getId(), parent);
         jdbc.update(
@@ -649,13 +649,13 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     void shouldRemoveLiveWorkBelowARemovedItemWhenTheWorkspaceHasNoActivity() {
         long item = heldIn(workspace, PRIVATE_ID, 91L);
         long below = number("""
-                INSERT INTO item(workspace_id, connection_id, source_tool, kind, parent_id, path, created_at)
-                SELECT workspace_id, connection_id, source_tool, 'scm.file', id, 'README.md', now()
+                INSERT INTO item(workspace_id, source_tool, kind, parent_id, source_id, created_at)
+                SELECT workspace_id, source_tool, 'scm.pull_request_review', id, 92, now()
                 FROM item WHERE workspace_id = ? AND id = ? RETURNING id
                 """, workspace.getId(), item);
         jdbc.update(
                 "INSERT INTO item_event(id, workspace_id, item_id, name, occurred_at, found_by, item_version,"
-                        + " evidence, evidence_expires_at) VALUES (?, ?, ?, 'scm.file.changed', now(), 'WEBHOOK',"
+                        + " evidence, evidence_expires_at) VALUES (?, ?, ?, 'scm.pull_request_review.submitted', now(), 'WEBHOOK',"
                         + " 'v1', '{\"body\":\"The words\"}'::jsonb, now() + interval '1 day')",
                 UUID.randomUUID(),
                 workspace.getId(),

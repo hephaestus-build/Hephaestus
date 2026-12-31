@@ -10,14 +10,13 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.util.HashSet;
 import java.util.List;
@@ -38,18 +37,6 @@ import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import reactor.core.publisher.Mono;
 
-/**
- * The dependency sync iterates the repository's issues and, for each, calls
- * {@code GET /projects/{id}/issues/{iid}/links}. On GitLab, issue IIDs and merge-request IIDs are
- * separate per-project namespaces (issue #5 and MR !5 coexist) but share the single-table
- * {@code issue} table. A polymorphic read would iterate a merge request !9 and use its IID to fetch
- * <em>issue</em> #9's links — attaching them to the merge-request row (cross-contaminating the
- * dependency graph) and spending one rate-limited API call per merge request.
- *
- * <p>Routing the read through the type-scoped {@code IssueRepository.findAllIssuesByRepositoryId}
- * ({@code TYPE(i) = Issue}) keeps merge requests out: a project whose only artifact is a merge request
- * yields an empty read, so the sync completes without ever resolving a token or issuing an HTTP request.
- */
 @Tag("unit")
 class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
 
@@ -59,49 +46,46 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
     private static final long REPO_ID = 500L;
 
     @Mock
-    private IssueRepository issueRepository;
+    private GitLabIssueRepository issueRepository;
 
     @Mock
-    private RepositoryRepository repositoryRepository;
+    private ProjectRepository repositoryRepository;
 
     @Mock
     private GitLabCalls gitlab;
 
     private GitLabIssueDependencySyncService service;
 
-    private final Repository repository = repositoryWithNativeId();
+    private final Project repository = repositoryWithNativeId();
 
     @BeforeEach
     void setUp() {
-        service = new GitLabIssueDependencySyncService(issueRepository, repositoryRepository, gitlab, projectAdmission);
+        service = new GitLabIssueDependencySyncService(
+                mock(ItemIndexService.class), issueRepository, repositoryRepository, gitlab, projectAdmission);
     }
 
-    private static Repository repositoryWithNativeId() {
-        Repository repository = TestEntities.repository(REPO_ID, "acme/widgets");
+    private static Project repositoryWithNativeId() {
+        Project repository = project();
         repository.setNativeId(4242L);
         return repository;
     }
 
     @Test
-    void shouldNotFetchIssueLinksForACollidingMergeRequest() {
+    void shouldSkipLinksWhenProjectHasNoIssues() {
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
 
-        // The project's only artifact is a merge request; the type-scoped read returns no issues.
-        PullRequest mergeRequest = TestEntities.pullRequest(9L, 9, "MR 9");
-        assertThat(mergeRequest).isInstanceOf(Issue.class); // shares the issue table; must be excluded
-        when(issueRepository.findAllIssuesByRepositoryId(REPO_ID)).thenReturn(List.of());
+        when(issueRepository.findLive(REPO_ID)).thenReturn(List.of());
 
         SyncResult result = service.syncDependenciesForRepository(SCOPE_ID, repository);
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
         assertThat(result.count()).isZero();
-        // No merge request processed, so the issue-links API call path is never entered.
         verifyNoInteractions(gitlab);
     }
 
     @Test
     void shouldReadEveryIssueWhenAProjectHasMoreIssuesThanOneRunUsedToRead() {
-        List<Issue> issues = issues(250);
+        List<GitLabIssue> issues = issues(250);
         AtomicInteger reads = new AtomicInteger();
         GitLabIssueDependencySyncService reading = serviceAnswering(issues, request -> {
             reads.incrementAndGet();
@@ -116,7 +100,7 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldReportWarningsWhenSomeIssueLinksCannotBeRead() {
-        List<Issue> issues = issues(3);
+        List<GitLabIssue> issues = issues(3);
         GitLabIssueDependencySyncService reading = serviceAnswering(
                 issues,
                 request -> request.url().getPath().endsWith("/issues/2/links")
@@ -131,7 +115,7 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldStopWhenGitLabMakesTheAddressWait() {
-        List<Issue> issues = issues(5);
+        List<GitLabIssue> issues = issues(5);
         AtomicInteger reads = new AtomicInteger();
         GitLabIssueDependencySyncService reading = serviceAnswering(
                 issues,
@@ -210,27 +194,28 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
 
         reading.syncDependenciesForRepository(SCOPE_ID, repository);
 
-        verify(issueRepository, never()).findByIdWithBlockedBy(first.get());
-        verify(issueRepository).findByIdWithBlockedBy(first.get() == 1001L ? 1002L : 1001L);
+        verify(issueRepository, never()).lockById(first.get());
+        verify(issueRepository).lockById(first.get() == 1001L ? 1002L : 1001L);
     }
 
-    private List<Issue> issues(int count) {
+    private List<GitLabIssue> issues(int count) {
         return IntStream.rangeClosed(1, count)
                 .mapToObj(number -> {
-                    Issue issue = new Issue();
+                    GitLabIssue issue = new GitLabIssue();
                     issue.setId(1000L + number);
-                    issue.setNumber(number);
-                    issue.setRepository(repository);
+                    issue.setIid(number);
+                    issue.setProject(repository);
                     return issue;
                 })
                 .toList();
     }
 
     private GitLabIssueDependencySyncService serviceAnswering(
-            List<Issue> issues, Function<ClientRequest, ClientResponse> answer) {
+            List<GitLabIssue> issues, Function<ClientRequest, ClientResponse> answer) {
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
-        when(issueRepository.findAllIssuesByRepositoryId(REPO_ID)).thenReturn(issues);
+        when(issueRepository.findLive(REPO_ID)).thenReturn(issues);
         return new GitLabIssueDependencySyncService(
+                mock(ItemIndexService.class),
                 issueRepository,
                 repositoryRepository,
                 GitLabCallsFixture.answeredBy(
@@ -243,5 +228,13 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .body(body)
                 .build();
+    }
+
+    private static Project project() {
+        Project project = new Project();
+        project.setId(REPO_ID);
+        project.setPathWithNamespace("acme/widgets");
+        project.setProviderId(7L);
+        return project;
     }
 }

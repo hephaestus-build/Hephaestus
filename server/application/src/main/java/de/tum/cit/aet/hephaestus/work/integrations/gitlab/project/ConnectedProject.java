@@ -57,6 +57,7 @@ public class ConnectedProject {
     private long providerId;
 
     @NonNull
+    @Column(length = 512)
     private String pathWithNamespace;
 
     /**
@@ -210,6 +211,9 @@ public class ConnectedProject {
 
     @Column(name = "workspace_id", nullable = false)
     private Long workspaceId;
+
+    /** GitLab's count at the last restart of the backfill. A gap in our count restarts it again only once that gap is filled. */
+    private @Nullable Integer backfillRepairProviderCount;
 
     /**
      * Checks if issue backfill has been initialized (high water mark set).

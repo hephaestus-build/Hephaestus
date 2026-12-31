@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting;
 
-import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /** The report state that a draft run drives. The filing owns the prompt, answer and trust decisions. */
 public interface ProductFeedbackDrafts {
 
-    /** A generation of a report has its own subject and sandbox credential. */
+    /** Each generation of a report has its own subject. Its key is the id of the run. */
     record Subject(UUID feedbackId, int generation) {
         public String key() {
             return "draft:" + feedbackId + ":" + generation;
@@ -22,7 +22,11 @@ public interface ProductFeedbackDrafts {
     }
 
     interface Queue {
-        void enqueue(Subject subject, Duration deadline);
+        /** Starts the draft after this transaction commits. */
+        void enqueue(Subject subject);
+
+        /** Ends the run after this transaction commits, and removes the text that it holds. */
+        void erase(Subject subject);
     }
 
     /** Takes the filing lock before a run lock. */
@@ -33,6 +37,9 @@ public interface ProductFeedbackDrafts {
 
     /** Marks a held report generation as waiting for model capacity. */
     void deferred(Subject subject);
+
+    /** The generations that still wait although their deadline passed, at most 100. */
+    List<Subject> expired();
 
     /** Records the result when this is still the generation that waits. */
     void ended(Subject subject, @Nullable String answer, String reason);
