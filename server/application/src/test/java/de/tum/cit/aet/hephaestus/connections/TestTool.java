@@ -39,8 +39,10 @@ public final class TestTool {
 
     public static List<ConnectableTool> tools() {
         return IntegrationKind.linked()
-                .map(kind ->
-                        new ConnectableTool(kind, true, Set.of(), null, false, kind.family() == IntegrationFamily.SCM))
+                .map(kind -> {
+                    boolean scm = kind.family() == IntegrationFamily.SCM;
+                    return new ConnectableTool(kind, true, Set.of(), null, false, scm, scm);
+                })
                 .toList();
     }
 

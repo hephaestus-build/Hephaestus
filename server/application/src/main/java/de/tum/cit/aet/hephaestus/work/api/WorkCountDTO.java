@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
+package de.tum.cit.aet.hephaestus.work.api;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.NonNull;

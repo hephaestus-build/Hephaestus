@@ -101,7 +101,7 @@ public interface StoredWorkRowsRepository extends Repository<Issue, Long> {
     // GitLab keeps each one listed and says where the review stands; where it said nothing, the stored review counts.
     @WorkspaceAgnostic(ADMITTED)
     @NativeQuery("""
-        WITH review AS (
+        WITH given AS (
           SELECT DISTINCT ON (v.pull_request_id,v.author_id) v.pull_request_id AS work_id,v.author_id AS user_id,v.state
           FROM pull_request_review v JOIN issue w ON w.id=v.pull_request_id AND w.provider_id=v.provider_id
           WHERE v.pull_request_id IN (:sourceIds) AND NOT v.is_dismissed AND NOT v.authored_text_erased
@@ -112,14 +112,14 @@ public interface StoredWorkRowsRepository extends Repository<Issue, Long> {
           FROM pull_request_requested_reviewers q WHERE q.pull_request_id IN (:sourceIds)
         )
         SELECT w.id,
-          CASE WHEN asked.user_id IS NULL THEN review.state
+          CASE WHEN asked.user_id IS NULL THEN given.state
             WHEN asked.review_state='REVIEWED' THEN 'COMMENTED'
             WHEN asked.review_state='APPROVED' THEN 'APPROVED'
             WHEN asked.review_state='REQUESTED_CHANGES' THEN 'CHANGES_REQUESTED'
-            WHEN asked.review_state IS NULL AND :keepsReviewersListed AND review.state IS NOT NULL THEN review.state
+            WHEN asked.review_state IS NULL AND :keepsReviewersListed AND given.state IS NOT NULL THEN given.state
             ELSE 'REQUESTED' END,
           asked.requested_at,a.id,a.login,a.name,a.avatar_url,a.html_url,b.id,b.login,b.name,b.avatar_url,b.html_url
-        FROM review FULL JOIN asked USING (work_id,user_id)
+        FROM given FULL JOIN asked USING (work_id,user_id)
         JOIN issue w ON w.id=work_id
         JOIN "user" a ON a.id=user_id AND a.provider_id=w.provider_id AND a.type='USER' AND a.login IS NOT NULL
           AND a.id IS DISTINCT FROM w.author_id
