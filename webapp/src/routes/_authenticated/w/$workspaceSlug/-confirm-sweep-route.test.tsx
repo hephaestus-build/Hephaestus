@@ -19,6 +19,8 @@ vi.mock("@/components/ui/tooltip", async () => {
 	return sweptTooltip();
 });
 
+const marked = (element: HTMLElement) => element.closest("[data-agent-hidden]") !== null;
+
 describe("the confirm sweep over a member's workspace pages", () => {
 	sweepEach(MEMBER_ROUTES, () => [...accountHandlers, ...workspaceHandlers()]);
 
@@ -41,7 +43,6 @@ describe("the confirm sweep over a member's workspace pages", () => {
 		expectWholePage(read);
 		// The tools list no plain link today, so the text above stays out also without the markers.
 		// The markers keep it out once a row has a control.
-		const marked = (element: HTMLElement) => element.closest("[data-agent-hidden]") !== null;
 		const waiting = screen.getAllByText("Show open work on the Activity page");
 		expect(waiting.map(marked)).toStrictEqual(waiting.map(() => true));
 		const group = screen.getByRole("button", { name: "Pull requests" });

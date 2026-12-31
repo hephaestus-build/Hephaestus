@@ -62,6 +62,16 @@ export const groupOptions = [
 ] satisfies WorkTableProps["options"];
 
 export const typeGroups = groupsOfCounts({ groups: byType }, { by: "type", listLink });
+/** The issues of GitHub and those of GitLab, which both tools call "Issues". */
+export const issueGroups = groupsOfCounts(
+	{
+		groups: [
+			typeGroup([issue], 180, 6, [1, 2, 0, 3]),
+			typeGroup([{ ...issue, id: "93", origin: merge.origin }], 240, 4, [2, 0, 1, 1]),
+		],
+	},
+	{ by: "type", listLink },
+);
 export const weekGroups = groupsOfCounts({ groups: byWeek }, { by: "week", listLink });
 
 /** What waits for the reader and the table, as the route places them on a page of Work. */

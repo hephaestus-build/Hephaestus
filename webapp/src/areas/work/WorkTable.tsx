@@ -77,9 +77,17 @@ function GroupRow({
 	group,
 	columns,
 	countLabel,
+	namesTool,
 	itemLink,
-}: { group: WorkTableGroup; columns: Columns; countLabel: string } & Links) {
+}: {
+	group: WorkTableGroup;
+	columns: Columns;
+	countLabel: string;
+	namesTool: boolean;
+} & Links) {
 	const { name, items, latest, weeks, count } = group;
+	const tool = namesTool ? group.tool : undefined;
+	const fullName = tool === undefined ? name : `${name}, ${tool}`;
 	return (
 		<Collapsible render={<TableBody />}>
 			<TableRow variant="static">
@@ -87,12 +95,15 @@ function GroupRow({
 					<div className="flex min-w-0 items-center gap-2">
 						<CollapsibleTrigger
 							render={<Button variant="ghost" size="icon-sm" />}
-							aria-label={name}
+							aria-label={fullName}
 							className="group/disclosure"
 						>
 							<ChevronRightIcon className="group-data-open/disclosure:rotate-90" />
 						</CollapsibleTrigger>
-						{name}
+						<span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+							{name}
+							{tool !== undefined && <span className="text-xs text-muted-foreground">{tool}</span>}
+						</span>
 					</div>
 				</TableCell>
 				{columns.counts && (
@@ -132,7 +143,7 @@ function GroupRow({
 						/>
 					)}
 					<InlineLink render={group.showAllLink}>
-						Show all<span className="sr-only"> {name}</span>
+						Show all<span className="sr-only"> {fullName}</span>
 					</InlineLink>
 				</TableCell>
 			</CollapsibleContent>
@@ -151,6 +162,7 @@ export function WorkTable({ groupBy, options, state, action, toolName, itemLink 
 		weeks: groups.some(({ weeks }) => (weeks?.length ?? 0) > 0),
 		latest: groups.some(({ latest }) => latest !== undefined),
 	};
+	const namesTool = new Set(groups.map(({ tool }) => tool)).size > 1;
 	const countLabel = current ? "Now" : "In the period";
 	const label = options.find((option) => option.key === groupBy)?.label ?? "Work";
 	return (
@@ -187,6 +199,7 @@ export function WorkTable({ groupBy, options, state, action, toolName, itemLink 
 							group={group}
 							columns={columns}
 							countLabel={countLabel}
+							namesTool={namesTool}
 							itemLink={itemLink}
 						/>
 					))}
