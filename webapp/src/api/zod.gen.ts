@@ -1034,11 +1034,6 @@ export const zConversationTurnStatusRequest = z.object({
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
-export const zConversationTurnSurface = z.string();
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
 export const zConversationTurnWaitingFor = z.string();
 
 /**
@@ -2581,7 +2576,7 @@ export const zConversationTurn = z.object({
 	requestId: z.string(),
 	scopeEpoch: z.int(),
 	status: zConversationTurnStatus,
-	surface: zConversationTurnSurface,
+	surface: zConversationEntrySurface,
 	waitingFor: zConversationTurnWaitingFor.optional(),
 });
 
