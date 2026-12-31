@@ -1,6 +1,7 @@
 import type { ReviewDetail, RunEvent, RunSummary } from "@/api/types.gen";
 import type { Outcome } from "@/components/practice-vocabulary/outcome-defs";
 import {
+	CHECKS_STEP,
 	findStep,
 	namedStep,
 	practiceState,
@@ -171,7 +172,9 @@ export function runHistory(
 			event.ids.length === ids.size &&
 			event.ids.every((id) => ids.has(id)),
 	);
-	const group = expected?.path.at(-2);
+	// The journal names the step that holds the checks only when the run reaches it. Until then, and in a run that
+	// ended before it, the workflow names it.
+	const group = expected?.path.at(-2) ?? (ids.size > 0 ? CHECKS_STEP : undefined);
 	const byTarget = new Map<string, RunEvent[]>();
 	const outside: RunEvent[] = [];
 	for (const event of events) {
