@@ -83,6 +83,7 @@ class EvidenceServiceTest {
                 "proof");
         when(fence.capture()).thenReturn(mock(PersonDataCopyFence.Lease.class));
         when(sources.capture(access.authority(), "4", "a")).thenReturn(Optional.of(snapshot));
+        when(sources.captureCase(access.authority(), "4", "a")).thenReturn(Optional.of(snapshot));
         when(sources.permits(any(), eq("4"), eq("a"), eq(List.of("origin")))).thenReturn(true);
         when(index.find(eq(7L), anyString())).thenAnswer(_ -> stored.get());
         when(index.begin(eq(7L), anyString(), any(), any(), any())).thenAnswer(call -> {
@@ -183,7 +184,14 @@ class EvidenceServiceTest {
         var query = body(pin).required("query");
         assertThat(later.readCase(admin, review, pin, query).at("/pages/0/text").asString())
                 .isEqualTo("old");
+        // The work changed since. The case keeps its version while the admin can still read the work.
         when(sources.permits(any(), eq("4"), eq("a"), eq(List.of("origin")))).thenReturn(false);
+        when(sources.permitsCase(admin.authority(), "4", List.of(3L), List.of("origin")))
+                .thenReturn(true);
+        assertThat(later.readCase(admin, review, pin, query).at("/pages/0/text").asString())
+                .isEqualTo("old");
+        when(sources.permitsCase(admin.authority(), "4", List.of(3L), List.of("origin")))
+                .thenReturn(false);
         assertThatThrownBy(() -> later.readCase(admin, review, pin, query)).isInstanceOf(SecurityException.class);
 
         stored.set(Optional.empty());

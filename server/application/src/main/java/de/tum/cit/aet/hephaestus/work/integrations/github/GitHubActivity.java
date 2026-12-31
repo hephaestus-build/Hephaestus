@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Standing;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
@@ -123,6 +124,26 @@ public class GitHubActivity {
     public Optional<Snapshot> read(ItemRef item, ItemVersion version, long reader, SourceUsePurpose purpose) {
         try {
             return current(item, version, reader, purpose);
+        } catch (ItemCaptureException unavailable) {
+            return Optional.empty();
+        }
+    }
+
+    /** What the access of this reader rests on, whatever the version of the work is now. */
+    @Transactional(readOnly = true)
+    public Optional<Standing> standing(ItemRef item, long reader, SourceUsePurpose purpose) {
+        try {
+            return captures.admit(item, null, reader, purpose).map(capture -> {
+                var token = capture.connection().fencingToken();
+                return new Standing(
+                        capture.grant().expiresAt(),
+                        ScmVersion.ofContentDigest(
+                                        "github.standing",
+                                        Long.toString(token.connectionId()),
+                                        Long.toString(token.lifecycleGeneration()),
+                                        String.valueOf(capture.repository().getId()))
+                                .value());
+            });
         } catch (ItemCaptureException unavailable) {
             return Optional.empty();
         }

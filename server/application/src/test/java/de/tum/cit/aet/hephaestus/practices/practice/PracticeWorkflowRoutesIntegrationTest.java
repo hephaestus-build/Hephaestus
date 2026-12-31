@@ -217,6 +217,42 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReplaceANewerDraftOnlyWhenTheAdminNamesIt() {
+        versionId(save(Map.of("expectedVersionId", first, "files", folder("Read once."))));
+        var draft = opened();
+
+        save(Map.of("expectedVersionId", first, "files", folder("Read twice.")))
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("This workflow has a newer draft. Open the draft before you replace it.");
+        assertThat(opened()).isEqualTo(draft);
+
+        var base = Map.of(
+                "expectedVersion", draft.path("draft").asString(),
+                "draftRevision", draft.path("draftRevision").asLong(),
+                "practices", draft.path("practices"));
+        var edit = Map.of("expectedVersionId", first, "files", folder("Read twice."), "workflowBase", base);
+        versionId(save(edit));
+        assertThat(opened().path("files").path("workflow.ts").asString()).contains("Read twice.");
+        save(Map.of("expectedVersionId", first, "files", folder("Read again."), "workflowBase", base))
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(Void.class);
+    }
+
+    private JsonNode opened() {
+        return Objects.requireNonNull(
+                send(HttpMethod.POST, root() + "/calibration/workflow", token(), Map.of("workflow", slug))
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(JsonNode.class)
+                        .returnResult()
+                        .getResponseBody());
+    }
+
+    @Test
     void shouldNameEachPracticeThatSomebodyChanged() {
         String second = versionId(save(Map.of("expectedVersionId", first, "instructions", "Name the issue.")));
         post("publish", untested(targets(answered(slug, first, second))))

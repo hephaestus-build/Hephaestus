@@ -97,12 +97,21 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
 
     private Optional<GitHubActivity.Snapshot> load(SourceOperations.Access access, ItemRef item, ItemVersion version) {
         if (!access.isForItsPerson() || access.workspaceId() != item.workspaceId()) return Optional.empty();
-        var purpose = switch (access.ownerKind()) {
+        return activity.read(item, version, access.accountId(), purpose(access));
+    }
+
+    private static SourceUsePurpose purpose(SourceOperations.Access access) {
+        return switch (access.ownerKind()) {
             case "mentor" -> SourceUsePurpose.CONVERSATIONAL_MENTORING;
             case "review", "run", "calibration" -> SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
             default -> throw new IllegalArgumentException("Unknown source owner");
         };
-        return activity.read(item, version, access.accountId(), purpose);
+    }
+
+    @Override
+    public Optional<SourceOperationManifest.Standing> standing(SourceOperations.Access access, ItemRef item) {
+        if (!access.isForItsPerson() || access.workspaceId() != item.workspaceId()) return Optional.empty();
+        return activity.standing(item, access.accountId(), purpose(access));
     }
 
     @Override
@@ -137,9 +146,12 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
             SourceOperations.Access access, ItemRef item, String revision, SourceOperations.Tree tree) {
         if (access.ownerKind().equals("mentor") || !tree.kind().equals(RepositoryTreeContentSource.KIND))
             return Optional.empty();
-        var pinned = items.pin(item, new ItemVersion(revision, null));
-        if (!ScmVersion.reviewedHead(pinned.version()).equals(tree.revision())) return Optional.empty();
-        return Optional.of(items.reviewedFiles(pinned));
+        var version = new ItemVersion(revision, null);
+        if (!ScmVersion.reviewedHead(version).equals(tree.revision())) return Optional.empty();
+        return Optional.of(
+                access.ownerKind().equals("calibration")
+                        ? items.savedFiles(item, version)
+                        : items.reviewedFiles(items.pin(item, version)));
     }
 
     List<SourceOperations.Section> sections(GitHubActivity.Snapshot current) {

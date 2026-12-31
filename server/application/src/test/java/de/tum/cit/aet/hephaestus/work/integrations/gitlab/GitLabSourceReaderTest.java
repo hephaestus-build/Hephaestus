@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
@@ -198,12 +199,31 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         when(permissions.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(true);
         var original = reader.authorize(calibration, ITEM, version.value()).orElseThrow();
+        assertThat(reader.authorize(new Access(1, 6, "run", "trial", 1, "OPERATIONAL"), ITEM, version.value()))
+                .contains(original);
+        var standing = reader.standing(calibration, ITEM).orElseThrow();
+        var newer = ScmVersion.pullRequest("a".repeat(40), "c".repeat(40), "A title", "Description");
+        when(items.currentVersion(ITEM)).thenReturn(Optional.of(newer));
+        assertThat(reader.authorize(calibration, ITEM, version.value())).isEmpty();
+        assertThat(reader.standing(calibration, ITEM)).contains(standing);
+        var files = mock(SourceOperations.Files.class);
+        when(items.savedFiles(ITEM, new ItemVersion(version.value(), null))).thenReturn(files);
+        assertThat(reader.files(
+                        calibration, ITEM, version.value(), new Tree(RepositoryTreeContentSource.KIND, "b".repeat(40))))
+                .contains(files);
+        assertThat(reader.files(
+                        calibration, ITEM, version.value(), new Tree(RepositoryTreeContentSource.KIND, "c".repeat(40))))
+                .isEmpty();
+        when(items.currentVersion(ITEM)).thenReturn(Optional.of(version));
         connect(HOST, 5, 2);
+        // GitLab renews the token of a connection every few hours.
+        assertThat(reader.standing(calibration, ITEM)).contains(standing);
         assertThat(reader.authorize(calibration, ITEM, version.value())
                         .orElseThrow()
                         .dependencies())
                 .isNotEqualTo(original.dependencies());
         when(removals.isRemoved(8, "55", null)).thenReturn(true);
+        assertThat(reader.standing(calibration, ITEM)).isEmpty();
         assertThat(reader.read(ACCESS, pinned)).isEmpty();
         assertThat(reader.authorize(ACCESS, ITEM, version.value())).isEmpty();
     }

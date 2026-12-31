@@ -141,7 +141,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     void openEveryWork() {
         doReturn(true).when(opens()).opens(anyLong(), any(), anyLong());
         when(sources.permits(any(), any(), any(), any())).thenReturn(true);
-        when(sources.capture(any(), any(), any()))
+        when(sources.captureCase(any(), any(), any()))
                 .thenAnswer(call -> Optional.of(copy(call.getArgument(0), call.getArgument(2))));
     }
 
@@ -161,7 +161,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     @EnumSource(Kind.class)
     void shouldSayWhyACaseIsNotSavedWhenItsToolDoesNotConfirmTheAccess(Kind kind) throws Exception {
         var tried = tried(kind);
-        when(sources.capture(any(), any(), any())).thenReturn(Optional.empty());
+        when(sources.captureCase(any(), any(), any())).thenReturn(Optional.empty());
 
         post(tried)
                 .expectStatus()
@@ -175,7 +175,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     @Test
     void shouldKeepNoCopyOfACaseThatIsNotStored() throws Exception {
         var tried = tried(Kind.THREAD);
-        when(sources.capture(any(), any(), any())).thenAnswer(call -> {
+        when(sources.captureCase(any(), any(), any())).thenAnswer(call -> {
             endAccess(Kind.THREAD, tried);
             return Optional.of(copy(call.getArgument(0), call.getArgument(2)));
         });

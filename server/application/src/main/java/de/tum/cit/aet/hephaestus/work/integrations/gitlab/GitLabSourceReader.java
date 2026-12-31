@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Standing;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -42,6 +43,11 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
     }
 
     @Override
+    public Optional<Standing> standing(Access access, ItemRef item) {
+        return activity.standing(access, item);
+    }
+
+    @Override
     public boolean prepare(Access access, ItemSnapshot pinned) {
         return items.fetchMissing(pinned);
     }
@@ -50,9 +56,12 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
     public Optional<Files> files(Access access, ItemRef item, String revision, Tree tree) {
         if (access.ownerKind().equals("mentor") || !tree.kind().equals(RepositoryTreeContentSource.KIND))
             return Optional.empty();
-        var pinned = items.pin(item, new ItemVersion(revision, null));
-        if (!ScmVersion.reviewedHead(pinned.version()).equals(tree.revision())) return Optional.empty();
-        return Optional.of(items.reviewedFiles(pinned));
+        var version = new ItemVersion(revision, null);
+        if (!ScmVersion.reviewedHead(version).equals(tree.revision())) return Optional.empty();
+        return Optional.of(
+                access.ownerKind().equals("calibration")
+                        ? items.savedFiles(item, version)
+                        : items.reviewedFiles(items.pin(item, version)));
     }
 
     @Override

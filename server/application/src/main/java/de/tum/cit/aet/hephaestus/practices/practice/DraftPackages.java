@@ -27,9 +27,13 @@ class DraftPackages {
         var state = workflows.read(ws, compiled.account(), folder.key(), null, true);
         if (state.draft() != null && state.files().equals(folder.files()))
             return Long.parseLong(Objects.requireNonNull(state.draft()));
-        // Without a base the caller changes the practice and not the workflow editor. The expected version of each
-        // practice guards that save, and this read holds the workflow until the transaction ends.
+        // Without a base the caller has not said which draft it replaces, so only a workflow without a newer draft
+        // takes
+        // the files. This read holds the workflow until the transaction ends.
         var base = compiled.base();
+        if (base == null && state.draft() != null && !state.draft().equals(state.active()))
+            throw ProblemType.PRACTICE_VERSION_CHANGED.conflict(
+                    "This workflow has a newer draft. Open the draft before you replace it.", null);
         if (!workflows.edit(
                 ws,
                 compiled.account(),

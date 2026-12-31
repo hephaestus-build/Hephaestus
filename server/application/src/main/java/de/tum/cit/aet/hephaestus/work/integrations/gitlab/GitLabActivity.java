@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Standing;
 import java.time.Clock;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -62,6 +63,7 @@ class GitLabActivity {
 
     /**
      * @param author who wrote the title and the description
+     * @param standing what the access of the reader rests on, whatever the version of the work is now
      * @param merge null for an issue
      */
     record Snapshot(
@@ -70,6 +72,7 @@ class GitLabActivity {
             PersonIdentity author,
             Proof proof,
             String grant,
+            Standing standing,
             @Nullable Merge merge) {}
 
     /**
@@ -84,7 +87,18 @@ class GitLabActivity {
             LinkedIssues.@Nullable Linked issues) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Optional<Standing> standing(Access access, ItemRef item) {
+        return items.currentVersion(item)
+                .flatMap(version -> admitted(access, item, version.value()))
+                .map(Snapshot::standing);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<Snapshot> read(Access access, ItemRef item, String revision) {
+        return admitted(access, item, revision);
+    }
+
+    private Optional<Snapshot> admitted(Access access, ItemRef item, String revision) {
         Long connection = item.connectionId();
         Long source = item.sourceId();
         long workspace = item.workspaceId();
@@ -209,12 +223,20 @@ class GitLabActivity {
         var content = new CanonicalDigest();
         dependencies.forEach(content::add);
         if (merge != null) content.add(changes.digest(merge));
+        String standing = ScmVersion.ofContentDigest(
+                        "gitlab.standing",
+                        Long.toString(connection),
+                        active.origin(),
+                        Long.toString(active.fencingToken().lifecycleGeneration()),
+                        Long.toString(origin.repositoryId()))
+                .value();
         return Optional.of(new Snapshot(
                 origin,
                 current,
                 identity,
                 new Proof(grant.expiresAt(), List.copyOf(dependencies), List.copyOf(accounts), content.hex()),
                 grant.dependency(),
+                new Standing(grant.expiresAt(), standing),
                 merge));
     }
 
