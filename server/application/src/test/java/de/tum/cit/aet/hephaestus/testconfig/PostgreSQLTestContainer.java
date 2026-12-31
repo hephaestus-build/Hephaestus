@@ -191,21 +191,26 @@ public final class PostgreSQLTestContainer {
         validateDatabaseName(name);
         if (!migratedTemplateReady) {
             TestDatabase template = createDatabase(MIGRATED_TEMPLATE_DATABASE);
-            int status = DatabaseMigration.run(new String[] {
-                "--spring.profiles.active=prod," + DatabaseMigration.PROFILE,
-                "--spring.liquibase.contexts=dev",
-                "--spring.datasource.url=" + template.jdbcUrl(),
-                "--spring.datasource.username=" + template.username(),
-                "--spring.datasource.password=" + template.password(),
-                "--spring.liquibase.user=" + template.username(),
-                "--spring.liquibase.password=" + template.password(),
-                "--hephaestus.security.encryption-key=" + TestSystemSecrets.DEFAULT_KEY,
-                "--spring.main.banner-mode=off"
-            });
-            if (status != 0) throw new IllegalStateException("The application database template did not migrate");
+            runDatabaseMigration(template, "dev");
             migratedTemplateReady = true;
         }
         return cloneDatabase(name, MIGRATED_TEMPLATE_DATABASE);
+    }
+
+    /** Runs the migration of the release, which also installs the sweep key that a server waits for. */
+    public static void runDatabaseMigration(TestDatabase database, String contexts) {
+        int status = DatabaseMigration.run(new String[] {
+            "--spring.profiles.active=prod," + DatabaseMigration.PROFILE,
+            "--spring.liquibase.contexts=" + contexts,
+            "--spring.datasource.url=" + database.jdbcUrl(),
+            "--spring.datasource.username=" + database.username(),
+            "--spring.datasource.password=" + database.password(),
+            "--spring.liquibase.user=" + database.username(),
+            "--spring.liquibase.password=" + database.password(),
+            "--hephaestus.security.encryption-key=" + TestSystemSecrets.DEFAULT_KEY,
+            "--spring.main.banner-mode=off"
+        });
+        if (status != 0) throw new IllegalStateException("The database did not migrate");
     }
 
     public static synchronized TestDatabase createApplicationDatabase(String name) {

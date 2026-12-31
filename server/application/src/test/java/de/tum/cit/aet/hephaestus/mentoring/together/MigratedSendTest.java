@@ -126,6 +126,8 @@ class MigratedSendTest {
             var factory = new LocalContainerEntityManagerFactoryBean();
             factory.setDataSource(database);
             factory.setPackagesToScan(ItemSends.class.getPackageName());
+            // Without META-INF/orm.xml, which maps entities of other modules.
+            factory.setMappingResources();
             factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
             factory.setJpaPropertyMap(
                     Map.of("hibernate.physical_naming_strategy", PhysicalNamingStrategySnakeCaseImpl.class.getName()));

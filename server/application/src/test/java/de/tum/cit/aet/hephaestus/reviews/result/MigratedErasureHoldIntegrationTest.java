@@ -126,7 +126,7 @@ class MigratedErasureHoldIntegrationTest {
                     FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com';
                     """.formatted(REQUEST, FROZEN, REQUEST));
             PostgreSQLTestContainer.applyDatabaseRoles(name);
-            PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "prod");
+            PostgreSQLTestContainer.runDatabaseMigration(PostgreSQLTestContainer.asOwner(database), "prod");
             return PostgreSQLTestContainer.asApplication(database);
         } catch (Exception failure) {
             throw new IllegalStateException("The database was not upgraded", failure);
