@@ -70,7 +70,7 @@ export function PlaceContents({ place, roster }: { place: PeoplePlace; roster?: 
 	);
 }
 
-/** Shows the teams, subgroups or channels inside a membership and the people who belong to it. */
+/** Shows the teams or subgroups inside a membership, what it holds, and the people who belong to it. */
 export function PlaceDrawer({
 	setup,
 	place,

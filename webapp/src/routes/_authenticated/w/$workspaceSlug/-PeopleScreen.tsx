@@ -19,7 +19,12 @@ import {
 	structureTrees,
 	type ToolStructure,
 } from "@/areas/workspaces/people/directory";
-import { chosenIn, peopleStack, searchFor } from "@/areas/workspaces/people/people-address";
+import {
+	chosenIn,
+	peopleStack,
+	searchFor,
+	type StructureSearch,
+} from "@/areas/workspaces/people/people-address";
 import {
 	PeopleDirectory,
 	PeopleTable,
@@ -168,7 +173,7 @@ function StructureVisibility({
 	const queryClient = useQueryClient();
 	const reads = peopleReads.get(place.tool.provider);
 	const id = parseStructureKey(place.key)?.id ?? "";
-	const key = ["people", workspaceSlug, "activity-visibility"] as const;
+	const key = ["people", workspaceSlug, "activity-visibility", place.tool.provider] as const;
 	const pending = usePendingMutationIds(key, (variables) => pathString(variables, "id")).has(id);
 	const write = useMutation({
 		mutationKey: key,
@@ -301,13 +306,7 @@ function Directory({
 interface ScreenProps {
 	workspaceSlug: string;
 	person?: string;
-	search: Pick<DirectoryView, "q"> & {
-		tool?: string;
-		organization?: string;
-		team?: string;
-		group?: string;
-		detail?: string[];
-	};
+	search: Pick<DirectoryView, "q"> & StructureSearch & { detail?: string[] };
 }
 export function PeopleScreen(props: ScreenProps) {
 	const { workspaceSlug, person } = props;
