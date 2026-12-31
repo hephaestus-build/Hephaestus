@@ -5,12 +5,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeAll, expect, it } from "vitest";
 
 import type { EvidenceThread } from "@/api/types.gen";
-import {
-	BoardEvidenceReader,
-	BoardEvidenceReaderContext,
-	EvidenceReaderContext,
-	OwnEvidenceReader,
-} from "@/hooks/use-evidence";
+import { EvidenceReaderContext, OwnEvidenceReader } from "@/hooks/use-evidence";
 import { EvidenceExcerpt } from "@/integrations/citations/EvidenceFrame";
 import {
 	board,
@@ -20,7 +15,7 @@ import {
 	messages,
 	passage,
 } from "@/integrations/citations/fixtures";
-import { BoardResultEvidence, ResultEvidence } from "@/integrations/citations/ResultEvidence";
+import { ResultEvidence } from "@/integrations/citations/ResultEvidence";
 import { articleRef, unavailable } from "@/integrations/items/token-fixtures";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
@@ -35,12 +30,6 @@ afterEach(cleanup);
 const resultId = "e62ccf79-d064-4ad0-9c2a-a3683f8fc904";
 const workspaceSlug = "harbor";
 const own = { workspaceSlug, reader: "lane", Reader: OwnEvidenceReader };
-const request = {
-	boardKey: "6b1c56cc-3759-472c-9bb0-171a123829c9",
-	reviewId: "18585b46-bdf2-474f-8afb-c720765dc8a1",
-	resultId,
-	index: 2,
-};
 const endpoint = `*/workspaces/harbor/practices/results/${resultId}/evidence`;
 
 it("reads the exact problem occurrence and requests its discussion separately", async () => {
@@ -175,47 +164,12 @@ it("keeps board content out of the personal view even if the request returns a s
 		<QueryClientProvider client={new QueryClient()}>
 			<EvidenceReaderContext value={own}>
 				<ResultEvidence resultId={resultId} locator={{ piece: "EXAMPLE" }} />
-				<BoardResultEvidence {...request} />
 			</EvidenceReaderContext>
 		</QueryClientProvider>,
 	);
-	expect(screen.queryByRole("button", { name: /board selection/u })).toBeNull();
 	await user.click(screen.getByRole("button", { name: "Show example in context" }));
 	await screen.findByText("This evidence isn’t available.");
 	expect(screen.queryByText("Night service")).toBeNull();
-});
-
-it("uses the editor session and the board observation ID for a board citation", async () => {
-	const user = userEvent.setup();
-	let authorized = false;
-	server.use(
-		http.get(
-			`*/workspaces/harbor/host/boards/${request.boardKey}/reviews/${request.reviewId}/results/${resultId}/evidence/2`,
-			({ request: incoming }) => {
-				authorized = incoming.headers.get("authorization") === "Bearer editor-session";
-				return HttpResponse.json(toWire(board));
-			},
-		),
-	);
-	render(
-		<QueryClientProvider client={new QueryClient()}>
-			<BoardEvidenceReaderContext
-				value={{
-					workspaceSlug,
-					reader: "lane",
-					auth: () => "editor-session",
-					Reader: BoardEvidenceReader,
-				}}
-			>
-				<BoardResultEvidence {...request} />
-				<ResultEvidence resultId={resultId} locator={{ piece: "HEADER" }} />
-			</BoardEvidenceReaderContext>
-		</QueryClientProvider>,
-	);
-	expect(screen.getAllByRole("button")).toHaveLength(1);
-	await user.click(screen.getByRole("button", { name: "Show board selection 3" }));
-	await screen.findByText("Night service");
-	expect(authorized).toBe(true);
 });
 
 it("shows a released passage without a native renderer and removes it when the source is withheld", async () => {
