@@ -508,6 +508,58 @@ class StoredWorkMigrationTest {
                 """);
     }
 
+    /**
+     * A write into a conversation that nothing confirmed can have reached Slack. An erasure waits for an administrator
+     * then, but not for a copy that only the app showed.
+     */
+    @Test
+    void shouldCallAnUnconfirmedCopyAbsentOnlyWhenItsTurnNeverLeftTheApp() throws Exception {
+        var database = stored("people", "results", "feedback");
+        execute(database, """
+                BEGIN;
+                SET LOCAL session_replication_role = replica;
+                INSERT INTO conversation (id, workspace_id, account_id, created_at, last_activity_at)
+                VALUES ('00000000-0000-4000-8000-000000009401', 9801, 9812, now(), now());
+                INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch,
+                    available_at, start_within_seconds, created_at, started_at, ended_at, stop_reason)
+                SELECT ('00000000-0000-4000-8000-00000000941' || n)::uuid, 9801, 'TURN', 'INTERACTIVE',
+                    'conversation:00000000-0000-4000-8000-000000009401', 'ENDED', 1, 1, now(), 180, now(), now(), now(),
+                    'COMPLETED'
+                FROM generate_series(1, 2) n;
+                INSERT INTO conversation_turn (id, workspace_id, conversation_id, account_id, request_id, status, surface,
+                    attempt, run_id, started_at, created_at, finished_at)
+                SELECT ('00000000-0000-4000-8000-00000000942' || n)::uuid, 9801, '00000000-0000-4000-8000-000000009401',
+                    9812, 'app-' || n, 'DONE', 'APP', 1, ('00000000-0000-4000-8000-00000000941' || n)::uuid, now(),
+                    now(), now()
+                FROM generate_series(1, 2) n;
+                INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
+                    turn_id, created_at, slack_ts)
+                SELECT gen_random_uuid(), 9801, '00000000-0000-4000-8000-000000009401', 9812, n, 'ANSWER', 'APP',
+                    'Answer', ('00000000-0000-4000-8000-00000000942' || n)::uuid, now(), CASE n WHEN 2 THEN '120.1' END
+                FROM generate_series(1, 2) n;
+                -- The third turn is gone, and the foreign key cleared its id.
+                INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, chat_state, chat_write_key,
+                    chat_write_started_at, conversation_turn_id)
+                SELECT ('00000000-0000-4000-8000-00000000943' || n)::uuid, 9801, '00000000-0000-4000-8000-0000000097d3',
+                    'CHAT_TURN', n, 'WRITE_STARTED', 'claim-' || n, now(),
+                    CASE WHEN n < 3 THEN ('00000000-0000-4000-8000-00000000942' || n)::uuid END
+                FROM generate_series(1, 3) n;
+                COMMIT;
+                """);
+
+        migrate(database);
+
+        assertThat(column(database, """
+                SELECT concat_ws('|', position, chat_state, COALESCE(chat_readback, 'not confirmed'), chat_last_error)
+                FROM feedback_copy WHERE feedback_id = '00000000-0000-4000-8000-0000000097d3' AND position > 0
+                ORDER BY position
+                """))
+                .containsExactly(
+                        "1|WRITE_STARTED|ABSENT|The upgrade left this write unconfirmed.",
+                        "2|WRITE_STARTED|not confirmed|The upgrade left this write unconfirmed.",
+                        "3|WRITE_STARTED|not confirmed|The upgrade left this write unconfirmed.");
+    }
+
     private static TestDatabase stored(String... parts) throws Exception {
         var database = PostgreSQLTestContainer.createDatabase(
                 "stored_work_" + UUID.randomUUID().toString().replace("-", ""));
