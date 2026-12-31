@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent.CommentAuthorCorrected;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent.ReviewCommentAuthorCorrected;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent.ReviewCommentCreated;
@@ -54,6 +55,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -238,6 +240,42 @@ class GitLabNoteTest extends BaseUnitTest {
 
         verify(notes, never()).save(any());
         assertThat(events).isEmpty();
+    }
+
+    /** The time of the last change is GitLab's own: an edit without new words still moves it, a missing one does not. */
+    @ParameterizedTest
+    @CsvSource({"2026-02-01T09:00:00Z, false", "2026-02-03T00:00:00Z, true", ", false"})
+    void shouldFollowTheTimeOfTheLastChangeWhenASyncReadsANoteAgain(@Nullable Instant updatedAt, boolean changes) {
+        Instant before = Instant.parse("2026-02-01T09:00:00Z");
+        GitLabWork parent = storedParent(On.ISSUE);
+        Note note = storedNote(On.ISSUE, parent);
+        note.setUpdatedAt(before);
+
+        processor.storeRead(
+                new NoteData(NOTE_ID, "Original words", null, null, null, updatedAt, null, null, null),
+                parent,
+                null,
+                false,
+                ProcessingContext.forSync(SCOPE_ID, project).event(),
+                CommentRead.UNCONFIRMED);
+
+        assertThat(note.getUpdatedAt()).isEqualTo(changes ? updatedAt : before);
+        if (changes)
+            assertThat(events)
+                    .singleElement()
+                    .isInstanceOfSatisfying(
+                            ScmDomainEvent.CommentUpdated.class,
+                            event -> assertThat(event.changedFields()).containsExactly("updatedAt"));
+        else assertThat(events).isEmpty();
+    }
+
+    /** A note that was edited before the first sync is new, not updated. */
+    @Test
+    void shouldReportOnlyANewNoteWhenItWasEditedBeforeTheFirstRead() {
+        Note note = stored(read(On.ISSUE, storedParent(On.ISSUE), false));
+
+        assertThat(note.getUpdatedAt()).isAfter(note.getCreatedAt());
+        assertThat(events).singleElement().isInstanceOf(ScmDomainEvent.CommentCreated.class);
     }
 
     // The issue or merge request that the note creates

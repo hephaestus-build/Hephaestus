@@ -12,6 +12,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlRe
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
@@ -352,6 +354,21 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new GitLabIssue()));
         when(noteSyncService.syncNotesForIssue(anyLong(), any(), any(), any())).thenThrow(stop);
         assertThatThrownBy(() -> service.syncIssues(SCOPE_ID, project, null)).isSameAs(stop);
+    }
+
+    /** Someone can delete the last note that was missing. Only a read of the notes then clears the gap. */
+    @ParameterizedTest
+    @CsvSource({", 0", "NONE, 0", "INTERNAL, 1", "REFUSED, 1"})
+    void shouldReadTheNotesOfAnIssueWithoutNotesOnlyWhileSomeAreMissing(@Nullable UnstoredNotes missing, int reads) {
+        Project project = repository();
+        scriptedResponses.add(page("GetProjectIssues", false, 0));
+        var issue = new GitLabIssue();
+        issue.setDiscussionsUnstoredNotes(missing);
+        when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(issue));
+
+        assertThat(service.syncIssues(SCOPE_ID, project, null)).isEqualTo(SyncResult.completed(1));
+
+        verify(noteSyncService, times(reads)).syncNotesForIssue(anyLong(), any(), any(), any());
     }
 
     @Test
