@@ -10,9 +10,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +37,9 @@ class SessionReviews implements AnotherLook {
     private final ReviewRepository reviews;
     private final ProductItemQuery items;
     private final ReviewService service;
+    private final ReviewRequestTransactions transactions;
+    private final ReviewTermination termination;
+    private final PinnedEvidence evidence;
 
     @Override
     public Answer request(Look look) {
@@ -88,6 +93,18 @@ class SessionReviews implements AnotherLook {
         } catch (ItemCaptureException unavailable) {
             return new Answer.Refused(UNREADABLE);
         }
+    }
+
+    @Override
+    public void eraseQuestions(long workspaceId, Instant from, Instant to) {
+        transactions.writeOfWorkspace(workspaceId, () -> {
+            var asked = reviews.askedBySessions(workspaceId, from, to);
+            if (asked.isEmpty()) return asked;
+            for (var id : asked) termination.cancel(workspaceId, id);
+            reviews.eraseQuestions(workspaceId, asked);
+            evidence.erase(workspaceId, asked);
+            return asked;
+        });
     }
 
     private static UUID key(Look look) {

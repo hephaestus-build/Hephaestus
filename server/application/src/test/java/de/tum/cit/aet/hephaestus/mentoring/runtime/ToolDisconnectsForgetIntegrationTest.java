@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetMessage
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionMessageRemoved;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWords;
+import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
@@ -70,6 +71,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
                 clock,
                 new CopyEnds(requests.runtime(), sessions, owners, exports, transactions, clock),
                 mock(SessionWords.class),
+                mock(AnotherLook.class),
                 mock(MentorAbsorption.class));
     }
 

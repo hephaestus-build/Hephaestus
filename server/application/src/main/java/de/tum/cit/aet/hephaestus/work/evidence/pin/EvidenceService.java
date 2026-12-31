@@ -314,6 +314,11 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         return heldPin(access, access.evidenceOwner(reviewId), pin).isPresent();
     }
 
+    @Override
+    public void erase(long workspaceId, List<UUID> reviewIds) {
+        if (!reviewIds.isEmpty()) index.retireReviews(workspaceId, reviewIds);
+    }
+
     private Optional<ArtifactIndex.Metadata> heldPin(PinnedSources.Access access, UUID reviewId, JsonNode pin) {
         if (!TransactionSynchronizationManager.isActualTransactionActive() || sources == null) return Optional.empty();
         try {

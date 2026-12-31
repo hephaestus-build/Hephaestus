@@ -20,9 +20,12 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -138,6 +141,84 @@ class AnotherLookIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                                 "SELECT count(*) FROM review_assignment WHERE workspace_id=?", Long.class, workspace))
                 .as("no run reads the work")
                 .isZero();
+    }
+
+    /** Nobody can say whose words a question repeats, so every question of this time goes. */
+    @Test
+    void shouldEraseTheQuestionsThatSessionsAskedInThisTime() {
+        var erased = running(ask("call-1", null, QUESTION));
+        var before = running(ask("call-2", null, "Is the old helper used?"));
+        var ofAPerson = running(ask("call-3", null, "Did I answer the comment?"));
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("UPDATE review SET created_at=now()-interval '2 days' WHERE id=?", before);
+        owner.update("UPDATE review SET cause_source='PERSON',requested_by_id=? WHERE id=?", author, ofAPerson);
+        var now = Instant.now();
+
+        looks.eraseQuestions(workspace, now.minus(Duration.ofDays(1)), now.plusSeconds(60));
+
+        assertThat(kept(erased)).isEqualTo(new Kept(null, "CANCELLED", false, List.of("deleted", "deleted"), 0));
+        var untouched = List.of("ready", "ready");
+        assertThat(kept(before)).isEqualTo(new Kept("Is the old helper used?", "RUNNING", true, untouched, 1));
+        assertThat(kept(ofAPerson)).isEqualTo(new Kept("Did I answer the comment?", "RUNNING", true, untouched, 1));
+
+        // The event of an erasure can arrive again.
+        looks.eraseQuestions(workspace, now.minus(Duration.ofDays(1)), now.plusSeconds(60));
+        assertThat(kept(erased).copies()).containsOnly("deleted");
+    }
+
+    @Test
+    void shouldEndAReviewThatHasNotStartedWithItsQuestion() {
+        var review = asked(ask("call-1", null, QUESTION)).review();
+
+        looks.eraseQuestions(
+                workspace, Instant.now().minusSeconds(3600), Instant.now().plusSeconds(60));
+
+        assertThat(all()).singleElement().satisfies(stored -> {
+            assertThat(stored.getId()).isEqualTo(review);
+            assertThat(stored.getQuestion()).isNull();
+            assertThat(stored.getStatus()).isEqualTo(ReviewStatus.CANCELLED);
+        });
+    }
+
+    /** What a review and its run hold: the states of the pinned work and of the text of a step, and the recorded steps. */
+    private record Kept(@Nullable String question, String status, boolean pinned, List<String> copies, int steps) {}
+
+    private static Kept kept(UUID review) {
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject(
+                        """
+                        SELECT v.question,v.status,v.runtime_pin IS NOT NULL,
+                          (SELECT string_agg(a.state,',') FROM artifact a WHERE a.request_key LIKE v.id || ':%'),
+                          (SELECT count(*) FROM run_event e JOIN review_assignment r USING (workspace_id,run_id)
+                           WHERE r.review_id=v.id)
+                        FROM review v WHERE v.id=?
+                        """,
+                        (row, number) -> new Kept(
+                                row.getString(1),
+                                row.getString(2),
+                                row.getBoolean(3),
+                                List.of(row.getString(4).split(",")),
+                                row.getInt(5)),
+                        review));
+    }
+
+    /** The review has begun: its run has pinned work, the text of one step, and one recorded step. */
+    private UUID running(Answer answer) {
+        var review = asked(answer).review();
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        for (var copy : Map.of(review, "pin", UUID.randomUUID(), "step").entrySet())
+            owner.update("""
+                    INSERT INTO artifact(workspace_id,id,review_id,request_key,state,created_at,expires_at,
+                        object_version,metadata)
+                    VALUES (?,?,?,?,'ready',now(),now()+interval '1 day','1','{}')
+                    """, workspace, copy.getKey(), review, review + ":" + copy.getValue());
+        owner.update("UPDATE review SET status='RUNNING',runtime_pin='{}',runtime_manifest_id=id WHERE id=?", review);
+        owner.update("""
+                INSERT INTO run_event(workspace_id,run_id,position,digest,event)
+                SELECT workspace_id,run_id,1,repeat('a',64),'{"kind":"progress"}' FROM review_assignment
+                WHERE review_id=?
+                """, review);
+        return review;
     }
 
     private List<Review> all() {

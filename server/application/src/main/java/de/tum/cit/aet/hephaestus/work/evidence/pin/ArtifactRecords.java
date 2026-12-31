@@ -205,6 +205,12 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     }
 
     @Override
+    public void retireReviews(long workspaceId, List<UUID> reviews) {
+        bind(workspaceId);
+        retire(workspaceId, rows.ofReviews(workspaceId, reviews.toArray(UUID[]::new), null), Reason.PURGED);
+    }
+
+    @Override
     public void retireRequests(long workspaceId, List<String> requests) {
         bind(workspaceId);
         retire(workspaceId, rows.ofRequests(workspaceId, requests.toArray(String[]::new)), Reason.PURGED);

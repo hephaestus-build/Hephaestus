@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetMessage
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionMessageRemoved;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWords;
+import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
@@ -62,6 +63,7 @@ class ToolDisconnectsTest {
     private final ExportSources exports = mock(ExportSources.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final SessionWords words = mock(SessionWords.class);
+    private final AnotherLook reviews = mock(AnotherLook.class);
     private final MentorAbsorption absorption = mock(MentorAbsorption.class);
     private final CopyEnds copies = new CopyEnds(
             new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
@@ -80,6 +82,7 @@ class ToolDisconnectsTest {
             Clock.fixed(at, ZoneOffset.UTC),
             copies,
             words,
+            reviews,
             absorption);
     private final MarkedSessions marks = new MarkedSessions(sessions);
 
@@ -184,17 +187,19 @@ class ToolDisconnectsTest {
     }
 
     @Test
-    void shouldRemoveTheWordsOnThePlansBeforeAndAfterTheSessionsEndTheirs() {
+    void shouldEraseTheWordsOnThePlansAndTheQuestionsBeforeAndAfterTheSessionsEndTheirs() {
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
         when(sessions.findAddresses(11)).thenReturn(List.of("work:4"));
         when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
                 .thenReturn(TAKEN);
         disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, at));
-        var order = inOrder(words, runtime);
+        var order = inOrder(words, reviews, runtime);
         order.verify(words).forget(11);
+        order.verify(reviews).eraseQuestions(11, at, copies.until());
         order.verify(runtime).post(eq("event"), eq(11L), any(), eq("system"), any(), any());
         order.verify(words).forget(11);
+        order.verify(reviews).eraseQuestions(11, at, copies.until());
     }
 
     @Test

@@ -238,6 +238,20 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     List<UUID> lockTrialsOf(long workspaceId, long practiceId);
 
+    /** The reviews that still hold a question which a session asked in this time, in the order of their locks. */
+    @Query(value = """
+        SELECT id FROM review WHERE workspace_id=:workspaceId AND cause_source='SESSION' AND question IS NOT NULL
+          AND created_at BETWEEN :from AND :to ORDER BY id
+        """, nativeQuery = true)
+    List<UUID> askedBySessions(long workspaceId, Instant from, Instant to);
+
+    @Modifying(flushAutomatically = true)
+    @Query(
+            value =
+                    "UPDATE review SET question=NULL,question_sources=NULL WHERE workspace_id=:workspaceId AND id IN (:ids)",
+            nativeQuery = true)
+    void eraseQuestions(long workspaceId, Collection<UUID> ids);
+
     @Modifying
     @Query(
             value = "DELETE FROM review WHERE workspace_id = :workspaceId AND origin = 'TRIAL' AND id IN (:trials)",

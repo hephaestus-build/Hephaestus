@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.contract;
 
+import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -10,6 +11,13 @@ import org.jspecify.annotations.Nullable;
 public interface AnotherLook {
     /** Runs with no transaction: the pins and source reads fetch from the provider. */
     Answer request(Look look);
+
+    /**
+     * Erases each question that a session of the workspace asked in this time. Nobody can say whose words a question
+     * repeats, so it erases them all. An open review with such a question ends, and what its run kept goes too. The
+     * results stay. Runs in a transaction of its own.
+     */
+    void eraseQuestions(long workspaceId, Instant from, Instant to);
 
     /**
      * @param session the address of the session, which the review names as its cause

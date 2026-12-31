@@ -213,12 +213,12 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     @NativeQuery("""
             SELECT id,review_id AS reviewId,request_key AS requestKey FROM artifact
             WHERE workspace_id=:workspaceId AND review_id=ANY(CAST(:reviews AS uuid[]))
-              AND metadata->>'authority'=:authority
+              AND (CAST(:authority AS text) IS NULL OR metadata->>'authority'=:authority)
             """)
     List<CandidateRow> ofReviews(
             @Param("workspaceId") long workspaceId,
             @Param("reviews") UUID[] reviews,
-            @Param("authority") String authority);
+            @Nullable @Param("authority") String authority);
 
     @NativeQuery("""
             SELECT id,review_id AS reviewId,request_key AS requestKey FROM artifact
