@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.integrations.figma;
+package de.tum.cit.aet.hephaestus.work.integrations.figma.dto;
 
 import de.tum.cit.aet.hephaestus.work.spi.FigJamSectionDTO.Bounds;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard.EndKind;

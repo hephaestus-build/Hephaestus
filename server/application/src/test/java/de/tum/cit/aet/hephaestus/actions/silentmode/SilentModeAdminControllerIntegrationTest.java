@@ -100,6 +100,18 @@ class SilentModeAdminControllerIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(silentModeQuery.isSilentModeEngaged()).isFalse();
     }
 
+    /** The outbox ends what was queued before silent mode went off, so a second change to off must not move that time. */
+    @Test
+    void shouldKeepTheTimeWhenSilentModeIsOffAlready() {
+        SilentModeDTO on = body(change(admin, true, null, null));
+        SilentModeDTO off = body(change(admin, false, null, on.etag()));
+
+        SilentModeDTO again = body(change(admin, false, null, off.etag()));
+
+        assertThat(off.changedAt()).isNotNull().isNotEqualTo(on.changedAt());
+        assertThat(again.changedAt()).isEqualTo(off.changedAt());
+    }
+
     @Test
     void shouldStoreNoReasonWhenItIsMissingOrBlank() {
         assertThat(body(change(admin, true, null, null)).reason()).isNull();

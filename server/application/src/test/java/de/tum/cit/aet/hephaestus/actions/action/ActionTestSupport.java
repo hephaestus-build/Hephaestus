@@ -101,6 +101,16 @@ public final class ActionTestSupport {
                 new SimpleMeterRegistry());
     }
 
+    /** The executor of a server that started again: it knows only what the database holds. */
+    public static ActionExecutor restarted(ApplicationContext context) {
+        return new ActionExecutor(
+                context.getBean(ActionStore.class),
+                context.getBean(ObjectMapper.class),
+                context.getBean(Workspaces.class),
+                context.getBean(ActionKinds.class),
+                new SimpleMeterRegistry());
+    }
+
     /** Uses the real restore checks and store with one test-owned provider adapter, including its end callback. */
     public static RestoreChecks restoreChecksWith(ApplicationContext context, ActionAdapter replacement) {
         return new RestoreChecks(

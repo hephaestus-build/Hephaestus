@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.actions.action;
 
-/** What happens to an action while its workspace is not active. */
+/**
+ * What happens to an action while its workspace is not active. An action that is {@link #WITHHELD} also ends when
+ * silent mode was on after it was queued ({@link ActionStopReason#SILENCED}).
+ */
 public enum InactiveWorkspace {
     /**
      * It ends with {@link ActionStopReason#WORKSPACE_INACTIVE}, and a later resume does not send it. If its write may have

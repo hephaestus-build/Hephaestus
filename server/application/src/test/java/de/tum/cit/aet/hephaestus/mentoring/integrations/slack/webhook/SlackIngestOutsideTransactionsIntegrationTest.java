@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonito
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelConsentGate;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelContent;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentGate;
@@ -191,13 +192,10 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 new SlackChannelErasure(
                         new SlackChannelLocks(workspaceLocks, channels),
                         providerEvents,
-                        threads,
-                        threadRemoval,
                         channels,
                         mock(SlackChannelConsentEventRepository.class),
-                        modules,
-                        messages,
-                        mock(SlackChannelMembers.class),
+                        new SlackChannelContent(
+                                threads, threadRemoval, modules, messages, mock(SlackChannelMembers.class)),
                         contextFence,
                         mock(ToolDisconnects.class),
                         event -> {},

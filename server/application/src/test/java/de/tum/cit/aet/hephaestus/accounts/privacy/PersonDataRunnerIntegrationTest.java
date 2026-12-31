@@ -68,6 +68,9 @@ import tools.jackson.databind.ObjectMapper;
  * that leaves some.
  */
 class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
+    /** A store that erases again on each pass: a late message changes the counts of its threads. */
+    private static final String THREADS = "slack_thread";
+
     private static final String COPY = "https://chat.example.test/copy/1";
 
     @Autowired
@@ -211,17 +214,21 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
      * rounds, another person's erasure or a capture can take the copy fence.
      */
     @Test
-    void shouldRepeatLiveStepsAndRedactCopiesAfterTheRowsThatWereLeft() {
+    void shouldRepeatLiveStepsAndRedactAgainAfterTheRowsThatWereLeft() {
         var early = new Step("early_step");
         var grown = new Step("grown_step");
         grown.rows.add(row("a"));
         var late = new Step("late_step");
         late.live = true;
         late.afterFirstErase = () -> grown.rows.add(row("b"));
-        var copies = new Step("copy_step");
-        copies.reapply = true;
+        var threads = new Step(THREADS);
+        threads.reapply = TestDataOwner.contributors(catalogs).stream()
+                .filter(store -> store.store().equals(THREADS))
+                .findFirst()
+                .orElseThrow()
+                .reapplyOnRetry();
         var erasure =
-                service(new SimpleMeterRegistry(), new Step(SlackReplyDeletion.STORE), early, grown, late, copies);
+                service(new SimpleMeterRegistry(), new Step(SlackReplyDeletion.STORE), early, grown, late, threads);
         UUID id = admit(erasure);
         events.clear();
 
@@ -234,13 +241,13 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                         "early_step",
                         "grown_step",
                         "late_step",
-                        "copy_step",
+                        THREADS,
                         "fence free",
                         "fence taken",
                         SlackReplyDeletion.STORE,
                         "grown_step",
                         "late_step",
-                        "copy_step",
+                        THREADS,
                         "fence free");
         var request = requests.findById(id).orElseThrow();
         assertThat(request.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);

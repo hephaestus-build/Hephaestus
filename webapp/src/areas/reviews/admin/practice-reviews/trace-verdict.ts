@@ -1,6 +1,6 @@
 import type { ItemEvent, ItemRef, ReviewLineage, ReviewRef } from "@/api/types.gen";
 import { definitionFor, type BadgeVariant } from "@/components/patterns/status/status-def";
-import { countOf } from "@/lib/text";
+import { countOf, lowerFirst } from "@/lib/text";
 
 import {
 	itemEventReasonSentence,
@@ -15,7 +15,6 @@ import {
 	type LineageRecords,
 	type LineageResult,
 	lineageRecords,
-	lowerFirst,
 	reachedDeveloper,
 } from "./lineage-chain";
 import { chainReview, ownResults, type TraceNode } from "./review-trace";
