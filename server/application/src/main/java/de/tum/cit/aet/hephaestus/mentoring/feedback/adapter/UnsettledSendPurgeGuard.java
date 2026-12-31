@@ -10,9 +10,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * Refuses a purge while a comment of a work session is under way, or nobody knows whether it is on the work. The purge
- * deletes the send, which is the only record of that comment, and with it the question to a person
- * ({@link ItemSends#settle}). The tool ends the first wait, and the answer of a person ends the second one.
+ * Refuses a purge while nobody knows whether a comment of a work session is on the work. The purge deletes the send,
+ * which is the only record of that comment, and with it the question to a person ({@link ItemSends#settle}). The answer
+ * of a person ends the wait.
  *
  * <p>It has no order, so it runs after the guard of the writes under way: such a write can end as uncertain meanwhile.
  */
@@ -32,9 +32,6 @@ class UnsettledSendPurgeGuard implements WorkspacePurgeGuard {
             if (sends.anyUncertain(workspaceId))
                 reasons.add("Hephaestus does not know whether one of its comments is on the work. Open the review of"
                         + " that work and say whether the comment is there. Then delete the workspace.");
-            else if (sends.anyUnderWay(workspaceId))
-                reasons.add("Hephaestus is sending a comment to the work, and the tool has not answered yet. Wait a few"
-                        + " minutes, then delete the workspace.");
         });
         return reasons.stream().findFirst();
     }

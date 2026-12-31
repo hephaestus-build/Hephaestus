@@ -756,7 +756,7 @@ The erasure cannot tell whether the comment is on the work, so it waits for a ch
 A copy of feedback of migrated history stops the erasure of every person who was active in its workspace, not only of its developer.
 Feedback retention and the workspace purge wait for the copy in the same way.
 The workspace purge also waits while Hephaestus does not know the outcome of another write to a connected tool.
-Hephaestus checks that write by itself while silent mode is off.
+Hephaestus checks that write by itself, but not while silent mode is on or the workspace is suspended.
 
 A copy that edits an earlier comment of Hephaestus needs no delivery check.
 The report lists that comment for you to delete on the work, because it can hold the earlier or the new text.

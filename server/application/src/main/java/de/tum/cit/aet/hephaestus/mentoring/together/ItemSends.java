@@ -212,13 +212,6 @@ public class ItemSends {
         return intentRows.existsIn(workspaceId, Intent.State.UNCERTAIN);
     }
 
-    /** Whether some text in the workspace is being sent, and the tool has not said yet what became of it. */
-    @Transactional(readOnly = true)
-    public boolean anyUnderWay(long workspaceId) {
-        locks.bind(workspaceId);
-        return intentRows.existsIn(workspaceId, Intent.State.ATTEMPTING);
-    }
-
     /**
      * The saved send of a key, which is unique in the workspace. It takes no lock, so another step can change the send
      * right after. Use it to learn the item, and {@link #hold} to decide.

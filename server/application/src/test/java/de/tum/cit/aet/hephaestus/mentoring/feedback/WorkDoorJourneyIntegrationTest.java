@@ -403,7 +403,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThatThrownBy(() -> lifecycle.purgeWorkspace("door"))
                 .isInstanceOf(WorkspacePurgeBlockedException.class)
-                .hasMessageContaining("does not know yet whether its last write");
+                .hasMessageContaining("the tool has not answered yet");
         assertThat(intent("w1").state()).isEqualTo(Intent.State.ATTEMPTING);
 
         assertThat(run()).containsInstanceOf(ActionResult.Done.class);
@@ -491,25 +491,6 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertNothingIsLeftToSend();
         assertThat(tool.writes).hasValue(0);
-    }
-
-    /** The tool took the comment, and its answer was lost. The next look at the tool finds it. */
-    @Test
-    void shouldKeepTheWorkspaceWhileACommentIsUnderWay() {
-        tool.losesAnswer = true;
-        say("w1");
-        assertThat(run()).containsInstanceOf(ActionResult.Reread.class);
-
-        assertThatThrownBy(() -> lifecycle.purgeWorkspace(SLUG))
-                .isInstanceOf(WorkspacePurgeBlockedException.class)
-                .hasMessageContaining("the tool has not answered yet");
-        assertThat(intent("w1").state()).isEqualTo(Intent.State.ATTEMPTING);
-
-        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
-        lifecycle.purgeWorkspace(SLUG);
-
-        assertNothingIsLeftToSend();
-        assertThat(tool.writes).hasValue(1);
     }
 
     /** Both looked at the send before either could decide. The second one waits, and then it changes nothing. */

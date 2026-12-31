@@ -27,8 +27,10 @@ public class DeclaredActionPurge implements WorkspacePurgeContributor, Workspace
     @Override
     public Optional<String> reasonToWait(long workspaceId) {
         return actions.anyWriteUnderWay(workspaceId)
-                ? Optional.of("Hephaestus does not know yet whether its last write to a connected tool arrived."
-                        + " It can check this only while silent mode is off. Try again when the check has ended.")
+                ? Optional.of(
+                        "Hephaestus started a change in a connected tool, for example a comment, and the tool has not"
+                                + " answered yet. Wait a few minutes, then delete the workspace. Hephaestus cannot check the"
+                                + " change while silent mode is on or the workspace is suspended.")
                 : Optional.empty();
     }
 
