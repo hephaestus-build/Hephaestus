@@ -17,12 +17,14 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.capture.SlackThreadsCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.ChannelReaders;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.ThreadItemSource;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadProjector;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -100,6 +102,9 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                 .withBean(MessageHistory.class, () -> mock(MessageHistory.class))
                 .withBean(SlackThreadRepository.class, () -> mock(SlackThreadRepository.class))
                 .withBean(SlackMessageRepository.class, () -> mock(SlackMessageRepository.class))
+                .withBean(
+                        SlackChannelConsentEventRepository.class, () -> mock(SlackChannelConsentEventRepository.class))
+                .withBean(ToolDisconnects.class, () -> mock(ToolDisconnects.class))
                 .withBean(SlackThreadProjector.class, () -> mock(SlackThreadProjector.class))
                 .withBean(ChannelReaders.class, () -> mock(ChannelReaders.class))
                 .withBean(TransactionOperations.class, TransactionOperations::withoutTransaction)

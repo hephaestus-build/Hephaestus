@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRevisions;
+import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.LaneAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
@@ -28,6 +29,8 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.SessionReplies.Reply;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -35,6 +38,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -62,11 +66,12 @@ class MentorSlackTest {
     private final ConversationSlackReplies replies = mock(ConversationSlackReplies.class);
     private final MentorOperations operations = mock(MentorOperations.class);
     private final ConnectionFencingToken token = new ConnectionFencingToken(5, IntegrationKind.SLACK, 1, 1);
+    private final List<Object> published = new ArrayList<>();
     private final MentorSlack slack = new MentorSlack(
             teams,
             locks,
             identities,
-            new SlackNoticeActions(actions, mock(ActionRevisions.class), json, providers, replies),
+            new SlackNoticeActions(actions, mock(ActionRevisions.class), json, providers, replies, published::add),
             operations,
             mock(ApplicationEventPublisher.class),
             Clock.fixed(DELETED_AT, ZoneOffset.UTC));
@@ -85,6 +90,7 @@ class MentorSlackTest {
     private void answered(@Nullable Long subject, @Nullable String receipt) {
         var row = mock(LaneAction.class);
         when(row.id()).thenReturn(ANSWER);
+        when(row.state()).thenReturn(ActionState.DONE);
         when(row.receipt()).thenReturn(receipt);
         when(actions.newestWithKeyPrefix(11, PREFIX)).thenReturn(Optional.of(row));
         when(actions.subjectAccount(11, ANSWER)).thenReturn(Optional.ofNullable(subject));
@@ -132,6 +138,22 @@ class MentorSlackTest {
                         7,
                         ANSWER,
                         new ConversationSlackReplies.Removal("T", "D", null, TS, "1700000050.000001", DELETED_AT));
+    }
+
+    /** The withdrawal ends the waiting answer without an attempt, so only this tells the session about the end. */
+    @ParameterizedTest
+    @CsvSource({"CANCELLED,failed", "UNCERTAIN,uncertain"})
+    void shouldTellTheSessionOnceHowAWithdrawnAnswerEnded(ActionState end, String told) {
+        var row = mock(LaneAction.class);
+        when(row.id()).thenReturn(ANSWER);
+        when(row.idempotencyKey()).thenReturn(PREFIX + "7:answer-1");
+        when(row.state()).thenReturn(ActionState.ADMITTED).thenReturn(end);
+        when(actions.newestWithKeyPrefix(11, PREFIX)).thenReturn(Optional.of(row));
+        when(actions.subjectAccount(11, ANSWER)).thenReturn(Optional.of(7L));
+
+        slack.revise(11, SAID, "U", null, null);
+
+        assertThat(published).containsExactly(new MentorSlack.Settlement(11, ANSWER, "answer-1", told));
     }
 
     @Test
