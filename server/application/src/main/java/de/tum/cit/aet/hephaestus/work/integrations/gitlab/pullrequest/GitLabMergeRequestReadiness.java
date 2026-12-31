@@ -544,6 +544,24 @@ public class GitLabMergeRequestReadiness {
         return changed;
     }
 
+    /**
+     * Records who asked each of {@code people} for a review, and when. A person who is no reviewer now gets no row,
+     * and a later request stays.
+     */
+    void recordRequests(MergeRequest mergeRequest, List<User> people, Instant at, @Nullable User by) {
+        Map<Long, Reviewer> stored = new HashMap<>();
+        for (Reviewer reviewer : reviewers.findByMergeRequest_Id(mergeRequest.getId()))
+            stored.put(reviewer.getUser().getId(), reviewer);
+        for (User person : people) {
+            Reviewer reviewer = stored.get(person.getId());
+            if (reviewer == null
+                    || (reviewer.getRequestedAt() != null
+                            && reviewer.getRequestedAt().isAfter(at))) continue;
+            reviewer.setRequestedAt(at);
+            reviewer.setRequestedBy(by);
+        }
+    }
+
     private static Reviewer.@Nullable State state(String sent) {
         Reviewer.State state = Reviewer.State.of(sent);
         if (state == null) log.warn("Stored the reviewer without a state: reason=unknownGitLabState");

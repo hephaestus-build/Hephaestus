@@ -22,8 +22,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequ
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestBefore;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestWriter;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Reviewer;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ReviewerRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItem;
@@ -41,6 +39,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,7 +67,6 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
 
     private final MergeRequestRepository mergeRequests;
     private final MergeRequestWriter writer;
-    private final ReviewerRepository reviewers;
     private final GitLabMergeRequestReadiness readiness;
     private final GitLabMilestoneProcessor milestones;
     private final GitLabLabelProcessor labels;
@@ -83,7 +81,6 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             UserRepository userRepository,
             MergeRequestRepository mergeRequests,
             MergeRequestWriter writer,
-            ReviewerRepository reviewers,
             GitLabMergeRequestReadiness readiness,
             GitLabMilestoneProcessor milestones,
             GitLabLabelProcessor labels,
@@ -95,7 +92,6 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         super(gitLabUserService, userRepository);
         this.mergeRequests = mergeRequests;
         this.writer = writer;
-        this.reviewers = reviewers;
         this.readiness = readiness;
         this.milestones = milestones;
         this.labels = labels;
@@ -277,18 +273,12 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         if (asked.isEmpty() || at == null) return;
         long providerId = context.providerId();
         User by = event.user() == null ? null : findOrCreateUser(event.user(), providerId);
-        Map<Long, Reviewer> stored = new LinkedHashMap<>();
-        for (Reviewer reviewer : reviewers.findByMergeRequest_Id(mergeRequest.getId()))
-            stored.put(reviewer.getUser().getId(), reviewer);
+        List<User> people = new ArrayList<>();
         for (var person : asked) {
             User user = findOrCreateUser(person, providerId);
-            Reviewer reviewer = user == null ? null : stored.get(user.getId());
-            if (reviewer == null
-                    || (reviewer.getRequestedAt() != null
-                            && reviewer.getRequestedAt().isAfter(at))) continue;
-            reviewer.setRequestedAt(at);
-            reviewer.setRequestedBy(by);
+            if (user != null) people.add(user);
         }
+        readiness.recordRequests(mergeRequest, people, at, by);
     }
 
     /**
