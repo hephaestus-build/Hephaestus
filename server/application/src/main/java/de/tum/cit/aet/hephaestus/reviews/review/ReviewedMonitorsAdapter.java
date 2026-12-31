@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.ReviewedMonitors;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,10 +16,20 @@ import org.springframework.transaction.annotation.Transactional;
 class ReviewedMonitorsAdapter implements ReviewedMonitors {
     private final ReviewSettingsRepository settings;
     private final ReviewRepositorySelection targets;
+    private final MonitoredRepositoryQuery monitored;
 
     @Override
     public Set<Long> inScope(long workspaceId, Set<Long> monitorIds) {
         if (settings.modes(workspaceId).orElseThrow().repositories() == ReviewScopeMode.ALL) return monitorIds;
-        return targets.selectedMonitors(workspaceId, monitorIds);
+        var items = monitored.itemsByMonitor(workspaceId);
+        var chosen = targets.among(workspaceId, items.values()).stream()
+                .map(ReviewRepositoryTarget::repositoryItemId)
+                .collect(Collectors.toUnmodifiableSet());
+        return monitorIds.stream()
+                .filter(monitor -> {
+                    Long item = items.get(monitor);
+                    return item != null && chosen.contains(item);
+                })
+                .collect(Collectors.toUnmodifiableSet());
     }
 }
