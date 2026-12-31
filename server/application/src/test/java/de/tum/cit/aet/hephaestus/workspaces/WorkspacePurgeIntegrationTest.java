@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
@@ -68,9 +67,9 @@ import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
@@ -111,7 +110,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             "sync_job",
             "connection_activity",
             "activity_automation",
-            "workspace_team_settings",
+            "github.workspace_team",
+            "gitlab.workspace_group_settings",
             "slack_channel_consent_event",
             "work_copy_generation",
             "review_feedback",
@@ -181,7 +181,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ActivityEventRepository activityEventRepository;
 
     @Autowired
-    private OrganizationRepository organizationRepository;
+    private GroupRepository groups;
 
     @Autowired
     private ConversationService conversations;
@@ -288,18 +288,14 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "pull_request",
                 1L);
 
-        // Link organization
         IdentityProvider provider = ensureGitLabProvider();
-        Organization org = new Organization();
-        org.setNativeId(workspace.getId());
-        org.setProviderId(Objects.requireNonNull(provider.getId()));
-        org.setLogin(slug + "-group");
-        org.setName("Test Org " + slug);
-        org.setCreatedAt(Instant.now());
-        org.setUpdatedAt(Instant.now());
-        org = organizationRepository.save(org);
+        var group = new Group();
+        group.setNativeId(workspace.getId());
+        group.setProviderId(Objects.requireNonNull(provider.getId()));
+        group.setFullPath(slug + "-group");
+        group = groups.save(group);
         workspace = workspaceRepository.save(workspace);
-        WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
+        WorkspaceTestFixtures.linkGroup(workspace, group.getId());
 
         // Ensure OWNER membership for the "admin" test user (for HTTP endpoint tests)
         ensureOwnerMembership(workspace);
@@ -705,15 +701,22 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User user = persistUser("automation-" + workspaceId);
         jdbcTemplate.update(
                 "INSERT INTO activity_automation(workspace_id, user_id) VALUES (?, ?)", workspaceId, user.getId());
-        // Leave the team outside the workspace mirror so its deletion cannot clear the setting.
-        jdbcTemplate.update("""
+        // No connection of the workspace holds the team or the group, so only the purge itself reaches the settings.
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
                 WITH t AS (
-                    INSERT INTO team(provider_id, native_id, name, organization_missing_since)
+                    INSERT INTO github.team(provider_id, native_id, name, organization_missing_since)
                     VALUES (?, ?, 'team', now()) RETURNING id
                 )
-                INSERT INTO workspace_team_settings(workspace_id, team_id, hidden)
-                SELECT ?, t.id, true FROM t
+                INSERT INTO github.workspace_team(workspace_id, team_id, hidden) SELECT ?, t.id, true FROM t
                 """, user.getProviderId(), user.getNativeId(), workspaceId);
+        owner.update("""
+                WITH g AS (
+                    INSERT INTO gitlab."group"(provider_id, native_id, full_path) VALUES (?, ?, 'settings-of-a-group')
+                    ON CONFLICT (provider_id, native_id) DO UPDATE SET full_path = excluded.full_path RETURNING id
+                )
+                INSERT INTO gitlab.workspace_group_settings(workspace_id, group_id, hidden) SELECT ?, g.id, true FROM g
+                """, ensureGitLabProvider().getId(), user.getNativeId(), workspaceId);
     }
 
     private void recordActivity(long workspaceId, long connectionId) {
@@ -936,27 +939,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             .orElseThrow()
                             .getStatus())
                     .isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-        }
-    }
-
-    @Nested
-    class SharedEntityProtection {
-
-        @Test
-        void purgePreservesOrganization() {
-            Workspace workspace = createGitLabWorkspaceWithData("org-protect");
-            Long workspaceId = workspace.getId();
-            Long orgId = WorkspaceTestFixtures.organizationOf(workspace);
-            assertNotNull(orgId);
-
-            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
-
-            // Workspace org link cleared
-            Workspace purged = workspaceRepository.findById(workspaceId).orElseThrow();
-            assertThat(WorkspaceTestFixtures.organizationOf(purged)).isNull();
-
-            // Organization entity still exists
-            assertThat(organizationRepository.findById(orgId)).isPresent();
         }
     }
 

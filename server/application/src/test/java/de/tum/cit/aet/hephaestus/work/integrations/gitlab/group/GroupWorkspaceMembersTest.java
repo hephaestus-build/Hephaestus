@@ -36,6 +36,8 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 
 class GroupWorkspaceMembersTest extends BaseUnitTest {
@@ -167,9 +169,17 @@ class GroupWorkspaceMembersTest extends BaseUnitTest {
         verify(sourceLocks, never()).applyRoster(any(), any(), any());
     }
 
-    @Test
-    void shouldChangeNothingWhenTheConnectionMayNotGiveMemberships() {
-        when(sync.admits(grant.connectionId())).thenReturn(false);
+    @ParameterizedTest
+    @ValueSource(strings = {"another connection gives members", "the connection is gone", "only selected projects"})
+    void shouldChangeNothingWhenTheConnectionMayNotGiveMemberships(String reason) {
+        switch (reason) {
+            case "another connection gives members" ->
+                when(sync.admits(grant.connectionId())).thenReturn(false);
+            case "the connection is gone" -> when(locks.hold(WORKSPACE, grant)).thenReturn(Optional.empty());
+            default ->
+                when(states.followsSelectedOnly(WORKSPACE, grant.connectionId()))
+                        .thenReturn(true);
+        }
 
         members.left(grant, root, PERSON);
 

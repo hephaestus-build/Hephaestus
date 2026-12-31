@@ -67,6 +67,29 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
             """, nativeQuery = true)
     int detachUnlistedHeldBelow(@Param("rootId") long rootId, @Param("listed") Long[] listedNativeIds);
 
+    /**
+     * The released roots and every group below them, without a group that a workspace holds and what lies below it. A
+     * root below a held group is left out too: the list of the held group decides about its row.
+     */
+    @Query(value = """
+            WITH RECURSIVE above AS (
+                SELECT g.id AS root_id, g.parent_group_id AS id FROM gitlab."group" g
+                WHERE g.id = ANY (CAST(:rootIds AS bigint[]))
+                UNION
+                SELECT a.root_id, g.parent_group_id FROM above a JOIN gitlab."group" g ON g.id = a.id
+            ), below AS (
+                SELECT g.id FROM gitlab."group" g
+                WHERE g.id = ANY (CAST(:rootIds AS bigint[]))
+                    AND NOT EXISTS (SELECT FROM gitlab.workspace_group held WHERE held.group_id = g.id)
+                    AND NOT EXISTS (SELECT FROM above a JOIN gitlab.workspace_group held ON held.group_id = a.id
+                        WHERE a.root_id = g.id)
+                UNION
+                SELECT g.id FROM gitlab."group" g JOIN below b ON g.parent_group_id = b.id
+                WHERE NOT EXISTS (SELECT FROM gitlab.workspace_group held WHERE held.group_id = g.id))
+            SELECT b.id FROM below b ORDER BY b.id
+            """, nativeQuery = true)
+    List<Long> findUnheldFrom(@Param("rootIds") Long[] rootIds);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             value = "UPDATE gitlab.project SET group_id = NULL WHERE group_id = ANY (CAST(:ids AS bigint[]))",
