@@ -55,7 +55,7 @@ record ActivityFilters(long workspaceId, List<Repository> repositories, List<Tea
     }
 
     /** What the chosen team did here. On another connection its people count through their linked accounts. */
-    ActivityScope of(@Nullable ActivityTeamAccess.Chosen team) {
+    ActivityScope of(ActivityTeamAccess.@Nullable Chosen team) {
         if (team == null) return all();
         boolean here =
                 teams.stream().anyMatch(row -> team.keys().contains(row.place().key()));
