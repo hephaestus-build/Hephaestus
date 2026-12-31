@@ -40,7 +40,7 @@ const stories: readonly (readonly [id: string, reason: string, viewport?: Size])
 	["integrations-items-practicefeedbackcard--markdown-body", "Markdown loader before play"],
 	[networkStory, "Desktop viewport and mock API"],
 	[
-		"product-work-activity-personactivitylevel--reflow",
+		"patterns-links-and-drawers-detaildrawerstack--every-level-is-in-front",
 		"First drawer in a narrow page (#6639)",
 		{ width: 320, height: 568 },
 	],

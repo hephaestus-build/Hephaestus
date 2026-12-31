@@ -8,7 +8,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
 import { GitHubIcon } from "@/stories/tool-marks";
 
-import { placeLevel } from "./level-kinds";
+import { structureLevel } from "./level-kinds";
 import { LevelActions } from "./LevelActions";
 import type { PersonIdentity } from "./person-header-parts";
 import { PersonPageHeader } from "./PersonPageHeader";
@@ -33,7 +33,7 @@ const ILSE: PersonIdentity = {
 	],
 	places: ["ingest", "maintainers", "release-captains", "course/ws26/teams"].map((name) => ({
 		name,
-		link: <WorkLevelLink level={placeLevel(name)} />,
+		link: <WorkLevelLink level={structureLevel(`github.team.${name}`)} />,
 	})),
 	lastEvent: hoursBefore(2),
 	isYou: true,

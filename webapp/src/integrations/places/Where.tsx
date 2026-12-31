@@ -63,14 +63,14 @@ const PICTURE = {
 } as const;
 
 /**
- * The picture of a place: its own image or initials with the tool's mark on the corner, or the
+ * The picture of an organization, group, team or other structure: its own image or initials with the tool's mark on the corner, or the
  * icon of its kind. The box has one width per size, so that the names after it line up.
  */
-export function PlacePicture({
-	place,
+export function StructurePicture({
+	structure: place,
 	size = "sm",
 }: {
-	place: Pick<WherePlace, "name" | "icon" | "mark" | "avatarUrl">;
+	structure: Pick<WherePlace, "name" | "icon" | "mark" | "avatarUrl">;
 	size?: "sm" | "default" | "lg";
 }) {
 	const Mark = place.mark;
@@ -119,7 +119,7 @@ function Branch({ place, value, onChange }: Omit<WhereProps, "places"> & { place
 							setExpanded(true);
 						}}
 					>
-						<PlacePicture place={place} />
+						<StructurePicture structure={place} />
 						<span className="ms-1 min-w-0 truncate" title={place.name}>
 							{place.name}
 						</span>
@@ -176,7 +176,7 @@ export function Where({ places, value, onChange }: WhereProps) {
 					pressed={value === single.key}
 					onPressedChange={() => choose(single.key)}
 				>
-					<PlacePicture place={single} />
+					<StructurePicture structure={single} />
 					{single.name}
 				</Toggle>
 			)}
