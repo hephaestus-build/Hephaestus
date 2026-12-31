@@ -158,6 +158,16 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var proof = reader.authorize(ACCESS, ITEM, version.value()).orElseThrow();
         assertThat(proof.accounts()).containsExactly(10L);
         assertThat(proof.expiresAt()).isEqualTo(NOW.plusSeconds(5));
+        // In-house limits the model, and no choice limits nothing. Neither withholds the evidence.
+        var inHouse = new People.AccountView(10, Account.Status.ACTIVE, "Sam", AiChoice.IN_HOUSE_ONLY, NOW, true);
+        var undecided = new People.AccountView(10, Account.Status.ACTIVE, "Sam", null, null, true);
+        for (var author : List.of(inHouse, undecided)) {
+            when(people.find(10)).thenReturn(Optional.of(author));
+            when(people.findAll(Set.of(10L))).thenReturn(Map.of(10L, author));
+            assertThat(reader.authorize(ACCESS, ITEM, version.value())).isPresent();
+        }
+        when(people.find(10)).thenReturn(Optional.of(sam));
+        when(people.findAll(Set.of(10L))).thenReturn(Map.of(10L, sam));
         var pinned = new ItemSnapshot(
                 ITEM,
                 version,
