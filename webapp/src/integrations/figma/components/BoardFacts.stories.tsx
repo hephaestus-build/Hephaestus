@@ -1,12 +1,14 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { boardDetail } from "./work-example";
+import { daysBefore, hoursBefore } from "@/stories/story-clock";
+import { boardPage } from "./work-example";
 import { BoardFacts } from "./WorkContent";
 
+const { board } = boardPage;
 const meta = preview.meta({
 	component: BoardFacts,
-	args: { detail: boardDetail },
+	args: { board },
 	render: (args) => (
 		<div className="max-w-64">
 			<BoardFacts {...args} />
@@ -17,41 +19,55 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const facts = within(canvas.getByLabelText("Board details"));
-		await expect(facts.getAllByText("Mina Park")).toHaveLength(2);
-		await expect(facts.getByText("about 5 hours ago")).toHaveAttribute(
-			"datetime",
-			boardDetail.submittedAt?.toISOString(),
-		);
+		await expect(facts.getByText("A whole page")).toBeVisible();
 		await expect(facts.getByText("What riders told us")).toBeVisible();
-		await expect(facts.getByText("7 sticky notes · 2 other items")).toBeVisible();
+		await expect(facts.getByText("7 sticky notes · 2 shapes and texts")).toBeVisible();
 		await expect(facts.getByText("Eli West")).toBeVisible();
+		await expect(facts.getByRole("time")).toHaveAttribute(
+			"datetime",
+			board.expiresAt.toISOString(),
+		);
+		await expect(facts.queryByText("Not sent")).toBeNull();
+		await expect(facts.queryByText("Your submissions")).toBeNull();
 	},
 });
 
-/** A removed account gives no name. The time of the submission stays. */
-export const RemovedSubmitter = meta.story({
+/** Part of a page, submitted three times, with things that the plugin did not send. */
+export const PartOfPage = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
 	args: {
-		detail: {
-			submittedAt: boardDetail.submittedAt,
-			submittedBy: boardDetail.submittedBy && {
-				...boardDetail.submittedBy,
-				availability: "REMOVED",
-			},
-			sections: [],
+		board: {
+			...board,
+			extent: "PART_OF_PAGE",
+			submissions: [
+				{ revision: "3", submittedAt: hoursBefore(5) },
+				{ revision: "2", submittedAt: daysBefore(3) },
+				{ revision: "1", submittedAt: daysBefore(9) },
+			],
+			leftOut: [
+				{ reason: "EXCLUDED", count: 2 },
+				{ reason: "IMAGE", count: 1 },
+				{ reason: "NOT_PLACED", count: 1 },
+				{ reason: "A_REASON_OF_A_LATER_PLUGIN", count: 4 },
+			],
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("Mina Park")).toBeNull();
-		await expect(canvas.queryByText("Submitted by")).toBeNull();
-		await expect(canvas.getByRole("time")).toBeVisible();
+		await expect(canvas.getByText("Part of a page")).toBeVisible();
+		await expect(canvas.getByText("2 items that you left out")).toBeVisible();
+		await expect(canvas.getByText("1 image")).toBeVisible();
+		await expect(canvas.getByText("4 items that Hephaestus cannot read")).toBeVisible();
+		await expect(canvas.getByText("1 note on a table")).toBeVisible();
+		await expect(canvas.getByText("9 days ago")).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
 
-export const Nothing = meta.story({
-	args: { detail: { sections: [] } },
+/** A submission without words still says what it is and how long it stays. */
+export const NoWords = meta.story({
+	args: { board: { ...board, nodes: [], leftOut: [{ reason: "DRAWING", count: 6 }] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByLabelText("Board details")).toBeNull();
+		await expect(canvas.getByText("6 drawings")).toBeVisible();
+		await expect(canvas.queryByText("On the board")).toBeNull();
 	},
 });

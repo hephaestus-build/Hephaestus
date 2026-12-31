@@ -4,8 +4,14 @@ import preview from "#.storybook/preview";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { InlineLink } from "@/components/ui/inline-link";
+import { ITEM_KIND } from "@/lib/item-kinds";
 import { withStandardPage } from "@/stories/decorators";
-import { TOOL_NAMES, toolCardNames } from "@/stories/overview-story-data";
+import {
+	NO_CODE_MEASURES,
+	TOOL_NAMES,
+	overviewOf,
+	toolCardNames,
+} from "@/stories/overview-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore, STORY_NOW } from "@/stories/story-clock";
 import { overviewWorld, worldOverview } from "@/stories/world-overview";
@@ -72,10 +78,10 @@ export const Workspace = meta.story({
 		for (const tool of ["GitHub", "GitLab", "Slack", "Outline"]) {
 			await expect(canvas.getByRole("button", { name: tool })).toBeVisible();
 		}
-		// The card of a code tool starts with its requests that merged, in the word of the tool. The
+		// The card of a code tool starts with its first count, in the word of the tool. The
 		// lane of its requests that wait for a review has the name of its type.
-		await expect(canvas.getByText("pull requests merged")).toBeVisible();
-		await expect(canvas.getByText("merge requests merged")).toBeVisible();
+		await expect(canvas.getByText("opened pull requests")).toBeVisible();
+		await expect(canvas.getByText("opened merge requests")).toBeVisible();
 		await expect(canvas.getByText(/pull requests with review requested/u)).toBeVisible();
 		opened.mockClear();
 		await userEvent.click(canvas.getByRole("button", { name: "GitHub" }));
@@ -119,6 +125,57 @@ export const AllCharts = meta.story({
 });
 
 const EVERY_BLOCK = worldOverview(WORLD);
+
+/** What the first read gives: the cards, the open work and the counts of the period. */
+const FIRST_READ = { ...EVERY_BLOCK, flows: undefined, years: undefined, reviewing: undefined };
+
+/** Nobody has opened the other charts yet, so the page has not read them. */
+export const OtherChartsUnread = meta.story({
+	args: {
+		state: { status: "ready", overview: { period: EVERY_BLOCK.period } },
+		charts: { open: false, onOpenChange: fn(), rest: "unread" },
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
+		await expect(args.charts?.onOpenChange).toHaveBeenCalledWith(true);
+	},
+});
+
+/** The charts of the first read stand while the others load under them. */
+export const OtherChartsLoading = meta.story({
+	args: {
+		state: { status: "ready", overview: FIRST_READ },
+		charts: { open: true, onOpenChange: fn(), rest: "loading" },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Activity" })).toBeVisible();
+		canvas.getByText("Loading the charts…");
+		await expect(canvas.queryByText("There are no more charts")).toBeNull();
+	},
+});
+
+/** The alert over the overview says that charts are missing, so nothing here says that there are none. */
+export const OtherChartsFailed = meta.story({
+	args: {
+		state: { status: "ready", overview: { period: EVERY_BLOCK.period } },
+		charts: { open: true, onOpenChange: fn(), rest: "failed" },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Show fewer charts" })).toBeVisible();
+		await expect(canvas.queryByText("There are no more charts")).toBeNull();
+	},
+});
+
+/** Every read has answered, and no tool has anything to draw. */
+export const NoOtherCharts = meta.story({
+	args: {
+		state: { status: "ready", overview: { period: EVERY_BLOCK.period } },
+		charts: { open: true, onOpenChange: fn() },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("There are no more charts")).toBeVisible();
+	},
+});
 
 /**
  * The cards of five tools share the width of the page: the first row holds `inFirstRow` cards and
@@ -171,35 +228,112 @@ export const ToolCardsInRegistryOrder = meta.story({
 	},
 });
 
-/** The count over the chart of one card: the first count of that tool. */
-const WITH_GAPS = EVERY_BLOCK.measures?.find(({ provider }) => provider === "GITLAB");
+const countedOnly = (...tools: string[]) =>
+	EVERY_BLOCK.measures?.filter(({ provider }) => tools.includes(provider));
 
 /**
- * One tool withholds the count of two days. Its card says so over its chart, and the charts of
- * the row still start and end on one line.
+ * Four tools without a number, each with its own reason in one line: no chart and never a zero.
+ * GitLab has its other counts and says which work the reader cannot see.
  */
-export const ToolCardsWithGaps = meta.story({
+export const ToolCardsNotCounted = meta.story({
 	args: {
 		state: {
 			status: "ready",
 			overview: {
 				...EVERY_BLOCK,
+				openWork: undefined,
+				measures: countedOnly("GITLAB")?.filter(({ kind }) => kind === ITEM_KIND.pullRequest),
+				gaps: [
+					{ provider: "GITHUB", reason: "INCOMPLETE", types: ["pull requests", "issues"] },
+					{ provider: "GITLAB", reason: "NO_ACCESS", types: ["issues"] },
+					{ provider: "SLACK", reason: "UNAVAILABLE", types: ["threads"] },
+					{ provider: "OUTLINE", reason: "NO_ACCESS", types: ["documents"] },
+					{ provider: "FIGMA", reason: "UNAVAILABLE", types: ["boards"] },
+				],
+			},
+		},
+	},
+	play: async ({ canvas, canvasElement }) => {
+		await expect(toolCardNames(canvasElement)).toEqual(TOOL_NAMES);
+		await expect(
+			canvas.getAllByText("Hephaestus cannot count the activity of this tool yet"),
+		).toHaveLength(2);
+		await expect(
+			canvas.getByText("A connection of this tool did not answer in full, so there are no counts"),
+		).toBeVisible();
+		await expect(canvas.getByText("You have no access to documents here")).toBeVisible();
+		await expect(canvas.getByText("You have no access to issues here")).toBeVisible();
+		// Only GitLab has numbers, so only its card has a chart and opens one.
+		await expect(canvasElement.querySelectorAll("[data-slot=card] .type-display")).toHaveLength(1);
+		await expect(canvas.getByRole("button", { name: "GitLab" })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Slack" })).toBeNull();
+	},
+});
+
+/** The history of GitHub is not complete, so its card says that its counts can be low. No other card does. */
+export const ToolCardsIncompleteHistory = meta.story({
+	args: {
+		state: { status: "ready", overview: { ...EVERY_BLOCK, incompleteHistory: ["GITHUB"] } },
+	},
+	play: async ({ canvas, canvasElement }) => {
+		await expect(toolCardNames(canvasElement)).toEqual(TOOL_NAMES);
+		await expect(canvas.getAllByText(/^The history of/u).map((line) => line.textContent)).toEqual([
+			"The history of GitHub is not complete, so its counts can be low.",
+		]);
+	},
+});
+
+/**
+ * No work of GitHub and Slack in the period. The history of GitHub is not complete, so its card has
+ * only that line and no zero. The history of Slack is complete, so Slack has no card.
+ */
+export const ToolCardsIncompleteHistoryWithoutWork = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			overview: {
+				...EVERY_BLOCK,
+				incompleteHistory: ["GITHUB"],
 				measures: EVERY_BLOCK.measures?.map((measure) =>
-					measure === WITH_GAPS
-						? {
-								...measure,
-								buckets: measure.buckets.map((bucket, index) =>
-									index === 3 || index === 4 ? { ...bucket, count: null } : bucket,
-								),
-							}
-						: measure,
+					["GITHUB", "SLACK"].includes(measure.provider) ? { ...measure, total: 0 } : measure,
 				),
 			},
 		},
 	},
 	play: async ({ canvas, canvasElement }) => {
-		await expect(canvas.getAllByText("Gaps: Count withheld")).toHaveLength(1);
-		await expectChartsOnOneLine(canvasElement);
+		await expect(toolCardNames(canvasElement)).toEqual(
+			TOOL_NAMES.filter((name) => name !== "Slack"),
+		);
+		const line = canvas.getByText(
+			"The history of GitHub is not complete, so its counts can be low.",
+		);
+		await expect(line.closest("[data-slot=card]")).toHaveTextContent(
+			/^GitHub\s*The history of GitHub is not complete, so its counts can be low\.$/u,
+		);
+	},
+});
+
+/** One piece of work: each count has the word for one. */
+export const ToolCardsOne = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			overview: {
+				...EVERY_BLOCK,
+				measures: countedOnly("GITHUB", "SLACK")?.map((measure) => ({ ...measure, total: 1 })),
+				openWork: EVERY_BLOCK.openWork
+					?.filter(({ provider }) => provider === "GITHUB")
+					.map((type) => ({
+						...type,
+						lanes: type.lanes.map((lane) => ({ ...lane, count: 1 })),
+					})),
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("opened pull request")).toBeVisible();
+		await expect(canvas.getByText("thread with a new message")).toBeVisible();
+		await expect(canvas.getByText(/pull request with review requested/u)).toBeVisible();
 	},
 });
 
@@ -306,6 +440,38 @@ export const SlackAndOutlineOnly = meta.story({
 	},
 });
 
+/**
+ * The imported history of Slack starts inside the earlier period, so the server gives no number
+ * for it and its row has none. Outline had no published document then, which is a zero.
+ */
+export const HistoryShorterThanEarlierPeriod = meta.story({
+	args: {
+		charts: { open: true, onOpenChange: fn() },
+		state: {
+			status: "ready",
+			overview: overviewOf({
+				measures: NO_CODE_MEASURES.map((measure) =>
+					measure.provider === "SLACK" ? { ...measure, previous: undefined } : measure,
+				),
+			}),
+		},
+	},
+	play: async ({ canvas }) => {
+		const activity = within(canvas.getByRole("table", { name: "Activity" }));
+		const cellsOf = (name: RegExp) =>
+			within(activity.getByRole("row", { name }))
+				.getAllByRole("cell")
+				.map((cell) => cell.textContent);
+		await expect(cellsOf(/^Threads with new messages/u)).toEqual([
+			"Threads with new messages",
+			"41",
+			"",
+		]);
+		await expect(cellsOf(/^Published documents/u)).toEqual(["Published documents", "7", "0"]);
+		await expect(cellsOf(/^Revised documents/u)).toEqual(["Revised documents", "19", "12"]);
+	},
+});
+
 /** On a phone the page has no sideways scroll, and a head of "Activity" breaks only between its words. */
 export const WorkspacePhone = meta.story({
 	args: { charts: { open: true, onOpenChange: fn() } },
@@ -345,7 +511,7 @@ export const Channel = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("heading", { name: /^Pull requests/u, level: 4 })).toBeNull();
 		await expect(canvas.getByRole("heading", { name: "Activity" })).toBeVisible();
-		await expect(canvas.getByText("Messages")).toBeVisible();
+		await expect(canvas.getByText("Threads with new messages")).toBeVisible();
 	},
 });
 

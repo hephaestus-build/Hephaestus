@@ -6,7 +6,6 @@ import { toast } from "@/lib/toast";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
 import {
-	createConnectionMutation,
 	disconnectConnectionMutation,
 	getIntegrationCatalogOptions,
 	getConnectionTokenStateOptions,
@@ -14,6 +13,8 @@ import {
 	listConnectionsOptions,
 	replaceConnectionTokenMutation,
 } from "@/api/@tanstack/react-query.gen";
+import { createConnection, type Options } from "@/api/sdk.gen";
+import type { CreateConnectionData } from "@/api/types.gen";
 import type { OutlineConnectInput } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
 import { useConnectionCollections } from "@/areas/connections/hooks/use-connection-collections";
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";
@@ -26,7 +27,10 @@ const API_KEY_STATUS_STALE_MS = 5 * 60_000;
 
 export function useOutlineIntegration(
 	workspaceSlug: string,
-	{ connectionId: selectedId }: { connectionId?: number } = {},
+	{
+		connectionId: selectedId,
+		onConnected,
+	}: { connectionId?: number; onConnected?: (connectionId: number) => void } = {},
 ) {
 	const queryClient = useQueryClient();
 
@@ -50,7 +54,13 @@ export function useOutlineIntegration(
 	});
 	useQueryReadRefusal(catalogQueryOptions.queryKey, catalogQuery.isError, catalogQuery.error);
 	const catalog = retainedRead(catalogQuery).data;
-	const catalogEntry = selectedConnection(catalog, selectedId, (entry) => entry.kind === "OUTLINE");
+	// Without an ID the page adds a connection: the offer beside the connections, or else the one row.
+	const offer =
+		selectedId === undefined
+			? catalog?.find((entry) => entry.kind === "OUTLINE" && entry.connectionId === undefined)
+			: undefined;
+	const catalogEntry =
+		offer ?? selectedConnection(catalog, selectedId, (entry) => entry.kind === "OUTLINE");
 	const liveId = liveConnectionId(catalogEntry);
 
 	const outlineConnection = connections?.find(
@@ -121,12 +131,26 @@ export function useOutlineIntegration(
 
 	const connectFormRef = useRef<HTMLFormElement>(null);
 	const connect = useMutation({
-		...createConnectionMutation(),
+		// The status says whether the server made a connection or changed the key of one that it has.
+		mutationFn: async (options: Options<CreateConnectionData>) => {
+			const { data, response } = await createConnection({ ...options, throwOnError: true });
+			return { connection: data.connection, created: response.status === 201 };
+		},
 		gcTime: 0,
-		onSuccess: () => {
-			toast.success("Outline connected");
-			void invalidateConnections();
+		onSuccess: async ({ connection, created }) => {
+			// An ended connection that is active again is a new connection for the reader.
+			const known = connections?.find((row) => row.id === connection?.id);
+			toast.success(
+				!created && known && known.state !== "DISCONNECTED"
+					? "This Outline workspace was already connected. It now uses the new key."
+					: "Outline connected",
+			);
 			sync.invalidateSyncActivity();
+			// The level of the new connection reads it from the list, so the list is read first.
+			await invalidateConnections();
+			if (connection) {
+				onConnected?.(connection.id);
+			}
 		},
 		onError: (e, variables) => {
 			if (stepUpChallengeOf(e)) {

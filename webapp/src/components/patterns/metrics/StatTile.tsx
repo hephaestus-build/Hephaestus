@@ -19,8 +19,8 @@ export interface StatTileProps {
 	/** The glyph before the title, already toned by the caller. */
 	icon: ReactNode;
 	title: ReactNode;
-	/** The headline figure. */
-	value: ReactNode;
+	/** The headline figure. Left out where there is none: `detail` then says why. */
+	value?: ReactNode;
 	/** What the figure counts, after it: "of your 18 practices". */
 	qualifier?: string;
 	/** Under the figure, in the same block: a comparison with the period before. */
@@ -49,26 +49,28 @@ export function StatTile({
 			</CardHeader>
 			<CardContent className="flex flex-1 flex-col gap-3">
 				<div className="space-y-1">
-					{/*
-					 * A `div`, not a `p`: a loading tile's value is a block skeleton. Baseline alignment
-					 * makes the line's own height follow the font's ascent and descent (24 to 27px across
-					 * system fonts), so the line holds more than the tallest of them and a loading tile's 28px line
-					 * matches it with any font; it grows only when the qualifier wraps.
-					 */}
-					<div className="flex min-h-7 items-baseline gap-1.5">
-						<span
-							className={cn(
-								// A number never breaks: the words beside it take the next line.
-								"text-2xl leading-none type-display wrap-normal tabular-nums",
-								variant === "muted" ? "text-muted-foreground" : "text-foreground",
+					{value !== undefined && (
+						/*
+						 * A `div`, not a `p`: a loading tile's value is a block skeleton. Baseline alignment
+						 * makes the line's own height follow the font's ascent and descent (24 to 27px across
+						 * system fonts), so the line holds more than the tallest of them and a loading tile's 28px line
+						 * matches it with any font; it grows only when the qualifier wraps.
+						 */
+						<div className="flex min-h-7 items-baseline gap-1.5">
+							<span
+								className={cn(
+									// A number never breaks: the words beside it take the next line.
+									"text-2xl leading-none type-display wrap-normal tabular-nums",
+									variant === "muted" ? "text-muted-foreground" : "text-foreground",
+								)}
+							>
+								{value}
+							</span>
+							{qualifier !== undefined && (
+								<span className="text-sm text-muted-foreground">{qualifier}</span>
 							)}
-						>
-							{value}
-						</span>
-						{qualifier !== undefined && (
-							<span className="text-sm text-muted-foreground">{qualifier}</span>
-						)}
-					</div>
+						</div>
+					)}
 					{detail}
 				</div>
 				{children}

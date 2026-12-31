@@ -1,14 +1,7 @@
 import { addDays, addHours, differenceInCalendarDays } from "date-fns";
 
-import type { GetOwnActivityBySourceData } from "@/api/types.gen";
 import type { FilterOption } from "@/components/patterns/results/FilterToggle";
-import {
-	dayAfterInstant,
-	dayStartInstant,
-	fromDayParam,
-	toDayParam,
-	toUtcDayParam,
-} from "@/lib/date-range-search";
+import { fromDayParam, toDayParam, toUtcDayParam } from "@/lib/date-range-search";
 import { formatDayRange } from "@/lib/dates";
 import { capitalise } from "@/lib/text";
 
@@ -75,18 +68,6 @@ export function periodSearch(period: ActivityPeriod): {
 	return period.kind === "preset"
 		? { range: period.preset, from: undefined, to: undefined }
 		: { range: undefined, from: toDayParam(period.from), to: toDayParam(period.to) };
-}
-
-type PeriodQuery = Pick<NonNullable<GetOwnActivityBySourceData["query"]>, "range" | "from" | "to">;
-
-/**
- * The period as the server reads it. A preset is the server's, so it ends whenever the server reads
- * it and the query key stays the same while the clock moves.
- */
-export function periodQuery(period: ActivityPeriod): PeriodQuery {
-	return period.kind === "preset"
-		? { range: period.preset }
-		: { range: "custom", from: dayStartInstant(period.from), to: dayAfterInstant(period.to) };
 }
 
 const DAY_HOURS = 24;

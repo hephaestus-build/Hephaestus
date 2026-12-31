@@ -9,7 +9,7 @@ import { WorkspaceMemberAccess } from "@/areas/workspaces/admin/members/Workspac
 import { personLevel } from "@/integrations/levels/level-kinds";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
-import { atlas, emptyPerson, withDirectory } from "./people-examples";
+import { atlas, emptyPerson, longDirectory, withDirectory } from "./people-examples";
 
 import { PersonDrawer } from "./PersonDrawer";
 
@@ -84,3 +84,8 @@ export const ErrorState = meta.story({
 });
 export const Unavailable = meta.story({ args: { person: undefined } });
 export const Phone = meta.story({ globals: { viewport: { value: "reflow" } } });
+const long = longDirectory();
+export const LongNamesPhone = meta.story({
+	args: { person: long.people[0], structures: long.structures },
+	globals: { viewport: { value: "reflow" } },
+});

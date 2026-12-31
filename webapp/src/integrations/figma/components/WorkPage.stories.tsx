@@ -2,14 +2,14 @@ import { Suspense } from "react";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { InlineLink } from "@/components/ui/inline-link";
-import { adapter } from "@/integrations/figma/artwork";
+import { ownBoard } from "@/integrations/figma/items/board/own-board";
 import { itemPageParts, itemPageReview } from "@/stories/integrations/item-page-parts";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { boardDetail, boardWork } from "./work-example";
+import { boardPage } from "./work-example";
 import { WorkPage } from "./WorkPage";
 
-const { reference } = boardWork.item;
+const { reference } = boardPage.work.item;
 const open = (
 	<InlineLink href={reference.url} external tone="action" size="sm">
 		Open in FigJam
@@ -24,22 +24,22 @@ const meta = preview.meta({
 		reference,
 		level: 2,
 		density: "page",
-		asOf: boardWork.asOf,
+		asOf: boardPage.work.asOf,
 		open,
-		detail: boardDetail,
+		board: boardPage.board,
 	},
 });
 
-/** The page as the item route builds it: through the tool's own `workDetail`. */
+/** The page as the item route builds it: from the tool's own read. */
 export const Default = meta.story({
 	tags: ["page"],
-	render: (args) => <Suspense>{adapter.workDetail(boardWork)?.renderItem(args)}</Suspense>,
+	render: (args) => <Suspense>{ownBoard(boardPage).detail(2).renderItem?.(args)}</Suspense>,
 	play: async ({ canvas }) => {
 		const title = await canvas.findByRole("heading", { level: 1 });
 		await expect(title).toHaveTextContent("Closed stops: what riders need");
 		await expect(canvas.getAllByRole("heading", { level: 1 })).toHaveLength(1);
 		const header = within(title.closest("header") ?? title);
-		await expect(header.getByText("Mina Park")).toBeVisible();
+		await expect(header.getByText(/You submitted this board/u)).toBeVisible();
 		await expect(header.getByText("about 5 hours ago")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /Open in FigJam/u })).toBeVisible();
 		const side = within(canvas.getByRole("complementary", { name: "Board details" }));
@@ -47,8 +47,6 @@ export const Default = meta.story({
 			"href",
 			"#section:12:20",
 		);
-		// The header already names who submitted the board.
-		await expect(side.queryByText("Submitted by")).toBeNull();
 		await expect(canvas.getByRole("list", { name: "What riders told us" })).toBeVisible();
 	},
 });
@@ -90,7 +88,7 @@ export const Drawer = meta.story({
 	},
 });
 
-/** A board in a project, with a long name and no account for its submission. */
+/** A board in a project, with a long name. */
 export const InProject = meta.story({
 	args: {
 		reference: {
@@ -104,26 +102,23 @@ export const InProject = meta.story({
 				title: "Route planning",
 			}),
 		},
-		detail: { ...boardDetail, submittedBy: undefined },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Route planning")).toBeVisible();
-		await expect(canvas.getByText("Submitted")).toBeVisible();
-		await expect(canvas.queryByText("Submitted by")).toBeNull();
 	},
 });
 
 /** One section, and one sticky note, for a link to that part. An unknown address gives nothing. */
 export const OnePart = meta.story({
 	render: (args) => {
-		const detail = adapter.workDetail(boardWork);
+		const { renderPart } = ownBoard(boardPage).detail(2);
 		return (
 			<Suspense>
 				<div className="grid gap-4">
-					{detail?.renderPart("section:12:20", args)}
-					{detail?.renderPart("sticky:12:9", args)}
-					{detail?.renderPart("sticky:12:5", args) ?? <p>No such sticky note</p>}
-					{detail?.renderPart("section:0:0", args) ?? <p>No such section</p>}
+					{renderPart?.("section:12:20", args)}
+					{renderPart?.("sticky:12:9", args)}
+					{renderPart?.("sticky:12:5", args) ?? <p>No such sticky note</p>}
+					{renderPart?.("section:0:0", args) ?? <p>No such section</p>}
 				</div>
 			</Suspense>
 		);

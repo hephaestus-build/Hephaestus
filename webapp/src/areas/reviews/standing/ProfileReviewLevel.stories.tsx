@@ -167,6 +167,28 @@ export const NothingRecorded = meta.story({
 	},
 });
 
+/** A review that failed says so first, and what is missing from it does not read like its result. */
+export const Failed = meta.story({
+	args: {
+		state: readyWith({
+			review: {
+				...review,
+				status: "FAILED",
+				feedbackAfterReview: { work: "NO_FEEDBACK", personal: "NO_FEEDBACK" },
+			},
+			results: [],
+			feedback: [],
+		}),
+	},
+	play: async () => {
+		const panel = within(await settledReviewPanel());
+		await expect(panel.getByText(/^The review stopped before it finished\./u)).toBeVisible();
+		await expect(panel.getByText("There is no observation to show.")).toBeVisible();
+		await expect(panel.queryByText(/no comment on the work|no personal feedback/u)).toBeNull();
+		await expect(panel.queryByText(/recorded no observations/u)).toBeNull();
+	},
+});
+
 export const RunningWithNothingRecorded = meta.story({
 	args: {
 		state: readyWith({

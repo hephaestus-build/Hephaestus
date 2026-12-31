@@ -44,7 +44,7 @@ describe("workQuestion", () => {
 		"from=2026-12-02&stage=merged&to=2027-01-01&type=gitlab.merge_request",
 		"from=2026-12-02&of=activity&to=2027-01-01&type=outline.document",
 		"measure=merge&tool=github",
-		"from=2026-12-02&project=7&project=8&to=2027-01-01&tool=gitlab",
+		"from=2026-12-02&of=activity&project=7&project=8&to=2027-01-01&tool=gitlab",
 	])("sends the query of a count unchanged: %s", (query) => {
 		expect(sentFor(query)).toBe(query);
 	});
@@ -58,7 +58,7 @@ describe("workQuestion", () => {
 		expect(workQuestion({ status: ["open"] }, page)?.period).toBeUndefined();
 	});
 
-	it.each(["place=org:17", "team=core", "q=login", "activity=REPLIED", "status=nearly"])(
+	it.each(["place=org:17", "q=login", "activity=REPLIED", "status=nearly"])(
 		"asks nothing for a filter that the list does not take: %s",
 		(query) => {
 			expect(workQuestion(filtersOf(`tool=github&${query}`), page)).toBeUndefined();
@@ -74,6 +74,9 @@ describe("tableQuestion", () => {
 	const days = { from: "2026-12-02", to: "2027-01-01" };
 	it("asks for the activity of the period while no filter names a fact of stored work", () => {
 		expect(asked({ type })).toMatchObject({ filters: { of: "activity", ...days } });
+		expect(asked({ type, tool: "github", repository: "19", team: "3" })).toMatchObject({
+			filters: { of: "activity", repository: ["19"], team: ["3"], ...days },
+		});
 	});
 
 	it("asks for open work as it is now, whatever the period", () => {
@@ -92,7 +95,6 @@ describe("tableQuestion", () => {
 		["a finished status", { status: ["open", "merged"] }],
 		["a role", { person: "member.7", role: "reviewed" }],
 		["the groups of a status", { by: "status" }],
-		["a repository", { tool: "github", repository: "19" }],
 	])("asks for the work that changed in the period for %s", (_name, search) => {
 		const question = asked({ type, ...search });
 		expect(question?.filters).toMatchObject(days);

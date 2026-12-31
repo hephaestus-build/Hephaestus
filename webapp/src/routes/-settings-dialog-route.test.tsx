@@ -217,7 +217,6 @@ describe("the settings over a page", () => {
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json(listed)),
 			// What the page below shows is not the subject.
-			http.get("*/workspaces/acme/activity/*", () => new HttpResponse(null, { status: 404 })),
 			http.get("*/workspaces/:slug/conversation", () => new HttpResponse(null, { status: 404 })),
 			http.get("*/workspaces/tutors/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
 			http.delete("*/workspaces/acme/members/me", () => {
@@ -277,8 +276,6 @@ describe("the settings on their own", () => {
 	it("opens over the member's page from a link to the start page", async () => {
 		server.use(
 			// What the page below shows is not the subject.
-			http.get("*/workspaces/acme/activity/*", () => new HttpResponse(null, { status: 404 })),
-			http.get("*/workspaces/acme/activity/me/*", () => new HttpResponse(null, { status: 404 })),
 			http.get("*/workspaces/acme/conversation", () => new HttpResponse(null, { status: 404 })),
 		);
 		const router = openPage("/?settings=privacy");

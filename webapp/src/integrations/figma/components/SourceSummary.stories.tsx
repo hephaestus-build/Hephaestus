@@ -5,7 +5,7 @@ import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { SourceSummary } from "./SourceSummary";
-import { boardWork } from "./work-example";
+import { boardPage } from "./work-example";
 
 const project = exampleReference({
 	provider: "FIGMA",
@@ -13,7 +13,7 @@ const project = exampleReference({
 	id: "riders",
 	title: "Rider research",
 });
-const reference = { ...boardWork.item.reference, place: project };
+const reference = { ...boardPage.work.item.reference, place: project };
 const author = exampleReference({
 	provider: "FIGMA",
 	kind: "person",

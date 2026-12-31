@@ -1,5 +1,6 @@
 import { CatchBoundary } from "@tanstack/react-router";
 import { Suspense, useRef, useState } from "react";
+import { useLevelActionFocus } from "@/components/patterns/details/drawer/use-level-action-focus";
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -35,13 +36,19 @@ export interface ReviewControlsProps {
 /** Cancel while the review is open, Run again after it ended. */
 export function ReviewControls({ state, cancel, repeat }: ReviewControlsProps) {
 	const open = state === "queued" || state === "running";
+	const { actionRef, finalFocus } = useLevelActionFocus();
 	return (
 		<>
 			{cancel && (open || state === "stopping") && (
 				<AlertDialog>
 					<AlertDialogTrigger
 						render={
-							<Button variant="outline" size="sm" pending={cancel.pending || state === "stopping"}>
+							<Button
+								ref={actionRef}
+								variant="outline"
+								size="sm"
+								pending={cancel.pending || state === "stopping"}
+							>
 								{cancel.pending || state === "stopping" ? "Canceling…" : "Cancel review"}
 							</Button>
 						}
@@ -51,6 +58,7 @@ export function ReviewControls({ state, cancel, repeat }: ReviewControlsProps) {
 						description="Its workflows stop after their current step. Results that they already recorded stay."
 						confirmLabel="Cancel review"
 						cancelLabel="Keep running"
+						finalFocus={finalFocus}
 						confirmVariant="destructive"
 						onConfirm={cancel.run}
 					/>

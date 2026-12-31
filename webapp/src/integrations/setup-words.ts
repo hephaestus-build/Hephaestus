@@ -1,5 +1,5 @@
 import type { ScopeWords } from "@/api/types.gen";
-import { article } from "./items/phrasing";
+import { article } from "@/lib/work-nouns";
 
 export function selectForReview(scope: ScopeWords, name: string) {
 	return `Add ${article(scope)} to ${name}, or include one in Review scope, so that Hephaestus has work to review.`;
