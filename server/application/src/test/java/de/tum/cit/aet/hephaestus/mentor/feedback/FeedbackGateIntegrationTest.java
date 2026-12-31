@@ -684,7 +684,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         // An item's kind is immutable, so the issue is its own item with its own review.
         itemKind = "scm.issue";
         createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.issue',42,?) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.issue','GITHUB',42,?) RETURNING id",
                 Long.class,
                 workspace.getId(),
                 Timestamp.from(AT))));
@@ -831,7 +831,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var elsewhere = createWorkspace(
                 "feedback-elsewhere", "Feedback elsewhere", "feedback-elsewhere-org", AccountType.ORG, elsewhereOwner);
         var foreignItem = jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',43,?) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.pull_request','GITHUB',43,?) RETURNING id",
                 Long.class,
                 elsewhere.getId(),
                 Timestamp.from(AT));
@@ -991,8 +991,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         new TransactionTemplate(transactionManager).executeWithoutResult(ignored -> {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
             jdbc.update("""
-                WITH repository AS (INSERT INTO item(workspace_id,kind,source_id,created_at)
-                  VALUES (?,'scm.repository',4242,now()) RETURNING id)
+                WITH repository AS (INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at)
+                  VALUES (?,'scm.repository','GITHUB',4242,now()) RETURNING id)
                 UPDATE item SET parent_id=(SELECT id FROM repository) WHERE workspace_id=? AND id=?
                 """, workspace.getId(), workspace.getId(), itemId);
         });

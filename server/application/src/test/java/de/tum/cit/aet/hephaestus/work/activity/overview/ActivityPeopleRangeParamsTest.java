@@ -109,27 +109,4 @@ class ActivityPeopleRangeParamsTest {
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("A custom range needs a start date.");
     }
-
-    @Test
-    void shouldKeepTheFirstPagesEndAndReadHistoryOnlyForAllTimeWhenACursorIsGiven() {
-        Instant firstEnd = NOW.minus(Duration.ofDays(2));
-        String cursor = ActivityWorkCursor.startOf(new TimeRange(firstEnd.minus(Duration.ofDays(30)), firstEnd))
-                .encode();
-        var page = new ActivityWorkFilterParams(null, cursor, null);
-
-        var bounded = page.range(
-                new ActivityPeopleRangeParams("30d", null, null), CLOCK, ActivityPeopleRangeParamsTest::unread);
-        assertThat(bounded).isEqualTo(new TimeRange(firstEnd.minus(Duration.ofDays(30)), firstEnd));
-
-        var all = page.range(
-                new ActivityPeopleRangeParams("all", null, null), CLOCK, () -> NOW.minus(Duration.ofDays(400)));
-        assertThat(all).isEqualTo(new TimeRange(NOW.minus(Duration.ofDays(400)), firstEnd));
-
-        assertThatThrownBy(() -> new ActivityWorkFilterParams(null, "not a cursor", null)
-                        .range(
-                                new ActivityPeopleRangeParams("all", null, null),
-                                CLOCK,
-                                ActivityPeopleRangeParamsTest::unread))
-                .isInstanceOf(ResponseStatusException.class);
-    }
 }

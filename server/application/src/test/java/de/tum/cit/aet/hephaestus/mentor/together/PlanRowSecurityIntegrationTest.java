@@ -151,7 +151,7 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** One row in each table for each of the people. */
     private void seed(long workspace, List<Long> people) {
         long item = Objects.requireNonNull(owner.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',7301) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,'scm.pull_request','GITHUB',7301) RETURNING id",
                 Long.class,
                 workspace));
         owner.update("INSERT INTO item_news_head(item_id,workspace_id,n,revision) VALUES (?,?,1,'A')", item, workspace);

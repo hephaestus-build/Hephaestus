@@ -150,10 +150,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private static final Set<String> CONTENT_ROUTES = Set.of(W + "/work/items/{itemId}", BOARD_PAGE);
 
     private static final Set<String> WORK_ROUTES = Set.of(
-            W + "/work/activity",
             W + "/work/items",
             W + "/work/items/{itemId}",
             W + "/work/counts",
+            W + "/work/overview",
             W + "/work/figma/boards",
             BOARD_PAGE);
     /** These reads refuse a request without a question. Lists and counts ask for boards; a duration has no board type. */
@@ -162,6 +162,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             "type=figma.board",
             W + "/work/counts",
             "type=figma.board&by=type&of=activity&from="
+                    + LocalDate.now(ZoneOffset.UTC).minusDays(300)
+                    + "&to="
+                    + LocalDate.now(ZoneOffset.UTC).plusDays(2),
+            W + "/work/overview",
+            "from="
                     + LocalDate.now(ZoneOffset.UTC).minusDays(300)
                     + "&to="
                     + LocalDate.now(ZoneOffset.UTC).plusDays(2),
@@ -189,15 +194,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "The instance's practice catalog; no review content."),
             Map.entry("/mcp/oauth/requests/{requestId}", "An OAuth consent request; no review content."),
             Map.entry("/oauth/callback/{kind}", "An OAuth callback; no review content."),
-            Map.entry(
-                    W + "/activity/people/{userId}",
-                    "Provider activity of a provider user; it holds no review content (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/people/{userId}/work",
-                    "Provider activity of a provider user; it holds no review content (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/people/{userId}/work/list",
-                    "Provider activity of a provider user; it holds no review content (ADR 0045)."),
             Map.entry(
                     W + "/connections/{connectionId}/provider-resource-cleanup",
                     "An integration connection; no review content."),
@@ -312,13 +308,13 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/user/notification-preferences", "NotificationPreferencesDTO: flags."),
             Map.entry("/user/passkeys", "PasskeyStatusDTO: passkey labels and times."),
             Map.entry("/user/mentor-profile", "The account holder writes their goals, preferences and note."),
+            Map.entry("/tools", "InstanceToolsDTO: the addresses of the code hosts and the creation policy."),
             Map.entry("/user/personal-ai", "PersonalAiReadinessDTO: one readiness state; no review content."),
             Map.entry("/user/restore-notice", "RestoreNoticeDTO: two restore times and one flag."),
             Map.entry("/user/sessions", "SessionViewDTO: the account's sessions."),
             Map.entry("/user/settings", "UserSettingsDTO: a delivery flag and a time zone."),
             Map.entry("/user/slack/preferences", "SlackUserPreferencesDTO: Slack workspace names and flags."),
             Map.entry("/workspaces", "WorkspaceListItemDTO: workspace metadata."),
-            Map.entry("/workspaces/providers", "WorkspaceProvidersDTO: provider URLs and the creation policy."),
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
             Map.entry(W + "/work/durations", "WorkDurationsDTO: numbers and times of repository work."),
             Map.entry(
@@ -347,23 +343,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/activity/by-source", "Contributors and their activity counts by source."),
             Map.entry(W + "/activity/facets", "ActivityFacetsDTO: repository and team names."),
             Map.entry(W + "/activity/me", "ActivityPersonDetailDTO: provider activity counts (ADR 0045)."),
-            Map.entry(W + "/activity/me/open-work", "OpenWorkDTO: the member's open work on the provider (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/me/work",
-                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/me/work/list",
-                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
             Map.entry(W + "/activity/people", "ActivityPeopleDTO: provider activity counts by person (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/work",
-                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/work/list",
-                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
             Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
-            Map.entry(W + "/members/{accountId}", "One account’s workspace membership and role."),
             Map.entry(W + "/people", "Workspace members and linked accounts."),
             Map.entry(W + "/people/me", "The reader’s own accounts."),
             Map.entry(W + "/people/{personKey}", "One person’s accounts."),
@@ -398,7 +380,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/setup", "WorkspaceSetupDTO: setup status and readiness by source."),
             Map.entry(W + "/scoped-test/echo", "A test controller (testconfig) that echoes the workspace scope."),
             Map.entry(W + "/support-resources", "SupportResourcesDTO: operator or workspace help text."),
-            Map.entry(W + "/sync/progress", "WorkspaceSyncProgressDTO: one flag."),
             Map.entry(
                     W + "/practices/reviewed",
                     "ReviewedPracticeDTO: the practice definition's name, group and authored text."),

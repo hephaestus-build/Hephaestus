@@ -64,15 +64,6 @@ erDiagram
         TEXT call
     }
 
-    PersonEvidenceCopy {
-        UUID id PK,UK
-        UUID job_id "NOT NULL"
-        VARCHAR(24) state "NOT NULL"
-        JSONB payload "NOT NULL"
-        BIGINT workspace_id UK "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-    }
-
     Problem {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -179,18 +170,6 @@ erDiagram
         TIMESTAMPTZ ended_at
         BIGINT last_position "NOT NULL"
         UUID earlier_run_id FK
-    }
-
-    ReviewAttemptInput {
-        UUID id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID job_id FK,UK "NOT NULL"
-        VARCHAR(1024) path UK "NOT NULL"
-        VARCHAR(64) sha256 "NOT NULL"
-        VARCHAR(9) permissions "NOT NULL"
-        BYTEA content "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        UUID copy_id FK,UK "NOT NULL"
     }
 
     ReviewBatch {
@@ -459,9 +438,6 @@ erDiagram
     Workspace ||--o{ Review : reviewed
     ReviewAssignment ||--o{ ReviewAssignment : reviewed
     Review ||--o{ ReviewAssignment : reviewed
-    PersonEvidenceCopy ||--o{ ReviewAttemptInput : reviewed
-    ReviewJob ||--o{ ReviewAttemptInput : reviewed
-    Workspace ||--o{ ReviewAttemptInput : reviewed
     Account ||--o{ ReviewBatch : confirmed_by_account_id
     Item ||--o{ ReviewBatch : reviewed
     Account ||--o{ ReviewBatch : requested_by_account_id

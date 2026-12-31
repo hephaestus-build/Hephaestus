@@ -5908,6 +5908,34 @@ paths:
       summary: Read the totals of the Statistics page
       tags:
       - public-usage
+  /tools:
+    get:
+      description: "The code hosts that a workspace can connect, and who may create\
+        \ a workspace. The answer needs no sign-in."
+      operationId: getInstanceTools
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstanceTools"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security: []
+      summary: List the code hosts of this instance
+      tags:
+      - workspace-registry
   /user:
     delete:
       operationId: deleteCurrentUser
@@ -7793,6 +7821,8 @@ paths:
       tags:
       - workspace-registry
     post:
+      description: The workspace starts without a connection. Its admin connects tools
+        afterwards.
       operationId: createWorkspace
       requestBody:
         content:
@@ -7827,50 +7857,27 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "Only an instance admin may create a workspace here, the account\
-            \ has no link to the provider, or the provider is not enabled, or the\
+          description: "Only an instance admin may create a workspace here, or the\
             \ account needs a recent sign-in"
         "409":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The slug is taken, or the account does not have exactly one\
-            \ link to the server of the provider"
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The provider refused the token, or did not find the account\
-            \ or a repository. Nothing was created."
+          description: The slug is taken
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-        "502":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The provider gave no answer that confirms or refuses the token.
-            Nothing was created.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The provider limits requests; Retry-After says when to try
-            again. Nothing was created.
         "5XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Create a new workspace
+      summary: Create a workspace
       tags:
       - workspace-registry
   /workspaces/gitlab/groups:
@@ -8094,65 +8101,6 @@ paths:
       summary: Validate a GitLab access token before workspace creation
       tags:
       - git-lab-token-validation
-  /workspaces/providers:
-    get:
-      description: Returns available workspace providers with their configuration.
-        Public endpoint — no authentication required.
-      operationId: getProviders
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspaceProviders"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      security: []
-      summary: List available workspace creation providers
-      tags:
-      - workspace-registry
-  /workspaces/providers/without-source:
-    post:
-      operationId: createWorkspaceWithoutSource
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateWorkspaceWithoutSourceRequest"
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Workspace"
-          description: Workspace created
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Create a workspace without a Git source
-      tags:
-      - workspace-registry
   /workspaces/{workspaceSlug}:
     delete:
       operationId: purgeWorkspace
@@ -8509,61 +8457,6 @@ paths:
       summary: List the repositories and teams that activity can be narrowed to
       tags:
       - Activity
-  /workspaces/{workspaceSlug}/activity/hidden-contributors:
-    get:
-      operationId: listHiddenContributors
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/HiddenContributor"
-          description: Hidden contributors listed
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A request parameter is not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The caller is not a member of the workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Workspace, contributor, team or repository not found"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the contributors without a membership whom an admin hid from activity
-      tags:
-      - Activity
   /workspaces/{workspaceSlug}/activity/me:
     get:
       operationId: getOwnActivity
@@ -8738,280 +8631,6 @@ paths:
       summary: List your contributions and open work by source
       tags:
       - Activity
-  /workspaces/{workspaceSlug}/activity/me/open-work:
-    get:
-      description: "Your review requests, open pull requests and assigned issues,\
-        \ most recently updated first. Pull requests carry their reviewers."
-      operationId: getOpenWork
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - description: Repository source key from this workspace
-        in: query
-        name: source
-        required: false
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OpenWork"
-          description: Open work listed
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A request parameter is not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The caller is not a member of the workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Workspace, contributor, team or repository not found"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List your open work in this workspace
-      tags:
-      - Activity
-  /workspaces/{workspaceSlug}/activity/me/work:
-    get:
-      operationId: getOwnActivityWork
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - description: Activity range
-        in: query
-        name: range
-        required: false
-        schema:
-          type: string
-          enum:
-          - 30d
-          - 90d
-          - 1y
-          - all
-          - custom
-      - in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: team
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: repo
-        required: false
-        schema:
-          type: array
-          items:
-            type: string
-          uniqueItems: true
-      - description: Kinds of activity to list (repeatable); omit for every kind
-        in: query
-        name: kinds
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityKind"
-          uniqueItems: true
-      - description: The previous page's nextCursor; omit for the first page
-        in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - description: Page size from 1 to 100; defaults to 30
-        in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          maximum: 100
-          minimum: 1
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOActivityWork"
-          description: Your work listed
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A request parameter is not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The caller is not a member of the workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Workspace, contributor, team or repository not found"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the work on which your activity happened
-      tags:
-      - Activity
-  /workspaces/{workspaceSlug}/activity/me/work/list:
-    get:
-      operationId: getOwnActivityWorkList
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - description: Activity range
-        in: query
-        name: range
-        required: false
-        schema:
-          type: string
-          enum:
-          - 30d
-          - 90d
-          - 1y
-          - all
-          - custom
-      - in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: team
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: repo
-        required: false
-        schema:
-          type: array
-          items:
-            type: string
-          uniqueItems: true
-      - description: Kinds of activity to list (repeatable); omit for every kind
-        in: query
-        name: kinds
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityKind"
-          uniqueItems: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ActivityWorkList"
-          description: "The complete list, or none of it when it is too long"
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A request parameter is not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The caller is not a member of the workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Workspace, contributor, team or repository not found"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List all of your work in the range at once
-      tags:
-      - Activity
   /workspaces/{workspaceSlug}/activity/people:
     get:
       operationId: getActivityPeople
@@ -9100,670 +8719,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Count each contributor and automation account in one response
-      tags:
-      - Activity
-  /workspaces/{workspaceSlug}/activity/people/{userId}:
-    get:
-      operationId: getActivityPerson
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: userId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - description: Activity range
-        in: query
-        name: range
-        required: false
-        schema:
-          type: string
-          enum:
-          - 30d
-          - 90d
-          - 1y
-          - all
-          - custom
-      - in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: team
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: repo
-        required: false
-        schema:
-          type: array
-          items:
-            type: string
-          uniqueItems: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ActivityPersonDetail"
-          description: Contributor activity counted
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A request parameter is not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The caller is not a member of the workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Workspace, contributor, team or repository not found"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "Count a contributor by week, type and repository"
-      tags:
-      - Activity
-  /workspaces/{workspaceSlug}/activity/people/{userId}/automation:
-    patch:
-      operationId: updateActivityAutomation
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: userId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - in: query
-        name: treatAsAutomation
-        required: true
-        schema:
-          type: boolean
-      responses:
-        "204":
-          description: Automation classification updated
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A request parameter is not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The caller is not a member of the workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Workspace, contributor, team or repository not found"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "Treat a contributor as automation, or reset the classification"
-      tags:
-      - Activity
-  /workspaces/{workspaceSlug}/activity/people/{userId}/public-visibility:
-    patch:
-      operationId: updatePublicActivityObjection
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: userId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - in: query
-        name: hidden
-        required: true
-        schema:
-          type: boolean
-      responses:
-        "204":
-          description: Contributor visibility updated
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A request parameter is not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The caller is not a member of the workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Workspace, contributor, team or repository not found"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "Hide a contributor from activity, or show them again"
-      tags:
-      - Activity
-  /workspaces/{workspaceSlug}/activity/people/{userId}/work:
-    get:
-      operationId: getActivityPersonWork
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: userId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - description: Activity range
-        in: query
-        name: range
-        required: false
-        schema:
-          type: string
-          enum:
-          - 30d
-          - 90d
-          - 1y
-          - all
-          - custom
-      - in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: team
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: repo
-        required: false
-        schema:
-          type: array
-          items:
-            type: string
-          uniqueItems: true
-      - description: Kinds of activity to list (repeatable); omit for every kind
-        in: query
-        name: kinds
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityKind"
-          uniqueItems: true
-      - description: The previous page's nextCursor; omit for the first page
-        in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - description: Page size from 1 to 100; defaults to 30
-        in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          maximum: 100
-          minimum: 1
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOActivityWork"
-          description: One page of contributor work
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A request parameter is not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The caller is not a member of the workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Workspace, contributor, team or repository not found"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List a contributor's work one page at a time
-      tags:
-      - Activity
-  /workspaces/{workspaceSlug}/activity/people/{userId}/work/list:
-    get:
-      operationId: getActivityPersonWorkList
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: userId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - description: Activity range
-        in: query
-        name: range
-        required: false
-        schema:
-          type: string
-          enum:
-          - 30d
-          - 90d
-          - 1y
-          - all
-          - custom
-      - in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: team
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: repo
-        required: false
-        schema:
-          type: array
-          items:
-            type: string
-          uniqueItems: true
-      - description: Kinds of activity to list (repeatable); omit for every kind
-        in: query
-        name: kinds
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityKind"
-          uniqueItems: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ActivityWorkList"
-          description: "The complete list, or none of it when it is too long"
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A request parameter is not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The caller is not a member of the workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Workspace, contributor, team or repository not found"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List all of a contributor's work in the range at once
-      tags:
-      - Activity
-  /workspaces/{workspaceSlug}/activity/work:
-    get:
-      description: "One member's activity when login is given, otherwise everyone's\
-        \ in the workspace or the team. With both, the member's activity within the\
-        \ team's scope. Each pull request or issue is listed once, by its latest activity\
-        \ in the range, newest first."
-      operationId: getActivityWork
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: login
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: team
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: repo
-        required: false
-        schema:
-          type: array
-          items:
-            type: string
-          uniqueItems: true
-      - description: Activity range
-        in: query
-        name: range
-        required: false
-        schema:
-          type: string
-          enum:
-          - 30d
-          - 90d
-          - 1y
-          - all
-          - custom
-      - in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - description: Kinds of activity to list (repeatable); omit for every kind
-        in: query
-        name: kinds
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityKind"
-          uniqueItems: true
-      - description: The previous page's nextCursor; omit for the first page
-        in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - description: Page size from 1 to 100; defaults to 30
-        in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          maximum: 100
-          minimum: 1
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOActivityWork"
-          description: One page of work
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A request parameter is not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The caller is not a member of the workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Workspace, contributor, team or repository not found"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "List activity by the pull request or issue it happened on, one page\
-        \ at a time"
-      tags:
-      - Activity
-  /workspaces/{workspaceSlug}/activity/work/list:
-    get:
-      operationId: getActivityWorkList
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - description: Activity range
-        in: query
-        name: range
-        required: false
-        schema:
-          type: string
-          enum:
-          - 30d
-          - 90d
-          - 1y
-          - all
-          - custom
-      - in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: team
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: repo
-        required: false
-        schema:
-          type: array
-          items:
-            type: string
-          uniqueItems: true
-      - description: Kinds of activity to list (repeatable); omit for every kind
-        in: query
-        name: kinds
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityKind"
-          uniqueItems: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ActivityWorkList"
-          description: "The complete list, or none of it when it is too long"
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A request parameter is not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The caller is not a member of the workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Workspace, contributor, team or repository not found"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List all activity of the workspace or a team in the range at once
       tags:
       - Activity
   /workspaces/{workspaceSlug}/admin/mentoring-plans:
@@ -16587,55 +15542,6 @@ paths:
       summary: List workspace memberships
       tags:
       - membership
-  /workspaces/{workspaceSlug}/members/assign:
-    post:
-      operationId: assignMemberRole
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AssignRoleRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspaceMembership"
-          description: The member's role
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The change grants, demotes or removes an owner and the caller\
-            \ has not signed in recently (problem type step-up-required), or the caller\
-            \ cannot manage the role"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Assign a workspace role
-      tags:
-      - membership
   /workspaces/{workspaceSlug}/members/join-link:
     delete:
       operationId: revokeWorkspaceJoinLink
@@ -16864,192 +15770,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Appoint the owner of a workspace that has none
-      tags:
-      - membership
-  /workspaces/{workspaceSlug}/members/{accountId}:
-    delete:
-      operationId: removeMember
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: accountId
-        required: true
-        schema:
-          type: string
-          maximum: 9223372036854775807
-          pattern: "^[1-9][0-9]*$"
-      responses:
-        "204":
-          description: Membership removed
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The change grants, demotes or removes an owner and the caller\
-            \ has not signed in recently (problem type step-up-required), or the caller\
-            \ cannot manage the role"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Remove a workspace member
-      tags:
-      - membership
-    get:
-      operationId: getWorkspaceMembership
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: accountId
-        required: true
-        schema:
-          type: string
-          maximum: 9223372036854775807
-          pattern: "^[1-9][0-9]*$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspaceMembership"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read a workspace membership
-      tags:
-      - membership
-  /workspaces/{workspaceSlug}/members/{accountId}/hidden:
-    patch:
-      operationId: setMemberHidden
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: accountId
-        required: true
-        schema:
-          type: string
-          maximum: 9223372036854775807
-          pattern: "^[1-9][0-9]*$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SetMemberHiddenRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspaceMembership"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Change a member’s activity visibility
-      tags:
-      - membership
-  /workspaces/{workspaceSlug}/members/{accountId}/role-override:
-    delete:
-      description: Removes a person's decision about the member's role. The next sync
-        of the organization or group roster applies the provider's role. Refused for
-        an owner.
-      operationId: followProviderRole
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: accountId
-        required: true
-        schema:
-          type: string
-          maximum: 9223372036854775807
-          pattern: "^[1-9][0-9]*$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspaceMembership"
-          description: "The member, whose role the provider sets from the next sync"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The member is an owner, whose role is always set by a person"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Let the provider decide a member's role again
       tags:
       - membership
   /workspaces/{workspaceSlug}/mentor/activity:
@@ -26474,47 +25194,6 @@ paths:
       summary: Set or clear the workspace's own support resources
       tags:
       - workspace-support-resources-admin
-  /workspaces/{workspaceSlug}/sync/progress:
-    get:
-      operationId: getWorkspaceSyncProgress
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspaceSyncProgress"
-          description: Whether a sync is running
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace does not exist, or the account cannot open it"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Whether a sync is running in this workspace
-      tags:
-      - Sync
   /workspaces/{workspaceSlug}/tools:
     get:
       description: "An instance admin who is not a member of the workspace gets every\
@@ -26555,93 +25234,6 @@ paths:
         \ roles and activities"
       tags:
       - Tools
-  /workspaces/{workspaceSlug}/work/activity:
-    get:
-      operationId: getSourceActivity
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - description: Activity range
-        in: query
-        name: range
-        required: false
-        schema:
-          type: string
-          enum:
-          - 30d
-          - 90d
-          - 1y
-          - all
-          - custom
-      - in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: own
-        required: false
-        schema:
-          type: boolean
-          default: false
-      - in: query
-        name: source
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: team
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 20
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOSourceActivity"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List work by its latest activity in the selected range
-      tags:
-      - admitted-work
   /workspaces/{workspaceSlug}/work/activity/summary:
     get:
       operationId: getSourceActivitySummary
@@ -26812,6 +25404,41 @@ paths:
             type: string
             description: "Ids of GitLab projects, as the list of projects gives them.\
               \ With `repository` too, the work of both"
+      - description: "Ids of GitHub teams, as the list of teams gives them: work of\
+          \ a member, in a repository that the team has access to. The teams inside\
+          \ a team count too. One that you cannot see has no work here, the same as\
+          \ one that does not exist"
+        in: query
+        name: team
+        required: false
+        schema:
+          type: array
+          description: "Ids of GitHub teams, as the list of teams gives them: work\
+            \ of a member, in a repository that the team has access to. The teams\
+            \ inside a team count too. One that you cannot see has no work here, the\
+            \ same as one that does not exist"
+          items:
+            type: string
+            description: "Ids of GitHub teams, as the list of teams gives them: work\
+              \ of a member, in a repository that the team has access to. The teams\
+              \ inside a team count too. One that you cannot see has no work here,\
+              \ the same as one that does not exist"
+      - description: "Ids of GitLab groups, as the list of teams gives them: the work\
+          \ in the projects of the group and of its subgroups. With `team` too, the\
+          \ work of both"
+        in: query
+        name: group
+        required: false
+        schema:
+          type: array
+          description: "Ids of GitLab groups, as the list of teams gives them: the\
+            \ work in the projects of the group and of its subgroups. With `team`\
+            \ too, the work of both"
+          items:
+            type: string
+            description: "Ids of GitLab groups, as the list of teams gives them: the\
+              \ work in the projects of the group and of its subgroups. With `team`\
+              \ too, the work of both"
       - description: "Keys of people, or `me`"
         in: query
         name: person
@@ -26834,17 +25461,24 @@ paths:
             \ number, or in the name of a person of the work. Only pull requests,\
             \ merge requests and issues can be searched"
       - description: "What the person is to the work. With `status=review`, `reviewer`\
-          \ is somebody whose review is still requested"
+          \ is somebody whose review is still requested. `team-reviewer` takes only\
+          \ `person=me`: open GitHub pull requests that ask one of your teams for\
+          \ a review and not you by name, without your own, drafts, and those that\
+          \ you approved or requested changes on"
         in: query
         name: role
         required: false
         schema:
           type: string
           description: "What the person is to the work. With `status=review`, `reviewer`\
-            \ is somebody whose review is still requested"
+            \ is somebody whose review is still requested. `team-reviewer` takes only\
+            \ `person=me`: open GitHub pull requests that ask one of your teams for\
+            \ a review and not you by name, without your own, drafts, and those that\
+            \ you approved or requested changes on"
           enum:
           - author
           - reviewer
+          - team-reviewer
           - reviewed
           - assignee
       - description: First UTC day of the period
@@ -26880,8 +25514,17 @@ paths:
           enum:
           - first-review
           - merge
-      - description: "One or two of type, status, person, stage, day, week. Activity\
-          \ has no status and no stage"
+      - description: "With `of=activity`: only this activity, by the measure that\
+          \ the list of tools gives, such as `PULL_REQUEST_MERGED`"
+        in: query
+        name: event
+        required: false
+        schema:
+          type: string
+          description: "With `of=activity`: only this activity, by the measure that\
+            \ the list of tools gives, such as `PULL_REQUEST_MERGED`"
+      - description: "One or two of type, status, person, stage, event, day, week.\
+          \ Activity has no status and no stage, and only activity has an event"
         in: query
         name: by
         required: false
@@ -27745,10 +26388,11 @@ paths:
       - GitLab
   /workspaces/{workspaceSlug}/work/items:
     get:
-      description: "It needs a tool, a type, a repository or project, a status, a\
-        \ person or words to search for. Work that two connections import is one item.\
-        \ Without `of=activity`, a list without a type holds pull requests, merge\
-        \ requests and issues, and threads, documents and boards take only their type."
+      description: "It needs a tool, a type, a repository or project, a team or group,\
+        \ a status, a person or words to search for. Work that two connections import\
+        \ is one item. Without `of=activity`, a list without a type holds pull requests,\
+        \ merge requests and issues, and threads, documents and boards take only their\
+        \ type."
       operationId: listWorkItems
       parameters:
       - description: Workspace slug
@@ -27841,6 +26485,41 @@ paths:
             type: string
             description: "Ids of GitLab projects, as the list of projects gives them.\
               \ With `repository` too, the work of both"
+      - description: "Ids of GitHub teams, as the list of teams gives them: work of\
+          \ a member, in a repository that the team has access to. The teams inside\
+          \ a team count too. One that you cannot see has no work here, the same as\
+          \ one that does not exist"
+        in: query
+        name: team
+        required: false
+        schema:
+          type: array
+          description: "Ids of GitHub teams, as the list of teams gives them: work\
+            \ of a member, in a repository that the team has access to. The teams\
+            \ inside a team count too. One that you cannot see has no work here, the\
+            \ same as one that does not exist"
+          items:
+            type: string
+            description: "Ids of GitHub teams, as the list of teams gives them: work\
+              \ of a member, in a repository that the team has access to. The teams\
+              \ inside a team count too. One that you cannot see has no work here,\
+              \ the same as one that does not exist"
+      - description: "Ids of GitLab groups, as the list of teams gives them: the work\
+          \ in the projects of the group and of its subgroups. With `team` too, the\
+          \ work of both"
+        in: query
+        name: group
+        required: false
+        schema:
+          type: array
+          description: "Ids of GitLab groups, as the list of teams gives them: the\
+            \ work in the projects of the group and of its subgroups. With `team`\
+            \ too, the work of both"
+          items:
+            type: string
+            description: "Ids of GitLab groups, as the list of teams gives them: the\
+              \ work in the projects of the group and of its subgroups. With `team`\
+              \ too, the work of both"
       - description: "Keys of people, or `me`"
         in: query
         name: person
@@ -27863,17 +26542,24 @@ paths:
             \ number, or in the name of a person of the work. Only pull requests,\
             \ merge requests and issues can be searched"
       - description: "What the person is to the work. With `status=review`, `reviewer`\
-          \ is somebody whose review is still requested"
+          \ is somebody whose review is still requested. `team-reviewer` takes only\
+          \ `person=me`: open GitHub pull requests that ask one of your teams for\
+          \ a review and not you by name, without your own, drafts, and those that\
+          \ you approved or requested changes on"
         in: query
         name: role
         required: false
         schema:
           type: string
           description: "What the person is to the work. With `status=review`, `reviewer`\
-            \ is somebody whose review is still requested"
+            \ is somebody whose review is still requested. `team-reviewer` takes only\
+            \ `person=me`: open GitHub pull requests that ask one of your teams for\
+            \ a review and not you by name, without your own, drafts, and those that\
+            \ you approved or requested changes on"
           enum:
           - author
           - reviewer
+          - team-reviewer
           - reviewed
           - assignee
       - description: First UTC day of the period
@@ -27909,6 +26595,15 @@ paths:
           enum:
           - first-review
           - merge
+      - description: "With `of=activity`: only this activity, by the measure that\
+          \ the list of tools gives, such as `PULL_REQUEST_MERGED`"
+        in: query
+        name: event
+        required: false
+        schema:
+          type: string
+          description: "With `of=activity`: only this activity, by the measure that\
+            \ the list of tools gives, such as `PULL_REQUEST_MERGED`"
       - description: "`-lastEventAt`, the default: latest change first. `openedAt`:\
           \ oldest opening first"
         in: query
@@ -28173,6 +26868,7 @@ paths:
       - outline-document
   /workspaces/{workspaceSlug}/work/outline/documents/{itemId}/comparison:
     get:
+      description: Answers 502 if Outline did not answer.
       operationId: getOutlineComparison
       parameters:
       - description: Workspace slug
@@ -28312,6 +27008,85 @@ paths:
         \ with the same filter as the list"
       tags:
       - outline-document
+  /workspaces/{workspaceSlug}/work/overview:
+    get:
+      description: A tool in which you can read nothing is not in the answer.
+      operationId: getWorkOverview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: "Only these tools, such as `github`"
+        in: query
+        name: tool
+        required: false
+        schema:
+          type: array
+          description: "Only these tools, such as `github`"
+          items:
+            type: string
+            description: "Only these tools, such as `github`"
+      - description: "Keys of people, or `me`"
+        in: query
+        name: person
+        required: false
+        schema:
+          type: array
+          description: "Keys of people, or `me`"
+          items:
+            type: string
+            description: "Keys of people, or `me`"
+      - description: First UTC day of the period
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          description: First UTC day of the period
+      - description: The UTC day after the last day of the period
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          description: The UTC day after the last day of the period
+      - description: "Items in the one list of all tools, 1 to 50"
+        in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 10
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkOverview"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Show the work of a period: the numbers and the open work of each tool,\
+        \ and the latest items of all tools"
+      tags:
+      - work-item
   /workspaces/{workspaceSlug}/work/slack/channels:
     get:
       operationId: listReadableSlackChannels
@@ -29128,29 +27903,6 @@ components:
             \ comment the activity was, is no longer known or was deleted upstream"
       required:
       - occurredAt
-    ActivityOccurrence:
-      type: object
-      properties:
-        actedBy:
-          $ref: "#/components/schemas/UserInfo"
-          description: "Who merged or closed it; null when the provider did not say,\
-            \ or for another kind"
-        actorId:
-          type: integer
-          format: int64
-          description: "The person credited in this activity, who can differ from\
-            \ the operator"
-        kind:
-          $ref: "#/components/schemas/ActivityKind"
-        occurredAt:
-          type: string
-          format: date-time
-        url:
-          type: string
-      required:
-      - actorId
-      - kind
-      - occurredAt
     ActivityOutcome:
       type: object
       description: |-
@@ -29380,9 +28132,12 @@ components:
       properties:
         code:
           type: string
+          description: "Occurs again for a second kind of work, with the same verb\
+            \ and another count"
         counted:
           $ref: "#/components/schemas/Words"
-          description: What a count is called for the person that it is credited to
+          description: "What a count is called. It names the items, such as pull requests\
+            \ with comments"
         did:
           type: string
           description: What the person who acted did
@@ -29401,88 +28156,6 @@ components:
       - did
       - itemKinds
       - measure
-    ActivityWork:
-      type: object
-      description: The activity on one pull request or issue in a time range
-      properties:
-        actions:
-          type: array
-          description: "Each kind of activity that happened on it, in a fixed order\
-            \ of kinds"
-          items:
-            $ref: "#/components/schemas/ActivityAction"
-        hasLinkedWork:
-          type: boolean
-          description: Whether the reader can open a related item
-        id:
-          type: string
-          description: "Identifier of the group: work:<id of the pull request or issue>,\
-            \ or event:<id of the activity> for activity whose pull request or issue\
-            \ is not known"
-        itemId:
-          type: string
-          description: The work item the reader may open
-        lastOccurredAt:
-          type: string
-          format: date-time
-          description: When the latest of this activity happened
-        occurrences:
-          type: array
-          description: "The latest 20 occurrences, newest first. The action counts\
-            \ include older occurrences."
-          items:
-            $ref: "#/components/schemas/ActivityOccurrence"
-        outcome:
-          $ref: "#/components/schemas/ActivityOutcome"
-          description: The reader's latest visible review of this item
-        people:
-          type: array
-          description: "Everyone this activity counts for, by name"
-          items:
-            $ref: "#/components/schemas/UserInfo"
-        work:
-          $ref: "#/components/schemas/WorkItem"
-          description: "The pull request or issue; null when it, or the review or\
-            \ comment the activity was, is no longer known or was deleted upstream"
-      required:
-      - actions
-      - hasLinkedWork
-      - id
-      - lastOccurredAt
-      - occurrences
-      - people
-    ActivityWorkList:
-      type: object
-      description: "All activity in a time range, or none of it when the range holds\
-        \ too much to list at once"
-      properties:
-        content:
-          type: array
-          description: "Each pull request or issue once, by its latest activity in\
-            \ the range, newest first"
-          items:
-            $ref: "#/components/schemas/ActivityWork"
-        coverage:
-          $ref: "#/components/schemas/ActivityCoverage"
-          description: How complete the history of the listed repositories is
-        from:
-          type: string
-          format: date-time
-          description: First instant of the range
-        to:
-          type: string
-          format: date-time
-          description: "End of the range, not included"
-        tooLong:
-          type: boolean
-          description: True when the range holds more than 1000 pull requests and
-            issues; the content is then empty
-      required:
-      - content
-      - coverage
-      - from
-      - to
-      - tooLong
     ActivityWorkReference:
       type: object
       properties:
@@ -29713,6 +28386,10 @@ components:
           format: date-time
         discussion:
           $ref: "#/components/schemas/WorkDiscussion"
+        earlier:
+          type: boolean
+          description: True if older events than the listed ones are stored; absent
+            otherwise
         figma:
           $ref: "#/components/schemas/FigJamDetail"
         github:
@@ -29725,9 +28402,6 @@ components:
             $ref: "#/components/schemas/SourceOccurrence"
         item:
           $ref: "#/components/schemas/AdmittedWorkItem"
-        omitted:
-          type: integer
-          format: int32
         outcome:
           $ref: "#/components/schemas/ActivityOutcome"
         relations:
@@ -30011,17 +28685,6 @@ components:
       - prompt
       - truncated
       - workflow
-    AssignRoleRequest:
-      type: object
-      properties:
-        accountId:
-          type: string
-          pattern: "^[1-9][0-9]*$"
-        role:
-          $ref: "#/components/schemas/MembershipWorkspaceRole"
-      required:
-      - accountId
-      - role
     AuthAuditAccount:
       type: object
       description: |-
@@ -30292,20 +28955,6 @@ components:
       required:
       - name
       - nativeId
-    AvailableWorkspaceProvider:
-      type: object
-      description: A provider that a new workspace can start with
-      properties:
-        kind:
-          $ref: "#/components/schemas/IntegrationKind"
-        setupUrl:
-          type: string
-          description: "Where the setup goes: the installation page of the instance's\
-            \ app, or the origin of the server that the access token is for"
-          example: https://git.example.com
-      required:
-      - kind
-      - setupUrl
     BackfillSummary:
       type: object
       description: Connection-level backfill rollup
@@ -31934,6 +30583,12 @@ components:
           description: What an admin can do with the repository now
           items:
             $ref: "#/components/schemas/GitHubRepositoryAction"
+        historySince:
+          type: string
+          format: date-time
+          description: "When the oldest issue or pull request was created that Hephaestus\
+            \ stores for it. Absent until the older issues and pull requests are imported,\
+            \ and if it has none"
         name:
           type: string
           description: "Full name, with the owner"
@@ -33326,72 +31981,6 @@ components:
       - upstreamModelId
     CreateWorkspaceRequest:
       type: object
-      description: Request to create a new workspace
-      properties:
-        accessToken:
-          type: string
-          description: An access token for this account. The server encrypts the token
-            before it stores it.
-          example: glpat-...
-          maxLength: 512
-          minLength: 0
-        accountId:
-          type: integer
-          format: int64
-          description: "For a tool that supports group IDs. The ID of the group. If\
-            \ it is given, it decides which group the workspace follows, and the workspace\
-            \ takes the present path of that group. Without it, accountLogin decides."
-          exclusiveMinimum: 0
-        accountLogin:
-          type: string
-          description: "Organization or user login, or full group path"
-          example: my-org
-          maxLength: 255
-          minLength: 0
-        displayName:
-          type: string
-          description: Human-readable name of the workspace
-          example: My Workspace
-          maxLength: 120
-          minLength: 0
-        kind:
-          $ref: "#/components/schemas/IntegrationKind"
-          description: The source control provider that the workspace reads its work
-            from. The server refuses any other kind.
-        repositorySelection:
-          $ref: "#/components/schemas/RepositorySelection"
-          description: "For tools that allow a choice of projects. ALL monitors every\
-            \ project of the group, including ones created later; SELECTED monitors\
-            \ only selectedProjectIds. Omitted means ALL."
-        selectedProjectIds:
-          type: array
-          description: "Project IDs to monitor. Required, and only allowed, when repositorySelection\
-            \ is SELECTED. The server checks each with the token."
-          items:
-            type: integer
-            format: int64
-            exclusiveMinimum: 0
-        serverUrl:
-          type: string
-          description: The configured server for this tool. Omit this field to use
-            that server. Hephaestus refuses any other server.
-          example: https://git.example.com
-        workspaceSlug:
-          type: string
-          description: Non-reserved lowercase ASCII DNS label. Consecutive hyphens
-            are prohibited.
-          example: my-workspace
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      required:
-      - accessToken
-      - accountLogin
-      - displayName
-      - kind
-      - workspaceSlug
-    CreateWorkspaceWithoutSourceRequest:
-      type: object
       properties:
         displayName:
           type: string
@@ -33459,19 +32048,6 @@ components:
       - CURRENT
       - STALE
       - UNVERIFIABLE
-    CursorPageDTOActivityWork:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityWork"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
     CursorPageDTOAuthEventView:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -33714,19 +32290,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SlackThreadRow"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
-    CursorPageDTOSourceActivity:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/SourceActivity"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -36846,26 +35409,6 @@ components:
       type: string
       enum:
       - RULE_BASED
-    HiddenContributor:
-      type: object
-      description: A contributor hidden from workspace activity
-      properties:
-        email:
-          type: string
-          description: Always empty
-        id:
-          type: integer
-          format: int64
-          description: Unique identifier of the user
-        login:
-          type: string
-          description: Login/username of the user
-        reference:
-          $ref: "#/components/schemas/ProviderReference"
-      required:
-      - id
-      - login
-      - reference
     HiddenQuote:
       type: object
       description: "Why a quote has no words here: the reader cannot open the quoted\
@@ -37703,6 +36246,37 @@ components:
           example: "api.openai.com, llm-gateway.example.com"
       required:
       - allowWorkspaceConnections
+    InstanceTool:
+      type: object
+      description: A code host that a workspace can connect
+      properties:
+        kind:
+          $ref: "#/components/schemas/IntegrationKind"
+        setupUrl:
+          type: string
+          description: "Where the setup goes: the installation page of the instance's\
+            \ app, or the origin of the server that the access token is for"
+          example: https://git.example.com
+      required:
+      - kind
+      - setupUrl
+    InstanceTools:
+      type: object
+      description: "The code hosts that a workspace of this instance can connect,\
+        \ and who may create a workspace"
+      properties:
+        available:
+          type: array
+          description: "The code hosts that can be connected now, one entry for each\
+            \ server"
+          items:
+            $ref: "#/components/schemas/InstanceTool"
+        creationPolicy:
+          $ref: "#/components/schemas/WorkspacePropertiesCreationPolicy"
+          description: Who may create workspaces — ADMIN_ONLY restricts creation to
+            instance admins
+      required:
+      - available
     IntegrationCatalogEntry:
       type: object
       description: Integration kind availability + connection status for this workspace
@@ -49072,13 +47646,6 @@ components:
             \ workspace turned off."
       required:
       - feedbackMode
-    SetMemberHiddenRequest:
-      type: object
-      properties:
-        hidden:
-          type: boolean
-      required:
-      - hidden
     SetMentoringPlanAudienceRequest:
       type: object
       properties:
@@ -49792,71 +48359,6 @@ components:
       - ELEMENT
       - FREE
       - OUTSIDE
-    SourceAction:
-      type: object
-      properties:
-        count:
-          type: integer
-          format: int32
-        kind:
-          type: string
-      required:
-      - count
-      - kind
-    SourceActivity:
-      type: object
-      properties:
-        actions:
-          type: array
-          items:
-            $ref: "#/components/schemas/SourceAction"
-        approvalCount:
-          type: integer
-          format: int32
-        author:
-          $ref: "#/components/schemas/VisibleReference"
-        hasLinkedWork:
-          type: boolean
-        itemId:
-          type: string
-        labels:
-          type: array
-          items:
-            $ref: "#/components/schemas/LabelInfo"
-        lastEditor:
-          $ref: "#/components/schemas/VisibleReference"
-        occurrences:
-          type: array
-          items:
-            $ref: "#/components/schemas/SourceOccurrence"
-        omitted:
-          type: integer
-          format: int32
-        outcome:
-          $ref: "#/components/schemas/ActivityOutcome"
-        participants:
-          type: array
-          items:
-            $ref: "#/components/schemas/VisibleReference"
-        pipelineStatus:
-          $ref: "#/components/schemas/CheckState"
-        reference:
-          $ref: "#/components/schemas/VisibleReference"
-        replyCount:
-          type: integer
-          format: int32
-        scm:
-          $ref: "#/components/schemas/ActivityWork"
-        stickyCount:
-          type: integer
-          format: int32
-      required:
-      - actions
-      - hasLinkedWork
-      - itemId
-      - occurrences
-      - omitted
-      - reference
     SourceActivityCount:
       type: object
       properties:
@@ -50536,8 +49038,16 @@ components:
             \ see a place of it. You may still see no work there. False if the tool\
             \ only takes work that members submit; absent for an instance admin who\
             \ is not a member"
+        importing:
+          type: boolean
+          description: Whether an update of this tool runs or waits to run; absent
+            for an instance admin who is not a member
         key:
           $ref: "#/components/schemas/IntegrationKind"
+        late:
+          type: boolean
+          description: Whether this tool missed an update by its own schedule; absent
+            for an instance admin who is not a member
         name:
           type: string
         placeKinds:
@@ -50548,6 +49058,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WorkType"
+        updatedAt:
+          type: string
+          format: date-time
+          description: "When the last update of this tool reached its end. If you\
+            \ can read several connections of it, this is the oldest of their last\
+            \ updates. Absent before the first update, and for a tool without a connection\
+            \ that you can read"
       required:
       - activities
       - key
@@ -52232,8 +50749,9 @@ components:
       properties:
         before:
           $ref: "#/components/schemas/WorkCountBefore"
-          description: The same question for the period of equal length before; absent
-            without a period
+          description: "The same question for the period of equal length before. Absent\
+            \ without a period, and for activity if the history of that period is\
+            \ not known, which is not zero"
         count:
           type: integer
           format: int32
@@ -52272,7 +50790,9 @@ components:
             absent
         before:
           $ref: "#/components/schemas/WorkCountBefore"
-          description: The same group in the period of equal length before
+          description: "The same group in the period of equal length before. For activity\
+            \ it is absent if the history of that period is not known, which is not\
+            \ zero"
         by:
           type: object
           additionalProperties:
@@ -52284,6 +50804,13 @@ components:
           format: int32
           description: "Absent if the group can hold more than one type, as types\
             \ are never added up, or if its tool did not answer in full"
+        days:
+          type: array
+          description: "For activity: the items of each UTC day of the period, the\
+            \ first day first. Absent where `weeks` is absent"
+          items:
+            type: integer
+            format: int32
         latest:
           type: array
           description: "At most three items, latest first"
@@ -52673,6 +51200,12 @@ components:
             $ref: "#/components/schemas/WorkPerson"
         reference:
           $ref: "#/components/schemas/VisibleReference"
+        requestedTeams:
+          type: array
+          description: "With `role=team-reviewer`, the names of your teams that are\
+            \ asked for a review; absent otherwise"
+          items:
+            type: string
         status:
           type: string
           description: "The one status of the item, as its tool lists it; absent if\
@@ -52796,6 +51329,183 @@ components:
       required:
       - many
       - one
+    WorkOverview:
+      type: object
+      description: The work of a period in each tool that you can read here
+      properties:
+        asOf:
+          type: string
+          format: date-time
+        from:
+          type: string
+          format: date
+          description: First UTC day of the period
+        items:
+          $ref: "#/components/schemas/CursorPageDTOWorkItemRow"
+          description: "The work with activity in the period, latest first"
+        query:
+          type: string
+          description: Pass unchanged to the list of work items to read on after `items`
+        to:
+          type: string
+          format: date
+          description: The UTC day after the last day of the period
+        tools:
+          type: array
+          description: In the order of the list of tools. A tool in which you can
+            read nothing is absent
+          items:
+            $ref: "#/components/schemas/WorkOverviewTool"
+      required:
+      - asOf
+      - from
+      - items
+      - query
+      - to
+      - tools
+    WorkOverviewBucket:
+      type: object
+      properties:
+        count:
+          type: integer
+          format: int32
+        start:
+          type: string
+          format: date
+          description: "The UTC day, or the Monday of the week. The first week can\
+            \ begin before the period"
+      required:
+      - count
+      - start
+    WorkOverviewCount:
+      type: object
+      description: "The items of one type on which one activity happened in the period.\
+        \ An item counts once, also if it happened twice"
+      properties:
+        activity:
+          type: string
+          description: "The measure of the activity, as the list of tools gives it"
+        before:
+          type: integer
+          format: int32
+          description: "The same for the period of equal length before. Absent means\
+            \ not known, never zero: `total` is absent, or older work of a place that\
+            \ you can read is not imported yet, or the tool cannot say how far back\
+            \ its history goes"
+        bucket:
+          $ref: "#/components/schemas/WorkOverviewBucket"
+          description: "A day for a period of at most 92 days, otherwise a week from\
+            \ Monday"
+        buckets:
+          type: array
+          description: "Every bucket of the period, the first one first, also one\
+            \ without work. An item counts in each bucket in which the activity happened.\
+            \ Absent where `total` is absent"
+          items:
+            $ref: "#/components/schemas/WorkOverviewBucket"
+        key:
+          type: string
+          description: The type and the activity in lower case; it does not change
+        missing:
+          $ref: "#/components/schemas/WorkOverviewMissing"
+          description: "Why `total` is absent, and absent with a total. `UNAVAILABLE`:\
+            \ the activity of this tool cannot be read. `INCOMPLETE`: a connection\
+            \ did not answer in full. `NO_ACCESS`: such work is nowhere that you can\
+            \ read"
+        query:
+          type: string
+          description: Pass unchanged to the list of work items to get exactly the
+            counted items
+        total:
+          type: integer
+          format: int32
+          description: "Absent if this work can be nowhere that you can read, or if\
+            \ the tool did not answer in full. That is not zero"
+        type:
+          type: string
+          description: "The type of the work, such as `github.pull_request`"
+      required:
+      - activity
+      - bucket
+      - key
+      - query
+      - type
+    WorkOverviewMissing:
+      type: string
+      enum:
+      - UNAVAILABLE
+      - INCOMPLETE
+      - NO_ACCESS
+    WorkOverviewOpen:
+      type: object
+      properties:
+        statuses:
+          type: array
+          description: Each status that has open work
+          items:
+            $ref: "#/components/schemas/WorkOverviewStatus"
+        total:
+          type: integer
+          format: int32
+          description: Absent if this work can be nowhere that you can read. That
+            is not zero
+        type:
+          type: string
+      required:
+      - statuses
+      - type
+    WorkOverviewStatus:
+      type: object
+      properties:
+        count:
+          type: integer
+          format: int32
+        oldest:
+          type: string
+          format: date-time
+          description: When the oldest item of the status was opened; absent for a
+            person
+        query:
+          type: string
+          description: Pass unchanged to the list of work items to get the items of
+            this status
+        status:
+          type: string
+      required:
+      - count
+      - query
+      - status
+    WorkOverviewTool:
+      type: object
+      properties:
+        complete:
+          type: boolean
+          description: False if the activity of the tool could not be read in full.
+            Its counts then have no number
+        counts:
+          type: array
+          description: "One for each activity and type, in the order in which the\
+            \ tool declares its activities"
+          items:
+            $ref: "#/components/schemas/WorkOverviewCount"
+        historyComplete:
+          type: boolean
+          description: "False if older work of a place that you can read is not stored\
+            \ for the whole period, so a count can be too low. Absent if the tool\
+            \ cannot say it"
+        open:
+          type: array
+          description: "Work that is open now, whatever the period, for each type\
+            \ that has a status"
+          items:
+            $ref: "#/components/schemas/WorkOverviewOpen"
+        tool:
+          $ref: "#/components/schemas/IntegrationKind"
+      required:
+      - complete
+      - counts
+      - open
+      - tool
     WorkPerson:
       type: object
       properties:
@@ -54166,22 +52876,6 @@ components:
       enum:
       - ADMIN_ONLY
       - SELF_SERVICE
-    WorkspaceProviders:
-      type: object
-      description: "The providers that a new workspace can start with, and who may\
-        \ create one"
-      properties:
-        available:
-          type: array
-          description: The providers that are available now
-          items:
-            $ref: "#/components/schemas/AvailableWorkspaceProvider"
-        creationPolicy:
-          $ref: "#/components/schemas/WorkspacePropertiesCreationPolicy"
-          description: Who may create workspaces — ADMIN_ONLY restricts creation to
-            instance admins
-      required:
-      - available
     WorkspaceRange:
       type: object
       description: "The middle half of the developers counted: the 25th to the 75th\
@@ -54334,15 +53028,6 @@ components:
       - ACTIVE
       - SUSPENDED
       - PURGED
-    WorkspaceSyncProgress:
-      type: object
-      description: What a workspace member may know about syncing
-      properties:
-        syncing:
-          type: boolean
-          description: "A sync job is pending or running, so more work may still arrive"
-      required:
-      - syncing
     WorkspaceTile:
       type: object
       description: "One figure: the reader's own value, then the middle half of the\

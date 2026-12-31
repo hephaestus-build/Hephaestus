@@ -236,8 +236,8 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         transactions.executeWithoutResult(ignored -> {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
             jdbc.update("""
-                WITH repository AS (INSERT INTO item(workspace_id,kind,source_id,created_at)
-                  VALUES (?,'scm.repository',4242,now()) RETURNING id)
+                WITH repository AS (INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at)
+                  VALUES (?,'scm.repository','GITHUB',4242,now()) RETURNING id)
                 UPDATE item SET parent_id=(SELECT id FROM repository) WHERE workspace_id=? AND id=?
                 """, workspace, workspace, itemId);
         });

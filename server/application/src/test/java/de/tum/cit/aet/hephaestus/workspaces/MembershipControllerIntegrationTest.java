@@ -27,8 +27,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.workspaces.dto.AssignRoleRequestDTO;
-import de.tum.cit.aet.hephaestus.workspaces.dto.SetMemberHiddenRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
@@ -189,7 +187,6 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         var listed = listedMembers(workspace, TestAuthUtils.withCurrentUser());
         assertSameButForTheAccount(listed.get(accountId(usual)), listed.get(accountId(changed)));
-        assertSameButForTheAccount(shown(workspace, usual), shown(workspace, changed));
     }
 
     private Map<Long, WorkspaceMembershipDTO> listedMembers(Workspace workspace, Consumer<HttpHeaders> caller) {
@@ -207,21 +204,6 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         for (var member : page.content())
             members.put(Long.parseLong(member.account().id()), member);
         return members;
-    }
-
-    private WorkspaceMembershipDTO shown(Workspace workspace, User member) {
-        return Objects.requireNonNull(webTestClient
-                .patch()
-                .uri("/workspaces/{slug}/members/{id}/hidden", workspace.getWorkspaceSlug(), accountId(member))
-                .headers(TestAuthUtils.withCurrentUser())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new SetMemberHiddenRequestDTO(false))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(WorkspaceMembershipDTO.class)
-                .returnResult()
-                .getResponseBody());
     }
 
     private static void assertSameButForTheAccount(
@@ -810,11 +792,11 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private ProblemDetail refusedRole(Workspace workspace, User caller, long accountId, WorkspaceRole role) {
         return Objects.requireNonNull(webTestClient
-                .post()
-                .uri("/workspaces/{slug}/members/assign", workspace.getWorkspaceSlug())
+                .put()
+                .uri("/workspaces/{slug}/people/member.{id}/membership", workspace.getWorkspaceSlug(), accountId)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(caller)))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new AssignRoleRequestDTO(Long.toString(accountId), role))
+                .bodyValue(Map.of("role", role))
                 .exchange()
                 .expectStatus()
                 .isNotFound()
@@ -889,33 +871,6 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                                 Long.toString(accountId(elsewhere))))
                 .jsonPath("$.content[*].member.role")
                 .doesNotExist();
-        String detail = "/workspaces/{slug}/members/{accountId}";
-        webTestClient
-                .get()
-                .uri(detail, slug, accountId(owner))
-                .headers(reader)
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
-        webTestClient
-                .get()
-                .uri(detail, slug, accountId(owner))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.role")
-                .isEqualTo("OWNER");
-        webTestClient
-                .get()
-                .uri(detail, slug, accountId(elsewhere))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
     }
 
     @Test
@@ -1005,24 +960,19 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         User targetUser = persistUser("target-user");
         workspaceMembershipService.createMembership(workspace, accountId(targetUser), WorkspaceRole.MEMBER);
 
-        AssignRoleRequestDTO request =
-                new AssignRoleRequestDTO(Long.toString(accountId(targetUser)), WorkspaceRole.ADMIN);
-
-        WorkspaceMembershipDTO response = webTestClient
-                .post()
-                .uri("/workspaces/{slug}/members/assign", workspace.getWorkspaceSlug())
+        webTestClient
+                .put()
+                .uri(
+                        "/workspaces/{slug}/people/member.{id}/membership",
+                        workspace.getWorkspaceSlug(),
+                        accountId(targetUser))
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(request)
+                .bodyValue(Map.of("role", WorkspaceRole.ADMIN))
                 .exchange()
                 .expectStatus()
-                .isOk()
-                .expectBody(WorkspaceMembershipDTO.class)
-                .returnResult()
-                .getResponseBody();
-
-        assertThat(response).isNotNull();
-        assertThat(response.role()).isEqualTo(WorkspaceRole.ADMIN);
+                .isNoContent()
+                .expectBody(Void.class);
 
         Membership updated = workspaceMembershipRepository
                 .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId(targetUser))
@@ -1042,21 +992,21 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 + Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
 
         webTestClient
-                .post()
-                .uri("/workspaces/{slug}/members/assign", workspace.getWorkspaceSlug())
+                .put()
+                .uri("/workspaces/{slug}/people/member.{id}/membership", workspace.getWorkspaceSlug(), targetId)
                 .headers(headers -> headers.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new AssignRoleRequestDTO(Long.toString(targetId), WorkspaceRole.ADMIN))
+                .bodyValue(Map.of("role", WorkspaceRole.ADMIN))
                 .exchange()
                 .expectStatus()
-                .isOk()
+                .isNoContent()
                 .expectBody(Void.class);
         assertThat(workspaceMembershipRepository.findStandingRole(workspace.getId(), targetId))
                 .contains(WorkspaceRole.ADMIN);
 
         webTestClient
                 .delete()
-                .uri("/workspaces/{slug}/members/{accountId}", workspace.getWorkspaceSlug(), targetId)
+                .uri("/workspaces/{slug}/people/member.{id}/membership", workspace.getWorkspaceSlug(), targetId)
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange()
                 .expectStatus()
@@ -1083,19 +1033,17 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         long accountId = accountId(member);
         assertThat(roleSource(workspace, accountId)).isEqualTo(Membership.RoleSource.PROVIDER);
 
-        WorkspaceMembershipDTO assigned = webTestClient
-                .post()
-                .uri("/workspaces/{slug}/members/assign", workspace.getWorkspaceSlug())
+        webTestClient
+                .put()
+                .uri("/workspaces/{slug}/people/member.{id}/membership", workspace.getWorkspaceSlug(), accountId)
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new AssignRoleRequestDTO(Long.toString(accountId), WorkspaceRole.ADMIN))
+                .bodyValue(Map.of("role", WorkspaceRole.ADMIN))
                 .exchange()
                 .expectStatus()
-                .isOk()
-                .expectBody(WorkspaceMembershipDTO.class)
-                .returnResult()
-                .getResponseBody();
-        assertThat(Objects.requireNonNull(assigned).roleSource()).isEqualTo(Membership.RoleSource.PERSON);
+                .isNoContent()
+                .expectBody(Void.class);
+        assertThat(roleSource(workspace, accountId)).isEqualTo(Membership.RoleSource.PERSON);
 
         // The provider still lists a member: sync leaves the role that a person set.
         ProviderSyncs.grant(
@@ -1110,18 +1058,19 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .getRole())
                 .isEqualTo(WorkspaceRole.ADMIN);
 
-        WorkspaceMembershipDTO reset = webTestClient
+        webTestClient
                 .delete()
-                .uri("/workspaces/{slug}/members/{accountId}/role-override", workspace.getWorkspaceSlug(), accountId)
+                .uri("/workspaces/{slug}/people/member.{id}/membership/role", workspace.getWorkspaceSlug(), accountId)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
-                .isOk()
-                .expectBody(WorkspaceMembershipDTO.class)
-                .returnResult()
-                .getResponseBody();
-        assertThat(Objects.requireNonNull(reset).roleSource()).isEqualTo(Membership.RoleSource.PROVIDER);
-        assertThat(reset.role()).isEqualTo(WorkspaceRole.ADMIN);
+                .isNoContent()
+                .expectBody(Void.class);
+        assertThat(roleSource(workspace, accountId)).isEqualTo(Membership.RoleSource.PROVIDER);
+        assertThat(workspaceMembershipService
+                        .getMembership(workspace.getId(), accountId)
+                        .getRole())
+                .isEqualTo(WorkspaceRole.ADMIN);
         assertThat(jdbc.queryForObject("""
                         SELECT count(*) FROM config_audit_event
                          WHERE workspace_id = ? AND entity_type = 'WORKSPACE_ROLE' AND entity_id = ? AND action = 'UPDATED'
@@ -1153,7 +1102,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         webTestClient
                 .delete()
-                .uri("/workspaces/{slug}/members/{accountId}/role-override", workspace.getWorkspaceSlug(), accountId)
+                .uri("/workspaces/{slug}/people/member.{id}/membership/role", workspace.getWorkspaceSlug(), accountId)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -1179,11 +1128,11 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.ADMIN);
 
         webTestClient
-                .post()
-                .uri("/workspaces/{slug}/members/assign", workspace.getWorkspaceSlug())
+                .put()
+                .uri("/workspaces/{slug}/people/member.{id}/membership", workspace.getWorkspaceSlug(), accountId(owner))
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new AssignRoleRequestDTO(Long.toString(accountId(owner)), WorkspaceRole.MEMBER))
+                .bodyValue(Map.of("role", WorkspaceRole.MEMBER))
                 .exchange()
                 .expectStatus()
                 .isForbidden();
@@ -1194,7 +1143,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         webTestClient
                 .delete()
-                .uri("/workspaces/{slug}/members/{userId}", workspace.getWorkspaceSlug(), accountId(owner))
+                .uri("/workspaces/{slug}/people/member.{id}/membership", workspace.getWorkspaceSlug(), accountId(owner))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -1212,11 +1161,11 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         Workspace workspace = createWorkspace("last-owner", "Last owner", "owner", AccountType.ORG, owner);
 
         webTestClient
-                .post()
-                .uri("/workspaces/{slug}/members/assign", workspace.getWorkspaceSlug())
+                .put()
+                .uri("/workspaces/{slug}/people/member.{id}/membership", workspace.getWorkspaceSlug(), accountId(owner))
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new AssignRoleRequestDTO(Long.toString(accountId(owner)), WorkspaceRole.ADMIN))
+                .bodyValue(Map.of("role", WorkspaceRole.ADMIN))
                 .exchange()
                 .expectStatus()
                 .isEqualTo(409);
@@ -1227,7 +1176,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         webTestClient
                 .delete()
-                .uri("/workspaces/{slug}/members/{userId}", workspace.getWorkspaceSlug(), accountId(owner))
+                .uri("/workspaces/{slug}/people/member.{id}/membership", workspace.getWorkspaceSlug(), accountId(owner))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -1249,19 +1198,25 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ensureMembership(workspace, successor, WorkspaceRole.MEMBER);
 
         webTestClient
-                .post()
-                .uri("/workspaces/{slug}/members/assign", workspace.getWorkspaceSlug())
+                .put()
+                .uri(
+                        "/workspaces/{slug}/people/member.{id}/membership",
+                        workspace.getWorkspaceSlug(),
+                        accountId(successor))
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new AssignRoleRequestDTO(Long.toString(accountId(successor)), WorkspaceRole.OWNER))
+                .bodyValue(Map.of("role", WorkspaceRole.OWNER))
                 .exchange()
                 .expectStatus()
-                .isOk();
+                .isNoContent();
 
         if (remove) {
             webTestClient
                     .delete()
-                    .uri("/workspaces/{slug}/members/{userId}", workspace.getWorkspaceSlug(), accountId(owner))
+                    .uri(
+                            "/workspaces/{slug}/people/member.{id}/membership",
+                            workspace.getWorkspaceSlug(),
+                            accountId(owner))
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()
@@ -1271,14 +1226,17 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .isNotNull();
         } else {
             webTestClient
-                    .post()
-                    .uri("/workspaces/{slug}/members/assign", workspace.getWorkspaceSlug())
+                    .put()
+                    .uri(
+                            "/workspaces/{slug}/people/member.{id}/membership",
+                            workspace.getWorkspaceSlug(),
+                            accountId(owner))
                     .headers(TestAuthUtils.withCurrentUser())
                     .contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(new AssignRoleRequestDTO(Long.toString(accountId(owner)), WorkspaceRole.ADMIN))
+                    .bodyValue(Map.of("role", WorkspaceRole.ADMIN))
                     .exchange()
                     .expectStatus()
-                    .isOk();
+                    .isNoContent();
             assertThat(workspaceMembershipService
                             .getMembership(workspace.getId(), accountId(owner))
                             .getRole())
@@ -1312,11 +1270,14 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 responses.add(executor.submit(() -> {
                     barrier.await(10, TimeUnit.SECONDS);
                     return webTestClient
-                            .post()
-                            .uri("/workspaces/{slug}/members/assign", workspace.getWorkspaceSlug())
+                            .put()
+                            .uri(
+                                    "/workspaces/{slug}/people/member.{id}/membership",
+                                    workspace.getWorkspaceSlug(),
+                                    accountId(owner))
                             .headers(headers -> headers.setBearerAuth(token))
                             .contentType(MediaType.APPLICATION_JSON)
-                            .bodyValue(new AssignRoleRequestDTO(Long.toString(accountId(owner)), WorkspaceRole.ADMIN))
+                            .bodyValue(Map.of("role", WorkspaceRole.ADMIN))
                             .exchange()
                             .returnResult(Void.class)
                             .getStatus()
@@ -1326,7 +1287,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
             assertThat(List.of(
                             responses.get(0).get(20, TimeUnit.SECONDS),
                             responses.get(1).get(20, TimeUnit.SECONDS)))
-                    .containsExactlyInAnyOrder(200, 409);
+                    .containsExactlyInAnyOrder(204, 409);
         }
         assertThat(workspaceMembershipRepository.findOwnerAccountIds(workspace.getId()))
                 .hasSize(1);
@@ -1344,21 +1305,16 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         User target = persistUser("visibility-target");
         workspaceMembershipService.createMembership(workspace, accountId(target), WorkspaceRole.MEMBER);
 
-        WorkspaceMembershipDTO hidden = webTestClient
+        webTestClient
                 .patch()
-                .uri("/workspaces/{slug}/members/{accountId}/hidden", workspace.getWorkspaceSlug(), accountId(target))
+                .uri("/workspaces/{slug}/people/member.{id}", workspace.getWorkspaceSlug(), accountId(target))
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new SetMemberHiddenRequestDTO(true))
+                .bodyValue(Map.of("hidden", true))
                 .exchange()
                 .expectStatus()
-                .isOk()
-                .expectBody(WorkspaceMembershipDTO.class)
-                .returnResult()
-                .getResponseBody();
-
-        assertThat(hidden).isNotNull();
-        assertThat(hidden.hidden()).isTrue();
+                .isNoContent()
+                .expectBody(Void.class);
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(
                         workspace.getId(), accountId(target)))
                 .get()
@@ -1522,14 +1478,14 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         // An owner gives the person a role again, which brings them back.
         TestUserFactory.ensureAccountForUser(accounts, identities, owner);
         webTestClient
-                .post()
-                .uri("/workspaces/{slug}/members/assign", workspace.getWorkspaceSlug())
+                .put()
+                .uri("/workspaces/{slug}/people/member.{id}/membership", workspace.getWorkspaceSlug(), accountId)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new AssignRoleRequestDTO(Long.toString(accountId), WorkspaceRole.MEMBER))
+                .bodyValue(Map.of("role", WorkspaceRole.MEMBER))
                 .exchange()
                 .expectStatus()
-                .isOk()
+                .isNoContent()
                 .expectBody(Void.class);
         assertThat(workspaceMembershipService
                         .getMembership(workspace.getId(), accountId)
@@ -1629,14 +1585,14 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 ProviderMembers.Role.MEMBER);
         long accountId = accountId(member);
         webTestClient
-                .post()
-                .uri("/workspaces/{slug}/members/assign", workspace.getWorkspaceSlug())
+                .put()
+                .uri("/workspaces/{slug}/people/member.{id}/membership", workspace.getWorkspaceSlug(), accountId)
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new AssignRoleRequestDTO(Long.toString(accountId), WorkspaceRole.ADMIN))
+                .bodyValue(Map.of("role", WorkspaceRole.ADMIN))
                 .exchange()
                 .expectStatus()
-                .isOk()
+                .isNoContent()
                 .expectBody(Void.class);
 
         // The provider drops the person and lists them again: they did not choose to leave.
@@ -1673,7 +1629,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         webTestClient
                 .delete()
-                .uri("/workspaces/{slug}/members/{accountId}", workspace.getWorkspaceSlug(), accountId)
+                .uri("/workspaces/{slug}/people/member.{id}/membership", workspace.getWorkspaceSlug(), accountId)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()

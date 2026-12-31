@@ -93,7 +93,7 @@ Without it, a member finds no Outline documents under **Work**, and Hephaestus d
 
 ## Connect Slack
 
-1. Under **Admin**, open **Integrations**, then **Slack**.
+1. Under **Admin**, open **Integrations**. Under **Slack**, select **Connect**.
 2. Select **Connect Slack workspace**.
 3. In Slack, allow the Hephaestus app.
 
@@ -102,16 +102,16 @@ Finish the connection in the same browser where you started it.
 
 ## Monitor a Slack channel
 
-1. On the **Slack** page, select **Add channel**.
-2. Choose a channel from the list, or paste a channel link or ID.
-3. Select **Add channel**.
-   The channel shows **Not started**.
-4. Open the actions menu of the channel, and select **Activate monitoring…**.
-5. Read the dialog, then select **Activate monitoring**.
+1. On the **Slack** page, select **Add channels**.
+2. Select the channels, then select the **Add** button, for example **Add 2 channels**.
+   A private channel is in the list only after someone runs `/invite @Hephaestus` in it.
+   Each added channel shows **Not started**.
+3. Select **Activate…** for a channel.
+4. Read the dialog, then select **Activate monitoring**.
 
 Hephaestus posts a visible announcement in the channel.
 While Slack confirms the announcement, the channel shows **Activating**, and Hephaestus reads no messages.
-When Slack confirms it, the channel shows **Monitoring**.
+When Slack confirms it, the channel shows **Importing**, and then **Active**.
 Hephaestus then reads the channel's messages, including earlier ones within the [message retention period](../admin/data-retention.mdx).
 Hephaestus adds only full members of the Slack workspace to your Hephaestus workspace through channel monitoring.
 It skips messages from guests.
@@ -122,7 +122,7 @@ In a busy channel, it can miss the oldest messages and replies in older threads.
 Practice reviews then treat the affected threads as incomplete.
 
 If Slack cannot confirm the announcement, the channel shows **Activation failed**.
-Check that Slack is still connected and that the Hephaestus app is still in the channel, then select **Retry activation**.
+Check that Slack is still connected and that the Hephaestus app is still in the channel, then select **Activate…** and **Retry activation**.
 A retry first looks for the earlier announcement, so it does not post a second one.
 If the retry still fails, check that the app can read the channel history, or remove the channel and add it again.
 
@@ -134,16 +134,17 @@ A review of a channel thread records its observations on the author's Practices 
 Hephaestus writes no feedback about a thread.
 Hephaestus may use a thread in an answer to you if [you can read the thread in Hephaestus](./privacy.mdx#slack).
 
-In the actions menu of a channel, **Pause** stops reading and **Resume** starts again.
+For each channel, **Pause** stops reading and **Resume** starts again.
+**History** shows each change of the consent.
 Messages from the pause stay unread.
 
-Under its status, a monitored channel shows who can read its threads in Hephaestus.
+A monitored channel shows who can read its threads in Hephaestus.
 Under **Thread participants only**, only people who posted in a thread can read it in Hephaestus.
-To extend access to [other eligible workspace members](./privacy.mdx#slack), select **Post notice…** above the list or in the channel menu.
+To extend access to [other eligible workspace members](./privacy.mdx#slack), select **Post notice…** above the list.
 Review the notice, select the channels, then select the **Post** button, for example **Post in 2 channels**.
 If the post fails, select **Post notice…** again.
 
-**Remove and erase…** removes the channel and erases the messages that Hephaestus stored from it.
+**Remove…** removes the channel and erases the messages that Hephaestus stored from it.
 It also erases the answers from Hephaestus that could have used those messages.
 Hephaestus does not record which channel an answer used.
 So everyone in the workspace can lose answers from after you activated the channel, up to 400 days back unless your operator sets another period.
@@ -168,13 +169,13 @@ Ask your instance operator to update the Slack app, then select **Reconnect Slac
 ## Connect Outline
 
 1. In Outline, create an API key for a dedicated bot user under **Settings → API keys**.
-2. In Hephaestus, under **Admin**, open **Integrations**, then **Outline**.
+2. In Hephaestus, under **Admin**, open **Integrations**. Under **Outline**, select **Connect**.
 3. Enter the address of your Outline in **Server URL**.
 4. Enter the key in **API key**.
 5. Select **Connect Outline**.
    If Hephaestus asks you to confirm access, sign in again and repeat steps 4 and 5.
 6. Select **Add collections**.
-7. Select the collections to sync, then select **Add**.
+7. Select the collections to sync, then select the **Add** button, for example **Add 2 collections**.
    If Hephaestus cannot add a collection, the collection stays selected and the page says why.
 
 The documents of each collection appear after its first sync.
@@ -183,12 +184,15 @@ The documents of each collection appear after its first sync.
 A result about other work that quotes a document stays.
 A collection that Outline no longer shows to the API key stays in the list as **Not found**, until you remove it.
 
-A workspace holds one Outline connection at a time.
-To use another Outline server or team, disconnect the current one first.
-The disconnect erases its mirrored documents, the practice results and feedback that came from them, and the answers from Hephaestus that used them.
+A workspace can hold several Outline connections, one for each Outline workspace.
+Each connection has its own key and its own collections.
+If you connect an Outline workspace again at the same address, Hephaestus keeps the connection and stores the new key.
+A disconnect erases the mirrored documents of that connection only.
+It also erases the practice results and feedback that came from them, and the answers from Hephaestus that used them.
 
 If your Outline has a new address, ask your instance operator to approve it and to keep the old one approved.
-Then disconnect Outline.
+Hephaestus refuses the new address while the old one is connected, because the same documents would appear twice.
+Disconnect the old connection first.
 You can connect there after Hephaestus has tried to remove its webhook from the old address. This can take up to an hour.
 
 Your instance operator approves each Outline address.
