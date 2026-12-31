@@ -116,7 +116,7 @@ BEGIN
     END IF;
 END $$;
 ]]></sql>
-        <customChange class="de.tum.cit.aet.hephaestus.platform.persistence.RepositoryPracticeRemovalCounts"/>
+        <customChange class="de.tum.cit.aet.hephaestus.practices.version.RepositoryPracticeRemovalCounts"/>
         <rollback>SELECT 1;</rollback>
     </changeSet>
     <changeSet id="1798604671463-1" author="hephaestus">
@@ -2936,7 +2936,7 @@ CREATE FUNCTION public.plan_text_names(x text, people text[]) RETURNS boolean
     SELECT split_part(x, '|', 2) = ANY(people)
         OR split_part(x, ':', 1) IN ('briefing', 'advice') AND substr(x, strpos(x, ':') + 1) = ANY(people)
 $$;
-REVOKE ALL ON FUNCTION public.plan_text_names(text, text[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.plan_text_names(text, text[]) FROM PUBLIC, hephaestus_app;
 
 -- The rows of one table that name the bound account, in every workspace. A plan names a person by the account ID, or by
 -- tool: and that ID while they cannot sign in. It names their Mentor by its address.

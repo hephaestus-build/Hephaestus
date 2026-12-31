@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.platform.persistence;
+package de.tum.cit.aet.hephaestus.practices.version;
 
 import java.sql.SQLException;
 import liquibase.change.custom.CustomTaskChange;
