@@ -71,8 +71,8 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 		"commits-are-atomic-and-cohesive",
 		{
 			original: "848b2a1fd61b2dce7b973d2e6ac74467dbd351d11fef9a7ccd44e580265d9ccf",
-			source: "ff54e86ddeff129473f8929a5640d04c08d126edf988fe2e795c7719906e282a",
-			executable: "514d133b9843d17fe5e48649e67ca63a462e3386303bc0597b87f6a5661f63aa",
+			source: "8a63d44120f0f42e6d7a6b927e6f60bd6a5ea9875ea0a6770fc3bfa74e5e3980",
+			executable: "81bb031334cd2c407526981fdf34014f30472848426e7bb83cdd184dae0b2f98",
 		},
 	],
 	[
@@ -103,8 +103,8 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 		"merged-past-unresolved-review-threads",
 		{
 			original: "22ab975bb83d1426a7f6a9404a8c0886de274f0d3eafd9e8da391dc49fc5a558",
-			source: "16f1130e87e62d8e35c9754e552f1cf91b370912a5199b60d7d90818c76b13d8",
-			executable: "cab7444379d7b65639944502574bba1f39aecdeff7bd9c041b3410c2a1edf50b",
+			source: "671c5c9d369a33b6989e05fd0260e6463d9dbe1119547743548c7fd83f6157dc",
+			executable: "325df8fba7356174ee54368dad453edfdc83d22fba6635781f1c1097bfb15286",
 		},
 	],
 	[
@@ -135,16 +135,16 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 		"ships-a-preview-with-each-new-view",
 		{
 			original: "b9737d5ddb2818d22884951e7caad7448c5e7db6589699069b1ecb1f18cc45f3",
-			source: "86be9d303ba9f57ce5a8a86eb7c7c66a6f1cef028651f06692df829095d74429",
-			executable: "211066c7bacc8802d9269c006b41bf3c0828a85dc26c4bb1226108bfad598bc6",
+			source: "ef71487a0f7aaf2c9d5e9177437b606f5d50d759d1a18525cf2bede4c089f24f",
+			executable: "0a5e030c3ea9c84616a9cf8eb3a89716ccb3c3b128127277b59eb194ed1bcbb7",
 		},
 	],
 	[
 		"validates-and-escapes-untrusted-input",
 		{
 			original: "42c78af24c77477c6d54ca7e6492e14e2c6ed95a069fb8850895d7b10bb85476",
-			source: "5de9133fb3bcf5336f8dfd3e08776f489bc5ddffcf21505718d2ec40a22ed6e0",
-			executable: "38445d36a36b6c2dc37e704e202ca816eb119d1d147139a76bc171b07991d371",
+			source: "27884b96acd19de658875d8066fdaf7b2491816543c32e4daa5df4016bdbdff7",
+			executable: "6dbe612d0f3b818262029e479885f43183d462203ad2cb1109ddaeeb80913336",
 		},
 	],
 ]);
