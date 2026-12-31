@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkOverviewDTO.Work
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkOverviewDTO.WorkOverviewOpenDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkOverviewDTO.WorkOverviewStatusDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkOverviewDTO.WorkOverviewToolDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader.History;
 import de.tum.cit.aet.hephaestus.work.workspace.MemberWorkSources;
 import java.time.Clock;
 import java.time.DayOfWeek;
@@ -100,11 +101,17 @@ class WorkOverview {
                                     .noneMatch(origin -> origin instanceof ProviderReference.Visible connection
                                             && counts.incomplete()
                                                     .contains(WorkActivity.connection(connection.origin())));
-                            boolean compared = reads.compares(workspaceId, accountId, tool, query);
+                            boolean compared =
+                                    reads.history(workspaceId, accountId, tool, query, true) == History.COMPLETE;
                             var offered = new HashMap<WorkTypes.Type, Boolean>();
                             return new WorkOverviewToolDTO(
                                     tool,
                                     complete,
+                                    switch (reads.history(workspaceId, accountId, tool, query, false)) {
+                                        case COMPLETE -> true;
+                                        case PARTIAL -> false;
+                                        case UNKNOWN -> null;
+                                    },
                                     types.counted(tool).stream()
                                             .map(counted -> count(
                                                     query,

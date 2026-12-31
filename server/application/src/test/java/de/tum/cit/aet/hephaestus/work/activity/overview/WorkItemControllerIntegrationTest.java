@@ -805,7 +805,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         pull(workspace, old, reader, 1, "Earlier", "2026-12-14T09:00:00Z", work -> {});
         pull(workspace, young, reader, 2, "First of its repository", "2026-12-22T09:00:00Z", work -> {});
 
-        // Neither, then one of two: the number stays, and nothing stands beside it.
+        // Neither, then one of two: the number stays with a warning, and nothing stands beside it.
         assertThat(compared(workspace, "pull_request_opened"))
                 .containsEntry("total", 1)
                 .doesNotContainKey("before");
@@ -822,6 +822,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .containsEntry("count", 1)
                 .doesNotContainKey("before");
 
+        assertThat(tool(workspace)).containsEntry("complete", true).containsEntry("historyComplete", false);
+
         // The young repository had no work in the period before. Its import is complete, so that is a zero.
         imported(young);
         assertThat(compared(workspace, "pull_request_opened"))
@@ -830,13 +832,17 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(compared(workspace, "pull_request_merged"))
                 .containsEntry("total", 0)
                 .containsEntry("before", 0);
+        assertThat(tool(workspace)).containsEntry("historyComplete", true);
+    }
+
+    private Map<String, Object> tool(Workspace workspace) {
+        return asMap(asList(body(workspace, "/overview?from=2026-12-21&to=2026-12-28")
+                        .get("tools"))
+                .getFirst());
     }
 
     private Map<String, Object> compared(Workspace workspace, String measure) {
-        var tool = asMap(asList(body(workspace, "/overview?from=2026-12-21&to=2026-12-28")
-                        .get("tools"))
-                .getFirst());
-        return asList(tool.get("counts")).stream()
+        return asList(tool(workspace).get("counts")).stream()
                 .map(WorkItemControllerIntegrationTest::asMap)
                 .filter(count -> ("github.pull_request." + measure).equals(count.get("key")))
                 .findFirst()

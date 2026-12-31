@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService;
 import de.tum.cit.aet.hephaestus.work.people.PeopleService;
 import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader.History;
 import de.tum.cit.aet.hephaestus.work.workspace.MemberWorkSources;
 import java.time.Clock;
 import java.time.Instant;
@@ -245,7 +246,8 @@ public class WorkReads {
         var compared = new HashMap<IntegrationKind, Boolean>();
         var since = start(earlier == null ? query : earlier);
         Predicate<String> compares = key -> compared.computeIfAbsent(
-                types.require(key).tool(), tool -> activity.knowsSince(workspaceId, accountId, tool, since));
+                types.require(key).tool(),
+                tool -> activity.historySince(workspaceId, accountId, tool, since) == History.COMPLETE);
         var shown = admitted.shown(
                 workspaceId,
                 act,
@@ -496,10 +498,10 @@ public class WorkReads {
         return query.with("from", from.minusDays(query.days()).toString()).with("to", from.toString());
     }
 
-    /** Whether the overview may set the numbers of this tool beside those of the period before. */
-    boolean compares(long workspaceId, long accountId, IntegrationKind tool, WorkItemQuery query) {
-        var earlier = previous(query, false);
-        return earlier != null && activity.knowsSince(workspaceId, accountId, tool, start(earlier));
+    /** The history of a tool since the asked period, or since the equal one before. */
+    History history(long workspaceId, long accountId, IntegrationKind tool, WorkItemQuery query, boolean before) {
+        var earlier = before ? previous(query, false) : query;
+        return activity.historySince(workspaceId, accountId, tool, start(Objects.requireNonNull(earlier)));
     }
 
     private static Instant start(WorkItemQuery query) {

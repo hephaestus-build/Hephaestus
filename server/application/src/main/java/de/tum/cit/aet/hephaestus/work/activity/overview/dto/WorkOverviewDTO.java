@@ -43,6 +43,12 @@ public record WorkOverviewDTO(
                             "False if the activity of the tool could not be read in full. Its counts then have no number")
             boolean complete,
 
+            @Nullable
+            @Schema(
+                    description =
+                            "False if older work of a place that you can read is not stored for the whole period, so a count can be too low. Absent if the tool cannot say it")
+            Boolean historyComplete,
+
             @NonNull
             @Schema(
                     description =

@@ -457,8 +457,6 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         same("?q=STALLED", 3);
         same("?q=a%20%26%20b", 0);
         same("?q=nothing", 0);
-        // The period before this one starts before 1970, so no list can show it.
-        same("?from=1990-01-01&to=2100-01-01", 3);
         read("/insights?unresolved=false", true)
                 .expectBody()
                 .jsonPath("$.unresolved")

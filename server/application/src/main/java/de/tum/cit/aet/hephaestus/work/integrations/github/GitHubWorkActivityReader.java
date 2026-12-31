@@ -105,7 +105,7 @@ class GitHubWorkActivityReader implements WorkActivityReader {
     }
 
     @Override
-    public boolean knowsSince(long workspaceId, long accountId, Instant from) {
-        return places.imported(IntegrationKind.GITHUB, workspaceId, accountId);
+    public History historySince(long workspaceId, long accountId, Instant from) {
+        return places.imported(IntegrationKind.GITHUB, workspaceId, accountId) ? History.COMPLETE : History.PARTIAL;
     }
 }

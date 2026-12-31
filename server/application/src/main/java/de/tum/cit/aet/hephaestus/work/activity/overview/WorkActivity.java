@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Person;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader.Event;
+import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader.History;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -116,11 +117,13 @@ class WorkActivity {
         return readers.stream().anyMatch(reader -> reader.covers(tool));
     }
 
-    /** Whether a number of this tool can be compared with an earlier one that begins then. */
-    public boolean knowsSince(long workspaceId, long accountId, IntegrationKind tool, Instant from) {
+    /** One reader covers a tool. */
+    public History historySince(long workspaceId, long accountId, IntegrationKind tool, Instant from) {
         return readers.stream()
                 .filter(reader -> reader.covers(tool))
-                .allMatch(reader -> reader.knowsSince(workspaceId, accountId, from));
+                .findFirst()
+                .map(reader -> reader.historySince(workspaceId, accountId, from))
+                .orElse(History.UNKNOWN);
     }
 
     public Found read(long workspaceId, long accountId, Filter filter, Instant from, Instant to) {
