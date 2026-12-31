@@ -434,7 +434,10 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
                 .thenReturn(List.of(review(PullRequestReview.State.DISMISSED, "reviewer", submitted)));
 
         var forgotten = provider.capture(request(metadataWithPr()), provider.sourceKinds());
+        var change =
+                over(pullRequestRepository, threadRepository, reviewRepository).change(PR_ID);
         var stored = mock(StoredWorkReader.class);
+        when(stored.change(PR_ID)).thenReturn(change);
         when(stored.discussion(PR_ID)).thenReturn(Optional.of(StoredDiscussion.WHOLE));
         when(stored.reviewsOf(PR_ID))
                 .thenReturn(List.of(new StoredReview(
