@@ -182,13 +182,10 @@ ReviewItemRepository#candidateRefusals ONE_REVIEW the refusal reason of each don
 ReviewItemRepository#citedCopies ALL_ROWS NEVER_SERVED a feedback writer finds the jobs and results that its cited results come from; ids only
 ReviewItemRepository#endStates ALL_ROWS AGGREGATE_NO_TEXT review outcome meters: counts by state for metrics, no text and no outcome per review
 ReviewItemRepository#executablePracticeIds ALL_ROWS NEVER_SERVED the planner reads which practices of the review it runs can execute; ids only
-ReviewItemRepository#existsByWorkspaceIdAndReviewIdAndJobIdAndState ALL_ROWS NEVER_SERVED the assignment store checks for staged pairs of the review it writes
 ReviewItemRepository#existsByWorkspaceIdAndReviewIdAndStateIn ALL_ROWS NEVER_SERVED termination checks whether the review it closes has open pairs
 ReviewItemRepository#findByWorkspaceIdAndJobIdIn ALL_ROWS NEVER_SERVED assignment retention reads the pairs of jobs it ends
 ReviewItemRepository#findByWorkspaceIdAndReviewIdAndItemIdAndPracticeIdIn ONE_REVIEW the agent reads the frozen pairs of one workspace-scoped review job for its policy checks and execution
-ReviewItemRepository#findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc ALL_ROWS NEVER_SERVED staging and the assignment store read the pairs of the job they write
 ReviewItemRepository#findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId ALL_ROWS NEVER_SERVED staging, admission, source authorization read one pair of the review they write
-ReviewItemRepository#findByWorkspaceIdAndReviewIdAndPracticeIdAndJobIdOrderByItemIdAsc ALL_ROWS NEVER_SERVED the assignment store reads the pairs of the job it writes
 ReviewItemRepository#findByWorkspaceIdAndReviewIdIn CHECKED_IN_JAVA callers pass the reviews of results they already hold: ResultCaptureTimes for result history after its shown check, source authorization for a writer check; pair facts, no text
 ReviewItemRepository#findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc ONE_REVIEW the pairs of one review that the caller writes or already let the reader read: closure, recorder, termination, trials (never BOARD), reused results, the agent's attempt
 ReviewItemRepository#findByWorkspaceIdAndReviewedItems ALL_ROWS AGGREGATE_NO_TEXT ReviewAssignmentQueryService.recorded returns a review's status, stop reason and the developer's own assignment counts by process state (judged, reused, withheld, pending), no text and no outcome; retained reads only runs that BoardAudience.shown admits

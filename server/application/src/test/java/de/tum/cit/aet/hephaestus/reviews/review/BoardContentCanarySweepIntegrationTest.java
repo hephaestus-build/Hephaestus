@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -29,14 +28,8 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAttemptGuard;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -487,17 +480,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     @Autowired
     private ReviewAdmissionData admissions;
 
-    @Autowired
-    private ResultStore store;
-
     /** Real for every review but the standing's, whose one running job the seed admits a result from. */
     @MockitoSpyBean
     private ReviewRuntimeQuery runtime;
 
     /** Only a sandbox's write asks for its job's owner, and no sandbox runs here. */
-    @MockitoBean
-    private ReviewAttemptGuard attempts;
-
     @BeforeEach
     void permitEveryResultOfTheWorkspace() {
         doAnswer(call -> {
@@ -1369,26 +1356,14 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 connectionId);
         var snapshot = productItems.pin(
                 productItems.require(ws, Objects.requireNonNull(work.item().getId())), null);
-        // A standing quotes only an admitted result, so it goes through admission as a sandbox's would.
+        // A standing quotes only an admitted result, so it goes through admission as the result of a run does.
         var pending = admissions.pending(
                 work, Instant.now(), plain, snapshot.version().value());
         admissions.running(pending, 0);
         UUID review = pending.review().getId();
-        doReturn(Optional.of(new ReviewRuntimeSnapshot(List.of(new ReviewJobSnapshot(
-                        pending.jobId(),
-                        ReviewJobStatus.RUNNING,
-                        0,
-                        ProcessingStatus.PENDING,
-                        Instant.now(),
-                        Instant.now(),
-                        null,
-                        null,
-                        "canary-standing")))))
-                .when(runtime)
-                .runtime(ws, review);
-        var receipt = store.admit(
-                ws, review, pending.jobId(), 0, List.of(admissions.candidate(pending, ResultOutcome.NOT_MET)));
-        UUID id = receipt.resultIds().getFirst();
+        UUID id = admissions
+                .admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET))
+                .getFirst();
         mark(id, PERSONAL);
         feedback(review, id, plain, TWIN, "ON_WORK");
         var run = Map.of(

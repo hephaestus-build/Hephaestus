@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -58,7 +57,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 /** A disconnect is never refused because a review runs, and the review stores no result after it. */
 class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionIntegrationTest {
@@ -67,9 +65,6 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
 
     @Autowired
     private ReviewAdmissionData admissions;
-
-    @Autowired
-    private ResultStore store;
 
     @Autowired
     private ReviewJobRepository jobRows;
@@ -146,7 +141,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
         assertThat(connection().getEraseAfter()).isNull();
         assertThat(state(early)).isEqualTo(tuple("RUNNING", true));
         assertThat(state(late)).isEqualTo(tuple("RUNNING", true));
-        assertThatThrownBy(() -> storeResult(late)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> storeResult(late)).isInstanceOf(IllegalArgumentException.class);
         assertThat(results(early)).isZero();
         assertThat(results(late)).isZero();
         assertGoesOn(other);
@@ -176,7 +171,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
         assertThat(connection().getEraseAfter()).as("the erasure waits").isNotNull();
         var refusal = catchThrowable(() -> storeResult(late));
         assertThat(results(late)).as("results stored after the access ended").isZero();
-        assertThat(refusal).isInstanceOf(ResponseStatusException.class);
+        assertThat(refusal).isInstanceOf(IllegalArgumentException.class);
         assertGoesOn(other);
     }
 
@@ -201,7 +196,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
         sql.sql("UPDATE workspace SET status='ACTIVE',closing_at=NULL WHERE id=:id")
                 .param("id", workspace)
                 .update();
-        assertThatThrownBy(() -> storeResult(late)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> storeResult(late)).isInstanceOf(IllegalArgumentException.class);
         assertThat(results(late)).isZero();
         assertGoesOn(other);
     }
@@ -316,14 +311,9 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
         return pending;
     }
 
-    /** Stores a result as the review's attempt does. */
+    /** Stores a result as the run of the review does. */
     private void storeResult(ReviewAdmissionData.Pending pending) {
-        store.admit(
-                workspace,
-                pending.review().getId(),
-                pending.jobId(),
-                1,
-                List.of(admissions.candidate(pending, ResultOutcome.NOT_MET)));
+        admissions.admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET));
     }
 
     private int results(ReviewAdmissionData.Pending pending) {
