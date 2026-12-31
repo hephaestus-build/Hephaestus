@@ -1,21 +1,17 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.group;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupMemberResponse;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSelectionSnapshots.Capture;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSelectionSnapshots.Monitored;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSelectionSnapshots.Snapshot;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.collaborator.GitLabCollaboratorSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.collaborator.GitLabCollaboratorSyncService.ListedCollaborator;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.collaborator.GitLabCollaboratorSyncService.ProjectMembers;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.team.GitLabTeamSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabSelectionSnapshots.Capture;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabSelectionSnapshots.Monitored;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabSelectionSnapshots.Snapshot;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectMemberSync;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectMemberSync.ListedMember;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectMemberSync.ProjectMembers;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembership;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.SelectedProjectMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
@@ -29,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,7 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Sets the members of a workspace that follows only the GitLab projects it selected. A person is a member while a
  * selected project grants them access itself ({@link #PROJECT_GRANT_RELATIONS}), or while a group strictly between
- * the connected group and a selected project does ({@link GitLabGroupMemberResponse#TEAM_RELATIONS}). A grant of the
+ * the connected group and a selected project does ({@link GitLabGroupMemberResponse#OWN_RELATIONS}). A grant of the
  * connected group or of one of its ancestors alone selects no project. Only the connected group can report an administrator.
  *
  * <p>The workspace, its connection and its monitors are read first. GitLab is then asked with the workspace's own
@@ -56,7 +53,7 @@ public class GitLabSelectedMembershipProjection implements SelectedProjectMember
     /** A project's own grants: its members and the members of groups invited to it, not what it inherits. */
     private static final List<String> PROJECT_GRANT_RELATIONS = List.of("DIRECT", "INVITED_GROUPS");
 
-    /** A guest grant on a project does not read its code, as for the project members a team counts. */
+    /** A guest grant on a project does not read its code, as for the members that a project gives the workspace. */
     private static final int REPORTER_ACCESS_LEVEL = 20;
 
     public enum Outcome {
@@ -70,9 +67,9 @@ public class GitLabSelectedMembershipProjection implements SelectedProjectMember
         STALE
     }
 
-    private final OrganizationMembershipRepository roster;
-    private final GitLabCollaboratorSyncService collaboratorSync;
-    private final GitLabTeamSyncService teamSync;
+    private final GroupMemberRepository groupMembers;
+    private final ProjectMemberSync projectMembers;
+    private final GroupReads groups;
     private final GitLabUserService userService;
     private final RepositorySourceLocks locks;
     private final ProviderSyncLocks syncLocks;
@@ -80,17 +77,17 @@ public class GitLabSelectedMembershipProjection implements SelectedProjectMember
     private final GitLabSelectionSnapshots snapshots;
 
     public GitLabSelectedMembershipProjection(
-            OrganizationMembershipRepository roster,
-            GitLabCollaboratorSyncService collaboratorSync,
-            GitLabTeamSyncService teamSync,
+            GroupMemberRepository groupMembers,
+            ProjectMemberSync projectMembers,
+            GroupReads groups,
             GitLabUserService userService,
             RepositorySourceLocks locks,
             ProviderSyncLocks syncLocks,
             TransactionTemplate transactionTemplate,
             GitLabSelectionSnapshots snapshots) {
-        this.roster = roster;
-        this.collaboratorSync = collaboratorSync;
-        this.teamSync = teamSync;
+        this.groupMembers = groupMembers;
+        this.projectMembers = projectMembers;
+        this.groups = groups;
         this.userService = userService;
         this.locks = locks;
         this.syncLocks = syncLocks;
@@ -160,13 +157,13 @@ public class GitLabSelectedMembershipProjection implements SelectedProjectMember
         // Each subgroup with one selected project below it, which GitLab names again with the members.
         Map<String, Monitored> subgroups = new TreeMap<>();
         for (Monitored project : snapshot.monitors().values()) {
-            Optional<ProjectMembers> listing = collaboratorSync.listProjectMembers(
-                    snapshot.workspaceId(), project.path(), PROJECT_GRANT_RELATIONS);
+            Optional<ProjectMembers> listing =
+                    projectMembers.listProjectMembers(snapshot.workspaceId(), project.path(), PROJECT_GRANT_RELATIONS);
             // Only the project the monitor names by id answers for it; a project now at its path lends nothing.
             if (listing.isEmpty() || !Objects.equals(listing.get().projectNativeId(), project.nativeId())) {
                 return Optional.empty();
             }
-            for (ListedCollaborator member : listing.get().members()) {
+            for (ListedMember member : listing.get().members()) {
                 if (member.accessLevel() >= REPORTER_ACCESS_LEVEL) {
                     granted.putIfAbsent(member.globalId(), member.lookup());
                 }
@@ -177,7 +174,7 @@ public class GitLabSelectedMembershipProjection implements SelectedProjectMember
         }
         for (var subgroup : subgroups.entrySet()) {
             Monitored project = subgroup.getValue();
-            Optional<List<GitLabUserLookup>> members = teamSync.listOwnGroupMembers(
+            Optional<List<GitLabUserLookup>> members = groups.listOwnGroupMembers(
                     snapshot.workspaceId(), subgroup.getKey(), project.path(), project.nativeId());
             if (members.isEmpty()) {
                 return Optional.empty();
@@ -191,11 +188,11 @@ public class GitLabSelectedMembershipProjection implements SelectedProjectMember
 
     /** Every group strictly between the connected group and the project at {@code path}, outermost first. */
     private static List<String> groupsBetween(String group, String path) {
-        List<String> groups = new ArrayList<>();
+        List<String> between = new ArrayList<>();
         for (int end = path.indexOf('/', group.length() + 1); end > 0; end = path.indexOf('/', end + 1)) {
-            groups.add(path.substring(0, end));
+            between.add(path.substring(0, end));
         }
-        return groups;
+        return between;
     }
 
     private Outcome apply(Snapshot snapshot, Collection<GitLabUserLookup> granted) {
@@ -211,13 +208,8 @@ public class GitLabSelectedMembershipProjection implements SelectedProjectMember
             log.info("Skipped selected membership changes: reason=changedWhileRead, workspaceId={}", workspaceId);
             return Outcome.STALE;
         }
-        Map<Long, OrganizationMemberRole> rosterRoles = new HashMap<>();
-        Long organizationId = snapshot.organizationId();
-        if (organizationId != null) {
-            for (OrganizationMembership membership : roster.findByOrganizationId(organizationId)) {
-                rosterRoles.put(membership.getUserId(), membership.getRole());
-            }
-        }
+        Long groupId = snapshot.groupId();
+        Set<Long> administrators = groupId == null ? Set.of() : groupMembers.findAdministrators(groupId);
         Map<Long, ProviderMembers.Role> desired = new HashMap<>();
         for (GitLabUserLookup person : granted) {
             // Omit erased people from the listing (#6185).
@@ -230,12 +222,10 @@ public class GitLabSelectedMembershipProjection implements SelectedProjectMember
                 log.warn("Skipped selected membership changes: reason=userNotResolved, workspaceId={}", workspaceId);
                 return Outcome.UNKNOWN;
             }
-            // A project or subgroup grant administers nothing here; only the connected group's roster does.
+            // A project or subgroup grant administers nothing here; only the connected group does.
             desired.put(
                     user.getId(),
-                    rosterRoles.get(user.getId()) == OrganizationMemberRole.ADMIN
-                            ? ProviderMembers.Role.ADMIN
-                            : ProviderMembers.Role.MEMBER);
+                    administrators.contains(user.getId()) ? ProviderMembers.Role.ADMIN : ProviderMembers.Role.MEMBER);
         }
         locks.applyRoster(sync, snapshot.grant(), new ProviderMembers.Complete(desired));
         log.info("Synced selected workspace members: workspaceId={}, memberCount={}", workspaceId, desired.size());

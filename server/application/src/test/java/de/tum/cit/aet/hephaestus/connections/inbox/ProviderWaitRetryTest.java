@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncException;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.team.GitLabTeamSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupReads;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
@@ -142,7 +142,7 @@ class ProviderWaitRetryTest extends BaseUnitTest {
                 GitLabCallsFixture.answeredBy(3L, "https://gitlab.example.com", "token", gitLab));
         var settings = mock(GitLabSyncProperties.class);
         when(settings.graphqlTimeout()).thenReturn(Duration.ofMillis(500));
-        var teams = new GitLabTeamSyncService(
+        var teams = new GroupReads(
                 mock(), mock(), mock(), clients, mock(), mock(), mock(), links, settings, mock(), mock(), null);
         return failureOf(() -> teams.refreshGroupPath(3L));
     }

@@ -18,11 +18,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncExcep
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectFeatureAccess;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore.Result;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore.Result;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Projects;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;

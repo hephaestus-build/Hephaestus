@@ -92,10 +92,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLooku
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabDescendantGroupResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupMemberSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabSyncResult;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupReads;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabRepositorySelectionService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupMemberSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSyncResult;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabHeadPipeline;
@@ -105,7 +106,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProje
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabDeletionSweepService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabRepositorySync;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabScopeSync;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -270,7 +270,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private GitLabClient gitlab;
 
     @MockitoSpyBean
-    private GitLabTeamSyncService teamSyncService;
+    private GroupReads groupReads;
 
     @MockitoSpyBean
     private GitLabUserService gitLabUserService;
@@ -890,10 +890,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .fetchProjectById(connected.getId(), NESTED_PROJECT_ID);
         doReturn(Optional.of(new GitLabDescendantGroupResponse(
                         "gid://gitlab/Group/" + SUBGROUP_ID, subgroupPath, "test-subgroup", null, null, null, null)))
-                .when(teamSyncService)
+                .when(groupReads)
                 .fetchGroup(connected.getId(), SUBGROUP_ID);
         doReturn(Optional.of(List.of(member("MAINTAINER", 40))))
-                .when(teamSyncService)
+                .when(groupReads)
                 .fetchMembership(connected.getId(), subgroupPath, SUBGROUP_ID, MEMBER_USER_ID, false);
 
         deliver(connected, projectCreate(NESTED_PROJECT, NESTED_PROJECT_ID), "project");
@@ -941,7 +941,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
         // Once GitLab reports no membership, even an addition claiming access removes it.
         doReturn(Optional.of(List.of()))
-                .when(teamSyncService)
+                .when(groupReads)
                 .fetchMembership(connected.getId(), subgroupPath, SUBGROUP_ID, MEMBER_USER_ID, false);
         ObjectNode addition = (ObjectNode) fixture("gitlab/member.add.json");
         addition.put("group_access", "Maintainer");
@@ -1001,7 +1001,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                             IntegrationKind.GITLAB, connected.getId(), tokenOf(connected), true);
                     throw new IllegalStateException("GitLab refused the token");
                 })
-                .when(teamSyncService)
+                .when(groupReads)
                 .fetchGroup(connected.getId(), GROUP_ID);
 
         deliver(connected, onProject(fixture("gitlab/issue.open.json"), "othergroup/project", 555L), "outside");
@@ -1013,7 +1013,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                                 "SELECT count(*) FROM provider_event WHERE credential_wait_started_at IS NOT NULL",
                                 Long.class),
                         1L));
-        verify(teamSyncService, times(1)).fetchGroup(connected.getId(), GROUP_ID);
+        verify(groupReads, times(1)).fetchGroup(connected.getId(), GROUP_ID);
         assertThat(eventJdbc.queryForObject("SELECT count(*) FROM provider_event WHERE state = 'DEAD'", Long.class))
                 .isZero();
         // It waits for longer than this test, and tearDown() waits until no event is open.
@@ -1035,7 +1035,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         SERVER_URL + "/" + path,
                         "private",
                         null)))
-                .when(teamSyncService)
+                .when(groupReads)
                 .fetchGroup(connected.getId(), SUBGROUP_ID);
         deliver(connected, fixture("gitlab/subgroup.create.json"), "subgroup-created");
         awaitAcknowledged();
@@ -1075,7 +1075,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         reported
                                 ? new GitLabDescendantGroupResponse.ParentRef("gid://gitlab/Group/" + GROUP_ID, GROUP)
                                 : null)))
-                .when(teamSyncService)
+                .when(groupReads)
                 .fetchGroup(connected.getId(), SUBGROUP_ID);
 
         deliver(connected, fixture("gitlab/subgroup.create.json"), "subgroup-parent");
@@ -1101,7 +1101,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Team foreignTeam = team(888L, organization(OTHER_GROUP_ID, "othergroup"), "team");
         doReturn(Optional.of(new GitLabDescendantGroupResponse(
                         "gid://gitlab/Group/888", "othergroup/team", "team", null, null, null, null)))
-                .when(teamSyncService)
+                .when(groupReads)
                 .fetchGroup(connected.getId(), 888L);
 
         ObjectNode rename = (ObjectNode) projectCreate(forgedPath, 555L);
@@ -1396,7 +1396,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private void groupIsNowAt(Workspace connected, String path) {
         doReturn(Optional.of(new GitLabDescendantGroupResponse(
                         "gid://gitlab/Group/" + GROUP_ID, path, path, null, null, null, null)))
-                .when(teamSyncService)
+                .when(groupReads)
                 .fetchGroup(connected.getId(), GROUP_ID);
     }
 

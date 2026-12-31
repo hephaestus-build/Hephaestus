@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.RepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
@@ -82,12 +81,6 @@ public class GitLabProjectAdmission {
         return captureProject(workspaceId, supplied.getId(), null);
     }
 
-    /** For callers that still read the shared repositories: a project has the id of its repository. */
-    @Transactional(readOnly = true)
-    public Optional<ProjectRead> capture(long workspaceId, Repository supplied) {
-        return captureProject(workspaceId, supplied.getId(), null);
-    }
-
     private Optional<ProjectRead> captureProject(long workspaceId, long projectId, @Nullable Long connectionId) {
         return projects.findById(projectId).flatMap(project -> {
             var provider = providers.findById(project.getProviderId()).orElseThrow();
@@ -95,12 +88,6 @@ public class GitLabProjectAdmission {
                     .capture(workspaceId, provider, false, connectionId)
                     .flatMap(connection -> captureProject(connection, project));
         });
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<ProjectRead> capture(
-            long workspaceId, Repository supplied, Map<Long, IdentityProviderLookup.Provider> instances) {
-        return capture(workspaceId, supplied.getId(), instances);
     }
 
     @Transactional(readOnly = true)
@@ -132,12 +119,6 @@ public class GitLabProjectAdmission {
         return captureProject(discovery.workspaceId(), project.getId(), discovery.connectionId())
                 .filter(read -> read.connection().fencingToken().equals(discovery.fencingToken()))
                 .filter(read -> expected.isEmpty() || expected.contains(read.monitorId()));
-    }
-
-    /** As {@link #capture(long, Repository)}. */
-    @Transactional(readOnly = true)
-    public Optional<ProjectRead> capture(ConnectionRead discovery, Repository repository) {
-        return projects.findById(repository.getId()).flatMap(project -> capture(discovery, project));
     }
 
     /**
@@ -244,14 +225,6 @@ public class GitLabProjectAdmission {
                                 .findIdCovering(workspaceId, connectionId, project.getId())
                                 .isPresent())
                 && followed(workspaceId, connectionId, project.getNativeId());
-    }
-
-    /** As {@link #capture(long, Repository)}. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean allowsReference(ProjectRead read, Repository repository) {
-        return projects.findById(repository.getId())
-                .filter(project -> allowsReference(read, project))
-                .isPresent();
     }
 
     /** Whether the connection is active and the workspace did not stop the project on it. */

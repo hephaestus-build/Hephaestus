@@ -27,7 +27,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlRe
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;

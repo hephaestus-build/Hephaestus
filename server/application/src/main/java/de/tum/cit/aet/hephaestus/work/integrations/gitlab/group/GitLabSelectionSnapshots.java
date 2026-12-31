@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.group;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
@@ -6,12 +6,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSelectedMembershipProjection.Outcome;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabSelectedMembershipProjection.Outcome;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberConnections;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
@@ -48,7 +48,7 @@ class GitLabSelectionSnapshots {
             String serverUrl,
             long providerId,
             String group,
-            @Nullable Long organizationId,
+            @Nullable Long groupId,
             Map<Long, Monitored> monitors) {}
 
     /** The snapshot GitLab is read for, or, without one, the outcome that asks GitLab nothing. */
@@ -65,7 +65,7 @@ class GitLabSelectionSnapshots {
     private final WorkspaceLookup workspaceLookup;
     private final WorkspaceProviderAccounts providerAccounts;
     private final WorkspaceSyncStates states;
-    private final WorkspaceRepositoryMonitors monitors;
+    private final ConnectedProjectRepository connected;
     private final ConnectionLocks locks;
     private final SyncRunFence fence;
     private final ActiveConnections sources;
@@ -79,7 +79,7 @@ class GitLabSelectionSnapshots {
             WorkspaceLookup workspaceLookup,
             WorkspaceProviderAccounts providerAccounts,
             WorkspaceSyncStates states,
-            WorkspaceRepositoryMonitors monitors,
+            ConnectedProjectRepository connected,
             ConnectionLocks locks,
             SyncRunFence fence,
             ActiveConnections sources,
@@ -88,7 +88,7 @@ class GitLabSelectionSnapshots {
         this.workspaceLookup = workspaceLookup;
         this.providerAccounts = providerAccounts;
         this.states = states;
-        this.monitors = monitors;
+        this.connected = connected;
         this.locks = locks;
         this.fence = fence;
         this.sources = sources;
@@ -140,11 +140,10 @@ class GitLabSelectionSnapshots {
         EntityManager em = Objects.requireNonNull(entityManager);
         String root = group.toLowerCase(Locale.ROOT) + "/";
         Map<Long, Monitored> monitored = new HashMap<>();
-        for (RepositoryToMonitor monitor : monitors.monitors(workspaceId)) {
-            if (monitor.getConnectionId() != connectionId) continue;
+        for (ConnectedProject monitor : connected.findAllByWorkspaceIdAndConnectionId(workspaceId, connectionId)) {
             em.refresh(monitor);
             Long nativeId = monitor.getNativeId();
-            String path = monitor.getNameWithOwner();
+            String path = monitor.getPathWithNamespace();
             if (nativeId == null || !path.toLowerCase(Locale.ROOT).startsWith(root)) {
                 return Optional.empty();
             }
@@ -181,7 +180,7 @@ class GitLabSelectionSnapshots {
                         providerAccounts
                                 .organizationId(workspaceId, snapshot.grant().connectionId())
                                 .orElse(null),
-                        snapshot.organizationId())
+                        snapshot.groupId())
                 && monitored(workspaceId, snapshot.grant().connectionId(), snapshot.group())
                         .filter(snapshot.monitors()::equals)
                         .isPresent();

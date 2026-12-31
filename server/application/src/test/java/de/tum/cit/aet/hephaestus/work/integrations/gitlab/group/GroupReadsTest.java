@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.team;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.group;
 
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,7 +37,7 @@ import org.springframework.graphql.client.HttpGraphQlClient;
 import reactor.core.publisher.Mono;
 
 @Tag("unit")
-class GitLabTeamSyncServiceCanonicalReadTest {
+class GroupReadsTest {
 
     private static final String GROUP = "course.fixture.invalid/workshop";
 
@@ -46,13 +46,13 @@ class GitLabTeamSyncServiceCanonicalReadTest {
     private final ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
     private final GitLabOrganizationLinkService organizationLinks = mock(GitLabOrganizationLinkService.class);
     private final GraphQlClient.RequestSpec request = mock(GraphQlClient.RequestSpec.class);
-    private GitLabTeamSyncService service;
+    private GroupReads service;
 
     @BeforeEach
     void setUp() {
         GitLabSyncProperties properties = mock(GitLabSyncProperties.class);
         when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(1));
-        service = new GitLabTeamSyncService(
+        service = new GroupReads(
                 mock(),
                 mock(),
                 mock(),

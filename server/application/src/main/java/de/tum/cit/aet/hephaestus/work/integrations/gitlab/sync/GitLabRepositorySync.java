@@ -157,8 +157,7 @@ public class GitLabRepositorySync {
         for (SyncTarget target : session.syncTargets()) {
             if (waiting != null && !waiting.contains(target.id())) continue;
             try {
-                Project repo = projects
-                        .findByProviderIdAndNativeId(providerId, target.nativeId())
+                Project repo = projects.findByProviderIdAndNativeId(providerId, target.nativeId())
                         .orElse(null);
                 if (repo != null) {
                     syncTargetProvider.reconcileSyncTargetIdentity(
@@ -232,8 +231,7 @@ public class GitLabRepositorySync {
         reconcileMonitorIdentities(session, waiting);
 
         // Include subgroup projects on this connection.
-        List<Project> repos =
-                connected.findProjects(session.scopeId(), session.connectionId());
+        List<Project> repos = connected.findProjects(session.scopeId(), session.connectionId());
 
         // Use current monitor identities after reconciliation so each phase can write
         // its per-repo watermark via the SPI without reaching into workspace internals.
@@ -457,7 +455,11 @@ public class GitLabRepositorySync {
                     if (error == null) {
                         error = "Label sync failed (" + e.getClass().getSimpleName() + ")";
                     }
-                    log.warn("Failed label sync: scopeId={}, repo={}", session.scopeId(), repo.getPathWithNamespace(), e);
+                    log.warn(
+                            "Failed label sync: scopeId={}, repo={}",
+                            session.scopeId(),
+                            repo.getPathWithNamespace(),
+                            e);
                     GitLabSyncReports.warn(
                             handle,
                             SyncResult.Status.ABORTED_ERROR,
@@ -563,7 +565,11 @@ public class GitLabRepositorySync {
                     if (error == null) {
                         error = "Issue sync failed (" + e.getClass().getSimpleName() + ")";
                     }
-                    log.warn("Failed issue sync: scopeId={}, repo={}", session.scopeId(), repo.getPathWithNamespace(), e);
+                    log.warn(
+                            "Failed issue sync: scopeId={}, repo={}",
+                            session.scopeId(),
+                            repo.getPathWithNamespace(),
+                            e);
                     GitLabSyncReports.warn(
                             handle,
                             SyncResult.Status.ABORTED_ERROR,
@@ -691,7 +697,11 @@ public class GitLabRepositorySync {
                             error = "Commit sync: " + r.status();
                         }
                         GitLabSyncReports.warn(
-                                handle, r.status(), SyncPhase.REPOSITORIES, "Commit backfill", repo.getPathWithNamespace());
+                                handle,
+                                r.status(),
+                                SyncPhase.REPOSITORIES,
+                                "Commit backfill",
+                                repo.getPathWithNamespace());
                     }
                 } catch (RepositoryFetchException e) {
                     if (!current(read)) continue;
@@ -700,7 +710,11 @@ public class GitLabRepositorySync {
                         error = GitFetchError.text(
                                 e, "GitLab", "the scope \"read_repository\" and the role of the token in the project");
                     }
-                    log.warn("Failed commit fetch: scopeId={}, repo={}", session.scopeId(), repo.getPathWithNamespace(), e);
+                    log.warn(
+                            "Failed commit fetch: scopeId={}, repo={}",
+                            session.scopeId(),
+                            repo.getPathWithNamespace(),
+                            e);
                     GitLabSyncReports.warn(
                             handle,
                             SyncResult.Status.ABORTED_ERROR,
@@ -745,7 +759,11 @@ public class GitLabRepositorySync {
                     if (error == null) {
                         error = "Commit sync failed (" + e.getClass().getSimpleName() + ")";
                     }
-                    log.warn("Failed commit sync: scopeId={}, repo={}", session.scopeId(), repo.getPathWithNamespace(), e);
+                    log.warn(
+                            "Failed commit sync: scopeId={}, repo={}",
+                            session.scopeId(),
+                            repo.getPathWithNamespace(),
+                            e);
                     GitLabSyncReports.warn(
                             handle,
                             SyncResult.Status.ABORTED_ERROR,
@@ -984,8 +1002,8 @@ public class GitLabRepositorySync {
             resourceErrors.putIfAbsent(syncTargetId, null);
             if (subIssueSync != null) {
                 try {
-                    SyncResult r = subIssueSync.syncSubIssuesForRepository(
-                            session.scopeId(), repo, admission.renewed(read));
+                    SyncResult r =
+                            subIssueSync.syncSubIssuesForRepository(session.scopeId(), repo, admission.renewed(read));
                     if (!current(read)) continue;
                     totalSubIssues += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
@@ -1021,7 +1039,11 @@ public class GitLabRepositorySync {
                     if (r.status() != SyncResult.Status.COMPLETED) {
                         resourceErrors.putIfAbsent(syncTargetId, "Dependency sync: " + r.status());
                         GitLabSyncReports.warn(
-                                handle, r.status(), SyncPhase.ISSUES, "Issue dependency sync", repo.getPathWithNamespace());
+                                handle,
+                                r.status(),
+                                SyncPhase.ISSUES,
+                                "Issue dependency sync",
+                                repo.getPathWithNamespace());
                     }
                 } catch (SyncRunLostException lost) {
                     throw lost;

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.group;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -57,12 +57,10 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLooku
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabDescendantGroupResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupResponse;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.dto.GitLabMemberEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabRepositorySelectionService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.dto.GitLabMemberEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.collaborator.GitLabCollaboratorSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.collaborator.GitLabProjectUsersClient;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.team.GitLabTeamProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
@@ -338,7 +336,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     private GitLabGraphQlClientProvider clients;
     private GitLabGroupMemberSyncService memberSync;
-    private GitLabTeamSyncService teamSync;
+    private GroupReads teamSync;
     private GitLabCollaboratorSyncService collaboratorSync;
     private GitLabSelectedMembershipProjection projection;
     private GitLabSelectionSnapshots snapshots;
@@ -382,7 +380,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         clients = mock(GitLabGraphQlClientProvider.class);
         when(clients.forScope(anyLong(), any())).thenReturn(gitLabClient());
         memberSync = memberSync(erased);
-        teamSync = new GitLabTeamSyncService(
+        teamSync = new GroupReads(
                 teams,
                 teamMemberships,
                 repositories,
@@ -546,8 +544,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             {"data":{"group":{"id":"gid://gitlab/Group/%d",
              "descendantGroups":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}}}}
             """.formatted(anotherId));
-        assertThat(teamSync.syncTeamsForGroup(workspace.getId(), COURSE))
-                .isEqualTo(new GitLabTeamSyncService.Result(0, false));
+        assertThat(teamSync.syncTeamsForGroup(workspace.getId(), COURSE)).isEqualTo(new GroupReads.Result(0, false));
 
         assertThat(workspaceRoleOf(STUDENT)).contains(WorkspaceRole.MEMBER);
         assertThat(workspaceRoleOf(TUTOR)).contains(WorkspaceRole.MEMBER);
@@ -1596,8 +1593,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         answerTeamSync(page(false), page(false, member(ASSISTANT, "assistant", 40)));
         whileAnswering.put("GetGroupMembers " + COURSE + "/team-1", this::replaceToken);
 
-        assertThat(teamSync.syncTeamsForGroup(workspace.getId(), COURSE))
-                .isEqualTo(new GitLabTeamSyncService.Result(2, true));
+        assertThat(teamSync.syncTeamsForGroup(workspace.getId(), COURSE)).isEqualTo(new GroupReads.Result(2, true));
 
         Team teamOne = teams.findByNativeIdAndProviderId(TEAM_1, providerId).orElseThrow();
         assertThat(teamMemberships.existsByTeam_IdAndUser_Id(teamOne.getId(), userId(ASSISTANT)))

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.team;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.group;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -39,7 +39,7 @@ import reactor.core.publisher.Mono;
  * The provider lookup a member event on a connection route is applied from: only a readable empty listing proves no
  * membership.
  */
-class GitLabTeamSyncServiceMembershipLookupTest extends BaseUnitTest {
+class GroupReadsMembershipTest extends BaseUnitTest {
 
     private static final long GROUP_ID = 501L;
     private static final long USER_ID = 42L;
@@ -51,13 +51,13 @@ class GitLabTeamSyncServiceMembershipLookupTest extends BaseUnitTest {
     @Mock
     private GitLabGraphQlResponseHandler responseHandler;
 
-    private GitLabTeamSyncService service;
+    private GroupReads service;
     private ClientResponseField nodes;
     private GraphQlClient.RequestSpec request;
 
     @BeforeEach
     void setUp() {
-        service = new GitLabTeamSyncService(
+        service = new GroupReads(
                 mock(TeamRepository.class),
                 mock(TeamMembershipRepository.class),
                 mock(RepositoryRepository.class),

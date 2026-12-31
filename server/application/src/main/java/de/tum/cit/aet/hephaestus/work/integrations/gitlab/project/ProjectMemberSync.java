@@ -166,7 +166,8 @@ public class ProjectMemberSync {
             if (!observations.readersListed(projectId, listedFrom, project.getReadersGeneration())) return 0;
             var kept = new HashSet<String>();
             for (ListedMember member : listed) {
-                // An erased person is resolved and excluded: no row, and the removal below deletes a stored one (#6185).
+                // An erased person is resolved and excluded: no row, and the removal below deletes a stored one
+                // (#6185).
                 if (userService.isErased(member.lookup(), providerId)) continue;
                 User user = userService.findOrCreateUser(member.lookup(), providerId);
                 // An erasure admitted after the first check leaves no mirror row to store: still an erased person.
@@ -318,8 +319,7 @@ public class ProjectMemberSync {
                     return new MemberListing.Incomplete();
                 }
                 // A later page that names another project, or none after one that did, is no page of this listing.
-                Long pageProjectId =
-                        nativeId(response.field("project.id").getValue());
+                Long pageProjectId = nativeId(response.field("project.id").getValue());
                 if (firstPage) {
                     projectNativeId = pageProjectId;
                     firstPage = false;
@@ -342,7 +342,9 @@ public class ProjectMemberSync {
                     }
                     ListedMember listed = ListedMember.of(node);
                     if (listed == null) {
-                        log.warn("Stopped project member read: reason=unreadableMember, projectPath={}", safeProjectPath);
+                        log.warn(
+                                "Stopped project member read: reason=unreadableMember, projectPath={}",
+                                safeProjectPath);
                         return new MemberListing.Incomplete();
                     }
                     listedByGlobalId.merge(listed.globalId(), listed, ListedMember::higher);
@@ -449,7 +451,8 @@ public class ProjectMemberSync {
                     || !(access.get("stringValue") instanceof String role)) {
                 return null;
             }
-            // GitLab names a direct member of the project a project member, and everyone else a member of the group that
+            // GitLab names a direct member of the project a project member, and everyone else a member of the group
+            // that
             // gives the access.
             MemberOrigin origin = switch (member.get("__typename")) {
                 case "ProjectMember" -> MemberOrigin.DIRECT;

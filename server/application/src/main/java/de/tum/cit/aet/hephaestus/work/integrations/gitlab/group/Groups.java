@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.group;
 
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabDescendantGroupResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.time.Instant;
@@ -55,6 +56,24 @@ public class Groups {
                     group.description(),
                     group.webUrl(),
                     group.avatarUrl(),
+                    group.visibility(),
+                    null);
+        }
+
+        /** What GitLab says about a group that an event names, or null when the answer cannot name the group. */
+        static @Nullable Seen of(GitLabDescendantGroupResponse group) {
+            Long nativeId = nativeIdOf(group.id());
+            if (nativeId == null || group.fullPath() == null || group.name() == null || group.webUrl() == null) {
+                return null;
+            }
+            return new Seen(
+                    nativeId,
+                    group.parent() == null ? null : nativeIdOf(group.parent().id()),
+                    group.fullPath(),
+                    group.name(),
+                    group.description(),
+                    group.webUrl(),
+                    null,
                     group.visibility(),
                     null);
         }
@@ -159,6 +178,16 @@ public class Groups {
                         .map(member ->
                                 member.user().getId() + ":" + member.origin().name())
                         .toArray(String[]::new));
+    }
+
+    /** Makes the stored ways of one person into the group equal to those that GitLab reports now. */
+    @Transactional
+    public void replaceMember(long groupId, long userId, Collection<Member> reported) {
+        add(groupId, reported);
+        members.deleteOtherOrigins(
+                groupId,
+                userId,
+                reported.stream().map(member -> member.origin().name()).toArray(String[]::new));
     }
 
     @Transactional

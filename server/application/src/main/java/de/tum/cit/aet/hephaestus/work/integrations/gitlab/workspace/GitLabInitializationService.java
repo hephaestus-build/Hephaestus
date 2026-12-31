@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSyncResult;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabSyncResult;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabSyncReports;
@@ -34,7 +34,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>The token and the webhooks are not part of it: Connection looks after both from the start of the connection.
  *
- * @see de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupSyncService
+ * @see de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupSyncService
  */
 @Service
 public class GitLabInitializationService {

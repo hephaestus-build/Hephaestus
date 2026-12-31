@@ -12,10 +12,9 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.platform.provider.ParsedPayload;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabDescendantGroupResponse;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupMemberResponse;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupReads;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.util.ArrayList;
@@ -67,11 +66,10 @@ public class GitLabEventPreparation {
     }
 
     /**
-     * What GitLab reports about one user's membership of the group a member event names: one entry per relation GitLab
-     * counts, none when the user is not a member. For the connected group itself inherited access counts, as it does in
-     * GitLab; for a subgroup only direct membership does, as in the team sync.
+     * What GitLab reports about one user's membership of the group a member event names: one entry for each way into
+     * the group, none when the user is not a member.
      */
-    public record ReportedMembership(long groupId, List<GitLabGroupMemberResponse> members) {}
+    public record ReportedMembership(long groupId, List<GroupReads.ReportedGrant> grants) {}
 
     /** What GitLab reported for the delivery being handled, read before its handler ran. */
     record Delivery(
@@ -87,7 +85,7 @@ public class GitLabEventPreparation {
 
     private final IdentityProviderLookup identityProviders;
     private final ProjectRepository projects;
-    private final GitLabTeamSyncService teamSyncService;
+    private final GroupReads groupReads;
     private final GitLabUserService userService;
     private final TransactionTemplate transaction;
     private final GitLabProjectAdmission projectAdmission;
@@ -98,7 +96,7 @@ public class GitLabEventPreparation {
             ActiveConnections sources,
             IdentityProviderLookup identityProviders,
             ProjectRepository projects,
-            GitLabTeamSyncService teamSyncService,
+            GroupReads groupReads,
             GitLabUserService userService,
             PlatformTransactionManager transactionManager,
             GitLabProjectAdmission projectAdmission,
@@ -108,7 +106,7 @@ public class GitLabEventPreparation {
 
         this.identityProviders = identityProviders;
         this.projects = projects;
-        this.teamSyncService = teamSyncService;
+        this.groupReads = groupReads;
         this.userService = userService;
         this.transaction = new TransactionTemplate(transactionManager);
         this.projectAdmission = projectAdmission;
@@ -177,10 +175,9 @@ public class GitLabEventPreparation {
         if (known == null) return new Answer.Skipped();
         // The hook covers only projects of the group. One outside the stored path means that the group can have
         // another.
-        AdmittedRoute route =
-                namesProjectOutside(known, payload) && teamSyncService.refreshGroupPath(known.workspaceId())
-                        ? transaction.execute(status -> resolve(workspaceId, connectionId, proof))
-                        : known;
+        AdmittedRoute route = namesProjectOutside(known, payload) && groupReads.refreshGroupPath(known.workspaceId())
+                ? transaction.execute(status -> resolve(workspaceId, connectionId, proof))
+                : known;
         if (route == null) {
             return new Answer.Skipped();
         }
@@ -208,7 +205,7 @@ public class GitLabEventPreparation {
     /** What GitLab reports for the delivery, or {@code null} when that leaves nothing to handle. */
     private @Nullable Delivery report(
             AdmittedRoute route, JsonNode payload, GitLabProjectAdmission.ConnectionRead read, EventSteps attempt) {
-        Supplier<Optional<String>> presentGroupPath = () -> teamSyncService
+        Supplier<Optional<String>> presentGroupPath = () -> groupReads
                 .fetchGroup(route.workspaceId(), route.groupId())
                 .map(GitLabDescendantGroupResponse::fullPath);
         if (!routeWrites.admitProject(route, payload, read, presentGroupPath, attempt)) return null;
@@ -220,8 +217,7 @@ public class GitLabEventPreparation {
                 : projectPath != null
                         ? projects.findByProviderIdAndPathWithNamespace(route.providerId(), projectPath)
                         : Optional.<Project>empty();
-        var projectRead = project
-                .flatMap(stored -> projectAdmission.capture(read, stored))
+        var projectRead = project.flatMap(stored -> projectAdmission.capture(read, stored))
                 .orElse(null);
         if ((projectId != null || projectPath != null) && projectRead == null) return null;
         String eventName = text(payload, "event_name");
@@ -235,7 +231,7 @@ public class GitLabEventPreparation {
         GitLabDescendantGroupResponse group = null;
         Long groupId = number(payload, "group_id");
         if (eventName != null && eventName.startsWith("subgroup_") && groupId != null) {
-            group = teamSyncService.fetchGroup(route.workspaceId(), groupId).orElse(null);
+            group = groupReads.fetchGroup(route.workspaceId(), groupId).orElse(null);
         }
         Map<Long, GitLabUserLookup> users = userService.fetchCanonicalUsers(route.workspaceId(), userIds(payload));
         return new Delivery(route, read, users, membership, group, projectRead);
@@ -269,21 +265,20 @@ public class GitLabEventPreparation {
             return null;
         }
         String groupPath;
-        boolean connectedGroup = groupId == route.groupId();
-        if (connectedGroup) {
+        if (groupId == route.groupId()) {
             groupPath = route.groupPath();
         } else {
             GitLabDescendantGroupResponse group =
-                    teamSyncService.fetchGroup(route.workspaceId(), groupId).orElse(null);
+                    groupReads.fetchGroup(route.workspaceId(), groupId).orElse(null);
             if (group == null || !route.contains(group.fullPath())) {
                 log.info("Skipped GitLab member event: reason=groupNotReported, groupId={}", groupId);
                 return null;
             }
             groupPath = group.fullPath();
         }
-        return teamSyncService
-                .fetchMembership(route.workspaceId(), groupPath, groupId, userId, connectedGroup)
-                .map(members -> new ReportedMembership(groupId, members))
+        return groupReads
+                .fetchMembership(route.workspaceId(), groupPath, groupId, userId)
+                .map(grants -> new ReportedMembership(groupId, grants))
                 .orElse(null);
     }
 

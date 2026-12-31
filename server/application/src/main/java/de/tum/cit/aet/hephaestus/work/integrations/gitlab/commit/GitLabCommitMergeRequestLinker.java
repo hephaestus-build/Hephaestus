@@ -265,9 +265,7 @@ public class GitLabCommitMergeRequestLinker {
                         }
                         int inserted = 0;
                         if (!shas.isEmpty()) {
-                            inserted = whileActive(
-                                    pageRead,
-                                    () -> commits.link(repositoryId, nativeId, shas));
+                            inserted = whileActive(pageRead, () -> commits.link(repositoryId, nativeId, shas));
                             totalLinks += inserted;
                         }
 
@@ -286,10 +284,8 @@ public class GitLabCommitMergeRequestLinker {
                                 for (CommitNode node : fallbackNodes) {
                                     fallbackShas.add(node.sha());
                                 }
-                                int fallbackInserted = whileActive(
-                                        pageRead,
-                                        () -> commits.link(
-                                                repositoryId, nativeId, fallbackShas));
+                                int fallbackInserted =
+                                        whileActive(pageRead, () -> commits.link(repositoryId, nativeId, fallbackShas));
                                 totalLinks += fallbackInserted;
                                 if (fallbackInserted == 0) {
                                     log.debug(

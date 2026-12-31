@@ -32,20 +32,20 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabCommitBac
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabCommitMergeRequestLinker;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupMemberSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabSelectedMembershipProjection;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabSyncResult;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupReads;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupMemberSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSelectedMembershipProjection;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSyncResult;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.collaborator.GitLabCollaboratorSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.subissue.GitLabSubIssueSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
@@ -149,7 +149,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     private @Nullable GitLabGroupMemberSyncService groupMemberSyncService;
     private @Nullable GitLabCommitMergeRequestLinker mergeRequestLinker;
     private @Nullable GitLabSubIssueSyncService subIssueSyncService;
-    private @Nullable GitLabTeamSyncService teamSyncService;
+    private @Nullable GroupReads groupReads;
     private @Nullable GitLabSelectedMembershipProjection membershipProjection;
 
     private SyncSession session;
@@ -343,9 +343,9 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     /** The member projection consumed the cancel, so the sweep after it is skipped and the cancel reported once. */
     @Test
     void shouldReportOneCancelWhenTheProjectionConsumesItBeforeTheSweep() {
-        var teamSync = mock(GitLabTeamSyncService.class);
+        var teamSync = mock(GroupReads.class);
         var projection = mock(GitLabSelectedMembershipProjection.class);
-        teamSyncService = teamSync;
+        groupReads = teamSync;
         membershipProjection = projection;
         lenient()
                 .when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, 1L))
@@ -354,7 +354,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         lenient().when(syncJobHandle.isCancellationRequested()).thenAnswer(invocation -> cancelled.get());
         when(teamSync.syncTeamsForGroup(eq(WORKSPACE_ID), any())).thenAnswer(invocation -> {
             cancelled.set(true);
-            return new GitLabTeamSyncService.Result(0, true);
+            return new GroupReads.Result(0, true);
         });
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.RECONCILIATION);
@@ -387,14 +387,14 @@ class GitLabScopeSyncTest extends BaseUnitTest {
 
     @Test
     void shouldProjectSelectedMembersAfterTheTeamsAndWarnWhenNothingChanged() {
-        var teamSync = mock(GitLabTeamSyncService.class);
+        var teamSync = mock(GroupReads.class);
         var projection = mock(GitLabSelectedMembershipProjection.class);
-        teamSyncService = teamSync;
+        groupReads = teamSync;
         membershipProjection = projection;
         lenient()
                 .when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, 1L))
                 .thenReturn(List.of());
-        when(teamSync.syncTeamsForGroup(eq(WORKSPACE_ID), any())).thenReturn(new GitLabTeamSyncService.Result(0, true));
+        when(teamSync.syncTeamsForGroup(eq(WORKSPACE_ID), any())).thenReturn(new GroupReads.Result(0, true));
         when(projection.project(WORKSPACE_ID)).thenReturn(GitLabSelectedMembershipProjection.Outcome.STALE);
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
@@ -421,9 +421,9 @@ class GitLabScopeSyncTest extends BaseUnitTest {
 
     @Test
     void shouldNotProjectSelectedMembersWhenCancelledDuringTeamPhase() {
-        var teamSync = mock(GitLabTeamSyncService.class);
+        var teamSync = mock(GroupReads.class);
         var projection = mock(GitLabSelectedMembershipProjection.class);
-        teamSyncService = teamSync;
+        groupReads = teamSync;
         membershipProjection = projection;
         lenient()
                 .when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, 1L))
@@ -432,7 +432,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         when(syncJobHandle.isCancellationRequested()).thenAnswer(invocation -> cancelled.get());
         when(teamSync.syncTeamsForGroup(eq(WORKSPACE_ID), any())).thenAnswer(invocation -> {
             cancelled.set(true);
-            return new GitLabTeamSyncService.Result(0, true);
+            return new GroupReads.Result(0, true);
         });
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
@@ -1014,8 +1014,8 @@ class GitLabScopeSyncTest extends BaseUnitTest {
 
     @Test
     void shouldAskForTheGroupByThePathThatItHasNow() {
-        var teams = mock(GitLabTeamSyncService.class);
-        teamSyncService = teams;
+        var teams = mock(GroupReads.class);
+        groupReads = teams;
         when(teams.refreshGroupPath(WORKSPACE_ID)).thenReturn(true);
         SyncSession renamed = new SyncSession(
                 WORKSPACE_ID,
@@ -1030,8 +1030,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         when(syncTargetProvider.getSyncSession(WORKSPACE_ID, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(session))
                 .thenReturn(Optional.of(renamed));
-        when(teams.syncTeamsForGroup(WORKSPACE_ID, "renamed-group"))
-                .thenReturn(new GitLabTeamSyncService.Result(2, true));
+        when(teams.syncTeamsForGroup(WORKSPACE_ID, "renamed-group")).thenReturn(new GroupReads.Result(2, true));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
 
@@ -1044,10 +1043,10 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     /** Each phase compares the ID in its answer, so the stored path can stay until GitLab answers. */
     @Test
     void shouldWarnAndKeepTheStoredPathWhenGitLabDoesNotReportTheGroup() {
-        var teams = mock(GitLabTeamSyncService.class);
-        teamSyncService = teams;
+        var teams = mock(GroupReads.class);
+        groupReads = teams;
         when(teams.refreshGroupPath(WORKSPACE_ID)).thenThrow(new IllegalStateException("Group unavailable"));
-        when(teams.syncTeamsForGroup(WORKSPACE_ID, "my-group")).thenReturn(new GitLabTeamSyncService.Result(2, true));
+        when(teams.syncTeamsForGroup(WORKSPACE_ID, "my-group")).thenReturn(new GroupReads.Result(2, true));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
 
@@ -1057,13 +1056,13 @@ class GitLabScopeSyncTest extends BaseUnitTest {
 
     @Test
     void shouldRecordOnlyACompleteTeamListingWithItsOriginalGrant() {
-        var teams = mock(GitLabTeamSyncService.class);
-        teamSyncService = teams;
+        var teams = mock(GroupReads.class);
+        groupReads = teams;
         var source = new ConnectionFencingToken(67L, IntegrationKind.GITLAB, 3L, 7L);
         when(syncTargetProvider.beginListing(WORKSPACE_ID, IntegrationKind.GITLAB))
                 .thenReturn(source);
         when(teams.syncTeamsForGroup(WORKSPACE_ID, "my-group"))
-                .thenReturn(new GitLabTeamSyncService.Result(2, false), new GitLabTeamSyncService.Result(0, true));
+                .thenReturn(new GroupReads.Result(2, false), new GroupReads.Result(0, true));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
         verify(syncTargetProvider, never())
@@ -1076,8 +1075,8 @@ class GitLabScopeSyncTest extends BaseUnitTest {
 
     @Test
     void shouldStopWhenTheWorkspaceDoesNotSyncUnderTheNewPath() {
-        var teams = mock(GitLabTeamSyncService.class);
-        teamSyncService = teams;
+        var teams = mock(GroupReads.class);
+        groupReads = teams;
         when(teams.refreshGroupPath(WORKSPACE_ID)).thenReturn(true);
         when(syncTargetProvider.getSyncSession(WORKSPACE_ID, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(session))
@@ -1092,8 +1091,8 @@ class GitLabScopeSyncTest extends BaseUnitTest {
 
     @Test
     void shouldStopWhenTheConnectionEndsWhileGitLabReportsTheGroup() {
-        var teams = mock(GitLabTeamSyncService.class);
-        teamSyncService = teams;
+        var teams = mock(GroupReads.class);
+        groupReads = teams;
         when(teams.refreshGroupPath(WORKSPACE_ID)).thenThrow(new ConnectionEndedException(WORKSPACE_ID));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.RECONCILIATION);
@@ -1414,7 +1413,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
                 repositorySync,
                 groupSyncService,
                 groupMemberSyncService,
-                teamSyncService,
+                groupReads,
                 membershipProjection);
     }
 

@@ -43,8 +43,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebho
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabDescendantGroupResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupReads;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -117,7 +117,7 @@ class GitLabEventPreparationTest {
     private final GitLabProjectSyncService projectSync = mock(GitLabProjectSyncService.class);
     private final RepositoryObservationStore observations = mock(RepositoryObservationStore.class);
     private final UnusedRepositories unusedRepositories = mock(UnusedRepositories.class);
-    private final GitLabTeamSyncService teamSync = mock(GitLabTeamSyncService.class);
+    private final GroupReads teamSync = mock(GroupReads.class);
     private final GitLabUserService userService = mock(GitLabUserService.class);
     private final SyncTargetProvider syncTargets = mock(SyncTargetProvider.class);
     private final Workspace workspace = new Workspace();

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.group;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants.GROUP_PROJECTS_PAGE_SIZE;
@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlRe
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Groups;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Projects;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
@@ -210,11 +209,7 @@ public class GitLabGroupSyncService {
                         hadApiFailure = true;
                         break;
                     }
-                    log.info(
-                            "Synced group: scopeId={}, groupId={}, groupPath={}",
-                            scopeId,
-                            rootGroupId,
-                            safeGroupPath);
+                    log.info("Synced group: scopeId={}, groupId={}, groupPath={}", scopeId, rootGroupId, safeGroupPath);
                 }
 
                 // Parse project nodes — each project may belong to a different subgroup
@@ -231,7 +226,11 @@ public class GitLabGroupSyncService {
                         long nativeId = extractEntityId(project.id());
                         listedNativeIds.add(nativeId);
                         var applied = admission.discover(
-                                pageRead, nativeId, Objects.requireNonNull(project.fullPath()), serverUrl, () -> Optional.ofNullable(projects.storeListed(
+                                pageRead,
+                                nativeId,
+                                Objects.requireNonNull(project.fullPath()),
+                                serverUrl,
+                                () -> Optional.ofNullable(projects.storeListed(
                                         project, providerId, null, metadata.forRepository(nativeId))));
                         if (applied.isPresent()) {
                             if (applied.get().isPresent()) {
@@ -327,14 +326,7 @@ public class GitLabGroupSyncService {
             if (!hadApiFailure && rootGroupId != null) {
                 int recursivelySynced = syncedProjects.size();
                 directProjectsListed = reconcileDirectProjects(
-                        scopeId,
-                        groupFullPath,
-                        groupId,
-                        rootGroupId,
-                        serverUrl,
-                        read,
-                        syncedProjects,
-                        listedNativeIds);
+                        scopeId, groupFullPath, groupId, rootGroupId, serverUrl, read, syncedProjects, listedNativeIds);
                 projectsReconciled = syncedProjects.size() - recursivelySynced;
             }
 
@@ -474,8 +466,7 @@ public class GitLabGroupSyncService {
                                 Objects.requireNonNull(project.fullPath()),
                                 serverUrl,
                                 () -> Optional.ofNullable(projects.storeListed(
- project, read.providerId(), rootGroupId,
-                                        metadata.forRepository(nativeId))));
+                                        project, read.providerId(), rootGroupId, metadata.forRepository(nativeId))));
                         if (applied.isPresent()) {
                             if (applied.get().isPresent()) {
                                 var stored = applied.get().get();

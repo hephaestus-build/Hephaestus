@@ -9,23 +9,23 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabRepositoryFetch;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.dto.GitLabPushEventDTO.CommitInfo;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.dto.GitLabPushEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.dto.GitLabPushEventDTO.CommitInfo;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRouteWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
@@ -97,8 +97,7 @@ class GitLabPushCommits {
     }
 
     /** Fetches so the mirror is current for practice reviews; commits on other branches are not walked. */
-    void fetchForNonDefaultBranch(
-            GitLabPushEventDTO event, Project project, GitLabProjectAdmission.ProjectRead read) {
+    void fetchForNonDefaultBranch(GitLabPushEventDTO event, Project project, GitLabProjectAdmission.ProjectRead read) {
         try {
             long scopeId = read.connection().workspaceId();
             if (!syncTargetProvider.isScopeActiveForSync(scopeId, IntegrationKind.GITLAB)) {
@@ -306,9 +305,8 @@ class GitLabPushCommits {
             return;
         }
 
-        Commit commitEntity = commitRepository
-                .findByShaAndRepositoryId(sha, project.getId())
-                .orElse(null);
+        Commit commitEntity =
+                commitRepository.findByShaAndRepositoryId(sha, project.getId()).orElse(null);
         // A Git capture owns the file list: the webhook's names would add a second row for each file.
         if (commitEntity == null || commitEntity.getGitDetailsCapturedAt() != null) {
             return;
@@ -327,9 +325,8 @@ class GitLabPushCommits {
     // Domain event publishing
 
     private void publishCommitCreated(String sha, Project project, long scopeId) {
-        Commit commit = commitRepository
-                .findByShaAndRepositoryId(sha, project.getId())
-                .orElse(null);
+        Commit commit =
+                commitRepository.findByShaAndRepositoryId(sha, project.getId()).orElse(null);
         if (commit == null) {
             return;
         }

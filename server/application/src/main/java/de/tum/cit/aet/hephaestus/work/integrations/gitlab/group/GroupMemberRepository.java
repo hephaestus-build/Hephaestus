@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.group;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -48,6 +49,22 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, GroupM
             value = "DELETE FROM gitlab.group_member m WHERE m.group_id = :groupId AND m.user_id = :userId",
             nativeQuery = true)
     int deleteMember(@Param("groupId") long groupId, @Param("userId") long userId);
+
+    /** Removes the ways into the group that GitLab no longer names for one person. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            DELETE FROM gitlab.group_member m
+            WHERE m.group_id = :groupId AND m.user_id = :userId AND m.origin <> ALL (CAST(:kept AS text[]))
+            """, nativeQuery = true)
+    int deleteOtherOrigins(
+            @Param("groupId") long groupId, @Param("userId") long userId, @Param("kept") String[] keptOrigins);
+
+    /** Who has Maintainer or more in the group. */
+    @Query(value = """
+            SELECT DISTINCT m.user_id FROM gitlab.group_member m
+            WHERE m.group_id = :groupId AND m.access_level IN ('MAINTAINER', 'OWNER', 'ADMIN')
+            """, nativeQuery = true)
+    Set<Long> findAdministrators(@Param("groupId") long groupId);
 
     /** Removes every member of these groups in one statement. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

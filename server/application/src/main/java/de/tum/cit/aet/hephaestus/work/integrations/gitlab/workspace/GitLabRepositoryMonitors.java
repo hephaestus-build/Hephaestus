@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter.Discovery;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter.Discovery;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.Collection;
 import java.util.HashMap;
@@ -100,8 +100,7 @@ public class GitLabRepositoryMonitors {
         return reconcile(workspace, connectionId, reported, Discovery.SETUP);
     }
 
-    private int reconcile(
-            Workspace given, long connectionId, Collection<Project> reported, Discovery discovery) {
+    private int reconcile(Workspace given, long connectionId, Collection<Project> reported, Discovery discovery) {
         Long workspaceId = given.getId();
         if (workspaceId == null || reported.isEmpty()) {
             return 0;
@@ -128,7 +127,8 @@ public class GitLabRepositoryMonitors {
         }
         int created = 0;
         // Callers may hand in projects a finished transaction loaded; they are read again here, as stored now.
-        var stored = projects.findCandidates(reported.stream().map(Project::getId).toList());
+        var stored =
+                projects.findCandidates(reported.stream().map(Project::getId).toList());
         var instances = providers.requireByIds(
                 stored.stream().map(ProjectRepository.Candidate::providerId).collect(Collectors.toSet()));
         for (var project : stored) {
@@ -169,11 +169,7 @@ public class GitLabRepositoryMonitors {
             created++;
         }
         if (created > 0) {
-            log.info(
-                    "Connected projects: workspaceId={}, created={}, total={}",
-                    workspaceId,
-                    created,
-                    reported.size());
+            log.info("Connected projects: workspaceId={}, created={}, total={}", workspaceId, created, reported.size());
         }
         return created;
     }

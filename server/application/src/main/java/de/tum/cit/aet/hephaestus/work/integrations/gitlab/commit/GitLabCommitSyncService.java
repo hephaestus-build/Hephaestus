@@ -95,10 +95,7 @@ public class GitLabCommitSyncService {
     }
 
     public SyncResult syncCommitsForRepository(
-            Long scopeId,
-            Project project,
-            @Nullable OffsetDateTime since,
-            GitLabProjectAdmission.ProjectRead read) {
+            Long scopeId, Project project, @Nullable OffsetDateTime since, GitLabProjectAdmission.ProjectRead read) {
         String projectPath = project.getPathWithNamespace();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
         String branch = project.getDefaultBranch();
@@ -128,8 +125,7 @@ public class GitLabCommitSyncService {
                 }
 
                 for (Map<String, Object> commitData : commits) {
-                    if (!admission.runWrite(
-                            pageRead, () -> processCommit(commitData, project, providerId, scopeId))) {
+                    if (!admission.runWrite(pageRead, () -> processCommit(commitData, project, providerId, scopeId))) {
                         return SyncResult.abortedError(totalSynced);
                     }
                     totalSynced++;

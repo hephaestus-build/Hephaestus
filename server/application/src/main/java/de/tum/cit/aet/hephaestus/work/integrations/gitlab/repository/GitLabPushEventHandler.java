@@ -136,8 +136,7 @@ public class GitLabPushEventHandler extends GitLabEventHandling<GitLabPushEventD
         if (preparedPush != null) {
             Project project = preparedPush.project();
             GitLabProjectAdmission.ProjectRead read = preparedPush.read();
-            log.debug(
-                    "Upserted project from push event: projectPath={}, repoId={}", safeProjectPath, project.getId());
+            log.debug("Upserted project from push event: projectPath={}, repoId={}", safeProjectPath, project.getId());
 
             if (event.isBranchDeletion()) return;
 
@@ -169,8 +168,7 @@ public class GitLabPushEventHandler extends GitLabEventHandling<GitLabPushEventD
     /** One GraphQL round trip links every MR updated in the push window, rather than one call per commit. */
     private record PreparedPush(Project project, GitLabProjectAdmission.ProjectRead read) {}
 
-    private void linkCommitsToMergeRequests(
-            long scopeId, Project project, GitLabProjectAdmission.ProjectRead read) {
+    private void linkCommitsToMergeRequests(long scopeId, Project project, GitLabProjectAdmission.ProjectRead read) {
         try {
             commitMergeRequestLinker.linkCommits(
                     scopeId, project, OffsetDateTime.now(ZoneOffset.UTC).minusHours(1), read);

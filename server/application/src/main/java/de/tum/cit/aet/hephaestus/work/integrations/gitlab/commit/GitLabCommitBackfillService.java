@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
@@ -139,7 +139,8 @@ public class GitLabCommitBackfillService {
                             admission
                                     .write(
                                             read,
-                                            () -> persister.persist(info, project.ref(), origin, EventSteps.untracked()))
+                                            () -> persister.persist(
+                                                    info, project.ref(), origin, EventSteps.untracked()))
                                     .orElse(Outcome.FAILED),
                             1,
                             Integer::sum));
