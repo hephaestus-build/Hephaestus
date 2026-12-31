@@ -420,7 +420,10 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                         new Entry(withdrawn.ref(), null, List.of(latest))));
         when(reader.preview(eq(4L), eq(9L), anyList()))
                 .thenReturn(Map.of(10L, preview(7), 9L, preview(7), 8L, preview(7)));
-        when(index.current(eq(4L), eq(person), argThat(ids -> Set.copyOf(ids).equals(Set.of(8L, 9L)))))
+        when(index.current(
+                        eq(4L),
+                        eq(person),
+                        argThat(ids -> ids != null && Set.copyOf(ids).equals(Set.of(8L, 9L)))))
                 .thenReturn(Map.of(9L, visible));
         var service = new SourceActivityService(
                 mock(ActivityTeamAccess.class), List.of(source), List.of(), index, work, admission, Clock.systemUTC());

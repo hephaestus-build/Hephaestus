@@ -72,6 +72,22 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseARepositoryThatNoConnectionReads() {
+        var fixture = fixture();
+        var detached = new ItemRef(
+                ROOT.workspaceId(),
+                ROOT.itemId(),
+                ROOT.kind(),
+                ROOT.sourceId(),
+                null,
+                null,
+                GRANT.kind().name());
+        fixture.store(detached);
+        for (var audience : SourceReadAudience.values())
+            assertThat(fixture.service().permits(detached, PURPOSE, audience)).isFalse();
+    }
+
+    @Test
     void shouldRefuseARepositoryWhenOnlyAnotherConnectionMonitorsIt() {
         var fixture = fixture();
         assertThat(fixture.service().permits(ROOT, PURPOSE)).isTrue();
