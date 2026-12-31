@@ -124,17 +124,16 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     /** When the oldest issue or pull request that Hephaestus stores was created, for each repository that has one. */
     @NativeQuery("""
         SELECT r.id AS "repositoryId", MIN(work.created_at) AS "since"
-        FROM github.connected_repository m
-        JOIN github.repository r ON r.provider_id = m.provider_id AND r.native_id = m.native_id
+        FROM github.connected_repository rtm
+        JOIN github.repository r ON r.provider_id = rtm.provider_id AND r.native_id = rtm.native_id
         JOIN LATERAL (
             SELECT i.created_at FROM github.issue i WHERE i.repository_id = r.id AND i.deleted_at IS NULL
             UNION ALL
             SELECT p.created_at FROM github.pull_request p WHERE p.repository_id = r.id AND p.deleted_at IS NULL
         ) work ON work.created_at IS NOT NULL
-        WHERE m.workspace_id = :workspaceId AND m.connection_id = :connectionId
-            AND monitor_covers_repository(m.workspace_id, m.connection_id, m.native_id, m.provider_id, r.native_id, r.provider_id)
-        GROUP BY r.id
-        """)
+        WHERE rtm.workspace_id = :workspaceId AND rtm.connection_id = :connectionId
+            AND
+        """ + MonitoredRepositoryScope.NATIVE_RTM_R + " GROUP BY r.id")
     List<OldestWork> findOldestWorkOnConnection(
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
