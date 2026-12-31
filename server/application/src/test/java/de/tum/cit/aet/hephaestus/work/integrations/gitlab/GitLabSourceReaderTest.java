@@ -29,6 +29,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Tree;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
@@ -40,10 +42,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
@@ -82,7 +82,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     private final Removals removals = mock(Removals.class);
     private final ScmItemService items = mock(ScmItemService.class);
     private final ScmItemAccess rows = mock(ScmItemAccess.class);
-    private final PullRequestRepository pulls = mock(PullRequestRepository.class);
+    private final MergeRequestRepository mergeRequests = mock(MergeRequestRepository.class);
     private final StoredWorkReader stored = mock(StoredWorkReader.class);
     private final ChangeDiscussion discussions = mock(ChangeDiscussion.class);
     private final LinkedIssues linked = mock(LinkedIssues.class);
@@ -100,7 +100,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
             items,
             rows,
             Clock.fixed(NOW, ZoneOffset.UTC),
-            new GitLabChanges(pulls, stored, discussions, linked, items, permissions, catalog, mapper));
+            new GitLabChanges(mergeRequests, stored, discussions, linked, items, permissions, catalog, mapper));
     private final GitLabSourceReader reader =
             new GitLabSourceReader(activity, items, new ChangeSections(items, mapper), mapper);
 
@@ -127,10 +127,11 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(8, IdentityProviderType.GITLAB, HOST)));
     }
 
-    private StoredChange hold(PullRequest pull) {
-        pull.setId(3L);
-        var change = SharedStoredWorkFixtures.stored(pull);
-        when(pulls.findById(3L)).thenReturn(Optional.of(pull));
+    private StoredChange hold(MergeRequest pull) {
+        var work = new PullRequest();
+        work.setId(3L);
+        var change = SharedStoredWorkFixtures.stored(work);
+        when(mergeRequests.findById(3L)).thenReturn(Optional.of(pull));
         when(stored.change(3L)).thenReturn(Optional.of(change));
         return change;
     }
@@ -162,7 +163,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var sam = new People.AccountView(10, Account.Status.ACTIVE, "Sam", AiChoice.CLOUD, NOW, true);
         when(people.find(10)).thenReturn(Optional.of(sam));
         when(people.findAll(Set.of(10L))).thenReturn(Map.of(10L, sam));
-        hold(new PullRequest());
+        hold(new MergeRequest());
         when(discussions.read(any(), any(), any(), any())).thenReturn(ChangeDiscussion.Said.NOTHING);
         when(items.currentVersion(ITEM)).thenReturn(Optional.of(version));
         assertThat(reader.authorize(ACCESS, ITEM, "old")).isEmpty();
@@ -245,10 +246,10 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         when(people.findAll(Set.of(10L, 11L, 12L))).thenReturn(Map.of(10L, sam, 11L, kim, 12L, lee));
         when(items.currentVersion(ITEM)).thenReturn(Optional.of(version));
         revision(head, null, null);
-        var pull = new PullRequest();
-        pull.setHeadRefOid(head);
-        pull.observeHeadChecks(head, CheckState.PENDING, true, NOW);
-        pull.setHeadPipelineDetails(new HeadPipelineDetails(
+        var pull = new MergeRequest();
+        pull.setHeadSha(head);
+        pull.observeHeadPipeline(head, "running", NOW);
+        pull.setHeadPipeline(new HeadPipelineDetails(
                 head,
                 "/acme/service/-/pipelines/1",
                 List.of(
@@ -357,13 +358,13 @@ class GitLabSourceReaderTest extends BaseUnitTest {
 
     @Test
     void doesNotCallThePipelineOfAnEarlierCommitTheChecksOfTheHead() {
-        var pull = new PullRequest();
-        pull.setHeadRefOid("b".repeat(40));
-        pull.observeHeadChecks("a".repeat(40), CheckState.SUCCESS, true, NOW);
-        pull.setHeadPipelineDetails(new HeadPipelineDetails("a".repeat(40), "/p", List.of(), true, null));
+        var pull = new MergeRequest();
+        pull.setHeadSha("b".repeat(40));
+        pull.observeHeadPipeline("a".repeat(40), "success", NOW);
+        pull.setHeadPipeline(new HeadPipelineDetails("a".repeat(40), "/p", List.of(), true, null));
         assertThat(GitLabChanges.checks(pull, HOST)).isNull();
-        pull.observeHeadChecks("b".repeat(40), CheckState.NO_PIPELINE, true, NOW.plusSeconds(1));
-        pull.setHeadPipelineDetails(null);
+        pull.observeHeadPipeline("b".repeat(40), null, NOW.plusSeconds(1));
+        pull.setHeadPipeline(null);
         var none = GitLabChanges.checks(pull, HOST);
         assertThat(none).isNotNull();
         assertThat(none.complete()).isTrue();
