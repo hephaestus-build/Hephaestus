@@ -47,7 +47,7 @@ class SavePracticeDraftTool implements McpTool {
                  "properties":{"expectedVersion":{"type":["string","null"]},"draftRevision":{"type":"integer","minimum":0},
                    "practices":{"type":"object","additionalProperties":{"type":"string"}}}},
                "files": {"type": "object", "minProperties": 1, "maxProperties": 72,
-                         "description": "File contents by path in the folder: practice.md, and optionally guide.md, visual.svg and figures/<name>.svg, and the workflow package in workflow/. Without a package, the standard review checks the practice",
+                         "description": "File contents by path in the folder: practice.md, and optionally guide.md, visual.svg, figures/<name>.svg and workflow.ts. Without workflow.ts, the standard review checks the practice",
                          "additionalProperties": {"type": "string", "maxLength": 786432}}}}
             """;
 
@@ -85,7 +85,7 @@ class SavePracticeDraftTool implements McpTool {
                                 + " so that try_practice can run it. A slug that the workspace lacks becomes a draft practice, which no"
                                 + " review selects. A draft takes the folder as its next version. For a practice in use, the folder"
                                 + " becomes a version beside the current one, and reviews keep the current one. The folder replaces the"
-                                + " whole version: a folder without workflow/ saves a practice without its package. Saving the same files"
+                                + " whole version: a folder without workflow.ts saves a practice without its package. Saving the same files"
                                 + " again gives the same version. Nobody is reviewed and no model is called. Check the folder first with"
                                 + " check_practice_files. Then use try_practice, publish_practice and use_practice_version."
                                 + " export_practice shows the folder of an existing practice, such as one of the same kind. Undo a"

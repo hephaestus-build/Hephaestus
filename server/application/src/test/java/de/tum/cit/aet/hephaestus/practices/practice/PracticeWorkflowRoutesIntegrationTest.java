@@ -1,7 +1,11 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDraftDTO;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
@@ -33,6 +37,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.test.web.reactive.server.WebTestClient.ResponseSpec;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** The routes behind the workflow of a practice: read it, save a draft, publish it, use it and go back. */
 class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
@@ -41,6 +46,9 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ReviewIntegrationData data;
+
+    @Autowired
+    RuntimeClient runtimeClient;
 
     @Autowired
     PracticeFiles files;
@@ -63,6 +71,9 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
         scenario = data.scenario();
         slug = scenario.practice().getSlug();
         first = id(slug);
+        doReturn(JsonMapper.shared().readTree("{\"graph\":{\"name\":\"Hand-off\",\"roles\":{}},\"dependencies\":[]}"))
+                .when(runtimeClient)
+                .compile(anyLong(), anyLong(), anyString(), anyString());
     }
 
     @Test

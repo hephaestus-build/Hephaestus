@@ -171,6 +171,26 @@ class EvidenceServiceTest {
         assertThat(stored.get().orElseThrow().expiresAt()).isEqualTo(now.plus(Duration.ofDays(30)));
     }
 
+    /** The proof of a Slack channel ends after a minute. Each later use asks for the access again. */
+    @Test
+    void shouldKeepASavedCaseLongerThanTheFirstProofAndRemoveItWithTheCase() {
+        var admin = new PinnedSources.Access(7, 3, "calibration", review.toString(), 1, "OPERATIONAL");
+        prepare(admin, now.plusSeconds(60));
+        var pin = evidence.saveCase(admin, review, 4, "a");
+        assertThat(stored.get().orElseThrow().expiresAt()).isEqualTo(now.plus(Duration.ofDays(30)));
+        var later = new EvidenceService(
+                sources, index, objects, fence, Clock.fixed(now.plus(Duration.ofDays(29)), ZoneOffset.UTC));
+        var query = body(pin).required("query");
+        assertThat(later.readCase(admin, review, pin, query).at("/pages/0/text").asString())
+                .isEqualTo("old");
+        when(sources.permits(any(), eq("4"), eq("a"), eq(List.of("origin")))).thenReturn(false);
+        assertThatThrownBy(() -> later.readCase(admin, review, pin, query)).isInstanceOf(SecurityException.class);
+
+        stored.set(Optional.empty());
+        evidence.removeCase(7, review, 4);
+        verify(index).retireRequests(7, List.of(EvidenceKeys.request(review, 4)));
+    }
+
     @Test
     void shouldRecheckSavedEvidenceForTheSameOwnerAndSource() {
         var admin = new PinnedSources.Access(7, 3, "calibration", review.toString(), 1, "OPERATIONAL");

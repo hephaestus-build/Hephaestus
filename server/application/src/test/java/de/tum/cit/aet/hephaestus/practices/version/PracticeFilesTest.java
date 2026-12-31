@@ -310,26 +310,22 @@ class PracticeFilesTest extends BaseUnitTest {
         var written = files.write(document, workflow);
         var read = files.read("a-practice", written);
 
-        assertThat(written).containsKeys("workflow.ts", "prompts/check.ts");
+        assertThat(written).containsKey("workflow.ts");
         assertThat(read.problems()).isEmpty();
         assertThat(read.document()).isEqualTo(document);
         assertThat(read.workflow()).isEqualTo(workflow);
     }
 
     @Test
-    void shouldRefuseAPackageWithoutItsWorkflowOrWithAnotherFile() {
+    void shouldRefuseAFileBesideTheWorkflow() {
         var document = offered().getFirst().definition();
-        var incomplete = files.write(document, new FolderWorkflow("a-practice", "a-practice", PACKAGE));
-        incomplete.remove("workflow.ts");
-        assertThat(problems(incomplete))
-                .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::message)
-                .containsExactly(tuple("workflow.ts", "Add workflow.ts."));
-
-        var stray = files.write(document, new FolderWorkflow("a-practice", "a-practice", PACKAGE));
-        stray.put("prompts/README.md", "Read me.");
-        assertThat(problems(stray))
-                .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::code)
-                .containsExactly(tuple("prompts/README.md", "UNKNOWN_FILE"));
+        for (var path : List.of("prompts/README.md", "lib/check.ts", "workflow/workflow.ts")) {
+            var stray = files.write(document, new FolderWorkflow("a-practice", "a-practice", PACKAGE));
+            stray.put(path, "export {};");
+            assertThat(problems(stray))
+                    .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::code)
+                    .containsExactly(tuple(path, "UNKNOWN_FILE"));
+        }
     }
 
     /** The text has only quotes and line ends, the longest that JSON requires for a practice that can be saved. */
