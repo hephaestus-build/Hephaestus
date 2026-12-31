@@ -106,7 +106,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         child.setParentIssue(foreignParent);
         issues.save(child);
         var unreadableParent = new GHIssue();
-        unreadableParent.setFullDatabaseId(BigInteger.valueOf(foreignParent.getNativeId()));
+        unreadableParent.setFullDatabaseId(BigInteger.valueOf(Objects.requireNonNull(foreignParent.getNativeId())));
         unreadableParent.setNumber(foreignParent.getNumber());
         childNode.setParent(unreadableParent);
         int unreadable =
@@ -264,7 +264,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
     private static GHIssue node(Issue issue, String repositoryPath) {
         var node = new GHIssue();
-        node.setFullDatabaseId(BigInteger.valueOf(issue.getNativeId()));
+        node.setFullDatabaseId(BigInteger.valueOf(Objects.requireNonNull(issue.getNativeId())));
         node.setNumber(issue.getNumber());
         var repository = new GHRepository();
         repository.setNameWithOwner(repositoryPath);

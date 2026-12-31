@@ -432,7 +432,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
     private void declined() {
         assertThat(jdbc.update(
-                        "UPDATE github_installation SET status = 'DECLINED', decided_at = now() WHERE installation_id = ?",
+                        "UPDATE github.installation SET status = 'DECLINED', decided_at = now() WHERE installation_id = ?",
                         installationId))
                 .isEqualTo(1);
     }

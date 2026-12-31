@@ -301,10 +301,14 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         assertThat(blockerIssueIds(foreign)).containsExactly(foreignMarker.getId());
         assertThat(blockerIssueIds(correct)).containsExactly(correctMarker.getId());
         assertThat(blockerIssueIds(sibling)).containsExactly(siblingMarker.getId());
-        assertThat(issues.findById(sibling.getNativeId())).isEmpty();
+        assertThat(issues.findById(Objects.requireNonNull(sibling.getNativeId())))
+                .isEmpty();
         var service = service(Map.of(
                 "target", page(nativeId + 1, node(targetPath, incomingNativeId, 7, List.of())),
-                "sibling", page(nativeId + 2, node(siblingPath, sibling.getNativeId(), 7, List.of()))));
+                "sibling",
+                        page(
+                                nativeId + 2,
+                                node(siblingPath, Objects.requireNonNull(sibling.getNativeId()), 7, List.of()))));
 
         service.syncDependenciesForScope(workspace.getId());
         var foreignBlockers = blockerIssueIds(foreign);
@@ -343,22 +347,24 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         var correct = issue(blockerRepository, incomingNativeId, 8);
         var source = issue(sourceRepository, nativeId + 10, 7);
         var sibling = issue(siblingRepository, nativeId + 12, 9);
-        assertThat(issues.findById(source.getNativeId())).isEmpty();
-        assertThat(issues.findById(sibling.getNativeId())).isEmpty();
+        assertThat(issues.findById(Objects.requireNonNull(source.getNativeId())))
+                .isEmpty();
+        assertThat(issues.findById(Objects.requireNonNull(sibling.getNativeId())))
+                .isEmpty();
         var service = service(Map.of(
                 "source",
                 page(
                         nativeId,
                         node(
                                 sourcePath,
-                                source.getNativeId(),
+                                Objects.requireNonNull(source.getNativeId()),
                                 7,
                                 List.of(
                                         blocker(blockerPath, blockerRepository.getNativeId(), incomingNativeId, 8),
                                         blocker(
                                                 siblingPath,
                                                 siblingRepository.getNativeId(),
-                                                sibling.getNativeId(),
+                                                Objects.requireNonNull(sibling.getNativeId()),
                                                 9))))));
 
         service.syncDependenciesForScope(workspace.getId());

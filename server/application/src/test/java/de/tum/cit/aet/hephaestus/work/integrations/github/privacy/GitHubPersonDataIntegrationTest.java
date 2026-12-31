@@ -1,0 +1,197 @@
+package de.tum.cit.aet.hephaestus.work.integrations.github.privacy;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** Each store finds, exports and erases the rows of one person, and leaves the rows of another person. */
+class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
+    private static final String SERVER = "https://github.com";
+
+    @Autowired
+    private GitHubPersonData personData;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private UserRepository users;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private IdentityProvider provider;
+    private long providerId;
+    private long person;
+    private long other;
+
+    @BeforeEach
+    void storeTheWorkOfTwoPeople() {
+        provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, SERVER)
+                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, SERVER)));
+        providerId = Objects.requireNonNull(provider.getId());
+        person = user();
+        other = user();
+        store(person);
+        store(other);
+    }
+
+    @Test
+    void shouldFindExportAndEraseEachRowOfThePersonOnly() {
+        var scope = new PersonScope(null, List.of(), List.of(person));
+        var others = new PersonScope(null, List.of(), List.of(other));
+        assertThat(personData.named(List.of(person, other))).containsExactlyInAnyOrder(person, other);
+
+        for (var store : personData.stores()) {
+            var selection = store.select(scope);
+            assertThat(selection.rows()).as(store.store()).hasSize(1);
+            assertThat(store.export(selection, scope)).as(store.store()).hasSize(1);
+            assertThat(store.erase(selection, scope)).as(store.store()).isEqualTo(1);
+        }
+
+        assertThat(personData.named(List.of(person, other))).containsExactly(other);
+        for (var store : personData.stores()) {
+            assertThat(store.left(scope).rows()).as(store.store()).isEmpty();
+            assertThat(store.select(others).rows()).as(store.store()).hasSize(1);
+        }
+        for (String table : List.of("comment", "review", "review_comment", "milestone", "issue", "pull_request")) {
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM github." + table + " t WHERE to_jsonb(t)::text LIKE ?",
+                            Long.class,
+                            "%words of " + person + ".%"))
+                    .as("the text in %s", table)
+                    .isZero();
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM github." + table + " t WHERE to_jsonb(t)::text LIKE ?",
+                            Long.class,
+                            "%words of " + other + ".%"))
+                    .as("the text of the other person in %s", table)
+                    .isEqualTo(1);
+        }
+    }
+
+    private long user() {
+        return Objects.requireNonNull(
+                users.saveAndFlush(TestUserFactory.createUser(nativeId(), "person-" + UUID.randomUUID(), provider))
+                        .getId());
+    }
+
+    /** One row for each store of {@link GitHubPersonData}. */
+    private void store(long user) {
+        String words = "words of " + user + ".";
+        long organization = id();
+        long repository = id();
+        long team = id();
+        long milestone = id();
+        long issue = id();
+        long pull = id();
+        long review = id();
+        long thread = id();
+        jdbc.update(
+                "INSERT INTO github.organization (id, native_id, provider_id, login) VALUES (?, ?, ?, ?)",
+                organization,
+                nativeId(),
+                providerId,
+                "org-" + organization);
+        jdbc.update(
+                "INSERT INTO github.organization_member (organization_id, user_id, role) VALUES (?, ?, 'MEMBER')",
+                organization,
+                user);
+        jdbc.update(
+                """
+                INSERT INTO github.repository (id, native_id, provider_id, organization_id, name, name_with_owner,
+                    html_url, visibility, is_archived, is_disabled, is_private)
+                VALUES (?, ?, ?, ?, 'source', ?, ?, 'PUBLIC', false, false, false)
+                """,
+                repository,
+                nativeId(),
+                providerId,
+                organization,
+                "org-" + organization + "/source",
+                SERVER + "/org-" + organization + "/source");
+        jdbc.update(
+                "INSERT INTO github.repository_collaborator (repository_id, user_id, permission) VALUES (?, ?, 'WRITE')",
+                repository,
+                user);
+        jdbc.update(
+                "INSERT INTO github.team (id, native_id, provider_id, organization_id, name) VALUES (?, ?, ?, ?, 'Team')",
+                team,
+                nativeId(),
+                providerId,
+                organization);
+        jdbc.update("INSERT INTO github.team_member (team_id, user_id, role) VALUES (?, ?, 'MEMBER')", team, user);
+        jdbc.update("""
+                INSERT INTO github.milestone (id, native_id, provider_id, repository_id, number, title, state,
+                    creator_id, open_issues_count, closed_issues_count)
+                VALUES (?, ?, ?, ?, 1, ?, 'OPEN', ?, 0, 0)
+                """, milestone, nativeId(), providerId, repository, words, user);
+        jdbc.update("""
+                INSERT INTO github.issue (id, native_id, provider_id, repository_id, number, title, body, state,
+                    is_locked, author_id, closed_by_id)
+                VALUES (?, ?, ?, ?, 1, 'An issue', ?, 'CLOSED', false, ?, ?)
+                """, issue, nativeId(), providerId, repository, words, user, user);
+        jdbc.update("INSERT INTO github.issue_assignee (issue_id, user_id) VALUES (?, ?)", issue, user);
+        jdbc.update("""
+                INSERT INTO github.pull_request (id, native_id, provider_id, repository_id, number, title, body, state,
+                    is_locked, author_id, closed_by_id, merged_by_id)
+                VALUES (?, ?, ?, ?, 2, 'A pull request', ?, 'MERGED', false, ?, ?, ?)
+                """, pull, nativeId(), providerId, repository, words, user, user, user);
+        jdbc.update("INSERT INTO github.pull_request_assignee (pull_request_id, user_id) VALUES (?, ?)", pull, user);
+        // The reviewer whom the person asked is someone else, so that each store has a row of its own.
+        long reviewer = user();
+        jdbc.update("INSERT INTO github.requested_reviewer (pull_request_id, user_id) VALUES (?, ?)", pull, user);
+        jdbc.update("""
+                INSERT INTO github.requested_reviewer (pull_request_id, user_id, requested_by_id, requested_at)
+                VALUES (?, ?, ?, now())
+                """, pull, reviewer, user);
+        jdbc.update("""
+                INSERT INTO github.requested_team (pull_request_id, team_id, requested_by_id, requested_at)
+                VALUES (?, ?, ?, now())
+                """, pull, team, user);
+        jdbc.update(
+                "INSERT INTO github.comment (id, native_id, provider_id, issue_id, author_id, body) VALUES (?, ?, ?, ?, ?, ?)",
+                id(),
+                nativeId(),
+                providerId,
+                issue,
+                user,
+                words);
+        jdbc.update("""
+                INSERT INTO github.review (id, native_id, provider_id, pull_request_id, author_id, state, body,
+                    is_dismissed)
+                VALUES (?, ?, ?, ?, ?, 'COMMENTED', ?, false)
+                """, review, nativeId(), providerId, pull, user, words);
+        jdbc.update("""
+                INSERT INTO github.review_thread (id, native_id, provider_id, pull_request_id, state, resolved_by_id)
+                VALUES (?, ?, ?, ?, 'RESOLVED', ?)
+                """, thread, nativeId(), providerId, pull, user);
+        jdbc.update("""
+                INSERT INTO github.review_comment (id, native_id, provider_id, pull_request_id, review_id, thread_id,
+                    author_id, body, line, original_line)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1)
+                """, id(), nativeId(), providerId, pull, review, thread, user, words);
+    }
+
+    private long id() {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT nextval('public.tool_row_id_seq')", Long.class));
+    }
+
+    private static long nativeId() {
+        return ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+    }
+}

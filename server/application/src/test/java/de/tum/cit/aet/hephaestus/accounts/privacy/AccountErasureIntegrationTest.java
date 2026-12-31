@@ -2805,7 +2805,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         // GitHub App installations: the target's own that no admin adopted, the target's adopted one, a decision
         // that the target made as an admin, and another person's own.
         String installationRow = """
-            INSERT INTO github_installation
+            INSERT INTO github.installation
               (installation_id, account_id, account_login, account_type, status, received_at, decided_by_account_id)
             VALUES (?, ?, ?, ?, ?, now(), ?)
             """;
@@ -3382,19 +3382,19 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         .getStatus())
                 .isEqualTo(Account.Status.DELETED);
         assertThat(jdbc.queryForList(
-                        "SELECT installation_id FROM github_installation WHERE installation_id BETWEEN 991001"
+                        "SELECT installation_id FROM github.installation WHERE installation_id BETWEEN 991001"
                                 + " AND 991004 ORDER BY installation_id",
                         Long.class))
                 .as("the target's unadopted installation goes; the adopted one and another person's stay")
                 .containsExactly(991002L, 991003L, 991004L);
         assertThat(jdbc.queryForObject(
-                        "SELECT decided_by_account_id IS NULL AND status = 'DECLINED' FROM github_installation"
+                        "SELECT decided_by_account_id IS NULL AND status = 'DECLINED' FROM github.installation"
                                 + " WHERE installation_id = 991003",
                         Boolean.class))
                 .isTrue();
         assertThat(jdbc.queryForObject(
                         "SELECT account_login IS NULL AND account_id IS NULL AND status = 'ADOPTED'"
-                                + " FROM github_installation WHERE installation_id = 991002",
+                                + " FROM github.installation WHERE installation_id = 991002",
                         Boolean.class))
                 .as("the target's adopted installation keeps only what stops a replay")
                 .isTrue();

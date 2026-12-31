@@ -42,12 +42,14 @@ public class WorkspaceScopedTables {
             "workspace_slug_history",
             "workspace_slug_reservation",
             // GitHub App installations before an instance admin decides whether they get a workspace
-            "github_installation",
+            "github.installation",
             "user",
             // Synced upstream identity (workspace linked separately via FK)
             "organization",
+            "github.organization",
             "identity_provider",
             "issue_type",
+            "github.issue_type",
             // accounts.auth (ADR 0017) — identity is user/system-scoped, not workspace-scoped.
             // Account ↔ Workspace association lives on membership, not these tables.
             "account",
@@ -108,7 +110,7 @@ public class WorkspaceScopedTables {
             "database_restore",
             // How far the next webhook redelivery run reads back in the delivery list of the instance's one GitHub
             // App; no tenant dimension exists
-            "github_webhook_redelivery_position",
+            "github.webhook_redelivery_position",
             // The rollouts of this instance; no tenant dimension exists
             "release_activation",
             // Event ids and step names; each row is owned by its provider event and deleted with it.
@@ -163,6 +165,30 @@ public class WorkspaceScopedTables {
             "commit_pull_request",
             "deleted_item",
             "git_commit",
+            "github.comment",
+            "github.deleted_item",
+            "github.issue",
+            "github.issue_assignee",
+            "github.issue_blocking",
+            "github.issue_label",
+            "github.label",
+            "github.milestone",
+            "github.organization_member",
+            "github.pull_request",
+            "github.pull_request_assignee",
+            "github.pull_request_closing_issue",
+            "github.pull_request_commit",
+            "github.pull_request_label",
+            "github.repository",
+            "github.repository_collaborator",
+            "github.requested_reviewer",
+            "github.requested_team",
+            "github.review",
+            "github.review_comment",
+            "github.review_thread",
+            "github.team",
+            "github.team_member",
+            "github.team_repository",
             "gitlab.approval",
             "gitlab.deleted_item",
             "gitlab.discussion",
