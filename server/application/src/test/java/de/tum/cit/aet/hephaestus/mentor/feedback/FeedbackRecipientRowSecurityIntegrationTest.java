@@ -258,7 +258,7 @@ class FeedbackRecipientRowSecurityIntegrationTest {
                 VALUES (%1$d, 'recipient-rows', 'Recipient rows', 'recipient-rows', 'ORG', 'ACTIVE');
                 INSERT INTO identity_provider (id, type, server_url)
                 VALUES (%2$d, 'GITHUB', 'https://recipient-rows.example.test');
-                INSERT INTO item (id, workspace_id, kind, source_id) VALUES (%1$d, %1$d, 'scm.pull_request', 42);
+                INSERT INTO item (id, workspace_id, kind, source_tool, source_id) VALUES (%1$d, %1$d, 'scm.pull_request', 'GITHUB', 42);
                 """.formatted(WORKSPACE, PROVIDER));
         return database;
     }

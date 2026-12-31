@@ -266,9 +266,19 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                 null,
                 Long.MAX_VALUE,
                 "SLACK");
+        var detached = new ItemRef(
+                original.workspaceId(),
+                original.itemId(),
+                ThreadEvents.THREAD,
+                original.sourceId(),
+                null,
+                null,
+                "SLACK");
         assertThat(source.permits(original, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
         assertThat(source.permits(other, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isFalse();
+        assertThat(source.permits(detached, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
         assertThat(references.references(original.workspaceId(), fixture.secondAccountId(), List.of(other)))
                 .isEmpty();

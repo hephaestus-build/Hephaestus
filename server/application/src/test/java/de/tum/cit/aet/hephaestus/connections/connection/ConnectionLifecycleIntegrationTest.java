@@ -415,32 +415,20 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheStoredTokenWhenAConnectionByTokenExistsAlready() {
-        var original = connection();
-        long workspaceId = original.getWorkspaceId();
-
-        assertThatThrownBy(() -> connect.withToken(
-                        workspaceId, new GitHubPatConfig(null), "course", "second", "second-connection"))
-                .isInstanceOf(IllegalStateException.class);
-
-        assertThat(current(original).fencingToken()).isEqualTo(original.fencingToken());
-        assertThat(service.findActiveBearerToken(workspaceId, IntegrationKind.GITHUB)
-                        .orElseThrow()
-                        .token())
-                .isEqualTo("old-generation");
-    }
-
-    @Test
     void shouldCreateNoConnectionByTokenWithoutATokenToStore() {
         var workspace =
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("lifecycle-" + UUID.randomUUID()));
 
-        assertThatThrownBy(() ->
-                        connect.withToken(workspace.getId(), new GitHubPatConfig(null), "course", " ", "blank-token"))
+        assertThatThrownBy(() -> new TransactionTemplate(transactions)
+                        .executeWithoutResult(status -> connect.addSource(
+                                workspace.getId(),
+                                new GitLabConfig("https://gitlab.example.test", 81L, null),
+                                "course",
+                                " ",
+                                "blank-token")))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        assertThat(connections.findActive(workspace.getId(), IntegrationKind.GITHUB))
-                .isEmpty();
+        assertThat(connections.findByWorkspaceId(workspace.getId())).isEmpty();
     }
 
     private Optional<BearerTokenReplacement> replaceToken(

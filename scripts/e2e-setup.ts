@@ -338,50 +338,49 @@ export async function seedIdentity(
 	}
 }
 
-async function ensureWorkspace(
+export async function ensureWorkspace(
 	api: Api,
-	config: Config,
+	config: Pick<Config, "pat" | "provider" | "workspaceSlug">,
 	accountLogin: string,
 	scmOrigin: string,
 ): Promise<JsonObject> {
-	let workspace = array(await api("GET", "/workspaces"), "workspaces").find(
-		(entry) => entry.workspaceSlug === config.workspaceSlug,
-	);
-	if (workspace) {
-		if (
-			typeof workspace.accountLogin !== "string" ||
-			workspace.accountLogin.toLowerCase() !== accountLogin.toLowerCase() ||
-			workspace.providerType !== config.provider.toUpperCase()
-		) {
-			throw new Error("workspace slug belongs to a different SCM account or provider");
-		}
-		if (config.provider === "gitlab") {
-			const detail = object(await api("GET", `/workspaces/${config.workspaceSlug}`), "workspace");
-			if (
-				typeof detail.serverUrl !== "string" ||
-				detail.serverUrl.replace(/\/$/u, "") !== scmOrigin
-			) {
-				throw new Error("workspace slug belongs to a different SCM server");
-			}
-		}
-	} else {
+	const find = async () =>
+		array(await api("GET", "/workspaces"), "workspaces").find(
+			(entry) => entry.workspaceSlug === config.workspaceSlug,
+		);
+	let workspace = await find();
+	if (!workspace) {
 		if (config.provider === "github") {
 			throw new Error("Install the GitHub App and adopt the installation before running setup.");
 		}
 		await api("POST", "/workspaces", {
 			workspaceSlug: config.workspaceSlug,
 			displayName: "E2E Practice Detection",
-			accountLogin,
-			kind: config.provider.toUpperCase(),
-			accessToken: config.pat,
-			serverUrl: scmOrigin,
 		});
-		workspace = array(await api("GET", "/workspaces"), "workspaces").find(
-			(entry) => entry.workspaceSlug === config.workspaceSlug,
-		);
+		workspace = await find();
 	}
 	if (!workspace) {
 		throw new Error("workspace create/lookup failed");
+	}
+	const path = `/workspaces/${config.workspaceSlug}/connections`;
+	const connection = array(await api("GET", path), "connections").find(
+		(entry) => entry.kind === config.provider.toUpperCase() && entry.state === "ACTIVE",
+	);
+	if (!connection) {
+		if (config.provider === "github") {
+			throw new Error("Connect the GitHub App installation to the workspace before running setup.");
+		}
+		await api("POST", path, {
+			kind: "GITLAB",
+			accessToken: config.pat,
+			groupPath: accountLogin,
+			serverUrl: scmOrigin,
+		});
+	} else if (
+		typeof connection.displayName !== "string" ||
+		connection.displayName.toLowerCase() !== accountLogin.toLowerCase()
+	) {
+		throw new Error("workspace slug belongs to a different SCM account");
 	}
 	return workspace;
 }

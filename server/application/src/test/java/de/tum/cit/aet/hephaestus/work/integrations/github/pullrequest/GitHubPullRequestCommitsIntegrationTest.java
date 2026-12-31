@@ -987,7 +987,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     private ItemRef item(long workspaceId, PullRequest pullRequest) {
         long id = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO item(workspace_id, kind, source_id, created_at) VALUES (?, 'scm.pull_request', ?, now())
+                INSERT INTO item(workspace_id, kind, source_tool, source_id, created_at) VALUES (?, 'scm.pull_request', 'GITHUB', ?, now())
                 RETURNING id
                 """, Long.class, workspaceId, pullRequest.getId()));
         return new ItemRef(workspaceId, id, ScmItemEvents.PULL_REQUEST, pullRequest.getId(), null);

@@ -89,7 +89,7 @@ describe("GitHub App setup page", () => {
 		const bodies = serveClaim({ outcome: "AWAITING_APPROVAL" });
 		server.use(
 			unauthenticatedUser,
-			http.get("*/workspaces/providers", () =>
+			http.get("*/api/tools", () =>
 				HttpResponse.json({ available: [], creationPolicy: "ADMIN_ONLY" }),
 			),
 		);

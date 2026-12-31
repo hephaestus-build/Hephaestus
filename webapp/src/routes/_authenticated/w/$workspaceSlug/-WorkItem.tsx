@@ -157,7 +157,7 @@ export function WorkItem({
 		if (!query.isFetchedAfterMount) {
 			return { status: "loading" };
 		}
-		const { item, asOf, revision, relations, outcome, history, omitted, results } = opened;
+		const { item, asOf, revision, relations, outcome, history, earlier, results } = opened;
 		const discussion = isOwnItem(opened) ? undefined : opened.discussion;
 		const native = isAvailableReference(item.reference)
 			? contentOf(opened, artwork, panel ? 3 : 2)
@@ -177,7 +177,7 @@ export function WorkItem({
 						events={history}
 						discussions={matches ? native?.discussions : undefined}
 						historyDetails={native?.historyDetails}
-						omitted={omitted}
+						earlier={earlier}
 					/>
 				) : undefined,
 			status: "ready",

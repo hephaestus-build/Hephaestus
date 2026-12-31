@@ -289,8 +289,17 @@ erDiagram
         TIMESTAMPTZ removed_at
         BIGINT source_provider_id
         BIGINT source_native_id
-        BIGINT connection_id FK
-        VARCHAR(48) source_tool FK
+        VARCHAR(48) source_tool UK
+        BOOLEAN listed FK,UK "NOT NULL"
+        TEXT title
+        VARCHAR(255) reference
+        TEXT url
+        VARCHAR(48) status
+        VARCHAR(16) checks
+        TIMESTAMPTZ opened_at
+        TIMESTAMPTZ ended_at
+        TIMESTAMPTZ last_event_at
+        BIGINT listed_parent_id FK
     }
 
     ItemEvent {
@@ -310,6 +319,16 @@ erDiagram
         VARCHAR(24) stop_reason
         TIMESTAMPTZ pin_due_at
         TIMESTAMPTZ recorded_at "NOT NULL"
+    }
+
+    ItemPerson {
+        BIGINT id PK
+        BIGINT item_id FK,UK "NOT NULL"
+        BIGINT workspace_id FK "NOT NULL"
+        BOOLEAN listed FK "NOT NULL"
+        BIGINT user_id FK,UK "NOT NULL"
+        VARCHAR(16) role UK "NOT NULL"
+        TIMESTAMPTZ since UK
     }
 
     Label {
@@ -760,13 +779,15 @@ erDiagram
     User ||--o{ IssueComment : commented_on
     IdentityProvider ||--o{ IssueComment : commented_on
     Organization ||--o{ IssueType : has
-    Connection ||--o{ Item : has
-    Item ||--o{ Item : references
+    Item ||--o{ Item : listed_parent_id
+    Item ||--o{ Item : parent_id
     Workspace ||--o{ Item : has
     User ||--o{ ItemEvent : has
     Item ||--o{ ItemEvent : has
     Account ||--o{ ItemEvent : references
     Workspace ||--o{ ItemEvent : has
+    Item ||--o{ ItemPerson : has
+    User ||--o{ ItemPerson : has
     Repository ||--o{ Label : labeled
     IdentityProvider ||--o{ Label : labeled
     Repository ||--o{ Milestone : has

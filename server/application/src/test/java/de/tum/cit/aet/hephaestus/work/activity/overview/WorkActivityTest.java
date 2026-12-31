@@ -35,7 +35,7 @@ class WorkActivityTest {
     private static final Instant TO = Instant.parse("2026-12-28T00:00:00Z");
     private static final LocalDate START = LocalDate.parse("2026-12-21");
     private static final LocalDate END = LocalDate.parse("2026-12-28");
-    private static final WorkActivity.Filter EVERYTHING = new WorkActivity.Filter(null, null);
+    private static final WorkActivity.Filter EVERYTHING = new WorkActivity.Filter(null, null, null);
 
     private final PersonKeys keys = mock();
     private final WorkTypes types = mock();
@@ -94,7 +94,7 @@ class WorkActivityTest {
 
         // A question about one tool has no gap in another one.
         var pulls = Set.of(new WorkTypes.Type(IntegrationKind.GITHUB, new ItemKind("scm.pull_request")));
-        assertThat(read(new WorkActivity.Filter(pulls, null), chat, code).incomplete())
+        assertThat(read(new WorkActivity.Filter(pulls, null, null), chat, code).incomplete())
                 .isEmpty();
     }
 

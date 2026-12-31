@@ -171,6 +171,7 @@ public class ReviewIntegrationData {
         var item = new Item();
         item.setWorkspaceId(workspace.getId());
         item.setKind(kind);
+        item.setSourceTool(WorkspaceTestFixtures.toolOf(kind.value()));
         item.setSourceId(sourceId);
         item.setCreatedAt(Instant.now().minusSeconds(3600));
         items.saveAndFlush(item);
@@ -195,7 +196,9 @@ public class ReviewIntegrationData {
     public Scenario onOtherWork(Scenario s, ItemKind kind, long sourceId, @Nullable Long connectionId) {
         var item = new Item();
         item.setConnectionId(connectionId);
-        if (connectionId != null) {
+        if (connectionId == null) {
+            item.setSourceTool(WorkspaceTestFixtures.toolOf(kind.value()));
+        } else {
             item.setSourceTool(jdbc.sql("SELECT kind FROM connection WHERE workspace_id=:ws AND id=:id")
                     .param("ws", s.workspace().getId())
                     .param("id", connectionId)
@@ -207,6 +210,14 @@ public class ReviewIntegrationData {
         item.setSourceId(sourceId);
         item.setCreatedAt(Instant.now().minusSeconds(3600));
         items.saveAndFlush(item);
+        if (connectionId != null) {
+            jdbc.sql("SELECT item_connect(:ws, :item, :connection)")
+                    .param("ws", s.workspace().getId())
+                    .param("item", item.getId())
+                    .param("connection", connectionId)
+                    .query(Boolean.class)
+                    .single();
+        }
         return new Scenario(s.workspace(), s.account(), s.practice(), item);
     }
 

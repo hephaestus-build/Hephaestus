@@ -790,7 +790,7 @@ export function workDetail(world: World, item: WorldItem): AdmittedWorkDetail {
 		asOf: world.now,
 		item: admittedItem(world, item),
 		history: shown.map((event) => occurrence(world, item, event)),
-		omitted: events.length - shown.length,
+		earlier: events.length > shown.length,
 		relations,
 		outcome: review?.outcome,
 		results: review?.results,
