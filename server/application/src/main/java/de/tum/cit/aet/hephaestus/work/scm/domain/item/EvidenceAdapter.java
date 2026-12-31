@@ -65,9 +65,9 @@ class EvidenceAdapter implements Evidence, ActionTargets {
     }
 
     @Override
-    public Optional<Place> place(long workspaceId, long itemId, String version, @Nullable String baseVersion) {
+    public Optional<Evidence.Place> place(long workspaceId, long itemId, String version, @Nullable String baseVersion) {
         return monitored(workspaceId, itemId)
-                .map(found -> new Place(
+                .map(found -> new Evidence.Place(
                         Objects.requireNonNull(found.item().connectionId()),
                         found.manifest().kind().name(),
                         found.serverUrl(),

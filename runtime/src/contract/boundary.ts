@@ -234,6 +234,19 @@ export interface Java {
 		},
 		Delivery
 	>;
+	// What a work session can do on its item now, as the integrations declare it. What Java fills in itself is
+	// not an input here. `own` names the earlier actions of Hephaestus that the action can address.
+	offers: Pair<
+		{ owner: Durable },
+		{
+			offers: readonly {
+				name: string;
+				words: string;
+				inputs: readonly { name: string; words: string; required: boolean }[];
+				own: readonly { key: string; name: string; at: string }[];
+			}[];
+		}
+	>;
 	// Another look: a review of one revision with a question. The work session never runs it.
 	// A refusal carries its reason in words for the model.
 	review: Pair<

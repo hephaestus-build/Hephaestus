@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ItemPlans {
     private final PlanLock locks;
     private final ItemNumberRepository numbers;
+    private final ItemNewsRepository newsRows;
     private final PlanProblemRepository problemRows;
     private final PlanEntryRepository entryRows;
     private final PlanAdviceRepository adviceRows;
@@ -103,7 +104,44 @@ public class ItemPlans {
 
     @Transactional
     public long reviewStarted(long workspaceId, long itemId, String id) {
-        return locks.lock(workspaceId, itemId).arrive(id, "review started", List.of(), Stops.NEVER, null);
+        return locks.lock(workspaceId, itemId).arrive(id, PlanLock.STARTED_REVIEW, List.of(), Stops.NEVER, null);
+    }
+
+    /** A review ended. Its results are in the plan already, because each run gives them when it closes. */
+    @Transactional
+    public long reviewEnded(long workspaceId, long itemId, String id) {
+        return locks.lock(workspaceId, itemId).arrive(id, PlanLock.ENDED_REVIEW, List.of(), Stops.NEVER, null);
+    }
+
+    /**
+     * A person asked for a review in a comment, and it ended or none started. The work session decides whether and how
+     * it answers.
+     *
+     * @param answered the server answers now with a fixed text, so the session has nothing to decide
+     */
+    @Transactional
+    public long asked(long workspaceId, long itemId, String id, String thread, String what, boolean answered) {
+        return locks.lock(workspaceId, itemId)
+                .arrive(id, what, List.of(Touch.thread(thread)), answered ? Stops.NEVER : Stops.ONCE, null);
+    }
+
+    /** No text answers the comment that asked. The plan keeps why. */
+    @Transactional
+    public long unanswered(long workspaceId, long itemId, String id, String thread, String why) {
+        return locks.lock(workspaceId, itemId)
+                .arrive(
+                        "unanswered:" + id,
+                        "the comment gets no answer: " + why,
+                        List.of(Touch.thread(thread)),
+                        Stops.NEVER,
+                        null);
+    }
+
+    /** Whether the item has this piece of news. */
+    @Transactional(readOnly = true)
+    public boolean has(long workspaceId, long itemId, String id) {
+        locks.bind(workspaceId);
+        return newsRows.numberOf(workspaceId, itemId, id).isPresent();
     }
 
     /**

@@ -2837,13 +2837,14 @@ CREATE TABLE public.send_intent (
     covers text[] NOT NULL,
     depends_on text[] NOT NULL,
     seen bigint NOT NULL,
+    parts text[] NOT NULL DEFAULT '{}',
     state varchar(16) NOT NULL
         CONSTRAINT ck_send_intent_state CHECK (state IN ('SAVED', 'ATTEMPTING', 'CONFIRMED', 'NOT_ATTEMPTED', 'FAILED', 'UNCERTAIN')),
     reason text,
     receipt text,
     PRIMARY KEY (item_id, intent_key),
     CONSTRAINT uk_send_intent_key UNIQUE (workspace_id, intent_key),
-    CONSTRAINT ck_send_intent_reason CHECK (reason IS NULL OR state = 'FAILED'),
+    CONSTRAINT ck_send_intent_reason CHECK (reason IS NULL OR state IN ('FAILED', 'NOT_ATTEMPTED')),
     CONSTRAINT ck_send_intent_receipt CHECK ((receipt IS NOT NULL) = (state = 'CONFIRMED')),
     CONSTRAINT sfk_send_intent_head FOREIGN KEY (item_id, workspace_id)
         REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE
@@ -3273,8 +3274,12 @@ $emergency_stop$;
         <rollback><sql>SELECT 1</sql></rollback>
     </changeSet>
     <changeSet id="1798604671463-24" author="hephaestus">
-        <comment>A review stores results and writes no feedback, so the outcome of that step has no reader.</comment>
-        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.review DROP COLUMN feedback_writing</sql>
+        <comment>A review stores results. It writes and posts no feedback, so the outcome of that step has no reader, and the events that waited for it have no listener.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.review DROP COLUMN feedback_writing;
+DELETE FROM public.event_publication WHERE listener_id ~ '\.(CommandAnswers|FeedbackThreadResolver|ReviewJobCompletionService)\.';
+]]></sql>
         <rollback><stop>Restore the verified pre-upgrade database backup.</stop></rollback>
     </changeSet>
     <changeSet id="1798604671463-15" author="hephaestus">

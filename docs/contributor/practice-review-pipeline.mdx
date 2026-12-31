@@ -993,26 +993,14 @@ It confirms that summary only if GitLab marks it as internal.
 Line notes stay public in both cases.
 If the command disappears after publication, readback accepts the original reply or a top-level summary and records no command discussion.
 
-If the review posts nothing on the work, `CommandAnswers` answers the comment once.
-It checks after each of these events:
-
-- The review ends.
-- The mentor records a [reason](#one-record-for-each-audience) for the work when it ends a request or refuses an event.
-- Feedback of the review for the work is withheld, or the reason for that changes.
-
-Each check runs after the commit of its event, so the last one sees the others.
-There is no answer before the review has ended, and none while the record of the work is open.
-The answer does not wait for a record for a person.
-
-There is also no answer while feedback for the work is ready, posted, unconfirmed, failed or replaced.
-The same applies when the removal of an incorrect mark can still post it.
-
-The key of the reply is the comment, so a second check adds no second answer.
-If the review measured a practice, the answer says that the review has ended and tells the author where to check for feedback.
-The same words cover every reason that prevented Hephaestus from writing on the work.
+A review posts no answer. `CommentRequests` keeps the comment as news in the feedback plan of the work.
+The work session decides what it says to the person who asked, also that it says nothing.
+If the comment has an answer when the review ends, the session gets no such news.
 
 `ReviewCommandListener` makes the request. If no review starts, it tells the mentor (`ReviewEnded.notStarted`) a reason that everybody may read.
-The mentor then queues the reply, and there is no feedback record.
+The answer is then a fixed text and needs no model. It is a send of the work session and has its receipt in the plan.
+The key of the send is the comment, so a second delivery of the comment adds no second answer.
+If no send is allowed, the plan keeps the reason.
 
 One comment can arrive twice at once. The listener reports no refusal when the comment already started a review.
 

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks;
+import de.tum.cit.aet.hephaestus.mentor.together.OnWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
@@ -31,7 +32,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @RequiredArgsConstructor
 class WorkCallbacks implements SessionCallbacks {
     private static final String OWNER = "session:";
-    private static final String KIND = "work:";
+    private static final String ITEM = "work:";
 
     private final Members members;
     private final Clock clock;
@@ -39,6 +40,7 @@ class WorkCallbacks implements SessionCallbacks {
     private final SessionCalls calls;
     private final AnotherLook reviews;
     private final BoardFeedbackDesk boards;
+    private final OnWork work;
     private final TransactionTemplate transactions;
 
     @Override
@@ -50,7 +52,7 @@ class WorkCallbacks implements SessionCallbacks {
     private record Held(@Nullable Long requester, ServingAnswer.Go go) {}
 
     private Held hold(long workspace, String session) {
-        var asked = boards.requester(workspace, Long.parseLong(session.substring(KIND.length())))
+        var asked = boards.requester(workspace, Long.parseLong(session.substring(ITEM.length())))
                 .orElse(null);
         Long requester = asked == null ? null : asked.accountId();
         if (asked != null && (requester == null || !asked.current())) throw new SecurityException();
@@ -81,6 +83,12 @@ class WorkCallbacks implements SessionCallbacks {
         long workspace = b.workspace();
         String session = session(b);
         if (op.equals("review")) return review(workspace, session, body);
+        if (op.equals("offers")) return offers(workspace, session);
+        if (op.equals("together") && body.path("op").asString("").equals("say")) {
+            // The tool can answer slowly, so no transaction stays open meanwhile.
+            transactions.executeWithoutResult(status -> hold(workspace, session));
+            work.refresh(workspace, item(session));
+        }
         return calls.invoke(
                 new SessionCalls.Caller(
                         workspace,
@@ -93,6 +101,33 @@ class WorkCallbacks implements SessionCallbacks {
 
     private static String session(Binding b) {
         return b.owner().substring(OWNER.length());
+    }
+
+    private static long item(String session) {
+        return Long.parseLong(session.substring(ITEM.length()));
+    }
+
+    /** What the integration of the item lets Hephaestus do there now. */
+    private JsonNode offers(long workspace, String session) {
+        transactions.executeWithoutResult(status -> hold(workspace, session));
+        var answer = JsonNodeFactory.instance.objectNode();
+        var offers = answer.putArray("offers");
+        for (var offer : work.offers(workspace, item(session))) {
+            var one = offers.addObject().put("name", offer.name()).put("words", offer.words());
+            var inputs = one.putArray("inputs");
+            offer.inputs()
+                    .forEach(input -> inputs.addObject()
+                            .put("name", input.name())
+                            .put("words", input.words())
+                            .put("required", input.required()));
+            var own = one.putArray("own");
+            offer.own()
+                    .forEach(earlier -> own.addObject()
+                            .put("key", earlier.key())
+                            .put("name", earlier.name())
+                            .put("at", earlier.at().toString()));
+        }
+        return answer;
     }
 
     /** Only the address of the session names its item. */

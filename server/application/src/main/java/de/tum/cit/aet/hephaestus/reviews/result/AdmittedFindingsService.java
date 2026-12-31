@@ -1,15 +1,25 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings;
 import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
 import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BinaryOperator;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +59,64 @@ class AdmittedFindingsService implements AdmittedFindings {
                                                 quote.getTo()))
                                         .toList()))
                         .toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, Said> newest(long workspaceId, Collection<UUID> problemIds) {
+        if (problemIds.isEmpty()) return Map.of();
+        var order = Comparator.comparing(SightingRepository.Placed::getOrderedAt)
+                .thenComparing(SightingRepository.Placed::getRecordedAt)
+                .thenComparing(placed -> placed.getReviewId().toString());
+        Map<UUID, SightingRepository.Placed> placed = sightings.findPlaced(workspaceId, problemIds).stream()
+                .collect(Collectors.toMap(
+                        SightingRepository.Placed::getProblemId, Function.identity(), BinaryOperator.maxBy(order)));
+        var ids = placed.values().stream()
+                .map(SightingRepository.Placed::getResultId)
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) return Map.of();
+        Map<UUID, Result> rows = results.findByWorkspaceIdAndIdIn(workspaceId, ids).stream()
+                .collect(Collectors.toMap(Result::getId, Function.identity()));
+        Map<Sighting.Key, Sighting> words = sightings.findByWorkspaceIdAndResultIdIn(workspaceId, ids).stream()
+                .collect(Collectors.toMap(
+                        row -> new Sighting.Key(row.getResultId(), row.getProblemId()), Function.identity()));
+        var quotes = evidence.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(workspaceId, ids);
+        Map<UUID, Said> answer = new HashMap<>();
+        placed.forEach((problem, newest) -> {
+            var result = rows.get(newest.getResultId());
+            var sighting = words.get(new Sighting.Key(newest.getResultId(), problem));
+            if (result == null || sighting == null) return;
+            answer.put(
+                    problem,
+                    new Said(
+                            result.getId(),
+                            result.getReviewId(),
+                            newest.getOrderedAt(),
+                            result.getPracticeId(),
+                            result.getAboutAccountId(),
+                            result.getAboutRole(),
+                            result.isMigratedHistory(),
+                            sighting.isSeen(),
+                            sighting.getSeverity() == null
+                                    ? null
+                                    : sighting.getSeverity().name(),
+                            sighting.getStatement(),
+                            sighting.getExplanation(),
+                            sighting.getNextStep(),
+                            quotes.stream()
+                                    .filter(quote -> result.getId().equals(quote.getResultId())
+                                            && problem.equals(quote.getProblemId())
+                                            && Objects.equals(quote.getItemId(), result.getItemId())
+                                            && quote.getQuote() != null)
+                                    .map(quote -> new Quote(
+                                            quote.getPath(),
+                                            // Line 0 says that the quote has no line in the file.
+                                            Objects.equals(quote.getFrom(), 0) ? null : quote.getFrom(),
+                                            CredentialForm.withoutValues(Objects.requireNonNull(quote.getQuote()))))
+                                    .toList()));
+        });
+        return Map.copyOf(answer);
     }
 
     /** A quote can come from another item, and a line of the old side is not in the file any more. */
