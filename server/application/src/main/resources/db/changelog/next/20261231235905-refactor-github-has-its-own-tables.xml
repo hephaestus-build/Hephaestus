@@ -155,14 +155,15 @@ CREATE INDEX idx_issue_live ON issue (repository_id) WHERE deleted_at IS NULL;
 CREATE FUNCTION github.number_names_one_thing() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
 DECLARE taken boolean;
 BEGIN
+    IF TG_OP = 'UPDATE' THEN IF (OLD.repository_id, OLD.number) = (NEW.repository_id, NEW.number) THEN RETURN NULL; END IF; END IF;
     PERFORM pg_advisory_xact_lock(hashtextextended('github.number:' || NEW.repository_id || ':' || NEW.number, 0));
     IF TG_TABLE_NAME = 'issue' THEN SELECT EXISTS (SELECT FROM github.pull_request w WHERE w.repository_id = NEW.repository_id AND w.number = NEW.number) INTO taken;
     ELSE SELECT EXISTS (SELECT FROM github.issue w WHERE w.repository_id = NEW.repository_id AND w.number = NEW.number) INTO taken; END IF;
     IF taken THEN RAISE EXCEPTION 'The other table of issues and pull requests already has this number' USING ERRCODE = 'unique_violation', CONSTRAINT = 'number_names_one_thing'; END IF;
-    RETURN NEW;
+    RETURN NULL;
 END $$;
-CREATE TRIGGER trg_issue_number_names_one_thing BEFORE INSERT OR UPDATE OF repository_id, number ON issue FOR EACH ROW EXECUTE FUNCTION github.number_names_one_thing();
-CREATE TRIGGER trg_pull_request_number_names_one_thing BEFORE INSERT OR UPDATE OF repository_id, number ON github.pull_request FOR EACH ROW EXECUTE FUNCTION github.number_names_one_thing();
+CREATE TRIGGER trg_issue_number_names_one_thing AFTER INSERT OR UPDATE OF repository_id, number ON issue FOR EACH ROW EXECUTE FUNCTION github.number_names_one_thing();
+CREATE TRIGGER trg_pull_request_number_names_one_thing AFTER INSERT OR UPDATE OF repository_id, number ON github.pull_request FOR EACH ROW EXECUTE FUNCTION github.number_names_one_thing();
 -- GitHub's ids are columns, not keys. An id that an earlier version made from the number or the name is no id.
 ALTER TABLE milestone ALTER COLUMN native_id DROP NOT NULL, DROP CONSTRAINT uq_milestone_provider_native_id;
 UPDATE milestone SET native_id = NULL WHERE native_id <= 0;

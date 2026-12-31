@@ -28,7 +28,7 @@ class StoredTransitionQualificationTest {
             INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
                 VALUES(997112,997112,'GITHUB','997112','ACTIVE','https://github.com','https://github.com',997112,
                     '{"mode":"GITHUB_APP","enabledStreams":[]}');
-            INSERT INTO repository_to_monitor(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
+            INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
                 VALUES(997112,997112,997112,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','repo/w997112',997112);
             """;
 
@@ -132,55 +132,52 @@ class StoredTransitionQualificationTest {
                     SELECT status = 'CANCELLED' AND stop_reason = 'AUTHORITY_CHANGED'
                     FROM review WHERE id = '00000000-0000-4000-8000-000000997103'"""),
             new StoredTransition(
-                    "repository_to_monitor UNPROVEN PENDING -> RESTRICTED PROVEN READERS_LISTED (#4906)",
-                    """
+                    "connected_repository UNPROVEN PENDING -> RESTRICTED PROVEN READERS_LISTED (#4906)", """
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997110,'w997110','W997110','w997110','ORG','ACTIVE');
                         INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
                         VALUES(997110,997110,'GITHUB','997110','ACTIVE','https://github.com','https://github.com',997110,'{"mode":"GITHUB_APP"}');
-                    INSERT INTO repository_to_monitor(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id,
+                    INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id,
                             proof_connection_id,proof_access_generation)
-                        VALUES(997110,997110,997110,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997110',997110,997110,1)""",
-                    """
-                    UPDATE repository_to_monitor
+                        VALUES(997110,997110,997110,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997110',997110,997110,1)""", """
+                    UPDATE github.connected_repository
                     SET proof_generation = proof_generation + 1, readers_synced_at = statement_timestamp(),
                         visibility_class = 'RESTRICTED', proof_state = 'PROVEN', proof_reason = 'READERS_LISTED'
-                    WHERE id = 997110 AND workspace_id = 997110""",
-                    """
+                    WHERE id = 997110 AND workspace_id = 997110""", """
                     SELECT visibility_class = 'RESTRICTED' AND proof_state = 'PROVEN' AND proof_reason = 'READERS_LISTED'
-                    FROM repository_to_monitor WHERE id = 997110"""),
+                    FROM github.connected_repository WHERE id = 997110"""),
             new StoredTransition(
-                    "repository_to_monitor RESTRICTED PROVEN -> UNPROVEN FAILED READERS_NOT_LISTABLE drops its readers (#4906)",
+                    "connected_repository RESTRICTED PROVEN -> UNPROVEN FAILED READERS_NOT_LISTABLE drops its readers (#4906)",
                     """
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997111,'w997111','W997111','w997111','ORG','ACTIVE');
                         INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
                         VALUES(997111,997111,'GITHUB','997111','ACTIVE','https://github.com','https://github.com',997111,'{"mode":"GITHUB_APP"}');
                     INSERT INTO identity_provider(id,type,server_url) VALUES(997111,'GITHUB','https://github-997111.test');
-                    INSERT INTO repository_to_monitor(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id,
+                    INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id,
                             visibility_class,proof_state,proof_reason,readers_synced_at,proof_connection_id,proof_access_generation)
                         VALUES(997111,997111,997111,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997111',997111,'RESTRICTED','PROVEN','READERS_LISTED',now(),997111,1);
-                    INSERT INTO resource_reader(workspace_id,repository_to_monitor_id,provider_id,reader_native_id)
+                    INSERT INTO github.repository_access(workspace_id,connected_repository_id,provider_id,reader_native_id)
                         VALUES(997111,997111,997111,1)""",
                     """
-                    UPDATE repository_to_monitor
+                    UPDATE github.connected_repository
                     SET proof_generation = proof_generation + 1,
                         visibility_class = 'UNPROVEN', proof_state = 'FAILED', proof_reason = 'READERS_NOT_LISTABLE'
                     WHERE id = 997111 AND workspace_id = 997111""",
                     """
                     SELECT visibility_class = 'UNPROVEN' AND proof_state = 'FAILED'
                         AND proof_reason = 'READERS_NOT_LISTABLE'
-                        AND NOT EXISTS (SELECT 1 FROM resource_reader WHERE repository_to_monitor_id = 997111)
-                    FROM repository_to_monitor WHERE id = 997111"""),
+                        AND NOT EXISTS (SELECT 1 FROM github.repository_access WHERE connected_repository_id = 997111)
+                    FROM github.connected_repository WHERE id = 997111"""),
             new StoredTransition(
-                    "repository_to_monitor PENDING -> FAILED CREDENTIAL_REVOKED",
+                    "connected_repository PENDING -> FAILED CREDENTIAL_REVOKED",
                     MONITORED_REPOSITORY,
                     "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE id = 997112",
                     """
                     SELECT visibility_class = 'UNPROVEN' AND proof_state = 'FAILED' AND proof_reason = 'CREDENTIAL_REVOKED'
-                    FROM repository_proof WHERE monitor_id = 997112"""),
+                    FROM github.repository_proof WHERE monitor_id = 997112"""),
             new StoredTransition(
-                    "a new repository_to_monitor starts as FAILED only where the connection has a problem that stops the sync",
+                    "a new connected_repository starts as FAILED only where the connection has a problem that stops the sync",
                     MONITORED_REPOSITORY + """
                         UPDATE connection SET problems = '{"CREDENTIAL_REFUSED":{"revision":1}}' WHERE id = 997112;
                         INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
@@ -189,32 +186,32 @@ class StoredTransitionQualificationTest {
                         VALUES(997113,997113,'GITHUB','997113','ACTIVE','https://github.com','https://github.com',997113,'{"mode":"GITHUB_APP"}')\
                         """,
                     """
-                    INSERT INTO repository_to_monitor(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
+                    INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
                         VALUES(997113,997112,997112,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997113',997113),(997114,997113,997113,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997113',997113)""",
                     """
                     SELECT array_agg(proof_state || ' ' || proof_reason ORDER BY monitor_id)
                         = ARRAY['FAILED CREDENTIAL_REVOKED', 'PENDING AWAITING_READERS']
-                    FROM repository_proof WHERE monitor_id IN (997113,997114)"""),
+                    FROM github.repository_proof WHERE monitor_id IN (997113,997114)"""),
             new StoredTransition(
-                    "repository_to_monitor PENDING -> FAILED PROVIDER_SUSPENDED",
+                    "connected_repository PENDING -> FAILED PROVIDER_SUSPENDED",
                     MONITORED_REPOSITORY,
                     "UPDATE connection SET problems = '{\"PROVIDER_SUSPENDED\":{\"revision\":1}}' WHERE id = 997112",
                     """
                     SELECT visibility_class = 'UNPROVEN' AND proof_state = 'FAILED' AND proof_reason = 'PROVIDER_SUSPENDED'
-                    FROM repository_proof WHERE monitor_id = 997112"""),
+                    FROM github.repository_proof WHERE monitor_id = 997112"""),
             new StoredTransition(
-                    "repository_to_monitor FAILED -> PENDING after repair",
+                    "connected_repository FAILED -> PENDING after repair",
                     MONITORED_REPOSITORY
                             + "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE id ="
                             + " 997112",
                     "UPDATE connection SET problems = '{}' WHERE id = 997112",
                     """
                     SELECT visibility_class = 'UNPROVEN' AND proof_state = 'PENDING' AND proof_reason = 'AWAITING_READERS'
-                    FROM repository_proof WHERE monitor_id = 997112"""),
+                    FROM github.repository_proof WHERE monitor_id = 997112"""),
             new StoredTransition(
-                    "repository_to_monitor FAILED CREDENTIAL_REVOKED -> FAILED RESOURCE_UNAVAILABLE after repair",
+                    "connected_repository FAILED CREDENTIAL_REVOKED -> FAILED RESOURCE_UNAVAILABLE after repair",
                     MONITORED_REPOSITORY + """
-                        UPDATE repository_to_monitor SET unavailable_since = now(),
+                        UPDATE github.connected_repository SET unavailable_since = now(),
                             unavailable_retry_at = now() + interval '1 day',
                             proof_state = 'FAILED', proof_reason = 'RESOURCE_UNAVAILABLE' WHERE id = 997112;
                         UPDATE connection SET problems = '{"CREDENTIAL_REFUSED":{"revision":1}}' WHERE id = 997112\
@@ -223,8 +220,8 @@ class StoredTransitionQualificationTest {
                     """
                     SELECT visibility_class = 'UNPROVEN' AND proof_state = 'FAILED' AND proof_reason = 'RESOURCE_UNAVAILABLE'
                         AND (SELECT unavailable_retry_at = now() + interval '1 day'
-                             FROM repository_to_monitor WHERE id = monitor_id)
-                    FROM repository_proof WHERE monitor_id = 997112"""),
+                             FROM github.connected_repository WHERE id = monitor_id)
+                    FROM github.repository_proof WHERE monitor_id = 997112"""),
             new StoredTransition(
                     "the profile of an erased person keeps its values when a sync writes new ones (#6185)",
                     RESTRICTED_PROFILE,

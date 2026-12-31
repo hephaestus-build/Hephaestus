@@ -661,7 +661,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         long workspace = prepared.item().workspaceId();
         practiceAbout(prepared, "about-its-assignee", AboutRole.ASSIGNEE);
         var authorId = jdbc.queryForObject(
-                "SELECT author_id FROM github.pull_request WHERE id=?",
+                "SELECT author_id FROM " + table(provider) + " WHERE id=?",
                 Long.class,
                 prepared.item().sourceId());
         var author = users.findById(Objects.requireNonNull(authorId)).orElseThrow();
@@ -678,7 +678,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         if (authorErased) databaseTestUtils.erase(providerId(author), Long.toString(author.getNativeId()), "");
 
         var late = anotherPullRequest(prepared, 4).item();
-        jdbc.update("INSERT INTO issue_assignee(issue_id,user_id) VALUES (?,?)", late.sourceId(), assignee.getId());
+        jdbc.update(
+                provider == IdentityProviderType.GITLAB
+                        ? "INSERT INTO gitlab.merge_request_assignee(merge_request_id,user_id) VALUES (?,?)"
+                        : "INSERT INTO github.pull_request_assignee(pull_request_id,user_id) VALUES (?,?)",
+                late.sourceId(),
+                assignee.getId());
         var id = service.request(ReviewRequest.builder()
                 .workspaceId(workspace)
                 .itemId(late.itemId())
@@ -7570,8 +7575,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             assertThat(jdbc.queryForObject(
                             """
                 SELECT e.stop_reason FROM item_event e JOIN item i ON i.workspace_id=e.workspace_id AND i.id=e.item_id
-                JOIN issue w ON w.id=i.source_id WHERE e.workspace_id=? AND w.native_id=? AND e.name=?
-                """,
+                JOIN %s w ON w.id=i.source_id WHERE e.workspace_id=? AND w.native_id=? AND e.name=?
+                """.formatted(table(type)),
                             String.class,
                             known.item().workspaceId(),
                             undated.nativeId(),

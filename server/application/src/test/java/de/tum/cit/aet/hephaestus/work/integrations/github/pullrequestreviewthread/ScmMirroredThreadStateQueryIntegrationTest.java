@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,7 +29,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class ScmMirroredThreadStateQueryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private MirroredThreadStateQuery threads;
+    private List<MirroredThreadStateQuery> threads;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -50,7 +51,7 @@ class ScmMirroredThreadStateQueryIntegrationTest extends BaseIntegrationTest {
         // The review-comment webhook stores a thread without its node id until a thread event or a sync names it.
         thread(work, null, "RESOLVED");
 
-        assertThat(threads.resolved(work.workspaceId(), List.of(work.itemId()), List.of(open, resolved, unsynced)))
+        assertThat(resolved(work.workspaceId(), List.of(work.itemId()), List.of(open, resolved, unsynced)))
                 .isEqualTo(Map.of(open, false, resolved, true));
     }
 
@@ -61,7 +62,7 @@ class ScmMirroredThreadStateQueryIntegrationTest extends BaseIntegrationTest {
                 "gid://gitlab/Discussion/" + UUID.randomUUID().toString().replace("-", "");
         thread(work, discussion, "RESOLVED");
 
-        assertThat(threads.resolved(work.workspaceId(), List.of(work.itemId()), List.of(discussion)))
+        assertThat(resolved(work.workspaceId(), List.of(work.itemId()), List.of(discussion)))
                 .isEqualTo(Map.of(discussion, true));
     }
 
@@ -72,9 +73,9 @@ class ScmMirroredThreadStateQueryIntegrationTest extends BaseIntegrationTest {
         String theirThread = "PRRT_" + UUID.randomUUID();
         thread(theirs, theirThread, "RESOLVED");
 
-        assertThat(threads.resolved(mine.workspaceId(), List.of(mine.itemId(), theirs.itemId()), List.of(theirThread)))
+        assertThat(resolved(mine.workspaceId(), List.of(mine.itemId(), theirs.itemId()), List.of(theirThread)))
                 .isEmpty();
-        assertThat(threads.resolved(theirs.workspaceId(), List.of(theirs.itemId()), List.of(theirThread)))
+        assertThat(resolved(theirs.workspaceId(), List.of(theirs.itemId()), List.of(theirThread)))
                 .isEqualTo(Map.of(theirThread, true));
     }
 
@@ -94,26 +95,24 @@ class ScmMirroredThreadStateQueryIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(new IdentityProvider(type, "https://" + unique + ".example.com"))
                 .getId());
         boolean gitLab = type == IdentityProviderType.GITLAB;
-        long repositoryId = Objects.requireNonNull(jdbc.queryForObject(
-                """
-                INSERT INTO %s(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+        long repositoryId = Objects.requireNonNull(
+                jdbc.queryForObject(gitLab ? """
+                INSERT INTO gitlab.project(native_id,provider_id,name,path_with_namespace,archived,web_url,visibility)
+                VALUES (1,?,'repo',?,false,'https://example.com/repo','PUBLIC') RETURNING id
+                """ : """
+                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
                   html_url,pushed_at,visibility)
                 VALUES (1,?,'repo',?,false,false,false,'https://example.com/repo',now(),'PUBLIC') RETURNING id
-                """.formatted(gitLab ? "repository" : "github.repository"),
-                Long.class,
-                providerId,
-                "threads/" + unique));
-        String insertPullRequest = gitLab ? """
-                INSERT INTO issue(issue_type,native_id,provider_id,repository_id,number,created_at,state,comments_count,
-                  is_locked,is_merged,title,is_draft,additions,deletions,changed_files,commits)
-                VALUES ('PULL_REQUEST',1,?,?,1,now(),'OPEN',0,false,false,'Work',false,0,0,0,0) RETURNING id
+                """, Long.class, providerId, "threads/" + unique));
+        long pullRequestId =
+                Objects.requireNonNull(jdbc.queryForObject(gitLab ? """
+                INSERT INTO gitlab.merge_request(native_id,provider_id,project_id,iid,created_at,state,title)
+                VALUES (1,?,?,1,now(),'opened','Work') RETURNING id
                 """ : """
                 INSERT INTO github.pull_request(native_id,provider_id,repository_id,number,created_at,state,comments_count,
                   is_locked,merged,title,draft,additions,deletions,changed_files,commits)
                 VALUES (1,?,?,1,now(),'OPEN',0,false,false,'Work',false,0,0,0,0) RETURNING id
-                """;
-        long pullRequestId =
-                Objects.requireNonNull(jdbc.queryForObject(insertPullRequest, Long.class, providerId, repositoryId));
+                """, Long.class, providerId, repositoryId));
         long itemId = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,now())"
                         + " RETURNING id",
@@ -123,14 +122,29 @@ class ScmMirroredThreadStateQueryIntegrationTest extends BaseIntegrationTest {
         return new Work(workspaceId, itemId, providerId, pullRequestId, gitLab);
     }
 
-    private void thread(Work work, @Nullable String nodeId, String state) {
+    private void thread(Work work, @Nullable String threadRef, String state) {
+        if (work.gitLab()) {
+            jdbc.update(
+                    "INSERT INTO gitlab.discussion(provider_id,merge_request_id,native_id,resolved) VALUES (?,?,?,?)",
+                    work.providerId(),
+                    work.pullRequestId(),
+                    threadRef,
+                    state.equals("RESOLVED"));
+            return;
+        }
         jdbc.update(
-                "INSERT INTO %s(native_id,provider_id,pull_request_id,node_id,state) VALUES (?,?,?,?,?)"
-                        .formatted(work.gitLab() ? "pull_request_review_thread" : "github.review_thread"),
+                "INSERT INTO github.review_thread(native_id,provider_id,pull_request_id,node_id,state) VALUES (?,?,?,?,?)",
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 work.providerId(),
                 work.pullRequestId(),
-                nodeId,
+                threadRef,
                 state);
+    }
+
+    /** What the queries of both tools say together. */
+    private Map<String, Boolean> resolved(long workspaceId, List<Long> itemIds, List<String> threadRefs) {
+        var answers = new HashMap<String, Boolean>();
+        for (var tool : threads) answers.putAll(tool.resolved(workspaceId, itemIds, threadRefs));
+        return answers;
     }
 }
