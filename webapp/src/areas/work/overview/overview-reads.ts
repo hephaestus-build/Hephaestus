@@ -14,6 +14,7 @@ import type {
 	OverviewNewcomer,
 	OverviewFlow,
 	OverviewOpenWork,
+	OverviewReviewing,
 	OverviewYear,
 	WorkOverviewData,
 } from "./work-overview";
@@ -51,6 +52,8 @@ export interface OverviewReads {
 	openWork?: readonly OverviewOpenWork[];
 	/** The time to merge of each type, as the read of the durations gives it. */
 	flows?: readonly OverviewFlow[];
+	/** The merged requests of each type and how many of them had a review. */
+	reviewing?: readonly OverviewReviewing[];
 	/** The last year of each type, as the counts by day and by week give it. */
 	years?: readonly OverviewYear[];
 }
@@ -290,6 +293,7 @@ export function overviewFromReads({
 	workType,
 	openWork,
 	flows,
+	reviewing,
 	years,
 }: OverviewReads): WorkOverviewData {
 	const newcomers = people === undefined ? [] : newcomersOf(people);
@@ -307,6 +311,7 @@ export function overviewFromReads({
 		newcomers: newcomers.length > 0 ? { rows: newcomers } : undefined,
 		openWork: openWork !== undefined && openWork.length > 0 ? openWork : undefined,
 		flows: flows !== undefined && flows.length > 0 ? flows : undefined,
+		reviewing: reviewing !== undefined && reviewing.length > 0 ? reviewing : undefined,
 		measures: measures.length > 0 ? measures : undefined,
 		years: years !== undefined && years.length > 0 ? years : undefined,
 	};

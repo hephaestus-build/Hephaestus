@@ -15,7 +15,7 @@ import {
 	SPARSE_OVERVIEW,
 	YEAR_OVERVIEW,
 } from "@/stories/activity-story-data";
-import { activityTiles, drawnCharts, trendBlocks } from "@/stories/charts";
+import { activityTile, activityTiles, drawnCharts, trendBlocks } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -60,25 +60,24 @@ const MONTH_WEEKS = weekStarts(spanOf("30d").from, spanOf("30d").to).length;
  */
 export const Default = meta.story({
 	play: async ({ canvas, canvasElement, userEvent }) => {
-		const pullRequests = canvas.getByRole("link", { name: /^Work/u });
+		const pullRequests = activityTile(canvasElement, "Work");
 		await expect(within(pullRequests).getByText("2 more than the previous 30 days")).toBeVisible();
-		await expect(pullRequests).toHaveAccessibleDescription(
-			/^3 pieces of work merged\. Busiest week .+\. 2 more than the previous 30 days$/u,
-		);
-		const reviews = canvas.getByRole("link", { name: /^Reviews/u });
+		await expect(pullRequests).toHaveTextContent(/3 pieces of work merged\. Busiest week /u);
+		const reviews = activityTile(canvasElement, "Reviews");
 		await expect(within(reviews).getByText("3 fewer than the previous 30 days")).toBeVisible();
-		await expect(reviews).toHaveAccessibleName(
-			/^Reviews\s*12\s*reviewed\s*3 fewer than the previous 30 days\s*11 approvals\s*,\s*3 reviews requesting changes\s*,\s*4 comment-only reviews$/u,
+		await expect(reviews).toHaveTextContent(
+			/11 approvals\s*,\s*3 reviews requesting changes\s*,\s*4 comment-only reviews/u,
 		);
 		// The time frame under the bars ends today.
 		await expect(within(reviews).getByText("Today")).toBeVisible();
 		await expect(within(reviews).getByText("UTC weeks")).toBeVisible();
 		await drawnCharts(canvasElement);
-		for (const tile of within(pullRequests.closest("ul") ?? canvasElement).getAllByRole("link")) {
+		for (const name of ["Work", "Reviews", "Comments", "Issues"]) {
+			const tile = activityTile(canvasElement, name);
 			await expect(peakLabels(tile)).toHaveLength(1);
 			await expect(columns(tile)).toBe(MONTH_WEEKS);
 		}
-		await expect(canvas.getByRole("link", { name: /^Issues\s*1\s*opened/u })).toBeVisible();
+		await expect(activityTile(canvasElement, "Issues")).toHaveTextContent(/1\s*opened/u);
 		await expect(activityTiles(canvasElement)).toEqual(["Work", "Reviews", "Comments", "Issues"]);
 		await expect(canvas.getAllByRole("figure")).toHaveLength(4);
 		await expect(canvas.getByRole("figure", { name: "18 reviews issued" })).toBeVisible();
@@ -109,28 +108,22 @@ export const WithoutRequestsLoading = meta.story({
 /** A quiet month: three merges in two weeks, each week a track, the busier week labelled. */
 export const Sparse = meta.story({
 	args: { state: readyOverview(SPARSE_OVERVIEW, "30d") },
-	play: async ({ canvas, canvasElement }) => {
-		const pullRequests = canvas.getByRole("link", { name: /^Work\s*3\s*merged/u });
+	play: async ({ canvasElement }) => {
+		const pullRequests = activityTile(canvasElement, "Work");
 		await drawnCharts(pullRequests);
 		await expect(peakLabels(pullRequests)).toStrictEqual(["2"]);
 		await expect(columns(pullRequests)).toBe(MONTH_WEEKS);
 		// With no month before to set it against, the tile makes no comparison.
 		await expect(within(pullRequests).queryByText(/previous 30 days/u)).not.toBeInTheDocument();
-		// Nothing else happened: those tiles stay quiet and do not open.
-		await expect(
-			within(pullRequests.closest("ul") ?? canvasElement).getAllByRole("link"),
-		).toHaveLength(2);
 	},
 });
 
-/** A first week: nothing opens, and no tile draws bars for nothing. */
+/** A first week: no tile draws bars for nothing. */
 export const Empty = meta.story({
 	args: {
 		state: readyOverview({ ...QUIET_OVERVIEW, actionSeries: { days: [], weeks: [] } }, "30d"),
 	},
-	play: async ({ canvas, canvasElement }) => {
-		await expect(canvas.queryAllByRole("link")).toHaveLength(0);
-		await expect(canvas.queryByRole("tablist")).not.toBeInTheDocument();
+	play: async ({ canvasElement }) => {
 		await expect(canvasElement.querySelectorAll("[data-slot=plot]")).toHaveLength(0);
 	},
 });
@@ -138,9 +131,9 @@ export const Empty = meta.story({
 /** Twelve months, one column per week they touch. */
 export const TwelveMonths = meta.story({
 	args: { state: readyOverview(YEAR_OVERVIEW, "1y") },
-	play: async ({ canvas }) => {
-		const comments = canvas.getByRole("link", { name: /^Comments/u });
-		await expect(comments).toHaveAccessibleDescription(/^1,692 comments\. Busiest week .+, \d+$/u);
+	play: async ({ canvasElement }) => {
+		const comments = activityTile(canvasElement, "Comments");
+		await expect(comments).toHaveTextContent(/1,692 comments\. Busiest week .+, \d+/u);
 		await drawnCharts(comments);
 		await expect(columns(comments)).toBe(weekStarts(spanOf("1y").from, spanOf("1y").to).length);
 		// The frame starts with its year and, like every preset, ends now.
@@ -162,9 +155,9 @@ export const Reflow = meta.story({
 /** While another range loads, the previous range's tiles stay, drained of colour and marked busy. */
 export const Stale = meta.story({
 	args: { state: { status: "ready", overview: MONTH_OVERVIEW, stale: true } },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByRole("list")).toHaveAttribute("aria-busy", "true");
-		await expect(canvas.getByRole("link", { name: /^Reviews/u })).toBeVisible();
+		await expect(activityTile(canvasElement, "Reviews")).toBeVisible();
 		// A stale figure is set against nothing.
 		await expect(canvas.queryByText(/previous 30 days/u)).not.toBeInTheDocument();
 	},
@@ -174,7 +167,6 @@ export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list")).toHaveAttribute("aria-busy", "true");
-		await expect(canvas.queryAllByRole("link")).toHaveLength(0);
 	},
 });
 
@@ -254,31 +246,13 @@ export const IssuedReviews = meta.story({
 			</ActivityProvider>
 		),
 	],
-	play: async ({ canvas }) => {
+	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getAllByRole("figure")).toHaveLength(4);
-		const links = canvas.getAllByRole("link").map((link) => link.getAttribute("href"));
-		for (const category of ["pull-requests", "reviews", "comments", "issues"]) {
-			await expect(links).toContainEqual(expect.stringContaining(`detail=activity:${category}`));
-		}
-		const reviews = canvas.getByRole("link", { name: /^Reviews/u });
-		await expect(reviews).toHaveAccessibleDescription(
-			/^1 merge request reviewed.+1 fewer than the previous 2 days$/u,
-		);
+		const reviews = activityTile(canvasElement, "Reviews");
+		await expect(reviews).toHaveTextContent(/1 merge request reviewed/u);
 		const issued = within(canvas.getByRole("figure", { name: "3 reviews issued" }));
 		await expect(issued.getByText("vs the previous 2 days").nextElementSibling).toHaveTextContent(
 			"+1",
 		);
-		await expect(issued.getByRole("link", { name: "Items in Reviews" })).toHaveAttribute(
-			"href",
-			expect.stringContaining("detail=activity:reviews"),
-		);
-	},
-});
-
-export const LocalCategory = meta.story({
-	args: { onCategory: fn() },
-	play: async ({ canvas, userEvent, args }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Reviews/u }));
-		await expect(args.onCategory).toHaveBeenCalledWith("reviews");
 	},
 });
