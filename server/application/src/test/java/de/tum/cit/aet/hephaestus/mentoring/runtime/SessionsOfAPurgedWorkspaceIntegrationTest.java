@@ -116,9 +116,18 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
         assertNothingIsLeft();
 
         // The wakes that were stored before the purge arrive now.
-        wakes.wake(new SessionWoken(workspace, mentor));
-        wakes.wake(new SessionWoken(workspace, work));
-        verify(runtime, never()).post(eq("event"), anyLong(), anyString(), anyString(), anyString(), any());
+        for (String session : List.of(mentor, work)) {
+            var late = new SessionWoken(workspace, session);
+            wakes.wake(late);
+            verify(runtime, never())
+                    .post(
+                            eq("event"),
+                            anyLong(),
+                            anyString(),
+                            anyString(),
+                            eq(late.id().toString()),
+                            any());
+        }
 
         // A turn that runs until its engine hears of the erasure can still ask Java.
         for (var late : Map.of(

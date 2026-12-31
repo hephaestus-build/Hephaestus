@@ -264,7 +264,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     void shouldAskReviewsBeforeTheStoredDependencies() {
         assertThat(modules)
                 .extracting(module -> AopUtils.getTargetClass(module).getSimpleName())
-                .containsExactly("ItemResultErasure", "SourceDependencyErasure");
+                .containsExactly("ItemResultErasure", "DocumentLooksErasure", "SourceDependencyErasure");
     }
 
     /**

@@ -77,7 +77,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                 .map(row -> Long.valueOf(Objects.requireNonNull(row.columns().get("id"))))
                 .toArray();
         jdbc.query(
-                "SELECT workspace_id,min(to_timestamp(slack_ts::double precision)) FROM slack_message"
+                "SELECT workspace_id,min(to_timestamp(slack_ts::double precision)) FROM slack.message"
                         + " WHERE id=ANY(:messages) GROUP BY workspace_id",
                 Map.of("messages", new SqlArrayValue("bigint", messages)),
                 (RowCallbackHandler) row -> events.publishEvent(new PersonWorkErased(

@@ -3,15 +3,16 @@ package de.tum.cit.aet.hephaestus.reviews.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 
 import de.tum.cit.aet.hephaestus.actions.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.actions.emergencystop.EmergencyStopService;
 import de.tum.cit.aet.hephaestus.actions.silentmode.SilentModeService;
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.ai.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
@@ -25,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
@@ -162,7 +164,8 @@ class RestoredWorkIntegrationTest extends AbstractResultAdmissionIntegrationTest
                 workspace,
                 () -> payments.reserve(
                         new RuntimePayments.Attempt(workspace, review, run, "first", 1, "digest"),
-                        mock(ModelRoute.class),
+                        new ModelRoute(
+                                workspace, 1, UsageFundingSource.WORKSPACE, DataHandlingTier.CLOUD, ModelTarget.NONE),
                         new RuntimePayments.Question("version", "role", 10, false, false, null)));
     }
 
