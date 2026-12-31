@@ -198,6 +198,7 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
     private static Project project() {
         Project project = new Project();
         project.setId(REPO_ID);
+        project.setNativeId(42L);
         project.setPathWithNamespace("acme/widgets");
         project.setProviderId(7L);
         return project;
