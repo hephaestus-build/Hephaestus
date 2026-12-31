@@ -24,14 +24,17 @@ public interface OutlineContent {
 
     Optional<List<Revision>> revisions(Access access, String documentId, Mode mode);
 
-    record Comparison(String before, String after) {
+    /** What Outline said about two revisions. {@link Absent} if it refused them. */
+    sealed interface Compared permits Comparison, Absent, Failed {}
+
+    record Comparison(String before, String after) implements Compared {
         @Override
         public String toString() {
             return "Comparison[redacted]";
         }
     }
 
-    Optional<Comparison> compare(Access access, String reader, String document, UUID from, UUID to);
+    Compared compare(Access access, String reader, String document, UUID from, UUID to);
 
     record Revision(String id, Instant createdAt, String author) {}
 
@@ -138,7 +141,7 @@ public interface OutlineContent {
         }
     }
 
-    enum Absent implements Content {
+    enum Absent implements Content, Compared {
         INSTANCE
     }
 
@@ -148,5 +151,5 @@ public interface OutlineContent {
         UNKNOWN
     }
 
-    record Failed(String reason, boolean temporary) implements Catalog, Content {}
+    record Failed(String reason, boolean temporary) implements Catalog, Content, Compared {}
 }
