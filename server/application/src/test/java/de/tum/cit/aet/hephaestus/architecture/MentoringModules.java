@@ -38,17 +38,17 @@ final class MentoringModules {
     static final String PRIVACY = "mentoring.adapter.privacy";
 
     /**
-     * The tool folders that the rules for the Mentor's own code pass over, because they arrived with the moves. Do not add
+     * The tool folder that the rules for the Mentor's own code pass over, because it arrived with the moves. Do not add
      * one: the rules cover a new tool folder from its first day.
      */
-    static final Set<String> INTEGRATIONS = Set.of("mentoring.integrations.outline", "mentoring.integrations.slack");
+    static final Set<String> INTEGRATIONS = Set.of("mentoring.integrations.slack");
 
     static final DescribedPredicate<JavaClass> PERSON_DATA_ADAPTER =
             resideInAPackage(BASE_PACKAGE + "." + PRIVACY + "..");
 
     /**
      * The Mentor's own code: every package of the modules that did not arrive with the move, so also a new one, without
-     * the adapters of the privacy SPI and the tool folders of {@link #INTEGRATIONS}.
+     * the adapters of the privacy SPI and the tool folder of {@link #INTEGRATIONS}.
      */
     static final DescribedPredicate<JavaClass> CODE =
             DescribedPredicate.describe("mentoring classes", type -> holds(type.getName()));
