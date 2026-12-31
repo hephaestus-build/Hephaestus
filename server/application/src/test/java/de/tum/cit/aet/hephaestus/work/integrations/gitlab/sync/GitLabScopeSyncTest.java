@@ -227,7 +227,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     void shouldReadTheProjectAgainWhenTheServerClockIsAheadOfTheNextJob() {
         var issues = mock(GitLabIssueSyncService.class);
         issueSyncService = issues;
-        Project project = prepareProject();
+        prepareProject();
         Instant databaseTime = Instant.now().minusSeconds(120);
         when(syncTargetProvider.beginReadersProof(WORKSPACE_ID, 77L, PROJECT_NATIVE_ID, 1L))
                 .thenReturn(new ReadersRead(WORKSPACE_ID, 77L, PROJECT_NATIVE_ID, 1L, 1L, databaseTime, null));
@@ -440,7 +440,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     void shouldHoldTheWatermarkWhenIssuesStopAtThePageCapAndReadTheRestInTheNextRun() {
         var issueSync = mock(GitLabIssueSyncService.class);
         issueSyncService = issueSync;
-        Project project = prepareProject();
+        prepareProject();
         when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), isNull(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.abortedError(30_000), "cursor-at-cap"));
 
@@ -470,7 +470,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     void shouldRecordIncompleteProjectSyncAndClearAfterRecovery() {
         var issueSync = mock(GitLabIssueSyncService.class);
         issueSyncService = issueSync;
-        Project project = prepareProject();
+        prepareProject();
         when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
                 .thenReturn(
                         new RecentSyncResult(SyncResult.abortedError(1), null),
@@ -513,7 +513,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         var subIssueSync = mock(GitLabSubIssueSyncService.class);
         issueSyncService = issueSync;
         subIssueSyncService = subIssueSync;
-        Project project = prepareProject();
+        prepareProject();
         when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.abortedError(1), null));
         when(subIssueSync.syncSubIssuesForRepository(eq(WORKSPACE_ID), eq(stored), any()))
@@ -528,7 +528,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     void shouldClearAProjectErrorAfterTheFailedPostPhaseRecovers() {
         var subIssueSync = mock(GitLabSubIssueSyncService.class);
         subIssueSyncService = subIssueSync;
-        Project project = prepareProject();
+        prepareProject();
         when(subIssueSync.syncSubIssuesForRepository(eq(WORKSPACE_ID), eq(stored), any()))
                 .thenReturn(SyncResult.abortedError(0), SyncResult.completed(1));
 
@@ -598,7 +598,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     void shouldNotAdvanceLabelWatermarkWhenProjectLabelSyncAborts() {
         var labelSync = mock(GitLabLabelSyncService.class);
         labelSyncService = labelSync;
-        Project project = prepareProject();
+        prepareProject();
         when(labelSync.syncLabels(eq(WORKSPACE_ID), eq(stored), any())).thenReturn(SyncResult.abortedError(0));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
@@ -850,7 +850,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     /** A cancel before the link pass skips it, so every repository read in this run keeps its watermark. */
     @Test
     void shouldHoldTheWatermarkWhenACancelSkipsTheLinkPass() {
-        var project = prepareProject();
+        prepareProject();
         var issueSync = mock(GitLabIssueSyncService.class);
         issueSyncService = issueSync;
         var cancelled = new AtomicBoolean();
@@ -1111,7 +1111,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
             return SyncResult.completed(1);
         });
         when(milestones.syncMilestones(eq(WORKSPACE_ID), eq(stored), any())).thenReturn(SyncResult.completed(1));
-        complete(project, issues, mergeRequests);
+        complete(issues, mergeRequests);
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
 
@@ -1138,7 +1138,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
                 })
                 .when(graphQlClientProvider)
                 .waitIfRateLimitLow(WORKSPACE_ID);
-        complete(project, issues, mock(GitLabMergeRequestSyncService.class));
+        complete(issues, mock(GitLabMergeRequestSyncService.class));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
 
@@ -1169,7 +1169,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         verify(syncTargetProvider).updateSyncTimestamp(eq(77L), eq(SyncType.PULL_REQUESTS), any());
     }
 
-    private void complete(Project project, GitLabIssueSyncService issues, GitLabMergeRequestSyncService mergeRequests) {
+    private void complete(GitLabIssueSyncService issues, GitLabMergeRequestSyncService mergeRequests) {
         issueSyncService = issues;
         mergeRequestSyncService = mergeRequests;
         when(issues.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))

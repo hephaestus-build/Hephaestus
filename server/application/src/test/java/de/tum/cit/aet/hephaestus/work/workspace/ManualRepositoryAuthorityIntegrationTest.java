@@ -529,7 +529,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     /** The stored repositories and projects that the workspace follows. */
-    private List<Long> followedPlaces(Workspace workspace) {
+    private List<@Nullable Long> followedPlaces(Workspace workspace) {
         return proof.queryForList("""
                 SELECT p.id FROM github.repository p JOIN github.connected_repository c USING (provider_id, native_id)
                 WHERE c.workspace_id = ?

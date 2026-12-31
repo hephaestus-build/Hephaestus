@@ -213,9 +213,9 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     private Set<Feature> features(Project project) {
-        return access.features(workspace.getId(), accountId(reader))
+        return Objects.requireNonNull(access.features(workspace.getId(), accountId(reader))
                 .get(new RepositoryReadAccess.Source(
-                        WorkspaceTestFixtures.sourceId(workspace.getId()), project.getId()));
+                        WorkspaceTestFixtures.sourceId(workspace.getId()), project.getId())));
     }
 
     private Project project(ProjectVisibility visibility) {
@@ -233,13 +233,12 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     private void connect(Workspace target, Project project) {
-        transactions.executeWithoutResult(status -> connectedProjects
-                .add(
+        transactions.executeWithoutResult(status -> assertThat(connectedProjects.add(
                         target.getId(),
                         WorkspaceTestFixtures.sourceId(target.getId()),
                         project.getPathWithNamespace(),
-                        project.getNativeId())
-                .orElseThrow());
+                        project.getNativeId()))
+                .isPresent());
     }
 
     private ConnectedProject connected(Workspace target, Project project) {

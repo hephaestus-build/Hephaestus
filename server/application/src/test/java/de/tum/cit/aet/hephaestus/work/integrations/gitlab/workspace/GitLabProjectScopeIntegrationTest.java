@@ -769,7 +769,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         // The sync of the repository drops a result whose connection ended, so its status says nothing.
         if (renewed) assertThat(result).isEqualTo(SyncResult.completed(1));
         else assertThat(result.count()).isZero();
-        List<String> titles = phase == SyncType.LABELS ? labelNames(repository) : milestoneTitles(repository);
+        List<@Nullable String> titles = phase == SyncType.LABELS ? labelNames(repository) : milestoneTitles(repository);
         assertThat(titles)
                 .containsExactlyInAnyOrderElementsOf(
                         renewed
@@ -1482,12 +1482,12 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .toList();
     }
 
-    private List<String> labelNames(Project project) {
+    private List<@Nullable String> labelNames(Project project) {
         return PostgreSQLTestContainer.ownerJdbc()
                 .queryForList("SELECT name FROM gitlab.label WHERE project_id = ?", String.class, project.getId());
     }
 
-    private List<String> milestoneTitles(Project project) {
+    private List<@Nullable String> milestoneTitles(Project project) {
         return PostgreSQLTestContainer.ownerJdbc()
                 .queryForList("SELECT title FROM gitlab.milestone WHERE project_id = ?", String.class, project.getId());
     }
@@ -1600,7 +1600,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
             var metadata = new GitLabProjectResponse(
                     "gid://gitlab/Project/" + repository.getNativeId(),
                     repository.getPathWithNamespace(),
-                    repository.getName(),
+                    Objects.requireNonNull(repository.getName()),
                     null,
                     null,
                     null,

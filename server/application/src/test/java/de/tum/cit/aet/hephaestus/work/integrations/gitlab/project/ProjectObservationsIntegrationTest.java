@@ -72,9 +72,9 @@ class ProjectObservationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .findActive(workspaceId, IntegrationKind.GITLAB)
                 .orElseThrow()
                 .getId();
-        transactions.executeWithoutResult(status -> connectedProjects
-                .add(workspaceId, connectionId, PATH, NATIVE_ID)
-                .orElseThrow());
+        transactions.executeWithoutResult(
+                status -> assertThat(connectedProjects.add(workspaceId, connectionId, PATH, NATIVE_ID))
+                        .isPresent());
         connectedId = connected
                 .findByWorkspaceIdAndConnectionIdAndNativeId(workspaceId, connectionId, NATIVE_ID)
                 .orElseThrow()

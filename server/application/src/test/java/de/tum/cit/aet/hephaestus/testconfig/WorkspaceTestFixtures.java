@@ -241,7 +241,8 @@ public final class WorkspaceTestFixtures {
         for (var tool : Listed.values()) {
             var places = jdbc.queryForList(
                     "SELECT DISTINCT r.id" + tool.covered() + "WHERE m.workspace_id = ?", Long.class, workspaceId);
-            for (Long place : places) {
+            for (Long covered : places) {
+                long place = Objects.requireNonNull(covered);
                 if (restricted.contains(place)) continue;
                 var members = jdbc.queryForList(
                         """
@@ -261,7 +262,8 @@ public final class WorkspaceTestFixtures {
                         Long.class,
                         workspaceId,
                         place);
-                for (Long member : members) tool.store(jdbc, place, member, tool == Listed.GITHUB ? "READ" : "TRIAGE");
+                for (Long member : members)
+                    tool.store(jdbc, place, Objects.requireNonNull(member), tool == Listed.GITHUB ? "READ" : "TRIAGE");
                 jdbc.update(
                         "UPDATE " + tool.place + " SET readers_listed_at = statement_timestamp() WHERE id = ?", place);
                 listReaders(jdbc, List.of(place), Duration.ZERO);

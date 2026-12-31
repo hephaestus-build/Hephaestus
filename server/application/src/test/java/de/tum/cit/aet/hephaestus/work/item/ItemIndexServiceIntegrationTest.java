@@ -255,10 +255,10 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var end = Timestamp.from(Instant.now());
         long connection = WorkspaceTestFixtures.sourceId(foreign);
         for (var change : List.of(
-                new Change("SELECT item_connect(?,?,?)", foreign, other.itemId(), connection),
-                new Change("SELECT item_disconnect(?,?,?,?)", foreign, other.itemId(), connection, end),
-                new Change("SELECT item_end(?,?,?)", foreign, other.itemId(), end),
-                new Change("SELECT item_restore(?,?)", foreign, other.itemId()))) {
+                new Change("SELECT item_connect(?,?,?)", List.of(foreign, other.itemId(), connection)),
+                new Change("SELECT item_disconnect(?,?,?,?)", List.of(foreign, other.itemId(), connection, end)),
+                new Change("SELECT item_end(?,?,?)", List.of(foreign, other.itemId(), end)),
+                new Change("SELECT item_restore(?,?)", List.of(foreign, other.itemId())))) {
             transactions.executeWithoutResult(status -> {
                 status.setRollbackOnly();
                 jdbc.queryForObject(
@@ -267,7 +267,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                         Long.toString(workspace));
                 assertThat(jdbc.queryForList(read, Long.class, own.itemId(), other.itemId()))
                         .containsExactly(own.itemId());
-                assertThatThrownBy(() -> jdbc.queryForObject(change.sql(), Boolean.class, change.arguments()))
+                assertThatThrownBy(() -> jdbc.queryForObject(
+                                change.sql(), Boolean.class, change.arguments().toArray()))
                         .rootCause()
                         .isInstanceOfSatisfying(
                                 SQLException.class,
@@ -334,7 +335,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         return connections.saveAndFlush(connection).getId();
     }
 
-    private record Change(String sql, Object... arguments) {}
+    private record Change(String sql, List<Object> arguments) {}
 
     private ItemRef imported(long workspace, String kind, long source) {
         return writer.importRoot(

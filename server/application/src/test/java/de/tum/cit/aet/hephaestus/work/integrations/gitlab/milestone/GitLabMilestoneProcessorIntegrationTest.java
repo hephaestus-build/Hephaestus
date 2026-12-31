@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -708,7 +709,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
     }
 
     /** GitLab's ids of the milestones of this server. */
-    private List<Long> storedIds() {
+    private List<@Nullable Long> storedIds() {
         return jdbc.queryForList(
                 "SELECT native_id FROM gitlab.milestone WHERE provider_id = ?",
                 Long.class,

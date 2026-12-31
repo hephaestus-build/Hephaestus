@@ -511,7 +511,7 @@ final class ToolChanges {
 
         @Override
         public long getNativeId() {
-            return row.getNativeId();
+            return Objects.requireNonNull(row.getNativeId());
         }
 
         @Override

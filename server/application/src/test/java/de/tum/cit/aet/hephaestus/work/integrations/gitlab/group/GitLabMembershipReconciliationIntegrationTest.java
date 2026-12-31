@@ -1839,15 +1839,15 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     /** Each stored way of the person into the group, with GitLab's word for the level. */
-    private List<String> ways(Group group, long nativeUserId) {
+    private List<@Nullable String> ways(Group group, long nativeUserId) {
         return ways("gitlab.group_member WHERE group_id", group.getId(), nativeUserId);
     }
 
-    private List<String> ways(Project project, long nativeUserId) {
+    private List<@Nullable String> ways(Project project, long nativeUserId) {
         return ways("gitlab.project_member WHERE project_id", project.getId(), nativeUserId);
     }
 
-    private List<String> ways(String holder, long holderId, long nativeUserId) {
+    private List<@Nullable String> ways(String holder, long holderId, long nativeUserId) {
         return jdbc.queryForList(
                 "SELECT origin || ' ' || access_level FROM " + holder + " = ? AND user_id ="
                         + " (SELECT id FROM \"user\" WHERE provider_id = ? AND native_id = ?) ORDER BY 1",
