@@ -91,7 +91,8 @@ function Summary({
 		</InlineLink>
 	);
 	const shared = { ...props, reference, link, size };
-	let summary =
+	// What the row can draw without its tool's view. It also stays there while that view loads.
+	const plain =
 		size === "reference" ? (
 			named
 		) : (
@@ -113,13 +114,14 @@ function Summary({
 			/>
 		);
 	// The tool draws work that is there. The reference says in its own words what is not.
+	let summary = plain;
 	const code = listed ?? work;
 	if (active && code && View) {
 		summary = <View {...shared} item={code} />;
 	} else if (active && Source) {
 		summary = <Source {...shared} activity={activity} listed={listed} />;
 	}
-	return <Suspense fallback={named}>{summary}</Suspense>;
+	return <Suspense fallback={plain}>{summary}</Suspense>;
 }
 
 /**

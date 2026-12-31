@@ -90,22 +90,6 @@ class ReviewJobRetentionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    @DisplayName("the contents of review steps go batch by batch after the time of the payloads")
-    void clearsTheContentsOfReviewSteps() {
-        var left = new AtomicLong(BATCH_SIZE + 3);
-        when(jobRepository.expireSteps(NOW.minus(Duration.ofDays(14)), BATCH_SIZE))
-                .thenAnswer(call -> {
-                    long cleared = Math.min(left.get(), BATCH_SIZE);
-                    left.addAndGet(-cleared);
-                    return cleared;
-                });
-
-        service.runRetention();
-
-        assertThat(left).hasValue(0);
-    }
-
-    @Test
     @DisplayName("receipts of deleted review jobs are retired after the rows are deleted, batch by batch")
     void retiresReceiptsAfterDeletingOldRows() {
         when(jobRepository.deleteUnreferencedTerminalRowsOlderThan(any(), anyInt()))

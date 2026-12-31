@@ -3,14 +3,11 @@ package de.tum.cit.aet.hephaestus.work.scm.events;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.time.Instant;
 import java.util.List;
@@ -125,31 +122,6 @@ public final class ScmEventPayload {
         }
     }
 
-    public record MilestoneData(
-            @NonNull Long id,
-            int number,
-            @NonNull String title,
-            @Nullable String description,
-            Milestone.@NonNull State state) {
-        public static MilestoneData from(Milestone milestone) {
-            return new MilestoneData(
-                    milestone.getId(),
-                    milestone.getNumber(),
-                    milestone.getTitle(),
-                    milestone.getDescription(),
-                    milestone.getState());
-        }
-    }
-
-    public record IssueTypeData(
-            @NonNull String id,
-            @NonNull String name,
-            @Nullable String description) {
-        public static IssueTypeData from(IssueType issueType) {
-            return new IssueTypeData(issueType.getNativeId(), issueType.getName(), issueType.getDescription());
-        }
-    }
-
     public record CommentData(
             @NonNull Long id,
             @Nullable String body,
@@ -259,32 +231,6 @@ public final class ScmEventPayload {
                     thread.getLine(),
                     thread.getResolvedAt(),
                     pr.getId()));
-        }
-    }
-
-    public record TeamData(
-            @NonNull Long id,
-            @NonNull String name,
-            @Nullable String description,
-            @Nullable String organization,
-            @Nullable String htmlUrl) {
-        public static TeamData from(Team team) {
-            return new TeamData(
-                    team.getId(),
-                    team.getName(),
-                    team.getDescription(),
-                    team.getOrganizationLogin(),
-                    team.getHtmlUrl());
-        }
-    }
-
-    public record UserData(
-            @NonNull Long id,
-            @NonNull String login,
-            @Nullable String name,
-            @Nullable String avatarUrl) {
-        public static UserData from(User user) {
-            return new UserData(user.getId(), user.getLogin(), user.getName(), user.getAvatarUrl());
         }
     }
 

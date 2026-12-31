@@ -131,12 +131,6 @@ erDiagram
         BIGINT board_id FK,UK "NOT NULL"
     }
 
-    PublicActivityPolicy {
-        BIGINT id PK
-        BOOLEAN allowed
-        BIGINT version "NOT NULL"
-    }
-
     RestoreBarrier {
         SMALLINT id PK
         TIMESTAMPTZ held_since

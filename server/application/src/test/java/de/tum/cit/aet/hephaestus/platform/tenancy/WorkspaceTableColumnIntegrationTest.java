@@ -30,8 +30,6 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             "account_public_activity_hidden_by_default",
             // The sandboxes of an earlier release: no class of the server reads or writes the table.
             "agent_sandbox",
-            // The stored switch of the removed public activity pages: one row for the instance.
-            "public_activity_policy",
             "auth_rate_limit_bucket",
             "shedlock",
             // The instance's one restore barrier row: a restore holds the sends of every workspace.

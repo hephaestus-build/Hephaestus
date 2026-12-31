@@ -174,7 +174,6 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         repository.setName("example");
         repository.setNameWithOwner(workspace.getAccountLogin() + "/example");
         repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());
-        repository.setPushedAt(now);
         repository.setCreatedAt(now);
         repository.setUpdatedAt(now);
         repository.setVisibility(Repository.Visibility.PUBLIC);

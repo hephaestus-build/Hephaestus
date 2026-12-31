@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,7 +37,7 @@ public class StampIntegration {
     public static final IntegrationKind TOOL = QuillroomConnection.KIND;
     public static final ActionName STAMP = new ActionName("STAMP_WIDGET");
     public static final ActionName UNSTAMP = new ActionName("UNSTAMP_WIDGET");
-    public static final ItemKind WIDGET = new ItemKind("fixture.widget");
+    public static final String WIDGET = "fixture.widget";
 
     /** The tool: the stamps that it holds by the key in their text, and how it answers the next call. */
     public static final class StampTool {

@@ -15,7 +15,6 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -33,7 +32,6 @@ import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyWriteResult;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
@@ -61,6 +59,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -732,12 +731,6 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         final Map<UUID, String> references = new HashMap<>();
         final Map<UUID, String> physical = new HashMap<>();
         final Map<UUID, String> markers = new HashMap<>();
-
-        /** One class stands in for both writers here, so it names one of their two actions. */
-        @Override
-        public Capability capability() {
-            return Capability.FEEDBACK_DELIVERY;
-        }
 
         @Override
         public IntegrationKind kind() {

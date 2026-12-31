@@ -2,7 +2,7 @@ import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { DrawerBody, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 
-import type { ReviewDetail, ReviewJob } from "@/api/types.gen";
+import type { ReviewDetail } from "@/api/types.gen";
 import { eventLabel } from "@/areas/reviews/practice-trace/fixtures";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import {
@@ -32,17 +32,15 @@ import { levelsOpenedBy, listOpenedBy } from "@/test/detail-stack";
 import {
 	personalReview,
 	reviewAccounts,
-	reviewDetailBackingOff,
 	reviewDetailCancelledOnBudget,
 	reviewDetailCompleted,
-	reviewDetailExpiredRuntime,
 	reviewDetailPreparationFailed,
-	reviewDetailProcessingFailed,
 	reviewDetailQueued,
 	reviewDetailRunning,
 	reviewDetailManyJobs,
 	reviewDetailTimed,
 	reviewDetailTimedOut,
+	reviewDetailWithoutRuns,
 	reviewFeedbackChecksOf,
 	reviewTraceOf,
 	reviewCostTwoAttempts,
@@ -56,7 +54,7 @@ import { REQUEST_BLOCKED } from "./RequestReviewAction";
 import { callJournal } from "./review-call-fixtures";
 import { reviewLevel } from "./review-levels";
 import { CALLS_DESCRIPTION } from "./ReviewCalls";
-import { ReviewLevel, type ReviewLevelProps, JOBS_EXPIRED } from "./ReviewLevel";
+import { ReviewLevel, type ReviewLevelProps, NO_RUNS } from "./ReviewLevel";
 
 const ready = (review: ReviewDetail): ReviewLevelProps["review"] => ({ status: "ready", review });
 
@@ -302,8 +300,8 @@ export const PersonalReview = meta.story({
 		await expect(panel.queryByRole("link", { name: /met|problems/iu })).toBeNull();
 		await expect(panel.getByText("Cost").closest("div")).toHaveTextContent("$");
 		await expect(panel.queryByText(/Review model calls|Tokens|Input from cache/u)).toBeNull();
-		await expect(panel.queryByText(/^Jobs$|Attempt/u)).toBeNull();
-		await expect(panel.queryByText(JOBS_EXPIRED)).toBeNull();
+		await expect(panel.queryByText(/^Runs$|Attempt/u)).toBeNull();
+		await expect(panel.queryByText(NO_RUNS)).toBeNull();
 	},
 });
 
@@ -561,10 +559,7 @@ export const Running = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("button", { name: "Cancel review" })).toBeEnabled();
 		await expect(panel.queryByRole("button", { name: "Request another review" })).toBeNull();
-		// Processing starts when the attempt ends, so a running attempt shows only its own status.
-		const execution = within(panel.getByRole("list", { name: "Jobs" }));
-		execution.getByText("Running");
-		await expect(execution.queryByText("Nothing to process")).toBeNull();
+		within(panel.getByRole("list", { name: "Runs" })).getByText("Running");
 	},
 });
 
@@ -683,9 +678,7 @@ export const Queued = meta.story({
 			/Queued.*asked for/u,
 		);
 		within(panelElement).getByText("Practices appear here as the review reaches them.");
-		const execution = within(within(panelElement).getByRole("list", { name: "Jobs" }));
-		execution.getByText("Queued");
-		await expect(execution.queryByText("Nothing to process")).toBeNull();
+		within(within(panelElement).getByRole("list", { name: "Runs" })).getByText("Queued");
 	},
 });
 
@@ -710,167 +703,27 @@ export const Continuing = meta.story({
 	},
 });
 
-export const BackingOff = meta.story({
-	args: { review: ready(reviewDetailBackingOff) },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		within(panel.getByRole("list", { name: "History" })).getByText("Retry due");
-		const execution = within(panel.getByRole("list", { name: "Jobs" }));
-		execution.getByText("Attempt 1");
-		execution.getByText("Attempt 2");
-		execution.getByText(/out of memory/u);
-		// The failed attempt ended with nothing to process; the queued retry has not reached processing.
-		await expect(execution.getByText("Nothing to process").closest("li")).toHaveTextContent(
-			"Attempt 1",
-		);
-	},
-});
-
-const REQUESTED = minutesBefore(30);
-const afterRequest = (seconds: number) => new Date(REQUESTED.getTime() + seconds * 1000);
-
-/**
- * A review whose job continued into a second attempt. The job keeps only that attempt's times; an
- * older review did not record its first start either.
- */
-function continuedReview(
-	status: ReviewDetail["status"],
-	job: Partial<ReviewJob>,
-	firstStartedAt: Date | null = null,
-): ReviewDetail {
-	const latest: ReviewJob = {
-		id: "0a0a0a0a-1111-4111-8111-000000000101",
-		attempt: 1,
-		status: "COMPLETED",
-		processingStatus: "DONE",
-		availableAt: afterRequest(890),
-		startedAt: afterRequest(894),
-		completedAt: afterRequest(1117),
-		errorMessage: null,
-		traceId: "4bf92f3577b34da6a3ce929d0e0e4799",
-		...job,
-	};
-	const done = status !== "RUNNING" && status !== "QUEUED";
-	return {
-		...reviewDetailCompleted,
-		status,
-		createdAt: REQUESTED,
-		orderedAt: REQUESTED,
-		completedAt: done ? afterRequest(1117) : null,
-		activeJobCount: done ? 0 : 1,
-		runtime: { firstStartedAt, jobs: [latest] },
-	};
-}
-
-/**
- * Asked for, then the first attempt ran for about a quarter of an hour, and its job continued as a
- * second attempt that started 4 s after it became available. The whole review took 19 min from its
- * request; the 15 min before the second attempt were not a queue, and its 4 min were not the run.
- */
-export const ContinuedPastItsFirstAttempt = meta.story({
-	args: {
-		review: ready(
-			continuedReview("PARTIAL", {
-				errorMessage: "The repository was unavailable.",
-				status: "FAILED",
-			}),
-		),
-	},
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		const status = panelElement.querySelector("[data-sheet-status]");
-		await expect(status).toHaveTextContent(/Partial.*19 min from request.*finished/u);
-		await expect(status).not.toHaveTextContent(/ran |4 min/u);
-		const historyList = panel.getByRole("list", { name: "History" });
-		const history = within(historyList);
-		await expect(history.queryByText("Started")).toBeNull();
-		await expect(history.getByText("Latest attempt started").closest("li")).toHaveTextContent(
-			"Attempt 2, after 4 s in the queue. When the review first started is no longer recorded.",
-		);
-		history.getByText("19 min after it was asked for");
-		await expect(historyList).not.toHaveTextContent(/15 min|running|Retry due/u);
-		const execution = panel.getByRole("list", { name: "Jobs" });
-		await expect(execution).toHaveTextContent("Attempt 2");
-		await expect(
-			within(execution).getByRole("button", { name: "Copy error for Attempt 2" }),
-		).toBeEnabled();
-		await expect(execution).toHaveTextContent("The repository was unavailable.");
-		// Traces and logs find an attempt by its job id; the random submission reference finds nothing.
-		await expect(execution).toHaveTextContent(
-			"Job ID 0a0a0a0a-1111-4111-8111-000000000101, as hephaestus.job.id in traces and job.id in logs",
-		);
-		await expect(execution).not.toHaveTextContent(/Trace ID|4bf92f3577b34da6a3ce929d0e0e4799/u);
-	},
-});
-
-/**
- * A first attempt keeps its start, but the review finishes a minute after the worker. The history
- * gives the whole elapsed time.
- */
-export const FirstAttemptKeepsItsStart = meta.story({
+/** The history gives the wait before the start and the whole time from the request to the end. */
+export const StartedAfterAWait = meta.story({
 	args: {
 		review: ready({
-			...continuedReview("COMPLETE", { attempt: 0, availableAt: REQUESTED }),
-			completedAt: afterRequest(1177),
+			...reviewDetailCompleted,
+			createdAt: minutesBefore(30),
+			orderedAt: minutesBefore(30),
+			firstStartedAt: minutesBefore(15),
+			completedAt: minutesBefore(10),
 		}),
 	},
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
 		await expect(panelElement.querySelector("[data-sheet-status]")).toHaveTextContent(
 			/Complete.*20 min from request.*finished/u,
 		);
-		const history = within(panel.getByRole("list", { name: "History" }));
-		history.getByText("Started");
-		history.getByText("after 15 min in the queue");
-		history.getByText("20 min after it was asked for");
-		await expect(panel.getByRole("list", { name: "History" })).not.toHaveTextContent(/running/u);
-		await expect(history.queryByText("Latest attempt started")).toBeNull();
-		await expect(panel.getByRole("list", { name: "Jobs" })).toHaveTextContent("Attempt 1");
-	},
-});
-
-/** The review recorded its first start, so a second attempt takes nothing away from the history. */
-export const FirstStartStays = meta.story({
-	args: { review: ready(continuedReview("PARTIAL", {}, afterRequest(5))) },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		const historyList = panel.getByRole("list", { name: "History" });
-		const history = within(historyList);
+		const history = within(within(panelElement).getByRole("list", { name: "History" }));
 		await expect(history.getByText("Started").closest("li")).toHaveTextContent(
-			"after 5 s in the queue",
+			"after 15 min in the queue",
 		);
-		await expect(history.getByText("Latest attempt started").closest("li")).toHaveTextContent(
-			"Attempt 2, after 4 s in the queue.",
-		);
-		await expect(historyList).not.toHaveTextContent(/no longer recorded/u);
-	},
-});
-
-/** The second attempt still runs: it names when that attempt started and claims no end. */
-export const ContinuedAndRunning = meta.story({
-	args: {
-		review: ready(
-			continuedReview("RUNNING", {
-				status: "RUNNING",
-				processingStatus: "NONE",
-				completedAt: null,
-			}),
-		),
-	},
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		const status = panelElement.querySelector("[data-sheet-status]");
-		await expect(status).toHaveTextContent(/Running.*asked for/u);
-		await expect(status).not.toHaveTextContent(/from request|started/u);
-		const historyList = panel.getByRole("list", { name: "History" });
-		const history = within(historyList);
-		history.getByText("Asked for");
-		history.getByText("Latest attempt started");
-		await expect(history.getAllByRole("listitem")).toHaveLength(2);
-		await expect(historyList).not.toHaveTextContent(/after it was asked for|running/u);
+		history.getByText("20 min after it was asked for");
 	},
 });
 
@@ -878,25 +731,25 @@ export const ManyRuns = meta.story({
 	args: { review: ready(reviewDetailManyJobs), onRequestReview: undefined },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		const runs = within(panel.getByRole("list", { name: "Jobs" })).getAllByRole("listitem");
-		await expect(runs).toHaveLength(reviewDetailManyJobs.runtime?.jobs.length ?? 0);
+		const runs = within(panel.getByRole("list", { name: "Runs" })).getAllByRole("listitem");
+		await expect(runs).toHaveLength(reviewDetailManyJobs.runs.length);
 	},
 });
 
-/** Without its execution details the review keeps its request and its end, and claims no start. */
-export const RuntimeExpired = meta.story({
-	args: { review: ready(reviewDetailExpiredRuntime) },
+/** Without a listed run the review keeps its request and its end, and claims no start. */
+export const WithoutRuns = meta.story({
+	args: { review: ready(reviewDetailWithoutRuns) },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
-		panel.getByText(JOBS_EXPIRED);
+		panel.getByText(NO_RUNS);
 		panel.getByRole("table", { name: PRACTICES });
 		await expect(panelElement.querySelector("[data-sheet-status]")).toHaveTextContent(
 			/Failed.*5 min from request.*finished/u,
 		);
 		const history = within(panel.getByRole("list", { name: "History" }));
 		history.getByText("5 min after it was asked for");
-		await expect(history.queryByText(/^(?:Started|Latest attempt started)$/u)).toBeNull();
+		await expect(history.queryByText("Started")).toBeNull();
 		await expect(history.queryByText(/in the queue/u)).toBeNull();
 	},
 });
@@ -923,7 +776,7 @@ export const TimedOutAfterSomeResults = meta.story({
 		within(panel.getByRole("list", { name: "History" })).getByText(
 			"It ran past the time it is allowed and was stopped.",
 		);
-		panel.getByText(/exceeded the 1200s timeout/u);
+		panel.getByText("The time limit was reached.");
 		panel.getByText("Observations recorded before it stopped remain in this review.");
 		await expect(factValue(panelElement, "Observations")).toHaveTextContent(
 			"1 met, 1 not met · View problems",
@@ -954,14 +807,6 @@ export const FailedInPreparation = meta.story({
 			String(reviewDetailPreparationFailed.itemVersion),
 		);
 		panel.getByRole("button", { name: "Copy reviewed version" });
-	},
-});
-
-export const ProcessingFailed = meta.story({
-	args: { review: ready(reviewDetailProcessingFailed) },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		within(panel.getByRole("list", { name: "Jobs" })).getByText("Processing failed");
 	},
 });
 

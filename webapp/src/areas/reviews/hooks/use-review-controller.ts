@@ -48,13 +48,6 @@ export interface ReviewController {
 	cancellation: ReviewActionsProps;
 }
 
-function isMoving(review: ReviewDetail): boolean {
-	return (
-		isActiveReview(review.status) ||
-		(review.runtime?.jobs ?? []).some((job) => job.processingStatus === "PENDING")
-	);
-}
-
 export function useReviewController(workspaceSlug: string, reviewId: string): ReviewController {
 	const queryClient = useQueryClient();
 	const reviewOptions = getReviewOptions({ path: { workspaceSlug, reviewId } });
@@ -62,7 +55,7 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 		...reviewOptions,
 		retry: retryQuery,
 		refetchInterval: ({ state: { data } }) => {
-			if (data !== undefined && isMoving(data)) {
+			if (data !== undefined && isActiveReview(data.status)) {
 				return ACTIVE_REVIEW_POLL_MS;
 			}
 			return feedbackPending(data?.feedbackAfterReview) ? BACKGROUND_POLL_MS : false;
@@ -82,7 +75,9 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 		...callsOptions,
 		retry: retryQuery,
 		refetchInterval:
-			reviewQuery.data !== undefined && isMoving(reviewQuery.data) ? ACTIVE_REVIEW_POLL_MS : false,
+			reviewQuery.data !== undefined && isActiveReview(reviewQuery.data.status)
+				? ACTIVE_REVIEW_POLL_MS
+				: false,
 	});
 	const onWorkOptions = listReviewFeedbackOptions({
 		path: { workspaceSlug },
@@ -94,9 +89,10 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 		retry: retryQuery,
 	});
 
-	// Refresh checks and lists after processing finishes; their last polled state can predate the final results.
+	// Read the other parts again when the review ends: their last state can predate the final results.
+	// The trace costs as much as the review itself, so no poll repeats it.
 	// The work's lists include the read of whether a review of it is still active.
-	const settled = reviewQuery.data !== undefined && !isMoving(reviewQuery.data);
+	const settled = reviewQuery.data !== undefined && !isActiveReview(reviewQuery.data.status);
 	useInvalidateOnSettle(reviewId, reviewQuery.data !== undefined && !settled, [
 		checksOptions.queryKey,
 		callsOptions.queryKey,
@@ -112,14 +108,6 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	useQueryReadRefusal(traceOptions.queryKey, traceQuery.isError, traceQuery.error);
 	useQueryReadRefusal(callsOptions.queryKey, callsQuery.isError, callsQuery.error);
 	useQueryReadRefusal(onWorkOptions.queryKey, onWorkQuery.isError, onWorkQuery.error);
-
-	// The trace costs as much as the review itself, so the page does not repeat it. The review shows its observations as
-	// soon as it ends, while its processing can still go on, so the trace that describes them is read at that end too.
-	useInvalidateOnSettle(
-		reviewId,
-		reviewQuery.data !== undefined && isActiveReview(reviewQuery.data.status),
-		[traceOptions.queryKey],
-	);
 
 	// Content can end while the review is open. The parts read before that end must not outlive it.
 	const contentShown = reviewQuery.data?.contentState === "SHOWN";

@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextReques
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -717,7 +716,6 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         repository.setDefaultBranch("main");
         repository.setCreatedAt(yesterday);
         repository.setUpdatedAt(yesterday);
-        repository.setPushedAt(yesterday);
         return repositoryRepository.save(repository);
     }
 
@@ -762,7 +760,6 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         comment.setAuthor(author);
         comment.setBody(body);
         comment.setHtmlUrl(issue.getHtmlUrl() + "#note_" + comment.getNativeId());
-        comment.setAuthorAssociation(AuthorAssociation.MEMBER);
         comment.setCreatedAt(yesterday);
         commentRepository.save(comment);
     }

@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.actions.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyWriteResult;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackDecisionAction;
@@ -32,11 +31,13 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -152,7 +153,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         settleRetraction();
         assertThat(children().getFirst().shownState()).isEqualTo(FeedbackCopyState.RETRACTED);
         assertThat(context.getBean(FeedbackReadService.class)
-                        .detail(ws, feedbackId)
+                        .detail(ws, feedbackId, QuoteAccess.CLOSED)
                         .markedComment())
                 .isNull();
         remove(mark);

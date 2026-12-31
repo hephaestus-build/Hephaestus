@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
@@ -64,8 +63,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomStore;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomStore.Document;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomStore.Shelved;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomWork;
-import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
-import de.tum.cit.aet.hephaestus.work.spi.CapabilitiesFixture;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
@@ -539,11 +536,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 @Override
                 public IntegrationKind kind() {
                     return TOOL;
-                }
-
-                @Override
-                public Capabilities capabilities() {
-                    return CapabilitiesFixture.declaring(Set.of(Capability.WEBHOOK_INGEST));
                 }
 
                 @Override

@@ -34,7 +34,11 @@ export function bundleBudget(): Plugin {
 		// After every plugin's `writeBundle`, so the build metadata, written from the final bytes there, is on disk.
 		closeBundle: {
 			order: "post",
-			async handler() {
+			async handler(error) {
+				// A failed build wrote no metadata. A second error about the file would hide the real one.
+				if (error) {
+					return;
+				}
 				const metadata = bundleMetadata.parse(
 					JSON.parse(await readFile(path.join(outDir, BUNDLE_METADATA_FILE), "utf8")),
 				);

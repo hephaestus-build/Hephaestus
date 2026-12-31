@@ -7,12 +7,12 @@ import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 import type {
 	FeedbackCheck,
 	ReviewDetail,
-	ReviewJob,
 	ReviewResultCounts,
 	ReviewCalls as CallJournal,
 	Trial,
 	ReviewTrace,
 	ReviewUsage,
+	RunSummary,
 } from "@/api/types.gen";
 import { FeedbackChecks } from "@/areas/reviews/practice-trace/FeedbackChecks";
 import {
@@ -34,27 +34,16 @@ import {
 	type StatusDef,
 	statusToneClass,
 } from "@/components/patterns/status/status-def";
-import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	isActiveReview,
 	partialReviewScope,
-	REVIEW_JOB_PROCESSING_DEFS,
-	REVIEW_JOB_STATUS_DEFS,
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
 	reviewProgressWords,
 	shownReviewStatusDef,
 } from "@/components/practice-vocabulary/review-status-defs";
-import {
-	CodeBlock,
-	CodeBlockActions,
-	CodeBlockContent,
-	CodeBlockHeader,
-	CodeBlockTitle,
-} from "@/components/ui/code-block";
-import { CopyButton } from "@/components/ui/copy-button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
@@ -68,10 +57,10 @@ import { hasText } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { ReviewPageWorkspace, ReviewRecordLink } from "./ReviewRecordLink";
 
+import { runReason, runState } from "@/areas/reviews/admin/workflows/run-history";
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import { firstStartedAt } from "./job-utils";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
@@ -139,7 +128,7 @@ function kindLabel(review: ReviewDetail): string {
 		: "Review of the work";
 }
 
-export const JOBS_EXPIRED = "Details of its jobs are no longer available.";
+export const NO_RUNS = "No run of this review is available.";
 
 /** "9 min" between two times, or undefined while either is missing or they are out of order. */
 function between(from: Date | null | undefined, to: Date | null | undefined): string | undefined {
@@ -340,9 +329,7 @@ export function ReviewLevel({
 						facts={technicalFacts(workspaceSlug, review)}
 						foldKey={levelFoldKey("review", "technical")}
 					>
-						{review.audience !== "PERSONAL" && (
-							<ReviewJobs jobs={review.runtime?.jobs} times={showsTimes(review.contentState)} />
-						)}
+						{review.audience !== "PERSONAL" && <ReviewRuns runs={review.runs} />}
 					</SheetTechnical>
 				</SectionStack>
 			</Body>
@@ -374,7 +361,7 @@ export function ReviewLevel({
  * attempt; a run time would leave out the attempts before the latest.
  */
 function ReviewStatusLine({ review }: { review: ReviewDetail }) {
-	const started = firstStartedAt(review.runtime);
+	const { firstStartedAt: started } = review;
 	const utcDay = !showsTimes(review.contentState);
 	let at: { label: string; date: Date; utcDay: boolean } = {
 		label: "asked for",
@@ -383,7 +370,7 @@ function ReviewStatusLine({ review }: { review: ReviewDetail }) {
 	};
 	if (review.completedAt !== null) {
 		at = { label: "finished", date: review.completedAt, utcDay };
-	} else if (started !== undefined) {
+	} else if (started !== null) {
 		at = { label: "started", date: started, utcDay };
 	}
 	// Days hold no duration.
@@ -660,9 +647,8 @@ export function reviewHistory(review: ReviewDetail, trace?: ReviewTrace): SheetE
 			utcDay,
 		},
 	];
-	const jobs = review.runtime?.jobs ?? [];
-	const started = firstStartedAt(review.runtime);
-	if (started !== undefined) {
+	const { firstStartedAt: started } = review;
+	if (started !== null) {
 		events.push({
 			key: "started",
 			at: started,
@@ -670,31 +656,6 @@ export function reviewHistory(review: ReviewDetail, trace?: ReviewTrace): SheetE
 			detail: wait(review.createdAt, started, (length) => `after ${length} in the queue`),
 			utcDay,
 		});
-	}
-	// A later attempt's queue runs from when that attempt became available, not from the request.
-	for (const job of jobs.filter((entry) => entry.attempt > 0)) {
-		if (job.startedAt !== null) {
-			const queued = wait(
-				job.availableAt,
-				job.startedAt,
-				(length) => `, after ${length} in the queue`,
-			);
-			events.push({
-				key: `attempt-${job.id}`,
-				utcDay,
-				at: job.startedAt,
-				title: "Latest attempt started",
-				detail: `${attemptLabel(job.attempt)}${queued ?? ""}.${started === undefined ? " When the review first started is no longer recorded." : ""}`,
-			});
-		} else if (job.status === "QUEUED") {
-			events.push({
-				key: `retry-${job.id}`,
-				utcDay,
-				at: job.availableAt,
-				title: "Retry due",
-				detail: `${attemptLabel(job.attempt)} waits until then after an earlier attempt ended.`,
-			});
-		}
 	}
 	if (review.completedAt !== null) {
 		const elapsed = span(review.createdAt, review.completedAt);
@@ -748,65 +709,33 @@ function firstDeliveryAfter(
 	return first;
 }
 
-/** What an operator needs to find a job in traces and logs, and how it ended. */
-function ReviewJobs({ jobs, times }: { jobs: ReviewJob[] | undefined; times: boolean }) {
+/** What an operator needs to find a run, and how it ended. */
+function ReviewRuns({ runs }: { runs: readonly RunSummary[] }) {
 	return (
-		<Section level={4} size="sm" title="Jobs" className="space-y-2">
-			{jobs === undefined || jobs.length === 0 ? (
-				<p className="text-sm text-muted-foreground">{JOBS_EXPIRED}</p>
+		<Section level={4} size="sm" title="Runs" className="space-y-2">
+			{runs.length === 0 ? (
+				<p className="text-sm text-muted-foreground">{NO_RUNS}</p>
 			) : (
-				<ol aria-label="Jobs" className="space-y-3 text-sm">
-					{jobs.map((job) => (
-						<ReviewJobEntry key={job.id} job={job} times={times} />
+				<ol aria-label="Runs" className="space-y-3 text-sm">
+					{runs.map((run) => (
+						<li key={run.run} className="min-w-0 space-y-1">
+							<p className="flex flex-wrap items-center gap-2">
+								<span className="font-medium">{runState(run.state)}</span>
+								{run.startedAt !== undefined && run.endedAt !== undefined && (
+									<span className="text-muted-foreground tabular-nums">
+										Ran for {durationBetween(run.startedAt, run.endedAt)}
+									</span>
+								)}
+							</p>
+							{hasText(run.reason) && <p>{runReason(run.reason)}</p>}
+							<p className="text-muted-foreground">
+								Run ID <code className="text-xs break-all">{run.run}</code>
+							</p>
+						</li>
 					))}
 				</ol>
 			)}
 		</Section>
-	);
-}
-
-// A hidden review's job times are UTC days, so a length between them would be false (ADR 0125 decision 14).
-function ReviewJobEntry({ job, times }: { job: ReviewJob; times: boolean }) {
-	// The server records NONE until the job ends, so on an active job it means "not yet", not "nothing".
-	const active = job.status === "QUEUED" || job.status === "RUNNING";
-	return (
-		<li className="min-w-0 space-y-1">
-			<p className="flex flex-wrap items-center gap-2">
-				<span className="font-medium">{attemptLabel(job.attempt)}</span>
-				<StatusBadge def={definitionFor(REVIEW_JOB_STATUS_DEFS, job.status)} />
-				{(!active || job.processingStatus !== "NONE") && (
-					<StatusBadge def={definitionFor(REVIEW_JOB_PROCESSING_DEFS, job.processingStatus)} />
-				)}
-				{times && job.startedAt !== null && job.completedAt !== null && (
-					<span className="text-muted-foreground tabular-nums">
-						Ran for {durationBetween(job.startedAt, job.completedAt)}
-					</span>
-				)}
-			</p>
-			{/* The job's traceId is a random submission reference, not the trace an attempt runs in.
-			    An attempt's spans carry the job id as hephaestus.job.id, its log lines as job.id. */}
-			<p className="text-muted-foreground">
-				Job ID <code className="text-xs break-all">{job.id}</code>, as{" "}
-				<code className="text-xs">hephaestus.job.id</code> in traces and{" "}
-				<code className="text-xs">job.id</code> in logs
-			</p>
-			{hasText(job.errorMessage) && (
-				<CodeBlock size="sm">
-					<CodeBlockHeader>
-						<CodeBlockTitle>Job error</CodeBlockTitle>
-						<CodeBlockActions>
-							<CopyButton
-								value={job.errorMessage}
-								aria-label={`Copy error for ${attemptLabel(job.attempt)}`}
-							/>
-						</CodeBlockActions>
-					</CodeBlockHeader>
-					<CodeBlockContent wrap className="max-h-48">
-						{job.errorMessage}
-					</CodeBlockContent>
-				</CodeBlock>
-			)}
-		</li>
 	);
 }
 

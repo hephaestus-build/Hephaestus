@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueD
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -178,7 +177,6 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository.setDefaultBranch("main");
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
-        testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
         testRepository.setProviderId(Objects.requireNonNull(githubProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
@@ -218,7 +216,6 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                 "https://github.com/" + TEST_REPO_FULL_NAME + "/issues/42#issuecomment-" + id,
                 body,
                 null,
-                "OWNER",
                 Instant.now().truncatedTo(ChronoUnit.SECONDS),
                 Instant.now().truncatedTo(ChronoUnit.SECONDS));
     }
@@ -233,7 +230,6 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         return repositoryRepository.save(repository);
     }
@@ -270,7 +266,6 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         comment.setHtmlUrl(parent.getHtmlUrl() + "#issuecomment-" + nativeId);
         comment.setCreatedAt(Instant.parse("2025-01-01T10:00:00Z"));
         comment.setUpdatedAt(Instant.parse("2025-01-01T10:00:00Z"));
-        comment.setAuthorAssociation(AuthorAssociation.fromString("OWNER"));
         return commentRepository.save(comment);
     }
 
@@ -557,7 +552,6 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setBody("Same body");
             existing.setHtmlUrl(
                     "https://github.com/" + TEST_REPO_FULL_NAME + "/issues/42#issuecomment-" + TEST_COMMENT_ID);
-            existing.setAuthorAssociation(AuthorAssociation.OWNER);
             existing.setCreatedAt(Instant.now());
             existing.setIssue(testIssue);
             commentRepository.save(existing);

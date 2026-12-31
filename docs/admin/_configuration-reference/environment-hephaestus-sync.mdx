@@ -2,6 +2,7 @@
 
 | Variable | Setting | Application default | Containers | Description |
 | --- | --- | --- | --- | --- |
+| `HEPHAESTUS_SYNC_REPOSITORY_CONFIRMATION_MAX_AGE` | `hephaestus.sync.repository-confirmation-max-age` |  | `server` | How recently a sync, or on GitLab a system hook, must have confirmed that a repository is public for it to count as public. A confirmation of who can read a private repository has the same limit. Must be positive. Accepts 48h, 2d, PT48H. |
 | `SYNC_BACKFILL_BATCH_SIZE` | `hephaestus.sync.backfill.batch-size` | `prod: 50` | `server` | Maximum pages to process per repository per cycle. |
 | `SYNC_BACKFILL_ENABLED` | `hephaestus.sync.backfill.enabled` | `prod: true` | `server` | Whether backfill processing is enabled. |
 | `SYNC_BACKFILL_INTERVAL_SECONDS` | `hephaestus.sync.backfill.interval-seconds` | `prod: 60` | `server` | Seconds between backfill cycles. A cycle holds its replica lock for at least 30 seconds, so a shorter interval runs at most every 30 seconds. |

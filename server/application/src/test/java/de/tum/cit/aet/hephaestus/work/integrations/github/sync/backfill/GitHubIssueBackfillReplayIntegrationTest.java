@@ -36,10 +36,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.spi.BackfillStateProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Duration;
@@ -100,7 +99,6 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
     private GitHubHistoricalBackfillService service(GitHubPullRequestProcessor pullRequests) {
         return new GitHubHistoricalBackfillService(
                 mock(SyncTargetProvider.class),
-                mock(BackfillStateProvider.class),
                 application.getBean(SyncSchedulerProperties.class),
                 application.getBean(GitHubSyncProperties.class),
                 clients,
@@ -300,7 +298,6 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         repository.setVisibility(Repository.Visibility.PUBLIC);
         repository.setCreatedAt(VERSION);
         repository.setUpdatedAt(VERSION);
-        repository.setPushedAt(VERSION);
         return repository;
     }
 

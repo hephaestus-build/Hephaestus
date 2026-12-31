@@ -78,7 +78,6 @@ enum TableScope {
                         "provenance_signing_key",
                         "provider_event_step",
                         "provider_resource_operation",
-                        "public_activity_policy",
                         "public_usage_policy",
                         "pull_request_closing_issue",
                         "pull_request_requested_reviewers",

@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.actions.integrations.gitlab.feedback.ScriptedGitLabNotes;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
@@ -65,6 +64,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.WorkflowFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -5876,7 +5876,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         long workspaceId = prepared.item().workspaceId();
         Instant at = Instant.now();
         var threadData = new GitLabPullRequestReviewThreadProcessor.ThreadData(
-                "gid://gitlab/Discussion/abc123", null, null, "File.java", 1, null, null, null, null, null, at, null);
+                "gid://gitlab/Discussion/abc123", null, null, "File.java", 1, null, null, null, null, at, null);
         var thread = Objects.requireNonNull(
                 gitLabThreads.findOrCreateThread(threadData, pull, pull.getProviderId(), workspaceId));
         var note = new GitLabPullRequestReviewCommentProcessor.DiffNoteData(
@@ -6072,7 +6072,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     .orElseThrow();
             var actor = new GitHubUserDTO(null, author.getNativeId(), author.getLogin(), null, null, null, null);
             var dto = new GitHubCommentDTO(
-                    noteId, "comment-" + noteId, null, "/hephaestus review", actor, null, createdAt, updatedAt);
+                    noteId, "comment-" + noteId, null, "/hephaestus review", actor, createdAt, updatedAt);
             assertThat(gitHubCommandComments.process(
                             dto, pull.getNumber(), ProcessingContext.forSync(workspaceId, repository, type), read))
                     .isNotNull();
@@ -8528,7 +8528,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         repository.setHtmlUrl(url + "/" + slug + "/source");
         repository.setDefaultBranch("main");
         repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setPushedAt(Instant.now());
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);
