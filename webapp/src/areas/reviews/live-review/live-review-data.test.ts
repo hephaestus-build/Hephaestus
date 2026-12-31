@@ -300,6 +300,7 @@ it.each([
 	["d".repeat(40), "Reviewed version ddddddd"],
 	["4", "Reviewed version 4"],
 	[`scm.content:v1:${"e".repeat(64)}`, undefined],
+	["f".repeat(64), undefined],
 ])(
 	"names the reviewed version of %s by its short commit, and no key of the server",
 	(key, shown) => {
