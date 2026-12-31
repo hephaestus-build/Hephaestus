@@ -107,7 +107,9 @@ public class TrialHistory {
         try {
             return authority.held(ws, run, action);
         } catch (IllegalArgumentException refused) {
-            throw unknown();
+            var absent = unknown();
+            absent.initCause(refused);
+            throw absent;
         }
     }
 
