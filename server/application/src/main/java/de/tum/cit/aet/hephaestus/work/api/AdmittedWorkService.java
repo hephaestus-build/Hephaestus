@@ -163,7 +163,7 @@ public class AdmittedWorkService implements OpenWork {
                 detail == null ? null : detail.gitlab(),
                 detail == null ? null : detail.figma(),
                 detail == null ? List.of() : detail.history(),
-                detail == null || detail.omitted() == 0 ? null : detail.omitted(),
+                (detail != null && detail.earlier()) ? true : null,
                 work.results(),
                 work.actions());
     }
@@ -213,7 +213,7 @@ public class AdmittedWorkService implements OpenWork {
                         Long.MAX_VALUE,
                         MAX_RELATIONS - relations.size(),
                         null,
-                        key -> index.children(workspaceId, act, id, connection, key));
+                        key -> index.children(workspaceId, act, id, key));
                 for (var child : children) {
                     if (sameOrigin(root, child)) {
                         roots.add(child);

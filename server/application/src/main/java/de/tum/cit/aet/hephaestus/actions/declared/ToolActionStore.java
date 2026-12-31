@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.actions.declared;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionReceipts.Receipt;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -26,6 +27,10 @@ class ToolActionStore {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean mayStart(long workspaceId, String key) {
+        return wanted(workspaceId, key);
+    }
+
+    private boolean wanted(long workspaceId, String key) {
         if (!gates.stream().allMatch(gate -> gate.mayStart(workspaceId, key))) return false;
         return rows.lock(workspaceId, key)
                 .filter(action -> action.outcome == ActionOutcome.PENDING)
@@ -36,6 +41,20 @@ class ToolActionStore {
     @Transactional
     public void note(long workspaceId, String key, String reason) {
         rows.lock(workspaceId, key).ifPresent(action -> action.reason = reason);
+    }
+
+    /** Whether an action that prepared its texts may publish them now. It asks what {@link #mayStart} asks. */
+    @Transactional
+    public boolean mayPublish(long workspaceId, String key) {
+        return wanted(workspaceId, key);
+    }
+
+    /** Keeps how the tool names what the action wrote, when the outbox row cannot hold it. {@link #end} uses it. */
+    @Transactional
+    public void wrote(long workspaceId, String key, String nativeId) {
+        rows.lock(workspaceId, key)
+                .filter(action -> !action.outcome.ended())
+                .ifPresent(action -> action.nativeId = nativeId);
     }
 
     /** Locks the row that {@link #end} changes. The row can be gone. */
@@ -65,7 +84,12 @@ class ToolActionStore {
                 new ActionName(action.name),
                 outcome,
                 action.nativeId,
-                action.reason);
+                action.reason,
+                confirmed
+                        ? NativeParts.of(action.nativeId)
+                                .map(NativeParts::missing)
+                                .orElseGet(List::of)
+                        : List.of());
         receipts.stream().forEach(owner -> owner.ended(receipt));
     }
 
@@ -77,7 +101,14 @@ class ToolActionStore {
                 .map(declared -> declared.declaration().change())
                 .orElse(ActionDeclaration.Change.NONE);
         ActionName name = new ActionName(action.name);
-        if (name.equals(change.remove())) target.outcome = ActionOutcome.REMOVED;
-        else if (name.equals(change.undo())) target.outcome = ActionOutcome.UNDONE;
+        if (name.equals(change.remove())) {
+            var parts = NativeParts.of(target.nativeId).orElse(null);
+            var removed = NativeParts.of(action.nativeId).orElse(null);
+            var left = parts == null || removed == null
+                    ? null
+                    : parts.without(removed.posted()).orElse(null);
+            if (left == null) target.outcome = ActionOutcome.REMOVED;
+            else target.nativeId = left.nativeId();
+        } else if (name.equals(change.undo())) target.outcome = ActionOutcome.UNDONE;
     }
 }

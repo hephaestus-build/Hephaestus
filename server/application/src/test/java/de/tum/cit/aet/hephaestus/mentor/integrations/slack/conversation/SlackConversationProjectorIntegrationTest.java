@@ -36,7 +36,6 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.adapter.ActionPersonDataCatalog;
@@ -73,7 +72,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonD
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.mentor.feedback.EarlierDecisions;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
@@ -81,7 +79,6 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelEr
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.LocalSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackSendException;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -259,8 +256,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             SlackMessageService transport, OutboundEgressGuard guard, Workspaces summaries) {
         var beans = new StaticListableBeanFactory(Map.of("slack", transport));
         return new SlackMessageContent(
-                mock(AgentActions.class),
-                mock(FeedbackCopyLocations.class),
+                mock(SlackNoticeContent.class),
                 beans.getBeanProvider(SlackMessageService.class),
                 replies,
                 messages,
@@ -273,11 +269,10 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         new StaticListableBeanFactory(Map.of("deletion", deletion))
                                 .getBeanProvider(SlackReplyDeletion.class),
                         beans.getBeanProvider(SlackMessageService.class),
+                        beans.getBeanProvider(SlackNoticeActions.class),
                         context.getBean(MessageTeams.class),
                         context.getBean(ErasureReplyRecord.class),
                         new SimpleMeterRegistry()),
-                beans.getBeanProvider(SlackOnboardingService.class),
-                mock(MessageTeams.class),
                 mock(SlackChannelActivation.class));
     }
 

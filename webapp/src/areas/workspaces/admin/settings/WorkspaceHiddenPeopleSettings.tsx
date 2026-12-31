@@ -1,28 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import { Section } from "@/components/patterns/page/Section";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
-import { LoadingRegion } from "@/components/ui/loading-region";
-import { isAvailableReference } from "@/lib/item-reference";
 
 import type { Person } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { describeText, referenceScope } from "@/integrations/items/ladder";
-import { byProvider } from "@/integrations/registry";
 
-import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
-import {
-	ItemGroup,
-	Item,
-	ItemActions,
-	ItemContent,
-	ItemDescription,
-	ItemTitle,
-} from "@/components/ui/item";
-import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
+
+import { AccountRows, AccountRowsLoading } from "./AccountRows";
 
 /** `refreshFailure` is set when the latest read failed, so `people` are the last known ones. */
 export type WorkspaceHiddenPeopleState = PanelState<
@@ -40,8 +27,7 @@ export interface WorkspaceHiddenPeopleSettingsProps {
 /**
  * The one place to show again a person without a membership whom an admin hid: they have no account
  * here to show themselves with, and no row under Members. Members and teams are shown again on the
- * page that hides them, so this names those pages instead of copying their controls. Somebody with
- * accounts in several tools has a row for each, so each row names its tool.
+ * page that hides them, so this names those pages instead of copying their controls.
  */
 export function WorkspaceHiddenPeopleSettings({
 	workspaceSlug,
@@ -52,11 +38,9 @@ export function WorkspaceHiddenPeopleSettings({
 	const rows =
 		state.status === "ready"
 			? state.people.flatMap(({ key, accounts }) =>
-					accounts.slice(0, 1).map(({ reference }) => ({ key, reference })),
+					accounts.slice(0, 1).map(({ reference }) => ({ id: key, reference })),
 				)
 			: [];
-	const references = rows.map(({ reference }) => reference);
-	const scope = referenceScope(references);
 	return (
 		<Section
 			size="lg"
@@ -77,22 +61,7 @@ export function WorkspaceHiddenPeopleSettings({
 				</>
 			}
 		>
-			{state.status === "loading" && (
-				<LoadingRegion label="Loading hidden people…">
-					<ItemGroup variant="outline" render={<ul />}>
-						<Item render={<li />} variant="row">
-							<Skeleton className="size-8 rounded-full" />
-							<ItemContent>
-								<Skeleton className="h-4 w-32" />
-								<Skeleton className="h-3 w-20" />
-							</ItemContent>
-							<ItemActions>
-								<Skeleton className="h-8 w-24" />
-							</ItemActions>
-						</Item>
-					</ItemGroup>
-				</LoadingRegion>
-			)}
+			{state.status === "loading" && <AccountRowsLoading label="Loading hidden people…" />}
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
@@ -108,37 +77,7 @@ export function WorkspaceHiddenPeopleSettings({
 				<p className="text-sm text-muted-foreground">No hidden nonmembers.</p>
 			)}
 			{rows.length > 0 && (
-				<ItemScope items={references}>
-					<ItemGroup variant="outline" render={<ul />}>
-						{rows.map(({ key, reference }) => (
-							<Item key={key} render={<li />} variant="row">
-								<ItemContent>
-									<ItemTitle>
-										<ItemReference to={reference} level="placed" />
-									</ItemTitle>
-									<ItemDescription>
-										{byProvider.get(reference.origin.provider)?.name}
-									</ItemDescription>
-								</ItemContent>
-								{isAvailableReference(reference) && (
-									<ItemActions>
-										<Button
-											aria-label={`Show again ${describeText(reference, "placed", undefined, scope)}`}
-											pending={restoring === key}
-											variant="outline"
-											size="sm"
-											disabled={restoring !== undefined}
-											focusableWhenDisabled
-											onClick={() => onShowAgain(key)}
-										>
-											Show again
-										</Button>
-									</ItemActions>
-								)}
-							</Item>
-						))}
-					</ItemGroup>
-				</ItemScope>
+				<AccountRows rows={rows} action="Show again" pending={restoring} onAction={onShowAgain} />
 			)}
 			{state.status === "ready" && <LoadMore {...state} items="more hidden people" loadOnPress />}
 		</Section>

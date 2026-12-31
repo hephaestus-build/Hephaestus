@@ -52,6 +52,7 @@ class ConfigAuditRecorder implements AuditLog, PersonalSpaceAuditErasure {
         // These settings also load on roles without Sign-In. Only the server records their history.
         return action instanceof AdminAction.ModelSettingsChanged
                 || action instanceof AdminAction.SilentModeChanged
+                || action instanceof AdminAction.EmergencyStopChanged
                 || action instanceof AdminAction.OperatorStatementChanged
                 || action instanceof AdminAction.PublicUsageChanged;
     }

@@ -115,6 +115,13 @@ While the workspace monitors the repository, they can still read the feedback an
 Hephaestus hides the quotes from the repository.
 The text can still describe the code and name its files and lines.
 
+## Lost access to a Slack channel
+
+A person can lose access to a monitored channel and stay a member of the workspace.
+Hephaestus then hides the threads of the channel from them.
+Their earlier answers and feedback can still quote its messages until their retention ends, and so can their data export.
+If they wrote in a thread, a later review of it can still give them feedback.
+
 ## Work and repositories deleted in GitHub or GitLab
 
 GitHub sends an event when a person deletes an issue, a comment or a repository.
@@ -169,7 +176,7 @@ If the event of a deleted document does not arrive, the next complete Outline sy
 That sync also erases the text of a document that Outline no longer shows to the API key. For a document in the trash, Outline can give the same answer.
 If the event of a deleted collection does not arrive, the next complete Outline sync of the workspace finds the deletion. This also applies to a paused collection.
 
-Outline before 0.85 does not tell Hephaestus if the collection is deleted or hidden from the API key. Then no sync erases its documents. The collection shows an error, unless it is paused. To erase the documents, select **Remove and erase…** in the actions menu of the collection ([Connect Outline](/user/integrations#connect-outline)).
+Outline before 0.85 does not tell Hephaestus if the collection is deleted or hidden from the API key. Then no sync erases its documents. The collection shows an error, unless it is paused. To erase the documents, select **Remove…** for the collection ([Connect Outline](/user/integrations#connect-outline)).
 
 A deleted collection stays in the list with the state **Deleted in Outline** until you remove it.
 
@@ -242,6 +249,9 @@ An erased note still shows after which point an answer can repeat a source.
 Thus, a person erasure also erases the answers after it in the workspaces that it selects.
 A channel removal does this for a note from after the channel was activated.
 A Slack disconnect does it for a note from after the first channel of the workspace was activated.
+
+These erasures cannot tell whether an answer used the erased source.
+Thus, they erase every such answer in the workspace, also an answer about other work.
 
 An erased entry keeps its place in the conversation, as a deleted message does.
 Erasing an entry also erases each summary that covers it.

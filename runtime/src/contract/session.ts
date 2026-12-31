@@ -102,6 +102,9 @@ export type Input =
 	// A tool was disconnected. The session ends everything that was said over this connection up
 	// to the time of the envelope, and what rests on it. A later connection starts anew.
 	| { kind: "forget"; connection: Id }
+	// A message was deleted in a tool, and nobody can say who wrote it. The session that has it
+	// ends it, with what rests on it.
+	| { kind: "unsaid"; surface: Extract<Surface, { kind: "tool" }>; nativeId: string }
 	// A source ended that a tool can have shown to a session in this time, such as a channel. The
 	// session ends what it wrote after such a look.
 	| ({ kind: "uncopy" } & Copied);

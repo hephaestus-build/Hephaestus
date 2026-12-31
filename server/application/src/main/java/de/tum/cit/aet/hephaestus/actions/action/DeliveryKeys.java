@@ -109,7 +109,17 @@ public final class DeliveryKeys {
 
     /** The marker of a text that a declared action writes on the work. It has no lane and no generation. */
     public static String actionMarker(String key) {
-        return "<!-- hephaestus:v1 key=" + key + " part=" + ACTION_PART + " -->";
+        return actionMarker(key, ACTION_PART);
+    }
+
+    /** The marker of one of several texts that a declared action writes. */
+    public static String actionMarker(String key, String part) {
+        return "<!-- hephaestus:v1 key=" + key + " part=" + part + " -->";
+    }
+
+    /** Whether a declared action has the key. */
+    public static boolean isActionKey(String key) {
+        return key.startsWith("act:");
     }
 
     /** A parsed GitHub or GitLab marker; {@code lane} and {@code gen} are absent on a reply. */

@@ -14,7 +14,6 @@ import {
 	SparklesIcon,
 	WifiIcon,
 } from "lucide-react";
-import type { SlackChannelCandidate } from "@/api/types.gen";
 import type { Register } from "@/integrations/define-integration";
 import { Avatar as Photo } from "@/integrations/slack/components/Avatar";
 import { Divider } from "@/integrations/slack/components/Divider";
@@ -443,7 +442,7 @@ const channels = [
 	{ slackChannelId: "maps", channelName: "maps", privateChannel: false },
 	{ slackChannelId: "testing", channelName: "route-testing", privateChannel: true },
 	{ slackChannelId: "pilot", channelName: "river-pilot", privateChannel: false, archived: true },
-] satisfies SlackChannelCandidate[];
+] satisfies (Parameters<typeof channelInfo>[0] & { slackChannelId: string })[];
 
 export function ChannelPicker({ register }: View) {
 	return (

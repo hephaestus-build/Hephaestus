@@ -20,6 +20,20 @@ public interface WorkActivityReader {
     /** Everything from {@code from}, included, to {@code to}, excluded. The reader's access is applied inside. */
     Found activity(long workspaceId, long accountId, Instant from, Instant to);
 
+    enum History {
+        /** Nothing is missing. A quiet place is complete too: its silence is a real zero. */
+        COMPLETE,
+        /** Something can be missing, so a number can be too low. */
+        PARTIAL,
+        /** The tool cannot say it. */
+        UNKNOWN
+    }
+
+    /** Whether the history of every place that this reader may open is stored since then. */
+    default History historySince(long workspaceId, long accountId, Instant from) {
+        return History.UNKNOWN;
+    }
+
     /**
      * @param incomplete the connections where the tool could not prove the access to all candidates. A refusal is no
      *     gap: such work is not the reader's

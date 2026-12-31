@@ -3,6 +3,7 @@
 import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
+import { listToolsResponseTransformer } from "../transformers.gen.js";
 import type { ListToolsData, ListToolsErrors, ListToolsResponses } from "../types.gen.js";
 
 /**
@@ -14,6 +15,7 @@ export const listTools = <ThrowOnError extends boolean = false>(
 	options: Options<ListToolsData, ThrowOnError>,
 ): RequestResult<ListToolsResponses, ListToolsErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListToolsResponses, ListToolsErrors, ThrowOnError>({
+		responseTransformer: listToolsResponseTransformer,
 		security: [
 			{
 				key: "bearerAuth",

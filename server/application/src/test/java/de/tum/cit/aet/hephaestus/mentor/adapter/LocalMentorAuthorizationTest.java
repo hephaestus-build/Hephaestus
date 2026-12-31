@@ -18,6 +18,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Recheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -33,8 +35,10 @@ class LocalMentorAuthorizationTest {
 
     private final AccountGenerations accounts = mock(AccountGenerations.class);
     private final AuthorityGenerations workspaces = mock(AuthorityGenerations.class);
+    private final Members members = mock(Members.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final LocalMentorAuthorization authorization = new LocalMentorAuthorization(accounts, workspaces, meters);
+    private final LocalMentorAuthorization authorization =
+            new LocalMentorAuthorization(accounts, workspaces, members, meters);
 
     @Test
     void shouldCountARecoveryWhenALaterReadFindsTheGuardFree() {
@@ -88,6 +92,23 @@ class LocalMentorAuthorizationTest {
         assertThat(authorization.recheck(PERSONAL, APP)).isEqualTo(Recheck.STALE);
         verify(accounts, times(2)).holdActive(ACCOUNT);
         assertThat(count("account", "recovered") + count("account", "busy")).isZero();
+    }
+
+    @Test
+    void shouldReadAHeldMembershipAgainAndCountItApartFromTheWorkspace() {
+        when(accounts.holdActive(ACCOUNT)).thenReturn(new Hold.Held<>(3L));
+        when(members.tryHold(WORKSPACE, ACCOUNT))
+                .thenReturn(WorkspaceLocks.Hold.BUSY, WorkspaceLocks.Hold.ACTIVE)
+                .thenReturn(WorkspaceLocks.Hold.INACTIVE)
+                .thenReturn(WorkspaceLocks.Hold.BUSY);
+
+        assertThat(authorization.holdMember(ACCOUNT, WORKSPACE)).isEqualTo(Recheck.CURRENT);
+        assertThat(count("membership", "recovered")).isEqualTo(1);
+        assertThat(authorization.holdMember(ACCOUNT, WORKSPACE)).isEqualTo(Recheck.STALE);
+        assertThat(authorization.holdMember(ACCOUNT, WORKSPACE)).isEqualTo(Recheck.BUSY);
+        verify(members, times(3 + LocalMentorAuthorization.READS)).tryHold(WORKSPACE, ACCOUNT);
+        assertThat(count("membership", "busy")).isEqualTo(1);
+        assertThat(count("workspace", "busy")).isZero();
     }
 
     /** An app stamp never names a grant: one that does is refused. */

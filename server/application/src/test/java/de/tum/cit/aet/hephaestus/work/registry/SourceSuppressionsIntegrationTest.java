@@ -217,6 +217,11 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
     }
 
     private void hold(String kind, long source) {
-        jdbc.update("INSERT INTO item(workspace_id,kind,source_id) VALUES (?,?,?)", workspace, kind, source);
+        jdbc.update(
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,?,?,?)",
+                workspace,
+                kind,
+                WorkspaceTestFixtures.toolOf(kind),
+                source);
     }
 }

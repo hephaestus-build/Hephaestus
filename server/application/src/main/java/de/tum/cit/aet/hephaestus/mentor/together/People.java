@@ -26,7 +26,7 @@ public final class People {
     }
 
     /** The account behind the name, also of somebody who cannot sign in. */
-    static long anyAccount(String subject) {
+    public static long anyAccount(String subject) {
         return Long.parseLong(subject.startsWith(TOOL) ? subject.substring(TOOL.length()) : subject);
     }
 

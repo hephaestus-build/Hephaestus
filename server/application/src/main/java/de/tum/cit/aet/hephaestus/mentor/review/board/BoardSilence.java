@@ -10,12 +10,7 @@ public enum BoardSilence {
     TOO_LARGE,
     /** The workspace, or the person who asked, no longer permits it. */
     NOT_ADMITTED,
-    /** What the model read changed before its answer was stored. */
-    SOURCES_CHANGED,
-    ANSWER_INVALID,
-    OUTPUT_LIMIT,
-    BUDGET_REACHED,
-    MODEL_UNAVAILABLE,
-    MODEL_FAILED,
+    /** The work session decided that nothing is said. */
+    LEFT,
     TIMED_OUT
 }

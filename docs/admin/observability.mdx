@@ -23,7 +23,6 @@ The alert or the objective tells the operator when the answer needs work.
 | Do two workspaces share one token? | `integration_connection_problems`, by `kind` and `problem` | `HephaestusConnectionCredentialShared` |
 | Does GitHub refuse the installed app of a workspace? | `integration_connection_problems`, by `kind` and `problem` | `HephaestusConnectionProviderRefused` |
 | Is a gauge that reads stored rows old, such as the count of connection problems or the wait of a review check? | `integration_gauge_read_timestamp_seconds`, by `gauge` | `HephaestusConnectionGaugesUnsampled` |
-| Did writing feedback end without a result? | `practice_review_feedback_failed_total` | `HephaestusReviewFeedbackFailed`. See [Practice reviews and the runtime](./production-operations-runbook#practice-reviews-and-the-runtime) |
 | Do item reviews end complete? | `practice_review_ended_total` | `HephaestusReviewsIncomplete` |
 | Which items got no result, and why? | `practice_review_items_ended_total`, by `state` and `reason` | `HephaestusReviewsIncomplete` |
 | Does feedback reach each destination, and why was it withheld? | `practice_feedback_settled_total`, by `destination`, `state` and `reason` | `HephaestusFeedbackDeliveriesFailing`, `HephaestusFeedbackNotWritten` |
@@ -57,6 +56,7 @@ The alert or the objective tells the operator when the answer needs work.
 | Does the database pool make requests wait? | `hikaricp_connections_acquire_seconds`, `hikaricp_connections_timeout_total` | `HephaestusDatabasePoolSlow`, `HephaestusDatabaseConnectionTimeouts` |
 | Do pages show their content fast enough? | `web_vital_duration_seconds` | `HephaestusPageExperiencePoor`, `HephaestusPageExperiencePoorWeekly` |
 | Do conversation turns fail? | `conversation_turn_completed_total` | `HephaestusConversationTurnsFailing` |
+| Do the turns of the Mentor and of work sessions fail? | `mentoring_events_total` | `HephaestusSessionTurnsFailing` |
 | Does GitHub limit the requests of Hephaestus? | `github_limits_received_total` counts each limit that GitHub sent. A call that waits for an earlier limit does not count | None. The connection page shows the wait |
 | Do provider events arrive and get processed? | `webhook_publish_total`, `integration_inbox_*` | The webhook and provider event alerts |
 | Does a workspace sync wait for a new credential, or for the end of a suspension by GitHub? | `workspace_sync_paused_total`, by `kind` and `reason` | None. Workspace admins receive the connection alert |

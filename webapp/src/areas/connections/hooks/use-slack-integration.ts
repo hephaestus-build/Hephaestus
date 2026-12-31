@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { SlackConsentTarget } from "@/areas/connections/admin/integrations/slack-channels/consent-terms";
 import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
-import { combineReadFailures, panelState, readRetry } from "@/lib/panel-state";
+import { combineReadFailures, panelState } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
@@ -10,27 +9,19 @@ import {
 	disconnectConnectionMutation,
 	getIntegrationCatalogOptions,
 	getSlackScopesOptions,
-	listSlackChannelCandidatesOptions,
-	listSlackChannelConsentEventsQueryKey,
-	listSlackChannelsOptions,
-	listSlackOptOutsOptions,
-	registerSlackChannelMutation,
-	updateSlackChannelConsentMutation,
+	listConnectionOptOutsOptions,
 } from "@/api/@tanstack/react-query.gen";
 
 import type { SlackOptOutsCardProps } from "@/areas/connections/admin/integrations/SlackOptOutsCard";
-import type { WorkspaceSlackChannelsSettingsProps } from "@/areas/connections/admin/integrations/WorkspaceSlackChannelsSettings";
 import type { WorkspaceSlackConnectionSettingsProps } from "@/areas/connections/admin/integrations/WorkspaceSlackConnectionSettings";
+import { useConnectionChannels } from "@/areas/connections/hooks/use-connection-channels";
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";
-import { useSlackConsentHistory } from "@/areas/connections/hooks/use-slack-consent-history";
-import { useSlackReadersNotice } from "@/areas/connections/hooks/use-slack-readers-notice";
 import {
 	type DisconnectTarget,
 	disconnectTargetOf,
 } from "@/areas/connections/lib/disconnect-target";
 import { liveConnectionId, selectedConnection } from "@/areas/connections/lib/live-connection";
 import { problemIsRetryable, problemDetailOf } from "@/lib/problem-detail";
-import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export function useSlackIntegration(
@@ -68,6 +59,8 @@ export function useSlackIntegration(
 		connectionReads: [catalogQuery],
 		entry,
 		expectedClassKeys: ["messages"],
+		// The level lists the channels itself.
+		readsResources: false,
 	});
 
 	// Slack answers this from the token itself. A failed read claims nothing, also over an earlier answer.
@@ -77,102 +70,24 @@ export function useSlackIntegration(
 		refetchInterval: syncPollInterval(false),
 	});
 
-	const slackChannelsQueryOptions = listSlackChannelsOptions({ path: { workspaceSlug } });
-	const slackChannelsQuery = useQuery({
-		...slackChannelsQueryOptions,
-		enabled: isConnectionActive,
-		refetchInterval: ({ state }) =>
-			syncPollInterval(
-				sync.hasActiveJob ||
-					(state.data?.some(
-						(channel) =>
-							channel.consentState === "ACTIVATING" || channel.readersNotice === "POSTING",
-					) ??
-						false),
-			),
+	const optOutsQueryOptions = listConnectionOptOutsOptions({
+		path: { workspaceSlug, connectionId: connectionId ?? -1 },
 	});
-	useQueryReadRefusal(
-		slackChannelsQueryOptions.queryKey,
-		slackChannelsQuery.isError,
-		slackChannelsQuery.error,
-	);
-	const channels = retainedRead(slackChannelsQuery);
-
-	const slackOptOutsQueryOptions = listSlackOptOutsOptions({ path: { workspaceSlug } });
-	const slackOptOutsQuery = useQuery({
-		...slackOptOutsQueryOptions,
+	const optOutsQuery = useQuery({
+		...optOutsQueryOptions,
 		enabled: isConnectionActive,
 		refetchInterval: syncPollInterval(false),
 	});
-	useQueryReadRefusal(
-		slackOptOutsQueryOptions.queryKey,
-		slackOptOutsQuery.isError,
-		slackOptOutsQuery.error,
-	);
-	const optOuts = retainedRead(slackOptOutsQuery);
+	useQueryReadRefusal(optOutsQueryOptions.queryKey, optOutsQuery.isError, optOutsQuery.error);
+	const optOuts = retainedRead(optOutsQuery);
 
-	// The channels Slack lists for the picker are a separate read: its failure stays in the picker,
-	// and the monitored channels and the pasted-reference path do not depend on it.
-	const slackChannelCandidatesQueryOptions = listSlackChannelCandidatesOptions({
-		path: { workspaceSlug },
-	});
-	const history = useSlackConsentHistory(workspaceSlug);
-
-	const candidatesQuery = useQuery({
-		...slackChannelCandidatesQueryOptions,
-		enabled: isConnectionActive,
-		refetchInterval: syncPollInterval(false),
-	});
-	useQueryReadRefusal(
-		slackChannelCandidatesQueryOptions.queryKey,
-		candidatesQuery.isError,
-		candidatesQuery.error,
-	);
-
-	// A channel joining or leaving the set is a change to what sync mirrors, so the ledger refreshes too.
-	const invalidateSlackChannels = () => {
-		void queryClient.invalidateQueries({ queryKey: slackChannelsQueryOptions.queryKey });
-		void queryClient.invalidateQueries({ queryKey: slackChannelCandidatesQueryOptions.queryKey });
-		sync.invalidateSyncActivity();
-	};
-
-	const readersNotice = useSlackReadersNotice(workspaceSlug, invalidateSlackChannels);
-
-	const registerSlackChannel = useMutation({
-		...registerSlackChannelMutation(),
-		onSuccess: () => {
-			toast.success("Channel added");
-			invalidateSlackChannels();
-		},
-		onError: (e) => {
-			toast.error("Couldn’t add the channel", { description: problemDetailOf(e) });
-		},
-	});
-
-	const updateSlackChannelConsent = useMutation({
-		...updateSlackChannelConsentMutation(),
-		onSuccess: (data, variables) => {
-			if (variables.body.consentState === "REVOKED") {
-				toast.success("Channel removed and its data erased");
-			} else if (data.consentState === "ACTIVATING") {
-				toast.success("Activation requested");
-			} else {
-				toast.success("Channel updated");
-			}
-			invalidateSlackChannels();
-			void queryClient.invalidateQueries({
-				queryKey: listSlackChannelConsentEventsQueryKey({
-					path: { workspaceSlug, slackChannelId: variables.path.slackChannelId },
-				}),
-			});
-		},
-		onError: (e, variables) => {
-			if (variables.body.consentState === "REVOKED") {
-				toast.error("Couldn’t remove the channel", { description: problemDetailOf(e) });
-			} else {
-				toast.error("Couldn’t update the channel", { description: problemDetailOf(e) });
-			}
-		},
+	const channels = useConnectionChannels({
+		workspaceSlug,
+		connectionId,
+		active: isConnectionActive,
+		syncing: sync.hasActiveJob,
+		// A channel that joins or leaves the set changes what a sync reads.
+		onChanged: sync.invalidateSyncActivity,
 	});
 
 	const connect = useMutation({
@@ -201,7 +116,6 @@ export function useSlackIntegration(
 		// After an error too: the connection can have changed or ended, and a second try needs its current version.
 		// The button waits for the read, so the next confirm uses its answer.
 		onSettled: async () => {
-			invalidateSlackChannels();
 			await queryClient.invalidateQueries({ queryKey: catalogQueryOptions.queryKey });
 		},
 	});
@@ -224,51 +138,6 @@ export function useSlackIntegration(
 	// connection when Slack returns the team it already holds.
 	const startSlackOAuth = () => {
 		connect.mutate({ path: { workspaceSlug }, body: { kind: "SLACK" } });
-	};
-
-	const handleRegisterChannel = async ({
-		slackChannelId,
-		channelName,
-	}: {
-		slackChannelId: string;
-		channelName?: string;
-	}) => {
-		await registerSlackChannel.mutateAsync({
-			path: { workspaceSlug },
-			body: { slackChannelId, channelName },
-		});
-	};
-
-	const handleUpdateConsent = async ({
-		slackChannelId,
-		consentState,
-		reason,
-	}: {
-		slackChannelId: string;
-		consentState: SlackConsentTarget;
-		reason?: string;
-	}) => {
-		await updateSlackChannelConsent.mutateAsync({
-			path: { workspaceSlug, slackChannelId },
-			body: { consentState, reason },
-		});
-	};
-
-	const handleRemoveChannel = async ({
-		slackChannelId,
-		reason,
-	}: {
-		slackChannelId: string;
-		reason?: string;
-	}) => {
-		const trimmedReason = reason?.trim();
-		await updateSlackChannelConsent.mutateAsync({
-			path: { workspaceSlug, slackChannelId },
-			body: {
-				consentState: "REVOKED",
-				reason: hasText(trimmedReason) ? trimmedReason : undefined,
-			},
-		});
 	};
 
 	const disconnectSlack = ({ connectionId: id, etag }: DisconnectTarget) => {
@@ -346,31 +215,11 @@ export function useSlackIntegration(
 		connectionRetained,
 		loadFailure,
 		syncStatusHeaderProps: sync.syncStatusHeaderProps,
-		syncResourcesProps: sync.syncResourcesProps,
 		jobHistoryProps: sync.jobHistoryProps,
 		connectionSettingsProps: connectionSettings(),
 		optOutsProps: isConnectionActive
 			? ({ optOuts: optOuts.data ?? [], state: optOuts.state } satisfies SlackOptOutsCardProps)
 			: undefined,
-		channelsSettingsProps: {
-			hasSlackConnection: isConnectionActive,
-			channels: isConnectionActive ? (channels.data ?? []) : [],
-			state: isConnectionActive ? channels.state : { status: "ready" },
-			channelCandidates:
-				!isConnectionActive || candidatesQuery.isError ? [] : (candidatesQuery.data ?? []),
-			candidatesLoading: candidatesQuery.isLoading,
-			candidatesFailure: candidatesQuery.isError
-				? {
-						error: candidatesQuery.error,
-
-						...readRetry(candidatesQuery),
-					}
-				: undefined,
-			onRegisterChannel: handleRegisterChannel,
-			onUpdateConsent: handleUpdateConsent,
-			onRemoveChannel: handleRemoveChannel,
-			readersNotice,
-			...history,
-		} satisfies WorkspaceSlackChannelsSettingsProps,
+		channels,
 	};
 }

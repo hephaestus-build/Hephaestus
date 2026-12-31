@@ -81,7 +81,7 @@ function sharedPresentation(file: string) {
 		if (area === "connections" || area === "accounts" || feature === "create-workspace") {
 			return /(?:Search|Picker|Selector|Choice|OverviewCard|WorkspacePage)\.tsx$/u.test(file);
 		}
-		return area === "work" || area === "mentor" || area === "reviews" || area === "practices";
+		return area === "work" || area === "mentoring" || area === "reviews" || area === "practices";
 	}
 	if (tree === "routes") {
 		return !/^routes\/(?:-settings\/|[^/]+\.installations\.|_authenticated\/(?:admin\.(?!(?:catalog|practice|reviews|usage|work))|workspaces\/new\/|w\/[^/]+\/admin\/integrations\/))/u.test(

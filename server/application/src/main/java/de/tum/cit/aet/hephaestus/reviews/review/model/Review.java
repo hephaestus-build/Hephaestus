@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review.model;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -151,10 +150,6 @@ public class Review {
     @Setter(AccessLevel.NONE)
     @RawObservationAccess
     private @Nullable ReviewStopReason stopReason;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "feedback_writing", length = 16)
-    private @Nullable FeedbackWriting feedbackWriting;
 
     @Column(name = "work_feedback_at")
     private @Nullable Instant workFeedbackAt;

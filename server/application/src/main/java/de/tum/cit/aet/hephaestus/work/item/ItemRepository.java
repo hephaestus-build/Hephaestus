@@ -16,6 +16,12 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ItemRepository extends JpaRepository<Item, Long> {
+    /** An item in a native query. "SELECT i.*" lacks the connection, because it is no column of the table. */
+    String ITEM = """
+            SELECT i.*, (SELECT own.connection_id FROM item_source own WHERE own.item_id=i.id) AS "connectionId"
+            FROM item i
+            """;
+
     Optional<Item> findByIdAndWorkspaceId(long itemId, long workspaceId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -29,31 +35,51 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     List<Item> findByWorkspaceIdAndIdIn(long workspaceId, List<Long> ids);
 
-    @Query(value = """
-            SELECT i.* FROM item i WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:sourceId
-            AND ((i.kind NOT LIKE 'scm.%' AND i.kind<>'docs.document' AND i.connection_id IS NULL)
+    @Query(value = ITEM + """
+            WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:sourceId
+            AND ((i.kind NOT LIKE 'scm.%' AND i.kind<>'docs.document' AND i.source_tool IS NULL)
                  OR (i.kind LIKE 'scm.%' AND EXISTS (
-                     SELECT FROM workspace_source_provider s WHERE s.workspace_id=i.workspace_id AND s.connection_id=i.connection_id)))
+                     SELECT FROM item_source own JOIN workspace_source_provider s ON s.connection_id=own.connection_id
+                     WHERE own.item_id=i.id AND s.workspace_id=i.workspace_id)))
             LIMIT 2
             """, nativeQuery = true)
     List<Item> findSource(
             @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("sourceId") long sourceId);
 
-    @Query(value = """
-            SELECT * FROM item WHERE workspace_id=:workspaceId AND kind=:kind AND source_id=:sourceId
-              AND connection_id IS NOT DISTINCT FROM CAST(:connectionId AS bigint)
-            """, nativeQuery = true)
-    Optional<Item> findOnConnection(long workspaceId, String kind, long sourceId, @Nullable Long connectionId);
-
-    @NativeQuery("""
-            SELECT id FROM item WHERE workspace_id=:workspaceId AND connection_id=:connectionId
-              AND source_tool=:tool ORDER BY id
+    /** The item of this source in its tool, or of this submission. Imports that an upgrade retired have no tool. */
+    @NativeQuery(ITEM + """
+            WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:sourceId
+              AND i.source_tool IS NOT DISTINCT FROM CAST(:tool AS text)
             """)
+    Optional<Item> findBySource(long workspaceId, String kind, long sourceId, @Nullable String tool);
+
+    /** The item of this source if the connection reads it or did so before it ended. */
+    @NativeQuery(ITEM + """
+            WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:sourceId
+              AND i.source_tool IS NOT NULL
+              AND EXISTS (SELECT FROM item_reader r WHERE r.item_id=i.id AND r.connection_id=:connectionId)
+            """)
+    Optional<Item> findOnConnection(long workspaceId, String kind, long sourceId, long connectionId);
+
+    /** Work that another connection reads now is not only of this one, so it is not here. */
+    String IMPORTED = """
+            WITH RECURSIVE imported AS (
+              SELECT c.item_id AS id FROM item_connection c
+              WHERE c.workspace_id=:workspaceId AND c.connection_id=:connectionId AND c.source_tool=:tool
+                AND NOT EXISTS (SELECT FROM item_connection other WHERE other.item_id=c.item_id
+                    AND other.workspace_id=:workspaceId AND other.connection_id<>c.connection_id AND other.ended_at IS NULL)
+              UNION ALL
+              SELECT i.id FROM imported up JOIN item i ON i.workspace_id=:workspaceId AND i.parent_id=up.id
+            )
+            """;
+
+    /** The work that only this connection brought, also work that ended. */
+    @NativeQuery(IMPORTED + "SELECT id FROM imported ORDER BY id")
     List<Long> importedIds(long workspaceId, long connectionId, String tool);
 
-    @NativeQuery("""
-            SELECT id FROM item WHERE workspace_id=:workspaceId AND connection_id=:connectionId
-              AND source_tool=:tool AND kind=:kind AND source_id=ANY(CAST(:ids AS bigint[])) ORDER BY id
+    @NativeQuery(IMPORTED + """
+            SELECT i.id FROM imported JOIN item i ON i.workspace_id=:workspaceId AND i.id=imported.id
+            WHERE i.kind=:kind AND i.source_id=ANY(CAST(:ids AS bigint[])) ORDER BY i.id
             """)
     List<Long> importedIds(long workspaceId, long connectionId, String tool, String kind, Long[] ids);
 
@@ -78,14 +104,13 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             @Param("nativeId") long nativeId);
 
     /**
-     * The workspace's items of {@code kinds} whose source id is among {@code sourceIds}, in one read. Each connection
-     * that imported a source has its own row, including after removal.
+     * The workspace's items of {@code kinds} whose source id is among {@code sourceIds}, in one read. An item has a row
+     * for each connection that reads it or did so before, and one row if no connection ever did.
      */
-    @Query(
-            value =
-                    "SELECT id AS \"id\", kind AS \"kind\", source_id AS \"sourceId\", connection_id AS \"connectionId\" FROM item"
-                            + " WHERE workspace_id = :workspaceId AND kind IN (:kinds) AND source_id=ANY(CAST(:sourceIds AS bigint[]))",
-            nativeQuery = true)
+    @NativeQuery("""
+            SELECT i.id, i.kind, i.source_id, r.connection_id FROM item i LEFT JOIN item_reader r ON r.item_id=i.id
+            WHERE i.workspace_id=:workspaceId AND i.kind IN (:kinds) AND i.source_id=ANY(CAST(:sourceIds AS bigint[]))
+            """)
     List<SourceItem> findSources(
             @Param("workspaceId") long workspaceId,
             @Param("kinds") Collection<String> kinds,
@@ -130,13 +155,12 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     @Modifying
     @Query(value = """
-            INSERT INTO item(workspace_id, connection_id, source_tool, kind, source_id, parent_id, created_at)
-            VALUES (:#{#registration.workspaceId()}, :connectionId, :sourceTool, :#{#registration.kind().value()},
+            INSERT INTO item(workspace_id, source_tool, kind, source_id, parent_id, created_at)
+            VALUES (:#{#registration.workspaceId()}, :sourceTool, :#{#registration.kind().value()},
                     :#{#registration.sourceId()}, :#{#registration.parentId()}, :at)
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
-    int insertIfAbsent(
-            ItemRegistration registration, @Nullable Long connectionId, @Nullable String sourceTool, Instant at);
+    int insertIfAbsent(ItemRegistration registration, @Nullable String sourceTool, Instant at);
 
     /** Every child of one item, removed or not: a removed item can still have live items below it. */
     List<Item> findByWorkspaceIdAndParentId(long workspaceId, long parentId);
@@ -145,7 +169,23 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     @NativeQuery("SELECT item_end(:workspaceId, :itemId, CAST(:at AS timestamptz))")
     boolean remove(long workspaceId, long itemId, Instant at);
 
-    /** Revives an import only on the connection that owns it, and lists it again. Legacy orphans have no connection. */
+    /**
+     * The connection reads this import, from now on or again. An ended import comes back with the work under it.
+     *
+     * @return whether the connection did not read it before
+     */
+    @NativeQuery("SELECT item_connect(:workspaceId, :itemId, :connectionId)")
+    boolean connect(long workspaceId, long itemId, long connectionId);
+
+    /**
+     * The connection reads this import no more. The import ends with the last connection that reads it.
+     *
+     * @return whether the connection read it before
+     */
+    @NativeQuery("SELECT item_disconnect(:workspaceId, :itemId, :connectionId, CAST(:at AS timestamptz))")
+    boolean disconnect(long workspaceId, long itemId, long connectionId, Instant at);
+
+    /** Brings ended work back and lists it again. Work of a tool comes back only under an import that is connected. */
     @NativeQuery("SELECT item_restore(:workspaceId, :itemId)")
     boolean restore(long workspaceId, long itemId);
 

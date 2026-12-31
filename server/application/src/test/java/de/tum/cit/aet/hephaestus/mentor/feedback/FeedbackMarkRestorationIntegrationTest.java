@@ -55,7 +55,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -123,7 +122,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
             context.getBean(CommentWishes.class).selectCorrections(current(), true);
             assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now())).isOne();
             assertThat(copies.recordNotWritten(ws, feedbackId, id, "Not sent")).isOne();
-            assertThat(copies.retryNotWritten(ws, feedbackId)).isOne();
         });
         assertThat(children().getFirst().getWanted()).isEqualTo("GONE");
     }
@@ -247,7 +245,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     void shouldKeepUnsentFeedbackWithheldWhenBothMarksEnd() {
         var other = negativeResult();
         var draft = draft(false);
-        workflowStore.write(
+        EarlierFeedback.write(
+                context,
                 workspace.getId(),
                 reviewId,
                 List.of(new FeedbackDraft(
@@ -382,7 +381,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     private UUID queueNewer() {
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             var newer = onAnotherReview(FeedbackState.READY, FeedbackCopyState.PLANNED);
-            sendQueue.queueBySeal(newer, Instant.now().plus(Duration.ofHours(2)));
+            sendQueue.queue(newer, FeedbackSendAction.POST, FeedbackSendState.PENDING);
             return newer.getId();
         }));
     }
@@ -1038,25 +1037,17 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldPreventAWriteOrRetryAfterADeveloperAskedForRemoval(boolean retry) {
+    @Test
+    void shouldPreventAWriteAfterADeveloperAskedForRemoval() {
         prepare(false);
         long ws = workspace.getId();
         UUID id = children().getFirst().getId();
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            if (retry) {
-                assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now())).isOne();
-                assertThat(copies.recordNotWritten(ws, feedbackId, id, "Not sent"))
-                        .isOne();
-            }
             jdbc.update(
                     "UPDATE feedback_copy SET removal_asked_at=clock_timestamp() WHERE workspace_id=? AND id=?",
                     ws,
                     id);
-            if (retry) assertThat(copies.retryNotWritten(ws, feedbackId)).isZero();
-            else
-                assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now())).isZero();
+            assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now())).isZero();
         });
     }
 
@@ -1446,7 +1437,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
     private void reviewPullRequest(long sourceId) {
         jdbc.update(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,now()) ON CONFLICT DO NOTHING",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.pull_request','GITHUB',?,now()) ON CONFLICT DO NOTHING",
                 workspace.getId(),
                 sourceId);
         createReviewOn(Objects.requireNonNull(jdbc.queryForObject(

@@ -1,7 +1,7 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type ReactNode, Suspense, useState } from "react";
 
-import { chooseSubject, subjectOf } from "@/areas/mentor/lib/question-subject";
+import { chooseSubject, subjectOf } from "@/areas/mentoring/lib/question-subject";
 import type { ActivityPeriod } from "@/areas/work/activity/activity-period";
 import {
 	arrivalOf,

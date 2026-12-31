@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRepricingSweeper;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -134,6 +135,7 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
                 liveBudgetService,
                 callPools,
                 usageEvents,
+                EmergencyStops.off(),
                 // With the model egress guard, so each test also proves the gateway's mark.
                 WebClient.builder().filter(ModelEgressConfig.webClientGuard()),
                 objectMapper,

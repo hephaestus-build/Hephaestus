@@ -4,7 +4,7 @@ import { Suspense, useEffect } from "react";
 
 import { getOwnResultOptions, getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
 import type { GetWorkItemResponse, WorkResult, VisibleReference } from "@/api/types.gen";
-import { chooseSubject, openSubject, subjectAt } from "@/areas/mentor/lib/question-subject";
+import { chooseSubject, openSubject, subjectAt } from "@/areas/mentoring/lib/question-subject";
 import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
 import { WorkHistory } from "@/areas/work/activity/WorkHistory";
 import { WorkItemDetails, type WorkItemState } from "@/areas/work/items/WorkItemDetails";
@@ -157,7 +157,7 @@ export function WorkItem({
 		if (!query.isFetchedAfterMount) {
 			return { status: "loading" };
 		}
-		const { item, asOf, revision, relations, outcome, history, omitted, results } = opened;
+		const { item, asOf, revision, relations, outcome, history, earlier, results } = opened;
 		const discussion = isOwnItem(opened) ? undefined : opened.discussion;
 		const native = isAvailableReference(item.reference)
 			? contentOf(opened, artwork, panel ? 3 : 2)
@@ -177,7 +177,7 @@ export function WorkItem({
 						events={history}
 						discussions={matches ? native?.discussions : undefined}
 						historyDetails={native?.historyDetails}
-						omitted={omitted}
+						earlier={earlier}
 					/>
 				) : undefined,
 			status: "ready",

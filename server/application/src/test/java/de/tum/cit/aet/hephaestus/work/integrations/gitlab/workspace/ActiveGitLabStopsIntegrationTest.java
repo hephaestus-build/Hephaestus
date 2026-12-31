@@ -12,9 +12,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.connection.TokenConnections;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -42,7 +43,7 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private ActiveGitLabStops stops;
 
     @Autowired
-    private ConnectionProvisioning connect;
+    private BeanFactory beans;
 
     @Autowired
     private ConnectionLifecycle lifecycle;
@@ -141,12 +142,12 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(providers.findByTypeAndServerUrl(IdentityProviderType.GITLAB, server))
                 .isEmpty();
         var workspace = workspace("registered");
-        connect.withToken(
+        TokenConnections.connect(
+                beans,
                 workspace.getId(),
                 new GitLabConfig(server, 42L, null),
                 Objects.requireNonNull(workspace.getAccountLogin()),
-                "synthetic-first",
-                UUID.randomUUID().toString());
+                "synthetic-first");
 
         assertThat(providers.findByTypeAndServerUrl(IdentityProviderType.GITLAB, server))
                 .isPresent();

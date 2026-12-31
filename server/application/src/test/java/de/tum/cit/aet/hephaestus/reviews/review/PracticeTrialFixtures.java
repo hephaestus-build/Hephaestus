@@ -21,6 +21,8 @@ abstract class PracticeTrialFixtures extends AbstractWorkspaceIntegrationTest {
 
     @DynamicPropertySource
     static void outline(DynamicPropertyRegistry registry) {
+        // The shared doubles of the evidence sources and the evidence storage.
+        registry.add("hephaestus.review.test", () -> "true");
         registry.add("hephaestus.llm.egress.allow-loopback", () -> "true");
         registry.add("hephaestus.integration.outline.enabled", () -> "true");
         registry.add("hephaestus.integration.outline.allowed-origins", () -> OUTLINE);

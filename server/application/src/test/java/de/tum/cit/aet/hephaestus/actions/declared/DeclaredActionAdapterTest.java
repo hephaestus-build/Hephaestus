@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -23,6 +24,8 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Account;
 import de.tum.cit.aet.hephaestus.actions.declared.StampIntegration.StampTool;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -49,10 +52,12 @@ class DeclaredActionAdapterTest {
     private final ToolActionStore store = mock(ToolActionStore.class);
     private final ConnectionLocks connections = mock(ConnectionLocks.class);
     private final OutboundEgressGuard egress = mock(OutboundEgressGuard.class);
+    private final SilentModeQuery silentMode = mock(SilentModeQuery.class);
     private DeclaredActionCatalog catalog;
     private DeclaredActionAdapter stamp;
     private DeclaredActionAdapter unstamp;
     private boolean fenceAccepts = true;
+    private boolean fenceBreaks;
     private int fenceAsked;
 
     @BeforeEach
@@ -83,6 +88,29 @@ class DeclaredActionAdapterTest {
     }
 
     @Test
+    void shouldTryLaterWithoutSpendingAnAttemptWhenNobodyCanDecideTheStart() {
+        fenceBreaks = true;
+
+        assertThat(stamp.execute(attempt(stampPayload(false), false, false)))
+                .isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(1)));
+
+        assertThat(tool.writes).hasValue(0);
+        verify(store, never()).note(anyLong(), anyString(), anyString());
+    }
+
+    @Test
+    void shouldPublishNothingAndTryLaterWhenNobodyCanDecideThePublication() {
+        tool.prepares = true;
+        when(store.mayPublish(WORKSPACE, "k")).thenThrow(new IllegalStateException("The workspace is changing now"));
+
+        assertThat(stamp.execute(attempt(stampPayload(false), false, false)))
+                .isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(1)));
+
+        assertThat(tool.writes).hasValue(0);
+        verify(store, never()).note(anyLong(), anyString(), anyString());
+    }
+
+    @Test
     void shouldWaitAndNotAskTheFenceWhileDeliveryIsHeld() {
         when(egress.deliveryAllowed(anyString())).thenReturn(false);
 
@@ -90,6 +118,50 @@ class DeclaredActionAdapterTest {
 
         assertThat(fenceAsked).isZero();
         assertThat(tool.writes).hasValue(0);
+    }
+
+    @Test
+    void shouldEndWhatSilentModeHoldsBackAndLetOnlyATakeBackWait() {
+        when(egress.deliveryAllowed(anyString())).thenReturn(false);
+        when(silentMode.isSilentModeEngaged()).thenReturn(true);
+
+        assertThat(stamp.execute(attempt(stampPayload(false), false, false)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.SILENCED));
+        assertThat(stamp.execute(attempt(stampPayload(true), false, false))).isInstanceOf(ActionResult.Defer.class);
+        assertThat(tool.writes).hasValue(0);
+    }
+
+    @Test
+    void shouldKeepANativeIdOnTheRowWhenTheOutboxCannotHoldIt() {
+        String many = "parts " + "n0=1".repeat(300);
+        tool.stamps.put(DELIVERY_KEY, many);
+
+        assertThat(stamp.execute(attempt(stampPayload(false), true, false))).isEqualTo(new ActionResult.Done(null));
+
+        assertThat(stamp.check(check(stampPayload(false), true))).isEqualTo(new CheckResult.Found(null));
+        verify(store, times(2)).wrote(WORKSPACE, "k", many);
+    }
+
+    @Test
+    void shouldLookForAnEarlierWriteOnlyWhenDeliveryGoesAgain() {
+        tool.stamps.put(DELIVERY_KEY, "stamp-1");
+        when(egress.deliveryAllowed(anyString())).thenReturn(false);
+        when(silentMode.isSilentModeEngaged()).thenReturn(true);
+
+        assertThat(stamp.execute(attempt(stampPayload(false), true, false))).isInstanceOf(ActionResult.Defer.class);
+    }
+
+    @Test
+    void shouldCountATryThatLeftNothingAndEndWhatTheWorkNoLongerFits() {
+        tool.answers = new ActionPerformer.Performed.Again(Duration.ofMinutes(1), "A note was refused.");
+        assertThat(stamp.execute(attempt(stampPayload(false), false, false)))
+                .isEqualTo(new ActionResult.Retry(Duration.ofMinutes(1)));
+        verify(store).note(WORKSPACE, "k", "A note was refused.");
+
+        tool.answers = new ActionPerformer.Performed.NotWanted("The work moved on.");
+        assertThat(stamp.execute(attempt(stampPayload(false), false, false)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+        verify(store).note(WORKSPACE, "k", "The work moved on.");
     }
 
     @Test
@@ -199,7 +271,7 @@ class DeclaredActionAdapterTest {
 
     private DeclaredActionAdapter adapter(ActionName name) {
         ActionKind kind = Objects.requireNonNull(catalog.kinds().get(name));
-        return new DeclaredActionAdapter(kind, catalog, settings, store, connections, egress, mapper);
+        return new DeclaredActionAdapter(kind, catalog, settings, store, connections, egress, silentMode, mapper);
     }
 
     private JsonNode stampPayload(boolean serverAsked) {
@@ -243,6 +315,7 @@ class DeclaredActionAdapterTest {
                 null,
                 proof -> {
                     fenceAsked++;
+                    if (fenceBreaks) throw new IllegalStateException("The workspace is changing now");
                     return fenceAccepts && proof.getAsBoolean();
                 },
                 null);

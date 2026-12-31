@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
@@ -164,16 +163,7 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
         // Rename to create history entry for the old slug
         workspaceService.renameSlug(workspaceA.getId(), "history-alpha-renamed");
 
-        CreateWorkspaceRequestDTO request = new CreateWorkspaceRequestDTO(
-                "history-alpha",
-                "Beta",
-                "beta-account",
-                null,
-                IntegrationKind.GITHUB,
-                "ghp_dummy_token_for_test",
-                null,
-                null,
-                null);
+        CreateWorkspaceRequestDTO request = new CreateWorkspaceRequestDTO("history-alpha", "Beta");
 
         webTestClient
                 .post()

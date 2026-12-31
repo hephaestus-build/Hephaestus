@@ -882,6 +882,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         var item = new Item();
         item.setWorkspaceId(scenario.workspace().getId());
         item.setKind(scenario.item().getKind());
+        item.setSourceTool(scenario.item().getSourceTool());
         item.setSourceId(ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE));
         item.setCreatedAt(Instant.now().minus(2, ChronoUnit.HOURS));
         return new Scenario(scenario.workspace(), scenario.account(), scenario.practice(), items.saveAndFlush(item));

@@ -10,4 +10,7 @@ public interface CaseEvidence {
     JsonNode readCase(PinnedSources.Access access, UUID id, JsonNode pin, JsonNode query);
 
     JsonNode saveCase(PinnedSources.Access access, UUID id, long itemId, String revision);
+
+    /** Ends the copy. A case that has none stays as it is, so a repeated call is safe. */
+    void removeCase(long workspaceId, UUID id, long itemId);
 }

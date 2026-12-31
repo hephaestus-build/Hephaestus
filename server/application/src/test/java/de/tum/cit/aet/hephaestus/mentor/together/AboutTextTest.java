@@ -133,12 +133,22 @@ class AboutTextTest extends BaseUnitTest {
     }
 
     private boolean tells(String text, @Nullable Where anchor, Map<EntryKey, String> words, int... numbers) {
+        var send = new ItemSends.Send(
+                "w1",
+                "work:1",
+                Intent.Kind.TELL,
+                List.of(),
+                List.of(),
+                0,
+                anchor == null ? text : "",
+                anchor == null ? List.of() : List.of(new ItemSends.Note(text, anchor)),
+                words);
         for (int number : numbers) {
             Problem problem = problems.stream()
                     .filter(one -> one.id().equals(id(number)))
                     .findFirst()
                     .orElseThrow();
-            if (!AboutText.tells(problems, problem, key(number), text, anchor, words)) {
+            if (AboutText.tells(problems, problem, key(number), send).isEmpty()) {
                 return false;
             }
         }

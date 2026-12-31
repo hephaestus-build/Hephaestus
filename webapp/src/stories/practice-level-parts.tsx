@@ -1,5 +1,5 @@
 import type { Practice, PracticeStanding, ResultDetail, ReviewedPractice } from "@/api/types.gen";
-import type { PracticeLevelParts } from "@/areas/mentor/feedback/PracticeGroupDetailDrawer";
+import type { PracticeLevelParts } from "@/areas/mentoring/feedback/PracticeGroupDetailDrawer";
 import { WorkspacePracticeDefinitionPreview } from "@/areas/practices/admin/practices/WorkspacePracticeDefinitionPreview";
 import {
 	offersGuide,
@@ -7,15 +7,15 @@ import {
 } from "@/areas/practices/practice-guidance/PracticeGuidance";
 import { PracticeGuidanceOnly } from "@/areas/practices/practice-guidance/PracticeGuidanceOnly";
 import type { PracticeGuidanceState } from "@/areas/practices/practice-guidance/PracticeIntro";
-import { changedObservationFilter } from "@/areas/reviews/practice-profile/observation-filter";
-import { NEVER_APPLIED } from "@/areas/reviews/practice-profile/practice-folds";
+import { ReviewResultDetails } from "@/areas/reviews/profile/ReviewResultRow";
+import { changedObservationFilter } from "@/areas/reviews/standing/observation-filter";
+import { NEVER_APPLIED } from "@/areas/reviews/standing/practice-folds";
 import {
 	practiceObservationsTab,
 	practiceTimeframe,
-} from "@/areas/reviews/practice-profile/practice-level-slots";
-import type { PracticeObservationsProps } from "@/areas/reviews/practice-profile/PracticeObservations";
-import { PracticeStandingChips } from "@/areas/reviews/practice-profile/PracticeStandingChips";
-import { ReviewResultDetails } from "@/areas/reviews/profile/ReviewResultRow";
+} from "@/areas/reviews/standing/practice-level-slots";
+import type { PracticeObservationsProps } from "@/areas/reviews/standing/PracticeObservations";
+import { PracticeStandingChips } from "@/areas/reviews/standing/PracticeStandingChips";
 import { StandingSummaryBox } from "@/areas/reviews/vocabulary/StandingSummaryBox";
 import { currentDefinition } from "@/lib/practice-definition";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";

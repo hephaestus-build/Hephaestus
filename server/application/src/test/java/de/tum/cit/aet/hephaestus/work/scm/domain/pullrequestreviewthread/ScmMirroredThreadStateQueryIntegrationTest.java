@@ -105,7 +105,7 @@ class ScmMirroredThreadStateQueryIntegrationTest extends BaseIntegrationTest {
                 VALUES ('PULL_REQUEST',1,?,?,1,now(),'OPEN',0,false,false,'Work',false,0,0,0,0) RETURNING id
                 """, Long.class, providerId, repositoryId));
         long itemId = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,now())"
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.pull_request','GITHUB',?,now())"
                         + " RETURNING id",
                 Long.class,
                 workspaceId,

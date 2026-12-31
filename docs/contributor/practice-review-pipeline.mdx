@@ -910,7 +910,14 @@ The digest stays in the evidence that a conversation or an agent reads.
 ## Write feedback [#compose-feedback]
 
 A reader names one person and one place: on the work or on the practice page.
-`ResultAdmission` publishes `ResultsAdmitted` for each stored result.
+A review stores results. It writes no feedback.
+It publishes three facts, each in the transaction that stores what the fact is about:
+
+- `ReviewStarted`, when the review of an item starts.
+- `ResultsAdmitted`, once for each target that closes.
+  It carries the result, or the reason that the target has none.
+- `ReviewEnded`, once when the review closes, with the comment that asked for the review.
+
 `AdmittedResults` puts what the result found into the feedback plan of the item, in the same transaction.
 The plan then wakes the session of the item, and the Mentor of each person who gets a private entry.
 A trial gives no feedback, and a backfill can finish with its observations alone.
@@ -928,42 +935,38 @@ A review that reads such a record names its people again on its own receipt, and
 A review that was created before the time and ends after it counts as an earlier one.
 Such a review still reads its own results and feedback.
 
-`ReviewContextResults.readAsContext` applies this limit to the earlier results that support a practice-page card.
-
 Only the context of a review has this limit.
-Replacement, withdrawal, thread resolution, the repeated-summary check, erasure and the developer's own pages read every review.
+Withdrawal, erasure and the developer's own pages read every review.
 The model cannot correct an earlier comment that it does not read, so a later review does not edit it.
 An instance that had no review at the upgrade stores no time, and its reviews read everything.
 
 ### Board review at review end [#board-review-at-seal]
 
 The board rule belongs to the workspace, not to its members.
-When the workspace permits board reviews and the board still exists, the Mentor writes the board feedback after the review ends.
+When the workspace permits board reviews and the board still exists, the work session of the board decides about the feedback after the review ends.
 Otherwise the review keeps its observations, and the board's [feedback record](#one-record-for-each-audience) ends as `SILENT` with the reason.
 
-`BoardFeedbackRuns` writes it with a [text run](./product-feedback.mdx) of the runtime: one model call without tools.
-The end of the review opens the feedback record and starts the run `board-text:<review>:1`.
-The model reads only the observations of this review and of the previous one of the board.
+The end of the review opens the feedback record and gives the news to the work session, in one transaction.
+The results of a board name no person. Thus, the plan of the board has no entry of them.
+The session gets the packet from `BoardFeedbackDoor`: the observations of this review and of the previous one of the board.
 Each practice must still let Hephaestus show its feedback on the work unasked.
-Before each call, and before the text is stored, the person who asked for the review must still permit it.
 
-The server stores the text only if the board still gives the exact text that the model read, and if the answer passes `BoardFeedbackReply`.
-If not, or if the run fails, a second run starts once. A reached budget or a missing model starts no second run.
+The session works for the person who asked for the review, with the AI choice of that person.
+That person must still permit it at each call, and when the text is stored.
+
+The session writes one text, or decides that nothing is said.
+The server stores the text only if the board still gives the exact packet that the session read, and if the text passes `BoardFeedbackReply`.
+If the packet changed, the session reads it again and decides again.
+
+A decision to say nothing ends the record as `SILENT` with `LEFT`.
 A record that is still open after one hour ends as `SILENT` with `TIMED_OUT`.
-Each end erases the run from the runtime, and so does the erasure of the review.
 
-### Store feedback
+### Feedback of earlier releases
 
-`WorkflowFeedbackStore` stores the feedback, its sources and its delivery work in one transaction.
+A review stores observations. It writes no feedback and it resolves no thread on the work.
+The feedback that earlier releases stored stays, with its sources, its cards and its comments on the work.
 Each piece cites admitted results about its own reader. It can also name a problem of such a result.
 A line note names stored evidence and uses its line.
-A repeat with the same content has no effect. The server refuses other content under the same ID.
-
-Each card on the practice page uses results of one practice.
-The server links the card to those results.
-If a cited result loses permission before the write, the server withholds the piece.
-
-The send checks the current rights and reads back before it repeats a provider write.
 
 After a push, a provider can move a note with the lines it cites.
 Hephaestus accepts the move when the note still carries its marker and the provider confirms the anchor.
@@ -991,26 +994,14 @@ It confirms that summary only if GitLab marks it as internal.
 Line notes stay public in both cases.
 If the command disappears after publication, readback accepts the original reply or a top-level summary and records no command discussion.
 
-If the review posts nothing on the work, `CommandAnswers` answers the comment once.
-It checks after each of these events:
-
-- The review ends.
-- The mentor records a [reason](#one-record-for-each-audience) for the work when it ends a request or refuses an event.
-- Feedback of the review for the work is withheld, or the reason for that changes.
-
-Each check runs after the commit of its event, so the last one sees the others.
-There is no answer before the review has ended, and none while the record of the work is open.
-The answer does not wait for a record for a person.
-
-There is also no answer while feedback for the work is ready, posted, unconfirmed, failed or replaced.
-The same applies when the removal of an incorrect mark can still post it.
-
-The key of the reply is the comment, so a second check adds no second answer.
-If the review measured a practice, the answer says that the review has ended and tells the author where to check for feedback.
-The same words cover every reason that prevented Hephaestus from writing on the work.
+A review posts no answer. `CommentRequests` keeps the comment as news in the feedback plan of the work.
+The work session decides what it says to the person who asked, also that it says nothing.
+If the comment has an answer when the review ends, the session gets no such news.
 
 `ReviewCommandListener` makes the request. If no review starts, it tells the mentor (`ReviewEnded.notStarted`) a reason that everybody may read.
-The mentor then queues the reply, and there is no feedback record.
+The answer is then a fixed text and needs no model. It is a send of the work session and has its receipt in the plan.
+The key of the send is the comment, so a second delivery of the comment adds no second answer.
+If no send is allowed, the plan keeps the reason.
 
 One comment can arrive twice at once. The listener reports no refusal when the comment already started a review.
 

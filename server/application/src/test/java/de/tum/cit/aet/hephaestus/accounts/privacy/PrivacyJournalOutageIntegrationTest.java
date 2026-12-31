@@ -92,41 +92,77 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         long account =
                 Objects.requireNonNull(persistAccount("Goal journal requester").getId());
         String token = "mock-jwt-member-" + account;
-        String path = "/user/personal-goal";
-        client.put()
+        String path = "/user/mentor-profile/goals";
+        client.post()
                 .uri(path)
                 .headers(headers -> headers.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
-                        {"revision":0,"words":"Private goal for the journal retry"}
+                        {"words":"Private goal for the journal retry"}
                         """)
                 .exchange()
                 .expectStatus()
                 .isOk();
+        var goal = Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofJob(account);
+            return jdbc.queryForObject("SELECT id FROM learning_goal WHERE account_id = ?", UUID.class, account);
+        }));
 
         when(bucket.store(any(), any())).thenReturn(false);
-        expectJournalPending(deleteGoal(path, token));
+        expectJournalPending(deleteGoal(goal, token));
         client.get()
-                .uri(path)
+                .uri("/user/mentor-profile")
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.words")
-                .doesNotExist();
+                .jsonPath("$.goals")
+                .isEmpty();
 
         when(bucket.store(any(), any())).thenReturn(true);
-        deleteGoal(path, token).expectStatus().isOk();
+        deleteGoal(goal, token).expectStatus().isOk();
+        assertThat(jdbc.queryForList("""
+                SELECT shipped_at IS NOT NULL AND refs = jsonb_build_object('recordId', entry_id)
+                FROM privacy_journal WHERE kind = 'RECORD_DELETED' AND entry_id = ?
+                """, Boolean.class, goal)).containsExactly(true);
+    }
+
+    @Test
+    void shouldConfirmTheDeletionOfAMergedNoteOnlyWithEachNoteThatItTookIn() {
+        long account =
+                Objects.requireNonNull(persistAccount("Merged note requester").getId());
+        var note = UUID.randomUUID();
+        var joined = UUID.randomUUID();
         transactions.executeWithoutResult(status -> {
             owners.ofJob(account);
-            assertThat(jdbc.queryForList("""
-                SELECT j.shipped_at IS NOT NULL AND j.refs = jsonb_build_object('recordId', g.goal_id)
-                FROM privacy_journal j
-                JOIN personal_goal g ON g.goal_id = j.entry_id
-                WHERE j.kind = 'RECORD_DELETED' AND g.account_id = ?
-                """, Boolean.class, account)).containsExactly(true);
+            jdbc.update("""
+                INSERT INTO own_note (id, account_id, text, revision, joined_ids)
+                VALUES (?, ?, 'Private words of two accounts', 1, ARRAY[?]::uuid[])
+                """, note, account, joined);
         });
+
+        // The retry comes before the background shipping, for the note and for the one that it took in.
+        when(bucket.store(any(), any())).thenReturn(false);
+        expectJournalPending(deleteNote(account, note));
+        expectJournalPending(deleteNote(account, note));
+        expectJournalPending(deleteNote(account, joined));
+
+        when(bucket.store(any(), any())).thenReturn(true);
+        deleteNote(account, joined).expectStatus().isOk().expectBody(Void.class);
+        assertThat(jdbc.queryForList("""
+                SELECT shipped_at IS NOT NULL AND entry_id = ? AND refs->'joinedIds' = jsonb_build_array(?::text)
+                FROM privacy_journal
+                WHERE kind = 'RECORD_DELETED' AND refs->>'recordId' = ?
+                """, Boolean.class, note, joined.toString(), note.toString()))
+                .containsExactly(true);
+    }
+
+    private WebTestClient.ResponseSpec deleteNote(long account, UUID id) {
+        return client.delete()
+                .uri("/user/mentor-profile/notes/" + id + "?revision=1")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                .exchange();
     }
 
     @Test
@@ -157,9 +193,9 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .exchange();
     }
 
-    private WebTestClient.ResponseSpec deleteGoal(String path, String token) {
+    private WebTestClient.ResponseSpec deleteGoal(UUID goal, String token) {
         return client.delete()
-                .uri(path + "?revision=1")
+                .uri("/user/mentor-profile/goals/{id}?revision=1", goal)
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange();
     }

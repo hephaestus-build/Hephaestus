@@ -11,90 +11,21 @@ import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.LookupPresence;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.RepeatedSummaryCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
-    @Autowired
-    RepeatedSummaryCheck repeated;
-
-    @Test
-    void shouldRecognizeOnlyConfirmedSummaryWordsForTheSameDeveloperAndWork() {
-        prepare(false);
-        String body = Objects.requireNonNull(current().getBody());
-        assertThat(repeated.repeats(workspace.getId(), itemId, developerId, body))
-                .isFalse();
-        sender.send(workspace.getId(), feedbackId);
-        assertThat(repeated.repeats(workspace.getId(), itemId, developerId, body))
-                .isTrue();
-        assertThat(repeated.repeats(workspace.getId() + 1, itemId, developerId, body))
-                .isFalse();
-        assertThat(repeated.repeats(workspace.getId(), itemId + 1, developerId, body))
-                .isFalse();
-        assertThat(repeated.repeats(workspace.getId(), itemId, developerId + 1, body))
-                .isFalse();
-        assertThat(repeated.repeats(workspace.getId(), itemId, developerId, body + " Add another test."))
-                .isFalse();
-        assertThat(repeated.repeats(workspace.getId(), itemId, developerId, body.replace(" ", "  ") + " \n\n\n"))
-                .as("the earlier release stored and posted these words with single spaces")
-                .isTrue();
-    }
-
-    @Test
-    void shouldNotRepeatTheSummaryWordsWhenANoteOfThatFeedbackWasClosedAsFixedWhereThreadsNeverReopen() {
-        prepare(true);
-        String body = Objects.requireNonNull(current().getBody());
-        sender.send(workspace.getId(), feedbackId);
-        assertThat(repeated.repeats(workspace.getId(), itemId, developerId, body))
-                .isTrue();
-
-        // Hephaestus resolved the note's thread: the problem came back.
-        var note = children().get(1);
-        String thread = "gid://gitlab/Discussion/" + note.getId();
-        PostgreSQLTestContainer.ownerJdbc()
-                .update("UPDATE comment_placement SET thread_ref = ? WHERE copy_id = ?", thread, note.getId());
-        jdbc.update("""
-                WITH decision AS (
-                  INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,changed_at)
-                  VALUES (?,?,?,?,?,now()) RETURNING workspace_id,id)
-                INSERT INTO thread_message(workspace_id,id,generation,wanted,seen,resolve_written,provider)
-                SELECT workspace_id,id,1,true,true,true,'GITLAB' FROM decision
-                """, UUID.randomUUID(), workspace.getId(), itemId, thread, note.getId());
-
-        assertThat(repeated.repeats(workspace.getId(), itemId, developerId, body))
-                .isFalse();
-    }
-
-    @Test
-    void shouldNotTreatUnknownSummaryVisibilityAsARepeatedDeliveredNote() {
-        prepare(false);
-        provider.summaryFailure = Failure.AFTER_CREATE;
-        sender.send(workspace.getId(), feedbackId);
-        assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
-        assertThat(current().getDeliveredAt()).isNull();
-        assertThat(repeated.repeats(
-                        workspace.getId(),
-                        itemId,
-                        developerId,
-                        Objects.requireNonNull(current().getBody())))
-                .isFalse();
-    }
-
     @Test
     void shouldCommitEveryPhysicalCopyFenceBeforeCreate() {
         prepare(true);
@@ -140,12 +71,6 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var first = current().getDeliveredAt();
         assertThat(first).isNotNull();
         assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
-        assertThat(repeated.repeats(
-                        workspace.getId(),
-                        itemId,
-                        developerId,
-                        Objects.requireNonNull(current().getBody())))
-                .isTrue();
         provider.readback = LookupPresence.UNKNOWN;
         due();
         newSender().send(workspace.getId(), feedbackId);

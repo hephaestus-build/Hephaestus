@@ -1,20 +1,22 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import {
-	getWorkspaceMembershipQueryKey,
+	getPersonQueryKey,
 	getWorkspaceJoinLinkOptions,
-	assignMemberRoleMutation,
-	followProviderRoleMutation,
 	getOwnMembershipQueryKey,
 	listMembershipsQueryKey,
 	listWorkspacesQueryKey,
-	removeMemberMutation,
-	setMemberHiddenMutation,
+	removePersonMembershipMutation,
+	resetPersonRoleMutation,
+	setPersonMembershipMutation,
+	updatePersonMutation,
 } from "@/api/@tanstack/react-query.gen";
 import {
+	accountIdOfMemberKey,
 	assignableWorkspaceRoles,
+	memberKey,
+	type MemberAccessRow,
 	roleChangeAsksFirst,
-	type WorkspaceMemberRow,
 	type WorkspaceRoleChange,
 } from "@/areas/workspaces/admin/members/workspace-members";
 import { WorkspaceChangeRoleDialog } from "@/areas/workspaces/admin/members/WorkspaceChangeRoleDialog";
@@ -22,8 +24,6 @@ import { WorkspaceRemoveMemberDialog } from "@/areas/workspaces/admin/members/Wo
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
-import { accountName } from "@/lib/account-name";
-import { isRecord } from "@/lib/is-record";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
@@ -44,7 +44,7 @@ export function useMemberActions({
 	workspaceSlug?: string;
 	readerRole?: WorkspaceRole;
 	hasRoster?: boolean;
-	members: WorkspaceMemberRow[];
+	members: MemberAccessRow[];
 }) {
 	const queryClient = useQueryClient();
 	const accessKey = ["workspace-members", workspaceSlug, "access"] as const;
@@ -53,7 +53,7 @@ export function useMemberActions({
 	// The Role menu the waiting change came from. The dialog opens while focus is still in that menu's
 	// closing list, so without it focus would return there.
 	const roleChangeTrigger = useRef<HTMLElement>(null);
-	const [removal, setRemoval] = useState<WorkspaceMemberRow | null>(null);
+	const [removal, setRemoval] = useState<MemberAccessRow | null>(null);
 	// The Actions menu the removal came from, for the same reason as `roleChangeTrigger`.
 	const removalTrigger = useRef<HTMLElement>(null);
 
@@ -65,13 +65,15 @@ export function useMemberActions({
 			queryKey: listMembershipsQueryKey({ path: { workspaceSlug: slug } }),
 		});
 		void queryClient.invalidateQueries({
-			queryKey: getWorkspaceMembershipQueryKey({ path: { workspaceSlug: slug, accountId } }),
+			queryKey: getPersonQueryKey({
+				path: { workspaceSlug: slug, personKey: memberKey(accountId) },
+			}),
 		});
 	};
 	const toggleHidden = useMutation({
-		...setMemberHiddenMutation(),
-		onSuccess: (_data, { path: { workspaceSlug: submitted, accountId } }) => {
-			refreshMembership(submitted, accountId);
+		...updatePersonMutation(),
+		onSuccess: (_data, { path: { workspaceSlug: submitted, personKey } }) => {
+			refreshMembership(submitted, accountIdOfMemberKey(personKey));
 			// A hidden member is data that a reader may no longer see, so no cached copy waits on the refresh.
 			void resetWorkspaceReads(queryClient, submitted, MEMBER_VISIBILITY_READS);
 		},
@@ -85,18 +87,23 @@ export function useMemberActions({
 	const [challenge, setChallenge] = useState<StepUpChallenge | undefined>(undefined);
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
 	const assignRole = useMutation({
-		...filedUnder(accessKey, assignMemberRoleMutation()),
+		...filedUnder(accessKey, setPersonMembershipMutation()),
+		// The server answers with no body, so the outcome names the member from the row it came from.
 		// A role for a member who left adds them back, so the outcome says that instead.
-		onMutate: (variables) => ({
-			rejoins: memberOnPage(variables.body.accountId)?.membership.leftAt != null,
-		}),
-		onSuccess: (updated, { path }, { rejoins }) => {
+		onMutate: (variables) => {
+			const member = memberOnPage(accountIdOfMemberKey(variables.path.personKey));
+			return {
+				name: member?.name ?? "the member",
+				rejoins: member?.membership.leftAt != null,
+			};
+		},
+		onSuccess: (_data, { path, body }, { name, rejoins }) => {
 			toast.success(
 				rejoins
-					? `${accountName(updated.account)} is back in this workspace`
-					: `${accountName(updated.account)}’s role is now ${WORKSPACE_ROLE_LABELS[updated.role]}`,
+					? `${name} is back in this workspace`
+					: `${name}’s role is now ${WORKSPACE_ROLE_LABELS[body.role]}`,
 			);
-			refreshMembership(path.workspaceSlug, updated.account.id);
+			refreshMembership(path.workspaceSlug, accountIdOfMemberKey(path.personKey));
 			if (rejoins) {
 				void resetWorkspaceReads(queryClient, path.workspaceSlug, MEMBER_VISIBILITY_READS);
 			} else {
@@ -124,10 +131,9 @@ export function useMemberActions({
 	});
 
 	const remove = useMutation({
-		...filedUnder(accessKey, removeMemberMutation()),
-		// The server answers with no body, so the outcome names the member from the row it came from.
+		...filedUnder(accessKey, removePersonMembershipMutation()),
 		onMutate: (variables) => ({
-			name: memberOnPage(variables.path.accountId)?.name ?? "the member",
+			name: memberOnPage(accountIdOfMemberKey(variables.path.personKey))?.name ?? "the member",
 		}),
 		onSuccess: (_data, { path }, { name }) => {
 			const link = getWorkspaceJoinLinkOptions({ path: { workspaceSlug: path.workspaceSlug } });
@@ -139,7 +145,7 @@ export function useMemberActions({
 			});
 			void queryClient.resetQueries({ queryKey: link.queryKey });
 			void resetWorkspaceReads(queryClient, path.workspaceSlug, MEMBER_VISIBILITY_READS);
-			refreshMembership(path.workspaceSlug, path.accountId);
+			refreshMembership(path.workspaceSlug, accountIdOfMemberKey(path.personKey));
 			// The list says whether the reader is a workspace's only owner.
 			void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 		},
@@ -157,12 +163,15 @@ export function useMemberActions({
 	});
 
 	const followProvider = useMutation({
-		...followProviderRoleMutation(),
-		onSuccess: (updated, { path }) => {
-			toast.success(`${accountName(updated.account)}’s role now follows the roster`, {
+		...resetPersonRoleMutation(),
+		onMutate: (variables) => ({
+			name: memberOnPage(accountIdOfMemberKey(variables.path.personKey))?.name ?? "the member",
+		}),
+		onSuccess: (_data, { path }, { name }) => {
+			toast.success(`${name}’s role now follows the roster`, {
 				description: "It changes at the next sync.",
 			});
-			refreshMembership(path.workspaceSlug, path.accountId);
+			refreshMembership(path.workspaceSlug, accountIdOfMemberKey(path.personKey));
 		},
 		onError: (error) => {
 			toast.error("We could not change where the role comes from", {
@@ -176,14 +185,8 @@ export function useMemberActions({
 	const { mutate: removeMember } = remove;
 	// A role assignment can add a removed member back. Keep both controls locked across navigation.
 	const pendingAccountIds = usePendingMutationIds(accessKey, (variables) => {
-		if (
-			isRecord(variables) &&
-			isRecord(variables.body) &&
-			typeof variables.body.accountId === "string"
-		) {
-			return variables.body.accountId;
-		}
-		return pathString(variables, "accountId");
+		const personKey = pathString(variables, "personKey");
+		return personKey === undefined ? undefined : accountIdOfMemberKey(personKey);
 	});
 	// `mutate` is stable and the mutation result is not. A role handler that closed over the result
 	// would change every render, so the table would rebuild its columns and close an open role list.
@@ -192,37 +195,35 @@ export function useMemberActions({
 		if (!hasText(workspaceSlug)) {
 			return;
 		}
-		changeHidden({ path: { workspaceSlug, accountId }, body: { hidden } });
+		changeHidden({ path: { workspaceSlug, personKey: memberKey(accountId) }, body: { hidden } });
 	};
 
 	const sendRoleChange = ({ accountId, to }: WorkspaceRoleChange) => {
 		if (hasText(workspaceSlug)) {
-			changeRole({ path: { workspaceSlug }, body: { accountId, role: to } });
+			changeRole({ path: { workspaceSlug, personKey: memberKey(accountId) }, body: { role: to } });
 		}
 	};
 
-	const handleFollowProvider = (member: WorkspaceMemberRow) => {
+	const handleFollowProvider = (member: MemberAccessRow) => {
 		if (hasText(workspaceSlug)) {
-			restoreProviderRole({ path: { workspaceSlug, accountId: member.membership.account.id } });
+			const personKey = memberKey(member.membership.account.id);
+			restoreProviderRole({ path: { workspaceSlug, personKey } });
 		}
 	};
 
-	const handleRemove = (member: WorkspaceMemberRow, trigger: HTMLElement) => {
+	const handleRemove = (member: MemberAccessRow, trigger: HTMLElement) => {
 		removalTrigger.current = trigger;
 		setRemoval(member);
 	};
 
-	const confirmRemoval = (member: WorkspaceMemberRow) => {
+	const confirmRemoval = (member: MemberAccessRow) => {
 		if (hasText(workspaceSlug)) {
-			removeMember({ path: { workspaceSlug, accountId: member.membership.account.id } });
+			const personKey = memberKey(member.membership.account.id);
+			removeMember({ path: { workspaceSlug, personKey } });
 		}
 	};
 
-	const handleRoleChange = (
-		member: WorkspaceMemberRow,
-		role: WorkspaceRole,
-		trigger: HTMLElement,
-	) => {
+	const handleRoleChange = (member: MemberAccessRow, role: WorkspaceRole, trigger: HTMLElement) => {
 		const accountId = member.membership.account.id;
 		const change: WorkspaceRoleChange = {
 			accountId,
@@ -241,7 +242,7 @@ export function useMemberActions({
 	};
 
 	// Adding back gives the member the role they had, through the same checks as any role change.
-	const handleAddBack = (member: WorkspaceMemberRow, trigger: HTMLElement) =>
+	const handleAddBack = (member: MemberAccessRow, trigger: HTMLElement) =>
 		handleRoleChange(member, member.membership.role, trigger);
 
 	return {
@@ -252,7 +253,7 @@ export function useMemberActions({
 			hasRoster,
 			onFollowProvider: handleFollowProvider,
 			pendingFollowAccountId: followProvider.isPending
-				? followProvider.variables.path.accountId
+				? accountIdOfMemberKey(followProvider.variables.path.personKey)
 				: undefined,
 			onRemove: handleRemove,
 			pendingAccountIds,

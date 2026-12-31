@@ -165,6 +165,23 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         """)
     List<Repository> findMonitoredOnConnection(long workspaceId, long connectionId);
 
+    /** When the oldest issue or pull request that Hephaestus stores was created, for each repository that has one. */
+    @Query("""
+        SELECT r.id AS repositoryId, MIN(i.createdAt) AS since
+        FROM Issue i JOIN i.repository r JOIN RepositoryToMonitor m ON m.nameWithOwner = r.nameWithOwner
+        WHERE m.workspaceId = :workspaceId AND m.connectionId = :connectionId
+            AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
+            AND i.deletedAt IS NULL AND i.createdAt IS NOT NULL
+        GROUP BY r.id
+        """)
+    List<OldestWork> findOldestWorkOnConnection(long workspaceId, long connectionId);
+
+    interface OldestWork {
+        long getRepositoryId();
+
+        Instant getSince();
+    }
+
     /** What the GitLab adapter checks before it monitors a project. */
     @NamedInterface("spi")
     record MonitorCandidate(long id, long nativeId, long providerId, String path) {}
@@ -236,6 +253,15 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
               AND rtm.unavailable_since IS NULL AND proof.is_current AND
         """ + MonitoredRepositoryScope.NATIVE_RTM_R + ")", nativeQuery = true)
     boolean isMonitoredOnConnection(long workspaceId, long connectionId, long repositoryId);
+
+    /** The repository with the tool's own id that the workspace follows through this connection now. */
+    @Query(value = """
+        SELECT r.id FROM repository r JOIN repository_to_monitor rtm ON rtm.name_with_owner=r.name_with_owner
+            JOIN repository_proof proof ON proof.monitor_id=rtm.id AND proof.workspace_id=rtm.workspace_id
+            WHERE rtm.native_id=:nativeId AND rtm.workspace_id=:workspaceId AND rtm.connection_id=:connectionId
+              AND rtm.unavailable_since IS NULL AND proof.is_current AND
+        """ + MonitoredRepositoryScope.NATIVE_RTM_R, nativeQuery = true)
+    Optional<Long> findMonitoredOnConnection(long workspaceId, long connectionId, long nativeId);
 
     @Query("""
         SELECT (COUNT(m) > 0) FROM Repository r JOIN RepositoryToMonitor m ON m.nameWithOwner=r.nameWithOwner

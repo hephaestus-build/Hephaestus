@@ -98,6 +98,15 @@ public class WorkflowDrafts {
         return value == null ? null : value.toString();
     }
 
+    /** Whether {@code state} has a draft that is neither the version in use nor the package of a practice's version. */
+    @Transactional(readOnly = true)
+    public boolean hasNewerDraft(long ws, State state) {
+        var draft = state.draft();
+        return draft != null
+                && !draft.equals(state.active())
+                && !versions.isCurrentInPractice(ws, Long.parseLong(draft));
+    }
+
     @Transactional
     public State read(long ws, long account, String key, @Nullable String version, boolean lock) {
         return load(ws, account, key, version, lock);

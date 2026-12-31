@@ -13,6 +13,17 @@ public interface SourceOperations {
 
     boolean permits(Access access, String work, String revision, List<String> dependencies);
 
+    /** The copy for a saved case. {@link #permitsCase} answers for it after the work changed. */
+    Optional<Snapshot> captureCase(Access access, String work, String revision);
+
+    /**
+     * Whether the admin of a saved case may still use the copy that {@link #captureCase} took of an earlier version.
+     * The admin can still read the work, and nobody in the copy left or changed their AI choice.
+     *
+     * @param accounts the accounts of the copy and of its admin
+     */
+    boolean permitsCase(Access access, String work, List<Long> accounts, List<String> dependencies);
+
     /** Check the original grant and the reader's access to all content in the same revision. */
     boolean permitsReader(
             Access original, long readerAccountId, String work, String revision, List<String> dependencies);
@@ -33,6 +44,19 @@ public interface SourceOperations {
                 throw new IllegalArgumentException("Invalid evidence authority");
             }
         }
+
+        /**
+         * Whether the account reads the work with its own rights. A conversation answers one person, and a saved case
+         * serves an admin. A review serves the person it is about, or as a trial the admin who started it.
+         */
+        public boolean isForItsPerson() {
+            return accountId > 0
+                    && switch (ownerKind) {
+                        case "mentor" -> audience.equals("PERSONAL");
+                        case "calibration" -> audience.equals("OPERATIONAL");
+                        default -> audience.equals("PERSONAL") || audience.equals("OPERATIONAL");
+                    };
+        }
     }
 
     /** Dependencies include origin and selection. Expiry is the earliest limit of any copied source. */
@@ -48,6 +72,16 @@ public interface SourceOperations {
             dependencies = List.copyOf(dependencies);
             accounts = List.copyOf(accounts);
             sections = List.copyOf(sections);
+        }
+
+        /** The same copy with other dependencies. */
+        Snapshot dependingOn(List<String> keys) {
+            return new Snapshot(revision, asOf, expiresAt, keys, accounts, sections, receipt);
+        }
+
+        /** The same copy with another end. */
+        public Snapshot until(Instant end) {
+            return new Snapshot(revision, asOf, end, dependencies, accounts, sections, receipt);
         }
     }
 

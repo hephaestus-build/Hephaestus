@@ -15,9 +15,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResultsAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmission;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
@@ -96,6 +99,7 @@ class RunOutcomesTest {
     private final RuntimeControls controls = mock(RuntimeControls.class);
     private final RuntimePayments payments = mock(RuntimePayments.class);
     private final RunSections sections = new RunSections(List.of());
+    private final EmergencyStop stop = mock(EmergencyStop.class);
     private final RunOutcomes outcomes = new RunOutcomes(
             mock(OwnerScope.class),
             runs,
@@ -108,7 +112,8 @@ class RunOutcomesTest {
             controls,
             payments,
             new RunAdmission(reviews, practices, items, modes, admission, json, Clock.systemUTC()),
-            sections);
+            sections,
+            stop);
     private final AccountIdentityQuery accounts = mock(AccountIdentityQuery.class);
     private final RunJudgment evidence = new RunJudgment(
             Map.of(
@@ -177,6 +182,17 @@ class RunOutcomesTest {
                 .isFalse();
     }
 
+    private ResultsAdmitted withoutResult(
+            ReviewTarget closed, long practice, long version, long person, String reason) {
+        return new ResultsAdmitted(
+                7,
+                9,
+                review.getId(),
+                closed.getRunId(),
+                List.of(),
+                List.of(new ResultsAdmitted.WithoutResult(practice, version, person, "AUTHOR", reason)));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"UNSUPPORTED", "WITHHELD", "UNAVAILABLE", "INCOMPLETE"})
     void shouldKeepTheFirstReadFailureWhenNoResultWasPossible(String reason) {
@@ -185,13 +201,21 @@ class RunOutcomesTest {
         body.put("kind", "partial");
         body.putArray("missing").addObject().put("reason", reason);
         var locked = selected();
-        outcomes.close(locked, body, evidence);
-        outcomes.close(locked, body, evidence);
+        try (var logged = new LogCapture(RunOutcomes.class)) {
+            outcomes.close(locked, body, evidence);
+            outcomes.close(locked, body, evidence);
+            assertThat(logged.events("practice_review.practice_without_result"))
+                    .singleElement()
+                    .satisfies(event -> assertThat(event)
+                            .containsEntry("practice.id", "5")
+                            .containsEntry("runtime.reason", reason));
+        }
         assertThat(target.getReason()).isEqualTo(reason);
         assertThat(reviewItem.getAttemptedAt())
                 .as("the practice ended without a result")
                 .isNotNull();
         verifyNoInteractions(admission);
+        verify(events).publishEvent(withoutResult(target, 5, 6, 13L, reason));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }
@@ -487,6 +511,7 @@ class RunOutcomesTest {
                         any(),
                         eq(true));
         verifyNoInteractions(admission);
+        verify(events).publishEvent(withoutResult(other, 5, 6, 15L, "NO_RESULT"));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }
@@ -539,6 +564,7 @@ class RunOutcomesTest {
                         any(),
                         eq(true));
         verifyNoInteractions(admission);
+        verify(events).publishEvent(withoutResult(other, 5, 6, 15L, "WORKFLOW_FAILED"));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }
@@ -573,9 +599,24 @@ class RunOutcomesTest {
             assertThat(target.getReason()).isNull();
         }
         verifyNoInteractions(admission, closure);
+        verify(events).publishEvent(withoutResult(other, 8, 10, 15L, replaced ? "SUPERSEDED" : "STOPPED"));
+        if (replaced) verify(events).publishEvent(withoutResult(target, 5, 6, 13L, "SUPERSEDED"));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verify(events).publishEvent(new RunUpdates.Change(7, sibling.getRunId()));
         verifyNoMoreInteractions(events);
+    }
+
+    /** The stop refuses the calls of a run, so the run can end itself before the stop ends its review. */
+    @Test
+    void shouldNameTheEmergencyStopWhenItStoppedTheRunBeforeEveryPracticeHadAnAnswer() {
+        assertThat(review.start(Instant.EPOCH)).isTrue();
+        when(stop.lastOn()).thenReturn(Instant.EPOCH.plusSeconds(1));
+        target.close("refused", json.createObjectNode().put("kind", "unchecked"), null, "STOPPED", Instant.EPOCH);
+
+        seal(List.of(target), List.of());
+
+        verify(closure)
+                .close(eq(review), eq(ReviewStatus.CANCELLED), eq(ReviewStopReason.EMERGENCY_STOP), any(), eq(false));
     }
 
     @ParameterizedTest
@@ -651,13 +692,19 @@ class RunOutcomesTest {
         when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(List.of(target));
         outcomes.fail(7, run.getRunId(), "WORKFLOW_FAILED");
         assertThat(run.getEndedAt()).isNull();
-        outcomes.fail(7, run.getRunId(), "WITHHELD");
+        try (var logged = new LogCapture(RunOutcomes.class)) {
+            outcomes.fail(7, run.getRunId(), "WITHHELD");
+            assertThat(logged.events("practice_review.practice_without_result"))
+                    .singleElement()
+                    .satisfies(event -> assertThat(event).containsEntry("runtime.reason", "WITHHELD"));
+        }
         assertThat(target.getReason()).isEqualTo("WITHHELD");
         assertThat(run.getEndedAt()).isNotNull();
         verify(controls).stop(review, run);
         verify(payments).stopWaiting(7, run.getRunId());
         verifyNoInteractions(admission);
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
+        verify(events).publishEvent(withoutResult(target, 5, 6, 13L, "WITHHELD"));
         verifyNoMoreInteractions(events);
     }
 

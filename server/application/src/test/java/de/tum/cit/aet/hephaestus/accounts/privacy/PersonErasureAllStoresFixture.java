@@ -43,6 +43,7 @@ final class PersonErasureAllStoresFixture {
             "calibration_file",
             "captured_work",
             "captured_version",
+            "slack_channel_member",
             "board_feedback",
             "feedback_plan",
             "send_intent",
@@ -274,6 +275,28 @@ final class PersonErasureAllStoresFixture {
                 CANARY);
         long connection = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM connection WHERE workspace_id=? AND kind='SLACK'", Long.class, workspace));
+        row(
+                "slack_monitored_channel",
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "slack_team_id",
+                "T1",
+                "slack_channel_id",
+                "C2");
+        row(
+                "slack_channel_member",
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "slack_team_id",
+                "T1",
+                "slack_channel_id",
+                "C2",
+                "slack_user_id",
+                "UTARGET");
         row(
                 "slack_personal_context_grant",
                 "workspace_id",
@@ -581,7 +604,6 @@ final class PersonErasureAllStoresFixture {
         seedBoardReview(person, practice, now, later);
         seedHostPairing(person);
         personalAnswer(person.account());
-        seedMentorCheckIn(person);
         seedMentoringPlanPerson(person);
         seedFeedbackPlan(person);
         seedMentorContactSettings(person);
@@ -1015,17 +1037,6 @@ final class PersonErasureAllStoresFixture {
                 VALUES (?, 'OFTEN', 'SLACK_DM', true, 1, now(), now())
                 """, person.account());
         seeded.add(new SeededRow("mentor_contact_settings", Map.of("account_id", person.account())));
-    }
-
-    /** The person's agreed check-in. Row-level security hides the row from an unbound application role. */
-    private void seedMentorCheckIn(Subject person) {
-        UUID checkIn = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_check_in(id, account_id, request_id, weekday, local_time, time_zone, state, revision,
-                    created_at, updated_at)
-                VALUES (?, ?, gen_random_uuid(), 'MONDAY', '09:00', 'Europe/Berlin', 'ACTIVE', 1, now(), now())
-                """, checkIn, person.account());
-        seeded.add(new SeededRow("mentor_check_in", Map.of("id", checkIn)));
     }
 
     /**
@@ -1693,7 +1704,7 @@ final class PersonErasureAllStoresFixture {
     /** A saved case with one file, about work that no erased person takes part in. */
     UUID seedCaseOf(long account, long workspace, PersonIdentity author, ObjectMapper mapper) {
         long item = Objects.requireNonNull(owner.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',?) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,'scm.pull_request','GITHUB',?) RETURNING id",
                 Long.class,
                 workspace,
                 System.nanoTime()));

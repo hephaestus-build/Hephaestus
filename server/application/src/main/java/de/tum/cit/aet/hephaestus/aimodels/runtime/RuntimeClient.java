@@ -102,15 +102,6 @@ public class RuntimeClient {
 
     /** Starts one model call for the instance. Only this start and its erase use the scope of the instance. */
     public JsonNode startText(String run, String system, String prompt, Instant deadline) {
-        return startText(INSTANCE, run, system, prompt, deadline);
-    }
-
-    /** Starts one model call for a workspace. */
-    public JsonNode startText(long workspace, String run, String system, String prompt, Instant deadline) {
-        return startText(Long.toString(workspace), run, system, prompt, deadline);
-    }
-
-    private JsonNode startText(String scope, String run, String system, String prompt, Instant deadline) {
         var body = JsonNodeFactory.instance
                 .objectNode()
                 .put("mode", "text")
@@ -118,22 +109,14 @@ public class RuntimeClient {
                 .put("system", system)
                 .put("prompt", prompt)
                 .put("deadline", deadline.toString());
-        return send("start", scope, "run:" + run, "system", 1, "OPERATIONAL", run, body);
+        return send("start", INSTANCE, "run:" + run, "system", 1, "OPERATIONAL", run, body);
     }
 
     /** Ends the text run if it still runs, and removes its messages and its answer. */
     public JsonNode eraseText(String run) {
-        return eraseText(INSTANCE, run);
-    }
-
-    public JsonNode eraseText(long workspace, String run) {
-        return eraseText(Long.toString(workspace), run);
-    }
-
-    private JsonNode eraseText(String scope, String run) {
         var body = JsonNodeFactory.instance.objectNode().put("op", "erase").put("generation", 1);
         body.putObject("owner").put("kind", "run").put("id", run);
-        return send("control", scope, "run:" + run, "system", 1, "OPERATIONAL", run + "/erase/1", body);
+        return send("control", INSTANCE, "run:" + run, "system", 1, "OPERATIONAL", run + "/erase/1", body);
     }
 
     private JsonNode send(

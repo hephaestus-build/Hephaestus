@@ -106,6 +106,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
         receipts.losesNext = false;
         gate.stopped.clear();
         gate.asked.set(0);
+        gate.undecided = false;
         admin = persistUser("stamper");
         workspace = createWorkspace("declared-actions", "Declared actions", "declared-actions", AccountType.ORG, admin);
         workspaceId = workspace.getId();
@@ -140,7 +141,8 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
                         StampIntegration.STAMP,
                         ActionOutcome.CONFIRMED,
                         "stamp-1",
-                        null));
+                        null,
+                        List.of()));
         // The same key is the same action: nothing is saved or sent a second time.
         assertThat(stamp("first")).isEqualTo(new Proposed.Accepted("first", ActionOutcome.CONFIRMED));
         assertThat(run()).isEmpty();
@@ -375,6 +377,28 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     @Test
+    void shouldSendLaterWithoutASpentAttemptWhenTheOwnerCannotDecideNow() {
+        stamp("busy");
+        gate.undecided = true;
+
+        assertThat(run()).containsInstanceOf(ActionResult.NotWritten.class);
+
+        assertThat(tool.writes).hasValue(0);
+        assertThat(receipts.ended).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT attempts FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
+                        Integer.class,
+                        workspaceId,
+                        DeclaredActionAdapter.idempotencyKey(workspaceId, "busy")))
+                .isZero();
+
+        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
+
+        assertThat(tool.writes).hasValue(1);
+        assertThat(receipts.ended).extracting(Receipt::outcome).containsExactly(ActionOutcome.CONFIRMED);
+    }
+
+    @Test
     void shouldAskTheOwnerAgainAndSendTheReceiptWhenTheServerDiesBeforeTheEndIsSaved() {
         stamp("stopped");
         gate.stopped.add("stopped");
@@ -462,6 +486,21 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
 
         assertThat(actions.find(workspaceId, "old")).isEmpty();
         assertThat(settings.list(workspaceId)).extracting(Setting::action).doesNotContain("RETIRED_ACTION");
+    }
+
+    @Test
+    void shouldRefuseANewProposalUnderTheKeyOfAForgottenAction() {
+        stamp("gone");
+        run();
+        transaction.executeWithoutResult(_ -> actions.forget(workspaceId, List.of("gone")));
+
+        assertThat(stamp("gone"))
+                .isEqualTo(new Proposed.Refused(
+                        "The key names an action that was forgotten. A new action needs a new key."));
+
+        assertThat(run()).isEmpty();
+        assertThat(actions.find(workspaceId, "gone")).isEmpty();
+        assertThat(tool.writes).hasValue(1);
     }
 
     @Test

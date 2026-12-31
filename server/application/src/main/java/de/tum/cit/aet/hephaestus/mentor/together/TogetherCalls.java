@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.together;
 
 import java.util.List;
+import java.util.Set;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -9,6 +10,9 @@ import tools.jackson.databind.JsonNode;
  * {@code work:<item>}.
  */
 public interface TogetherCalls {
+    /** The operations that {@link #call} has. A session offers its model no tool for another one. */
+    Set<String> operations();
+
     /**
      * One operation of {@code runtime/src/together/contract.ts}, with its request and its answer as that contract
      * gives them. The same key with the same request gives the first answer again.
@@ -23,4 +27,12 @@ public interface TogetherCalls {
 
     /** The session holds a note about these accounts or tool accounts. Erasure finds the session by this. */
     void appears(long workspaceId, String session, List<String> subjects);
+
+    /**
+     * The session read news and decided nothing, and it does not read that news again by itself. The plan of each item
+     * says so.
+     *
+     * @param items the items whose news a Mentor read; a work session has only its own item
+     */
+    void unfinished(long workspaceId, String session, String reason, List<String> items);
 }

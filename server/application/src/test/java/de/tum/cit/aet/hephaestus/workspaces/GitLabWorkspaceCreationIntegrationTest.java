@@ -7,7 +7,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
@@ -29,7 +31,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixture
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
-import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceCreationService;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
@@ -66,7 +67,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import java.util.ArrayList;
 import java.util.List;
@@ -105,15 +105,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 
 @DisplayName("GitLab workspace creation integration")
 @Import(GitLabSetupAnswers.Configuration.class)
 class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegrationTest {
-
-    @Autowired
-    private WorkspaceCreationService workspaceCreation;
 
     @Autowired
     private SystemSecrets systemSecrets;
@@ -266,35 +262,68 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         loginProviderRepository.save(provider);
     }
 
-    private WebTestClient.ResponseSpec postGitLabWorkspace(
-            Consumer<HttpHeaders> auth, String slug, @Nullable String serverUrl) {
+    private Workspace startWorkspace(Consumer<HttpHeaders> auth, String slug) {
+        post(auth, slug).expectStatus().isCreated().expectBody(Void.class);
+        return stored(slug);
+    }
+
+    private WebTestClient.ResponseSpec post(Consumer<HttpHeaders> auth, String slug) {
         return webTestClient
                 .post()
                 .uri("/workspaces")
                 .headers(auth)
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new CreateWorkspaceRequestDTO(
-                        slug, slug, "my-group", null, IntegrationKind.GITLAB, "glpat-test", serverUrl, null, null))
+                .bodyValue(new CreateWorkspaceRequestDTO(slug, slug))
                 .exchange();
     }
 
+    /** The owner of a new workspace connects its first group. */
+    private WebTestClient.ResponseSpec startWithGroup(
+            Consumer<HttpHeaders> auth, String slug, @Nullable String serverUrl) {
+        startWorkspace(auth, slug);
+        return connectGroup(auth, slug, group("glpat-test", null, serverUrl));
+    }
+
+    private WebTestClient.ResponseSpec connectGroup(
+            Consumer<HttpHeaders> auth, String slug, ReconnectGitLabRequestDTO request) {
+        return webTestClient
+                .post()
+                .uri("/workspaces/{slug}/connections", slug)
+                .headers(auth)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(request)
+                .exchange();
+    }
+
+    private static ReconnectGitLabRequestDTO group(String token, @Nullable Long accountId, @Nullable String serverUrl) {
+        return new ReconnectGitLabRequestDTO(
+                ReconnectGitLabRequestDTO.KIND, token, null, "my-group", accountId, serverUrl, null, null);
+    }
+
+    private Workspace stored(String slug) {
+        return workspaceRepository.findByWorkspaceSlug(slug).orElseThrow();
+    }
+
+    private List<Connection> connectionsOf(String slug) {
+        return connectionRepository.findByWorkspaceId(stored(slug).getId());
+    }
+
     @Test
-    void shouldKeepNoWorkspaceWhenGitLabCannotConfirmTheGroupId() {
+    void shouldConnectNothingWhenGitLabCannotConfirmTheGroupId() {
         Consumer<HttpHeaders> caller = gitLabCaller("group-refused");
         doReturn(new Answer.Refused("We could not verify the GitLab group."))
                 .when(fixtureGitLabGroups)
                 .check(any());
 
-        postGitLabWorkspace(caller, "gitlab-group-refused", DEFAULT_INSTANCE)
+        startWithGroup(caller, "gitlab-group-refused", DEFAULT_INSTANCE)
                 .expectStatus()
                 .isEqualTo(422)
                 .expectBody(Void.class);
 
-        assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-group-refused"))
-                .isEmpty();
+        assertThat(connectionsOf("gitlab-group-refused")).isEmpty();
     }
 
-    /** The path went to another group after the person chose, and the new workspace follows every project of its group. */
+    /** The path went to another group after the person chose, and the connection follows every project of its group. */
     @Test
     void shouldFollowTheChosenGroupUnderItsPresentPathWhenItsOldPathBelongsToAnotherGroup() {
         doAnswer(call -> {
@@ -307,78 +336,25 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .when(fixtureGitLabGroups)
                 .check(any());
 
-        createFor(gitLabCaller("chosen-by-id"), "gitlab-chosen-by-id", IntegrationKind.GITLAB, 42L)
+        var caller = gitLabCaller("chosen-by-id");
+        startWorkspace(caller, "gitlab-chosen-by-id");
+        connectGroup(caller, "gitlab-chosen-by-id", group("glpat-test", 42L, null))
                 .expectStatus()
                 .isCreated()
                 .expectBody(Void.class);
 
-        var workspace =
-                workspaceRepository.findByWorkspaceSlug("gitlab-chosen-by-id").orElseThrow();
-        assertThat(workspace.getAccountLogin()).isEqualTo("renamed-group");
-        assertThat(connectionRepository.findByWorkspaceId(persistedId(workspace.getId())))
-                .singleElement()
-                .extracting(Connection::getConfig)
-                .isEqualTo(new GitLabConfig(DEFAULT_INSTANCE, 42L, null));
-    }
-
-    /** The group moved deeper after the person chose it, so only GitLab's answer has the long path. */
-    @Test
-    void shouldNameThePathAndNotTheSlugWhenTheGroupsPathIsTooLong() {
-        doReturn(new Answer.Confirmed(
-                        new GitLabConfig(DEFAULT_INSTANCE, 42L, null),
-                        new TokenCheck.Account("deep/".repeat(51) + "x", AccountType.ORG),
-                        List.of()))
-                .when(fixtureGitLabGroups)
-                .check(any());
-
-        var problem = createFor(gitLabCaller("long-path"), "gitlab-long-path", IntegrationKind.GITLAB, 42L)
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(ProblemDetail.class)
-                .returnResult()
-                .getResponseBody();
-
-        assertThat(Objects.requireNonNull(problem).getDetail())
-                .isEqualTo("The path of this group or organization is longer than 255 characters."
-                        + " Choose one with a shorter path.");
-        assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-long-path")).isEmpty();
+        assertThat(connectionsOf("gitlab-chosen-by-id")).singleElement().satisfies(connection -> {
+            assertThat(connection.getRoot())
+                    .isEqualTo(new Connection.Root(42L, AccountType.ORG, "renamed-group", null));
+            assertThat(connection.getConfig()).isEqualTo(new GitLabConfig(DEFAULT_INSTANCE, 42L, null));
+        });
     }
 
     @Test
-    void shouldRefuseAnAccountIdOfGitHubAndOneThatIsNotPositive() {
-        Consumer<HttpHeaders> caller = gitLabCaller("wrong-account-id");
-
-        createFor(caller, "github-account-id", IntegrationKind.GITHUB, 42L)
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(Void.class);
-        createFor(caller, "gitlab-account-id-zero", IntegrationKind.GITLAB, 0L)
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(Void.class);
-
-        assertThat(workspaceRepository.findByWorkspaceSlug("github-account-id")).isEmpty();
-        assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-account-id-zero"))
-                .isEmpty();
-    }
-
-    private WebTestClient.ResponseSpec createFor(
-            Consumer<HttpHeaders> auth, String slug, IntegrationKind kind, long accountId) {
-        return webTestClient
-                .post()
-                .uri("/workspaces")
-                .headers(auth)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new CreateWorkspaceRequestDTO(
-                        slug, slug, "my-group", accountId, kind, "glpat-test", null, null, null))
-                .exchange();
-    }
-
-    @Test
-    void shouldKeepNothingWhenTheConnectionFailsAndCreateTheSameWorkspaceNextTime() {
+    void shouldKeepNothingWhenTheConnectionFailsAndConnectTheSameGroupNextTime() {
         Consumer<HttpHeaders> caller = gitLabCaller("attach-failed");
         String project = "my-group/attach-failed-five";
-        long connections = countConnections();
+        startWorkspace(caller, "gitlab-attach-failed");
         List<Long> followers = new ArrayList<>();
         // Only a connected source can own the project. Fail its transaction after both writes.
         var failBeforeCommit = ApplicationListener.forPayload(payload -> {
@@ -403,14 +379,18 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .check(any());
         events.addApplicationListener(failBeforeCommit);
         try {
-            webTestClient
-                    .post()
-                    .uri("/workspaces")
-                    .headers(caller)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(selecting(
-                            "gitlab-attach-failed", IntegrationKind.GITLAB, RepositorySelection.SELECTED, List.of(5L)))
-                    .exchange()
+            connectGroup(
+                            caller,
+                            "gitlab-attach-failed",
+                            new ReconnectGitLabRequestDTO(
+                                    ReconnectGitLabRequestDTO.KIND,
+                                    "glpat-test",
+                                    null,
+                                    "my-group",
+                                    null,
+                                    null,
+                                    RepositorySelection.SELECTED,
+                                    List.of(5L)))
                     .expectStatus()
                     .isBadRequest()
                     .expectBody(Void.class);
@@ -418,9 +398,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
             events.removeApplicationListener(failBeforeCommit);
         }
 
-        assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-attach-failed"))
-                .isEmpty();
-        assertThat(countConnections()).isEqualTo(connections);
+        assertThat(connectionsOf("gitlab-attach-failed")).isEmpty();
         assertThat(followers)
                 .as("the project was stored before the transaction failed")
                 .hasSize(1);
@@ -430,19 +408,12 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         doAnswer(GitLabWorkspaceCreationIntegrationTest::confirmedGroup)
                 .when(fixtureGitLabGroups)
                 .check(any());
-        postGitLabWorkspace(caller, "gitlab-attach-failed", DEFAULT_INSTANCE)
+        connectGroup(caller, "gitlab-attach-failed", group("glpat-test", null, DEFAULT_INSTANCE))
                 .expectStatus()
                 .isCreated()
                 .expectBody(Void.class);
 
-        assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-attach-failed"))
-                .isPresent();
-        assertThat(countConnections()).isEqualTo(connections + 1);
-    }
-
-    /** Of every workspace, because the failed request leaves no workspace to ask for. */
-    private long countConnections() {
-        return Objects.requireNonNull(jdbc.queryForObject("SELECT count(*) FROM connection", Long.class));
+        assertThat(connectionsOf("gitlab-attach-failed")).hasSize(1);
     }
 
     @Test
@@ -455,7 +426,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .when(fixtureGitLabGroups)
                 .check(any());
 
-        postGitLabWorkspace(gitLabCaller("no-transaction"), "gitlab-no-transaction", DEFAULT_INSTANCE)
+        startWithGroup(gitLabCaller("no-transaction"), "gitlab-no-transaction", DEFAULT_INSTANCE)
                 .expectStatus()
                 .isCreated()
                 .expectBody(Void.class);
@@ -464,7 +435,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldCreateNoWorkspaceForAnAccountThatIsErasedWhileGitLabAnswers() {
+    void shouldConnectNothingForAnAccountThatIsErasedWhileGitLabAnswers() {
         doAnswer(call -> {
                     jdbc.update(
                             "UPDATE account SET status = 'DELETED', deleted_at = CURRENT_TIMESTAMP WHERE display_name = ?",
@@ -474,24 +445,23 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .when(fixtureGitLabGroups)
                 .check(any());
 
-        postGitLabWorkspace(gitLabCaller("erased-meanwhile"), "gitlab-erased-owner", DEFAULT_INSTANCE)
+        startWithGroup(gitLabCaller("erased-meanwhile"), "gitlab-erased-owner", DEFAULT_INSTANCE)
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
 
-        assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-erased-owner"))
-                .isEmpty();
+        assertThat(connectionsOf("gitlab-erased-owner")).isEmpty();
     }
 
     @Test
-    void shouldRefuseUnconfiguredInstanceBeforeCreatingTheWorkspace() {
-        postGitLabWorkspace(gitLabCaller("conversation"), "gitlab-unconfigured", "https://gitlab.attacker.example")
+    void shouldRefuseAnUnconfiguredInstanceBeforeAskingAnyServer() {
+        startWithGroup(gitLabCaller("conversation"), "gitlab-unconfigured", "https://gitlab.attacker.example")
                 .expectStatus()
                 .isEqualTo(422)
                 .expectBody(Void.class);
 
-        assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-unconfigured"))
-                .isEmpty();
+        assertThat(connectionsOf("gitlab-unconfigured")).isEmpty();
+        verify(fixtureGitLabGroups, never()).check(any());
     }
 
     @Test
@@ -521,13 +491,12 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldRefuseWhenCallerIsLinkedOnlyOnAnotherGitLabInstance() {
         Consumer<HttpHeaders> linkedElsewhere = gitLabCaller("elsewhere", gitLabInstance("https://gitlab.com"));
 
-        postGitLabWorkspace(linkedElsewhere, "gitlab-other-instance", DEFAULT_INSTANCE)
+        startWithGroup(linkedElsewhere, "gitlab-other-instance", DEFAULT_INSTANCE)
                 .expectStatus()
                 .isEqualTo(409)
                 .expectBody(Void.class);
 
-        assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-other-instance"))
-                .isEmpty();
+        assertThat(connectionsOf("gitlab-other-instance")).isEmpty();
     }
 
     @Test
@@ -536,12 +505,12 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         Consumer<HttpHeaders> linkedThere =
                 gitLabCaller("example", gitLabInstance("https://gitlab.example.com"), gitLabInstance(DEFAULT_INSTANCE));
 
-        postGitLabWorkspace(linkedThere, "gitlab-example", "https://gitlab.example.com")
+        startWithGroup(linkedThere, "gitlab-example", "https://gitlab.example.com")
                 .expectStatus()
                 .isEqualTo(422)
                 .expectBody(Void.class);
 
-        assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-example")).isEmpty();
+        assertThat(connectionsOf("gitlab-example")).isEmpty();
     }
 
     @Test
@@ -549,22 +518,20 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         Consumer<HttpHeaders> linkedTwice =
                 gitLabCaller("twice", gitLabInstance(DEFAULT_INSTANCE), gitLabInstance("HTTPS://GitLab.LRZ.de:443"));
 
-        postGitLabWorkspace(linkedTwice, "gitlab-ambiguous", DEFAULT_INSTANCE)
+        startWithGroup(linkedTwice, "gitlab-ambiguous", DEFAULT_INSTANCE)
                 .expectStatus()
                 .isEqualTo(409)
                 .expectBody(Void.class);
 
-        assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-ambiguous")).isEmpty();
+        assertThat(connectionsOf("gitlab-ambiguous")).isEmpty();
     }
 
     @Test
     void shouldAddASecondGroupWithoutReplacingTheRosterOrTheFirstConnection() {
-        var owner = gitLabCaller("two-groups");
-        postGitLabWorkspace(owner, "two-groups", null)
-                .expectStatus()
-                .isCreated()
-                .expectBody(Void.class);
-        var workspace = workspaceRepository.findByWorkspaceSlug("two-groups").orElseThrow();
+        var caller = gitLabCallerWithMirror("two-groups");
+        var owner = caller.headers();
+        var workspace =
+                createGitLabTokenWorkspace("two-groups", "Two groups", "my-group", "glpat-test", caller.scmUser());
         long workspaceId = persistedId(workspace.getId());
         long first = Objects.requireNonNull(workspace.getMembershipConnectionId());
 
@@ -604,22 +571,18 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldRefuseToReconnectAnActiveGitLabConnection() {
         Consumer<HttpHeaders> owner = gitLabCaller("connector");
-        WorkspaceDTO workspace = Objects.requireNonNull(postGitLabWorkspace(owner, "gitlab-connect", null)
-                .expectStatus()
-                .isCreated()
-                .expectBody(WorkspaceDTO.class)
-                .returnResult()
-                .getResponseBody());
+        startWithGroup(owner, "gitlab-connect", null).expectStatus().isCreated().expectBody(Void.class);
+        Workspace workspace = stored("gitlab-connect");
 
         webTestClient
                 .post()
-                .uri("/workspaces/{slug}/connections", workspace.workspaceSlug())
+                .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
                 .headers(owner)
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(ReconnectGitLabRequestDTO.reconnect(
                         "glpat-test",
                         persistedId(connectionRepository
-                                .findByWorkspaceId(workspace.id())
+                                .findByWorkspaceId(workspace.getId())
                                 .getFirst()
                                 .getId())))
                 .exchange()
@@ -627,7 +590,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .isBadRequest()
                 .expectBody(Void.class);
 
-        assertThat(connectionRepository.findByWorkspaceId(workspace.id()))
+        assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
                 .singleElement()
                 .extracting(Connection::getConfig)
                 .isInstanceOfSatisfying(
@@ -858,91 +821,46 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void createGitLabWorkspacePersistsCorrectProviderModeAndServerUrl() {
-        persistUser("mentor");
-        IdentityProvider instance = gitLabInstance(DEFAULT_INSTANCE);
-        Consumer<HttpHeaders> auth = gitLabCaller("conversation", gitLabInstance("https://gitlab.com"), instance);
+    void shouldStoreTheConfirmedGroupWithItsServerAndItsToken() {
+        Consumer<HttpHeaders> auth =
+                gitLabCaller("conversation", gitLabInstance("https://gitlab.com"), gitLabInstance(DEFAULT_INSTANCE));
+        Workspace workspace = startWorkspace(auth, "gitlab-space");
 
-        var request = new CreateWorkspaceRequestDTO(
-                "gitlab-space",
-                "My GitLab Workspace",
-                "my-group/my-project",
-                null,
-                IntegrationKind.GITLAB,
-                "glpat-test-token-12345",
-                "HTTPS://GitLab.LRZ.de:443",
-                null,
-                null);
-
-        WorkspaceDTO created = webTestClient
-                .post()
-                .uri("/workspaces")
-                .headers(auth)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(request)
-                .exchange()
+        String answer = connectGroup(
+                        auth, "gitlab-space", group("glpat-test-token-12345", null, "HTTPS://GitLab.LRZ.de:443"))
                 .expectStatus()
                 .isCreated()
-                .expectBody(WorkspaceDTO.class)
+                .expectBody(String.class)
                 .returnResult()
                 .getResponseBody();
 
-        WorkspaceDTO workspace = Objects.requireNonNull(created);
-        assertThat(workspace.workspaceSlug()).isEqualTo("gitlab-space");
-        assertThat(workspace.kind()).isEqualTo("GITLAB");
-        assertThat(workspace.serverUrl()).isEqualTo(DEFAULT_INSTANCE);
-        assertThat(workspace.status()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-
-        Workspace persisted = workspaceRepository.findById(workspace.id()).orElseThrow();
-        assertThat(persisted.getAccountLogin()).isEqualTo("my-group/my-project");
+        assertThat(answer).isNotNull().doesNotContain("glpat-test-token-12345");
         Connection source = connectionRepository
-                .findActive(workspace.id(), IntegrationKind.GITLAB)
+                .findActive(workspace.getId(), IntegrationKind.GITLAB)
                 .orElseThrow();
-        assertThat(source.getConfig())
-                .isInstanceOfSatisfying(
-                        GitLabConfig.class,
-                        config -> assertThat(config.gitlabGroupId()).isEqualTo(42L));
+        assertThat(source.getConfig()).isEqualTo(new GitLabConfig(DEFAULT_INSTANCE, 42L, null));
         assertThat(tokenOf(source)).isEqualTo(new BearerToken("glpat-test-token-12345", null));
         // A request that names no selection follows every project of the group.
-        assertThat(WorkspaceTestFixtures.selectionOf(persisted.getId())).isEqualTo(RepositorySelection.ALL);
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.id()))
+        assertThat(WorkspaceTestFixtures.selectionOf(workspace.getId())).isEqualTo(RepositorySelection.ALL);
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .isEmpty();
-        User instanceActor = userRepository
-                .findByLoginAndProviderId("conversation", persistedId(instance.getId()))
-                .orElseThrow();
-        assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(
-                        workspace.id(), accountId(instanceActor)))
-                .hasValueSatisfying(
-                        membership -> assertThat(membership.getRole()).isEqualTo(Membership.WorkspaceRole.OWNER));
+        assertThat(jdbc.queryForList(
+                        "SELECT actor_account_id FROM connection_audit WHERE workspace_id = ?"
+                                + " AND event_type = 'PAT_PROVISIONED' AND actor_kind = 'USER'",
+                        Long.class,
+                        workspace.getId()))
+                .containsExactly(ownerOf(workspace));
     }
 
+    /** Only an admin's choice lets the people of a group join, so the first connection makes nobody a member. */
     @Test
-    void createGitLabWorkspaceWithTheRequiredFieldsUsesTheDefaultInstance() {
-        persistUser("mentor");
-        Consumer<HttpHeaders> auth = gitLabCaller("conversation");
-
-        var request = Map.of(
-                "workspaceSlug", "gitlab-default",
-                "displayName", "Default GitLab",
-                "accountLogin", "my-group",
-                "kind", "GITLAB",
-                "accessToken", "glpat-test-token-67890");
-
-        WorkspaceDTO created = webTestClient
-                .post()
-                .uri("/workspaces")
-                .headers(auth)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(request)
-                .exchange()
+    void shouldNameNoSourceOfMembersWhenTheOwnerConnectsTheFirstGroup() {
+        startWithGroup(gitLabCaller("first-group"), "gitlab-first-group", null)
                 .expectStatus()
                 .isCreated()
-                .expectBody(WorkspaceDTO.class)
-                .returnResult()
-                .getResponseBody();
+                .expectBody(Void.class);
 
-        WorkspaceDTO workspace = Objects.requireNonNull(created);
-        assertThat(workspace.serverUrl()).isEqualTo(DEFAULT_INSTANCE);
+        assertThat(stored("gitlab-first-group").getMembershipConnectionId()).isNull();
     }
 
     /** Hephaestus renews the token, and GitLab then ends it for every other holder. */
@@ -956,28 +874,14 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
 
         String refusal = "Another connection already uses this token. Create a separate token for this connection, then"
                 + " enter that one.";
-        webTestClient
-                .post()
-                .uri("/workspaces")
-                .headers(caller.headers())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new CreateWorkspaceRequestDTO(
-                        "same-token",
-                        "Same token",
-                        "my-group",
-                        null,
-                        IntegrationKind.GITLAB,
-                        "used-test-token",
-                        "HTTPS://GitLab.LRZ.de:443",
-                        null,
-                        null))
-                .exchange()
+        startWorkspace(caller.headers(), "same-token");
+        connectGroup(caller.headers(), "same-token", group("used-test-token", null, "HTTPS://GitLab.LRZ.de:443"))
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONFLICT)
                 .expectBody()
                 .jsonPath("$.detail")
                 .isEqualTo(refusal);
-        assertThat(workspaceRepository.findByWorkspaceSlug("same-token")).isEmpty();
+        assertThat(connectionsOf("same-token")).isEmpty();
 
         Workspace returning =
                 createWorkspace("same-token-again", "Same token again", "my-group", AccountType.ORG, caller.scmUser());
@@ -1008,105 +912,37 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void createGitLabWorkspaceWithoutTokenReturnsValidationError() {
-        persistUser("admin");
+    void shouldRefuseAServerUrlWithoutHttps() {
         Consumer<HttpHeaders> auth = gitLabCaller("admin");
+        startWorkspace(auth, "gitlab-http");
 
-        var request = Map.of(
-                "workspaceSlug", "gitlab-notoken",
-                "displayName", "No Token",
-                "accountLogin", "my-group",
-                "kind", "GITLAB");
-
-        ProblemDetail problem = webTestClient
-                .post()
-                .uri("/workspaces")
-                .headers(auth)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(request)
-                .exchange()
+        ProblemDetail problem = connectGroup(
+                        auth, "gitlab-http", group("glpat-test-token", null, "http://insecure.example.com"))
                 .expectStatus()
                 .isBadRequest()
                 .expectBody(ProblemDetail.class)
                 .returnResult()
                 .getResponseBody();
 
-        assertThat(problem).isNotNull();
-        assertThat(problem.getTitle()).isEqualTo("Validation failed");
-        assertNotNull(problem.getProperties());
-        assertThat(problem.getProperties().get("errors"))
-                .asInstanceOf(InstanceOfAssertFactories.map(String.class, Object.class))
-                .containsOnlyKeys("accessToken");
-
-        assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-notoken")).isEmpty();
-    }
-
-    @Test
-    void createGitLabWorkspaceWithHttpServerUrlReturnsValidationError() {
-        persistUser("admin");
-        Consumer<HttpHeaders> auth = gitLabCaller("admin");
-
-        var request = new CreateWorkspaceRequestDTO(
-                "gitlab-http",
-                "HTTP GitLab",
-                "my-group",
-                null,
-                IntegrationKind.GITLAB,
-                "glpat-test-token",
-                "http://insecure.example.com", // not HTTPS
-                null,
-                null);
-
-        ProblemDetail problem = webTestClient
-                .post()
-                .uri("/workspaces")
-                .headers(auth)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(request)
-                .exchange()
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(ProblemDetail.class)
-                .returnResult()
-                .getResponseBody();
-
-        assertThat(problem).isNotNull();
-        assertThat(problem.getTitle()).isEqualTo("Validation failed");
-        assertNotNull(problem.getProperties());
-        assertThat(problem.getProperties().get("errors"))
+        assertThat(Objects.requireNonNull(problem).getProperties())
+                .extractingByKey("errors")
                 .asInstanceOf(InstanceOfAssertFactories.map(String.class, Object.class))
                 .containsKey("serverUrl");
-
-        assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-http")).isEmpty();
+        assertThat(connectionsOf("gitlab-http")).isEmpty();
     }
 
     @Test
     void shouldKeepNoWorkspaceWhenItsPracticesCannotBeInstalledAndCreateItOnTheNextTry() {
         Consumer<HttpHeaders> caller = gitLabCaller("catalog-failure");
-        databaseTestUtils.withFailingCatalogCopy(() -> postGitLabWorkspace(caller, "gitlab-catalog", DEFAULT_INSTANCE)
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(Void.class));
+        databaseTestUtils.withFailingCatalogCopy(() ->
+                post(caller, "gitlab-catalog").expectStatus().isBadRequest().expectBody(Void.class));
 
         assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-catalog")).isEmpty();
-        assertThat(connectionRepository.findAll())
-                .extracting(Connection::getDisplayName)
-                .doesNotContain("my-group");
 
-        postGitLabWorkspace(caller, "gitlab-catalog", DEFAULT_INSTANCE)
-                .expectStatus()
-                .isCreated()
-                .expectBody(Void.class);
-
-        var workspace =
-                workspaceRepository.findByWorkspaceSlug("gitlab-catalog").orElseThrow();
+        Workspace workspace = startWorkspace(caller, "gitlab-catalog");
         assertThat(PracticeSettingsFixtures.catalogInstallations(workspace.getId()))
                 .singleElement()
                 .isNotNull();
-        assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
-                .singleElement()
-                .extracting(Connection::getState)
-                .isEqualTo(ConnectionState.ACTIVE);
         assertThat(jdbc.queryForList(
                         "SELECT DISTINCT v.created_by_account_id FROM practice p"
                                 + " JOIN practice_version v ON v.id = p.current_version_id WHERE p.workspace_id = ?",
@@ -1122,7 +958,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldCreateTheFirstWorkspaceForACallerWhoIsLinkedButNotYetSynced() {
+    void shouldConnectTheFirstGroupForACallerWhoIsLinkedButNotYetSynced() {
         Account account = accountRepository.save(new Account("first-admin"));
         Identity link = new Identity();
         link.setAccount(account);
@@ -1130,7 +966,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         link.setProviderUserKey("71234");
         identityRepository.save(link);
 
-        postGitLabWorkspace(
+        startWithGroup(
                         headers -> headers.setBearerAuth("mock-jwt-sub-" + persistedId(account.getId())),
                         "gitlab-first",
                         null)
@@ -1145,101 +981,11 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldAssignOwnershipToTheVerifiedGitLabCallerInsteadOfTheSubmittedNamesake() {
-        User namesake = persistUser("mentor");
-        GitLabCaller caller = gitLabCallerWithMirror("conversation");
-
-        var request = new CreateWorkspaceRequestDTO(
-                "gitlab-ownership",
-                "Owner Test",
-                "owner-group",
-                null,
-                IntegrationKind.GITLAB,
-                "glpat-owner-token",
-                null,
-                null,
-                null);
-
-        WorkspaceDTO created = webTestClient
-                .post()
-                .uri("/workspaces")
-                .headers(caller.headers())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(request)
-                .exchange()
-                .expectStatus()
-                .isCreated()
-                .expectBody(WorkspaceDTO.class)
-                .returnResult()
-                .getResponseBody();
-
-        WorkspaceDTO workspace = Objects.requireNonNull(created);
-
-        var membership = workspaceMembershipRepository
-                .findByWorkspace_IdAndId_AccountId(workspace.id(), accountId(caller.scmUser()))
-                .orElseThrow(() -> new AssertionError("Owner membership not created"));
-        assertThat(membership.getRole()).isEqualTo(Membership.WorkspaceRole.OWNER);
-        assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.id(), accountId(namesake)))
-                .isEmpty();
-    }
-
-    @Test
-    void createGitLabWorkspaceResponseNeverContainsRawToken() {
-        persistUser("mentor");
-        Consumer<HttpHeaders> auth = gitLabCaller("conversation");
-        String secretToken = "test-token-placeholder";
-
-        var request = new CreateWorkspaceRequestDTO(
-                "gitlab-secret",
-                "Secret Test",
-                "secret-group",
-                null,
-                IntegrationKind.GITLAB,
-                secretToken,
-                null,
-                null,
-                null);
-
-        String responseBody = webTestClient
-                .post()
-                .uri("/workspaces")
-                .headers(auth)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(request)
-                .exchange()
-                .expectStatus()
-                .isCreated()
-                .expectBody(String.class)
-                .returnResult()
-                .getResponseBody();
-
-        assertThat(responseBody).isNotNull();
-        assertThat(responseBody).doesNotContain(secretToken);
-    }
-
-    @Test
     @WithMentorUser
-    void gitLabWorkspaceAppearsInListWithCorrectProviderType() {
+    void shouldListTheGitLabServerOfAConnectedWorkspace() {
         GitLabCaller caller = gitLabCallerWithMirror("conversation");
 
-        var gitlabRequest = new CreateWorkspaceRequestDTO(
-                "gitlab-ws",
-                "GitLab WS",
-                "gitlab-group",
-                null,
-                IntegrationKind.GITLAB,
-                "glpat-list-token",
-                null,
-                null,
-                null);
-
-        webTestClient
-                .post()
-                .uri("/workspaces")
-                .headers(caller.headers())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(gitlabRequest)
-                .exchange()
+        startWithGroup(caller.headers(), "gitlab-ws", null)
                 .expectStatus()
                 .isCreated()
                 .expectBody(Void.class);
@@ -1256,9 +1002,6 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .getResponseBody();
 
         assertThat(workspaces).isNotNull();
-        // The sites follow the active connections: the GitLab workspace created via the
-        // REST
-        // API path provisions a GitLab Connection inline and surfaces as GITLAB.
         assertThat(workspaces)
                 .flatExtracting(WorkspaceListItemDTO::sites)
                 .extracting(site -> ((ProviderReference.Visible) site).origin().provider())
@@ -1269,18 +1012,8 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     @WithAdminUser
     void gitLabWorkspaceLifecycleSuspendAndPurgeWorkCorrectly() {
         User owner = persistUser("lifecycle-owner");
-        Workspace workspace = createPatWorkspace(
-                new CreateWorkspaceRequestDTO(
-                        "gitlab-lifecycle",
-                        "Lifecycle Test",
-                        "lifecycle-group",
-                        null,
-                        IntegrationKind.GITLAB,
-                        "glpat-lifecycle-token",
-                        null,
-                        null,
-                        null),
-                owner);
+        Workspace workspace = createGitLabTokenWorkspace(
+                "gitlab-lifecycle", "Lifecycle Test", "lifecycle-group", "glpat-lifecycle-token", owner);
         ensureOwnerMembership(workspace);
 
         // Verify it's ACTIVE
@@ -1303,66 +1036,6 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace purged =
                 workspaceRepository.findById(persistedId(workspace.getId())).orElseThrow();
         assertThat(purged.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
-    }
-
-    private CreateWorkspaceRequestDTO selecting(
-            String slug,
-            IntegrationKind kind,
-            @Nullable RepositorySelection selection,
-            @Nullable List<Long> projectIds) {
-        return new CreateWorkspaceRequestDTO(
-                slug, slug, "my-group", null, kind, "glpat-test", null, selection, projectIds);
-    }
-
-    @Test
-    void shouldRefuseAContradictoryProjectSelectionBeforeAskingGitLab() {
-        Consumer<HttpHeaders> caller = gitLabCaller("conversation");
-        List<CreateWorkspaceRequestDTO> contradictory = List.of(
-                selecting("selection-all-ids", IntegrationKind.GITLAB, RepositorySelection.ALL, List.of(5L)),
-                selecting("selection-ids-only", IntegrationKind.GITLAB, null, List.of(5L)),
-                selecting("selection-missing", IntegrationKind.GITLAB, RepositorySelection.SELECTED, null),
-                selecting("selection-empty", IntegrationKind.GITLAB, RepositorySelection.SELECTED, List.of()),
-                selecting("selection-zero", IntegrationKind.GITLAB, RepositorySelection.SELECTED, List.of(0L)),
-                selecting("selection-negative", IntegrationKind.GITLAB, RepositorySelection.SELECTED, List.of(-3L)),
-                selecting("selection-github", IntegrationKind.GITHUB, RepositorySelection.SELECTED, List.of(5L)));
-
-        for (CreateWorkspaceRequestDTO request : contradictory) {
-            webTestClient
-                    .post()
-                    .uri("/workspaces")
-                    .headers(caller)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(request)
-                    .exchange()
-                    .expectStatus()
-                    .isBadRequest()
-                    .expectBody(Void.class);
-
-            assertThat(workspaceRepository.findByWorkspaceSlug(Objects.requireNonNull(request.workspaceSlug())))
-                    .isEmpty();
-        }
-    }
-
-    @Test
-    void shouldApplyTheSelectionRuleToInProcessCallersToo() {
-        persistUser("in-process-owner");
-        var request = new CreateWorkspaceRequestDTO(
-                "selection-in-process",
-                "In process",
-                "my-group",
-                null,
-                IntegrationKind.GITLAB,
-                "glpat-test",
-                null,
-                RepositorySelection.ALL,
-                List.of(5L));
-
-        assertThatThrownBy(() -> workspaceCreation.create(request))
-                .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-        assertThat(workspaceRepository.findByWorkspaceSlug("selection-in-process"))
-                .isEmpty();
     }
 
     @Test

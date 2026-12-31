@@ -20,6 +20,10 @@ class ActionUncertainty {
         return actions.deliveryKey(workspaceId, id);
     }
 
+    Optional<String> payload(long workspaceId, UUID id) {
+        return actions.payload(workspaceId, id);
+    }
+
     boolean resolveUncertainty(long workspaceId, UUID id, UncertaintyResolution resolution) {
         return actions.resolveUncertainty(workspaceId, id, resolution.name()) == 1;
     }

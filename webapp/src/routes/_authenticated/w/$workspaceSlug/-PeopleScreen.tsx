@@ -36,13 +36,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { peopleReads } from "@/integrations/people/reads";
 import {
-	allPlaces,
+	allStructures,
 	parseStructureKey,
-	type PeoplePlace,
+	type Structure,
 	type VisibilityWrite,
-} from "@/integrations/places/people";
-import { peopleReads } from "@/integrations/places/people-reads";
+} from "@/integrations/people/structure";
 import {
 	combinePanelStates,
 	combineReadFailures,
@@ -66,6 +66,7 @@ import {
 import { connectedReads, listRead, PEOPLE_PAGE, readsOf } from "./-people-read";
 
 const MemberAccess = lazy(async () => import("./-MemberAccess"));
+const PersonAdministration = lazy(async () => import("./-PersonAdministration"));
 
 /** What each tool says about the people on the page: one read per tool for each page of people. */
 function useMemberships(
@@ -97,6 +98,7 @@ function useRows(
 	q: string | undefined,
 	enabled: boolean,
 	extra: readonly Person[] = [],
+	admin = false,
 ) {
 	const read = listRead(workspaceSlug, chosen, q);
 	const query = useInfiniteQuery({ ...read, enabled });
@@ -124,6 +126,7 @@ function useRows(
 		people,
 		[...said, ...memberships.facts],
 		useAuth().getUserId(),
+		admin,
 	);
 	return { state, data, shown, membershipFailure: memberships.failure };
 }
@@ -153,7 +156,7 @@ function Roster({
 				state={state}
 				more={state.status === "ready" ? state : undefined}
 				rows={data.people}
-				selected={allPlaces(data.places).find((place) => place.key === chosen)}
+				selected={allStructures(data.structures).find((structure) => structure.key === chosen)}
 			/>
 		</>
 	);
@@ -162,15 +165,15 @@ function Roster({
 /** For workspace admins: leave a team or group out of workspace activity, or show it again. */
 function StructureVisibility({
 	workspaceSlug,
-	place,
+	structure,
 }: {
 	workspaceSlug: string;
-	place: PeoplePlace;
+	structure: Structure;
 }) {
 	const queryClient = useQueryClient();
-	const reads = peopleReads.get(place.tool.provider);
-	const id = parseStructureKey(place.key)?.id ?? "";
-	const key = ["people", workspaceSlug, "activity-visibility", place.tool.provider] as const;
+	const reads = peopleReads.get(structure.tool.provider);
+	const id = parseStructureKey(structure.key)?.id ?? "";
+	const key = ["people", workspaceSlug, "activity-visibility", structure.tool.provider] as const;
 	const pending = usePendingMutationIds(key, (variables) => pathString(variables, "id")).has(id);
 	const write = useMutation({
 		mutationKey: key,
@@ -182,15 +185,15 @@ function StructureVisibility({
 				new Set([...MEMBER_VISIBILITY_READS, ...(reads?.hides ?? [])]),
 			),
 		onError: (error, { path }) => {
-			toast.error(`We could not update ${place.name}`, {
+			toast.error(`We could not update ${structure.name}`, {
 				description: `${problemDetailOf(error)} In workspace ${path.workspaceSlug}.`,
 			});
 		},
 	});
 	return (
 		<ActivityVisibility
-			name={place.name}
-			hidden={place.hidden === true}
+			name={structure.name}
+			hidden={structure.hidden === true}
 			pending={pending}
 			onChange={(hidden) => write.mutate({ path: { workspaceSlug, id }, body: { hidden } })}
 		/>
@@ -216,7 +219,7 @@ function Directory({
 	const chosen = chosenIn(search);
 	const readable =
 		chosen === undefined ||
-		allPlaces(structureTrees(structures)).some(
+		allStructures(structureTrees(structures)).some(
 			(node) => node.key === chosen && node.membersVisible,
 		);
 	const keys = new Set(
@@ -252,6 +255,7 @@ function Directory({
 		q,
 		person === undefined && readable,
 		extra,
+		adminRole !== undefined,
 	);
 	return (
 		<>
@@ -259,40 +263,45 @@ function Directory({
 				<QueryErrorAlert title="Couldn’t load memberships" {...membershipFailure} />
 			)}
 			<PeopleDirectory
-				memberAccess={
+				adminControls={
 					adminRole &&
-					((accountId) => (
-						<Suspense key={accountId} fallback={<Skeleton className="h-16 w-full" />}>
-							<MemberAccess
-								workspaceSlug={workspaceSlug}
-								accountId={accountId}
-								readerRole={adminRole}
-								hasRoster={hasRoster}
-							/>
+					((subject) => (
+						<Suspense key={subject.id} fallback={<Skeleton className="h-16 w-full" />}>
+							{subject.accountId !== undefined && (
+								<MemberAccess
+									workspaceSlug={workspaceSlug}
+									accountId={subject.accountId}
+									readerRole={adminRole}
+									hasRoster={hasRoster}
+								/>
+							)}
+							<PersonAdministration workspaceSlug={workspaceSlug} person={subject} />
 						</Suspense>
 					))
 				}
 				setup={
 					adminRole &&
-					((place) => <StructureVisibility workspaceSlug={workspaceSlug} place={place} />)
+					((structure) => (
+						<StructureVisibility workspaceSlug={workspaceSlug} structure={structure} />
+					))
 				}
 				retryRef={retryRef}
 				data={data}
 				workspaceSlug={workspaceSlug}
-				view={{ place: chosen, q, person }}
+				view={{ structure: chosen, q, person }}
 				visiblePeople={data.people.filter((entry) => shown.has(entry.id))}
 				state={state}
 				more={state.status === "ready" ? state : undefined}
 				personStates={states}
-				placeRoster={(key) => (
+				structureRoster={(key) => (
 					<Roster workspaceSlug={workspaceSlug} structures={structures} chosen={key} />
 				)}
 				onChange={(next) => {
 					void navigate({
 						to: "/w/$workspaceSlug/people",
 						params: { workspaceSlug },
-						search: { q: next.q, ...searchFor(next.place) },
-						replace: q !== next.q && chosen === next.place,
+						search: { q: next.q, ...searchFor(next.structure) },
+						replace: q !== next.q && chosen === next.structure,
 						resetScroll: false,
 					});
 				}}
