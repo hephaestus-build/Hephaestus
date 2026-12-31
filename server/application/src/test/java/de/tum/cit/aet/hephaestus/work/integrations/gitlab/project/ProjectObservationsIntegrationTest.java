@@ -2,17 +2,24 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.MemberOrigin;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -38,6 +45,12 @@ class ProjectObservationsIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private ProjectReaders readers;
+
+    @Autowired
+    private ProjectMemberRepository members;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -105,6 +118,29 @@ class ProjectObservationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(recovered.getUnavailableSince()).isNull();
         assertThat(recovered.getUnavailableRetryAt()).isNull();
         assertThat(recovered.getRepositoryVisibilityConfirmedAt()).isNull();
+    }
+
+    /** GitLab's list has not said yet what gave a row of unknown origin, so it can stand for a group the person left. */
+    @ParameterizedTest
+    @CsvSource({
+        "DIRECT,REPORTER,true",
+        "INHERITED,OWNER,true",
+        "DIRECT,GUEST,false",
+        "DIRECT,PLANNER,false",
+        "UNKNOWN,OWNER,false"
+    })
+    void shouldProveThatAMemberReadsCodeOnlyWithAKnownOriginAndARoleThatReadsCode(
+            MemberOrigin origin, String accessLevel, boolean reads) {
+        long project = Objects.requireNonNull(Objects.requireNonNull(projects.store(answer(), providerId, read()))
+                        .project())
+                .getId();
+        var person = TestUserFactory.ensureUser(userRepository, "observed-member", 501L, ensureGitLabProvider());
+        transactions.executeWithoutResult(
+                status -> members.store(project, person.getId(), origin.name(), accessLevel, null, null));
+
+        assertThat(readers.readByEveryCollaborator(
+                        List.of(project), providerId, IdentityProviderType.GITLAB, Set.of(501L)))
+                .isEqualTo(reads ? Set.of(project) : Set.of());
     }
 
     private void featureAccess(long project, @Nullable ProjectFeatureAccess issues, Instant readAt) {

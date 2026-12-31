@@ -31,7 +31,6 @@ public class RepositoryObservationStore {
      * Not a column: tells the database whether it may keep the path of the repository, which names its owner. An answer
      * that does not say who owns the repository leaves the key out, and then the database keeps no new path.
      */
-
     public enum Kind {
         PUBLIC,
         PRIVATE,

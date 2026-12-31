@@ -48,8 +48,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     private final RecordedConnections connections = mock();
     private final IdentityProviderLookup providers = mock();
     private final ApplicationEventPublisher events = mock();
-    private final RepositoryRemovalRecoveryAdapter recovery = new RepositoryRemovalRecoveryAdapter(
-            monitors, work, items, unused, stops, connections, providers, events);
+    private final RepositoryRemovalRecoveryAdapter recovery =
+            new RepositoryRemovalRecoveryAdapter(monitors, work, items, unused, stops, connections, providers, events);
 
     private void differentServers() {
         when(connections.findAll(1L))

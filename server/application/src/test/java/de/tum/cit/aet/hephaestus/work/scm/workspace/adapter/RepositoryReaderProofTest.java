@@ -44,6 +44,7 @@ class RepositoryReaderProofTest extends BaseUnitTest {
             identities,
             providers,
             Clock.fixed(NOW, ZoneOffset.UTC));
+
     @BeforeEach
     void monitor() {
         when(visibility.maxAgeSeconds()).thenReturn(60.0);

@@ -156,9 +156,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     @Test
     void shouldNotLendPublicProofToTheSameNumberOnAnotherServer() {
         when(repositories.repositories(WORKSPACE))
-                .thenReturn(List.of(
-                        everyoneReads(5, 50, 7, 7),
-                        everyoneReads(6, 60, 7, 8)));
+                .thenReturn(List.of(everyoneReads(5, 50, 7, 7), everyoneReads(6, 60, 7, 8)));
         when(confirmations.availableMonitors(WORKSPACE))
                 .thenReturn(List.of(
                         new AvailableMonitor(50, 42, true, 7L, 1L, NOW, NOW, false),
@@ -170,9 +168,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     @Test
     void shouldKeepProofOnTheMonitorThatConfirmedTheRepository() {
         when(repositories.repositories(WORKSPACE))
-                .thenReturn(List.of(
-                        everyoneReads(5, 50, 7, 7),
-                        everyoneReads(5, 60, 8, 7)));
+                .thenReturn(List.of(everyoneReads(5, 50, 7, 7), everyoneReads(5, 60, 8, 7)));
         when(confirmations.availableMonitors(WORKSPACE))
                 .thenReturn(List.of(
                         new AvailableMonitor(50, 42, true, 7L, 1L, NOW, NOW, false),

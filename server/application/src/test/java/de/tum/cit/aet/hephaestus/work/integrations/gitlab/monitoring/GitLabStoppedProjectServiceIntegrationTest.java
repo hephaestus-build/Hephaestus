@@ -372,17 +372,11 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
 
         assertStatus(
                 () -> stoppedProjects.removeStoppedProject(
-                        other.getId(),
-                        WorkspaceTestFixtures.sourceId(other.getId()),
-                        project.getNativeId(),
-                        receipt),
+                        other.getId(), WorkspaceTestFixtures.sourceId(other.getId()), project.getNativeId(), receipt),
                 HttpStatus.NOT_FOUND);
         assertStatus(
                 () -> stoppedProjects.removeStoppedProject(
-                        github.getId(),
-                        WorkspaceTestFixtures.sourceId(github.getId()),
-                        project.getNativeId(),
-                        receipt),
+                        github.getId(), WorkspaceTestFixtures.sourceId(github.getId()), project.getNativeId(), receipt),
                 HttpStatus.CONFLICT);
         assertThat(stoppedProjects.getStoppedProjects(other.getId(), WorkspaceTestFixtures.sourceId(other.getId())))
                 .isEmpty();
@@ -702,8 +696,8 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         long mergeRequestId = mergeRequest(project);
         long root = monitorAndIndex(workspace, project);
         var captured = Objects.requireNonNull(transactions.execute(status -> {
-            var snapshot =
-                    GitLabPayloads.pullRequest(mergeRequests.findById(mergeRequestId).orElseThrow());
+            var snapshot = GitLabPayloads.pullRequest(
+                    mergeRequests.findById(mergeRequestId).orElseThrow());
             return new ScmDomainEvent.PullRequestUpdated(
                     snapshot,
                     Set.of("title"),
@@ -806,8 +800,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         return """
             {"data":{"project":{"id":"gid://gitlab/Project/%s","fullPath":"%s","name":"%s",
               "webUrl":"%s/%s","visibility":"public","group":null}}}
-            """.formatted(
-                        project.getNativeId(), path, path.substring(path.lastIndexOf('/') + 1), GITLAB_URL, path);
+            """.formatted(project.getNativeId(), path, path.substring(path.lastIndexOf('/') + 1), GITLAB_URL, path);
     }
 
     private static ClientResponse ok(String body) {
@@ -874,8 +867,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         row.setPathWithNamespace(project.getPathWithNamespace());
         row.setNativeId(project.getNativeId());
         var stored = connected.saveAndFlush(row);
-        syncTargets.reconcileSyncTargetIdentity(
-                stored.getId(), project.getNativeId(), project.getPathWithNamespace());
+        syncTargets.reconcileSyncTargetIdentity(stored.getId(), project.getNativeId(), project.getPathWithNamespace());
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM item WHERE workspace_id=? AND kind='scm.repository' AND source_id=?",
                 Long.class,
