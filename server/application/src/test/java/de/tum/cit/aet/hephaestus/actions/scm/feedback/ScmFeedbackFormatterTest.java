@@ -7,6 +7,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;
@@ -26,6 +27,26 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
         assertThat(body).endsWith("<!-- hephaestus-diff-note-ck=actual-copy -->");
         assertThat(ScmCommentFormatter.lastDeliveryKey(body)).isEqualTo("actual-copy");
         assertThat(ScmCommentFormatter.lastDeliveryKey("no delivery tag")).isNull();
+    }
+
+    @Test
+    void shouldKeepTheIdentityAndTheLinkOfACopyThatADeclaredActionEdits() {
+        String key = "act:v1:" + "a".repeat(40);
+        String edit = DeliveryKeys.actionMarker("act:v1:" + "b".repeat(40));
+        String link = "**[View src/App.java](https://github.com/owner/repo/blob/main/src/App.java)**";
+        var footer = formatter("https://hephaestus.example").footer(item());
+        String posted = footer.summary(new SummaryComment(
+                UUID.randomUUID(), "First words", "key", DeliveryKeys.actionMarker(key, "summary"), link, "a.b.c"));
+
+        String edited = footer.edited(posted, "Other words", true, edit);
+
+        assertThat(edited)
+                .startsWith(link + "\n\nOther words")
+                .doesNotContain("First words", "a.b.c")
+                .contains(ScmCommentFormatter.DISCLOSURE);
+        assertThat(ScmCommentFormatter.lastDeliveryKey(edited)).isEqualTo(key + ":summary");
+        assertThat(ScmCommentFormatter.carries(edited, edit)).isTrue();
+        assertThat(footer.edited(edited, "Other words", true, edit)).isEqualTo(edited);
     }
 
     @Test

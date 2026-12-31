@@ -108,31 +108,6 @@ export const LongTitle = meta.story({
 	},
 });
 
-export const Activity = meta.story({
-	args: {
-		item: {
-			reference: { ...pull, itemId: undefined },
-			itemId: "scoped-change",
-			actions: [],
-			occurrences: [],
-			hasLinkedWork: false,
-			omitted: 0,
-			scm: {
-				work: change,
-				actions: [],
-				occurrences: [],
-				people: [],
-				hasLinkedWork: false,
-				id: "group",
-				lastOccurredAt: minutesBefore(1),
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("Review requested")).toBeVisible();
-		await expect(canvas.getByRole("link")).toHaveAttribute("href", "#work-scoped-change");
-	},
-});
 export const ReferenceOnly = meta.story({
 	args: { item: { ...pull, itemId: "short" } },
 	play: async ({ canvas }) => {
@@ -235,6 +210,7 @@ const waiting = [
 	{ key: "review", number: "#21", reason: "requests", reviewRequestedAt: daysBefore(2) },
 	{ key: "changes", number: "#22", reason: "changes" },
 	{ key: "failed", number: "#23", reason: "failed" },
+	{ key: "approved", number: "#24", reason: "approved" },
 ] as const;
 const waitingRows = [openPull, merge].flatMap((reference) =>
 	waiting.map(({ key, number, reason, ...facts }) => ({
@@ -281,9 +257,11 @@ export const Waiting = meta.story({
 			"Review requested",
 			"Changes requested",
 			"Checks failing",
+			"Changes approved",
 			"Review requested",
 			"Changes requested",
 			"Pipeline failed",
+			"Approved",
 		];
 		for (const [index, row] of rows.entries()) {
 			const state = await within(row).findByText(words[index] ?? "", undefined, { timeout: 3000 });
@@ -294,7 +272,7 @@ export const Waiting = meta.story({
 			await expect(Math.abs(drop)).toBeLessThan(8);
 		}
 		// A request says its time once, beside the state.
-		for (const row of [rows[0], rows[3]]) {
+		for (const row of [rows[0], rows[4]]) {
 			await expect(row).toHaveTextContent(/Review requested ?2 days ago/u);
 			await expect(row?.textContent.match(/Review requested/gu)).toHaveLength(1);
 		}

@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentFormatter;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentTargetResolver;
@@ -422,6 +423,104 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         }
 
         assertThat(writer.findPosted(TARGET, publication())).hasSize(3).allMatch(CopyReceipt::acknowledged);
+    }
+
+    @Test
+    void shouldFindEditAndEmptyTheTextsOfADeclaredAction() {
+        String key = "act:v1:" + "a".repeat(40);
+        String edit = DeliveryKeys.actionMarker("act:v1:" + "b".repeat(40));
+        var texts = declared(key);
+        assertThat(writer.postPackage(TARGET, texts, (ids, done) -> true).receipts())
+                .hasSize(3)
+                .allMatch(CopyReceipt::acknowledged);
+        assertThat(writer.findPosted(TARGET, declared("act:v1:" + "c".repeat(40))))
+                .isEmpty();
+        var posted = Objects.requireNonNull(writer.findPosted(TARGET, texts));
+        assertThat(posted).hasSize(3).allMatch(CopyReceipt::acknowledged);
+        var editing = editingWriter();
+        var footer = ScmFeedbackFixtures.formatter().footer(TARGET.item());
+
+        assertThat(editing.changeWords(TARGET, posted, body -> footer.edited(body, "Other words.", false, edit)))
+                .hasSize(3)
+                .allMatch(update -> update.kind() == CopyUpdateKind.EDITED);
+
+        for (var copy : posted)
+            assertThat(editing.words(TARGET, copy).orElseThrow())
+                    .startsWith("Other words.")
+                    .contains("key=" + key, edit);
+        assertThat(writer.findPosted(TARGET, texts)).hasSize(3).allMatch(CopyReceipt::acknowledged);
+
+        var summary = posted.stream()
+                .filter(copy -> copy.copyId().equals(texts.copyIds().getFirst()))
+                .toList();
+        assertThat(editing.delete(TARGET, summary))
+                .singleElement()
+                .satisfies(update -> assertThat(update.kind()).isEqualTo(CopyUpdateKind.UNSUPPORTED));
+        editing.changeWords(TARGET, summary, ScmCommentFormatter::withdrawnCopyBody);
+        assertThat(String.valueOf(reviews.getFirst().get("body"))).doesNotContain("Other words.");
+        assertThat(writer.postPackage(TARGET, texts, (ids, done) -> true).receipts())
+                .allMatch(CopyReceipt::acknowledged);
+        assertThat(writes.stream().filter("SubmitFeedbackReview"::equals)).hasSize(1);
+    }
+
+    private static CommentBatch declared(String key) {
+        return new CommentBatch(
+                new SummaryComment(
+                        ScmFeedbackFixtures.copyId("summary"),
+                        "Two remarks.",
+                        key + ":summary",
+                        DeliveryKeys.actionMarker(key, "summary")),
+                List.of(declared(key, "n0", 8), declared(key, "n1", null)));
+    }
+
+    private static InlineComment declared(String key, String part, @Nullable Integer line) {
+        return new InlineComment(
+                ScmFeedbackFixtures.copyId(part),
+                new CommentAnchor("src/App.java", null, line, line == null ? null : CommentAnchor.Side.NEW),
+                "Close the stream.",
+                key + ":" + part,
+                DeliveryKeys.actionMarker(key, part));
+    }
+
+    /** Reads and writes the texts of this test by their node id, as GitHub does. */
+    private GitHubLineNoteWriter editingWriter() {
+        var client = ScriptedGraphQlClient.of(request -> {
+            if (request.document().equals("GetPullRequestNodeId"))
+                return Mono.just(GraphQlResponses.of(
+                        Map.of("repository", Map.of("pullRequest", Map.of("id", "PR_42"))), List.of()));
+            String id = request.text("id");
+            var review = reviews.stream()
+                    .filter(candidate -> id.equals(candidate.get("id")))
+                    .findFirst();
+            var text = review.orElseGet(() -> threads.stream()
+                    .map(GitHubLineNoteWriterTest::comment)
+                    .filter(candidate -> id.equals(candidate.get("id")))
+                    .findFirst()
+                    .orElseThrow());
+            if (request.document().contains("ReadPracticeCopy")) {
+                var node = new HashMap<String, Object>(text);
+                node.put("__typename", review.isPresent() ? "PullRequestReview" : "PullRequestReviewComment");
+                node.put("pullRequest", Map.of("id", "PR_42"));
+                return ScriptedGraphQlClient.respond(Map.of("node", node));
+            }
+            text.put("body", request.text("body"));
+            if (review.isPresent()) {
+                assertThat(request.document()).isEqualTo("UpdateFeedbackReview");
+                return ScriptedGraphQlClient.respond(Map.of("updatePullRequestReview.pullRequestReview.id", id));
+            }
+            assertThat(request.document()).contains("CorrectPracticeLine");
+            return ScriptedGraphQlClient.respond(
+                    Map.of("updatePullRequestReviewComment.pullRequestReviewComment.id", id));
+        });
+        when(access.graphQl(any())).thenReturn(client);
+        when(access.graphQl(any(), any())).thenReturn(client);
+        var editing = new GitHubLineNoteWriter(
+                gitHub,
+                new GitHubPrNodeIdResolver(),
+                guard,
+                ScmFeedbackFixtures.resolver(),
+                ScmFeedbackFixtures.formatter());
+        return editing;
     }
 
     private static String earlierFooter(String body) {

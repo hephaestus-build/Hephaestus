@@ -7,10 +7,12 @@ import de.tum.cit.aet.hephaestus.actions.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceAddress;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -24,8 +26,15 @@ public class ScmCommentFormatter implements RequestAnswerText {
     public static @Nullable String lastDeliveryKey(String body) {
         var markers = DeliveryKeys.trailingWorkMarkers(body);
         if (!markers.isEmpty()) {
-            var marker = markers.getFirst();
-            return markers.size() == 1 && marker.lane() != null ? marker.key() + ":" + marker.part() : null;
+            // A declared action that edited the copy added its own marker. The copy keeps the identity that it had.
+            var copies = markers.stream()
+                    .filter(marker -> !marker.part().equals(DeliveryKeys.ACTION_PART))
+                    .toList();
+            if (copies.size() != 1) return null;
+            var marker = copies.getFirst();
+            return marker.lane() != null || DeliveryKeys.isActionKey(marker.key())
+                    ? marker.key() + ":" + marker.part()
+                    : null;
         }
         // Earlier copies still have receipts. Correction and withdrawal can verify their existing tag.
         Matcher matcher = DELIVERY_TAG.matcher(body);
@@ -78,6 +87,23 @@ public class ScmCommentFormatter implements RequestAnswerText {
 
         public String appendLineNotePrompt(String sanitizedBody) {
             return sanitizedBody + "\n\n" + lineNote;
+        }
+
+        /**
+         * The posted copy with other words. It keeps the link that Hephaestus put above the words and every marker, and
+         * it gets the marker of the edit. The signed record of the earlier words goes.
+         */
+        public String edited(String posted, String untrusted, boolean ofSummary, String marker) {
+            List<String> lines = posted.strip().lines().toList();
+            String first = lines.isEmpty() ? "" : lines.getFirst();
+            String header = OWN_HEADER.matcher(first).matches() ? first + "\n\n" : "";
+            var markers = lines.subList(markersFrom(lines), lines.size()).stream()
+                    .map(String::strip)
+                    .filter(line -> !line.isEmpty() && !line.startsWith(PROVENANCE) && !line.equals(marker))
+                    .collect(Collectors.toCollection(ArrayList::new));
+            markers.add(marker);
+            return header + CommentText.of(untrusted) + "\n\n" + (ofSummary ? summary : lineNote)
+                    + String.join("\n", markers);
         }
     }
 
@@ -139,6 +165,9 @@ public class ScmCommentFormatter implements RequestAnswerText {
     // Copies posted before the disclosure marker: their footer is the `<sub>` lines. CommentText escapes `<` outside a
     // code span, and a code span starts with a backtick, so only a footer line starts so.
     private static final Pattern UNMARKED_DISCLOSURE_LINE = Pattern.compile("^<sub>.*</sub>$");
+    // The link that a writer puts above the words. CommentText escapes the bracket of a link, so no words are one.
+    private static final Pattern OWN_HEADER = Pattern.compile(
+            "\\*\\*\\[View [^\\]]*\\]\\(https?://\\S+\\)\\*\\*|In reply to \\[the review request\\]\\(https?://\\S+\\)");
     private static final Pattern BLANK_LINES = Pattern.compile("\\n{2,}");
     // A hidden marker that a writer appends; posted text escapes `<`, so no line of the words is one.
     private static final Pattern TRAILING_MARKER = Pattern.compile("^<!--.*-->$");
