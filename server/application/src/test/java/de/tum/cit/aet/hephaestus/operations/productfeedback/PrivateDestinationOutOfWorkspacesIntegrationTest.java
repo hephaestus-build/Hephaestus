@@ -298,12 +298,13 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 UUID.randomUUID(),
                 holder.getId(),
                 item);
-        jdbc.update(
+        int inserted = jdbc.update(
                 """
                 INSERT INTO activity_event(id, event_key, event_type, occurred_at, workspace_id, connection_id, repository_id, ingested_at)
                 SELECT ?, ?, 'ISSUE_CREATED', now(), workspace_id, connection_id, ?, now()
-                FROM item WHERE workspace_id = ? AND id = ?
+                FROM item_source WHERE workspace_id = ? AND item_id = ?
                 """, UUID.randomUUID(), "issue:" + issueId + ":" + holder.getId(), repository, holder.getId(), item);
+        assertThat(inserted).isOne();
         return item;
     }
 
