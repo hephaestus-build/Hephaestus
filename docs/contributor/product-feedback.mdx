@@ -91,8 +91,9 @@ Its listener sends the prompt to the runtime. A failed delivery repeats with the
 The id of the run is `draft:<report>:<generation>`, so a repeated start opens no second run. Its deadline is ten minutes after the report starts to wait.
 
 A text run is engine code: one model call without a workflow, a source, or a result.
-Its scope is the literal `instance` in place of a workspace id. Its principal is `system`, and its audience is `OPERATIONAL`.
+Here its scope is the literal `instance` in place of a workspace id. Its principal is `system`, and its audience is `OPERATIONAL`.
 The runtime accepts that scope only for a text run, and `RuntimeController` passes it only to `TextOperations`.
+A text run of a workspace writes [board feedback](./practice-review-pipeline.mdx#board-review-at-seal).
 
 The model call offers the model no tools. This is a security property, not a limit of the current drafter ([OWASP LLM06](https://genai.owasp.org/llmrisk/llm062025-excessive-agency/)).
 Before each call, `RuntimePayments` checks that the instance still offers the model that the destination names.

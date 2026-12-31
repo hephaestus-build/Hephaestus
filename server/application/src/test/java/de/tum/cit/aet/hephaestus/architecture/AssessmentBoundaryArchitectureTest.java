@@ -4,7 +4,6 @@ import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.INTEGRATION_CODE;
@@ -16,7 +15,6 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaFieldAccess.AccessType;
-import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchCondition;
@@ -91,42 +89,30 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                                                     .anyMatch(method -> readsRawQuery(method, type))
                                             || callsRawQuery(type))))));
     // SealedReviewReads exists for the board seal alone. It returns only the rows of a board review, which name no
-    // person. The board seal hands no row on: its commit check returns ids and outcomes to its one caller.
-    private static final DescribedPredicate<JavaClass> BOARD_SEAL_COMMIT = named(".mentor.runtime.BoardFeedbackCommit");
-    private static final DescribedPredicate<JavaClass> BOARD_SEAL =
-            resideInAnyPackage("..mentor.review.board..").or(BOARD_SEAL_COMMIT);
+    // person. Its one caller asks the model and stores the answer.
+    private static final DescribedPredicate<JavaClass> BOARD_SEAL_CALLER = named(".mentor.runtime.BoardFeedbackRuns");
+    private static final DescribedPredicate<JavaClass> BOARD_SEAL = resideInAnyPackage("..mentor.review.board..");
     private static final DescribedPredicate<JavaClass> SEALED_BOARD_ROWS = equivalentTo(SealedReviewReads.class)
             .or(equivalentTo(SealedReviewReads.SealedBoardResult.class))
+            .or(equivalentTo(SealedReviewReads.PreviousBoardReview.class))
             .or(equivalentTo(AdmittedResultSnapshot.class))
             .or(equivalentTo(AdmittedProblemSnapshot.class))
             .or(equivalentTo(ResultCandidate.class));
     private static final ArchRule ASSESSMENT_BOUNDARY = noClasses()
-            .that(CONSUMER.and(not(BOARD_SEAL)))
+            .that(CONSUMER.and(not(BOARD_SEAL)).and(not(BOARD_SEAL_CALLER)))
             .should()
             .dependOnClassesThat(RAW_ACCESS)
+            .because("the assessment port checks the readers of each observation");
+    private static final ArchRule BOARD_SEAL_CALLER_BOUNDARY = noClasses()
+            .that(BOARD_SEAL_CALLER)
+            .should()
+            .dependOnClassesThat(RAW_ACCESS.and(not(BOARD_SEAL)).and(not(BOARD_SEAL_CALLER)))
             .because("the assessment port checks the readers of each observation");
     private static final ArchRule BOARD_SEAL_BOUNDARY = noClasses()
             .that(BOARD_SEAL)
             .should()
             .dependOnClassesThat(RAW_ACCESS.and(not(BOARD_SEAL)).and(not(SEALED_BOARD_ROWS)))
             .because("the board seal reads only the sealed rows of its own board review");
-    private static final ArchRule BOARD_SEAL_COMMIT_SURFACE = methods()
-            .that()
-            .areDeclaredInClassesThat(BOARD_SEAL_COMMIT)
-            .and()
-            .areNotPrivate()
-            .should(new ArchCondition<JavaMethod>("return no raw row") {
-                @Override
-                public void check(JavaMethod method, ConditionEvents events) {
-                    boolean raw = method.getReturnType().getAllInvolvedRawTypes().stream()
-                            .anyMatch(RAW_ACCESS);
-                    events.add(new SimpleConditionEvent(
-                            method,
-                            !raw,
-                            method.getFullName() + " returns "
-                                    + method.getReturnType().getName()));
-                }
-            });
     private static final ArchRule DIRECT_BOUNDARY = noClasses()
             .that(CONSUMER)
             .should()
@@ -153,7 +139,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             });
 
     /**
-     * Everybody who opens a board reads its feedback, so neither the model call that writes it nor its commit can read
+     * Everybody who opens a board reads its feedback, so neither what the model reads nor the check of its answer can hold
      * anything about the person who asked for the review.
      */
     private static final ArchRule BOARD_FEEDBACK_NAMES_NO_PERSON = noClasses()
@@ -177,7 +163,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     void shouldReadObservationsThroughTheAssessmentPort() {
         ASSESSMENT_BOUNDARY.check(classes);
         BOARD_SEAL_BOUNDARY.check(classes);
-        BOARD_SEAL_COMMIT_SURFACE.check(classes);
+        BOARD_SEAL_CALLER_BOUNDARY.check(classes);
         DECLARED_SQL.check(classes);
         RAW_METHODS.check(classes);
     }
@@ -270,7 +256,9 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
 
     private static DescribedPredicate<JavaClass> named(String suffix) {
         return DescribedPredicate.describe(
-                BASE_PACKAGE + suffix, type -> type.getName().equals(BASE_PACKAGE + suffix));
+                BASE_PACKAGE + suffix,
+                type -> type.getName().equals(BASE_PACKAGE + suffix)
+                        || type.getName().startsWith(BASE_PACKAGE + suffix + "$"));
     }
 
     static boolean callsRawMethod(JavaCodeUnitAccess<?> access) {

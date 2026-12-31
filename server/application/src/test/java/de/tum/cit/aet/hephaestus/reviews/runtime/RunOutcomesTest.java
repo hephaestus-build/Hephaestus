@@ -56,6 +56,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -533,8 +534,10 @@ class RunOutcomesTest {
         verifyNoMoreInteractions(events);
     }
 
-    @Test
-    void shouldReportAnUnassignedItemEvenWhenEverySelectedTargetFinished() {
+    @ParameterizedTest
+    @EnumSource(ReviewAudience.class)
+    void shouldReportAnUnassignedItemEvenWhenEverySelectedTargetFinished(ReviewAudience audience) {
+        review.setAudience(audience);
         var item = ReviewItem.builder().practiceId(5).itemId(10).build();
         target.close("checked", json.createObjectNode().put("kind", "checked"), null, null, Instant.EPOCH);
         seal(List.of(target), List.of(item));
