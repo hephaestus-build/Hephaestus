@@ -965,9 +965,6 @@ export function workspaceHandlers() {
 				resourceCounts: { errored: 0, pending: 0, stale: 0, total: 2 },
 			} satisfies Wire<ConnectionSyncStatus>),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync/resources", () =>
-			HttpResponse.json([]),
-		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync/jobs", () =>
 			HttpResponse.json(page([])),
 		),

@@ -341,8 +341,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 true);
         // No account is named, so only a repository that counts as public is confirmed.
         var access = context.getBean(RepositoryReadAccess.class);
-        BooleanSupplier countsAsPublic =
-                () -> access.confirmedForAll(workspaceId, List.of(repositoryId), List::of).contains(repositoryId);
+        BooleanSupplier countsAsPublic = () -> access.confirmedForAll(workspaceId, List.of(repositoryId), List::of)
+                .contains(repositoryId);
         assertThat(countsAsPublic.getAsBoolean()).isTrue();
 
         var older = syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), providerId);

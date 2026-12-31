@@ -97,7 +97,6 @@ function serveGitLab() {
 				freshness: "NEVER",
 			} satisfies ConnectionSyncStatus),
 		),
-		http.get("*/workspaces/acme/connections/7/sync/resources", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/connections/7/sync/jobs", () =>
 			HttpResponse.json({ content: [], totalPages: 1 }),
 		),

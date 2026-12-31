@@ -96,9 +96,11 @@ function mockIntegrationPage(entry = SLACK) {
 				connectionsOf([entry], { included: { total: 0, errored: 0, pending: 0, stale: 0 } }),
 			),
 		),
-		http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/slack/scopes", () =>
 			HttpResponse.json({ missingScopes: [] }),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/7/repositories", () =>
+			HttpResponse.json({ chosenInGitHub: true, repositories: [] }),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/7/sync", () =>
 			HttpResponse.json({
@@ -111,9 +113,6 @@ function mockIntegrationPage(entry = SLACK) {
 				backfillSupported: true,
 				freshness: "NEVER",
 			} satisfies Wire<ConnectionSyncStatus>),
-		),
-		http.get("*/workspaces/:workspaceSlug/connections/7/sync/resources", () =>
-			HttpResponse.json([]),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/7/sync/jobs", () =>
 			HttpResponse.json({ content: [], totalPages: 0 }),

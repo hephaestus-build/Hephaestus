@@ -137,9 +137,6 @@ function installSyncHandlers(requests: string[], replacement: Promise<void>) {
 				freshness: "NEVER",
 			} satisfies Wire<ConnectionSyncStatus>),
 		),
-		http.get("*/workspaces/acme/connections/:connectionId/sync/resources", () =>
-			HttpResponse.json([]),
-		),
 		http.get(
 			"*/workspaces/acme/connections/:connectionId/sync/jobs",
 			async ({ params, request }) => {

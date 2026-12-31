@@ -323,7 +323,6 @@ describe("provider resource cleanup routes", () => {
 					freshness: "NEVER",
 				}),
 			),
-			http.get("*/workspaces/own/connections/8/sync/resources", () => HttpResponse.json([])),
 			http.get("*/workspaces/own/connections/8/sync/jobs", () =>
 				HttpResponse.json({ content: [], totalPages: 0 }),
 			),

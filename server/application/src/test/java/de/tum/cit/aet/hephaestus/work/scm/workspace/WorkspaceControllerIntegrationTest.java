@@ -647,10 +647,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
             assertThat(executor.awaitTermination(20, TimeUnit.SECONDS)).isTrue();
         }
 
-        endProject(workspace, 7901L, receipt)
-                .expectStatus()
-                .isNoContent()
-                .expectBody(Void.class);
+        endProject(workspace, 7901L, receipt).expectStatus().isNoContent().expectBody(Void.class);
         assertThat(kept(workspace, root)).isFalse();
         assertThat(stoppedProjectRemovals(workspace)).hasSize(1);
     }
