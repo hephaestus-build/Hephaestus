@@ -135,9 +135,15 @@ export const transcriptOf = ({ room, asked }: Turn) => {
 	const place = toolOf(asked?.surface);
 	return place === undefined ? room : `${room}/${place}`;
 };
+// The calls of a turn that look at other work and have no answer yet, each with the time of its start.
+const looking = (position: number) => `pi:looking:${String(position)}:`;
 const both = (one: Copied | undefined, other: Copied): Copied => ({
 	from: one && Date.parse(one.from) < Date.parse(other.from) ? one.from : other.from,
 	to: one && Date.parse(one.to) > Date.parse(other.to) ? one.to : other.to,
+	items:
+		(one && one.items === undefined) || other.items === undefined
+			? undefined
+			: [...new Set([...(one?.items ?? []), ...other.items])],
 });
 const locator = (surface: Extract<Said["surface"], { kind: "tool" }>, nativeId: string) =>
 	`dm:${surface.connection}:${surface.channel}:${nativeId}`;
@@ -473,12 +479,25 @@ export class Journal {
 			return told === undefined || told === callId;
 		});
 	}
+	// A call of this turn starts to look at other work. What it shows is known when it ends.
+	looks(position: number, call: string) {
+		this.kv.put(`${looking(position)}${call}`, new Date().toISOString());
+	}
+	// The call has its answer. It showed these items, or nobody can say which.
+	looked(position: number, call: string, items?: readonly string[]) {
+		const name = `${looking(position)}${call}`;
+		const to = new Date().toISOString();
+		const from = this.kv.get<string>(name) ?? to;
+		this.kv.delete(name);
+		if (items?.length !== 0) {
+			this.took(position, { from, to, items });
+		}
+	}
 	// The transcript of this turn took up a text of other work now, or a text that rests on one.
-	took(position: number, copied?: Copied) {
+	took(position: number, copied: Copied) {
 		const turn = this.turn(position);
 		if (turn) {
-			const at = new Date().toISOString();
-			turn.copied = both(turn.copied, copied ?? { from: at, to: at });
+			turn.copied = both(turn.copied, copied);
 			this.save(turn);
 			const name = `pi:copied:${transcriptOf(turn)}`;
 			this.kv.put(name, both(this.kv.get<Copied>(name), turn.copied));
@@ -540,6 +559,9 @@ export class Journal {
 		}
 		this.kv.delete(key("pending:", position));
 		this.kv.delete(`pi:said:${position}`);
+		for (const [name] of this.kv.list({ prefix: looking(position) })) {
+			this.kv.delete(name);
+		}
 		const reason = "reason" in end ? end.reason : undefined;
 		this.timeline.end(turn, this.next(), end.state, reason);
 		const stands = end.state === "confirmed" || end.state === "pending";
@@ -976,19 +998,30 @@ export class Journal {
 			true,
 		);
 	}
-	// Removes each answer and ends each note that was written after a look in this time.
+	// Removes each answer and ends each note that was written after a look in this time. If the end names items,
+	// what rests only on other items stays.
 	private uncopy(gone: Copied) {
+		const { items } = gone;
 		const during = (copied: Copied | undefined) =>
 			copied !== undefined &&
 			Date.parse(copied.from) <= Date.parse(gone.to) &&
-			Date.parse(copied.to) >= Date.parse(gone.from);
+			Date.parse(copied.to) >= Date.parse(gone.from) &&
+			(items === undefined ||
+				copied.items === undefined ||
+				copied.items.some((item) => items.includes(item)));
 		for (const { id, copied } of this.memory.current()) {
 			if (during(copied)) {
 				this.memory.end(id, "source gone");
 			}
 		}
 		for (const turn of this.pending()) {
-			if (during(turn.copied)) {
+			// A call without an answer can hold the words already.
+			const open = [...this.kv.list<string>({ prefix: looking(turn.position) })];
+			if (
+				open.some(([, from]) => Date.parse(from) <= Date.parse(gone.to)) ||
+				during(turn.copied) ||
+				during(this.copied(turn))
+			) {
 				// The turn starts again. What it did stays done, without the words. A call that has no
 				// answer yet is not sent again, because its request holds the words.
 				const calls = turn.calls

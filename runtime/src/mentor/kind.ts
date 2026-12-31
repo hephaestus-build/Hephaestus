@@ -167,8 +167,11 @@ export function tools(desk: Desk) {
 				'What Hephaestus observed in this person\'s work. {"op":"list"} lists the observations, newest first; add "since" (a time) or "limit". {"op":"one","id":"..."} shows one in full, with its evidence.',
 			parameters: obj({ request: str() }),
 			replay: "safe",
-			execute: async (a) => {
-				const { text } = await java.results(observations.parse(JSON.parse(a.request)));
+			execute: async (a, api) => {
+				const { text, items } = await java.results(observations.parse(JSON.parse(a.request)));
+				if (items) {
+					desk.showed.set(api.callId, items);
+				}
 				return report(text);
 			},
 		}),
@@ -196,6 +199,7 @@ export function tools(desk: Desk) {
 					}),
 				);
 				answered(desk, turn, token, taken);
+				desk.showed.set(api.callId, [item]);
 				if (!taken.ok) {
 					return report(
 						taken.reason === "told"

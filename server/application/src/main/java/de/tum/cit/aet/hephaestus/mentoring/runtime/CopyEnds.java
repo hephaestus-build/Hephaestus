@@ -8,11 +8,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Collection;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -48,27 +50,21 @@ class CopyEnds {
      * be away now, so this does not ask it. The erasure can have an account as its owner, and it can hold the row of a
      * session or of an export. So the mark has transactions of its own and leaves out a locked row. {@link #end} reaches
      * that one.
+     *
+     * @param items the items that the looks showed, or null for every look. A look that names no item always counts
      */
-    void mark(long workspace, Collection<String> addresses, Instant from) {
+    void mark(long workspace, Instant from, @Nullable Set<Long> items) {
         var people = Objects.requireNonNull(alone().execute(status -> {
             owners.ofWorkspaceJob(workspace);
-            sessions.markCopies(workspace, addresses.toArray(String[]::new), micros(from), micros(until()));
+            var addresses = sessions.findAddresses(workspace);
+            sessions.markCopies(
+                    workspace, addresses.toArray(String[]::new), micros(from), micros(until()), array(items));
             return sessions.findPeople(workspace, addresses);
         }));
         people.forEach(account -> alone().executeWithoutResult(status -> {
             owners.ofJob(account);
             exports.withdrawReady(account);
         }));
-    }
-
-    void markAll(long workspace, Instant from) {
-        mark(
-                workspace,
-                Objects.requireNonNull(alone().execute(status -> {
-                    owners.ofWorkspaceJob(workspace);
-                    return sessions.findAddresses(workspace);
-                })),
-                from);
     }
 
     private TransactionTemplate alone() {
@@ -81,10 +77,10 @@ class CopyEnds {
      * Tells the session. An export that was being built at the mark can have read the session before it, so the exports of
      * its person end first, also while the runtime is away. A later export reads the mark.
      */
-    void end(long workspace, String address, Instant from, Instant to) {
+    void end(long workspace, String address, Instant from, Instant to, @Nullable Set<Long> items) {
         Optional<SessionRecord> marked = Objects.requireNonNull(transactions.execute(status -> {
             owners.ofWorkspaceJob(workspace);
-            sessions.markCopiesOf(workspace, address, micros(from), micros(to));
+            sessions.markCopiesOf(workspace, address, micros(from), micros(to), array(items));
             return sessions.findByWorkspaceIdAndAddress(workspace, address);
         }));
         marked.ifPresent(session -> {
@@ -98,7 +94,8 @@ class CopyEnds {
                         workspace,
                         address,
                         Objects.requireNonNull(session.getCopiesGoneFrom()),
-                        Objects.requireNonNull(session.getCopiesGoneTo()));
+                        Objects.requireNonNull(session.getCopiesGoneTo()),
+                        items(session));
             });
         });
     }
@@ -120,18 +117,35 @@ class CopyEnds {
         String address = session.getAddress();
         var to = Objects.requireNonNull(session.getCopiesGoneTo());
         String from = Objects.requireNonNull(session.getCopiesGoneFrom()).toString();
-        String id = UUID.nameUUIDFromBytes((address + " " + from + " " + to).getBytes(StandardCharsets.UTF_8))
+        var items = items(session);
+        String id = UUID.nameUUIDFromBytes((address + " " + from + " " + to + " " + Arrays.toString(items))
+                        .getBytes(StandardCharsets.UTF_8))
                 .toString();
         var input = JsonNodeFactory.instance
                 .objectNode()
                 .put("kind", "uncopy")
                 .put("from", from)
                 .put("to", to.toString());
+        if (items.length > 0) {
+            var named = input.putArray("items");
+            for (long item : items) named.add(Long.toString(item));
+        }
         try {
             MentorOperations.tell(runtime.requireClient(), session.getWorkspaceId(), address, id, to, input);
         } catch (ResponseStatusException failure) {
             if (!MentorOperations.erased(failure)) throw failure;
         }
+    }
+
+    /** The items in the row, or none for every look. */
+    private static Long[] items(SessionRecord session) {
+        var items = session.getCopiesGoneItems();
+        return items == null ? new Long[0] : Arrays.stream(items).boxed().toArray(Long[]::new);
+    }
+
+    private static Long[] array(@Nullable Set<Long> items) {
+        if (items != null && items.isEmpty()) throw new IllegalArgumentException("No item to end");
+        return items == null ? new Long[0] : items.stream().sorted().toArray(Long[]::new);
     }
 
     /** What the database keeps of a time. */

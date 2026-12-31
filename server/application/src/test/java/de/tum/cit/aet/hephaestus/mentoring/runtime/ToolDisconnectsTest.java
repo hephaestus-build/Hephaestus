@@ -186,24 +186,58 @@ class ToolDisconnectsTest {
     }
 
     @Test
-    void shouldTellOnlyTheItemAndThePeopleOfErasedResults() {
+    void shouldTellEachSessionTheItemsOfErasedResultsAndOfDocuments() {
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
-        when(sessions.findAddresses(11)).thenReturn(List.of("mentor:11/7", "mentor:11/8", "work:4", "work:5"));
+        when(sessions.findAddresses(11)).thenReturn(List.of("mentor:11/8", "work:5"));
         var told = new ArrayList<String>();
         when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
                 .thenAnswer(call -> {
-                    told.add(call.getArgument(2));
                     JsonNode body = call.<JsonNode>getArgument(5).required("body");
                     assertThat(body.required("kind").asString()).isEqualTo("uncopy");
                     assertThat(body.required("from").asString()).isEqualTo("2026-01-01T00:00:00Z");
                     assertThat(Instant.parse(body.required("to").asString())).isAfter(at);
+                    told.add(call.getArgument(2) + " " + body.required("items"));
                     return TAKEN;
                 });
-        // The person 9 has no Mentor here, so none is made to forget.
-        disconnects.forget(
-                new ResultsErased(UUID.randomUUID(), 11, 4, Set.of(7L, 9L), Instant.parse("2026-01-01T00:00:00Z")));
-        assertThat(told).containsExactly("session:mentor:11/7", "session:work:4");
+        var since = Instant.parse("2026-01-01T00:00:00Z");
+        disconnects.forget(new ResultsErased(UUID.randomUUID(), 11, Set.of(4L, 3L), since));
+        disconnects.forgetItems(11, Set.of(9L), since);
+        disconnects.forget((ForgetLooks) events.getFirst());
+        assertThat(told)
+                .containsExactly(
+                        "session:mentor:11/8 [\"3\",\"4\"]",
+                        "session:work:5 [\"3\",\"4\"]",
+                        "session:mentor:11/8 [\"9\"]",
+                        "session:work:5 [\"9\"]");
+    }
+
+    /** The end of every look waits in the row, so the items of a later end add nothing. */
+    @Test
+    void shouldEndEveryLookWhenOneOfTheOpenEndsNamesNoItem() {
+        var since = Instant.parse("2026-01-01T00:00:00Z");
+        when(sessions.findAddresses(11)).thenReturn(List.of("mentor:11/7"));
+        assertThatThrownBy(() -> disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, since)))
+                .isInstanceOf(ResponseStatusException.class);
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        var told = new ArrayList<JsonNode>();
+        when(runtime.post(any(), anyLong(), any(), any(), any(), any())).thenAnswer(call -> {
+            told.add(call.<JsonNode>getArgument(5).required("body"));
+            return TAKEN;
+        });
+        disconnects.forget(new ResultsErased(UUID.randomUUID(), 11, Set.of(4L), since));
+        assertThat(told)
+                .singleElement()
+                .satisfies(body -> assertThat(body.has("items")).isFalse());
+        assertThat(marks.isMarked("mentor:11/7")).isFalse();
+    }
+
+    @Test
+    void shouldEndTheExportsBeforeItTellsAMentorThatAToolIsGone() {
+        when(sessions.findMentors(11)).thenReturn(List.of("mentor:11/7"));
+        assertThatThrownBy(() -> disconnects.forget(stored())).isInstanceOf(ResponseStatusException.class);
+        verify(exports).changed(7);
     }
 
     @Test
@@ -264,7 +298,12 @@ class ToolDisconnectsTest {
         when(sessions.findPeople(11, all)).thenReturn(List.of(7L, 8L));
         disconnects.mark(new PersonWorkErased(UUID.randomUUID(), 11, from));
         verify(sessions)
-                .markCopies(eq(11L), aryEq(all.toArray(String[]::new)), eq(from), argThat(to -> to.isAfter(at)));
+                .markCopies(
+                        eq(11L),
+                        aryEq(all.toArray(String[]::new)),
+                        eq(from),
+                        argThat(to -> to.isAfter(at)),
+                        aryEq(new Long[0]));
         verify(exports).withdrawReady(7);
         verify(exports).withdrawReady(8);
         verifyNoMoreInteractions(exports);

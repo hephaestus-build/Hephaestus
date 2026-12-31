@@ -32,6 +32,8 @@ export interface Desk {
 	storage: DurableObjectStorage;
 	journal: Journal;
 	java: Java;
+	// The items that the answer of a call showed, by the id of the call. Without them, nobody can say what it showed.
+	showed: Map<string, readonly string[]>;
 }
 export function report(text: string, terminate = false): ToolExecutionResult {
 	return { output: [{ type: "text", text }], control: { terminate } };
@@ -452,6 +454,7 @@ export function shared(desk: Desk) {
 					.read(itemId(a.work), a.revision ?? null, JSON.parse(a.request))
 					.catch(() => undefined);
 				journal.timeline.used(turn, "FILES", data !== undefined && data.pages.length > 0);
+				desk.showed.set(api.callId, [itemId(a.work)]);
 				return report(
 					data
 						? JSON.stringify(numbered(data))

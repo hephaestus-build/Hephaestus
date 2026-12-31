@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
+import static java.util.Comparator.naturalOrder;
+
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.ErasedOfItem;
@@ -14,8 +16,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -156,10 +158,15 @@ class DerivedResultEraser {
         results.lockInIdOrder(ws, selected);
         // A session can still repeat what it read. Words of a result that reached its retention end at their own age.
         var worked = rows.itemsOf(ws, selected);
-        if (cause != ResultErasureCause.RETENTION)
-            for (var item : worked)
-                events.publishEvent(new ResultsErased(
-                        UUID.randomUUID(), ws, item.getItemId(), Set.of(item.getPeople()), item.getSince()));
+        if (cause != ResultErasureCause.RETENTION && !worked.isEmpty())
+            events.publishEvent(new ResultsErased(
+                    UUID.randomUUID(),
+                    ws,
+                    worked.stream().map(ErasedOfItem::getItemId).collect(Collectors.toSet()),
+                    worked.stream()
+                            .map(ErasedOfItem::getSince)
+                            .min(naturalOrder())
+                            .orElseThrow()));
         // An admission that gives one of them a new sighting ends first. It takes the feedback plan after that.
         var problems = rows.lockSightedProblems(ws, selected);
         var sighted = new FeedbackErasure.Sighted(

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import java.util.List;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;

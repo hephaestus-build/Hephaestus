@@ -50,7 +50,9 @@ class MentorAbsorptionTest {
                 sessions,
                 mock(OwnerScope.class),
                 events::add,
-                mock(CopyEnds.class));
+                mock(CopyEnds.class),
+                publications);
+        when(sessions.copiesGone(7)).thenReturn("");
         assertThatThrownBy(() -> history.sections(7, new JsonMapper())).isInstanceOf(ResponseStatusException.class);
         history.eraseAccount(7);
         assertThat(events).containsExactly(transfer, new MentorHistory.EraseSession(11, "mentor:11/7"));

@@ -8,12 +8,15 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 /** What Hephaestus observed in the work of the person of a Mentor, as that person may read it now. */
 @Component
@@ -52,7 +55,7 @@ class MentorResults {
                     limit < ResultHistoryQuery.MAX_LIMIT - 1
                             ? "There are older ones. Ask with a larger limit."
                             : "There are older ones. This list cannot show them.");
-        return answer(true, String.join("\n", lines));
+        return named(answer(true, String.join("\n", lines)), history.entries());
     }
 
     private JsonNode one(long workspace, long account, String id) {
@@ -65,11 +68,23 @@ class MentorResults {
         // One answer for an observation that is gone, that is not this person's and that never was.
         return assessments
                 .quotedObservation(workspace, account, result)
-                .map(observation -> answer(true, words(observation)))
+                .map(observation -> named(answer(true, words(observation)), List.of(observation)))
                 .orElseGet(() -> answer(false, "No observation has this id."));
     }
 
-    private static JsonNode answer(boolean found, String text) {
+    /** Names the work that the text is about, so the end of other work leaves the Mentor's answer. */
+    private static JsonNode named(ObjectNode answer, List<Observation> observations) {
+        if (observations.stream().allMatch(observation -> observation.itemId() != null)) {
+            var items = answer.putArray("items");
+            observations.stream()
+                    .map(observation -> Long.toString(Objects.requireNonNull(observation.itemId())))
+                    .distinct()
+                    .forEach(items::add);
+        }
+        return answer;
+    }
+
+    private static ObjectNode answer(boolean found, String text) {
         return JsonNodeFactory.instance.objectNode().put("found", found).put("text", text);
     }
 

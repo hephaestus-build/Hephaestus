@@ -33,8 +33,8 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * Tells the sessions of a workspace that a source ended. After a tool is disconnected, each Mentor ends what its person
  * wrote over that connection. After a message without a known sender is deleted, the Mentor that has it ends it. After an
- * erasure of what a tool could show, or of what a person wrote, each session ends what it wrote after a look. After an
- * erasure of results, the session of their item and the Mentors of their people do so.
+ * erasure of what a tool could show, of results, or of what a person wrote, each session ends what it wrote after a look
+ * at it.
  */
 @Component
 @ConditionalOnServerRole
@@ -64,8 +64,17 @@ public class ToolDisconnects {
             @ContentFree String message,
             Instant at) {}
 
-    /** What a session wrote after a look in this time can repeat the source. */
-    public record ForgetLooks(UUID id, long workspaceId, Instant from, Instant to) {}
+    /**
+     * What a session wrote after a look in this time can repeat the source.
+     *
+     * @param items the items that are gone, or null when nobody can say which look showed the source
+     */
+    public record ForgetLooks(
+            UUID id,
+            long workspaceId,
+            Instant from,
+            Instant to,
+            @Nullable Set<Long> items) {}
 
     /** A restore brought back what the person deleted in their own conversation. */
     public record DeleteAgain(
@@ -138,15 +147,26 @@ public class ToolDisconnects {
     }
 
     public void forgetLooks(long workspace, Instant from, Instant to) {
-        events.publishEvent(new ForgetLooks(UUID.randomUUID(), workspace, from, to));
+        events.publishEvent(new ForgetLooks(UUID.randomUUID(), workspace, from, to, null));
+    }
+
+    /** Ends what can repeat these items. What rests only on other items stays. */
+    public void forgetItems(long workspace, Set<Long> items, Instant from) {
+        forgetItems(workspace, items, from, copies.until());
+    }
+
+    /** As {@link #forgetItems(long, Set, Instant)}, for a restore that repeats an erasure with its recorded time. */
+    public void forgetItems(long workspace, Set<Long> items, Instant from, Instant to) {
+        events.publishEvent(new ForgetLooks(UUID.randomUUID(), workspace, from, to, Set.copyOf(items)));
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ForgetTool event) {
         var input = JsonNodeFactory.instance.objectNode().put("kind", "forget").put("connection", event.connection());
         each(event.workspaceId(), sessions::findMentors, address -> {
-            tell(event.workspaceId(), address, event.id().toString(), event.at(), input);
+            // The runtime can be away. No new export is made while this publication is open.
             endExports(event.workspaceId(), address);
+            tell(event.workspaceId(), address, event.id().toString(), event.at(), input);
         });
     }
 
@@ -180,63 +200,48 @@ public class ToolDisconnects {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ForgetLooks event) {
-        endLooks(event.workspaceId(), event.from(), event.to());
+        endLooks(event.workspaceId(), event.from(), event.to(), event.items());
     }
 
     /** An export of now must not hold what the erasure ends, so the mark does not wait for the commit. */
     @EventListener
     public void mark(PersonWorkErased event) {
-        copies.markAll(event.workspaceId(), event.since());
+        copies.mark(event.workspaceId(), event.since(), null);
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(PersonWorkErased event) {
-        endLooks(event.workspaceId(), event.since(), copies.until());
+        endLooks(event.workspaceId(), event.since(), copies.until(), null);
     }
 
     @EventListener
     public void mark(ForgetLooks event) {
-        copies.markAll(event.workspaceId(), event.from());
+        copies.mark(event.workspaceId(), event.from(), event.items());
     }
 
     /** See {@link #mark(PersonWorkErased)}. */
     @EventListener
     public void mark(ResultsErased event) {
-        copies.mark(event.workspaceId(), readers(event), event.since());
+        copies.mark(event.workspaceId(), event.since(), event.items());
     }
 
-    /** The time ends when the erasure is told, so a look that was open at the commit counts too. */
+    /**
+     * Any session can have read of a result: in its own look, or in the words of another session. The time ends when the
+     * erasure is told, so a look that was open at the commit counts too.
+     */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ResultsErased event) {
-        var readers = readers(event);
-        endCopies(
-                event.workspaceId(),
-                of -> sessions.findAddresses(of).stream()
-                        .filter(readers::contains)
-                        .toList(),
-                event.since(),
-                copies.until());
-    }
-
-    /** The session of the item and the Mentors of the people. */
-    private static Set<String> readers(ResultsErased event) {
-        var readers = new HashSet<>(Set.of(Sessions.work(event.itemId())));
-        event.people().forEach(person -> readers.add(Sessions.mentor(event.workspaceId(), person)));
-        return readers;
+        endLooks(event.workspaceId(), event.since(), copies.until(), event.items());
     }
 
     /**
      * No session may read the old words on a plan after it has ended its own. A session can write new ones until it is
      * told, so they go once more at the end.
      */
-    private void endLooks(long workspace, Instant from, Instant to) {
+    private void endLooks(long workspace, Instant from, Instant to, @Nullable Set<Long> items) {
         words.forget(workspace);
-        endCopies(workspace, sessions::findAddresses, from, to);
+        each(workspace, sessions::findAddresses, address -> copies.end(workspace, address, from, to, items));
         words.forget(workspace);
-    }
-
-    private void endCopies(long workspace, LongFunction<List<String>> addresses, Instant from, Instant to) {
-        each(workspace, addresses, address -> copies.end(workspace, address, from, to));
     }
 
     private void tell(long workspace, LongFunction<List<String>> addresses, UUID id, Instant at, ObjectNode input) {

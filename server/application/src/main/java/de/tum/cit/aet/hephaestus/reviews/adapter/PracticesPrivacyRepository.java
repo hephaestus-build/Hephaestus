@@ -112,15 +112,11 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
         long getItemId();
 
         Instant getSince();
-
-        Long[] getPeople();
     }
 
-    /** For each item of these results: when the first was recorded, and the accounts that they are about. */
+    /** For each item of these results: when the first was recorded. */
     @Query(value = """
-        SELECT r.item_id AS "itemId",MIN(r.recorded_at) AS since,
-          COALESCE(array_agg(DISTINCT r.about_account_id) FILTER(WHERE r.about_account_id IS NOT NULL),
-            CAST(ARRAY[] AS bigint[])) AS people
+        SELECT r.item_id AS "itemId",MIN(r.recorded_at) AS since
         FROM result r WHERE r.workspace_id=:ws AND r.id=ANY(CAST(:ids AS uuid[]))
         GROUP BY r.item_id ORDER BY r.item_id
         """, nativeQuery = true)

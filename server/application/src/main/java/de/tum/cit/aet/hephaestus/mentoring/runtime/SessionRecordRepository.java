@@ -12,6 +12,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
+    /** The items of both times together. An empty {@code items} names every item, as null does in the row. */
+    String ITEMS = """
+            CASE WHEN copies_gone_from IS NULL THEN NULLIF(CAST(:items AS bigint[]), '{}')
+                WHEN copies_gone_items IS NULL OR cardinality(CAST(:items AS bigint[])) = 0 THEN NULL
+                ELSE ARRAY(SELECT DISTINCT unnest(copies_gone_items || CAST(:items AS bigint[])) ORDER BY 1) END
+            """;
+
     /** Records the session before its first event leaves. A repetition changes nothing. */
     @Modifying
     @Query(value = """
@@ -55,7 +62,7 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
     @Modifying
     @Query(value = """
             UPDATE session SET copies_gone_from = least(copies_gone_from, :from),
-                copies_gone_to = greatest(copies_gone_to, :to)
+                copies_gone_to = greatest(copies_gone_to, :to), copies_gone_items = """ + ITEMS + """
             WHERE workspace_id = :workspaceId AND address IN (SELECT s.address FROM session s
                 WHERE s.workspace_id = :workspaceId AND s.address = ANY(:addresses)
                 ORDER BY s.address FOR UPDATE SKIP LOCKED)
@@ -64,30 +71,44 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
             @Param("workspaceId") long workspaceId,
             @Param("addresses") String[] addresses,
             @Param("from") Instant from,
-            @Param("to") Instant to);
+            @Param("to") Instant to,
+            @Param("items") Long[] items);
 
     @Modifying
     @Query(value = """
             UPDATE session SET copies_gone_from = least(copies_gone_from, :from),
-                copies_gone_to = greatest(copies_gone_to, :to)
+                copies_gone_to = greatest(copies_gone_to, :to), copies_gone_items = """ + ITEMS + """
             WHERE workspace_id = :workspaceId AND address = :address
             """, nativeQuery = true)
     void markCopiesOf(
             @Param("workspaceId") long workspaceId,
             @Param("address") String address,
             @Param("from") Instant from,
-            @Param("to") Instant to);
+            @Param("to") Instant to,
+            @Param("items") Long[] items);
 
     /** The session has ended what it copied in this time. A longer time that came meanwhile stays. */
     @Modifying
-    @Query(
-            "UPDATE SessionRecord s SET s.copiesGoneFrom = NULL, s.copiesGoneTo = NULL WHERE s.workspaceId = :workspaceId"
-                    + " AND s.address = :address AND s.copiesGoneFrom = :from AND s.copiesGoneTo = :to")
+    @Query(value = """
+            UPDATE session SET copies_gone_from = NULL, copies_gone_to = NULL, copies_gone_items = NULL
+            WHERE workspace_id = :workspaceId AND address = :address AND copies_gone_from = :from AND copies_gone_to = :to
+                AND copies_gone_items IS NOT DISTINCT FROM NULLIF(CAST(:items AS bigint[]), '{}')
+            """, nativeQuery = true)
     void confirmCopies(
             @Param("workspaceId") long workspaceId,
             @Param("address") String address,
             @Param("from") Instant from,
-            @Param("to") Instant to);
+            @Param("to") Instant to,
+            @Param("items") Long[] items);
+
+    /** What the sessions of this person must still end, as one text. It is another text after each change. */
+    @WorkspaceAgnostic("The owner row policy scopes the sessions to their person, in every workspace")
+    @Query(value = """
+            SELECT COALESCE(string_agg(concat_ws(' ', address, copies_gone_from, copies_gone_to,
+                CAST(copies_gone_items AS text)), ';' ORDER BY address), '')
+            FROM session WHERE account_id = :accountId
+            """, nativeQuery = true)
+    String copiesGone(@Param("accountId") long accountId);
 
     /** Removes the rows of a workspace that is purged, and names each store that they stood for. */
     @Query(

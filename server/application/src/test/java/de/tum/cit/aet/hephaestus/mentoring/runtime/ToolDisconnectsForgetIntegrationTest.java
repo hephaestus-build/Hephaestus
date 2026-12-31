@@ -129,7 +129,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
     @Nested
     class Looks implements IdempotentListenerIntegrationTest<ToolDisconnects, ForgetLooks> {
         private ForgetLooks event(String at) {
-            return new ForgetLooks(UUID.randomUUID(), subject, Instant.EPOCH, Instant.parse(at));
+            return new ForgetLooks(UUID.randomUUID(), subject, Instant.EPOCH, Instant.parse(at), null);
         }
 
         @Override
@@ -149,11 +149,11 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
         }
     }
 
-    /** The results of one item about one person are erased twice. */
+    /** The results of one item are erased twice. */
     @Nested
     class Results implements IdempotentListenerIntegrationTest<ToolDisconnects, ResultsErased> {
         private ResultsErased event(String since) {
-            return new ResultsErased(UUID.randomUUID(), subject, 4, Set.of(7L), Instant.parse(since));
+            return new ResultsErased(UUID.randomUUID(), subject, Set.of(4L), Instant.parse(since));
         }
 
         @Override

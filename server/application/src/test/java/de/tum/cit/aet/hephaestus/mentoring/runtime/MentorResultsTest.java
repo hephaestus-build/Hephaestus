@@ -52,6 +52,7 @@ class MentorResultsTest extends BaseUnitTest {
         var answer = read("{\"op\":\"list\",\"since\":\"2026-01-31T00:00:00Z\",\"limit\":2}");
 
         assertThat(answer.required("found").asBoolean()).isTrue();
+        assertThat(answer.required("items")).isEqualTo(json.readTree("[\"42\"]"));
         assertThat(answer.required("text").asString().lines())
                 .containsExactly(
                         "- " + RESULT + ": \"Tests cover the change\" NOT_MET, 1970-01-01T00:00:00Z,"

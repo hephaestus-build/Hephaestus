@@ -73,6 +73,12 @@ public class ItemIndexService {
                 ids.toArray(Long[]::new));
     }
 
+    /** When the first of these items was stored. No session read any of them before. */
+    @Transactional(readOnly = true)
+    public Instant firstStored(long workspaceId, Collection<Long> ids) {
+        return repository.firstStored(workspaceId, ids);
+    }
+
     /** A shared mirror can be erased across all its imports. Adapter-local rows name their connection. */
     public record Source(
             String kind, long sourceId, @Nullable Long connectionId) {

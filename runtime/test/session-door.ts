@@ -731,12 +731,12 @@ console.log("ok a tool that is disconnected");
 		});
 	}
 	assert.deepEqual(await notes(), ["Copied into a note"]);
-	const uncopy = async (key: string, from: string, to: string, person?: string) =>
+	const uncopy = async (key: string, from: string, to: string, person?: string, items?: string[]) =>
 		world.post(
 			amir,
 			"event",
 			key,
-			{ to: amir, at: to, cause: cause(key, "5"), body: { kind: "uncopy", from, to } },
+			{ to: amir, at: to, cause: cause(key, "5"), body: { kind: "uncopy", from, to, items } },
 			person,
 		);
 	assert.deepEqual(await uncopy("mine", at, at, "5"), denied);
@@ -744,9 +744,13 @@ console.log("ok a tool that is disconnected");
 	await accepted(uncopy("earlier", at, "2026-01-02T00:00:00Z"));
 	assert.deepEqual(await texts(), before);
 	const now = new Date().toISOString();
-	const first = await uncopy("channel", at, now);
+	// The end of another item changes nothing, and the end of this one takes the note and the answer after it too.
+	await accepted(uncopy("other", at, now, undefined, ["pr2"]));
+	assert.deepEqual(await texts(), before);
+	assert.deepEqual(await notes(), ["Copied into a note"]);
+	const first = await uncopy("item", at, now, undefined, ["pr2", "pr1"]);
 	assert.ok(first.ok);
-	assert.deepEqual(await uncopy("channel", at, now), first);
+	assert.deepEqual(await uncopy("item", at, now, undefined, ["pr2", "pr1"]), first);
 	const kept = ["Before the look", "You said: Before the look", "Look at pr1", "After the look"];
 	assert.deepEqual(await texts(), kept);
 	assert.deepEqual(await notes(), []);

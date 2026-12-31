@@ -4,6 +4,7 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorHistory.EraseSession;
+import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -18,7 +19,8 @@ class MentorHistoryErasureIntegrationTest implements IdempotentListenerIntegrati
             mock(SessionRecordRepository.class),
             mock(OwnerScope.class),
             mock(ApplicationEventPublisher.class),
-            mock(CopyEnds.class));
+            mock(CopyEnds.class),
+            mock(EventPublicationStore.class));
     private long subject;
 
     @Override

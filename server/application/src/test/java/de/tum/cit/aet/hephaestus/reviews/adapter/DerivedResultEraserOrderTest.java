@@ -81,7 +81,6 @@ class DerivedResultEraserOrderTest {
         var item = mock(ErasedOfItem.class);
         when(item.getItemId()).thenReturn(41L);
         when(item.getSince()).thenReturn(Instant.EPOCH);
-        when(item.getPeople()).thenReturn(new Long[0]);
         when(rows.itemsOf(WORKSPACE, selected)).thenReturn(List.of(item));
         when(rows.lockSightedProblems(WORKSPACE, selected)).thenReturn(problems);
         var sighted = new FeedbackErasure.Sighted(List.of(41L), problems);
@@ -160,8 +159,10 @@ class DerivedResultEraserOrderTest {
         var item = mock(ErasedOfItem.class);
         when(item.getItemId()).thenReturn(41L);
         when(item.getSince()).thenReturn(since);
-        when(item.getPeople()).thenReturn(new Long[] {15L});
-        when(rows.itemsOf(WORKSPACE, ids.toArray(UUID[]::new))).thenReturn(List.of(item));
+        var later = mock(ErasedOfItem.class);
+        when(later.getItemId()).thenReturn(40L);
+        when(later.getSince()).thenReturn(since.plusSeconds(1));
+        when(rows.itemsOf(WORKSPACE, ids.toArray(UUID[]::new))).thenReturn(List.of(later, item));
 
         eraser.erase(WORKSPACE, ids, ResultErasureCause.RETENTION);
         assertThat(events).isEmpty();
@@ -169,8 +170,7 @@ class DerivedResultEraserOrderTest {
         eraser.erase(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL);
         assertThat(events).singleElement().isInstanceOfSatisfying(ResultsErased.class, event -> {
             assertThat(event.workspaceId()).isEqualTo(WORKSPACE);
-            assertThat(event.itemId()).isEqualTo(41L);
-            assertThat(event.people()).isEqualTo(Set.of(15L));
+            assertThat(event.items()).isEqualTo(Set.of(41L, 40L));
             assertThat(event.since()).isEqualTo(since);
         });
     }

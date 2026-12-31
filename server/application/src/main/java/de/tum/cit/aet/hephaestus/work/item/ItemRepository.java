@@ -83,6 +83,9 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             """)
     List<Long> importedIds(long workspaceId, long connectionId, String tool, String kind, Long[] ids);
 
+    @Query("SELECT MIN(i.createdAt) FROM Item i WHERE i.workspaceId = :workspaceId AND i.id IN :ids")
+    Instant firstStored(@Param("workspaceId") long workspaceId, @Param("ids") Collection<Long> ids);
+
     /** Each item of the workspace that kept this native ID, removed or not. A source that came back has a new item. */
     @Query(
             value = "SELECT id FROM item WHERE workspace_id = :workspaceId AND kind = :kind"

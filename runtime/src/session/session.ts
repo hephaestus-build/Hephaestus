@@ -28,6 +28,7 @@ import * as mentor from "#src/mentor/kind.ts";
 import { refused } from "#src/registry.ts";
 import { id } from "#src/schema.ts";
 import { metered, PausedError, wire } from "#src/session-model.ts";
+import type { Inbox } from "#src/together/contract.ts";
 import type { Address } from "#src/together/forms.ts";
 import {
 	guide,
@@ -133,6 +134,8 @@ const digestOf = async ({ to, cause, body }: Envelope) =>
 const linked = z.looseObject({ links: z.array(z.object({ kind: z.string(), id: z.string() })) });
 // The tools that show nothing of other work. `history` names the looks of each message that it shows.
 const sightless = new Set(["reply", "end", "note", "profile", "practices", "history"]);
+// The tools of a work session whose answer is about its own item only.
+const own = new Set(["act", "leave", "another_look"]);
 const personal = new Set(["said", "edited", "stop", "conversation", "mark", "note"]);
 const lines = (title: string, rows: readonly string[]) =>
 	rows.length === 0 ? [] : [`${title}\n${rows.map((row) => `- ${row}`).join("\n")}`];
@@ -160,7 +163,8 @@ const profileText = ({ goals, preferences, note }: Profile) =>
 // What the kind reads for each request: the work session its item, the Mentor the person's profile.
 async function rowsOf(turn: Turn, java: Java) {
 	if (java.person !== undefined) {
-		return profileText(await java.call("profile", {}, profile));
+		// The profile of a person is no look at work.
+		return { text: profileText(await java.call("profile", {}, profile)), items: [] };
 	}
 	const { kind, subject } = parts(java.address);
 	const picture = await java.together("look", `now:${turn.id}:${String(turn.epoch)}`, {
@@ -169,10 +173,22 @@ async function rowsOf(turn: Turn, java: Java) {
 	});
 	const { offers: offered } =
 		kind === "work" ? await java.call("offers", {}, offers) : { offers: [] };
-	return [
+	const text = [
 		pictureText(picture, java.address),
 		...(kind === "work" ? [offersText(offered)] : []),
 	].join("\n\n");
+	// Another session can write about other work here.
+	const others =
+		picture.tasks.length + picture.open.length > 0 ||
+		picture.item?.advice.some((one) => one.text !== undefined) === true;
+	return { text, items: others ? undefined : [subject] };
+}
+// The items that a new input is about, or nothing if some of its words can be about any work.
+function itemsOf(inbox: Inbox | undefined, about: string | undefined) {
+	const { news = [], ...others } = inbox ?? {};
+	return Object.values(others).some((rows) => rows.length > 0)
+		? undefined
+		: [...news.map(({ item }) => item), ...(about === undefined ? [] : [about])];
 }
 
 function permitted(
@@ -667,7 +683,7 @@ export class Session extends Erasable<Env> {
 		}
 	}
 	private desk(java: Java) {
-		return { storage: this.ctx.storage, journal: this.journal, java };
+		return { storage: this.ctx.storage, journal: this.journal, java, showed: new Map() };
 	}
 	private tools(java: Java, { operations }: Model) {
 		const desk = this.desk(java);
@@ -691,11 +707,19 @@ export class Session extends Erasable<Env> {
 						return run();
 					}
 					const { turn } = placed(desk, api);
-					storage.transactionSync(() => journal.took(turn.position));
+					storage.transactionSync(() => {
+						journal.looks(turn.position, api.callId);
+					});
 					try {
 						return await run();
 					} finally {
-						storage.transactionSync(() => journal.took(turn.position));
+						const items = own.has(tool.name)
+							? [parts(java.address).subject]
+							: desk.showed.get(api.callId);
+						desk.showed.delete(api.callId);
+						storage.transactionSync(() => {
+							journal.looked(turn.position, api.callId, items);
+						});
 					}
 				},
 			}));
@@ -791,22 +815,25 @@ export class Session extends Erasable<Env> {
 		const notes = app
 			? await journal.memory.select(room.readers, async (of) => java.opens(room.readers, of))
 			: [];
-		const rows = app ? await rowsOf(turn, java) : "Nothing of the app is here.";
+		const rows = app
+			? await rowsOf(turn, java)
+			: { text: "Nothing of the app is here.", items: [] };
+		const late = turn.calls.filter((call) => call.late === true);
 		this.ctx.storage.transactionSync(() => {
-			// The picture of an item is a look at work. The profile of a person is not.
-			if (java.person === undefined) {
-				journal.took(turn.position);
+			if (late.length > 0) {
+				// The process stopped before the turn knew what these answers show.
+				journal.looked(turn.position, "late");
 			}
+			journal.looked(turn.position, "now", rows.items);
 			for (const { copied } of notes) {
 				if (copied) {
 					journal.took(turn.position, copied);
 				}
 			}
 		});
-		const late = turn.calls.filter((call) => call.late === true);
 		return [
 			"Now. This replaces every earlier copy.",
-			rows,
+			rows.text,
 			...lines(
 				"These calls of this turn first had no answer. This is their answer. Do not repeat them in other words.",
 				late.map(
@@ -954,12 +981,12 @@ export class Session extends Erasable<Env> {
 			}
 			journal.rests(turn, earlier, opens);
 			// The words of a result are a look at work, as what the inbox holds is.
-			if (
-				(inbox && !isEmpty(inbox)) ||
-				(now !== undefined && now.state !== "unavailable" && now.words !== undefined)
-			) {
-				journal.took(turn.position);
-			}
+			const words = now !== undefined && now.state !== "unavailable" && now.words !== undefined;
+			journal.looked(
+				turn.position,
+				"input",
+				itemsOf(inbox, words ? asked?.about?.item : undefined),
+			);
 			if (turn.copied) {
 				// The transcript is new, and this turn has looked before.
 				journal.took(turn.position, turn.copied);
@@ -994,7 +1021,7 @@ export class Session extends Erasable<Env> {
 				return;
 			}
 			storage.transactionSync(() => journal.timeline.progress(turn, journal.next(), "THINKING"));
-			const repeated = repeat({ storage, journal, java }, turn);
+			const repeated = repeat(this.desk(java), turn);
 			this.repeats.add(repeated);
 			await repeated.finally(() => this.repeats.delete(repeated));
 			const content = await this.input(turn, java, sizes);
@@ -1023,11 +1050,7 @@ export class Session extends Erasable<Env> {
 			const settled = await submission.wait(cx);
 			if (settled.status === "done" && java.person === undefined && journal.acted(turn) === true) {
 				// The model did its work and forgot to end the turn. Another try would only cost more.
-				const open = await unsaidNow(
-					{ storage, journal, java },
-					`${turn.position}:${turn.epoch}`,
-					false,
-				);
+				const open = await unsaidNow(this.desk(java), `${turn.position}:${turn.epoch}`, false);
 				if (open.length === 0) {
 					storage.transactionSync(() =>
 						journal.finish(turn, { state: "quiet", reason: "The model ended without a reason" }),

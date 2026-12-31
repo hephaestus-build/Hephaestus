@@ -58,7 +58,9 @@ Hephaestus reads them at the download, so a row that was deleted since the previ
 No row that was added after the preview joins it.
 Where a record also holds another person's content, such as a message in another person's conversation, the download names it without that content.
 The download leaves out the tool results, summaries and runtime entries of conversations, because they can hold other people's data.
-For a link in an answer, the download gives the ID of the observation, not the sentence about it, because the person can have lost access to the observation.
+
+For a link in an answer, the download gives the ID of the observation and not the sentence about it.
+The person can have lost access to the observation.
 If the person asks for them, answer from the server's storage, outside Hephaestus, and record what you send.
 
 The delivery ends when the preview expires or when an erasure of the preview starts.
@@ -135,11 +137,14 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
 Erasure removes the results and the feedback about the person, also the copies in other people's conversations.
 
 Hephaestus does not record whose work an answer repeats.
-So in each workspace where the person had work, it removes the answers and notes that rest on a look at work since the person's first work there.
+So in each workspace where the person had work, it removes answers and notes.
+These are the ones that rest on a look at work since the person's first work there.
 In these workspaces, it also removes the advice and the reasons that conversations left on the feedback plans.
 Other people can lose answers and notes that are not about the person.
+
 A learning goal or a preference of another person stays, because that person agreed to it and can change it on their own page.
 Their own messages stay.
+
 The removal starts when you start the erasure, and Hephaestus repeats it after the last deletion.
 A finished account export of a member of such a workspace ends when the erasure starts, and the member can ask for a new one.
 If the erasure stops, a new export leaves these answers out.

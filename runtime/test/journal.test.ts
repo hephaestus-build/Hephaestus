@@ -449,7 +449,8 @@ await test("a source that is gone takes the words of a call without an answer wi
 	wake(journal);
 	const started = journal.wake();
 	assert.ok(started);
-	journal.took(started.position);
+	const look = new Date().toISOString();
+	journal.took(started.position, { from: look, to: look });
 	const turn = journal.turn(started.position);
 	assert.ok(turn);
 	journal.call(turn, "say", "left", { text: "Copied" });
@@ -472,6 +473,62 @@ await test("a source that is gone takes the words of a call without an answer wi
 		now.calls.map(({ key, request, result }) => ({ key, request, result })),
 		[{ key: "left", request: {}, result: "Removed. Its answer is not known." }],
 	);
+});
+await test("the end of an item keeps what rests only on other items", () => {
+	const ask = (looked: (journal: Journal, position: number) => void) => {
+		const journal = new Journal(store(), "mentor:1/7", standing);
+		const at = new Date().toISOString();
+		const message = {
+			conversation: "main",
+			surface: { kind: "app" },
+			sender: "7",
+			nativeId: "asked",
+			revision: "1",
+			at,
+			text: "What did you see?",
+			attachments: [],
+		} as const;
+		const cause = { source: "event", id: "e", at } as const;
+		journal.apply({ at, cause, body: { kind: "said", message } }, "asked");
+		const [turn] = journal.pending();
+		assert.ok(turn);
+		looked(journal, turn.position);
+		const from = "2026-01-01T00:00:00Z";
+		const now = journal.turn(turn.position);
+		assert.ok(now);
+		journal.finish(now, { state: "confirmed", nativeId: "answer" }, "The answer");
+		const body = { kind: "uncopy", from, to: new Date().toISOString(), items: ["pr1"] } as const;
+		journal.apply({ at, cause, body }, "gone");
+		return journal.messages("main").some((one) => one.text === "The answer");
+	};
+	const call = (items?: string[]) => (journal: Journal, position: number) => {
+		journal.looks(position, "one");
+		journal.looked(position, "one", items);
+	};
+	assert.equal(ask(call([])), true);
+	assert.equal(ask(call(["pr2"])), true);
+	assert.equal(ask(call(["pr2", "pr1"])), false);
+	assert.equal(ask(call()), false);
+	// One look that names nothing leaves the whole answer without names.
+	const both = (journal: Journal, position: number) => {
+		call(["pr2"])(journal, position);
+		call()(journal, position);
+		call(["pr2"])(journal, position);
+	};
+	assert.equal(ask(both), false);
+});
+await test("the end of an item starts a turn again whose call still looks", () => {
+	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
+	wake(journal);
+	const turn = journal.wake();
+	assert.ok(turn);
+	journal.looks(turn.position, "one");
+	journal.call(turn, "say", "stays", { text: "Copied" });
+	const at = new Date().toISOString();
+	const body = { kind: "uncopy", from: "2026-01-01T00:00:00Z", to: at, items: ["pr9"] } as const;
+	journal.apply({ at, cause: { source: "event", id: "u", at }, body }, "u");
+	assert.equal(journal.current(turn), false);
+	assert.deepEqual(journal.turn(turn.position)?.calls, []);
 });
 await test("a deleted question names its answer on the way to a tool", () => {
 	const journal = new Journal(store(), "mentor:1/7", standing);

@@ -772,7 +772,11 @@ function results(body: unknown) {
 		.object({ request: z.object({ op: z.string(), id: z.string().optional() }) })
 		.parse(body);
 	if (request.op === "list") {
-		return { found: true, text: '- r1: "Errors are handled" NOT_MET: The retry hides the error.' };
+		return {
+			found: true,
+			text: '- r1: "Errors are handled" NOT_MET: The retry hides the error.',
+			items: ["pr1"],
+		};
 	}
 	return request.id === "r1"
 		? { found: true, text: "Observation r1. Evidence: catch {} in retry.ts" }

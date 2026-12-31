@@ -100,6 +100,21 @@ public class EventPublicationStore {
                 """, Boolean.class, event.getName(), Long.toString(workspace), Long.toString(account)));
     }
 
+    /** Whether a listener has yet to finish one of these events of the workspace. Each names it {@code workspaceId}. */
+    public boolean hasOpen(long workspace, List<Class<?>> events) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM event_publication
+                     WHERE event_type = ANY (?) AND completion_date IS NULL
+                       AND serialized_event::jsonb ->> 'workspaceId' = ?
+                )
+                """,
+                Boolean.class,
+                events.stream().map(Class::getName).toArray(String[]::new),
+                Long.toString(workspace)));
+    }
+
     /** A publication blocks evaluation from its source transaction until its listener finishes. */
     public List<String> incompleteIds() {
         return jdbc.query(

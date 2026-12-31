@@ -16,9 +16,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorHistory.EraseSession;
+import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -34,6 +36,7 @@ class MentorHistoryTest {
     private final OwnerScope owners = mock(OwnerScope.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+    private final EventPublicationStore publications = mock(EventPublicationStore.class);
     private final MentorHistory history = new MentorHistory(
             mock(MentorAbsorption.class),
             new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
@@ -46,8 +49,14 @@ class MentorHistoryTest {
                     owners,
                     mock(ExportSources.class),
                     mock(TransactionTemplate.class),
-                    Clock.systemUTC()));
+                    Clock.systemUTC()),
+            publications);
     private final JsonMapper json = new JsonMapper();
+
+    @BeforeEach
+    void nothingIsMarked() {
+        when(sessions.copiesGone(anyLong())).thenReturn("");
+    }
 
     private static SessionRecord mentor(long workspace, long account) {
         var row = mock(SessionRecord.class);
@@ -140,5 +149,26 @@ class MentorHistoryTest {
         var order = inOrder(runtime);
         order.verify(runtime, times(2)).post(eq("event"), anyLong(), any(), any(), any(), any());
         order.verify(runtime).post(eq("control"), anyLong(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldRefuseTheExportWhenAnErasureCameWhileItReadThePages() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        var rows = List.of(mentor(11, 7));
+        when(sessions.findByAccountIdOrderByAddress(7)).thenReturn(rows);
+        when(runtime.post(any(), anyLong(), any(), any(), any(), any()))
+                .thenReturn(
+                        json.readTree(
+                                "{\"ok\":true,\"value\":{\"state\":\"finished\",\"rows\":[[\"note:1\",{\"text\":\"Erased\"}]]}}"));
+        when(sessions.copiesGone(7)).thenReturn("", "mentor:11/7 2026-01-01 2026-01-02 {4}");
+        assertThatThrownBy(() -> history.sections(7, json)).isInstanceOf(ResponseStatusException.class);
+
+        when(sessions.copiesGone(7)).thenReturn("");
+        assertThat(history.sections(7, json).getFirst().value().size()).isOne();
+
+        // A tool is disconnected, and a Mentor has not heard of it.
+        when(publications.hasOpen(eq(11L), any())).thenReturn(false, true);
+        assertThatThrownBy(() -> history.sections(7, json)).isInstanceOf(ResponseStatusException.class);
     }
 }
