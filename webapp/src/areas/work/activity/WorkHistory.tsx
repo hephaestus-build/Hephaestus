@@ -1,9 +1,8 @@
 import { HistoryIcon } from "lucide-react";
 import { Suspense, type ReactElement } from "react";
-import type { SourceOccurrence, WorkDiscussions } from "@/api/types.gen";
+import type { SourceOccurrence, VisibleReference, WorkDiscussions } from "@/api/types.gen";
 import { useActivityGrammar } from "@/areas/work/activity/activity-grammar";
-import { ACTIVITY_KINDS } from "@/areas/work/activity/activity-kind-defs";
-import { activityEvent, hasActivityName } from "@/areas/work/activity/timeline-events";
+import { activityKind } from "@/areas/work/activity/activity-kind-defs";
 import { codeCitationLocator } from "@/components/practice-vocabulary/evidence-source-defs";
 import {
 	Timeline,
@@ -20,7 +19,16 @@ import { refKey } from "@/integrations/items/ladder";
 import { count } from "@/integrations/items/phrasing";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { formatDate, timeAgo, formatTime } from "@/lib/dates";
+import { isAvailableReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
+
+/** An account ID alone does not give the reader a name for the person who acted. */
+function hasActivityName(person?: VisibleReference): person is VisibleReference {
+	return (
+		isAvailableReference(person) &&
+		(hasText(person.title?.trim()) || hasText(person.nativeLabel?.trim()))
+	);
+}
 
 function historyRows(events: readonly SourceOccurrence[]) {
 	const submissions = new Set<string>();
@@ -84,10 +92,7 @@ export function WorkHistory({
 				<ItemScope items={actors}>
 					<Timeline aria-label="Work history">
 						{events.map(({ kind, occurredAt, actor, text, path, line, url }, index) => {
-							const code = ACTIVITY_KINDS.find((candidate) => candidate === kind);
-							const event = code
-								? activityEvent(code, occurredAt, undefined, grammar)
-								: grammar.artwork?.activity?.(kind);
+							const event = activityKind(kind, grammar) ?? grammar.artwork?.activity?.(kind);
 							const Icon = event?.icon ?? HistoryIcon;
 							const stamp = occurredAt.toISOString();
 							const location =

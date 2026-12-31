@@ -1,9 +1,9 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { ItemReference } from "@/integrations/items/ItemReference";
+import { Surface } from "@/integrations/outline/components/Surface";
 import * as d from "@/integrations/outline/foundations/day";
 import { examples } from "@/integrations/outline/foundations/examples";
-import { PartStage } from "@/integrations/outline/foundations/PartStage";
 import { referenceExample } from "@/integrations/outline/foundations/reference-example";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { DocumentRow } from "./DocumentRow";
@@ -12,9 +12,9 @@ const meta = preview.meta({
 	component: DocumentRow,
 	args: examples.Row,
 	render: (args) => (
-		<PartStage name="Row">
+		<Surface register="native">
 			<DocumentRow {...args} />
-		</PartStage>
+		</Surface>
 	),
 });
 

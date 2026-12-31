@@ -43,9 +43,9 @@ This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when there is no 
 
 ## Sources
 Judge only from the issue body, its discussion, its labels and its sub-issue rollup as captured.
-1. The title and the WHOLE body (`context/description.md`): every section, checklist and step list, and the sub-issue rollup when the capture carries it. It establishes the deliverable(s) named and how they relate. It never establishes what the author meant beyond the written spans.
-2. The labels and title (`context/metadata.json`): the issue's intended level — epic, feature, bug, task. They establish the altitude at which to judge cohesion. They never establish cohesion by themselves.
-3. The WHOLE discussion (`context/comments.json`): an authored decision or an accepted clarification can establish the current request. A proposed change is not an adopted request merely because it is later. Read it together with the body under the shared issue premise.
+1. The title and the WHOLE body: every section, checklist and step list, and the sub-issue rollup when the capture carries it. It establishes the deliverable(s) named and how they relate. It never establishes what the author meant beyond the written spans.
+2. The labels and title: the issue's intended level — epic, feature, bug, task. They establish the altitude at which to judge cohesion. They never establish cohesion by themselves.
+3. The WHOLE discussion: an authored decision or an accepted clarification can establish the current request. A proposed change is not an adopted request merely because it is later. Read it together with the body under the shared issue premise.
 An image in the body: read its caption and the sentence around it. An external link: nothing. If the body or discussion was not captured completely, report a collection gap and record no result.
 
 ## Judge

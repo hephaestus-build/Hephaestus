@@ -46,9 +46,9 @@ This is a gate. Establish the separate consumer from the captured contract or us
 
 ## Sources
 1. The diff: the surface change itself, and any documentation shipped beside it — a doc-comment on or above the surface, a changelog or docs addition, an updated reference. It establishes what changed and what documentation arrived with it. It never establishes a consumer by itself.
-2. The description (`context/description.md`): a sentence naming the consumer-facing effect. It establishes documentation a consumer would read on the change; it never establishes a surface change the diff does not show.
+2. The description: a sentence naming the consumer-facing effect. It establishes documentation a consumer would read on the change; it never establishes a surface change the diff does not show.
 3. The checkout: the contract and its usage — who depends on the surface, and the existing reference docs the diff leaves untouched. It establishes whether a separate consumer exists and where the documentation would live. It never supplies the note the change failed to write.
-4. A linked wiki document the change references, when it was materialised as a `.md` file under `context/docs/`: its body may hold the documentation consumers need. Cite its file path together with the quoted or closely paraphrased sentence relied on; a bare URL is not evidence that the document says it. When the change points at a specific document that was not materialised for you, the documentation may live there: report a collection gap and record no result, never an undocumented surface.
+4. A linked wiki document the change references, when its text is in the sources: its body may hold the documentation consumers need. Cite its name together with the quoted or closely paraphrased sentence relied on; a bare URL is not evidence that the document says it. When the change points at a specific document that was not materialised for you, the documentation may live there: report a collection gap and record no result, never an undocumented surface.
 An image: its caption and the sentence around it. An external link: nothing.
 
 ## Judge
