@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class GitHubWorkspaceOrganizations implements WorkspaceRoots.ToolOrganizations, WorkspaceBoundPurge {
+class ConnectedOrganizations implements WorkspaceRoots.ToolOrganizations, WorkspaceBoundPurge {
     private final WorkspaceOrganizationRepository links;
     private final OwnerScope owners;
 
