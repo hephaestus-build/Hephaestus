@@ -384,7 +384,11 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         assertThat(changes.life(3)).hasValue(new GitLabChanges.Life(Issue.State.CLOSED, null, null, null, null));
         pull.setState(Issue.State.MERGED);
         assertThat(changes.life(3)).hasValue(new GitLabChanges.Life(Issue.State.MERGED, null, null, NOW, false));
-        pull.setMergedBy(null);
+        var unnamed = new PullRequest();
+        unnamed.setAuthor(user(55));
+        unnamed.setMergedAt(NOW);
+        unnamed.setState(Issue.State.MERGED);
+        when(issues.findById(3L)).thenReturn(Optional.of(unnamed));
         assertThat(changes.life(3)).hasValue(new GitLabChanges.Life(Issue.State.MERGED, null, null, NOW, null));
         var issue = new Issue();
         issue.setState(Issue.State.CLOSED);
