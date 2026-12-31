@@ -18,8 +18,11 @@ page_type: how-to
    Verify the database backup. Keep every runtime role stopped until the migration completes.
 
 Before its first change, the migration looks for data that still needs a repository review.
-If it finds such data, it stops, deletes nothing and logs the counts.
-Otherwise it logs how many repository and file practices it deletes, with the number that an administrator wrote.
+Examples are feedback, a mark on a result, and a note or an expected answer of a saved case.
+It also looks for stored reviews that a later step of the upgrade cannot keep.
+If it finds such data, it stops, changes nothing and logs the tables and the counts.
+Otherwise it logs how many repository and file practices it deletes.
+The log separates practices that an administrator wrote, practices that differ from the catalog, and practices that are the same.
 If the migration fails later, correct the cause and run it again, or restore the database backup.
 
 ## After the upgrade
