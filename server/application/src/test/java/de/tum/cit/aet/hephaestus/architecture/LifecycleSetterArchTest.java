@@ -55,7 +55,7 @@ class LifecycleSetterArchTest extends HephaestusArchitectureTest {
 
     /** The provider owns these values; the mirror copies what it reports, so they have no transitions of ours. */
     private static final Set<String> MIRRORED = Set.of(
-            "Issue.state",
+            "GitHubWork.state",
             "Milestone.state",
             "PullRequestReview.state",
             "PullRequestReviewThread.state",

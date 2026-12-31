@@ -61,7 +61,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Direct workspace relationship
             "ConnectedRepository", // has Workspace field
             "ConnectedProject", // has Workspace field
-            "StoppedRepository", // workspace_id inside the composite @EmbeddedId
             "Membership", // has Workspace field
             // Through repository -> Workspace.organizationId (JOIN)
             "PullRequest",
