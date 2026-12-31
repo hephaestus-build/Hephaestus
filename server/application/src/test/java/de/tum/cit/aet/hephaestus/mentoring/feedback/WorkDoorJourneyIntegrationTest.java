@@ -5,7 +5,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
@@ -34,6 +36,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -148,6 +151,12 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Widgets widgets() {
             return new Widgets();
         }
+
+        /** A workspace with a connection can be purged only when the tool has an owner of its rows. */
+        @Bean
+        QuillroomStore quillroomStore() {
+            return new QuillroomStore();
+        }
     }
 
     @BeforeEach
@@ -199,6 +208,23 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(say("w2")).isInstanceOf(Answer.Refused.class);
         assertThat(run()).isEmpty();
         assertThat(tool.writes).hasValue(1);
+    }
+
+    /** The erasure deletes the send, so an administrator needs the place of the comment before that. */
+    @Test
+    void shouldNameThePlaceOfAConfirmedCommentWhenItsPersonIsErased() {
+        say("w1");
+        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
+        var person = new PersonScope(author, List.of(), List.of());
+
+        var outside = transactions.execute(_ -> {
+            owners.ofJob(author);
+            var store = store("send_intent");
+            return store.externalDeliveries(store.select(person));
+        });
+
+        // The tool has no address for this widget, so the place is the tool and the ID that it gave to the comment.
+        assertThat(outside).containsExactly(new ExternalDelivery(ws, StampIntegration.TOOL + " stamp-1"));
     }
 
     @Test
@@ -375,14 +401,18 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             owners.ofJob(account);
             long gone = 0;
             for (String name : stores) {
-                var store = catalog.contributors().stream()
-                        .filter(one -> one.store().equals(name))
-                        .findFirst()
-                        .orElseThrow();
+                var store = store(name);
                 gone += store.erase(store.select(person), person);
             }
             return gone;
         }));
+    }
+
+    private PersonDataContributor store(String name) {
+        return catalog.contributors().stream()
+                .filter(one -> one.store().equals(name))
+                .findFirst()
+                .orElseThrow();
     }
 
     private Answer<Intent> say(String key) {

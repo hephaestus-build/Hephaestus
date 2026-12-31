@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -542,22 +541,8 @@ public class ItemPlans {
         return new Picture(
                 head == null ? 0 : head.n(),
                 head == null ? "" : head.revision(),
-                problemRows.read(workspaceId, itemId).stream()
-                        .map(ItemPlans::problem)
-                        .toList(),
+                problemRows.read(workspaceId, itemId),
                 entryRows.read(workspaceId, itemId),
                 adviceRows.read(workspaceId, itemId));
-    }
-
-    private static Problem problem(PlanProblemRepository.Values row) {
-        return new Problem(
-                row.getId(),
-                row.getState(),
-                row.getVersion(),
-                row.getRevision(),
-                row.isPersonal(),
-                row.isSerious(),
-                Stream.of(row.getPlaces()).map(Where::parse).toList(),
-                List.of(row.getNames()));
     }
 }

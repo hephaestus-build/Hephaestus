@@ -1,10 +1,11 @@
-package de.tum.cit.aet.hephaestus.mentoring.together;
+package de.tum.cit.aet.hephaestus.mentoring.feedback.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeGuard;
+import java.util.ArrayList;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -18,18 +19,20 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 class UnsettledSendPurgeGuard implements WorkspacePurgeGuard {
     private final OwnerScope owners;
-    private final SendIntentRepository intents;
+    private final ItemSends sends;
 
     @Override
     public Optional<String> reasonToWait(long workspaceId) {
-        var unsettled = new AtomicBoolean();
+        var reasons = new ArrayList<String>();
         // The rest of the purge keeps its own scope.
-        owners.inWorkspaceJob(workspaceId, () -> unsettled.set(intents.existsIn(workspaceId, Intent.State.UNCERTAIN)));
-        return unsettled.get()
-                ? Optional.of("Hephaestus does not know whether one of its comments is on the work. Open the review of"
-                        + " that work and say whether the comment is there. Then delete the workspace.")
-                : Optional.empty();
+        owners.inWorkspaceJob(workspaceId, () -> {
+            if (sends.anyUncertain(workspaceId))
+                reasons.add("Hephaestus does not know whether one of its comments is on the work. Open the review of"
+                        + " that work and say whether the comment is there. Then delete the workspace.");
+        });
+        return reasons.stream().findFirst();
     }
 }

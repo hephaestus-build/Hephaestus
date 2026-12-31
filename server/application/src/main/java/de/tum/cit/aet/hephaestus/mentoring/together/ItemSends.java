@@ -202,6 +202,13 @@ public class ItemSends {
                 .anyMatch(intent -> intent.open() || intent.getState() == Intent.State.UNCERTAIN);
     }
 
+    /** Whether nobody knows yet of some text in the workspace whether it is on the work. */
+    @Transactional(readOnly = true)
+    public boolean anyUncertain(long workspaceId) {
+        locks.bind(workspaceId);
+        return intentRows.existsIn(workspaceId, Intent.State.UNCERTAIN);
+    }
+
     /**
      * The saved send of a key, which is unique in the workspace. It takes no lock, so another step can change the send
      * right after. Use it to learn the item, and {@link #hold} to decide.
