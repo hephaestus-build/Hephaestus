@@ -158,9 +158,10 @@ class GitHubStoredDiscussions implements ToolStoredDiscussions {
     /** Only its author can read a comment of a review that is not submitted. */
     private static boolean submitted(PullRequestReviewComment comment, long changeId) {
         var review = comment.getReview();
-        return review != null
+        var pull = review == null ? null : review.getPullRequest();
+        return pull != null
                 && Objects.equals(review.getProviderId(), comment.getProviderId())
-                && Objects.equals(review.getPullRequest().getId(), changeId)
+                && Objects.equals(pull.getId(), changeId)
                 && review.getState() != PullRequestReview.State.PENDING
                 && review.getState() != PullRequestReview.State.UNKNOWN;
     }

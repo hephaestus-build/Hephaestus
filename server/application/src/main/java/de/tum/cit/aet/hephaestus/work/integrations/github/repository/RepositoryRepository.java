@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Repository for Repository entities.
  *
  * <p>This repository contains only domain-agnostic queries for the work.scm domain.
- * Scope-filtered queries (those that join with RepositoryToMonitor or other consuming module
+ * Scope-filtered queries (those that join with ConnectedRepository or other consuming module
  * entities) belong in the consuming packages (activity, practices, etc.) to maintain
  * clean architecture boundaries.
  *
@@ -145,7 +145,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
 
     /**
      * Finds all repositories that match the workspace's monitored repo names.
-     * Uses nameWithOwner to join with RepositoryToMonitor entries,
+     * Uses nameWithOwner to join with ConnectedRepository entries,
      * ensuring subgroup repos are included (not just top-level group repos).
      *
      * <p>Ordered because callers scan a CAPPED prefix of the result into agent context: an arbitrary plan
@@ -154,7 +154,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     @Query("""
         SELECT r FROM Repository r
         WHERE EXISTS (
-            SELECT 1 FROM RepositoryToMonitor m
+            SELECT 1 FROM ConnectedRepository m
             WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
                 AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         )
@@ -163,7 +163,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     List<Repository> findAllByWorkspaceMonitors(@Param("workspaceId") Long workspaceId);
 
     @Query("""
-        SELECT r FROM Repository r JOIN RepositoryToMonitor m ON m.nameWithOwner = r.nameWithOwner
+        SELECT r FROM Repository r JOIN ConnectedRepository m ON m.nameWithOwner = r.nameWithOwner
         WHERE m.workspaceId = :workspaceId AND m.connectionId = :connectionId
             AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         ORDER BY r.nameWithOwner
@@ -217,7 +217,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
             CASE WHEN r.visibility = de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository.Visibility.PRIVATE
                 THEN true ELSE false END AS privateOnProvider,
             r.readersListedAt AS readersListedAt
-        FROM Repository r JOIN RepositoryToMonitor m ON m.nameWithOwner = r.nameWithOwner
+        FROM Repository r JOIN ConnectedRepository m ON m.nameWithOwner = r.nameWithOwner
             AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         WHERE m.workspaceId = :workspaceId
         """)
@@ -232,7 +232,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     boolean isMonitoredOnConnection(long workspaceId, long connectionId, long repositoryId);
 
     @Query("""
-        SELECT (COUNT(m) > 0) FROM Repository r JOIN RepositoryToMonitor m ON m.nameWithOwner=r.nameWithOwner
+        SELECT (COUNT(m) > 0) FROM Repository r JOIN ConnectedRepository m ON m.nameWithOwner=r.nameWithOwner
         WHERE r.id=:repositoryId AND m.workspaceId=:workspaceId AND m.connectionId=:connectionId
             AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         """)
@@ -242,7 +242,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     @Query("""
         SELECT (COUNT(r) > 0) FROM Repository r
         WHERE r.id = :repositoryId AND EXISTS (
-            SELECT 1 FROM RepositoryToMonitor m
+            SELECT 1 FROM ConnectedRepository m
             WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
                 AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         )
@@ -280,7 +280,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         SELECT r FROM Repository r
         WHERE r.providerId = :providerId
         AND EXISTS (
-            SELECT 1 FROM RepositoryToMonitor m
+            SELECT 1 FROM ConnectedRepository m
             WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
                 AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         )

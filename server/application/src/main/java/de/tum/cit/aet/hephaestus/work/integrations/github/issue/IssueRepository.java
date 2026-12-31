@@ -128,7 +128,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     // A mirror id alone does not grant access. Check the path, native id and connected provider again at the write.
     String MONITORED_DISCUSSION = """
         i.deletedAt IS NULL AND EXISTS (
-            SELECT 1 FROM Repository r, RepositoryToMonitor m
+            SELECT 1 FROM Repository r, ConnectedRepository m
             WHERE r.id = i.repository.id AND m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
                 AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         )
@@ -155,7 +155,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         WHERE i.repository.id = :repositoryId
             AND i.deletedAt IS NULL AND i.commentsCount IS NULL
             AND EXISTS (
-                SELECT 1 FROM RepositoryToMonitor m
+                SELECT 1 FROM ConnectedRepository m
                 WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = i.repository.nameWithOwner
                     AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId,
                         i.repository.nativeId, i.repository.providerId) = true

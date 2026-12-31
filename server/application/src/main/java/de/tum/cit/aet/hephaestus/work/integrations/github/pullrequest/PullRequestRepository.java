@@ -202,7 +202,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
                 AND (p.headCheckSha IS NULL OR p.headCheckSha IS DISTINCT FROM p.headRefOid
                   OR p.headCheckState IS NULL OR p.headCheckState IN (PENDING, FAILURE, CANCELLED))))
           AND EXISTS (
-              SELECT 1 FROM RepositoryToMonitor m
+              SELECT 1 FROM ConnectedRepository m
               WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = p.repository.nameWithOwner
                 AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, p.repository.nativeId, p.repository.providerId) = true
           )

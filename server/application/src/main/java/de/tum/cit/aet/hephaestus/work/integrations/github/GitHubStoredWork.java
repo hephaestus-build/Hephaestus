@@ -94,7 +94,7 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
     }
 
     static StoredReview stored(PullRequestReview review) {
-        var pull = review.getPullRequest();
+        var pull = Objects.requireNonNull(review.getPullRequest());
         var state = StoredReview.State.valueOf(review.getState().name());
         return new StoredReview(
                 Objects.requireNonNull(review.getId()),
