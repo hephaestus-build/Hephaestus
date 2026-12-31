@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.label;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.dto.GitLabLabelDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
@@ -76,24 +77,31 @@ public class GitLabLabelSyncService {
         var context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITLAB);
         var synced = new AtomicInteger();
         Set<String> syncedNames = new HashSet<>();
-        Stop stop = lists.eachPage(
-                scopeId,
-                new GitLabListReader.Query<>(
-                        GET_PROJECT_LABELS_DOCUMENT,
-                        Map.of("fullPath", projectPath),
-                        "project",
-                        "gid://gitlab/Project/" + read.nativeId(),
-                        "labels",
-                        GitLabLabelDTO::fromGraphQlNode),
-                () -> admission.renewed(read),
-                (pageRead, page) -> {
-                    for (GitLabLabelDTO label : page.entries()) {
-                        syncedNames.add(label.title());
-                        if (labelProcessor.process(label, repository, context, pageRead) != null) {
-                            synced.incrementAndGet();
+        Stop stop;
+        try {
+            stop = lists.eachPage(
+                    scopeId,
+                    new GitLabListReader.Query<>(
+                            GET_PROJECT_LABELS_DOCUMENT,
+                            Map.of("fullPath", projectPath),
+                            "project",
+                            "gid://gitlab/Project/" + read.nativeId(),
+                            "labels",
+                            GitLabLabelDTO::fromGraphQlNode),
+                    () -> admission.renewed(read),
+                    (pageRead, page) -> {
+                        for (GitLabLabelDTO label : page.entries()) {
+                            syncedNames.add(label.title());
+                            if (labelProcessor.process(label, repository, context, pageRead) != null) {
+                                synced.incrementAndGet();
+                            }
                         }
-                    }
-                });
+                    });
+        } catch (ConnectionEndedException ended) {
+            // The connection of the read ended or came back as a new one: this list proves no deletion.
+            log.info("Stopped list: reason=connectionEnded, scopeId={}, projectPath={}", scopeId, safeProjectPath);
+            return SyncResult.completed(0);
+        }
 
         int removed = stop == null ? removeStaleLabels(repository.getId(), syncedNames, context, read) : 0;
         log.info(
