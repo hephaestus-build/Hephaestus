@@ -2,7 +2,6 @@ import { assert, describe, expect, it } from "vitest";
 
 import type { SourceActivityCount, SourceActivitySummary } from "@/api/types.gen";
 import { exampleReference } from "@/stories/integrations/test-data";
-import { activityPeople, storyWorld } from "@/stories/world/world-api";
 
 import {
 	countsOfSources,
@@ -113,7 +112,6 @@ const gitHubReviews = (_: string, kind: string) => GITHUB_REVIEWS.get(kind);
 
 describe("codeMeasuresOf", () => {
 	const people = {
-		...activityPeople(storyWorld()),
 		from: day("2026-12-01"),
 		to: day("2026-12-04"),
 		actionSeries: {
