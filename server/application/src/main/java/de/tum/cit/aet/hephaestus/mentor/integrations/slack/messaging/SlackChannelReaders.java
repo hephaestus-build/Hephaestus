@@ -269,7 +269,7 @@ class SlackChannelReaders implements ChannelReaders {
      * The channels that Slack opens for the reader now. An answer that is late, missing or a failure opens none. One
      * HTTP request keeps an answer for {@link #KEPT} at most, counted from the moment before Slack is asked, and then
      * asks again. If Slack does not answer that question, the channel is unknown and opens nothing. Work outside a
-     * request keeps no answer.
+     * request keeps no yes. {@link #refusals} keeps a member list without the reader longer, also for later requests.
      */
     private Answers ask(long workspaceId, Set<Reader> asked) {
         var kept = kept();

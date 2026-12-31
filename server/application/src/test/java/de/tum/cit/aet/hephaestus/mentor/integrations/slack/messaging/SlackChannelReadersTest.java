@@ -230,6 +230,14 @@ class SlackChannelReadersTest extends BaseUnitTest {
             assertThat(readers.check(7, 9, 8)).isPresent();
             now.incrementAndGet();
             assertThat(readers.check(7, 9, 8)).isEmpty();
+
+            when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.PUBLIC);
+            now.addAndGet(Duration.ofSeconds(6).toNanos());
+            assertThat(readers.check(7, 9, 8)).isPresent();
+            // An earlier yes opens nothing when Slack does not answer the next question.
+            when(slack.channelAccess(GRANT, "C1")).thenThrow(new IllegalStateException("fixture"));
+            now.addAndGet(Duration.ofSeconds(6).toNanos());
+            assertThat(readers.check(7, 9, 8)).isEmpty();
         } finally {
             RequestContextHolder.resetRequestAttributes();
         }
