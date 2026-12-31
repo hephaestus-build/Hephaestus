@@ -19,9 +19,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabProofFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookSecretToken;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.text.ParseException;
@@ -50,10 +49,7 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private RepositoryRepository repositories;
-
-    @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedProjectRepository monitors;
 
     @Override
     IntegrationKind kind() {
@@ -111,15 +107,14 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         var workspace = workspace(connection);
         long nativeId = Objects.requireNonNull(workspace.getId());
         String path = workspace.getAccountLogin() + "/app";
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, Objects.requireNonNull(connection.getId()), path, nativeId));
+        monitors.saveAndFlush(ConnectedProjectFixtures.connected(
+                nativeId, Objects.requireNonNull(connection.getId()), path, nativeId));
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, serverUrl(connection))
                 .orElseGet(() -> providers.saveAndFlush(
                         new IdentityProvider(IdentityProviderType.GITLAB, serverUrl(connection))));
-        return MilestoneChange.inRepository(
+        return MilestoneChange.inPlace(
                 jdbc,
-                repositories,
                 provider,
                 nativeId,
                 path,

@@ -759,7 +759,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
         assertThat(ok(step(review, read)).toString()).contains(WORDS);
         assertThat(ok(step(review, failed)).toString()).contains(WORDS);
 
-        jdbc.sql("DELETE FROM repository_to_monitor WHERE workspace_id=:workspace")
+        jdbc.sql("DELETE FROM github.connected_repository WHERE workspace_id=:workspace")
                 .param("workspace", scenario.workspace().getId())
                 .update();
 

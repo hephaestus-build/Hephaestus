@@ -16,30 +16,27 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import java.time.Instant;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    JdbcTemplate jdbc;
+
     @Autowired
     ReviewIntegrationData data;
 
@@ -51,15 +48,6 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ConnectionRepository connections;
-
-    @Autowired
-    RepositoryRepository repositories;
-
-    @Autowired
-    PullRequestRepository pulls;
-
-    @Autowired
-    RepositoryToMonitorRepository monitors;
 
     @Autowired
     ItemIndexService index;
@@ -145,35 +133,20 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
 
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
-        var repository = new Repository();
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        repository.setNativeId(scenario.item().getId());
-        repository.setName("pilot");
-        repository.setNameWithOwner(scenario.workspace().getWorkspaceSlug() + "/pilot");
-        repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setCreatedAt(Instant.now());
-        repository.setUpdatedAt(Instant.now());
-        repository = repositories.saveAndFlush(repository);
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                scenario.workspace(), connection.getId(), repository.getNameWithOwner(), repository.getNativeId()));
-        var pull = new PullRequest();
-        pull.setProviderId(Objects.requireNonNull(provider.getId()));
-        pull.setNativeId(scenario.item().getId());
-        pull.setRepository(repository);
-        pull.setNumber(7);
-        pull.setTitle("Retained pilot work");
-        pull.setState(Issue.State.OPEN);
-        pull.setCreatedAt(Instant.now());
-        pull.setUpdatedAt(Instant.now());
-        pull.setBaseRefName("main");
-        pull.setHeadRefName("topic");
-        pull.setHeadRefOid("a".repeat(40));
-        pull = pulls.saveAndFlush(pull);
+        long workspaceId = scenario.workspace().getId();
+        var place = StoredWorkFixtures.place(
+                jdbc,
+                provider,
+                scenario.workspace().getWorkspaceSlug() + "/pilot",
+                scenario.item().getId(),
+                "PUBLIC");
+        StoredWorkFixtures.connect(jdbc, workspaceId, connection.getId(), place);
+        var pull = StoredWorkFixtures.work(jdbc, place, true, 7, "Retained pilot work", null);
+        jdbc.update("UPDATE " + pull.table() + " SET base_sha = NULL WHERE id = ?", pull.id());
         var parent = index.importRoot(
-                new ItemRegistration(scenario.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null),
-                connection.getId());
-        var item = index.upsert(
-                new ItemRegistration(parent.workspaceId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId()));
+                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, place.id(), null), connection.getId());
+        var item =
+                index.upsert(new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pull.id(), parent.itemId()));
         String path = "/practices/items/" + item.itemId() + "/facts";
         get(path)
                 .expectStatus()
@@ -187,8 +160,7 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
-        pull.setBaseRefOid("b".repeat(40));
-        pulls.saveAndFlush(pull);
+        jdbc.update("UPDATE " + pull.table() + " SET base_sha = ? WHERE id = ?", "b".repeat(40), pull.id());
         get(path)
                 .expectStatus()
                 .isOk()

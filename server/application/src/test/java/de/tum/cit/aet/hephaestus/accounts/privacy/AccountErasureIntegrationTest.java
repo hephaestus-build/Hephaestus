@@ -2164,7 +2164,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         "UPDATE comment_placement SET state='WRITE_STARTED',write_started_at=CURRENT_TIMESTAMP WHERE owner_id=?",
                         fixture.feedbackId());
         long repository = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
                   html_url,visibility)
                 VALUES (6793,?,'repo','team/admitted-as-stopped',false,false,false,'https://example.com/repo',
                   'PUBLIC') RETURNING id
@@ -2177,7 +2177,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 transactions,
                 jdbc,
                 () -> jdbc.update(
-                        "INSERT INTO repository_collaborator(repository_id,user_id,permission)"
+                        "INSERT INTO github.repository_collaborator(repository_id,user_id,permission)"
                                 + " SELECT ?,id,'WRITE' FROM \"user\" WHERE provider_id=? AND native_id=42",
                         repository,
                         fixture.providerId()));
@@ -2198,14 +2198,16 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForObject(
-                        "SELECT (completed_json::jsonb)->'repository_collaborator'->>'count' FROM person_data_request"
+                        "SELECT (completed_json::jsonb)->'github.repository_collaborator'->>'count' FROM person_data_request"
                                 + " WHERE id=?",
                         String.class,
                         request))
                 .as("the request's own receipt counts the late row")
                 .isEqualTo("1");
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM repository_collaborator WHERE repository_id=?", Long.class, repository))
+                        "SELECT count(*) FROM github.repository_collaborator WHERE repository_id=?",
+                        Long.class,
+                        repository))
                 .isZero();
     }
 
@@ -2789,18 +2791,19 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 SELECT id,workspace_id,feedback_id,'PRESENT','NOTHING','PLANNED' FROM stored
                 """, work.getWorkspaceId(), work.getId());
         }
-        allStores.seedScm(target.getId(), Objects.requireNonNull(scm.getId()), 997000L);
+        allStores.seedGitLab(target.getId(), Objects.requireNonNull(scm.getId()), 997000L);
         var github = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() -> providers.saveAndFlush(
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
         var githubUser = users.saveAndFlush(TestUserFactory.createUser(4242L, "target-github", github));
         link(targetAccount, github, "4242", null);
-        allStores.seedScm(githubUser.getId(), Objects.requireNonNull(github.getId()), 998000L);
+        allStores.seedGitHub(githubUser.getId(), Objects.requireNonNull(github.getId()), 998000L);
         allStores.seedProviderEvent(firstWorkspace, 4242L, PersonErasureAllStoresFixture.CANARY);
         long readerConnection = WorkspaceTestFixtures.retainedSource(firstWorkspace);
-        allStores.seedResourceReader(
+        allStores.seedGitHubReader(
                 firstWorkspace, readerConnection, Objects.requireNonNull(github.getId()), 4242L, 998500L);
+        allStores.seedGitLabReader(firstWorkspace, readerConnection, Objects.requireNonNull(scm.getId()), 42L, 997500L);
         installation("all-stores-personal", "target-github", AccountType.USER);
         // GitHub App installations: the target's own that no admin adopted, the target's adopted one, a decision
         // that the target made as an admin, and another person's own.
@@ -2821,13 +2824,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 firstWorkspace, IntegrationKind.OUTLINE, new OutlineConfig(outline.getServerUrl(), "privacy-team")));
         allStores.seedOutline(firstWorkspace, Objects.requireNonNull(outlineConnection.getId()), outlineSubject);
         var otherSourceRows = new PersonErasureAllStoresFixture(jdbc, 995100L);
-        otherSourceRows.seedScm(other.getId(), Objects.requireNonNull(scm.getId()), 997400L);
+        otherSourceRows.seedGitLab(other.getId(), Objects.requireNonNull(scm.getId()), 997400L);
         var otherGitHub = users.saveAndFlush(TestUserFactory.createUser(8484L, "other-github", github));
         link(otherAccount, github, "8484", null);
-        otherSourceRows.seedScm(otherGitHub.getId(), Objects.requireNonNull(github.getId()), 998100L);
+        otherSourceRows.seedGitHub(otherGitHub.getId(), Objects.requireNonNull(github.getId()), 998100L);
         otherSourceRows.seedProviderEvent(firstWorkspace, 8484L, "other-github");
-        otherSourceRows.seedResourceReader(
+        otherSourceRows.seedGitHubReader(
                 firstWorkspace, readerConnection, Objects.requireNonNull(github.getId()), 8484L, 998600L);
+        otherSourceRows.seedGitLabReader(
+                firstWorkspace, readerConnection, Objects.requireNonNull(scm.getId()), 84L, 997600L);
         String otherOutlineSubject = "00000000-0000-4000-8000-000000000084";
         link(otherAccount, outline, otherOutlineSubject, null);
         otherSourceRows.seedOutline(
@@ -3018,10 +3023,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(outlineStores.path("outline_revision").get(0).path("author").asString())
                 .isEqualTo(outlineSubject);
         Set<String> nonPersonalProjections = Set.of(
-                "organization",
-                "team",
-                "team_repository_permission",
-                "repository",
                 "slack_monitored_channel",
                 "workspace_onboarding_settings",
                 // A frozen reply makes the erasure wait for Slack's delete, so this all-stores erasure holds none.
@@ -3062,15 +3063,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             assertThat(row.propertyNames()).containsExactlyInAnyOrder("workspace_id", "id", "created_at", "expires_at");
         });
         assertThat(export.path("stores").propertyNames()).doesNotContain("run_event", "artifact_dependency");
-        assertThat(export.path("stores").path("team_inherited_member"))
-                .extracting(row -> row.path("native_role").asString())
-                .containsExactly("DEVELOPER", "DEVELOPER");
-        for (String store : List.of("organization_membership", "team_membership")) {
-            assertThat(export.path("stores").path(store)).anySatisfy(row -> {
-                assertThat(row.path("native_role").asString()).isEqualTo("REPORTER");
-                assertThat(row.path("membership_origin").asString()).isEqualTo("INVITED");
-            });
-        }
+        assertThat(export.path("stores").path("gitlab.group_member"))
+                .extracting(row -> row.path("origin").asString())
+                .containsExactlyInAnyOrder("INHERITED", "INVITED");
         assertThat(counts.get("oauth_state_nonce")).isEqualTo(1L);
         assertThat(counts.get("client_session")).isEqualTo(1L);
         assertThat(counts.get("client_sign_in_handoff")).isEqualTo(1L);
@@ -3334,7 +3329,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         // row also removes the requester before the requester step runs.
         for (String store : List.of(
                 "review_occasion",
-                "requested_reviewer_requester",
+                "github.reviewer_requester",
+                "gitlab.reviewer_requester",
                 "review_item_copied_identity",
                 "feedback_copied_identity",
                 "identity_restriction",

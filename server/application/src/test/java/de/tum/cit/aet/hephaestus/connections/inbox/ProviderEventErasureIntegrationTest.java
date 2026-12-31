@@ -30,7 +30,8 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -104,7 +105,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     private ConnectedRepositoryRepository monitors;
 
     @Autowired
-    private RepositoryToMonitorRepository gitLabMonitors;
+    private ConnectedProjectRepository gitLabProjects;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -279,7 +280,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(race.secondWaited()).isFalse();
         assertThat(race.second()).isEqualTo(ConnectionErasures.Outcome.DONE);
         assertThat(race.first()).isFalse();
-        assertThat(gitLabMonitors.findByWorkspaceId(id)).isEmpty();
+        assertThat(gitLabProjects.findByWorkspaceId(id)).isEmpty();
     }
 
     private boolean finishWrite(Workspace workspace, long held, boolean namedStep) {
@@ -296,8 +297,11 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                                 attempt.claim("persist");
                                 throw new AssertionError("The handler reached its write");
                             }
-                            gitLabMonitors.saveAndFlush(
-                                    WorkspaceTestFixtures.repositoryMonitor(workspace, "late/project", 42));
+                            gitLabProjects.saveAndFlush(ConnectedProjectFixtures.connected(
+                                    Objects.requireNonNull(workspace.getId()),
+                                    WorkspaceTestFixtures.sourceId(workspace.getId()),
+                                    "late/project",
+                                    42));
                         })))
                 .isInstanceOf(ProviderEventFenceException.class)
                 .hasMessage("lease-lost");

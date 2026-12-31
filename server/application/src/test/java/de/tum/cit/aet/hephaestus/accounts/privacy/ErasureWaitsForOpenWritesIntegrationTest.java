@@ -125,7 +125,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
         personData.run(request);
 
-        assertComplete(request, "milestone", 1);
+        assertComplete(request, "github.milestone", 1);
         assertThat(erasedMilestone(milestone)).isTrue();
     }
 
@@ -235,8 +235,8 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
         personData.run(request);
 
-        assertComplete(request, "milestone", 1);
-        assertThat(count(request, "repository_collaborator")).isEqualTo("1");
+        assertComplete(request, "github.milestone", 1);
+        assertThat(count(request, "github.repository_collaborator")).isEqualTo("1");
         assertThat(count(request, "user")).isEqualTo("1");
         assertThat(erasedMilestone(milestone)).isTrue();
         assertThat(collaborations(repository)).isZero();
@@ -263,8 +263,8 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         personData.requestErasure(request, administrator(), false, false);
         personData.run(request);
 
-        assertComplete(request, "milestone", 1);
-        assertThat(count(request, "repository_collaborator")).isEqualTo("1");
+        assertComplete(request, "github.milestone", 1);
+        assertThat(count(request, "github.repository_collaborator")).isEqualTo("1");
         assertThat(erasedMilestone(milestone)).isTrue();
         assertThat(collaborations(repository)).isZero();
     }
@@ -510,21 +510,21 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         assertThat(erasedPeople.erased(provider, nativeId)).isFalse();
         writeMilestone(milestone, repository);
         jdbc.update(
-                "INSERT INTO repository_collaborator(repository_id,user_id,permission) VALUES (?,?,'WRITE')",
+                "INSERT INTO github.repository_collaborator(repository_id,user_id,permission) VALUES (?,?,'WRITE')",
                 repository,
                 userId());
     }
 
     private boolean erasedMilestone(long milestone) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT creator_id IS NULL AND title='Erased work' FROM milestone WHERE id=?",
+                "SELECT creator_id IS NULL AND title='Erased work' FROM github.milestone WHERE id=?",
                 Boolean.class,
                 milestone));
     }
 
     private long collaborations(long repository) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM repository_collaborator WHERE repository_id=?", Long.class, repository));
+                "SELECT count(*) FROM github.repository_collaborator WHERE repository_id=?", Long.class, repository));
     }
 
     private void passTheLimit(UUID request) {
@@ -580,7 +580,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
     private void writeMilestone(long id, long repository) {
         new SchemaRowSeeder(jdbc)
                 .insert(
-                        "milestone",
+                        "github.milestone",
                         Map.of(
                                 "id",
                                 id,
@@ -617,7 +617,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
     private long repository() {
         long id = nativeId();
         return Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
                   html_url,visibility)
                 VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
                 """, Long.class, id, provider, "team/open-writes-" + id));

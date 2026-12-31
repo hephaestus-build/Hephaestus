@@ -11,9 +11,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep;
@@ -104,7 +104,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         request.setSelectionsJson(mapper.writeValueAsString(Map.of(
                 "user",
                 new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of("id", Long.toString(userId))))),
-                "organization_membership",
+                "github.organization_member",
                 new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of(
                         "organization_id", Long.toString(frozenOrganization), "user_id", Long.toString(userId))))))));
         request.startErasure(null);
@@ -171,23 +171,23 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         long completedOrganization = organization();
         membership(completedOrganization, userId);
         long team = team();
-        jdbc.update("INSERT INTO team_membership(team_id,user_id,role) VALUES (?,?,'MEMBER')", team, userId);
+        jdbc.update("INSERT INTO github.team_member(team_id,user_id,role) VALUES (?,?,'MEMBER')", team, userId);
         long otherUser = restoredUser(nativeId());
         long otherOrganization = organization();
         membership(otherOrganization, otherUser);
         var request = new PersonDataRequest();
         request.setSelectionsJson(mapper.writeValueAsString(Map.of(
-                "organization_membership",
+                "github.organization_member",
                 new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of(
                         "organization_id", Long.toString(completedOrganization), "user_id", Long.toString(userId))))),
-                "team_membership",
+                "github.team_member",
                 new PersonDataSelection(List.of(new PersonDataSelection.RowKey(
                         Map.of("team_id", Long.toString(team), "user_id", Long.toString(userId))))))));
         request.startErasure(null);
         request.fail("STORE_ERASURE_FAILED");
         // The organization store's step ran and recorded its receipt; a racing sync restored the row afterwards.
         request.setCompletedJson(mapper.writeValueAsString(
-                Map.of("organization_membership", new PersonDataStoreReceipt(1, Instant.now(), null))));
+                Map.of("github.organization_member", new PersonDataStoreReceipt(1, Instant.now(), null))));
         requests.saveAndFlush(request);
         ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
         restrict(nativeId, request.getId());
@@ -199,7 +199,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
                 .as("a resumed pass skips the completed store, so the sweep repairs its restored row")
                 .isZero();
         assertThat(Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT count(*) FROM team_membership WHERE team_id=? AND user_id=?",
+                        "SELECT count(*) FROM github.team_member WHERE team_id=? AND user_id=?",
                         Long.class,
                         team,
                         userId)))
@@ -217,7 +217,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         long id = nativeId();
         new SchemaRowSeeder(jdbc)
                 .insert(
-                        "team",
+                        "github.team",
                         Map.of(
                                 "id",
                                 id,
@@ -252,7 +252,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         ErasureFixtures.pastTheOpenWrites(jdbc, requestId);
         restrict(nativeId, requestId);
         String frozen = mapper.writeValueAsString(Map.of(
-                "organization_membership",
+                "github.organization_member",
                 new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of(
                         "organization_id", Long.toString(lateOrganization), "user_id", Long.toString(userId)))))));
         var resumed = new CountDownLatch(1);
@@ -301,14 +301,14 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         long organization = organization();
         membership(organization, userId);
         long team = team();
-        String insert = "INSERT INTO team_inherited_member(team_id,user_id,native_role) VALUES (?,?,'DEVELOPER')";
+        String insert = "INSERT INTO github.team_member(team_id,user_id,role) VALUES (?,?,'MEMBER')";
         assertThat(jdbc.update(insert, team, userId)).isOne();
         restrict(nativeId, null);
 
         sweep.repairAll();
 
         assertThat(jdbc.queryForList(
-                        "SELECT user_id FROM team_inherited_member WHERE team_id=? AND user_id=?",
+                        "SELECT user_id FROM github.team_member WHERE team_id=? AND user_id=?",
                         Long.class,
                         team,
                         userId))
@@ -370,7 +370,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         restrict(nativeId, null);
         clock.advance(Duration.ofMinutes(20));
 
-        try (var _ = new RefusingTrigger("organization_membership", "DELETE", "user_id", userId)) {
+        try (var _ = new RefusingTrigger("github.organization_member", "DELETE", "user_id", userId)) {
             assertThatThrownBy(counted::repairAll)
                     .as("a pass that left a store unrepaired fails")
                     .isInstanceOf(IllegalStateException.class);
@@ -423,7 +423,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
 
     private void membership(long organization, long userId) {
         jdbc.update(
-                "INSERT INTO organization_membership(organization_id,user_id,role) VALUES (?,?,'MEMBER')",
+                "INSERT INTO github.organization_member(organization_id,user_id,role) VALUES (?,?,'MEMBER')",
                 organization,
                 userId);
     }
@@ -440,7 +440,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
 
     private long memberships(long organization, long userId) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM organization_membership WHERE organization_id=? AND user_id=?",
+                "SELECT count(*) FROM github.organization_member WHERE organization_id=? AND user_id=?",
                 Long.class,
                 organization,
                 userId));

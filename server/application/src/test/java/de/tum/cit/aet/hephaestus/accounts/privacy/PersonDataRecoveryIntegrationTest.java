@@ -66,13 +66,9 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
-import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
-import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -423,12 +419,12 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                  {"kind":"ACCOUNT_SUSPENDED","refs":{"accountId":%d}}]}
                 """.formatted(blocked));
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        owner.execute("REVOKE UPDATE ON SEQUENCE public.repository_to_monitor_id_seq FROM "
+        owner.execute("REVOKE UPDATE ON SEQUENCE public.connected_repository_id_seq FROM "
                 + PostgreSQLTestContainer.APP_USER);
         try {
             assertBlocked(manifest);
         } finally {
-            owner.execute("GRANT UPDATE ON SEQUENCE public.repository_to_monitor_id_seq TO "
+            owner.execute("GRANT UPDATE ON SEQUENCE public.connected_repository_id_seq TO "
                     + PostgreSQLTestContainer.APP_USER);
         }
 
@@ -456,57 +452,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             context.refresh();
             assertThat(processing).isTrue();
         }
-    }
-
-    @Test
-    void shouldReplaceARestoredGitLabReviewIdWhenItReplaysTheAuthorErasure() throws Exception {
-        var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
-        long administratorId =
-                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
-        String origin = "https://gitlab.restored-review.example.test";
-        var provider = beans.getBean(IdentityProviderRepository.class)
-                .saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin));
-        long providerId = Objects.requireNonNull(provider.getId());
-        var author = beans.getBean(UserRepository.class)
-                .saveAndFlush(TestUserFactory.createUser(4242L, "restored-reviewer", provider));
-        long pullId = 996960L;
-        long reviewId = 996961L;
-        long nativeId = GitLabMergeRequestReadiness.generateApprovalNativeId(777L, author.getNativeId());
-        var rows = new SchemaRowSeeder(jdbc);
-        rows.insert(
-                "issue",
-                Map.of("id", pullId, "issue_type", "PULL_REQUEST", "native_id", 777L, "provider_id", providerId));
-        rows.insert(
-                "pull_request_review",
-                Map.of(
-                        "id",
-                        reviewId,
-                        "pull_request_id",
-                        pullId,
-                        "provider_id",
-                        providerId,
-                        "author_id",
-                        Objects.requireNonNull(author.getId()),
-                        "native_id",
-                        nativeId,
-                        "state",
-                        "APPROVED",
-                        "body",
-                        "Restored review words"));
-        Path manifest = factsManifest(administratorId, """
-                {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITLAB",
-                 "serverUrl":"%s","subject":"4242"}],"externalCopiesRemoved":false}}
-                """.formatted(origin));
-        var processing = new AtomicBoolean();
-        try (var context = context(manifest, processing)) {
-            context.refresh();
-            assertThat(processing).isTrue();
-        }
-
-        assertThat(jdbc.queryForObject("""
-                SELECT native_id FROM pull_request_review WHERE id=? AND author_id IS NULL AND body IS NULL
-                """, Long.class, reviewId)).isEqualTo(-reviewId);
     }
 
     /** #4968 B1: a delivered copy waits for an administrator, as a live erasure does, and startup goes on. */

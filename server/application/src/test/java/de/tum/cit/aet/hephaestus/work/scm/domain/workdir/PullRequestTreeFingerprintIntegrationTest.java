@@ -7,18 +7,16 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Objects;
+import java.util.Map;
 import java.util.Set;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.Constants;
@@ -39,15 +37,6 @@ class PullRequestTreeFingerprintIntegrationTest extends BaseIntegrationTest {
     ReviewLookupData lookup;
 
     @Autowired
-    IssueRepository issues;
-
-    @Autowired
-    RepositoryRepository repositories;
-
-    @Autowired
-    RepositoryToMonitorRepository monitors;
-
-    @Autowired
     ProductItemQuery items;
 
     @Autowired
@@ -56,22 +45,16 @@ class PullRequestTreeFingerprintIntegrationTest extends BaseIntegrationTest {
     @TempDir
     Path root;
 
-    private record Scope(ReviewIntegrationData.Scenario scenario, ItemRef item, Repository repository) {
+    private record Scope(ItemRef item, Work work) {
         RepositoryKey key() {
-            return new RepositoryKey(item.workspaceId(), repository.getId());
+            return new RepositoryKey(item.workspaceId(), work.place().id());
         }
     }
 
     private Scope scope(IdentityProviderType provider) {
         var scenario = data.scenario();
-        var item = lookup.work(scenario.workspace(), provider, true);
-        var repository = Objects.requireNonNull(issues.findById(Objects.requireNonNull(item.sourceId()))
-                .orElseThrow()
-                .getRepository());
-        return new Scope(
-                scenario,
-                item,
-                repositories.findByIdWithOrganization(repository.getId()).orElseThrow());
+        var mirrored = lookup.mirror(scenario.workspace(), provider, true);
+        return new Scope(lookup.register(scenario.workspace(), mirrored), mirrored.work());
     }
 
     @ParameterizedTest
@@ -96,11 +79,7 @@ class PullRequestTreeFingerprintIntegrationTest extends BaseIntegrationTest {
             var worker = mirror("worker");
             worker.manager().ensureRepository(scope.key(), upstreamPath.toUri().toString(), null);
             var kind = RepositoryTreeContentSource.KIND;
-            jdbc.update(
-                    "UPDATE issue SET head_ref_oid=?, base_ref_oid=? WHERE id=?",
-                    head,
-                    base,
-                    scope.item().sourceId());
+            StoredWorkFixtures.change(jdbc, scope.work(), Map.of("head_sha", head, "base_sha", base));
             try (var capture = worker.snapshots().readTreeSnapshot(scope.key(), head, base)) {
                 String captured = SourceFingerprint.git(kind, GitTreeSnapshots.treeIdentity(head, base));
                 var otherHost = mirror("other-host").manager();

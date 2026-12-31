@@ -41,7 +41,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(current().getItemTool()).isEqualTo("GITLAB");
 
         assertThat(jdbc.update(
-                        "DELETE FROM issue WHERE id=(SELECT source_id FROM item WHERE workspace_id=? AND id=?)",
+                        "DELETE FROM gitlab.merge_request WHERE id=(SELECT source_id FROM item WHERE workspace_id=? AND id=?)",
                         workspace.getId(),
                         itemId))
                 .isOne();

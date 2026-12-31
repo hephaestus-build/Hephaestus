@@ -136,17 +136,17 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void seedWork() {
-        var gitlab = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://recorded-reads.example.test"));
+        var github = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITHUB, "https://recorded-reads.example.test"));
         // Other tests register the same Slack.
         transactions.executeWithoutResult(status -> providers.registerSourceInstance("SLACK", "https://slack.com"));
         var slack = providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseThrow();
-        provider = Objects.requireNonNull(gitlab.getId());
-        target = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(42L, "target", gitlab))
+        provider = Objects.requireNonNull(github.getId());
+        target = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(42L, "target", github))
                 .getId());
-        other = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(84L, "other", gitlab))
+        other = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(84L, "other", github))
                 .getId());
         person = List.of(
                 new PersonIdentity(provider, "42", null),
@@ -168,7 +168,9 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
             var rows = new SchemaRowSeeder(jdbc);
             for (long repository : List.of(PERSONS_REPOSITORY, COLLEAGUES_REPOSITORY)) {
                 boolean persons = repository == PERSONS_REPOSITORY;
-                rows.insert("repository", Map.of("id", repository, "native_id", repository, "provider_id", provider));
+                rows.insert(
+                        "github.repository",
+                        Map.of("id", repository, "native_id", repository, "provider_id", provider));
                 rows.insert(
                         "git_commit",
                         Map.of(
@@ -191,7 +193,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                     PULL_REQUEST_OF_AN_ERASED_CO_AUTHOR,
                     PULL_REQUEST_THAT_THE_PERSON_COMMITTED))
                 rows.insert(
-                        "issue",
+                        issue < PULL_REQUEST_OF_THE_PERSONS_COMMIT ? "github.issue" : "github.pull_request",
                         Map.of(
                                 "id",
                                 issue,
@@ -204,14 +206,12 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                                 NOT_STORED,
                                 "number",
                                 (int) (issue % 100),
-                                "issue_type",
-                                issue < PULL_REQUEST_OF_THE_PERSONS_COMMIT ? "ISSUE" : "PULL_REQUEST",
                                 "state",
                                 "OPEN",
                                 "author_id",
                                 issue == PERSONS_ISSUE ? target : other));
             rows.insert(
-                    "issue_comment",
+                    "github.comment",
                     Map.of(
                             "id",
                             ISSUE_WITH_A_COMMENT_OF_THE_PERSON,
@@ -236,7 +236,8 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                                 NOT_STORED,
                                 "sha",
                                 Long.toString(pullRequest).concat("c".repeat(34))));
-                rows.insert("commit_pull_request", Map.of("commit_id", pullRequest, "pull_request_id", pullRequest));
+                rows.insert(
+                        "github.pull_request_commit", Map.of("commit_id", pullRequest, "pull_request_id", pullRequest));
             }
             jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", other, PULL_REQUEST_OF_AN_ERASED_CO_AUTHOR);
             rows.insert(
@@ -249,7 +250,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                             "email",
                             "co@author.test"));
             rows.insert(
-                    "repository",
+                    "github.repository",
                     Map.of(
                             "id",
                             REPOSITORY_OF_AN_UNLINKED_COMMIT,
@@ -312,7 +313,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
         fetched("a colleague's issue", peopleOn(COLLEAGUES_ISSUE));
         fetched("an issue with a comment of the person", peopleOn(ISSUE_WITH_A_COMMENT_OF_THE_PERSON));
         // GitHub or GitLab deletes the comment after the read, so nothing else links the issue to the person.
-        jdbc.update("DELETE FROM issue_comment WHERE id = ?", ISSUE_WITH_A_COMMENT_OF_THE_PERSON);
+        jdbc.update("DELETE FROM github.comment WHERE id = ?", ISSUE_WITH_A_COMMENT_OF_THE_PERSON);
         fetched("a pull request with a commit of the person", peopleOn(PULL_REQUEST_OF_THE_PERSONS_COMMIT));
         fetched("a pull request with a commit of a colleague", peopleOn(PULL_REQUEST_OF_A_COLLEAGUES_COMMIT));
         fetched("a pull request that the person committed", peopleOn(PULL_REQUEST_THAT_THE_PERSON_COMMITTED));

@@ -282,7 +282,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldResolveAssignedRequestedAndCommitRelatedSourcesByStableUserKeys() {
-        var provider = provider(IdentityProviderType.GITLAB);
+        var provider = provider(IdentityProviderType.GITHUB);
         var target = user(provider, 42);
         var other = user(provider, 84);
         var seed = new SchemaRowSeeder(jdbc);
@@ -290,7 +290,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         long workspaceId = Objects.requireNonNull(workspace.getId());
         long repositoryId = 995201L;
         seed.insert(
-                "repository",
+                "github.repository",
                 Map.of(
                         "id",
                         repositoryId,
@@ -310,19 +310,19 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         "workspace_id",
                         workspaceId,
                         "kind",
-                        "GITLAB",
+                        "GITHUB",
                         "state",
                         "ACTIVE",
-                        "gitlab_group_id",
+                        "github_installation_id",
                         42L,
                         "server_url",
                         provider.getServerUrl(),
                         "origin",
                         ScmOrigin.of(provider.getServerUrl()).orElseThrow(),
                         "config",
-                        "{\"mode\":\"GITLAB\"}"));
+                        "{\"mode\":\"GITHUB_APP\",\"enabledStreams\":[]}"));
         seed.insert(
-                "repository_to_monitor",
+                "github.connected_repository",
                 Map.of(
                         "id",
                         995201L,
@@ -330,6 +330,8 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         repositoryId,
                         "workspace_id",
                         workspaceId,
+                        "name_with_owner",
+                        "other/source-repository",
                         "generated_paths",
                         "[]",
                         "provider_id",
@@ -348,32 +350,20 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                     repositoryId,
                     "author_id",
                     other.getId(),
-                    "issue_type",
-                    "PULL_REQUEST",
                     "number",
                     sourceId,
                     "state",
                     "OPEN"));
             source.putAll(Map.of(
-                    "is_draft",
-                    false,
-                    "is_merged",
-                    false,
-                    "commits",
-                    0,
-                    "additions",
-                    0,
-                    "deletions",
-                    0,
-                    "changed_files",
-                    0));
-            seed.insert("issue", source);
+                    "draft", false, "merged", false, "commits", 0, "additions", 0, "deletions", 0, "changed_files", 0));
+            seed.insert("github.pull_request", source);
         }
-        jdbc.update("INSERT INTO issue_assignee(issue_id,user_id) VALUES (?,?)", 995202L, target.getId());
         jdbc.update(
-                "INSERT INTO pull_request_requested_reviewers(pull_request_id,user_id) VALUES" + " (?,?)",
-                995203L,
+                "INSERT INTO github.pull_request_assignee(pull_request_id,user_id) VALUES (?,?)",
+                995202L,
                 target.getId());
+        jdbc.update(
+                "INSERT INTO github.requested_reviewer(pull_request_id,user_id) VALUES (?,?)", 995203L, target.getId());
         seed.insert(
                 "git_commit",
                 Map.of(
@@ -387,7 +377,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         other.getId(),
                         "committer_id",
                         target.getId()));
-        jdbc.update("INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", 995206L, 995204L);
+        jdbc.update("INSERT INTO github.pull_request_commit(commit_id,pull_request_id) VALUES (?,?)", 995206L, 995204L);
         for (var contributor : Map.of("COMMITTER", target, "AUTHOR", other).entrySet())
             jdbc.update(
                     "INSERT INTO commit_contributor(commit_id,user_id,role,name,email,ordinal) VALUES (?,?,?,?,?,0)",
@@ -397,7 +387,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                     " " + contributor.getKey() + " In Git ",
                     contributor.getKey() + "@example.com");
         seed.insert(
-                "pull_request_review_thread",
+                "github.review_thread",
                 Map.of(
                         "id",
                         995209L,
@@ -464,14 +454,6 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         assertThat(personData.get(request.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(users.findById(other.getId()).orElseThrow().getLogin()).doesNotStartWith("erased:");
-        jdbc.update("DELETE FROM commit_pull_request WHERE commit_id=?", 995206L);
-        jdbc.update("DELETE FROM git_commit WHERE id=?", 995206L);
-        jdbc.update("DELETE FROM issue_assignee WHERE issue_id=?", 995202L);
-        jdbc.update("DELETE FROM pull_request_requested_reviewers WHERE pull_request_id=?", 995203L);
-        jdbc.update("DELETE FROM pull_request_review_thread WHERE id=?", 995209L);
-        jdbc.update("DELETE FROM issue WHERE repository_id=?", repositoryId);
-        jdbc.update("DELETE FROM repository_to_monitor WHERE native_id=?", repositoryId);
-        jdbc.update("DELETE FROM repository WHERE id=?", repositoryId);
     }
 
     @Test

@@ -365,10 +365,10 @@ class StoppedEvidenceImportTest {
                 CREATE TEMP TABLE item(workspace_id bigint,id bigint,source_id bigint,connection_id bigint,source_tool text,removed_at timestamptz);
                 CREATE TEMP VIEW item_source AS SELECT id AS item_id,workspace_id,connection_id FROM item WHERE connection_id IS NOT NULL;
                 CREATE TEMP TABLE connection(workspace_id bigint,id bigint,kind text,origin text);
-                CREATE TEMP TABLE repository(id bigint,native_id bigint,provider_id bigint);
-                CREATE TEMP TABLE repository_to_monitor(workspace_id bigint,native_id bigint,connection_id bigint);
-                INSERT INTO repository VALUES(3,123,61);
-                INSERT INTO repository_to_monitor VALUES(7,123,18),(7,123,19),(8,123,28);
+                CREATE TEMP TABLE github.repository(id bigint,native_id bigint,provider_id bigint);
+                CREATE TEMP TABLE github.connected_repository(workspace_id bigint,native_id bigint,connection_id bigint);
+                INSERT INTO github.repository VALUES(3,123,61);
+                INSERT INTO github.connected_repository VALUES(7,123,18),(7,123,19),(8,123,28);
                 CREATE TEMP TABLE identity_provider_view(id bigint,type text,server_url text);
                 CREATE TEMP TABLE identity(account_id bigint,provider_id bigint,provider_user_key text,provider_team_id text);
                 CREATE TEMP TABLE calibration_capture(workspace_id bigint,id uuid,account_id bigint,item_id bigint,item_version text,digest text,captured_at timestamptz,expires_at timestamptz,dependencies jsonb);

@@ -188,12 +188,8 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
     }
 
     protected ConnectedRepository registerRepositoryToMonitor(String fullName) {
-        ConnectedRepository monitor = new ConnectedRepository();
-        monitor.setNameWithOwner(fullName);
-        monitor.setNativeId(fixtureService.getRepositoryInfo(fullName).databaseId());
-        monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
-        return repositoryToMonitorRepository.save(monitor);
+        return repositoryToMonitorRepository.save(ConnectedRepositoryFixtures.connectedRepository(
+                workspace, fullName, fixtureService.getRepositoryInfo(fullName).databaseId()));
     }
 
     protected ConnectedRepository registerRepositoryToMonitor(GitHubTestFixtureService.CreatedRepository repository) {

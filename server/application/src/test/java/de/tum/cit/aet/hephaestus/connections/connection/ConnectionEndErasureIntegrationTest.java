@@ -21,13 +21,14 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Duration;
 import java.time.Instant;
@@ -88,10 +89,10 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository identityProviders;
 
     @Autowired
-    private RepositoryRepository repositories;
+    private ProjectRepository storedProjects;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedProjectRepository projects;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -104,7 +105,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
 
     private Scenario scenario;
     private Workspace workspace;
-    private long repository;
+    private Place project;
     private UUID result;
     private UUID feedback;
 
@@ -114,7 +115,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         scenario = data.scenario();
         workspace = scenario.workspace();
         WorkspaceTestFixtures.connectGitLab(connections, workspace, GITLAB);
-        repository = monitoredRepository();
+        connectProject();
         scenario = importedWork(connection(IntegrationKind.GITLAB));
         result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)))
                 .getId();
@@ -138,8 +139,8 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         var peer = new Connection(ws, IntegrationKind.GITLAB, new GitLabConfig(GITLAB, 43L, null));
         ConnectionFixtures.reachState(peer, ConnectionState.ACTIVE);
         connections.saveAndFlush(peer);
-        monitors.save(WorkspaceTestFixtures.repositoryMonitor(workspace, peer.getId(), "group/project", 9001L));
-        var root = new ItemRegistration(ws, new ItemKind("scm.repository"), repository, null);
+        StoredWorkFixtures.connect(jdbc, ws, peer.getId(), project);
+        var root = new ItemRegistration(ws, new ItemKind("scm.repository"), project.id(), null);
         long firstRoot = items.importRoot(root, first.getId()).itemId();
         long peerRoot = items.importRoot(root, peer.getId()).itemId();
         var other = importedWork(peer);
@@ -174,10 +175,10 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                         .orElseThrow()
                         .getState())
                 .isEqualTo(ConnectionState.ACTIVE);
-        assertThat(monitors.findByWorkspaceId(ws))
+        assertThat(projects.findAllByWorkspaceId(ws))
                 .singleElement()
                 .satisfies(monitor -> assertThat(monitor.getConnectionId()).isEqualTo(peer.getId()));
-        assertThat(repositories.findById(repository)).isPresent();
+        assertThat(storedProjects.findById(project.id())).isPresent();
         assertThat(jdbc.queryForList(
                         "SELECT id FROM item WHERE workspace_id=? AND id IN (?,?) AND removed_at IS NULL",
                         Long.class,
@@ -334,8 +335,8 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM result WHERE id = ?", result)).isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", feedback))
                 .isZero();
-        assertThat(monitors.findByWorkspaceId(workspace.getId())).hasSize(1);
-        assertThat(repositories.findById(repository)).isPresent();
+        assertThat(projects.findAllByWorkspaceId(workspace.getId())).hasSize(1);
+        assertThat(storedProjects.findById(project.id())).isPresent();
         assertThat(connection(IntegrationKind.GITLAB).getEraseAfter()).isEqualTo(ended.getEraseAfter());
         assertThat(erasuresOf(ended)).isZero();
     }
@@ -344,8 +345,8 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         var stored = connection(IntegrationKind.GITLAB);
         assertThat(stored.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(stored.getEraseAfter()).isNull();
-        assertThat(monitors.findByWorkspaceId(workspace.getId())).isEmpty();
-        assertThat(repositories.findById(repository)).isEmpty();
+        assertThat(projects.findAllByWorkspaceId(workspace.getId())).isEmpty();
+        assertThat(storedProjects.findById(project.id())).isEmpty();
         assertThat(count("SELECT count(*) FROM result WHERE id = ?", result)).isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", feedback))
                 .isZero();
@@ -376,23 +377,12 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
     }
 
-    private long monitoredRepository() {
+    private void connectProject() {
         var provider = identityProviders
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, GITLAB)
                 .orElseGet(() -> identityProviders.save(new IdentityProvider(IdentityProviderType.GITLAB, GITLAB)));
-        var project = new Repository();
-        project.setNativeId(9001L);
-        project.setName("project");
-        project.setNameWithOwner("group/project");
-        project.setHtmlUrl(GITLAB + "/group/project");
-        project.setVisibility(Repository.Visibility.PRIVATE);
-        project.setDefaultBranch("main");
-        project.setCreatedAt(Instant.now());
-        project.setUpdatedAt(Instant.now());
-        project.setProviderId(Objects.requireNonNull(provider.getId()));
-        var saved = repositories.save(project);
-        monitors.save(WorkspaceTestFixtures.repositoryMonitor(workspace, "group/project", 9001L));
-        return Objects.requireNonNull(saved.getId());
+        project = StoredWorkFixtures.place(jdbc, provider, "group/project", 9001L, "PRIVATE");
+        StoredWorkFixtures.connect(jdbc, workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), project);
     }
 
     private UUID feedbackOn(UUID basis) {

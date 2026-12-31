@@ -208,7 +208,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 .definition();
         var scenario = monitored.of(data.scenario(practice.definition()));
         jdbc.update(
-                "UPDATE issue SET base_ref_oid=?, head_ref_oid=?, title=?, body='' WHERE id=?",
+                "UPDATE github.pull_request SET base_sha=?, head_sha=?, title=?, body='' WHERE id=?",
                 change.base(),
                 change.head(),
                 change.title(),
@@ -342,7 +342,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                     .isEmpty();
             assertThatThrownBy(() -> history.events(reader, run, null, 1)).isInstanceOf(EntityNotFoundException.class);
             jdbc.update(
-                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(),"
+                    "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(),"
                             + " public_observation_at=now(), "
                             + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                     workspace);
@@ -393,7 +393,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
             assertThat(detail.outcomes()).isEmpty();
             assertThat(detail.runs()).isEmpty();
             jdbc.update(
-                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(),"
+                    "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(),"
                             + " public_observation_at=now(), "
                             + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                     workspace);

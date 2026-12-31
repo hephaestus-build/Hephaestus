@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -99,8 +100,13 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
@@ -109,16 +115,12 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -232,7 +234,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private ConnectionStrategies strategies;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
@@ -274,7 +276,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private IdentityProviderRepository identityProviders;
 
     @Autowired
-    private RepositoryRepository repositories;
+    private ProjectRepository projects;
+
+    @Autowired
+    private ConnectedProjectRepository connectedProjects;
 
     @Autowired
     private SyncTargetProvider syncTargets;
@@ -348,11 +353,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         github.setCredentials(new AppInstallationCredential(installationId, "app"), credentials);
         ConnectionFixtures.reachState(github, ConnectionState.ACTIVE);
         connection = connections.save(github);
-        var monitor = new RepositoryToMonitor();
-        monitor.setNativeId(1L);
-        monitor.setNameWithOwner(workspace.getAccountLogin() + "/restore-erase");
-        monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
+        var monitor = connectedRepository(workspace, workspace.getAccountLogin() + "/restore-erase", 1L);
         monitors.save(monitor);
     }
 
@@ -1725,7 +1726,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldUnindexARepositoryOnlyForTheWorkspaceThatRemovedItWhenAnotherWorkspaceMonitorsItToo() throws Exception {
         var removing = gitLabWorkspace();
         var keeping = gitLabWorkspace();
-        var repository = gitLabRepository(removing.getAccountLogin() + "/shared-" + System.nanoTime());
+        var repository = gitLabProject(removing.getAccountLogin() + "/shared-" + System.nanoTime());
         long removingMonitor = monitorAndIndex(removing, repository);
         monitorAndIndex(keeping, repository);
         String manifest = """
@@ -1752,31 +1753,30 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldStopAndRemoveAgainAGitLabProjectThatTheRestoreHoldsNoStopFor() throws Exception {
         var gitLabWorkspace = gitLabWorkspace();
-        var gitLab = gitLabRepository(gitLabWorkspace.getAccountLogin() + "/restored-project");
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                gitLabWorkspace, gitLab.getNameWithOwner(), gitLab.getNativeId()));
+        var gitLab = gitLabProject(gitLabWorkspace.getAccountLogin() + "/restored-project");
+        connectProject(gitLabWorkspace, gitLab);
         UUID receipt = UUID.randomUUID();
         String manifest = stoppedProjectRemoved(
-                receipt, gitLabWorkspace, gitLab.getId(), gitLab.getNativeId(), above(JournalIdSequence.ITEM));
-        assertThat(gitLabStops(gitLabWorkspace).excludes(gitLab.getNativeId())).isFalse();
+                receipt, gitLabWorkspace, gitLab.id(), gitLab.nativeId(), above(JournalIdSequence.ITEM));
+        assertThat(gitLabStops(gitLabWorkspace).excludes(gitLab.nativeId())).isFalse();
 
         recover(manifest);
 
-        assertThat(gitLabStops(gitLabWorkspace).excludes(gitLab.getNativeId()))
+        assertThat(gitLabStops(gitLabWorkspace).excludes(gitLab.nativeId()))
                 .as("the project is stopped, so a sync does not add it again")
                 .isTrue();
-        assertThat(gitLabStops(gitLabWorkspace).receipt(gitLab.getNativeId()))
+        assertThat(gitLabStops(gitLabWorkspace).receipt(gitLab.nativeId()))
                 .as("the removal spent the receipt")
                 .isEmpty();
-        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNativeId(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         gitLabWorkspace.getId(),
                         WorkspaceTestFixtures.sourceId(gitLabWorkspace.getId()),
-                        gitLab.getNativeId()))
+                        gitLab.nativeId()))
                 .isEmpty();
-        assertThat(repositories.findById(gitLab.getId())).isEmpty();
+        assertThat(projects.findById(gitLab.id())).isEmpty();
         // The same manifest is safe after a restart.
         recover(manifest);
-        assertThat(gitLabStops(gitLabWorkspace).excludes(gitLab.getNativeId())).isTrue();
+        assertThat(gitLabStops(gitLabWorkspace).excludes(gitLab.nativeId())).isTrue();
     }
 
     @Test
@@ -1787,30 +1787,30 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var ended = new Connection(workspaceId, IntegrationKind.GITLAB, new GitLabConfig(GITLAB_URL, 73L, null));
         ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
         long peer = connections.saveAndFlush(ended).getId();
-        var project = gitLabRepository(restored.getAccountLogin() + "/shared-project");
+        var project = gitLabProject(restored.getAccountLogin() + "/shared-project");
         long monitor = monitorAndIndex(restored, project);
-        long item = items.findOnConnection(workspaceId, owner, ScmItemEvents.REPOSITORY.value(), project.getId())
+        long item = items.findOnConnection(workspaceId, owner, ScmItemEvents.REPOSITORY.value(), project.id())
                 .orElseThrow()
                 .itemId();
         long kept = items.importRoot(
-                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null), peer)
+                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.id(), null), peer)
                 .itemId();
         UUID receipt = UUID.randomUUID();
 
         // Without the item, a later reader listing could make the restored monitor usable again.
         String ambiguous = stoppedProjectRemoved(
-                receipt, restored, project.getId(), project.getNativeId(), above(JournalIdSequence.ITEM));
+                receipt, restored, project.id(), project.nativeId(), above(JournalIdSequence.ITEM));
         assertThatThrownBy(() -> recover(ambiguous)).hasStackTraceContaining("ERASURE_INCOMPLETE");
-        assertThat(monitors.findById(monitor)).isPresent();
+        assertThat(connectedProjects.findById(monitor)).isPresent();
 
-        String manifest = stoppedProjectRemoved(receipt, restored, project.getId(), project.getNativeId(), item);
+        String manifest = stoppedProjectRemoved(receipt, restored, project.id(), project.nativeId(), item);
         for (int attempt = 0; attempt < 2; attempt++) {
             var events = recovering(manifest);
             assertThat(completionValue(events, "person_data.recovery.repository_stops.skipped"))
                     .isEqualTo(0);
-            assertThat(monitors.findById(monitor)).isEmpty();
+            assertThat(connectedProjects.findById(monitor)).isEmpty();
             assertThat(items.find(workspaceId, item).orElseThrow().removed()).isTrue();
-            assertThat(gitLabStops(restored).excludes(project.getNativeId())).isTrue();
+            assertThat(gitLabStops(restored).excludes(project.nativeId())).isTrue();
             assertThat(items.find(workspaceId, kept).orElseThrow().removed()).isFalse();
             assertThat(stoppedProjects(workspaceId, peer)).isEmpty();
         }
@@ -1824,7 +1824,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long absentRepository = above(JournalIdSequence.REPOSITORY);
         String manifest = stoppedProjectRemoved(
                 UUID.randomUUID(), gitLabWorkspace, absentRepository, nativeId, above(JournalIdSequence.ITEM));
-        assertThat(repositories.findById(absentRepository)).isEmpty();
+        assertThat(projects.findById(absentRepository)).isEmpty();
         assertThat(gitLabStops(gitLabWorkspace).excludes(nativeId)).isFalse();
 
         recover(manifest);
@@ -3334,19 +3334,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         identityProviders.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, GITLAB_URL)));
     }
 
-    private Repository gitLabRepository(String nameWithOwner) {
-        IdentityProvider provider = gitLabProvider();
-        var repository = new Repository();
-        repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        repository.setName(nameWithOwner.substring(nameWithOwner.lastIndexOf('/') + 1));
-        repository.setNameWithOwner(nameWithOwner);
-        repository.setHtmlUrl(GITLAB_URL + "/" + nameWithOwner);
-        repository.setDefaultBranch("main");
-        repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setCreatedAt(Instant.now());
-        repository.setUpdatedAt(Instant.now());
-        return repositories.saveAndFlush(repository);
+    private Place gitLabProject(String path) {
+        return StoredWorkFixtures.place(
+                jdbc, gitLabProvider(), path, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), "PUBLIC");
     }
 
     /** A workspace of its own: the test's workspace already holds its one active source-control connection. */
@@ -3370,22 +3360,25 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 """.formatted(receipt, gitLabWorkspace.getId(), repositoryId, itemId, nativeId);
     }
 
-    /** Monitors the repository in the workspace and indexes it, as the live monitor list does. */
-    private long monitorAndIndex(Workspace gitLabWorkspace, Repository repository) {
-        var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                gitLabWorkspace, repository.getNameWithOwner(), repository.getNativeId()));
-        syncTargets.reconcileSyncTargetIdentity(
-                monitor.getId(), repository.getNativeId(), repository.getNameWithOwner());
-        return monitor.getId();
+    /** Connects the project to the workspace and indexes it, as the live list does. */
+    private long monitorAndIndex(Workspace gitLabWorkspace, Place project) {
+        long connected = connectProject(gitLabWorkspace, project);
+        syncTargets.reconcileSyncTargetIdentity(connected, project.nativeId(), project.path());
+        return connected;
     }
 
-    private boolean repositoryItemActive(Workspace gitLabWorkspace, Repository repository) {
+    private long connectProject(Workspace gitLabWorkspace, Place project) {
+        return StoredWorkFixtures.connect(
+                jdbc, gitLabWorkspace.getId(), WorkspaceTestFixtures.sourceId(gitLabWorkspace.getId()), project);
+    }
+
+    private boolean repositoryItemActive(Workspace gitLabWorkspace, Place project) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT removed_at IS NULL FROM item WHERE workspace_id = ? AND kind = 'scm.repository'"
                         + " AND source_id = ?",
                 Boolean.class,
                 gitLabWorkspace.getId(),
-                repository.getId()));
+                project.id()));
     }
 
     /** An account that the restored identity link ties to the Slack user in the test's Slack team. */

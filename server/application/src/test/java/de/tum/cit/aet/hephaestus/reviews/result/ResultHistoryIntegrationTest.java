@@ -50,14 +50,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
@@ -97,9 +97,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ItemRepository itemRows;
-
-    @Autowired
-    IssueRepository issues;
 
     @MockitoSpyBean
     ProductItemQuery productItems;
@@ -636,10 +633,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
     void shouldReportADifferentStoredWorkVersionWhenOnlyTheDescriptionChanged() {
         var work = monitoredPullRequest();
         var recorded = data.result(work, ResultOutcome.NOT_MET, Instant.now(), Instant.now(), storedVersion(work));
-        var pull = issues.findById(Objects.requireNonNull(work.item().getSourceId()))
-                .orElseThrow();
-        pull.setBody("Description that now explains why");
-        issues.saveAndFlush(pull);
+        describe(Objects.requireNonNull(work.item().getSourceId()), "Description that now explains why");
         assertThat(storedVersion(work)).isNotEqualTo(recorded.getRevision());
         assertStoredWorkVersion(recorded, "DIFFERENT");
     }
@@ -750,12 +744,19 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         assertOpenProblem(recorded, 1);
 
         var item = itemRows.findById(recorded.getItemId()).orElseThrow();
-        var pull = issues.findById(Objects.requireNonNull(item.getSourceId())).orElseThrow();
-        pull.setBody("The revised description explains the changed work.");
-        issues.saveAndFlush(pull);
+        describe(Objects.requireNonNull(item.getSourceId()), "The revised description explains the changed work.");
 
         assertCurrentness(recorded, Currentness.STALE);
         assertOpenProblem(recorded, 0);
+    }
+
+    private void describe(long work, String description) {
+        String table = StoredWorkFixtures.workTable(jdbc, work);
+        jdbc.update(
+                "UPDATE " + table + " SET " + (table.startsWith("github.") ? "body" : "description")
+                        + " = ? WHERE id = ?",
+                description,
+                work);
     }
 
     /** A result on monitored work whose captured sources still match the stored work. */

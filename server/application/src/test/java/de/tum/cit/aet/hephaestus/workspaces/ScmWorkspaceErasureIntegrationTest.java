@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -17,18 +18,21 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.Gi
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
@@ -45,8 +49,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -85,7 +87,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private RepositoryToMonitorRepository repositoryToMonitorRepository;
+    private ConnectedRepositoryRepository repositoryToMonitorRepository;
 
     @Autowired
     private RepositoryMonitors monitorCommands;
@@ -161,7 +163,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         }
 
         var monitorId = jdbcTemplate.queryForObject(
-                "SELECT id FROM repository_to_monitor WHERE workspace_id=? AND native_id=9001",
+                "SELECT id FROM github.connected_repository WHERE workspace_id=? AND native_id=9001",
                 Long.class,
                 departingWorkspace);
         if (purge) workspaceLifecycleService.purgeWorkspace(tenantA.getWorkspaceSlug());
@@ -304,7 +306,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("shared issue");
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantB.getId()))
                 .singleElement()
-                .extracting(RepositoryToMonitor::getNameWithOwner)
+                .extracting(ConnectedRepository::getNameWithOwner)
                 .isEqualTo(SHARED_REPO);
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
@@ -404,32 +406,30 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         IdentityProvider gitLab = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, server)
                 .orElseGet(() -> gitProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, server)));
-        jdbcTemplate.update(
-                "UPDATE repository SET provider_id = ? WHERE name_with_owner IN (?, ?)",
-                gitLab.getId(),
-                EXCLUSIVE_REPO,
-                SHARED_REPO);
+        var shared = StoredWorkFixtures.place(jdbcTemplate, gitLab, SHARED_REPO, 9101L, "PRIVATE");
+        var exclusive = StoredWorkFixtures.place(jdbcTemplate, gitLab, EXCLUSIVE_REPO, 9102L, "PRIVATE");
         for (var tenant : List.of(tenantA, tenantB)) {
             clearMonitors(tenant.getId());
             var previous = source(tenant);
             ConnectionFixtures.reachState(previous, ConnectionState.DISCONNECTED);
             connectionRepository.saveAndFlush(previous);
             WorkspaceTestFixtures.connectGitLab(connectionRepository, tenant, server);
-            persistMonitor(
-                    tenant,
-                    repositoryRepository.findByNameWithOwner(SHARED_REPO).orElseThrow());
+            StoredWorkFixtures.connect(
+                    jdbcTemplate, tenant.getId(), WorkspaceTestFixtures.sourceId(tenant.getId()), shared);
         }
-        persistMonitor(
-                tenantA,
-                repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO).orElseThrow());
+        StoredWorkFixtures.connect(
+                jdbcTemplate, tenantA.getId(), WorkspaceTestFixtures.sourceId(tenantA.getId()), exclusive);
 
         disconnect(tenantA);
 
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
-                .isEmpty();
-        assertThat(repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO)).isEmpty();
-        // Still cross-tenant safe on the GitLab path.
-        assertThat(repositoryRepository.findByNameWithOwner(SHARED_REPO)).isPresent();
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT workspace_id FROM gitlab.connected_project WHERE native_id IN (9101, 9102)",
+                        Long.class))
+                .containsExactly(tenantB.getId());
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT id FROM gitlab.project WHERE id IN (?, ?)", Long.class, shared.id(), exclusive.id()))
+                .as("another workspace still takes the shared project")
+                .containsExactly(shared.id());
     }
 
     @Test
@@ -571,8 +571,8 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void persistMonitor(Workspace workspace, Repository repository) {
-        repositoryToMonitorRepository.save(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        repositoryToMonitorRepository.save(
+                connectedRepository(workspace, repository.getNameWithOwner(), repository.getNativeId()));
     }
 
     private Connection source(Workspace tenant) {

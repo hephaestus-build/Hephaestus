@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,9 +33,6 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Value("${hephaestus.integration.github.webhook-secret-previous}")
     private String retiredKey;
-
-    @Autowired
-    private RepositoryRepository repositories;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -91,9 +87,8 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     Change change(Connection connection) {
         String owner = Objects.requireNonNull(workspace(connection).getAccountLogin());
         long nativeId = Long.parseLong(Objects.requireNonNull(connection.getProviderAccountId()));
-        return MilestoneChange.inRepository(
+        return MilestoneChange.inPlace(
                 jdbc,
-                repositories,
                 IdentityProviderFixtures.gitHub(providers),
                 nativeId,
                 owner + "/app",

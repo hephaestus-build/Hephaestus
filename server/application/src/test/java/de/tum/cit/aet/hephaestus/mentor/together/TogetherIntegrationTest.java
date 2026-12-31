@@ -240,7 +240,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void openTheRepository() {
         assertThat(jdbc.update("""
-                UPDATE repository_to_monitor SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
+                UPDATE github.connected_repository SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
                     proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
                     public_observation_at = statement_timestamp(), %s
                 WHERE workspace_id = ?
@@ -249,7 +249,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void closeTheRepository() {
         assertThat(jdbc.update("""
-                UPDATE repository_to_monitor SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',
+                UPDATE github.connected_repository SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',
                     proof_reason = 'LISTING_INCOMPLETE', repository_visibility_confirmed_at = NULL,
                     public_observation_at = NULL
                 WHERE workspace_id = ?

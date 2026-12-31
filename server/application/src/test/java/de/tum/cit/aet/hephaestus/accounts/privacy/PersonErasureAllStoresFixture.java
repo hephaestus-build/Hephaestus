@@ -1174,9 +1174,9 @@ final class PersonErasureAllStoresFixture {
         }
     }
 
-    void seedScm(long user, long provider, long base) {
+    void seedGitHub(long user, long provider, long base) {
         row(
-                "organization",
+                "github.organization",
                 "id",
                 base,
                 "native_id",
@@ -1186,7 +1186,7 @@ final class PersonErasureAllStoresFixture {
                 "login",
                 "shared-organization-" + base);
         row(
-                "team",
+                "github.team",
                 "id",
                 base + 1,
                 "native_id",
@@ -1198,7 +1198,7 @@ final class PersonErasureAllStoresFixture {
                 "slug",
                 "shared-team-" + base);
         row(
-                "repository",
+                "github.repository",
                 "id",
                 base + 2,
                 "native_id",
@@ -1209,35 +1209,12 @@ final class PersonErasureAllStoresFixture {
                 base,
                 "name_with_owner",
                 "shared/repository-" + base);
+        row("github.organization_member", "organization_id", base, "user_id", user, "role", "MEMBER");
+        row("github.team_member", "team_id", base + 1, "user_id", user, "role", "MEMBER");
+        row("github.team_repository", "team_id", base + 1, "repository_id", base + 2, "permission", "READ");
+        row("github.repository_collaborator", "repository_id", base + 2, "user_id", user, "permission", "READ");
         row(
-                "organization_membership",
-                "organization_id",
-                base,
-                "user_id",
-                user,
-                "role",
-                "MEMBER",
-                "native_role",
-                "REPORTER",
-                "membership_origin",
-                "INVITED");
-        row("team_inherited_member", "team_id", base + 1, "user_id", user, "native_role", "DEVELOPER");
-        row(
-                "team_membership",
-                "team_id",
-                base + 1,
-                "user_id",
-                user,
-                "role",
-                "MEMBER",
-                "native_role",
-                "REPORTER",
-                "membership_origin",
-                "INVITED");
-        row("team_repository_permission", "team_id", base + 1, "repository_id", base + 2, "permission", "READ");
-        row("repository_collaborator", "repository_id", base + 2, "user_id", user, "permission", "READ");
-        row(
-                "milestone",
+                "github.milestone",
                 "id",
                 base + 3,
                 "native_id",
@@ -1257,7 +1234,7 @@ final class PersonErasureAllStoresFixture {
                 "description",
                 CANARY);
         row(
-                "issue",
+                "github.pull_request",
                 "id",
                 base + 4,
                 "native_id",
@@ -1266,8 +1243,6 @@ final class PersonErasureAllStoresFixture {
                 provider,
                 "repository_id",
                 base + 2,
-                "issue_type",
-                "PULL_REQUEST",
                 "author_id",
                 user,
                 "merged_by_id",
@@ -1282,11 +1257,34 @@ final class PersonErasureAllStoresFixture {
                 CANARY,
                 "body",
                 CANARY);
-        row("issue_assignee", "issue_id", base + 4, "user_id", user);
-        row("pull_request_requested_reviewers", "pull_request_id", base + 4, "user_id", user, "requested_by_id", user);
-        row("pull_request_requested_team", "pull_request_id", base + 4, "team_id", base + 1, "requested_by_id", user);
         row(
-                "issue_comment",
+                "github.issue",
+                "id",
+                base + 10,
+                "native_id",
+                base + 10,
+                "provider_id",
+                provider,
+                "repository_id",
+                base + 2,
+                "author_id",
+                user,
+                "closed_by_id",
+                user,
+                "number",
+                2,
+                "state",
+                "OPEN",
+                "title",
+                CANARY,
+                "body",
+                CANARY);
+        row("github.issue_assignee", "issue_id", base + 10, "user_id", user);
+        row("github.pull_request_assignee", "pull_request_id", base + 4, "user_id", user);
+        row("github.requested_reviewer", "pull_request_id", base + 4, "user_id", user, "requested_by_id", user);
+        row("github.requested_team", "pull_request_id", base + 4, "team_id", base + 1, "requested_by_id", user);
+        row(
+                "github.comment",
                 "id",
                 base + 5,
                 "native_id",
@@ -1294,13 +1292,13 @@ final class PersonErasureAllStoresFixture {
                 "provider_id",
                 provider,
                 "issue_id",
-                base + 4,
+                base + 10,
                 "author_id",
                 user,
                 "body",
                 CANARY);
         row(
-                "pull_request_review",
+                "github.review",
                 "id",
                 base + 6,
                 "native_id",
@@ -1316,7 +1314,7 @@ final class PersonErasureAllStoresFixture {
                 "body",
                 CANARY);
         row(
-                "pull_request_review_thread",
+                "github.review_thread",
                 "id",
                 base + 7,
                 "native_id",
@@ -1330,7 +1328,7 @@ final class PersonErasureAllStoresFixture {
                 "state",
                 "RESOLVED");
         row(
-                "pull_request_review_comment",
+                "github.review_comment",
                 "id",
                 base + 8,
                 "native_id",
@@ -1347,6 +1345,142 @@ final class PersonErasureAllStoresFixture {
                 user,
                 "body",
                 CANARY);
+        seedCommits(user, base);
+    }
+
+    void seedGitLab(long user, long provider, long base) {
+        row(
+                "gitlab.group",
+                "id",
+                base,
+                "native_id",
+                base,
+                "provider_id",
+                provider,
+                "full_path",
+                "shared-group-" + base);
+        for (String origin : List.of("INHERITED", "INVITED"))
+            row("gitlab.group_member", "group_id", base, "user_id", user, "origin", origin, "access_level", "REPORTER");
+        row(
+                "gitlab.project",
+                "id",
+                base + 2,
+                "native_id",
+                base + 2,
+                "provider_id",
+                provider,
+                "group_id",
+                base,
+                "path_with_namespace",
+                "shared-group-" + base + "/project");
+        row("gitlab.project_member", "project_id", base + 2, "user_id", user, "origin", "DIRECT");
+        row(
+                "gitlab.milestone",
+                "id",
+                base + 3,
+                "native_id",
+                base + 3,
+                "provider_id",
+                provider,
+                "project_id",
+                base + 2,
+                "creator_id",
+                user,
+                "title",
+                CANARY,
+                "description",
+                CANARY,
+                "web_url",
+                CANARY);
+        row(
+                "gitlab.issue",
+                "id",
+                base + 10,
+                "native_id",
+                base + 10,
+                "provider_id",
+                provider,
+                "project_id",
+                base + 2,
+                "iid",
+                1,
+                "state",
+                "closed",
+                "author_id",
+                user,
+                "closed_by_id",
+                user,
+                "title",
+                CANARY,
+                "description",
+                CANARY,
+                "web_url",
+                CANARY);
+        row(
+                "gitlab.merge_request",
+                "id",
+                base + 4,
+                "native_id",
+                base + 4,
+                "provider_id",
+                provider,
+                "project_id",
+                base + 2,
+                "iid",
+                1,
+                "state",
+                "merged",
+                "author_id",
+                user,
+                "closed_by_id",
+                user,
+                "merge_user_id",
+                user,
+                "title",
+                CANARY,
+                "description",
+                CANARY,
+                "web_url",
+                CANARY);
+        row("gitlab.issue_assignee", "issue_id", base + 10, "user_id", user);
+        row("gitlab.merge_request_assignee", "merge_request_id", base + 4, "user_id", user);
+        row("gitlab.reviewer", "merge_request_id", base + 4, "user_id", user, "requested_by_id", user);
+        row("gitlab.approval", "id", base + 6, "merge_request_id", base + 4, "user_id", user);
+        row(
+                "gitlab.discussion",
+                "id",
+                base + 7,
+                "native_id",
+                "discussion-" + base,
+                "provider_id",
+                provider,
+                "merge_request_id",
+                base + 4,
+                "resolved_by_id",
+                user,
+                "resolved",
+                true);
+        row(
+                "gitlab.note",
+                "id",
+                base + 8,
+                "native_id",
+                base + 8,
+                "provider_id",
+                provider,
+                "merge_request_id",
+                base + 4,
+                "discussion_id",
+                base + 7,
+                "author_id",
+                user,
+                "body",
+                CANARY);
+        seedCommits(user, base);
+    }
+
+    /** Commits of the repository {@code base + 2}, which every tool stores in the same tables. */
+    private void seedCommits(long user, long base) {
         row(
                 "git_commit",
                 "id",
@@ -1413,9 +1547,9 @@ final class PersonErasureAllStoresFixture {
     }
 
     /** A monitored repository of the workspace whose last listing names the person as a reader. */
-    void seedResourceReader(long workspace, long connection, long provider, long readerNativeId, long base) {
+    void seedGitHubReader(long workspace, long connection, long provider, long readerNativeId, long base) {
         row(
-                "repository_to_monitor",
+                "github.connected_repository",
                 "id",
                 base,
                 "workspace_id",
@@ -1431,10 +1565,40 @@ final class PersonErasureAllStoresFixture {
                 "generated_paths",
                 "[]");
         row(
-                "resource_reader",
+                "github.repository_access",
                 "workspace_id",
                 workspace,
-                "repository_to_monitor_id",
+                "connected_repository_id",
+                base,
+                "provider_id",
+                provider,
+                "reader_native_id",
+                readerNativeId);
+    }
+
+    /** A connected project of the workspace whose last listing names the person as a reader. */
+    void seedGitLabReader(long workspace, long connection, long provider, long readerNativeId, long base) {
+        row(
+                "gitlab.connected_project",
+                "id",
+                base,
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "provider_id",
+                provider,
+                "path_with_namespace",
+                "readers/project-" + base,
+                "native_id",
+                base,
+                "generated_paths",
+                "[]");
+        row(
+                "gitlab.project_access",
+                "workspace_id",
+                workspace,
+                "connected_project_id",
                 base,
                 "provider_id",
                 provider,

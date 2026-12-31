@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermissionsException;
@@ -231,12 +231,13 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
 
         assertThat(second.get(30, SECONDS)).isNull();
         assertThat(jdbc.queryForList(
-                        "SELECT id FROM organization WHERE native_id = ? AND provider_id = ?",
+                        "SELECT id FROM github.organization WHERE native_id = ? AND provider_id = ?",
                         Long.class,
                         nativeId,
                         providerId))
                 .containsExactly(firstId.get());
-        assertThat(jdbc.queryForObject("SELECT login FROM organization WHERE id = ?", String.class, firstId.get()))
+        assertThat(jdbc.queryForObject(
+                        "SELECT login FROM github.organization WHERE id = ?", String.class, firstId.get()))
                 .isEqualTo("second-login");
     }
 

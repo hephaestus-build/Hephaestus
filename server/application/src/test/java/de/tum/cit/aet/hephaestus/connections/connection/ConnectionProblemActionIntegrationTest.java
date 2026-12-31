@@ -18,9 +18,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
@@ -73,7 +72,7 @@ class ConnectionProblemActionIntegrationTest extends OfferedToolsIntegrationTest
     private ConnectionProblemService connectionProblemService;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedProjectRepository projects;
 
     private Workspace workspace;
 
@@ -183,12 +182,8 @@ class ConnectionProblemActionIntegrationTest extends OfferedToolsIntegrationTest
     }
 
     private void monitor(Connection owner, String name, long nativeId) {
-        var monitor = new RepositoryToMonitor();
-        monitor.setWorkspaceId(owner.getWorkspaceId());
-        WorkspaceTestFixtures.bindMonitor(monitor, owner.getId());
-        monitor.setNameWithOwner(name);
-        monitor.setNativeId(nativeId);
-        monitors.saveAndFlush(monitor);
+        projects.saveAndFlush(
+                ConnectedProjectFixtures.connected(owner.getWorkspaceId(), owner.getId(), name, nativeId));
     }
 
     /** The one request that each action stands for. */
