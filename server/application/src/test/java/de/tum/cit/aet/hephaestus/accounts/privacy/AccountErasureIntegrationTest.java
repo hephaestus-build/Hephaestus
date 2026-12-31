@@ -2902,7 +2902,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         eq(session + "/erase"),
                         any());
 
-        allStores.assertNoPersonalContentOrReferences(subject, mapper);
+        allStores.assertNoPersonalContentOrReferences(subject.account(), mapper);
         assertThat(ownerJdbc.queryForList("""
                 SELECT reason FROM review_target WHERE workspace_id=? AND review_id=? AND person_account_id=?
                     AND closure IS NULL AND closure_digest IS NULL AND closed_at IS NOT NULL
