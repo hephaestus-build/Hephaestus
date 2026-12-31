@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.calibration.cases;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -13,6 +15,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -244,5 +247,38 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(casesToEraseFor(second)).containsExactly(work.caseId());
         assertThat(casesToEraseFor(first)).containsExactly(work.caseId());
+    }
+
+    /** The person deletes their own account. The account row stays without a name, so no foreign key does this work. */
+    @Test
+    void shouldLeaveNothingOfAPersonInTestCasesWhenTheirAccountIsDeleted(@Autowired AccountService service) {
+        var account = accounts.findById(second).orElseThrow();
+        var answer = new Expectations.Answer(version, ResultOutcome.MET, "The issue has it.", 0);
+        var own = new Expectations.Key(
+                savedCase(new Scenario(scenario.workspace(), account, scenario.practice(), scenario.item())),
+                work.practiceId(),
+                null,
+                null);
+        var aboutThem = new Expectations.Key(savedCase(scenario), work.practiceId(), second, "AUTHOR");
+        expectations.write(workspace, second, own, answer);
+        expectations.write(workspace, first, aboutThem, answer);
+        expectations.write(workspace, first, work, answer);
+
+        service.softDelete(second);
+
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(
+                        () -> assertThat(accounts.findById(second).orElseThrow().getStatus())
+                                .isEqualTo(Account.Status.DELETED));
+        assertThat(owner.queryForList("SELECT id FROM calibration_capture WHERE workspace_id=?", UUID.class, workspace))
+                .containsExactly(work.caseId());
+        assertThat(expectations.ofCases(workspace, List.of(own.caseId(), aboutThem.caseId(), work.caseId())))
+                .containsOnlyKeys(work.caseId())
+                .hasEntrySatisfying(
+                        work.caseId(),
+                        kept -> assertThat(kept).singleElement().satisfies(row -> {
+                            assertThat(row.why()).isEqualTo("The issue has it.");
+                            assertThat(row.changedBy()).isEqualTo(first);
+                        }));
     }
 }
