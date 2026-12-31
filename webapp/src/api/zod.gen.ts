@@ -10158,6 +10158,8 @@ export const zWorkOverviewBucket = z.object({
 	start: z.iso.date().pipe(z.coerce.date()),
 });
 
+export const zWorkOverviewBucketSize = z.enum(["DAY", "WEEK"]);
+
 export const zWorkOverviewMissing = z.enum(["UNAVAILABLE", "INCOMPLETE", "NO_ACCESS"]);
 
 /**
@@ -10170,7 +10172,7 @@ export const zWorkOverviewCount = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.optional(),
-	bucket: zWorkOverviewBucket,
+	bucket: zWorkOverviewBucketSize,
 	buckets: z.array(zWorkOverviewBucket).optional(),
 	key: z.string(),
 	missing: zWorkOverviewMissing.optional(),

@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO.WorkCountGroupDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkOverviewDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkOverviewDTO.Bucket;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkOverviewDTO.BucketSize;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkOverviewDTO.Missing;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkOverviewDTO.WorkOverviewBucketDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkOverviewDTO.WorkOverviewCountDTO;
@@ -177,7 +177,7 @@ class WorkOverview {
                 total,
                 reason,
                 before,
-                daily ? Bucket.DAY : Bucket.WEEK,
+                daily ? BucketSize.DAY : BucketSize.WEEK,
                 total == null || numbers == null ? null : buckets(starts, numbers),
                 query.with("type", type).with("event", counted.measure()).text());
     }
