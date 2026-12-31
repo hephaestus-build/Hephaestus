@@ -6,6 +6,7 @@ import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.io.Serializable;
@@ -23,6 +24,7 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         name = "send_intent",
+        indexes = @Index(name = "idx_send_intent_settled_by", columnList = "settled_by"),
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uk_send_intent_key",
