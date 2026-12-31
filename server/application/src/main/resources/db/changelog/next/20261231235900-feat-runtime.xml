@@ -116,9 +116,9 @@ BEGIN
         JOIN public.review v ON (v.workspace_id, v.id) = (m.workspace_id, m.review_id)
         WHERE v.kind <> 'SCAN' AND v.item_kind NOT IN ('scm.repository', 'scm.file')
           AND jsonb_typeof(m.detail->'custody') IS DISTINCT FROM 'object'
-          AND EXISTS (SELECT FROM public.result s
+          AND (v.origin = 'TRIAL' AND v.report IS NOT NULL OR EXISTS (SELECT FROM public.result s
               WHERE (s.workspace_id, s.review_id, s.practice_id, s.item_id)
-                  = (m.workspace_id, m.review_id, m.practice_id, m.item_id))) sizes
+                  = (m.workspace_id, m.review_id, m.practice_id, m.item_id)))) sizes
     WHERE size > 8192;
     IF too_large > 0 THEN
         RAISE EXCEPTION 'The upgrade cannot keep whose words some reviews copied (review_item: %, largest: % bytes, limit: 8192). It changed nothing. Restore the verified database backup from before the upgrade, start the previous release and report these numbers.', too_large, largest;
@@ -2732,8 +2732,11 @@ WITH used AS NOT MATERIALIZED (
     FROM receipts r
     WHERE (r.workspace_id, r.job_id) = (m.workspace_id, m.job_id)
       AND jsonb_typeof(m.detail->'custody') IS DISTINCT FROM 'object'
-      AND EXISTS (SELECT FROM public.result s
+      -- A trial has no result: its answers are in its report.
+      AND (EXISTS (SELECT FROM public.result s
           WHERE (s.workspace_id, s.review_id, s.practice_id, s.item_id) = (m.workspace_id, m.review_id, m.practice_id, m.item_id))
+        OR EXISTS (SELECT FROM public.review v
+          WHERE (v.workspace_id, v.id) = (m.workspace_id, m.review_id) AND v.origin = 'TRIAL' AND v.report IS NOT NULL))
     RETURNING m.workspace_id, m.review_id, m.practice_id, m.item_id, m.job_id
 )
 -- An erasure of a writer or of a named person deleted such a result. It still does, so nobody is only named.

@@ -5,6 +5,7 @@
 -- Review 16 has no result left: it still says when it recorded its first one. Problem 34 has a blank identity.
 -- The receipts of jobs 71 and 72 say whose words reviews 9 and 10 copied. One of job 71 never ended, one of job 72 is erased.
 -- A comment about problem 34 stands on the work. Only the receipt of job 71 says whose words result 19 copied.
+-- The receipt of job 75 says whose words trial 13 copied, and the trial has no record of its own.
 -- Job 73 of review 11 has no receipt. A comment about its problem 32 stands on the work.
 -- A release that has the change set stores problems by item. It has nothing to convert, so it gets no rows.
 CREATE FUNCTION pg_temp.put(target text, record jsonb) RETURNS void LANGUAGE plpgsql AS $$
@@ -71,7 +72,7 @@ BEGIN
                 "developerId": 981703, "outcome": "MET"}]}'::jsonb END));
         PERFORM pg_temp.put('review_practice', base || jsonb_build_object('review_id', pg_temp.key(n), 'practice_id', 981704,
             'practice_version_id', 981705, 'status', 'DONE', 'level', 'ITEM', 'about', 'AUTHOR'));
-        IF n < 12 THEN
+        IF n < 12 OR n = 13 THEN
             PERFORM pg_temp.put('agent_run', base || jsonb_build_object('id', pg_temp.key(n + 72), 'kind', 'REVIEW',
                 'band', 'BATCH', 'concurrency_key', 'result-rows:' || n, 'state', 'ENDED', 'lease_epoch', 1,
                 'stop_reason', 'COMPLETED', 'started_at', now(), 'ended_at', now()));
@@ -81,7 +82,7 @@ BEGIN
                 'config_snapshot', '{}'::jsonb));
         END IF;
         PERFORM pg_temp.put('review_item', reviewed || jsonb_build_object('review_id', pg_temp.key(n), 'practice_id', 981704,
-            'item_version', revision, 'job_id', CASE WHEN n < 12 THEN pg_temp.key(n + 62) END));
+            'item_version', revision, 'job_id', CASE WHEN n < 12 OR n = 13 THEN pg_temp.key(n + 62) END));
     END LOOP;
     INSERT INTO person_evidence_copy (id, workspace_id, job_id, state, payload)
     VALUES (pg_temp.key(91), 981700, pg_temp.key(71), 'READY', jsonb_build_object('dependencies', 'COMPLETE',
@@ -92,7 +93,9 @@ BEGIN
             'identities', jsonb_build_array(pg_temp.person('unfinished', NULL)))),
         (pg_temp.key(93), 981700, pg_temp.key(72), 'READY', jsonb_build_object('dependencies', 'COMPLETE',
             'identities', jsonb_build_array(pg_temp.person('named', NULL)))),
-        (pg_temp.key(94), 981700, pg_temp.key(72), 'ERASED', '{}');
+        (pg_temp.key(94), 981700, pg_temp.key(72), 'ERASED', '{}'),
+        (pg_temp.key(95), 981700, pg_temp.key(75), 'READY', jsonb_build_object('dependencies', 'COMPLETE',
+            'identities', jsonb_build_array(pg_temp.person('quoted', NULL))));
 
     -- No new result can have the version of the first releases, so the row goes in without the guard.
     PERFORM set_config('session_replication_role', 'replica', true);
