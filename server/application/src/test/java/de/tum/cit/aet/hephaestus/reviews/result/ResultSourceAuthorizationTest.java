@@ -210,11 +210,14 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     }
 
     @Test
-    void unknownCustodyAndSuppressedProducerAreUnavailable() {
+    void unknownCustodyAndAResultThatAnErasureHoldsAreUnavailable() {
         assertThat(authorization.authorized(
                         result.facts(), new HistoryCustody(false, false, List.of(), List.of(), List.of()), purpose))
                 .isFalse();
-        when(removals.held(Removals.Held.REVIEW_JOB, Set.of(job))).thenReturn(Set.of(job));
+        assertThat(authorization.authorized(result.facts(), receipt(List.of()), purpose))
+                .isTrue();
+        // The erasure already deleted the rows that name the people, so the custody names nobody.
+        when(removals.held(Removals.Held.RESULT, List.of(result.getId()))).thenReturn(Set.of(result.getId()));
         assertThat(authorization.authorized(result.facts(), receipt(List.of()), purpose))
                 .isFalse();
     }
@@ -328,7 +331,6 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         NO_RECORD,
         INCOMPLETE,
         REFUSED,
-        HELD_JOB,
         REMOVED_PERSON,
         DELETED_ACCOUNT,
         MAKER_WITHOUT_AI,
@@ -355,9 +357,6 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         Mockito.lenient()
                 .when(removals.isRemoved(8, "native-7", null))
                 .thenReturn(refusal == JobRefusal.REMOVED_PERSON);
-        Mockito.lenient()
-                .when(removals.held(Removals.Held.REVIEW_JOB, Set.of(other)))
-                .thenReturn(refusal == JobRefusal.HELD_JOB ? Set.of(other) : Set.of());
         Mockito.lenient()
                 .when(source.partlyErased(any()))
                 .thenReturn(refusal == JobRefusal.ERASED_AUTHOR ? Set.of(item) : Set.of());
@@ -664,7 +663,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         when(accounts.find(7))
                 .thenReturn(Optional.of(
                         new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
-        when(removals.held(Removals.Held.REVIEW_JOB, Set.of(job))).thenReturn(Set.of(job));
+        when(removals.held(Removals.Held.RESULT, List.of(history.getId()))).thenReturn(Set.of(history.getId()));
         assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
     }
@@ -749,10 +748,6 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         when(itemRows.activeRepositoryIds(1, 9)).thenReturn(List.of(2L));
         assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isTrue();
 
-        var copiedJob = UUID.randomUUID();
-        recorded(history, new HistoryCustody(false, false, List.of(), List.of(), List.of(copiedJob)));
-        when(removals.held(Removals.Held.REVIEW_JOB, Set.of(copiedJob))).thenReturn(Set.of(copiedJob));
-        assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isFalse();
         recorded(history, new HistoryCustody(false, true, List.of(), List.of(), List.of()));
         assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isFalse();
     }
@@ -935,9 +930,10 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
 
         var admitted = authorization.permitsAll(1, facts(rows), purpose);
         var checks = authorization.checkAll(1, facts(rows), purpose);
-        // The reads of many rows read the items and the capture jobs at once, not one by one.
+        // The reads of many rows read the items and the held results at once, not one by one.
         verify(items, never()).find(eq(1L), anyLong());
-        verify(removals, never()).held(eq(Removals.Held.REVIEW_JOB), argThat(jobs -> jobs.size() == 1));
+        verify(removals, times(2)).held(eq(Removals.Held.RESULT), argThat(ids -> ids.size() > 1));
+        verify(removals, never()).held(eq(Removals.Held.RESULT), argThat(ids -> ids.size() == 1));
 
         assertThat(admitted)
                 .isEqualTo(rows.stream()
@@ -979,16 +975,14 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
 
     /**
      * Rows with complete custody, each refused by one fence or admitted, beside each other in one read. A single check
-     * and a read of many find the same custody, items, people, accounts, jobs and repositories.
+     * and a read of many find the same custody, items, people, accounts and repositories.
      */
     private final class Batch {
         // Declared first: each row below records its custody here as it is built.
         private final Map<UUID, ReviewItem> retained = new HashMap<>();
-        final UUID suppressedJob = UUID.randomUUID();
         final Result permitted = row(2, custody(List.of(copy("native-7")), List.of(9L)));
         final Result alsoPermitted = row(2, custody(List.of(copy("native-7")), List.of(9L)));
-        final Result jobSuppressed =
-                row(2, new HistoryCustody(true, false, List.of(copy("native-7")), List.of(9L), List.of(suppressedJob)));
+        final Result heldByAnErasure = row(2, custody(List.of(copy("native-7")), List.of(9L)));
         final Result personSuppressed = row(2, custody(List.of(copy("native-8")), List.of()));
         final Result accountSuppressed = row(2, custody(List.of(copy("native-9")), List.of()));
         final Result quotesNoAi = row(2, custody(List.of(copy("native-10")), List.of()));
@@ -1032,10 +1026,10 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
             Mockito.lenient().when(removals.isRemoved(8, "native-8", null)).thenReturn(true);
             Mockito.lenient().when(removals.removedAccounts(Set.of(9L))).thenReturn(Set.of(9L));
             Mockito.lenient()
-                    .when(removals.held(eq(Removals.Held.REVIEW_JOB), any()))
+                    .when(removals.held(eq(Removals.Held.RESULT), any()))
                     .thenAnswer(call -> {
-                        Collection<UUID> jobs = call.getArgument(1);
-                        return jobs.contains(suppressedJob) ? Set.of(suppressedJob) : Set.of();
+                        Collection<UUID> ids = call.getArgument(1);
+                        return ids.contains(heldByAnErasure.getId()) ? Set.of(heldByAnErasure.getId()) : Set.of();
                     });
             // Custody is retained on each row's assignment, in whichever workspace the row is read.
             Mockito.lenient()
@@ -1057,7 +1051,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
             return List.of(
                     permitted,
                     alsoPermitted,
-                    jobSuppressed,
+                    heldByAnErasure,
                     personSuppressed,
                     accountSuppressed,
                     quotesNoAi,
