@@ -8,10 +8,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRecordDeletions;
 import de.tum.cit.aet.hephaestus.mentor.export.MentorAccountErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional
 public class MentorProfileRemovalAdapter implements MentorAccountErasure, RestoredRecordDeletions {
+    private static final String RECORD = "recordId";
+    private static final String JOINED = "joinedIds";
+
     private final LearningGoalRepository goals;
     private final FeedbackPreferenceRepository preferences;
     private final OwnNoteRepository notes;
@@ -31,10 +34,15 @@ public class MentorProfileRemovalAdapter implements MentorAccountErasure, Restor
     private final OwnerScope owners;
     private final PrivacyJournal journal;
 
-    /** After a restore, the same record is deleted again, and with it each record that it took in. */
+    /**
+     * One fact names the record and each record that it took in. Thus no part of the deletion is confirmed before the
+     * others, and a restore deletes all of them again.
+     */
     public void record(UUID id, UUID... joined) {
-        Stream.concat(Stream.of(id), Stream.of(joined))
-                .forEach(one -> journal.record(one, PrivacyJournalKind.RECORD_DELETED, Map.of("recordId", one)));
+        journal.record(
+                id,
+                PrivacyJournalKind.RECORD_DELETED,
+                joined.length == 0 ? Map.of(RECORD, id) : Map.of(RECORD, id, JOINED, List.of(joined)));
     }
 
     /**
@@ -46,7 +54,8 @@ public class MentorProfileRemovalAdapter implements MentorAccountErasure, Restor
     }
 
     public boolean contains(UUID id) {
-        return journal.confirmIfRecorded(id, PrivacyJournalKind.RECORD_DELETED, Map.of("recordId", id));
+        return journal.confirmIfRecorded(id, PrivacyJournalKind.RECORD_DELETED, Map.of(RECORD, id))
+                || journal.confirmIfRecorded(null, PrivacyJournalKind.RECORD_DELETED, Map.of(JOINED, List.of(id)));
     }
 
     @Override

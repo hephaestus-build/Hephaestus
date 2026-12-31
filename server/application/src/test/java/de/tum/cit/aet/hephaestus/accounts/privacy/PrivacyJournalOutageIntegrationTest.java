@@ -130,6 +130,43 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Test
+    void shouldConfirmTheDeletionOfAMergedNoteOnlyWithEachNoteThatItTookIn() {
+        long account =
+                Objects.requireNonNull(persistAccount("Merged note requester").getId());
+        var note = UUID.randomUUID();
+        var joined = UUID.randomUUID();
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(account);
+            jdbc.update("""
+                INSERT INTO own_note (id, account_id, text, revision, joined_ids)
+                VALUES (?, ?, 'Private words of two accounts', 1, ARRAY[?]::uuid[])
+                """, note, account, joined);
+        });
+
+        // The retry comes before the background shipping, for the note and for the one that it took in.
+        when(bucket.store(any(), any())).thenReturn(false);
+        expectJournalPending(deleteNote(account, note));
+        expectJournalPending(deleteNote(account, note));
+        expectJournalPending(deleteNote(account, joined));
+
+        when(bucket.store(any(), any())).thenReturn(true);
+        deleteNote(account, joined).expectStatus().isOk().expectBody(Void.class);
+        assertThat(jdbc.queryForList("""
+                SELECT shipped_at IS NOT NULL AND entry_id = ? AND refs->'joinedIds' = jsonb_build_array(?::text)
+                FROM privacy_journal
+                WHERE kind = 'RECORD_DELETED' AND refs->>'recordId' = ?
+                """, Boolean.class, note, joined.toString(), note.toString()))
+                .containsExactly(true);
+    }
+
+    private WebTestClient.ResponseSpec deleteNote(long account, UUID id) {
+        return client.delete()
+                .uri("/user/mentor-profile/notes/" + id + "?revision=1")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                .exchange();
+    }
+
+    @Test
     void shouldConfirmTheSameAiChoiceAfterABucketOutage() {
         long account =
                 Objects.requireNonNull(persistAccount("AI choice requester").getId());

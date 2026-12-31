@@ -155,8 +155,43 @@ class MentorProfilesTest {
         ReflectionTestUtils.setField(note, "joinedIds", new UUID[] {joined});
         when(notes.findByAccountId(7)).thenReturn(Optional.of(note));
         profiles.removeNote(note.getId(), 1);
-        for (var id : List.of(note.getId(), joined))
-            verify(journal).record(id, PrivacyJournalKind.RECORD_DELETED, Map.of("recordId", id));
+        verify(journal)
+                .record(
+                        note.getId(),
+                        PrivacyJournalKind.RECORD_DELETED,
+                        Map.of("recordId", note.getId(), "joinedIds", List.of(joined)));
+        verify(journal, never()).record(eq(joined), any(), any());
+    }
+
+    @Test
+    void shouldNotDeleteANoteThatAnOldIdNamesAndConfirmTheOldIdOnlyWithTheWholeDeletion() {
+        var old = UUID.randomUUID();
+        var note = new OwnNote(UUID.randomUUID(), 7, "I am new to Java");
+        ReflectionTestUtils.setField(note, "joinedIds", new UUID[] {old});
+        when(notes.findByAccountId(7)).thenReturn(Optional.of(note));
+        assertThatThrownBy(() -> profiles.removeNote(old, 1)).isInstanceOf(ResponseStatusException.class);
+        verify(notes, never()).delete(any());
+
+        when(journal.confirmIfRecorded(
+                        null, PrivacyJournalKind.RECORD_DELETED, Map.<String, Object>of("joinedIds", List.of(old))))
+                .thenReturn(true);
+        profiles.removeNote(old, 1);
+        verify(notes, never()).delete(any());
+        verify(journal, never()).record(any(), any(), any());
+    }
+
+    @Test
+    void shouldDeleteEachRestoredNoteOfADeletionAndLeaveANewerOne() {
+        var survivor = UUID.randomUUID();
+        var joined = UUID.randomUUID();
+        var restored = new OwnNote(joined, 7, "Words from before the merge");
+        var newer = new OwnNote(UUID.randomUUID(), 8, "I lead a team now");
+        when(notes.findByAccountId(7)).thenReturn(Optional.of(restored));
+        when(notes.findByAccountId(8)).thenReturn(Optional.of(newer));
+        removed.deleteAgain(7, Set.of(survivor, joined));
+        removed.deleteAgain(8, Set.of(survivor, joined));
+        verify(notes).delete(restored);
+        verify(notes, never()).delete(newer);
     }
 
     @Test
