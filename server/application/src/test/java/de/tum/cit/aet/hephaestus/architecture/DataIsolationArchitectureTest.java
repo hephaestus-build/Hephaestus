@@ -464,7 +464,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
                             }
 
                             boolean isWorkspaceScoped;
-                            if (method.isAnnotatedWith(Query.class)
+                            if (method.isMetaAnnotatedWith(Query.class)
                                     || method.reflect().isDefault()) {
                                 isWorkspaceScoped = WorkspaceQueryParameters.bindsWorkspaceParameter(method.reflect());
                             } else {

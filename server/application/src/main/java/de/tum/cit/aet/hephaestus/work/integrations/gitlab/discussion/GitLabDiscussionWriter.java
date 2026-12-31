@@ -42,7 +42,7 @@ public class GitLabDiscussionWriter {
     record Stored(int notes, int missed) {}
 
     /** Stores the notes of one discussion. Its resolution waits for the whole read ({@link #recordResolutions}). */
-    Stored store(
+    public Stored store(
             ReadDiscussion discussion,
             long mergeRequestId,
             long workspaceId,
@@ -83,7 +83,7 @@ public class GitLabDiscussionWriter {
     }
 
     /** Stores a page of an issue's notes. */
-    Stored store(List<ReadNote> page, long issueId, long workspaceId) {
+    public Stored store(List<ReadNote> page, long issueId, long workspaceId) {
         GitLabIssue issue = issues.lockById(issueId).orElse(null);
         if (issue == null) return new Stored(0, page.size());
         var context = ProcessingContext.forSync(workspaceId, issue.getProject()).event();
@@ -124,7 +124,8 @@ public class GitLabDiscussionWriter {
      *
      * @return whether the read was recorded
      */
-    boolean recordResolutions(Project project, int iid, long nativeId, Instant requestedAt, List<ReadDiscussion> read) {
+    public boolean recordResolutions(
+            Project project, int iid, long nativeId, Instant requestedAt, List<ReadDiscussion> read) {
         MergeRequest mergeRequest = mergeRequests.lock(project.getId(), iid).orElse(null);
         if (mergeRequest == null || mergeRequest.getNativeId() != nativeId) return false;
         Instant recorded = mergeRequest.getDiscussionsObservedAt();

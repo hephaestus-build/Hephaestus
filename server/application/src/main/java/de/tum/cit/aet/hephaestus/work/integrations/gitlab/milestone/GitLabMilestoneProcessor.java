@@ -143,10 +143,11 @@ public class GitLabMilestoneProcessor {
                 dto.nativeId(),
                 dto.groupMilestone() ? null : project.getId(),
                 group == null ? null : group.getId(),
-                dto.iid(),
-                Objects.requireNonNullElse(sanitize(dto.title()), ""),
-                stateOf(dto.state()).name().toLowerCase(Locale.ROOT),
-                webUrl,
+                new GitLabMilestoneRepository.Named(
+                        dto.iid(),
+                        Objects.requireNonNullElse(sanitize(dto.title()), ""),
+                        stateOf(dto.state()).name().toLowerCase(Locale.ROOT),
+                        webUrl),
                 Instant.now());
         return milestones
                 .findByProviderIdAndNativeId(providerId, dto.nativeId())

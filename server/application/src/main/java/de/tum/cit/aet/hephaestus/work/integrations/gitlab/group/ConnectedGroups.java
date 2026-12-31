@@ -62,13 +62,17 @@ class ConnectedGroups implements WorkspaceRoots.ToolOrganizations, WorkspaceBoun
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public List<Long> release(long workspaceId, @Nullable Long connectionId) {
-        owners.ofWorkspaceJob(workspaceId);
-        return links.release(workspaceId, connectionId);
+        return releaseHeld(workspaceId, connectionId);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleteBoundRows(long workspaceId) {
-        release(workspaceId, null);
+        releaseHeld(workspaceId, null);
+    }
+
+    private List<Long> releaseHeld(long workspaceId, @Nullable Long connectionId) {
+        owners.ofWorkspaceJob(workspaceId);
+        return links.release(workspaceId, connectionId);
     }
 }

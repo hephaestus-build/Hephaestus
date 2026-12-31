@@ -127,6 +127,10 @@ public class GitLabProjectAdmission {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean hold(ProjectRead read) {
+        return holds(read);
+    }
+
+    private boolean holds(ProjectRead read) {
         ConnectionRead connection = read.connection();
         if (!held(connection)) return false;
         return projects.findById(read.repositoryId())
@@ -165,7 +169,7 @@ public class GitLabProjectAdmission {
         return WorkReadTarget.withConnection(
                 connection.workspaceId(),
                 connection.connectionId(),
-                () -> Optional.ofNullable(transactions.execute(status -> hold(read) ? write.get() : null)));
+                () -> Optional.ofNullable(transactions.execute(status -> holds(read) ? write.get() : null)));
     }
 
     /** Runs the write of what the group itself says, not of a project in it, while the connection of the read holds. */
