@@ -190,20 +190,9 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         erased = new PersonIdentity(Objects.requireNonNull(provider.getId()), "4242", null);
         var work = modelFixtures.work(workspace, "claimed-answer-practice", "scm.pull_request", 9_001L);
         teammateResult = modelFixtures.result(work, teammate, "Teammate result");
-        copyingJob = work.job().getId();
-        // The review's evidence copied the erased developer's data; its folder is already gone.
+        copyingJob = work.job();
+        // The review's evidence copied the erased developer's data.
         modelFixtures.copied(teammateResult, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "4242", null));
-        jdbc.update(
-                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
-                        + " VALUES (?,?,?,'ERASED',CAST(? AS jsonb))",
-                UUID.randomUUID(),
-                workspace.getId(),
-                copyingJob,
-                mapper.writeValueAsString(Map.of(
-                        "identities",
-                        List.of(new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "4242", null)),
-                        "repositories",
-                        List.of())));
     }
 
     /** The message that showed the feedback goes with the person, and so does a later answer whose basis read it. */

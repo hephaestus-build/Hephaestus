@@ -1,6 +1,5 @@
 # debt: shrink-only
 # Domain methods with @Scheduled. Remove the entry when the method no longer schedules work.
-de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService.runRetention | The retention pass removes stale job data independently of job execution.
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sampleDeadlineMargin | The retention alert needs a deadline sample between deletion passes.
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sweep | Expired conversation entries need removal even for inactive accounts.
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sweepCopies | Stored copies have a separate deletion pass and time budget.

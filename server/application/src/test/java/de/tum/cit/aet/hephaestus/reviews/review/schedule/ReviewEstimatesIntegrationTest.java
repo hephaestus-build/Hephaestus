@@ -124,17 +124,17 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
                 .param("id", pending.review().getId())
                 .update();
         jdbc.sql("""
-                INSERT INTO llm_usage_event (id, workspace_id, run_id, lease_epoch, call_state, job_type, source_type,
-                    source_id, source_attempt, review_id, model_kind, pricing_state, funding_source, cost_usd,
+                INSERT INTO llm_usage_event (id, workspace_id, call_state, job_type, source_type, source_id,
+                    source_attempt, review_id, model_kind, runtime_call, pricing_state, funding_source, cost_usd,
                     usage_provenance, measurement_verification, started_at, occurred_at)
-                SELECT gen_random_uuid(), j.workspace_id, j.run_id, r.lease_epoch, 'ENDED', 'PRACTICE_REVIEW',
-                    'REVIEW_JOB', j.id, 0, j.review_id, 'CHAT', :pricing, 'INSTANCE', CAST(:cost AS numeric), 'PROXY', 'VERIFIED',
+                SELECT gen_random_uuid(), r.workspace_id, 'ENDED', 'RUNTIME_REVIEW', 'REVIEW_JOB', gen_random_uuid(),
+                    1, r.id, 'CHAT', 'first', :pricing, 'INSTANCE', CAST(:cost AS numeric), 'PROXY', 'VERIFIED',
                     now(), now()
-                FROM review_job j JOIN agent_run r ON r.id = j.run_id WHERE j.id = :job
+                FROM review r WHERE r.id = :review
                 """)
                 .param("pricing", costUsd == null ? "UNPRICED" : "PRICED")
                 .param("cost", costUsd == null ? null : new BigDecimal(costUsd))
-                .param("job", pending.jobId())
+                .param("review", pending.review().getId())
                 .update();
         return pending.review().getId();
     }

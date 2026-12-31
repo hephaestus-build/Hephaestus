@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -19,31 +18,6 @@ public interface ReviewAssignmentQuery {
     List<Long> people(long workspaceId, UUID reviewId);
 
     List<ReviewAssignmentId> executable(long workspaceId, UUID reviewId, long itemId);
-
-    /**
-     * Who a retained assignment was about, for history only: the item and the developer its review row names. Unlike
-     * {@link #find}, it needs no executable practice version, so a retired practice still has its history.
-     *
-     * @param people the people the review attributed the item to; {@code null} where the review
-     *     attributed it to nobody
-     */
-    record Retained(ReviewAssignmentId id, ItemRef item, List<Long> people) {}
-
-    /**
-     * The retained assignments of one job of a review: those its frozen {@code ids} name or, when it recorded none, those
-     * its review bound to {@code jobId}. Returns no assignments if any selected row or item is gone, a recorded key
-     * cannot be read, or attribution is unreadable. A partial selection never stands for a complete run.
-     */
-    List<Retained> retained(long workspaceId, UUID reviewId, UUID jobId, Collection<ReviewAssignmentId> ids);
-
-    /** One retained run to attribute: a job of a review and the assignments its input froze. */
-    record RetainedRun(UUID reviewId, UUID jobId, Collection<ReviewAssignmentId> ids) {}
-
-    /**
-     * {@link #retained} for many runs of the workspace, read in a fixed number of queries and keyed by job ID. A run that
-     * {@link #retained} would leave unattributed has no entry, or no assignments.
-     */
-    Map<UUID, List<Retained>> retained(long workspaceId, Collection<RetainedRun> runs);
 
     /** One review's reviewed item. */
     record ReviewedItem(UUID reviewId, long itemId) {}

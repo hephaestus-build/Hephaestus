@@ -16,18 +16,18 @@ import tools.jackson.databind.ObjectMapper;
 final class ReviewsDataOwner implements DataOwner {
     private final OwnedStores local;
     private final ObjectMapper mapper;
-    private final EvidenceFolderPersonDataCatalog evidence;
+    private final CasePersonDataCatalog cases;
     private final BoardReviewExportAdapter reviews;
 
     ReviewsDataOwner(
             ObjectMapper mapper,
-            EvidenceFolderPersonDataCatalog evidence,
+            CasePersonDataCatalog cases,
             ReviewPeoplePersonDataCatalog people,
             ReviewOccasionPersonDataCatalog occasions,
             BoardReviewExportAdapter reviews) {
-        local = OwnedStores.of(evidence, people, occasions);
+        local = OwnedStores.of(cases, people, occasions);
         this.mapper = mapper;
-        this.evidence = evidence;
+        this.cases = cases;
         this.reviews = reviews;
     }
 
@@ -40,8 +40,7 @@ final class ReviewsDataOwner implements DataOwner {
     public Found find(Search search) {
         if (!(search instanceof Sources(var person))) return local.find(search);
         return new Person(person.withEvidence(
-                union(person.derivedJobIds(), evidence.jobsContaining(person)),
-                union(person.derivedResultIds(), evidence.resultsWithoutMakers(person))));
+                person.derivedJobIds(), union(person.derivedResultIds(), cases.resultsWithoutMakers(person))));
     }
 
     private static List<UUID> union(List<UUID> known, Set<UUID> found) {

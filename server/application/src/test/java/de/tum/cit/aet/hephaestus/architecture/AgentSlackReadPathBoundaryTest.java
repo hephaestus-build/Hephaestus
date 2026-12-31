@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -106,7 +106,7 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
         var roots = new LinkedHashSet<Path>();
         for (Class<?> marker : List.of(
                 AgentRuns.class,
-                ReviewJob.class,
+                ReviewMemberAiPolicy.class,
                 LlmModel.class,
                 ConversationTurnService.class,
                 PreparedEvidence.class)) {

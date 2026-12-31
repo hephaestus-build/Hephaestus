@@ -44,7 +44,6 @@ public class ReviewClosure {
     private final OffPracticeMilestones offMilestones;
     private final ReviewEnded ended;
     private final ResultRepository results;
-    private final ReviewReaderOutcomes feedbackOutcomes;
 
     void withholdListed(Review review, List<ReviewItem> listed, String reason, String message, Instant at) {
         for (var member : listed) member.withhold(reason, message, at);
@@ -94,12 +93,7 @@ public class ReviewClosure {
         var id = review.getId();
         var people = new TreeSet<>(memberships.people(workspace, id));
         var notMet = new HashSet<>(results.findPeopleOfNotMet(workspace, id));
-        Set<Long> notWritten = Set.of();
-        if (review.getFeedbackWriting() != null) {
-            var pages = feedbackOutcomes.pageFailures(workspace, id);
-            notWritten =
-                    !pages.planned() && review.getFeedbackWriting() == FeedbackWriting.FAILED ? notMet : pages.people();
-        }
+        Set<Long> notWritten = review.getFeedbackWriting() == FeedbackWriting.FAILED ? notMet : Set.of();
         var unavailable = ReviewFeedbackWriting.hasUnavailableModel(review)
                 ? ReviewEnded.FeedbackUnavailable.MODEL_UNAVAILABLE
                 : completedAndSealed && review.getOrigin() == ReviewOrigin.BACKFILL

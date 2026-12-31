@@ -42,13 +42,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.Outlin
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookUrl;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
-import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle.GitHubClosedWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -170,9 +167,6 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     @Autowired
     private PracticeModelTestFixtures modelFixtures;
-
-    @Autowired
-    private ReviewJobRepository reviewJobs;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -557,11 +551,9 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     void shouldLeaveAQueuedReviewOfAClosedWorkspaceAloneWhenTheErasureIsNotDue() throws Exception {
         long installationId = newInstallationId();
         Workspace workspace = installedWorkspace(installationId);
-        var job = modelFixtures
+        var review = modelFixtures
                 .work(workspace, "waiting-work-" + workspace.getId(), "chat.thread", 1L)
-                .job();
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.QUEUED);
-        reviewJobs.saveAndFlush(job);
+                .review();
         handle(installations, installationEvent("installation.deleted", installationId));
         Instant eraseAfter = scheduleErasure(workspace);
 
@@ -569,7 +561,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
                 .isFalse();
 
         assertThat(jdbc.queryForObject(
-                        "SELECT cancel_requested FROM review WHERE id = ?", Boolean.class, job.getReviewId()))
+                        "SELECT cancel_requested FROM review WHERE id = ?", Boolean.class, review.getId()))
                 .isFalse();
     }
 

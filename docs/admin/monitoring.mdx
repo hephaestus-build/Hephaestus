@@ -446,7 +446,7 @@ The role `hephaestus_reader` lets a person diagnose the review queue in the data
 Create it only for a diagnosis, and give it a short life.
 
 The role reads only the columns in the allowlist of `files/database-reader.sql`.
-These columns are the identifiers, states, stop reasons, attempt counts and times of reviews, review jobs, runs and memberships.
+These columns are the identifiers, states, stop reasons, attempt counts and times of reviews, runs and memberships.
 They also include the practices that a review measures, and the outcome of each result.
 For model connections, they include the provider type and the limits.
 
@@ -456,9 +456,7 @@ The following functions in the schema `diagnosis` give it narrow views of other 
 
 | Function | Returns |
 | --- | --- |
-| `diagnosis.review_job_runner_timing(since)` | For each review job that ended since `since`: the runner's end codes, and the timings, counts and stop codes of each practice turn |
-| `diagnosis.review_job_limits(since)` | For each review job submitted since `since`, its session limit and time limit |
-| `diagnosis.review_job_llm_calls(since)` | For each model call of a review job or its workflows since `since`: its source type, token counts, times, failure kind and HTTP status. It also returns the job, run and practice that made the call. It never returns a call of a conversation or a mentor attempt. |
+| `diagnosis.review_job_llm_calls(since)` | For each model call of a review or its workflows since `since`: its source type, token counts, times, failure kind and HTTP status. It also returns the job, run and practice that made the call. It never returns a call of a conversation or a mentor attempt. |
 | `diagnosis.review_occasions()` | The state, reason, decision time, last attempt and next attempt for each event, with its event and workspace IDs. Join these IDs to `item_event.id` and `item_event.workspace_id` for the event facts. |
 | `diagnosis.model_connection_hosts()` | The host of each model connection's base URL, without the user information of the URL |
 | `diagnosis.review_settings()` | The current version of the review settings for each workspace |

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
+import de.tum.cit.aet.hephaestus.reviews.adapter.SuppressedPeople;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import java.util.List;
@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class CasePeople {
-    private final EvidenceReceipts receipts;
+    private final SuppressedPeople suppressed;
     private final PersonAiChoices choices;
     private final Removals removals;
     private final ReviewItemRepository items;
@@ -40,7 +40,7 @@ class CasePeople {
 
     /** Whether one of them was removed, or wrote part of the work and chose No AI. */
     boolean anyRefuses(CaseAccess.Dependencies deps) {
-        return receipts.isSuppressed(deps.identities())
+        return suppressed.isSuppressed(deps.identities())
                 || choices.anyRefusesAi(deps.writers())
                 || deps.roles().stream().anyMatch(i -> removals.isRemoved(i.providerId(), i.subject(), i.teamId()));
     }

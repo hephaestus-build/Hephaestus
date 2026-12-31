@@ -127,7 +127,6 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             // registers its gauges — permanent zeros in agent.run.* / conversation.in_flight.* from pods that
             // never sample. Gate the bean, not just the tick.
             Map.entry("de.tum.cit.aet.hephaestus.platform.persistence.WalArchiveMonitor", RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle.GitHubInstallationLifecycle",
                     RuntimeRole.SERVER_PROPERTY),

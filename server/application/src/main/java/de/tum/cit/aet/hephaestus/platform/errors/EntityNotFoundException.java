@@ -18,7 +18,6 @@ public class EntityNotFoundException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     private static final Map<String, String> NOUNS = Map.ofEntries(
-            Map.entry("ReviewJob", "review"),
             Map.entry("LlmConnection", "AI provider"),
             Map.entry("LlmModel", "AI model"),
             Map.entry("Conversation", "conversation"),

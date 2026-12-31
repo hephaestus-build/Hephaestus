@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CU
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
-import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -243,21 +243,9 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .update();
     }
 
-    private UUID recordedJob(Result finding) {
-        long ws = finding.getWorkspaceId();
-        var job = data.job(finding);
-        CapturedCopies.receipt(ws, job, "[]", "[]");
-        jdbc.sql("""
-            UPDATE review_item SET job_id=:job
-            WHERE workspace_id=:ws AND review_id=:review AND practice_id=:practice AND item_id=:item
-            """)
-                .param("job", job)
-                .param("ws", ws)
-                .param("review", finding.getReviewId())
-                .param("practice", finding.getPracticeId())
-                .param("item", finding.getItemId())
-                .update();
-        return job;
+    /** The record that the capture of the result's review names everyone whose words it copied, here nobody. */
+    private void recordCopies(Result finding) {
+        data.recordCustody(finding, new HistoryCustody(true, false, List.of(), List.of(), List.of()));
     }
 
     @Test
@@ -265,7 +253,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         var work = readableWork();
         var finding = data.operationalResult(work, ResultOutcome.NOT_MET, now);
         long ws = finding.getWorkspaceId();
-        recordedJob(finding);
+        recordCopies(finding);
         var call = RunCallFixtures.answered(ws, finding.getReviewId(), "judge");
         var shared = feedback(finding, "ON_WORK", true, "This branch already handles the change.");
         var hidden = feedback(finding, "CONVERSATION", true, "PRIVATE_CONVERSATION");
@@ -313,7 +301,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldRestartALargeFeedbackReadWhenTheAnswerChanges() {
         var finding = data.operationalResult(readableWork(), ResultOutcome.NOT_MET, now);
-        recordedJob(finding);
+        recordCopies(finding);
         long ws = finding.getWorkspaceId();
         var shared = feedback(finding, "ON_WORK", true, "The guard is already present.");
         jdbc.sql("UPDATE feedback SET body=repeat('a',20000) WHERE workspace_id=:ws AND id=:id")
@@ -333,7 +321,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldCheckWorkOutsideTheFilterBeforeCountingAnAnswer() {
         var finding = data.operationalResult(readableWork(), ResultOutcome.NOT_MET, now);
-        recordedJob(finding);
+        recordCopies(finding);
         var shared = feedback(finding, "ON_WORK", true, "This guard is already present.");
         var filter = "\"signal\":\"DISAGREE\",\"reviewId\":\"%s\"".formatted(finding.getReviewId());
         assertThat(result(LIST, "{" + filter + "}").path("reviews").size()).isOne();
@@ -348,7 +336,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldWithholdTheAnswerFromTheSearchWhenItsEvidenceIsNoLongerReadable() {
         var finding = data.operationalResult(readableWork(), ResultOutcome.NOT_MET, now);
-        recordedJob(finding);
+        recordCopies(finding);
         var shared = feedback(finding, "ON_WORK", true, "This guard is already present.");
         var request = "{\"feedbackId\":\"%s\"}".formatted(shared);
         assertThat(result(FEEDBACK, request).path("response").isObject()).isTrue();
@@ -369,7 +357,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldKeepClosedAndForeignAnswersOutOfDetailsListsAndCounts() {
         var finding = data.operationalResult(readableWork(), ResultOutcome.NOT_MET, now);
-        recordedJob(finding);
+        recordCopies(finding);
         var closed = feedback(finding, "PRACTICE_PAGE", true, "OLDER");
         var cleared = feedback(finding, "ON_WORK", true, "CLEARED");
         String request = "{\"feedbackId\":\"%s\"}".formatted(closed);

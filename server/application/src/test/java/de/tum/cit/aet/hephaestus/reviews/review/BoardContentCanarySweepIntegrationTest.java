@@ -15,8 +15,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
@@ -510,10 +508,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     @MockitoBean
     private EvidenceAuthorization evidence;
 
-    /** The calls of a review need the record of what their job copied: complete here. */
-    @MockitoBean
-    private HistoryCustodyQuery custody;
-
     @Autowired
     private MonitoredPullRequestData monitoredPullRequests;
 
@@ -550,15 +544,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 .when(evidence)
                 .permitsForNewDelivery(anyLong(), anyCollection(), any());
         doAnswer(call -> call.<Supplier<?>>getArgument(1).get()).when(evidence).asOneRead(anyLong(), any());
-        doAnswer(call -> {
-                    Collection<UUID> jobs = call.<Collection<UUID>>getArgument(1);
-                    return jobs.stream()
-                            .collect(Collectors.toMap(
-                                    job -> job,
-                                    job -> new HistoryCustody(true, false, List.of(), List.of(), List.of(job))));
-                })
-                .when(custody)
-                .findEach(anyLong(), anyCollection());
     }
 
     /** Every GET route is probed or listed, and every listed route still exists. */
@@ -1384,7 +1369,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         // A standing quotes only an admitted result, so it goes through admission as the result of a run does.
         var pending = admissions.pending(
                 work, Instant.now(), plain, snapshot.version().value());
-        admissions.running(pending, 0);
+        admissions.running(pending);
         UUID review = pending.review().getId();
         UUID id = admissions
                 .admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET))

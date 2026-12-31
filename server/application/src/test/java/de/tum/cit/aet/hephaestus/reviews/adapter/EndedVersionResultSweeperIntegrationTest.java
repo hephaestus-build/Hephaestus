@@ -205,7 +205,6 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
     /** An ended trial of the version, with a report that quotes it and no open run. */
     private UUID trial(BoardWork work, UUID version) {
         var trial = admissions.pending(work.scenario(), Instant.now(), null, version.toString(), ReviewOrigin.TRIAL);
-        admissions.removeRuntime(trial);
         UUID review = trial.review().getId();
         submitted(review);
         jdbc.sql("UPDATE review_item SET state = 'TRIED' WHERE review_id = :review")

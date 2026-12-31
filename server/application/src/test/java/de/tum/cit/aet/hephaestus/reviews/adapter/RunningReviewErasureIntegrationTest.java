@@ -244,7 +244,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         var work = data.onOtherWork(base, new ItemKind("chat.thread"), id, connection);
         var pending = admissions.pending(
                 work, Instant.now(), Objects.requireNonNull(base.account().getId()));
-        admissions.running(pending, 1);
+        admissions.running(pending);
         return pending;
     }
 
@@ -487,7 +487,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     private ReviewAdmissionData.Pending running(Scenario work) {
         var pending = admissions.pending(
                 work, Instant.now(), Objects.requireNonNull(base.account().getId()));
-        admissions.running(pending, 1);
+        admissions.running(pending);
         return pending;
     }
 

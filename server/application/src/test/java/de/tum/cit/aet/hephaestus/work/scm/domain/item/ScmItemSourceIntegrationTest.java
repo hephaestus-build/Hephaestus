@@ -1760,20 +1760,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var account = link(fixture, maker, resultData.member(pullRef.workspaceId()));
         var result = resultOn(fixture, pullRef, fixture.author());
         retainCustody(result, copy(fixture, maker).withMadeChange(true));
-        // The receipt of the capture is emptied before the result goes.
-        jdbc.update(
-                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND"
-                        + " (workspace_id,review_id,practice_id,item_id)=(SELECT"
-                        + " workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
-                resultData.job(result),
-                result.getWorkspaceId(),
-                result.getId());
-        jdbc.update(
-                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload) SELECT"
-                        + " gen_random_uuid(),workspace_id,job_id,'ERASED','{}' FROM review_item WHERE"
-                        + " (workspace_id,review_id,practice_id,item_id)=(SELECT"
-                        + " workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
-                result.getId());
         assertThat(deliverable(result)).isTrue();
         assertThat(standing(result)).isTrue();
 
