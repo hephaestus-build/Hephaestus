@@ -172,7 +172,7 @@ class StoredWorkMigrationTest {
                 .containsExactly(
                         "shipped|ACTIVE|4|" + CHANGED + "|t|t",
                         "own|ACTIVE|1|our-own-check|f",
-                        "default|ACTIVE|1",
+                        "default|ACTIVE|1|f",
                         "stopped|STOPPED|2|" + STOPPED + "|t|t");
         // An earlier result keeps its question, so the new version keeps the key that results compare.
         assertThat(column(database, """
