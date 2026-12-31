@@ -9,10 +9,11 @@ de/tum/cit/aet/hephaestus/actions/scm/feedback/ScmDeliveryMarkers.java GITHUB | 
 de/tum/cit/aet/hephaestus/actions/scm/feedback/ScmDeliveryMarkers.java GITLAB | Delivery reads the provider from the marker of a posted copy.
 
 # Owner: Work
+de/tum/cit/aet/hephaestus/work/scm/SharedToolStoredDiscussions.java GITLAB | It answers for both tools until each has its own tables.
+de/tum/cit/aet/hephaestus/work/scm/SharedToolStoredWork.java GITLAB | It answers for both tools until each has its own tables.
 de/tum/cit/aet/hephaestus/work/scm/context/ConversationContextQueryRepository.java GITLAB | A developer needs a grant also for their own work on GitLab.
 de/tum/cit/aet/hephaestus/work/scm/context/SharedToolOwnWork.java GITHUB | It answers for both tools until each has its own tables.
 de/tum/cit/aet/hephaestus/work/scm/context/SharedToolOwnWork.java GITLAB | It answers for both tools until each has its own tables.
-de/tum/cit/aet/hephaestus/work/scm/domain/capture/ReviewThreadContentSource.java GITLAB | The capture hides GitLab reviews of an erased reviewer.
 de/tum/cit/aet/hephaestus/work/scm/domain/capture/ScmDiscussionSource.java GITHUB | Only GitLab reports notes that we could not store.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/Commit.java GITHUB | Only GitHub says that it signed a commit itself. The column has that name.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitAuthorResolver.java GITHUB | A GitHub no-reply address carries the numeric ID of its author.
@@ -22,8 +23,6 @@ de/tum/cit/aet/hephaestus/work/scm/domain/issue/IssueRepository.java GITLAB | A 
 de/tum/cit/aet/hephaestus/work/scm/domain/issuecomment/IssueCommentRepository.java GITHUB | GitHub numbers issues and pull requests in one space.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/PullRequestChecksSource.java GITHUB | Only GitHub check results are stored.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmWorkCapture.java GITHUB | GitLab counts unstored notes and has diff versions.
-de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmWorkCapture.java GITLAB | GitLab counts unstored notes and has diff versions.
-de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmWorkLookup.java GITLAB | The lookup hides GitLab reviews of an erased reviewer.
 de/tum/cit/aet/hephaestus/work/scm/domain/pullrequest/PullRequestRepository.java GITLAB | A GitLab number can name another item later, so the write also compares the native ID.
 de/tum/cit/aet/hephaestus/work/scm/domain/pullrequest/RequestedReviewer.java GITLAB | GitLab can store a review request without a state.
 de/tum/cit/aet/hephaestus/work/scm/domain/pullrequestreview/ErasedGitLabReviews.java GITLAB | Only GitLab reviews of an erased reviewer need this lookup.
