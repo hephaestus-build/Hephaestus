@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
-import de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -44,7 +43,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -127,9 +128,26 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     }
 
     private StoredChange hold(MergeRequest pull) {
-        var work = new PullRequest();
-        work.setId(3L);
-        var change = SharedStoredWorkFixtures.stored(work);
+        var work = new StoredWork(
+                3,
+                99,
+                new StoredRepository(7, 8, 42, "acme/service", null),
+                18,
+                null,
+                null,
+                null,
+                null,
+                null,
+                List.of(),
+                List.of(),
+                null,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null);
+        var change = new StoredChange(work, null, null, null, null, false, false, null, null, null, null, null);
         when(mergeRequests.findById(3L)).thenReturn(Optional.of(pull));
         when(stored.change(3L)).thenReturn(Optional.of(change));
         return change;

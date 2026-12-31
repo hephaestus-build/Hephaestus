@@ -7,9 +7,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
@@ -32,23 +34,29 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.GitHubMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.GitHubMilestoneSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository.Visibility;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestone;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectVisibility;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.Vendor;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -99,10 +107,10 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private RepositoryRepository repositories;
+    private ProjectRepository projects;
 
     @Autowired
-    private MilestoneRepository milestones;
+    private GitLabMilestoneRepository milestones;
 
     @Autowired
     private WebTestClient http;
@@ -141,8 +149,8 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
         private final IntegrationKind kind;
         private final AdapterReplay replay;
         private final Workspace workspace;
-        // GitLab reads its project as a stored row. GitHub has its own tables.
-        private final @Nullable Repository project;
+        // GitLab reads its project as a stored row.
+        private final @Nullable Project project;
         private final long repositoryId;
 
         Scenario(IntegrationKind providerKind) throws IOException {
@@ -163,7 +171,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                             WorkspaceTestFixtures.gitLabPatWorkspace(OWNER),
                             gitLabServers.require(null));
             if (github) {
-                var row = new de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository();
+                var row = new Repository();
                 row.setProviderId(Objects.requireNonNull(provider.getId()));
                 row.setNativeId(702L);
                 row.setName("sample");
@@ -171,24 +179,29 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                 row.setHtmlUrl(provider.getServerUrl() + "/" + PROJECT);
                 row.setVisibility(Visibility.PRIVATE);
                 project = null;
-                repositoryId = context.getBean(
-                                de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository
-                                        .class)
+                repositoryId = context.getBean(RepositoryRepository.class)
                         .saveAndFlush(row)
                         .getId();
+                var connected = new ConnectedRepository();
+                connected.setWorkspaceId(workspace.getId());
+                connected.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+                connected.setProviderId(row.getProviderId());
+                connected.setNameWithOwner(PROJECT);
+                connected.setNativeId(702L);
+                context.getBean(ConnectedRepositoryRepository.class).saveAndFlush(connected);
             } else {
-                var row = new Repository();
+                var row = new Project();
                 row.setProviderId(Objects.requireNonNull(provider.getId()));
                 row.setNativeId(702L);
                 row.setName("sample");
-                row.setNameWithOwner(PROJECT);
-                row.setHtmlUrl(provider.getServerUrl() + "/" + PROJECT);
-                row.setVisibility(Repository.Visibility.PRIVATE);
-                project = repositories.saveAndFlush(row);
+                row.setPathWithNamespace(PROJECT);
+                row.setWebUrl(provider.getServerUrl() + "/" + PROJECT);
+                row.setVisibility(ProjectVisibility.PRIVATE);
+                project = projects.saveAndFlush(row);
                 repositoryId = project.getId();
+                context.getBean(ConnectedProjectRepository.class)
+                        .saveAndFlush(ConnectedProjectFixtures.connected(workspace.getId(), project));
             }
-            context.getBean(RepositoryToMonitorRepository.class)
-                    .saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, PROJECT, 702L));
         }
 
         void run() throws Exception {
@@ -327,13 +340,11 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             var client = pages.client(GitHubCallsFixture.ofToken(context.getBean(GitHubCalls.class), "test")
                     .graphQl(Duration.ofSeconds(30)));
             var service = new GitHubMilestoneSyncService(
-                    context.getBean(
-                            de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository.class),
+                    context.getBean(RepositoryRepository.class),
                     GitHubRepositoryPagesFixture.over(context, client),
                     context.getBean(GitHubMilestoneProcessor.class),
                     SourceWritesFixture.over(transactions),
-                    context.getBean(
-                            de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRepository.class));
+                    context.getBean(MilestoneRepository.class));
             return () -> service.syncMilestonesForRepository(scope, repositoryId);
         }
 
@@ -352,27 +363,28 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                     new GitLabListReader(
                             clients, context.getBean(GitLabGraphQlResponseHandler.class), gitLabProperties),
                     context.getBean(GitLabMilestoneProcessor.class),
-                    milestones,
                     context.getBean(GitLabProjectAdmission.class),
-                    context.getBean(GitLabOrganizationLinkService.class));
-            return () -> service.syncMilestonesForRepository(scope, Objects.requireNonNull(project));
+                    context.getBean(ActiveConnections.class),
+                    context.getBean(RepositorySources.class));
+            return () -> service.syncMilestones(scope, Objects.requireNonNull(project));
         }
 
         private List<Item> stored() {
             if (project == null) {
-                return context
-                        .getBean(de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRepository.class)
-                        .findAllByRepository_Id(repositoryId)
-                        .stream()
+                return context.getBean(MilestoneRepository.class).findAllByRepository_Id(repositoryId).stream()
                         .map(row -> new Item(
                                 row.getNumber(), row.getTitle(), row.getState().name()))
                         .sorted(Comparator.comparingInt(Item::number))
                         .toList();
             }
-            return milestones.findAllByRepository_Id(repositoryId).stream()
-                    .sorted(Comparator.comparingInt(Milestone::getNumber))
+            return milestones.findAll().stream()
+                    .filter(row -> row.getProject() != null && row.getProject().getId() == repositoryId)
                     .map(row -> new Item(
-                            row.getNumber(), row.getTitle(), row.getState().name()))
+                            Objects.requireNonNull(row.getIid()),
+                            Objects.requireNonNull(row.getTitle()),
+                            // The replay names the states of both tools with GitHub's words.
+                            row.getState() == GitLabMilestone.State.CLOSED ? "CLOSED" : "OPEN"))
+                    .sorted(Comparator.comparingInt(Item::number))
                     .toList();
         }
 

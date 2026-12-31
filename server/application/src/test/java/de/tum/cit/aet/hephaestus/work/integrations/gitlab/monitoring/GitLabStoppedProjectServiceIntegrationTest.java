@@ -30,7 +30,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.events.GitLabPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
@@ -860,13 +860,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
 
     /** Connects the project the way the sync does and returns the workspace's item of it. */
     private long monitorAndIndex(Workspace workspace, Project project) {
-        var row = new ConnectedProject();
-        row.setWorkspaceId(workspace.getId());
-        row.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
-        row.setProviderId(project.getProviderId());
-        row.setPathWithNamespace(project.getPathWithNamespace());
-        row.setNativeId(project.getNativeId());
-        var stored = connected.saveAndFlush(row);
+        var stored = connected.saveAndFlush(ConnectedProjectFixtures.connected(workspace.getId(), project));
         syncTargets.reconcileSyncTargetIdentity(stored.getId(), project.getNativeId(), project.getPathWithNamespace());
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM item WHERE workspace_id=? AND kind='scm.repository' AND source_id=?",
