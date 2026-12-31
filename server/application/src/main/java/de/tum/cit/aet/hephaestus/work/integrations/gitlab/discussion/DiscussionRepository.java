@@ -20,6 +20,8 @@ public interface DiscussionRepository extends JpaRepository<Discussion, Long> {
             """)
     Optional<Discussion> find(@Param("workId") long workId, @Param("nativeId") String nativeId);
 
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query("""
             SELECT d.id FROM Discussion d
             WHERE (d.mergeRequest.id = :workId OR d.issue.id = :workId)
@@ -27,9 +29,13 @@ public interface DiscussionRepository extends JpaRepository<Discussion, Long> {
             """)
     List<Long> findEmpty(@Param("workId") long workId);
 
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query("SELECT d.id FROM Discussion d WHERE d.mergeRequest.id = :workId OR d.issue.id = :workId")
     List<Long> findIds(@Param("workId") long workId);
 
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true)
     @Query(
             "DELETE FROM Discussion d WHERE d.id IN :ids AND NOT EXISTS (SELECT n.id FROM Note n WHERE n.discussion = d)")

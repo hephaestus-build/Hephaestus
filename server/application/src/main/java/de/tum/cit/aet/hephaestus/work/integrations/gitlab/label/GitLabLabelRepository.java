@@ -14,6 +14,8 @@ import org.springframework.data.repository.query.Param;
 public interface GitLabLabelRepository extends JpaRepository<GitLabLabel, Long> {
     Optional<GitLabLabel> findByProviderIdAndNativeId(long providerId, long nativeId);
 
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     Optional<GitLabLabel> findByProject_IdAndName(long projectId, String name);
 
     /** Stores a label that an issue or a merge request names. Another writer can store it at the same time. */
@@ -31,6 +33,8 @@ public interface GitLabLabelRepository extends JpaRepository<GitLabLabel, Long> 
             @Param("color") @Nullable String color);
 
     /** Gives the work of one label to another one. The caller then deletes the first. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             WITH issues AS (
@@ -43,6 +47,8 @@ public interface GitLabLabelRepository extends JpaRepository<GitLabLabel, Long> 
     void copyWork(@Param("from") long from, @Param("to") long to);
 
     /** The labels that the project owns or its work has, and that a complete list of the project did not name. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query(value = """
             SELECT l.id FROM gitlab.label l
             WHERE (l.native_id IS NULL OR l.native_id <> ALL (CAST(:listed AS bigint[])))
@@ -57,6 +63,8 @@ public interface GitLabLabelRepository extends JpaRepository<GitLabLabel, Long> 
     List<Long> findUnlisted(@Param("projectId") long projectId, @Param("listed") Long[] listedNativeIds);
 
     /** Takes the labels off the work of the project. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             WITH issues AS (
@@ -68,6 +76,8 @@ public interface GitLabLabelRepository extends JpaRepository<GitLabLabel, Long> 
     void takeOffWork(@Param("projectId") long projectId, @Param("ids") Long[] ids);
 
     /** Deletes those of the labels that the project owns, and those of a group that no work has any more. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             DELETE FROM gitlab.label l

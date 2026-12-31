@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** The rows of GitLab behind the items of the index. */
 @WorkspaceAgnostic("The stored rows of GitLab have no workspace. The caller found their ids through its own items")
 interface GitLabStoredSourceRepository extends StoredSourceRows {
+    @WorkspaceAgnostic("Reads the stored rows of an indexed item; its project is authorized before use")
     @NativeQuery("""
         SELECT w.id, 'scm.issue' AS kind, w.project_id AS repository_id, CAST(NULL AS bigint) AS change_id,
             w.iid AS number, w.title, w.web_url AS url, false AS draft, w.deleted_at IS NOT NULL AS deleted,
@@ -41,22 +42,31 @@ interface GitLabStoredSourceRepository extends StoredSourceRows {
     @Override
     List<Row> findSources(Collection<Long> ids);
 
+    @WorkspaceAgnostic(
+            "The caller authorized this project through its own connection before it reads the project's work")
     @NativeQuery(
             "SELECT id FROM gitlab.issue WHERE project_id = :repositoryId AND iid = :number AND deleted_at IS NULL")
     Optional<Long> findIssue(long repositoryId, int number);
 
+    @WorkspaceAgnostic(
+            "The caller authorized this project through its own connection before it reads the project's work")
     @NativeQuery(
             "SELECT id FROM gitlab.merge_request WHERE project_id = :repositoryId AND iid = :number AND deleted_at IS NULL")
     Optional<Long> findChange(long repositoryId, int number);
 
+    @WorkspaceAgnostic(
+            "The caller authorized this project through its own connection before it reads the project's work")
     @NativeQuery(
             "SELECT id FROM gitlab.issue WHERE project_id = :repositoryId AND deleted_at IS NULL ORDER BY created_at, id")
     List<Long> findLiveIssues(long repositoryId);
 
+    @WorkspaceAgnostic(
+            "The caller authorized this project through its own connection before it reads the project's work")
     @NativeQuery(
             "SELECT id FROM gitlab.merge_request WHERE project_id = :repositoryId AND deleted_at IS NULL ORDER BY created_at, id")
     List<Long> findLiveChanges(long repositoryId);
 
+    @WorkspaceAgnostic("Reads the stored rows of an indexed item; its project is authorized before use")
     @NativeQuery("""
         SELECT link.merge_request_id AS change_id, link.issue_id FROM gitlab.merge_request_closing_issue link
         WHERE link.merge_request_id IN (:ids) OR link.issue_id IN (:ids)

@@ -39,6 +39,7 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
           AND first.author_id IS DISTINCT FROM m.author_id
         """;
 
+    @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
     @Query("""
         SELECT w FROM GitLabIssue w JOIN FETCH w.project LEFT JOIN FETCH w.milestone LEFT JOIN w.author a
         WHERE w.id = :id AND w.state IS NOT NULL AND w.deletedAt IS NULL AND NOT w.authoredTextErased AND NOT w.confidential
@@ -46,6 +47,7 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
         """)
     Optional<GitLabIssue> findIssue(long id);
 
+    @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
     @Query("""
         SELECT w FROM MergeRequest w JOIN FETCH w.project LEFT JOIN FETCH w.milestone LEFT JOIN w.author a
         WHERE w.id = :id AND w.state IS NOT NULL AND w.deletedAt IS NULL AND NOT w.authoredTextErased
@@ -61,6 +63,7 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
             @Nullable String avatar,
             @Nullable String url) {}
 
+    @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
     // GitLab names who closed work only for work that is closed now. A merge names who merged.
     @NativeQuery(WORK + """
         SELECT x.role, a.id, a.login, a.name, a.avatar_url, a.html_url
@@ -80,6 +83,7 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
 
     record LabelRow(long sourceId, long id, String name, String color) {}
 
+    @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
     @NativeQuery(WORK + """
         SELECT w.id, l.id, l.name, l.color FROM work w
         JOIN (SELECT issue_id AS work_id, label_id FROM gitlab.issue_label
@@ -106,6 +110,7 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
             @Nullable String byAvatar,
             @Nullable String byUrl) {}
 
+    @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
     // GitLab keeps each reviewer listed and says where the review stands. Where it said nothing, an approval counts,
     // and
     // then a discussion on the changes.
@@ -148,6 +153,7 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
             @Nullable String avatar,
             @Nullable String url) {}
 
+    @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
     // The mirror lists the commits. The stored commit names the account of the author and carries the erasure marks.
     @NativeQuery("""
         SELECT c.sha, c.authored_text_erased OR c.author_erased, a.id, a.login, a.name, a.avatar_url, a.html_url
@@ -176,6 +182,7 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
             @Nullable String decision,
             @Nullable String url) {}
 
+    @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
     // A close and a merge are the ones that the work has now, so reopened work has none. A withdrawn approval happened,
     // but
     // it no longer counts.
@@ -236,6 +243,7 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
             @Nullable String sha,
             @Nullable Integer line) {}
 
+    @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
     // GitLab drops the lines of a note when a push takes them out of the changes, so the first note says whether the
     // discussion is outdated.
     @NativeQuery("""

@@ -25,6 +25,8 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
     Optional<MergeRequest> findByProviderIdAndNativeId(long providerId, long nativeId);
 
     /** The merge request that has the number now. A deleted one frees its number. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     Optional<MergeRequest> findByProject_IdAndIidAndDeletedAtIsNull(long projectId, int iid);
 
     @EntityGraph(attributePaths = "project")
@@ -34,12 +36,18 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
     Optional<MergeRequest> findWithClosingIssuesById(long id);
 
     /** The issues or merge requests whose notes a reconciliation checks. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query("SELECT m FROM MergeRequest m WHERE m.project.id = :projectId AND m.deletedAt IS NULL")
     List<MergeRequest> findLive(@Param("projectId") long projectId);
 
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     boolean existsByProject_IdAndIid(long projectId, int iid);
 
     /** Every writer of a merge request, its notes and its reviews takes this lock first. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT m FROM MergeRequest m WHERE m.project.id = :projectId AND m.iid = :iid AND m.deletedAt IS NULL")
     Optional<MergeRequest> lock(@Param("projectId") long projectId, @Param("iid") int iid);
@@ -78,6 +86,8 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
     int recordUnstoredNote(@Param("id") long id, @Param("unstored") UnstoredNotes unstored);
 
     /** Whether a merge request that a sync reached since {@code since} has discussions that are not read whole. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query("""
             SELECT COUNT(m) > 0 FROM MergeRequest m
             WHERE m.project.id = :projectId AND m.deletedAt IS NULL AND m.lastSyncAt >= :since
@@ -86,6 +96,8 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
     boolean existsUnfinishedDiscussionsSince(@Param("projectId") long projectId, @Param("since") Instant since);
 
     /** The deleted row of the merge request {@code nativeId}, which kept its number. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT m FROM MergeRequest m
@@ -108,6 +120,8 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
             @Param("iid") int iid);
 
     /** What the deletion sweep compares with a complete list. A deleted row whose number has a new owner is left out. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem(
                 m.iid, m.nativeId, m.deletedAt, FALSE)
@@ -118,6 +132,8 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
     List<StoredItem> findStored(@Param("projectId") long projectId);
 
     /** The rows of {@link #findStored} with what GitLab is asked for a proof of the deletion. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue(
                 m.id, m.nativeId, m.iid, author.nativeId, CAST(NULL AS String), m.lastSyncAt)
@@ -129,6 +145,8 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
     List<StoredIssue> findToProve(@Param("projectId") long projectId);
 
     /** The rows that a complete list does not name. The order keeps two sweeps from waiting for each other. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT m FROM MergeRequest m
@@ -140,6 +158,8 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
      * The hidden rows that a complete list names. A row that something hid after {@code before} is left out, and so is
      * a row whose number has a new owner.
      */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT m FROM MergeRequest m
@@ -154,9 +174,13 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
             @Param("before") Instant before);
 
     /** Hidden rows count too: what GitLab counted before they were deleted is not missing. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     long countByProject_Id(long projectId);
 
     /** Whether a merge request of the project has discussions that are not read whole. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query("""
             SELECT COUNT(m) > 0 FROM MergeRequest m WHERE m.project.id = :projectId AND m.deletedAt IS NULL
                 AND (m.discussionsReadWhole = FALSE OR m.discussionsReadWhole IS NULL)

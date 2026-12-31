@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.LegacyReviewEvidence.Copy;
 import de.tum.cit.aet.hephaestus.work.evidence.LegacyReviewEvidence.Input;
 import de.tum.cit.aet.hephaestus.work.evidence.LegacyReviewEvidence.Origin;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -99,12 +100,12 @@ record LegacyEvidence(JdbcTemplate jdbc, long workspace, LegacyReviewEvidence re
 
     /** Whether the repository comes through this connection. */
     private boolean imports(Source connection, long repository) {
-        return Boolean.TRUE.equals(
-                jdbc.queryForObject("""
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                """
             SELECT EXISTS(SELECT 1 FROM item i JOIN item_connection x ON x.item_id=i.id AND x.workspace_id=i.workspace_id
-              WHERE i.workspace_id=? AND i.kind='scm.repository' AND i.source_id=?
+              WHERE i.workspace_id=? AND i.kind=? AND i.source_id=?
                 AND x.connection_id=? AND x.source_tool=? AND x.ended_at IS NULL)
-            """, Boolean.class, workspace, repository, connection.id(), connection.tool()));
+            """, Boolean.class, workspace, ItemKind.REPOSITORY, repository, connection.id(), connection.tool()));
     }
 
     private record Submission(long work, long sender) {}

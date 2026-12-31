@@ -36,6 +36,7 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, GroupM
      *
      * @param kept one text for each listed row: the user's id, a colon, the origin
      */
+    @WorkspaceAgnostic("Group sync names groups at or below the root of the connection that it proved")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             DELETE FROM gitlab.group_member m
@@ -44,6 +45,7 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, GroupM
     int deleteUnlisted(@Param("groupId") long groupId, @Param("kept") String[] kept);
 
     /** Removes one person from the group, in every way the group gave. */
+    @WorkspaceAgnostic("Group sync names groups at or below the root of the connection that it proved")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             value = "DELETE FROM gitlab.group_member m WHERE m.group_id = :groupId AND m.user_id = :userId",
@@ -51,6 +53,7 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, GroupM
     int deleteMember(@Param("groupId") long groupId, @Param("userId") long userId);
 
     /** Removes the ways into the group that GitLab no longer names for one person. */
+    @WorkspaceAgnostic("Group sync names groups at or below the root of the connection that it proved")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             DELETE FROM gitlab.group_member m
@@ -60,6 +63,7 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, GroupM
             @Param("groupId") long groupId, @Param("userId") long userId, @Param("kept") String[] keptOrigins);
 
     /** Who has Maintainer or more in the group. */
+    @WorkspaceAgnostic("Group sync names groups at or below the root of the connection that it proved")
     @Query(value = """
             SELECT DISTINCT m.user_id FROM gitlab.group_member m
             WHERE m.group_id = :groupId AND m.access_level IN ('MAINTAINER', 'OWNER', 'ADMIN')
@@ -67,6 +71,7 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, GroupM
     Set<Long> findAdministrators(@Param("groupId") long groupId);
 
     /** Removes every member of these groups in one statement. */
+    @WorkspaceAgnostic("The erasure of a root group names only groups below it that no workspace holds")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "DELETE FROM gitlab.group_member WHERE group_id = ANY (CAST(:ids AS bigint[]))", nativeQuery = true)
     int deleteAllOf(@Param("ids") Long[] groupIds);
