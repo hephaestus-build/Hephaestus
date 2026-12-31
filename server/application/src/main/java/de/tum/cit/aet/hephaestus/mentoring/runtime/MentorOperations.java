@@ -203,7 +203,8 @@ public class MentorOperations {
             return json.treeToValue(value, MentorPositionDTO.class);
         } finally {
             // The session can have the change although its answer is lost.
-            if (input.required("kind").asString().equals("edited") || deletes(input)) endExports(account);
+            if (Set.of("edited", "note").contains(input.required("kind").asString()) || deletes(input))
+                endExports(account);
         }
     }
 

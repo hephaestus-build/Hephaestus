@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -174,6 +175,9 @@ class MentorOperationsTest {
         verify(exports, never()).changed(anyLong());
         edit("New words");
         verify(exports).changed(7);
+        operations.submit(
+                11, 7, "key", AT, operations.input("note").put("id", "n-1").putNull("text"));
+        verify(exports, times(2)).changed(7);
         verifyNoInteractions(journal);
     }
 
