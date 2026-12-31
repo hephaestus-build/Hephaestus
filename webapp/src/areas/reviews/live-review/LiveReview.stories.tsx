@@ -1,4 +1,4 @@
-import { expect, fn, screen, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { StepRecord } from "@/areas/reviews/admin/workflows/StepRecord";
 import { withWidePage } from "@/stories/decorators";
@@ -77,6 +77,47 @@ export const Running = meta.story({
 			await userEvent.click(dialog.getByRole("button", { name: "Cancel review" }));
 			await expect(args.cancel.run).toHaveBeenCalledOnce();
 		});
+	},
+});
+
+/** With the keyboard only: Escape closes the question, and a confirmed cancel moves focus to Run again. */
+export const CancelByKeyboard = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => (
+		<Stateful initial={false}>
+			{(canceled, setCanceled) => (
+				<LiveReview
+					{...args}
+					state={ready({
+						...exampleReview({ at: 128 }),
+						...(canceled && { state: "stopped" as const }),
+					})}
+					cancel={{ pending: false, run: () => setCanceled(true) }}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ canvas, userEvent }) => {
+		const cancel = canvas.getByRole("button", { name: "Cancel review" });
+		cancel.focus();
+		await userEvent.keyboard("{Enter}");
+		const confirm = within(await screen.findByRole("alertdialog", { name: "Cancel review?" }));
+		await waitFor(async () =>
+			expect(confirm.getByRole("button", { name: "Keep running" })).toHaveFocus(),
+		);
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(cancel).toHaveFocus());
+
+		await userEvent.keyboard("{Enter}");
+		const again = within(await screen.findByRole("alertdialog", { name: "Cancel review?" }));
+		await waitFor(async () =>
+			expect(again.getByRole("button", { name: "Keep running" })).toHaveFocus(),
+		);
+		await userEvent.tab();
+		await userEvent.keyboard("{Enter}");
+		await waitFor(async () =>
+			expect(canvas.getByRole("button", { name: "Run again" })).toHaveFocus(),
+		);
 	},
 });
 

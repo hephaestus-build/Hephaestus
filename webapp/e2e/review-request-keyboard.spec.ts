@@ -1,7 +1,7 @@
 /**
  * A workspace admin asks for a new review of a piece of work, opens it, and cancels it, with the
  * keyboard only, in the built app. The overlays nest here: an alert dialog inside a drawer level over
- * the page. Stories prove each level alone (`ReviewLevel` › `CancelByKeyboard`); this proves what a
+ * the page. Stories prove each level alone (`LiveReview` › `CancelByKeyboard`); this proves what a
  * reader meets across the route: the order Tab reaches the controls in, what is announced, where focus
  * goes after each overlay, and the drawer in both themes with reduced motion, and the review page at 320 CSS pixels.
  *
@@ -59,6 +59,7 @@ function reviewServer() {
 		http.get(`*/workspaces/${WORKSPACE}/tools`, () => HttpResponse.json([])),
 		http.get(`*/workspaces/${WORKSPACE}/people`, () => HttpResponse.json({ content: [] })),
 		http.get(`*/workspaces/${WORKSPACE}/work/github/teams`, () => HttpResponse.json([])),
+		http.get(`*/workspaces/${WORKSPACE}/work/items`, () => HttpResponse.json({ content: [] })),
 		http.get(`${ws}/workspace-overview`, () => HttpResponse.json(ACROSS_WORKSPACE)),
 		http.get(`${ws}/tiles`, () => HttpResponse.json(ACROSS_WORKSPACE_TILES)),
 		http.get(`${ws}/reviews`, () => {
@@ -75,6 +76,9 @@ function reviewServer() {
 			asked = true;
 			return HttpResponse.json({ status: "SUBMITTED", reviewId: reviewDetailRunning.id });
 		}),
+		http.get(`*/workspaces/${WORKSPACE}/runs/:run/events`, () =>
+			HttpResponse.json({ content: [] }),
+		),
 		http.get(`${ws}/reviews/${reviewDetailRunning.id}`, () => HttpResponse.json(requested())),
 		http.post(`${ws}/reviews/${reviewDetailRunning.id}/cancel`, () => {
 			cancelled = true;
@@ -95,7 +99,8 @@ async function serve(context: BrowserContext, unanswered: Set<string>) {
 	const handlers = [...reviewServer(), ...workspaceHandlers("ADMIN"), ...reviewHandlers()];
 	await context.route(`${API}/**`, async (route) => {
 		const request = route.request();
-		if (new URL(request.url()).pathname.endsWith(EVENTS)) {
+		const { pathname } = new URL(request.url());
+		if (pathname.endsWith(EVENTS) || /\/runs\/[^/]+\/live$/u.test(pathname)) {
 			return route.fulfill({ contentType: "text/event-stream", body: "retry: 3600000\n\n" });
 		}
 		const response = await getResponse(
@@ -107,7 +112,7 @@ async function serve(context: BrowserContext, unanswered: Set<string>) {
 			}),
 		);
 		if (response === undefined) {
-			unanswered.add(`${request.method()} ${new URL(request.url()).pathname}`);
+			unanswered.add(`${request.method()} ${pathname}`);
 			return route.fulfill({ status: 404 });
 		}
 		return route.fulfill({
@@ -211,12 +216,12 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 	await test.step("the confirmation opens on its safe choice, and Escape closes only it", async () => {
 		await tabTo(page, cancel);
 		await page.keyboard.press("Enter");
-		const confirm = page.getByRole("alertdialog", { name: "Cancel this review?" });
+		const confirm = page.getByRole("alertdialog", { name: "Cancel review?" });
 		await expect(confirm).toBeVisible();
 		await expect(confirm).toHaveAccessibleDescription(
-			"The running review stops and cannot be resumed.",
+			"Its workflows stop after their current step. Results that they already recorded stay.",
 		);
-		await expect(confirm.getByRole("button", { name: "Keep review running" })).toBeFocused();
+		await expect(confirm.getByRole("button", { name: "Keep running" })).toBeFocused();
 		expect(await axeViolations(page)).toEqual([]);
 
 		await page.keyboard.press("Escape");
@@ -227,13 +232,13 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 
 	await test.step("a confirmed cancel leaves focus on the action that takes its place", async () => {
 		await page.keyboard.press("Enter");
-		const confirm = page.getByRole("alertdialog", { name: "Cancel this review?" });
-		await expect(confirm.getByRole("button", { name: "Keep review running" })).toBeFocused();
+		const confirm = page.getByRole("alertdialog", { name: "Cancel review?" });
+		await expect(confirm.getByRole("button", { name: "Keep running" })).toBeFocused();
 		await page.keyboard.press("Tab");
 		await expect(confirm.getByRole("button", { name: "Cancel review" })).toBeFocused();
 		await page.keyboard.press("Enter");
 		await expect(confirm).toBeHidden();
-		await expect(level.getByRole("button", { name: "Request another review" })).toBeFocused();
+		await expect(level.getByRole("button", { name: "Run again", exact: true })).toBeFocused();
 	});
 
 	const levelUrl = page.url();
@@ -245,15 +250,7 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 		});
 	});
 
-	await test.step("Escape closes the hint, then the level, and gives focus back to its link", async () => {
-		// The refused button that has focus shows why in a hint, which is the innermost layer.
-		const reason = page
-			.locator("[data-slot=tooltip-content]")
-			.filter({ hasText: "A review of this work is already queued or running." });
-		await expect(reason).toBeVisible();
-		await page.keyboard.press("Escape");
-		await expect(reason).toBeHidden();
-		await expect(level).toBeVisible();
+	await test.step("Escape closes the level and gives focus back to its link", async () => {
 		await page.keyboard.press("Escape");
 		await expect(page.getByRole("dialog")).toHaveCount(0);
 		await expect(opener).toBeFocused();
@@ -287,7 +284,7 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 		const reviewPage = page.locator('[data-slot="page"]').filter({
 			has: page.getByRole("heading", { name: "Review", level: 1, exact: true }),
 		});
-		await expect(reviewPage.getByRole("button", { name: "Request another review" })).toBeVisible();
+		await expect(reviewPage.getByRole("button", { name: "Run again", exact: true })).toBeVisible();
 		await expect(page).toHaveURL(levelUrl);
 		await expect.poll(async () => sideways(page.locator("html")), "the page").toBe(0);
 		await expect.poll(async () => sideways(reviewPage), "the review at 320 px").toBe(0);
@@ -310,7 +307,7 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 			page.getByRole("heading", { name: "Review", level: 1, exact: true }),
 		).toBeVisible();
 		await expect(page.getByRole("link", { name: "Back to Practice reviews" })).toBeVisible();
-		await expect(page.getByRole("button", { name: "Request another review" })).toBeVisible();
+		await expect(page.getByRole("button", { name: "Run again", exact: true })).toBeVisible();
 		await expect(page.getByRole("dialog")).toHaveCount(0);
 		// Check the list itself at the same width.
 		await page.goto(`/w/${WORKSPACE}/admin/practices/reviews`);
