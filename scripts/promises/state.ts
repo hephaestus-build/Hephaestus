@@ -469,6 +469,9 @@ export async function openMergeRequest(
 		"INSERT INTO item (workspace_id, kind, parent_id, source_id, source_tool) VALUES ($1, 'scm.pull_request', $2, $3, 'GITLAB')",
 		[workspace.id, workspace.repositoryId, work?.id],
 	);
+	// The server calls this for each item that it stores. It writes what the lists show of the work and its people.
+	await query("SELECT item_refresh(ARRAY[$1::bigint])", [workspace.repositoryId]);
+	await query("SELECT item_refresh(ARRAY[$1::bigint])", [itemId]);
 	return {
 		itemId,
 		provider: { id: native, number, head },

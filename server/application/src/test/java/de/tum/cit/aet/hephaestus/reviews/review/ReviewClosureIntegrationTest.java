@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -75,7 +74,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         var review = data.activeReview(
                 scenario, Objects.requireNonNull(scenario.account().getId()), ReviewStatus.QUEUED, ordered, null);
         long workspace = review.getWorkspaceId();
-        var ref = ItemIndexService.ref(scenario.item());
+        var ref = productItems.require(workspace, review.getItemId());
         var source = new SourceKind("scm.pull-request.core");
         jdbc.update(
                 "UPDATE review_practice SET capture_decision=CAST(? AS jsonb) WHERE workspace_id=? AND review_id=?",
@@ -247,7 +246,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 Instant.now().minusSeconds(60),
                 null);
         long workspace = review.getWorkspaceId();
-        fingerprinted(scenario, review, "b".repeat(64));
+        fingerprinted(review, "b".repeat(64));
 
         var stopped = transactions.execute(ignored -> starts.endIfUnwanted(workspace, review.getId()));
 
@@ -287,9 +286,9 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
     }
 
     /** The review's practice read one source when it was captured, and that source now reads {@code current}. */
-    private void fingerprinted(ReviewIntegrationData.Scenario scenario, Review review, String current) {
+    private void fingerprinted(Review review, String current) {
         long workspace = review.getWorkspaceId();
-        var ref = ItemIndexService.ref(scenario.item());
+        var ref = productItems.require(workspace, review.getItemId());
         var source = new SourceKind("scm.pull-request.core");
         jdbc.update(
                 "UPDATE review_practice SET capture_decision=CAST(? AS jsonb) WHERE workspace_id=? AND review_id=?",
@@ -310,7 +309,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
     void shouldCountARefusedSelectionAndKeepEachWithholdingReason() {
         var scenario = data.scenario();
         long workspace = scenario.workspace().getId();
-        var ref = ItemIndexService.ref(scenario.item());
+        var ref = productItems.require(workspace, scenario.item().getId());
         var version = new ItemVersion("closure-selection", null);
         var pinned = new ItemSnapshot(
                 ref,
