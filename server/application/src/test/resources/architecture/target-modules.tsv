@@ -59,7 +59,6 @@ actions.spi.FeedbackDecisionAction	Mentor
 actions.spi.FeedbackDecisionReason	Mentor
 actions.spi.FeedbackSendState	Mentor
 actions.spi.NoteThreadState	Mentor
-actions.spi.OnWorkCopyDeadline	Mentor
 actions.spi.WorkCopyGenerations	Mentor
 mentor	Mentor
 mentor.integrations.slack.capture	Work

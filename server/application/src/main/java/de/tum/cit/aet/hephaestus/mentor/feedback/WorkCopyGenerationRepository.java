@@ -13,20 +13,12 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 public interface WorkCopyGenerationRepository extends Repository<WorkCopyGeneration, WorkCopyGeneration.Key> {
     @Transactional(propagation = Propagation.MANDATORY)
-    default int next(long workspaceId, long accountId, String copyLane) {
-        return write(workspaceId, accountId, copyLane, 1, true)
-                .orElseThrow(
-                        () -> new IllegalStateException("The copy generation lane has another owner or is exhausted."));
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
     default boolean superseded(long workspaceId, String copyLane, int generation) {
         return lockedGeneration(workspaceId, copyLane)
                         .orElseThrow(() -> new IllegalStateException("The work copy has no generation lane."))
                 > generation;
     }
 
-    /** Holds the generation through the transaction that admits a first write. */
     @Query(value = """
         SELECT last_generation FROM work_copy_generation
         WHERE workspace_id = :workspaceId AND copy_lane = :copyLane
@@ -34,26 +26,23 @@ public interface WorkCopyGenerationRepository extends Repository<WorkCopyGenerat
         """, nativeQuery = true)
     Optional<Integer> lockedGeneration(@Param("workspaceId") long workspaceId, @Param("copyLane") String copyLane);
 
-    /** {@code increment} takes the next generation; otherwise the lane rises to {@code generation} and never falls. */
+    /** The lane rises to {@code generation} and never falls. Empty when the lane belongs to another account. */
     @Query(value = """
         WITH applied AS (
           INSERT INTO work_copy_generation (workspace_id, account_id, copy_lane, last_generation)
           VALUES (:workspaceId, :accountId, :copyLane, :generation)
           ON CONFLICT (workspace_id, copy_lane) DO UPDATE
-          SET last_generation = CASE WHEN :increment THEN work_copy_generation.last_generation + 1
-              ELSE GREATEST(work_copy_generation.last_generation, excluded.last_generation) END
+          SET last_generation = GREATEST(work_copy_generation.last_generation, excluded.last_generation)
           WHERE work_copy_generation.account_id = excluded.account_id
-            AND (NOT :increment OR work_copy_generation.last_generation < 2147483647)
           RETURNING last_generation
         )
         SELECT last_generation FROM applied
         """, nativeQuery = true)
-    Optional<Integer> write(
+    Optional<Integer> raise(
             @Param("workspaceId") long workspaceId,
             @Param("accountId") long accountId,
             @Param("copyLane") String copyLane,
-            @Param("generation") int generation,
-            @Param("increment") boolean increment);
+            @Param("generation") int generation);
 
     /** Keeps the existing lane and floor so queued actions can still resolve their marker. */
     @WorkspaceAgnostic("Verified account absorption moves the generation lanes owned by the unclaimed account")

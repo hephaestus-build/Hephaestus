@@ -1,24 +1,15 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import java.sql.SQLTransientConnectionException;
 import java.util.ArrayList;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.CannotAcquireLockException;
-import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("integration")
@@ -46,25 +37,6 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
         });
         assertThat(observation.problems)
                 .contains("a transaction is active", "the account row is locked", "an identity lock is held");
-    }
-
-    @Test
-    void shouldPostASummaryWithNoTransactionAndTheRecipientUnlocked() {
-        prepare(false);
-        var observation = observeNextWrite();
-        sender.send(workspace.getId(), feedbackId);
-        assertUnlocked(observation);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-    }
-
-    @Test
-    void shouldPostAPackageWithNoTransactionAndTheRecipientUnlocked() {
-        prepare(true);
-        var observation = observeNextWrite();
-        sender.send(workspace.getId(), feedbackId);
-        assertUnlocked(observation);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.noteCreates).isEqualTo(1);
     }
 
     @Test
@@ -105,46 +77,6 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
                 .isEqualTo("DELETING");
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
         assertThat(children().getFirst().getExternalRef()).isNotNull();
-        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
-    }
-
-    @Test
-    void shouldCallNoProviderWhenTheRecipientIsRefusedBeforeTheFence() {
-        prepare(true);
-        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", developerId);
-        sender.send(workspace.getId(), feedbackId);
-        assertThat(provider.summaryCreates).isZero();
-        assertThat(provider.noteCreates).isZero();
-        assertThat(children()).allSatisfy(copy -> {
-            assertThat(copy.getState()).isNotEqualTo(FeedbackCopyState.WRITE_STARTED);
-            assertThat(copy.getWriteStartedAt()).isNull();
-        });
-        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.PERSON_SUPPRESSED);
-    }
-
-    static RuntimeException[] shortDatabaseOutages() {
-        return new RuntimeException[] {
-            new CannotCreateTransactionException("no connection", new SQLTransientConnectionException()),
-            new CannotAcquireLockException("lock timeout")
-        };
-    }
-
-    @ParameterizedTest
-    @MethodSource("shortDatabaseOutages")
-    void shouldPostOnceWhenTheDatabaseAnswersAgainAfterTheFirstFence(RuntimeException outage) {
-        prepare(false);
-        when(gate.hold(any())).thenThrow(outage).thenReturn(true);
-
-        sender.send(workspace.getId(), feedbackId);
-        assertThat(provider.summaryCreates).isZero();
-        assertThat(children()).allSatisfy(copy -> {
-            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.PLANNED);
-            assertThat(copy.getWriteStartedAt()).isNull();
-        });
-
-        ActionTestSupport.due(jdbc, executionLane(feedbackId));
-        sender.send(workspace.getId(), feedbackId);
-        assertThat(provider.summaryCreates).isEqualTo(1);
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
     }
 

@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreCheckStore;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.sql.Timestamp;
@@ -14,11 +12,15 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Autowired
     private RestoreCheckStore restoreChecks;
+
+    @Autowired
+    private ApplicationContext context;
 
     @ParameterizedTest
     @CsvSource({"GITHUB, true, github:5151#23", "GITLAB, true, gitlab:5151!23", "GITLAB, false, gitlab:5151#23"})
@@ -43,7 +45,7 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
                 """, Timestamp.from(heldSince));
             var row = feedback.lockByIdAndWorkspaceId(feedbackId, workspace.getId())
                     .orElseThrow();
-            sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
+            EarlierFeedback.queuePost(context, row, null);
             assertThat(outcome(lane + "1:POST")).isEqualTo("PENDING");
 
             restoreChecks.recordTargetRead(workspace.getId(), providerTarget, heldSince);
@@ -51,7 +53,7 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
                     UPDATE agent_action SET restore_outcome = 'ABSENT', check_after = NULL
                      WHERE workspace_id = ? AND idempotency_key = ?
                     """, workspace.getId(), lane + "1:POST");
-            sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
+            EarlierFeedback.queuePost(context, row, null);
 
             assertThat(outcome(lane + "2:POST")).isNull();
             status.setRollbackOnly();

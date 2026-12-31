@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
+import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.actions.action.Wanted;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.actions.spi.OnWorkCopyDeadline;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
@@ -12,14 +16,16 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
-import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
@@ -35,6 +41,9 @@ import tools.jackson.databind.node.ObjectNode;
  * the queued send of a comment that the gate allowed.
  */
 public final class EarlierFeedback {
+
+    /** How long after its review the first write of a comment could start. */
+    private static final Duration FIRST_WRITE = Duration.ofHours(2);
 
     private EarlierFeedback() {}
 
@@ -54,7 +63,7 @@ public final class EarlierFeedback {
                 var row = row(draft, origin, at);
                 ledger.record(row, sources(draft), copies(draft, at), draft.model(), copied.get(i), at);
                 var sealedAt = review.getSealedAt();
-                decide(context, row, OnWorkCopyDeadline.of(sealedAt != null && sealedAt.isBefore(at) ? sealedAt : at));
+                decide(context, row, (sealedAt != null && sealedAt.isBefore(at) ? sealedAt : at).plus(FIRST_WRITE));
             }
             ledger.recordForReview(workspaceId, reviewId, drafts);
         });
@@ -134,7 +143,6 @@ public final class EarlierFeedback {
     private static void decide(ApplicationContext context, Feedback row, Instant deadline) {
         if (row.getState() != FeedbackState.READY) return;
         var policy = context.getBean(FeedbackDeliveryPolicy.class);
-        var sends = context.getBean(FeedbackSendQueue.class);
         var check = policy.check(row, FeedbackCheckStage.COMPOSITION);
         if (!check.allowed()) {
             policy.withhold(row, Objects.requireNonNull(check.reason()));
@@ -146,21 +154,100 @@ public final class EarlierFeedback {
             policy.withhold(row, Objects.requireNonNull(automatic.reason()));
             return;
         }
-        if (sends.workTarget(row).isEmpty()) {
+        var work = work(context, row);
+        if (work.isEmpty()) {
             policy.withhold(row, FeedbackStopReason.ITEM_NOT_VISIBLE);
             return;
         }
-        sends.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
-        expiresAt(context.getBean(JdbcTemplate.class), row, deadline);
+        queuePost(context, row, work.get(), deadline);
     }
 
-    /** The send that a review queued had a deadline for its first write. */
-    static void expiresAt(JdbcTemplate jdbc, Feedback row, Instant deadline) {
-        jdbc.update(
-                "UPDATE agent_action SET expires_at = ? WHERE workspace_id = ? AND state = 'ADMITTED'"
-                        + " AND starts_with(idempotency_key, ?)",
-                Timestamp.from(deadline),
-                row.getWorkspaceId(),
-                FeedbackSendQueue.ownerPrefix(row.getId()));
+    /** Queues the send that writes the planned comments of the feedback, as the last release queued it. */
+    static void queuePost(ApplicationContext context, Feedback row, @Nullable Instant deadline) {
+        new TransactionTemplate(context.getBean(PlatformTransactionManager.class))
+                .executeWithoutResult(
+                        _ -> queuePost(context, row, work(context, row).orElseThrow(), deadline));
+    }
+
+    private static void queuePost(
+            ApplicationContext context, Feedback row, Evidence.Work work, @Nullable Instant deadline) {
+        long workspaceId = row.getWorkspaceId();
+        var actions = context.getBean(AgentActions.class);
+        var copies = context.getBean(FeedbackCopyRepository.class);
+        String owner = FeedbackSendQueue.ownerPrefix(row.getId());
+        var children = copies.lockByFeedbackId(workspaceId, row.getId());
+        actions.withdrawWithKeyPrefix(workspaceId, owner);
+        var delivery = new WorkCopyDelivery(workspaceId, work.target(), row.getDeveloperId());
+        int generation = nextGeneration(context, delivery);
+        var problems = context.getBean(FeedbackBasisRepository.class).findProblemIds(workspaceId, row.getId());
+        String key = delivery.key(FeedbackSendAction.POST, problems, generation);
+        for (var copy : children)
+            if (copy.getState() == FeedbackCopyState.PLANNED)
+                copies.mark(
+                        copy, DeliveryKeys.workMarker(delivery.lane(), generation, key, WorkCopyDelivery.part(copy)));
+        actions.enqueue(new ActionRequest(
+                FeedbackSendAdapter.KIND,
+                workspaceId,
+                FeedbackSendQueue.workLane(workspaceId, work.target()),
+                owner + delivery.lane() + ":w" + generation + ":POST",
+                key,
+                JsonNodeFactory.instance
+                        .objectNode()
+                        .put("feedbackId", row.getId().toString())
+                        .put("copyLane", delivery.lane())
+                        .put("copyGeneration", generation),
+                row.getDeveloperId(),
+                FeedbackSendQueue.MAX_ATTEMPTS,
+                deadline,
+                null,
+                new RestoreScope.Target(work.target(), Objects.requireNonNullElse(work.createdAt(), Instant.EPOCH)),
+                Wanted.PRESENT,
+                FeedbackSendAction.POST));
+    }
+
+    private static Optional<Evidence.Work> work(ApplicationContext context, Feedback row) {
+        return context.getBean(Evidence.class).work(row.getWorkspaceId(), Objects.requireNonNull(row.getItemId()));
+    }
+
+    private static int nextGeneration(ApplicationContext context, WorkCopyDelivery delivery) {
+        return Objects.requireNonNull(context.getBean(JdbcTemplate.class)
+                .queryForObject("""
+                INSERT INTO work_copy_generation AS g (workspace_id, account_id, copy_lane, last_generation)
+                VALUES (?, ?, ?, 1)
+                ON CONFLICT (workspace_id, copy_lane) DO UPDATE SET last_generation = g.last_generation + 1
+                RETURNING last_generation
+                """, Integer.class, delivery.workspaceId(), delivery.accountId(), delivery.lane()));
+    }
+
+    /**
+     * Starts the writes of planned copies, as the last release did in the transaction that marked their send as
+     * started. Until a receipt or a read answers, nobody knows whether a comment is on the work.
+     */
+    public static boolean startWrite(
+            ApplicationContext context, long workspaceId, UUID feedbackId, List<UUID> copyIds) {
+        var jdbc = context.getBean(JdbcTemplate.class);
+        new TransactionTemplate(context.getBean(PlatformTransactionManager.class)).executeWithoutResult(_ -> {
+            for (UUID id : copyIds) {
+                int started = jdbc.update("""
+                        UPDATE comment_placement
+                           SET seen = 'UNKNOWN', state = 'WRITE_STARTED', write_started_at = clock_timestamp(),
+                               stop_reason = 'DELIVERY_UNCONFIRMED', last_error = NULL, readback = 'UNKNOWN'
+                         WHERE workspace_id = ? AND owner_id = ? AND copy_id = ?
+                           AND state = 'PLANNED' AND write_started_at IS NULL
+                        """, workspaceId, feedbackId, id);
+                if (started != 1) throw new IllegalStateException("The copy is not planned.");
+            }
+            jdbc.update("""
+                    UPDATE comment_placement SET write_sent_at = clock_timestamp()
+                     WHERE workspace_id = ? AND owner_id = ? AND state = 'WRITE_STARTED'
+                       AND external_ref IS NULL AND posted_at IS NULL
+                    """, workspaceId, feedbackId);
+            jdbc.update(
+                    "UPDATE feedback SET state = 'UNCONFIRMED', stop_reason = 'DELIVERY_UNCONFIRMED'"
+                            + " WHERE workspace_id = ? AND id = ?",
+                    workspaceId,
+                    feedbackId);
+        });
+        return true;
     }
 }

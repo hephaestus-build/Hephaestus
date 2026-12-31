@@ -68,11 +68,9 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
     void shouldStopForWorkThatIsRemovedOrUnknownInTheWorkspace() {
         stored(new WorkItems.Stored(2, "scm.pull_request", 3L, 4L, Instant.EPOCH));
         assertReason(() -> resolver.resolve(feedback), FeedbackStopReason.ITEM_GONE);
-        assertReason(() -> resolver.resolveExisting(feedback), FeedbackStopReason.ITEM_GONE);
 
         stored();
         assertReason(() -> resolver.resolve(feedback), FeedbackStopReason.ITEM_GONE);
-        assertReason(() -> resolver.resolveExisting(feedback), FeedbackStopReason.ITEM_GONE);
     }
 
     @ParameterizedTest
@@ -82,24 +80,15 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
         "CONSENT_WITHHELD,CONSENT_WITHHELD",
         "VERSION_UNAVAILABLE,REVIEWED_VERSION_CHANGED"
     })
-    void aNewPostStopsWithTheReasonTheSourceGave(ItemCaptureCode code, FeedbackStopReason reason) {
+    void shouldStopWithTheReasonTheSourceGaveNotAsGoneWork(ItemCaptureCode code, FeedbackStopReason reason) {
         when(source.pin(any(), any())).thenThrow(new ItemCaptureException(code, "Unavailable"));
         assertReason(() -> resolver.resolve(feedback), reason);
     }
 
-    @ParameterizedTest
-    @CsvSource({"ITEM_REMOVED,ITEM_GONE", "ITEM_NOT_VISIBLE,ITEM_NOT_VISIBLE", "CONSENT_WITHHELD,CONSENT_WITHHELD"})
-    void anEditOrRetractionStopsWithTheReasonTheSourceGaveNotAsGoneWork(
-            ItemCaptureCode code, FeedbackStopReason reason) {
-        when(source.pin(any(), any())).thenThrow(new ItemCaptureException(code, "Unavailable"));
-        assertReason(() -> resolver.resolveExisting(feedback), reason);
-    }
-
     @Test
-    void shouldKeepTheCommandOnTheReviewedWorkForPostingAndReadingBack() {
+    void shouldKeepTheCommandOnTheReviewedWork() {
         command(2L, "GITHUB");
         assertThat(resolver.resolve(feedback).commandCommentId()).isEqualTo(87L);
-        assertThat(resolver.resolveExisting(feedback).commandCommentId()).isEqualTo(87L);
     }
 
     @ParameterizedTest
@@ -133,7 +122,6 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
         var target = resolver.resolve(feedback);
         assertThat(target.reachable())
                 .isEqualTo(new CommentTarget.Place("https://gitlab.com", "group/project!42", 42L, "base", "head"));
-        assertThat(resolver.resolveExisting(feedback)).isEqualTo(target);
 
         placedAt("group/renamed!42", IntegrationKind.GITLAB);
         assertThat(resolver.current(target).reachable().subject()).isEqualTo("group/renamed!42");

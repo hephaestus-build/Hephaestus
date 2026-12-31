@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PostedCopyCorrector;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -57,13 +56,12 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         INTERNAL_COMMAND,
         OPEN,
         REJECTED_POSITION,
-        MERGED_WITHOUT_BRANCH,
-        OPEN_WITHOUT_BRANCH
+        MERGED_WITHOUT_BRANCH
     }
 
     @ParameterizedTest
     @EnumSource(MergeRequestCase.class)
-    void shouldPublishTheCompleteCheckedPackageOrRecordWhyItStopped(MergeRequestCase scenario) {
+    void shouldPublishTheCompletePackage(MergeRequestCase scenario) {
         String base = "a".repeat(40);
         String head = "c".repeat(40);
         String start = "b".repeat(40);
@@ -114,9 +112,10 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         if (scenario == MergeRequestCase.INTERNAL_COMMAND) gitlab.internal("gid://gitlab/Note/87");
         gitlab.rejectPositions(scenario == MergeRequestCase.REJECTED_POSITION);
         gitlab.head(42, head);
-        if (scenario == MergeRequestCase.MERGED_WITHOUT_BRANCH) gitlab.merge(42);
-        if (scenario == MergeRequestCase.MERGED_WITHOUT_BRANCH || scenario == MergeRequestCase.OPEN_WITHOUT_BRANCH)
+        if (scenario == MergeRequestCase.MERGED_WITHOUT_BRANCH) {
+            gitlab.merge(42);
             gitlab.deleteBranch(42);
+        }
         var reads = new AtomicInteger();
         var connections =
                 GitLabCallsFixture.connected(workspace.getId(), "https://gitlab.example.test", "synthetic-token");
@@ -149,29 +148,18 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 ScmFeedbackFixtures.formatter());
         var corrector = new PostedCopyCorrector(
                 copies, visibility, List.of(gitlab.channel()), List.of(writer), corrections, resolution);
-        sender = sender(new FeedbackSendService(
-                transactions,
-                resolution,
-                List.of(writer),
-                corrector,
-                new FeedbackReadbackMeters(new SimpleMeterRegistry(), TestTool.catalog()),
-                gate,
-                mock(SilentModeQuery.class),
-                Clock.systemUTC(),
-                mock(EarlierCommentReadback.class)));
+        sender = sender(
+                new FeedbackSendService(
+                        transactions,
+                        resolution,
+                        List.of(writer),
+                        corrector,
+                        new FeedbackReadbackMeters(new SimpleMeterRegistry(), TestTool.catalog()),
+                        mock(SilentModeQuery.class),
+                        Clock.systemUTC(),
+                        mock(EarlierCommentReadback.class)),
+                writer);
         sender.send(workspace.getId(), feedbackId);
-        if (scenario == MergeRequestCase.OPEN_WITHOUT_BRANCH) {
-            assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
-            assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.SOURCE_BRANCH_MISSING);
-            assertThat(children()).hasSize(2).allSatisfy(copy -> {
-                assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-                assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.SOURCE_BRANCH_MISSING);
-                assertThat(copy.getWriteStartedAt()).isNull();
-            });
-            assertThat(gitlab.bulkPublications()).isZero();
-            assertThat(reads.get()).isZero();
-            return;
-        }
         if (scenario == MergeRequestCase.REJECTED_POSITION) {
             assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
             assertThat(children().get(1).getKind()).isEqualTo(FeedbackCopyKind.FILE_NOTE);

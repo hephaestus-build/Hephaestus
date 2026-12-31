@@ -239,7 +239,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 new WorkspaceConnectionRef(
                         IntegrationKind.GITHUB, scenario.workspace().getId(), "https://example.test", 1L),
                 new CommentTarget.Version("v1", null));
-        when(targets.resolveExisting(any())).thenAnswer(call -> target.at(NOW));
+        when(targets.resolve(any())).thenAnswer(call -> target.at(NOW));
         var work = mock(Evidence.class);
         when(work.place(scenario.workspace().getId(), scenario.item().getId(), "v1", null))
                 .thenAnswer(call -> Optional.of(new Evidence.Place(
@@ -490,7 +490,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         String thread = note(first, problems(first));
         sealed("f2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
-        when(targets.resolveExisting(any()))
+        when(targets.resolve(any()))
                 .thenReturn(
                         target.at(new CommentTarget.Place(NOW.serverUrl(), "octo/old#1", NOW.nativeId(), null, null)))
                 .thenThrow(new IllegalStateException("The source cannot pin the work again"));
