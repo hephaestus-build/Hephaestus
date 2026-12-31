@@ -83,9 +83,10 @@ public class Groups {
                     return created;
                 });
         if (seen.parentNativeId() != null) {
-            // A parent that is not stored is not the stored one either: the group moved out of what is read here.
-            group.setParentGroup(groups.findByProviderIdAndNativeId(providerId, seen.parentNativeId())
-                    .orElse(null));
+            // A parent that is not stored yet proves no move: a list can stop before it, and a list of this group alone
+            // never names it. The whole list of the group above decides whether this one left.
+            groups.findByProviderIdAndNativeId(providerId, seen.parentNativeId())
+                    .ifPresent(group::setParentGroup);
         } else if (seen.topLevel()) {
             group.setParentGroup(null);
         }

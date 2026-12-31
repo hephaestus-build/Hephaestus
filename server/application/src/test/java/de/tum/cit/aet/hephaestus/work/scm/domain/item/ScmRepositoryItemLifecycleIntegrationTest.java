@@ -389,14 +389,14 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                     WorkspaceTestFixtures.sourceId(fixture.workspace().getId()));
             assertThat(stopped)
                     .singleElement()
-                    .satisfies(project -> assertThat(project.repositoryItemId()).isEqualTo(String.valueOf(itemId)));
+                    .satisfies(project -> assertThat(project.itemId()).isEqualTo(itemId));
             // A GitLab Stop announces a change too: count from the removal on.
             changesBefore = monitoringChanges(fixture);
             stoppedProjects.removeStoppedProject(
                     fixture.workspace().getId(),
                     WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
-                    itemId,
-                    stopped.getFirst().stopReceipt());
+                    fixture.repository().getNativeId(),
+                    stopped.getFirst().receipt());
         }
 
         assertActive(fixture.workspace(), itemId, false);

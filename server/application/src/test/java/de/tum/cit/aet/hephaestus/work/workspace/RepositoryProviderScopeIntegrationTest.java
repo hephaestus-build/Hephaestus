@@ -546,10 +546,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         var kept = stoppedProjects.getStoppedProjects(own.getId(), connection.getId());
         assertThat(kept)
                 .singleElement()
-                .satisfies(project -> assertThat(project.repositoryItemId()).isEqualTo(String.valueOf(root)));
+                .satisfies(project -> assertThat(project.itemId()).isEqualTo(root));
 
         stoppedProjects.removeStoppedProject(
-                own.getId(), connection.getId(), root, kept.getFirst().stopReceipt());
+                own.getId(), connection.getId(), NATIVE_ID, kept.getFirst().receipt());
         assertThat(repositories.findById(stopped.getId())).isEmpty();
         var answers = new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID), projectResponse(origin, NATIVE_ID)));
         when(clients.forScope(eq(own.getId()), any())).thenReturn(projectClient(origin, answers));

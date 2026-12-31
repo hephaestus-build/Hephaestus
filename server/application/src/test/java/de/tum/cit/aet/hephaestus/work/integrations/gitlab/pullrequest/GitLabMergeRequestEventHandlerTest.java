@@ -117,8 +117,10 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
                 1L,
                 278964L,
                 1L);
-        lenient().when(contextResolver.capture(any())).thenReturn(Optional.of(originalRead));
-        lenient().when(contextResolver.mayStillWrite(any(), any())).thenReturn(true);
+        lenient().when(contextResolver.capture(any(ProcessingContext.class))).thenReturn(Optional.of(originalRead));
+        lenient()
+                .when(contextResolver.mayStillWrite(any(ProcessingContext.class), any()))
+                .thenReturn(true);
         lenient()
                 .when(mergeRequestProcessor.storedVersion(any(), anyInt(), anyLong()))
                 .thenReturn(Optional.of(new GitLabMergeRequestProcessor.StoredVersion(999555L, "abc123", null)));
@@ -259,7 +261,8 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             GitLabMergeRequestEventDTO event = createEvent("merge", "merged", false);
             setupRepository();
             when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(facts());
-            when(contextResolver.mayStillWrite(any(), any())).thenReturn(false);
+            when(contextResolver.mayStillWrite(any(ProcessingContext.class), any()))
+                    .thenReturn(false);
 
             handle(handler, event);
 
@@ -285,7 +288,8 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(facts());
             when(closingIssueClient.closesIssues(1L, 278964L, 5))
                     .thenReturn(List.of(new GitLabClosingIssueClient.IssueRef(1, 278964, 41)));
-            when(contextResolver.mayStillWrite(any(), any())).thenReturn(false);
+            when(contextResolver.mayStillWrite(any(ProcessingContext.class), any()))
+                    .thenReturn(false);
 
             handle(handler, event);
 

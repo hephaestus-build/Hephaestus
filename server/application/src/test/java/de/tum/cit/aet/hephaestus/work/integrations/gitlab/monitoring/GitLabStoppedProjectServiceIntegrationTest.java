@@ -162,8 +162,8 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(stoppedProjects.getStoppedProjects(own.getId(), WorkspaceTestFixtures.sourceId(own.getId())))
                 .singleElement()
                 .satisfies(project -> {
-                    assertThat(project.repositoryItemId()).isEqualTo(String.valueOf(root));
-                    assertThat(project.pathWithNamespace()).isEqualTo(repository.getNameWithOwner());
+                    assertThat(project.itemId()).isEqualTo(root);
+                    assertThat(project.path()).isEqualTo(repository.getNameWithOwner());
                 });
         confirmTo(own, repository);
         monitorService.addRepositoryToMonitor(
@@ -200,9 +200,10 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         long peer = connections.saveAndFlush(other).getId();
 
         assertStatus(
-                () -> stoppedProjects.removeStoppedProject(workspaceId, peer, root, receipt), HttpStatus.NOT_FOUND);
+                () -> stoppedProjects.removeStoppedProject(workspaceId, peer, repository.getNativeId(), receipt),
+                HttpStatus.NOT_FOUND);
         assertThat(stoppedProjects.getStoppedProjects(workspaceId, source))
-                .extracting(GitLabStoppedProjectDTO::stopReceipt)
+                .extracting(GitLabStoppedProjectService.KeptProject::receipt)
                 .containsExactly(receipt);
         assertThat(active(own, root)).isTrue();
     }
@@ -230,7 +231,10 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
         assertStatus(
                 () -> stoppedProjects.removeStoppedProject(
-                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), root, replacementReceipt),
+                        own.getId(),
+                        WorkspaceTestFixtures.sourceId(own.getId()),
+                        repository.getNativeId(),
+                        replacementReceipt),
                 HttpStatus.NOT_FOUND);
         assertThat(active(own, root)).isTrue();
         assertThat(stops.find(own.getId()).orElseThrow().receipt(repository.getNativeId()))
@@ -250,7 +254,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                 own.getWorkspaceSlug(), WorkspaceTestFixtures.sourceId(own.getId()), repository.getNameWithOwner());
         assertStatus(
                 () -> stoppedProjects.removeStoppedProject(
-                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), root, first),
+                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), repository.getNativeId(), first),
                 HttpStatus.NOT_FOUND);
         stop(own, repository);
         UUID second = receipt(own, root);
@@ -258,12 +262,13 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(second).isNotEqualTo(first);
         assertStatus(
                 () -> stoppedProjects.removeStoppedProject(
-                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), root, first),
+                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), repository.getNativeId(), first),
                 HttpStatus.CONFLICT);
         assertThat(active(own, root)).isTrue();
         assertThat(repositories.findById(repository.getId())).isPresent();
 
-        stoppedProjects.removeStoppedProject(own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), root, second);
+        stoppedProjects.removeStoppedProject(
+                own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), repository.getNativeId(), second);
 
         assertThat(active(own, root)).isFalse();
         assertThat(repositories.findById(repository.getId())).isEmpty();
@@ -350,7 +355,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(member(own, pullId, root)).isEqualTo(pullItem);
 
         stoppedProjects.removeStoppedProject(
-                own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), root, stopReceipt);
+                own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), repository.getNativeId(), stopReceipt);
 
         assertThat(active(own, root)).isFalse();
         assertThat(repositories.findById(repository.getId())).isEmpty();
@@ -374,11 +379,17 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
 
         assertStatus(
                 () -> stoppedProjects.removeStoppedProject(
-                        other.getId(), WorkspaceTestFixtures.sourceId(other.getId()), root, receipt),
+                        other.getId(),
+                        WorkspaceTestFixtures.sourceId(other.getId()),
+                        repository.getNativeId(),
+                        receipt),
                 HttpStatus.NOT_FOUND);
         assertStatus(
                 () -> stoppedProjects.removeStoppedProject(
-                        github.getId(), WorkspaceTestFixtures.sourceId(github.getId()), root, receipt),
+                        github.getId(),
+                        WorkspaceTestFixtures.sourceId(github.getId()),
+                        repository.getNativeId(),
+                        receipt),
                 HttpStatus.CONFLICT);
         assertThat(stoppedProjects.getStoppedProjects(other.getId(), WorkspaceTestFixtures.sourceId(other.getId())))
                 .isEmpty();
@@ -403,7 +414,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         stoppedProjects.removeStoppedProject(
                 removing.getId(),
                 WorkspaceTestFixtures.sourceId(removing.getId()),
-                removed,
+                repository.getNativeId(),
                 receipt(removing, removed));
         assertThat(active(removing, removed)).isFalse();
         confirmTo(removing, repository);
@@ -444,10 +455,16 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                     transactions,
                     jdbc,
                     () -> stoppedProjects.removeStoppedProject(
-                            first.getId(), WorkspaceTestFixtures.sourceId(first.getId()), firstRoot, firstReceipt));
+                            first.getId(),
+                            WorkspaceTestFixtures.sourceId(first.getId()),
+                            repository.getNativeId(),
+                            firstReceipt));
             var following = CompletableFuture.runAsync(
                     () -> stoppedProjects.removeStoppedProject(
-                            second.getId(), WorkspaceTestFixtures.sourceId(second.getId()), secondRoot, secondReceipt),
+                            second.getId(),
+                            WorkspaceTestFixtures.sourceId(second.getId()),
+                            repository.getNativeId(),
+                            secondReceipt),
                     executor);
             held.commitAfter(following);
             following.get(TIMEOUT.toSeconds(), TimeUnit.SECONDS);
@@ -543,7 +560,10 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
             if (claim.isDone()) claim.join();
             var removal = CompletableFuture.runAsync(
                     () -> transactions.executeWithoutResult(status -> stoppedProjects.removeStoppedProject(
-                            removing.getId(), WorkspaceTestFixtures.sourceId(removing.getId()), root, stopReceipt)),
+                            removing.getId(),
+                            WorkspaceTestFixtures.sourceId(removing.getId()),
+                            repository.getNativeId(),
+                            stopReceipt)),
                     executor);
             await().atMost(TIMEOUT).until(removal::isDone);
             var failure = assertThrows(CompletionException.class, removal::join);
@@ -646,7 +666,10 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         try {
             var removal = CompletableFuture.runAsync(
                     () -> stoppedProjects.removeStoppedProject(
-                            removing.getId(), WorkspaceTestFixtures.sourceId(removing.getId()), root, stopReceipt),
+                            removing.getId(),
+                            WorkspaceTestFixtures.sourceId(removing.getId()),
+                            repository.getNativeId(),
+                            stopReceipt),
                     executor);
             await().atMost(TIMEOUT).until(() -> deletionStarted.getCount() == 0 || removal.isDone());
             if (removal.isDone()) removal.join();
@@ -702,7 +725,10 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         }));
         stop(workspace, repository);
         stoppedProjects.removeStoppedProject(
-                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), root, receipt(workspace, root));
+                workspace.getId(),
+                WorkspaceTestFixtures.sourceId(workspace.getId()),
+                repository.getNativeId(),
+                receipt(workspace, root));
         assertThat(repositories.findById(repository.getId())).isEmpty();
 
         assertThrows(
@@ -749,10 +775,10 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         return stoppedProjects
                 .getStoppedProjects(workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .stream()
-                .filter(project -> project.repositoryItemId().equals(String.valueOf(root)))
+                .filter(project -> project.itemId() == root)
                 .findFirst()
                 .orElseThrow()
-                .stopReceipt();
+                .receipt();
     }
 
     private static void assertStatus(Runnable request, HttpStatus status) {
