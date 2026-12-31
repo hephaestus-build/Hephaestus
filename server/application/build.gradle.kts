@@ -1096,7 +1096,7 @@ for ((taskName, command) in
                 // predicates.
                 // workspace_source_provider is the view that Connections offers to the SQL of
                 // other modules.
-                // repository_proof is the view of Work that says which proofs of repository access
+                // repository_proof and project_proof are the views of Work that say which proofs of access
                 // count.
                 // Workspaces offers workspace_standing and member_view to the SQL of other modules.
                 // person_view, account_view, identity_provider_view and standing_link_view are the
