@@ -5,17 +5,14 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery.Reach;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.RecentWork;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Work;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,7 +37,7 @@ public class RecentAuthoredWorkContentSource implements ContentSource {
     private static final int MAX_PULL_REQUESTS = 20;
     private static final int MAX_ISSUES = 20;
     private final AccountSummaryQuery accounts;
-    private final ConversationContextQueryRepository queryRepository;
+    private final OwnWork own;
     private final ScmConversationWorkQuery work;
     private final ObjectMapper objectMapper;
 
@@ -83,86 +80,81 @@ public class RecentAuthoredWorkContentSource implements ContentSource {
             root.put("reason", reach.unknownReason());
             return root;
         }
-        List<PullRequest> prs = ScmConversationWorkQuery.recent(
+        List<RecentWork> prs = own.recent(
                 actors,
                 MAX_PULL_REQUESTS,
-                found -> queryRepository.findRecentAuthoredPullRequests(
-                        workspaceId, found, PageRequest.of(0, MAX_PULL_REQUESTS)),
-                ScmConversationWorkQuery::lastUpdated);
-        List<Issue> issues = ScmConversationWorkQuery.recent(
+                (tool, reader) -> tool.recentChanges(workspaceId, reader, MAX_PULL_REQUESTS),
+                recent -> recent.work().lastUpdated());
+        List<RecentWork> issues = own.recent(
                 actors,
                 MAX_ISSUES,
-                found -> queryRepository.findRecentAuthoredIssues(workspaceId, found, PageRequest.of(0, MAX_ISSUES)),
-                ScmConversationWorkQuery::lastUpdated);
+                (tool, reader) -> tool.recentIssues(workspaceId, reader, MAX_ISSUES),
+                recent -> recent.work().lastUpdated());
 
         ArrayNode prArr = root.putArray("pullRequests");
-        for (PullRequest pr : prs) {
+        for (RecentWork recent : prs) {
+            Work pr = recent.work();
             ObjectNode node = prArr.addObject();
-            node.put("sourceId", pr.getId());
-            boolean code = ScmConversationWorkQuery.canReadCode(actors, pr);
-            if (code) {
-                node.put("resource", MergeReadinessContentSource.resourceOf(pr.getId()));
-                node.put("reviewsResource", ConversationContextPaths.reviewAttempts("pull_request", pr.getId()));
+            node.put("sourceId", pr.id());
+            if (pr.codeReadable()) {
+                node.put("resource", MergeReadinessContentSource.resourceOf(pr.id()));
+                node.put("reviewsResource", ConversationContextPaths.reviewAttempts("pull_request", pr.id()));
             }
-            node.put("number", pr.getNumber());
-            node.put("title", pr.getTitle());
-            putRepository(node, pr);
-            if (pr.getHtmlUrl() != null) {
-                node.put("url", pr.getHtmlUrl());
-            }
-            if (pr.getState() != null) {
-                node.put("state", pr.getState().name());
-            }
-            node.put("isDraft", pr.isDraft());
+            putWork(node, pr);
+            node.put("isDraft", pr.draft());
             putDates(node, pr);
-            putInstant(node, "mergedAt", pr.getMergedAt());
-            if (code && pr.countsKnown()) {
-                node.put("additions", pr.getAdditions());
-                node.put("deletions", pr.getDeletions());
+            putInstant(node, "mergedAt", pr.mergedAt());
+            if (recent.additions() != null) {
+                node.put("additions", recent.additions());
+                node.put("deletions", recent.deletions());
             }
-            if (code && pr.getHeadRefName() != null) {
-                node.put("branch", pr.getHeadRefName());
+            if (recent.branch() != null) {
+                node.put("branch", recent.branch());
             }
         }
 
         ArrayNode issueArr = root.putArray("issues");
-        for (Issue issue : issues) {
+        for (RecentWork recent : issues) {
+            Work issue = recent.work();
             ObjectNode node = issueArr.addObject();
-            node.put("sourceId", issue.getId());
-            node.put("resource", IssueDetailSource.resourceOf(issue.getId()));
-            node.put("reviewsResource", ConversationContextPaths.reviewAttempts("issue", issue.getId()));
-            node.put("number", issue.getNumber());
-            node.put("title", issue.getTitle());
-            putRepository(node, issue);
-            if (issue.getHtmlUrl() != null) {
-                node.put("url", issue.getHtmlUrl());
-            }
-            if (issue.getState() != null) {
-                node.put("state", issue.getState().name());
-            }
+            node.put("sourceId", issue.id());
+            node.put("resource", IssueDetailSource.resourceOf(issue.id()));
+            node.put("reviewsResource", ConversationContextPaths.reviewAttempts("issue", issue.id()));
+            putWork(node, issue);
             putDates(node, issue);
-            putLabels(node, issue);
+            putStrings(node, "labels", recent.labels());
         }
         return root;
     }
 
-    static void putRepository(ObjectNode node, Issue work) {
-        Repository repository = work.getRepository();
-        if (repository != null) {
-            node.put("repository", repository.getNameWithOwner());
+    private static void putWork(ObjectNode node, Work work) {
+        node.put("number", work.number());
+        node.put("title", work.title());
+        putRepository(node, work);
+        if (work.url() != null) {
+            node.put("url", work.url());
+        }
+        if (work.state() != null) {
+            node.put("state", work.state());
+        }
+    }
+
+    static void putRepository(ObjectNode node, Work work) {
+        if (work.repositoryId() != null || work.repository() != null) {
+            node.put("repository", work.repository());
         }
     }
 
     /** When the work was opened, last changed and closed, as stored; an absent one is not known. */
-    static void putDates(ObjectNode node, Issue work) {
-        putInstant(node, "createdAt", work.getCreatedAt());
-        putInstant(node, "updatedAt", work.getUpdatedAt());
-        putInstant(node, "closedAt", work.getClosedAt());
+    static void putDates(ObjectNode node, Work work) {
+        putInstant(node, "createdAt", work.createdAt());
+        putInstant(node, "updatedAt", work.updatedAt());
+        putInstant(node, "closedAt", work.closedAt());
     }
 
-    static void putLabels(ObjectNode node, Issue work) {
-        ArrayNode labels = node.putArray("labels");
-        work.getLabels().stream().map(Label::getName).sorted().forEach(labels::add);
+    static void putStrings(ObjectNode node, String key, List<String> values) {
+        ArrayNode array = node.putArray(key);
+        values.forEach(array::add);
     }
 
     static void putInstant(ObjectNode node, String key, @Nullable Instant instant) {

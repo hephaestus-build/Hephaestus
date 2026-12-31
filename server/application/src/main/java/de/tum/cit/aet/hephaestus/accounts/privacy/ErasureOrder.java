@@ -105,6 +105,7 @@ final class ErasureOrder {
             new Step(MENTOR, "slack_personal_context_grant"),
             new Step(MENTOR, "slack_channel_consent_event"),
             new Step(MENTOR, "slack_participant_consent"),
+            new Step(MENTOR, "slack_channel_member"),
             new Step(ACCOUNTS, "identity_restriction"),
             new Step(WORK, "organization"),
             new Step(WORK, "outline_collection"),

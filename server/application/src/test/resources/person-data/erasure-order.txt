@@ -52,6 +52,7 @@ MENTOR slack_thread
 MENTOR slack_personal_context_grant
 MENTOR slack_channel_consent_event
 MENTOR slack_participant_consent
+MENTOR slack_channel_member
 ACCOUNTS identity_restriction
 WORK organization
 WORK outline_collection

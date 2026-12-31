@@ -167,12 +167,14 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     int forgetItemEvidence(
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reason") String reason);
 
-    /** Only a workspace purge has no connection. Retired imports without an owner already lost their evidence. */
+    /** Only a workspace purge has no connection. Work that another connection reads keeps its evidence. */
     @Modifying
     @Query(value = """
         UPDATE item_event e SET evidence = jsonb_build_object('unretained', CAST(:reason AS text))
         FROM item i WHERE e.workspace_id = :workspaceId AND i.workspace_id = e.workspace_id AND i.id = e.item_id
-          AND (CAST(:connectionId AS bigint) IS NULL OR i.connection_id = :connectionId)
+          AND (CAST(:connectionId AS bigint) IS NULL OR (
+            EXISTS (SELECT FROM item_reader r WHERE r.item_id = i.id AND r.connection_id = :connectionId)
+            AND NOT EXISTS (SELECT FROM item_reader r WHERE r.item_id = i.id AND r.connection_id <> :connectionId AND r.ended_at IS NULL)))
           AND e.name LIKE 'scm.%' AND e.evidence IS NOT NULL AND e.evidence->'unretained' IS NULL
         """, nativeQuery = true)
     int forgetScmEvidence(long workspaceId, @Nullable Long connectionId, String reason);

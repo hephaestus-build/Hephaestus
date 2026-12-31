@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO.WorkP
 import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ReadableItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -29,8 +28,8 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -38,7 +37,6 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Session;
 import org.hibernate.query.NativeQuery;
@@ -60,37 +58,30 @@ import org.springframework.transaction.annotation.Transactional;
 class WorkItemRowRepository {
     static final int GROUPS = 500;
     private static final String PULL = "'" + ScmItemEvents.PULL_REQUEST.value() + "'";
-    private static final String LAST = "coalesce(w.updated_at,w.created_at)";
-    private static final String OPEN = "w.state='OPEN' AND NOT coalesce(w.is_draft,false)";
-    private static final String MERGED = "(w.state='MERGED' OR coalesce(w.is_merged,false))";
-    private static final String SUBMITTED = "('APPROVED','CHANGES_REQUESTED','COMMENTED')";
-    // GitHub removes a request when the reviewer answers. GitLab keeps the reviewer with a state.
-    private static final String ASKED = "(q.review_state IS NULL OR q.review_state IN ('UNREVIEWED','REVIEW_STARTED'))";
-    // The checks belong to the code: a reader without the files does not learn their result. A result of an earlier
-    // commit says nothing about this one. Only a failure is read here: while a run waits for an approval, a stored
-    // failure still holds, and no list calls the checks passed (HeadCheckRuns.effectiveState).
-    private static final String CHECKS =
-            "(CASE WHEN readable.files=1 AND w.head_check_sha=w.head_ref_oid THEN w.head_check_state END)";
-    /** The one thing that an open pull or merge request waits for: the first that holds. */
-    private static final String LANE = "(CASE WHEN coalesce(w.is_draft,false) THEN 'draft'"
-            + " WHEN w.review_decision='CHANGES_REQUESTED' THEN 'changes' WHEN " + CHECKS + "='FAILURE' THEN 'failed'"
-            + " WHEN EXISTS (SELECT 1 FROM pull_request_requested_reviewers q WHERE q.pull_request_id=w.id AND "
-            + ASKED + ") OR EXISTS (SELECT 1 FROM pull_request_requested_team t WHERE t.pull_request_id=w.id)"
-            + " THEN 'review' WHEN w.review_decision='APPROVED' THEN 'merge' ELSE 'open' END)";
-    /** Every item has exactly one. An open issue waits for nothing that is stored, so it is only open. */
-    private static final String STATUS = "(CASE WHEN " + MERGED + " THEN 'merged' WHEN w.state<>'OPEN' THEN 'closed'"
-            + " WHEN w.issue_type='ISSUE' THEN 'open' ELSE " + LANE + " END)";
-    /** While work waits for a review, its reviewers are the people who are still asked, and not who reviewed before. */
-    private static final String ANSWERED = STATUS + "<>'review'";
+    private static final String LAST = "i.last_event_at";
+    private static final String MERGED = "i.status='merged'";
+    // The checks belong to the code: a reader without the files does not learn their result. Only a failure is read
+    // here: while a run waits for an approval, a stored failure still holds, and no list calls the checks passed.
+    private static final String CHECKS = "(CASE WHEN readable.files=1 THEN i.checks END)";
+    /** Failed checks come before everything that open work can wait for, except its author. */
+    private static final String STATUS = "(CASE WHEN i.status IN ('review','merge','open') AND " + CHECKS
+            + "='FAILURE' THEN 'failed' WHEN i.status='no_reply' THEN 'open' ELSE i.status END)";
 
-    private static final String TYPE = "(provider.type||':'||i.kind)";
+    private static final String TYPE = "(i.source_tool||':'||i.kind)";
+    /** The repository or project of the work, with its tool: both tools can give it the same number. */
+    private static final String PLACE = "(root.source_tool||':'||root.source_id)";
+
     static final int LATEST = 3;
-    /** The first code review by a person other than the author. An automated account is no person. */
-    private static final String FIRST_REVIEW = "(SELECT min(v.submitted_at) FROM pull_request_review v"
-            + " JOIN \"user\" a ON a.id=v.author_id WHERE v.pull_request_id=w.id AND v.provider_id=w.provider_id"
-            + " AND v.author_id<>w.author_id AND v.state IN " + SUBMITTED + " AND a.type='USER'"
+    private static final String PEOPLE = " FROM item_person p WHERE p.item_id=i.id AND p.workspace_id=i.workspace_id";
+    /** The submitted reviews by somebody else than the author. If the author is not known, nobody can say that. */
+    private static final String REVIEWS = " FROM item_person v JOIN item_person author ON author.item_id=v.item_id"
+            + " AND author.workspace_id=v.workspace_id AND author.role='AUTHOR' AND author.user_id<>v.user_id"
+            + " WHERE v.item_id=i.id AND v.workspace_id=i.workspace_id AND v.role='REVIEWED'";
+    /** The first code review by another person. An automated account is no person. */
+    private static final String FIRST_REVIEW = "(SELECT min(v.since)" + REVIEWS
+            + " AND EXISTS (SELECT 1 FROM \"user\" a WHERE a.id=v.user_id AND a.type='USER')"
             + " AND NOT EXISTS (SELECT 1 FROM activity_automation machine"
-            + " WHERE machine.workspace_id=i.workspace_id AND machine.user_id=a.id))";
+            + " WHERE machine.workspace_id=v.workspace_id AND machine.user_id=v.user_id))";
 
     private static final Map<String, String> GROUP = Map.of("type", TYPE, "status", STATUS);
 
@@ -108,6 +99,7 @@ class WorkItemRowRepository {
      * @param types the asked types as {@link WorkTypes.Type#code()}; null if no type was asked
      * @param persons the keys of the asked people; null if no person was asked
      * @param users the stored accounts behind {@code persons}, resolved with the rows; null before that
+     * @param found the stored accounts of the people whose name has the searched words, resolved in the same way
      * @param from the start of the period, included; null if the question has no period
      * @param to the end of the period, excluded
      * @param personal whether the answer is about people, by a filter or by its groups
@@ -118,19 +110,21 @@ class WorkItemRowRepository {
             @Nullable Set<String> types,
             @Nullable Set<String> persons,
             @Nullable Set<Long> users,
+            @Nullable Set<Long> found,
             @Nullable Instant from,
             @Nullable Instant to,
             boolean personal,
             boolean changes) {
         private static final Filter ALL =
-                new Filter(new WorkItemQuery(new TreeMap<>()), null, null, null, null, null, false, false);
+                new Filter(new WorkItemQuery(new TreeMap<>()), null, null, null, null, null, null, false, false);
 
         Filter with(WorkItemQuery other) {
-            return new Filter(other, types, persons, users, from, to, personal, changes);
+            return new Filter(other, types, persons, users, found, from, to, personal, changes);
         }
 
-        Filter with(Set<Long> resolved) {
-            return new Filter(query, types, persons, resolved, from, to, personal, changes);
+        /** The same people as in a question whose accounts are resolved. */
+        Filter withPeopleOf(Filter resolved) {
+            return new Filter(query, types, persons, resolved.users(), resolved.found(), from, to, personal, changes);
         }
     }
 
@@ -153,11 +147,10 @@ class WorkItemRowRepository {
             @Nullable Integer before,
             @Nullable Instant oldest,
             List<Latest> latest,
-            boolean automated) {}
+            boolean automated,
+            @Nullable PersonRefDTO person) {}
 
     record Latest(long itemId, Instant at) {}
-
-    record Stored(long connectionId, long workId) {}
 
     record Located(ItemRef ref, ProviderReference.Origin origin) {}
 
@@ -171,15 +164,13 @@ class WorkItemRowRepository {
             @Nullable Long median,
             @Nullable Long upper) {}
 
-    private static final String ROW =
-            "SELECT i.id,i.kind,i.source_id,i.parent_id,i.connection_id,i.source_tool," + STATUS + """
-            ,w.created_at,""" + LAST + """
-            ,w.author_id\s""";
+    private static final String ROW = "SELECT i.id,i.kind,i.source_id,i.parent_id,"
+            + "(SELECT own.connection_id FROM item_source own WHERE own.item_id=i.id),i.source_tool,"
+            + STATUS + ",i.opened_at," + LAST + " ";
     // Where ROW has these columns. The first six are the reference of the item.
     private static final int ROW_STATUS = 6;
     private static final int ROW_OPENED = 7;
     private static final int ROW_CHANGED = 8;
-    private static final int ROW_AUTHOR = 9;
 
     private Admitted admit(long workspaceId, long accountId) {
         return new Admitted(workspaceId, accountId, access.features(workspaceId, accountId));
@@ -198,35 +189,30 @@ class WorkItemRowRepository {
                 .collect(Collectors.toMap(row -> Long.valueOf(row.id()), Function.identity()));
     }
 
-    /**
-     * Where stored work is, for the work that the list would show this reader. An event belongs to the connection that
-     * recorded it, and it is there only if that connection gives the reader the work. The item is the one of the list.
-     */
-    public Map<Stored, Located> located(long workspaceId, long accountId, Collection<Long> workIds) {
-        var reader = admit(workspaceId, accountId);
-        var statement = new Statement(reader, Filter.ALL, false);
+    /** Where stored work is, by the work, for the work that the list would show this reader. */
+    public Map<Long, Located> located(long workspaceId, long accountId, Collection<Long> workIds) {
+        var statement = new Statement(admit(workspaceId, accountId), Filter.ALL);
         statement.numbers.put("works", workIds.toArray(Long[]::new));
-        var admitted = new ArrayList<Stored>();
-        var first = new HashMap<Long, Located>();
-        for (var row : statement
+        return statement
                 .query(
                         session(),
-                        "SELECT i.id,i.kind,i.source_id,i.parent_id,i.connection_id,i.source_tool,"
-                                + "provider.server_url " + statement.text("")
-                                + " AND w.id=ANY(CAST(:works AS bigint[])) ORDER BY i.id")
-                .getResultList()) {
-            var ref = ref(workspaceId, row);
-            admitted.add(new Stored(number(row[4]), number(row[2])));
-            first.putIfAbsent(
-                    number(row[2]),
-                    new Located(
-                            ref,
-                            ProviderReference.Origin.connection(
-                                    number(row[4]), IntegrationKind.fromName((String) row[5]), (String) row[6])));
-        }
-        var result = new HashMap<Stored, Located>();
-        for (var stored : admitted) result.put(stored, Objects.requireNonNull(first.get(stored.workId())));
-        return result;
+                        "SELECT i.id,i.kind,i.source_id,i.parent_id,own.connection_id,i.source_tool,"
+                                + "provider.server_url "
+                                + statement.text(
+                                        " JOIN LATERAL (SELECT s.connection_id FROM item_source s WHERE s.item_id=i.id LIMIT 1) own ON true"
+                                                + " JOIN workspace_source_provider source"
+                                                + " ON source.workspace_id=i.workspace_id"
+                                                + " AND source.connection_id=own.connection_id"
+                                                + " JOIN identity_provider_view provider ON provider.id=source.provider_id")
+                                + " AND i.source_id=ANY(CAST(:works AS bigint[]))")
+                .getResultList()
+                .stream()
+                .collect(Collectors.toMap(
+                        row -> number(row[2]),
+                        row -> new Located(
+                                ref(workspaceId, row),
+                                ProviderReference.Origin.connection(
+                                        number(row[4]), IntegrationKind.fromName((String) row[5]), (String) row[6]))));
     }
 
     private static ItemRef ref(long workspaceId, Object[] row) {
@@ -257,12 +243,12 @@ class WorkItemRowRepository {
         if (after != null) {
             sql.append(
                     oldestFirst
-                            ? " AND (w.created_at,i.id)>(:afterAt,:afterId)"
+                            ? " AND (i.opened_at,i.id)>(:afterAt,:afterId)"
                             : " AND (" + LAST + ",i.id)<(:afterAt,:afterId)");
             statement.values.put("afterAt", after.at());
             statement.values.put("afterId", after.id());
         }
-        sql.append(oldestFirst ? " ORDER BY w.created_at,i.id" : " ORDER BY " + LAST + " DESC,i.id DESC")
+        sql.append(oldestFirst ? " ORDER BY i.opened_at,i.id" : " ORDER BY " + LAST + " DESC,i.id DESC")
                 .append(" LIMIT :limit");
         statement.values.put("limit", size + 1);
         var rows = statement.query(session(), sql.toString()).getResultList();
@@ -289,7 +275,7 @@ class WorkItemRowRepository {
     private Counted counts(Admitted reader, Filter asked, @Nullable Filter before, List<String> by) {
         var filter = resolved(reader, asked);
         // Both periods ask for the same people.
-        var previous = before == null || filter.users() == null ? before : before.with(filter.users());
+        var previous = before == null ? null : before.withPeopleOf(filter);
         var statement = new Statement(reader, filter);
         if (!statement.offered(session())) return new Counted(null, null, List.of(), false);
         int total = statement.count(session());
@@ -309,85 +295,76 @@ class WorkItemRowRepository {
                         earlier,
                         instant(row[1]),
                         staged.latest(session()),
-                        false));
+                        false,
+                        null));
             }
             return new Counted(total, earlierTotal, groups, false);
         }
-        String role = Objects.requireNonNullElse(filter.query().get("role"), "author");
         var expressions = new ArrayList<String>();
-        var join = "";
+        String join = "";
+        Map<String, Boolean> automated = Map.of();
+        var named = new HashMap<String, PersonRefDTO>();
+        if (by.contains("person")) {
+            var role =
+                    involved(Objects.requireNonNullElse(filter.query().get("role"), "author"), filter.from() != null);
+            var accounts = people.of(reader, users(statement, role));
+            var keys = people.keysOf(reader, accounts);
+            var users = List.copyOf(keys.keySet());
+            automated = users.stream()
+                    .collect(Collectors.toMap(
+                            keys::get,
+                            user -> Objects.requireNonNull(accounts.get(user)).automated(),
+                            Boolean::logicalAnd));
+            users.stream()
+                    .sorted()
+                    .forEach(user -> named.computeIfAbsent(
+                            keys.get(user),
+                            key -> WorkItemPeople.ref(key, Objects.requireNonNull(accounts.get(user)))));
+            // Only people whom the reader may see are joined, and two accounts of one member are one person.
+            statement.numbers.put("users", users.toArray(Long[]::new));
+            statement.words.put("keys", users.stream().map(keys::get).toArray(String[]::new));
+            join = " JOIN LATERAL (SELECT DISTINCT named.person FROM (SELECT p.user_id" + PEOPLE + role + ") involved"
+                    + " JOIN unnest(CAST(:users AS bigint[]),CAST(:keys AS text[])) AS named(user_id,person)"
+                    + " ON named.user_id=involved.user_id) acting ON true";
+        }
         for (var key : by) {
             String expression = switch (key) {
                 case "day" -> "to_char(" + statement.moment() + " AT TIME ZONE 'UTC','YYYY-MM-DD')";
                 // A week begins on Monday.
                 case "week" -> "to_char(date_trunc('week'," + statement.moment() + " AT TIME ZONE 'UTC'),'YYYY-MM-DD')";
-                case "person" -> "CAST(acting.user_id AS text)";
+                case "person" -> "acting.person";
                 default -> Objects.requireNonNull(GROUP.get(key));
             };
             expressions.add(expression);
-            if (key.equals("person")) join = acting(role, filter.from() != null);
         }
-        var sql = "SELECT " + String.join(",", expressions) + ",count(*),min(w.created_at) " + statement.text(join)
-                + " GROUP BY "
-                + String.join(
-                        ",",
-                        IntStream.rangeClosed(1, by.size())
-                                .mapToObj(Integer::toString)
-                                .toList())
-                + " ORDER BY "
-                // People are never in the order of a number (ADR 0202 rule 3).
-                + (by.contains("person")
-                        ? "CAST(acting.user_id AS text)=ANY(CAST(:self AS text[])) DESC,max(" + LAST + ")"
-                        : "count(*)")
-                + " DESC,1 LIMIT "
-                + (GROUPS + 1);
+        var positions =
+                IntStream.rangeClosed(1, by.size()).mapToObj(Integer::toString).collect(Collectors.joining(","));
+        int person = by.indexOf("person");
+        var sql = "SELECT " + String.join(",", expressions) + ",count(*),min(i.opened_at) " + statement.text(join)
+                + " GROUP BY " + positions + " ORDER BY "
+                // The reader, then everybody by their latest work: a number never orders people (ADR 0202 rule 3).
+                + (person >= 0 ? "acting.person=ANY(CAST(:self AS text[])) DESC,max(" + LAST + ")" : "count(*)")
+                + " DESC," + positions + " LIMIT " + (GROUPS + 1);
         var latest = latest(statement, expressions, join);
-        if (by.contains("person"))
-            statement.words.put(
-                    "self", people.own(reader).stream().map(String::valueOf).toArray(String[]::new));
+        if (person >= 0) statement.words.put("self", new String[] {PersonKeys.ofMember(reader.accountId())});
         var rows = statement.query(session(), sql).getResultList();
         boolean more = rows.size() > GROUPS;
         if (more) rows = rows.subList(0, GROUPS);
-        int person = by.indexOf("person");
-        Map<Long, String> personKeys = Map.of();
-        Map<Long, Person> accounts = Map.of();
-        if (person >= 0) {
-            var users = new HashSet<Long>();
-            for (var row : rows) if (row[person] != null) users.add(Long.valueOf((String) row[person]));
-            accounts = people.of(reader, users);
-            personKeys = people.keysOf(reader, accounts);
-        }
-        // Two accounts of one member make one group.
-        var groups = new LinkedHashMap<Map<String, String>, Group>();
+        var groups = new ArrayList<Group>();
         for (var row : rows) {
             var value = new TreeMap<String, String>();
-            boolean named = true;
-            boolean automated = false;
-            for (int index = 0; index < by.size(); index++) {
-                String cell = (String) row[index];
-                if (index == person) {
-                    var account = cell == null ? null : accounts.get(Long.valueOf(cell));
-                    automated = account != null && account.automated();
-                    cell = cell == null ? null : personKeys.get(Long.valueOf(cell));
-                    named = cell != null;
-                }
-                if (cell != null) value.put(by.get(index), cell);
-            }
-            // A person that no read may name is in no group.
-            if (!named) continue;
-            var group = new Group(
+            for (int index = 0; index < by.size(); index++) value.put(by.get(index), (String) row[index]);
+            groups.add(new Group(
                     value,
                     number(row[by.size()]).intValue(),
                     null,
                     // How long work waits for one person is no number to show (ADR 0202 rule 3).
                     person >= 0 ? null : instant(row[by.size() + 1]),
                     latest.getOrDefault(Arrays.asList(Arrays.copyOf(row, by.size())), List.of()),
-                    automated);
-            groups.merge(value, group, WorkItemRowRepository::sum);
+                    person >= 0 && Boolean.TRUE.equals(automated.get((String) row[person])),
+                    person >= 0 ? named.get((String) row[person]) : null));
         }
-        var ordered = new ArrayList<>(groups.values());
-        if (person >= 0) ordered.sort(readerFirst(reader.accountId()));
-        return new Counted(total, earlierTotal, List.copyOf(ordered), more);
+        return new Counted(total, earlierTotal, groups, more);
     }
 
     /** The latest items of each group, by the values of its keys. */
@@ -411,8 +388,8 @@ class WorkItemRowRepository {
         var reader = admit(workspaceId, accountId);
         var statement = new Statement(reader, filter);
         if (!statement.offered(session())) return List.of();
-        String end = "merge".equals(filter.query().get("measure")) ? "w.merged_at" : FIRST_REVIEW;
-        String seconds = "greatest(0,extract(epoch FROM (" + end + ")-w.created_at))";
+        String end = "merge".equals(filter.query().get("measure")) ? "i.ended_at" : FIRST_REVIEW;
+        String seconds = "greatest(0,extract(epoch FROM (" + end + ")-i.opened_at))";
         var select = new StringBuilder("SELECT ");
         for (var key : by) select.append(Objects.requireNonNull(GROUP.get(key))).append(",");
         select.append("count(*)");
@@ -450,50 +427,26 @@ class WorkItemRowRepository {
         var all = Filter.ALL;
         return new Statement(
                         admit(workspaceId, accountId),
-                        new Filter(all.query(), Set.of(type), null, null, null, null, false, false))
+                        new Filter(all.query(), Set.of(type), null, null, null, null, null, false, false))
                 .offered(session());
     }
 
-    private static String acting(String role, boolean period) {
+    /**
+     * What a person {@code p} of the item must be. Without a role every one counts.
+     *
+     * @param period whether the question has one: then a review counts if it was submitted in it
+     */
+    private static String involved(@Nullable String role, boolean period) {
         return switch (role) {
-            case "assignee" -> " JOIN issue_assignee acting ON acting.issue_id=w.id";
-            case "reviewed" ->
-                " JOIN LATERAL (SELECT DISTINCT v.author_id AS user_id FROM pull_request_review v"
-                        + " WHERE v.pull_request_id=w.id AND v.provider_id=w.provider_id AND v.state IN " + SUBMITTED
-                        + " AND v.author_id IS NOT NULL"
-                        + (period ? " AND v.submitted_at>=:from AND v.submitted_at<:to" : "")
-                        + ") acting ON true";
+            case "author" -> " AND p.role='AUTHOR'";
+            case "assignee" -> " AND p.role='ASSIGNEE'";
+            // An open request alone is no review.
+            case "reviewed" -> " AND p.role='REVIEWED'" + (period ? " AND p.since>=:from AND p.since<:to" : "");
+            // While work waits for a review, its reviewers are the people who are still asked, and not who reviewed.
             case "reviewer" ->
-                " JOIN LATERAL (SELECT q.user_id FROM pull_request_requested_reviewers q"
-                        + " WHERE q.pull_request_id=w.id AND (" + ASKED + " OR " + ANSWERED + ")"
-                        + " UNION SELECT v.author_id FROM pull_request_review v"
-                        + " WHERE v.pull_request_id=w.id AND v.provider_id=w.provider_id AND v.state IN " + SUBMITTED
-                        + " AND v.author_id IS NOT NULL AND " + ANSWERED + ") acting ON true";
-            default -> " JOIN LATERAL (SELECT w.author_id AS user_id WHERE w.author_id IS NOT NULL) acting ON true";
+                " AND (p.role='REQUESTED' OR (p.role IN ('REVIEWER','REVIEWED') AND " + STATUS + "<>'review'))";
+            case null, default -> "";
         };
-    }
-
-    /** The reader, then everybody by their latest work. The number of a person never decides their position. */
-    private static Comparator<Group> readerFirst(long accountId) {
-        String self = PersonKeys.ofMember(accountId);
-        return Comparator.comparing((Group group) -> !self.equals(group.by().get("person")))
-                .thenComparing(group -> group.latest().getFirst().at(), Comparator.reverseOrder())
-                .thenComparing(group -> Objects.requireNonNull(group.by().get("person")))
-                .thenComparing(group -> group.by().toString());
-    }
-
-    private static Group sum(Group left, Group right) {
-        return new Group(
-                left.by(),
-                left.count() + right.count(),
-                null,
-                earlier(left.oldest(), right.oldest()),
-                Stream.concat(left.latest().stream(), right.latest().stream())
-                        .distinct()
-                        .sorted(NEWEST)
-                        .limit(LATEST)
-                        .toList(),
-                left.automated() && right.automated());
     }
 
     static final Comparator<Latest> NEWEST =
@@ -514,8 +467,6 @@ class WorkItemRowRepository {
             ids.add(number(row[0]));
             refs.add(ref(workspaceId, row));
             connections.put(number(row[0]), number(row[4]));
-            var named = users.computeIfAbsent(number(row[4]), ignored -> new HashSet<>());
-            if (row[ROW_AUTHOR] != null) named.add(number(row[ROW_AUTHOR]));
         }
         var items = ids.toArray(Long[]::new);
         // ADR 0202 rule 3: how long a review is asked for is told to the person who is asked, and to nobody about them.
@@ -523,20 +474,18 @@ class WorkItemRowRepository {
         var standing = new HashMap<Long, List<Standing>>();
         for (var row : session()
                 .createNativeQuery("""
-                    SELECT i.id,x.role,x.user_id,x.asked FROM item i JOIN issue w ON w.id=i.source_id
-                    JOIN LATERAL (
-                        SELECT 'assignee' AS role,a.user_id,CAST(NULL AS timestamptz) AS asked FROM issue_assignee a WHERE a.issue_id=w.id
-                        UNION ALL SELECT 'reviewer',q.user_id,CASE WHEN\s""" + ASKED + " THEN q.requested_at END " + """
-                        FROM pull_request_requested_reviewers q
-                        WHERE q.pull_request_id=w.id) x ON true
-                    WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:items AS bigint[])) ORDER BY x.role,x.user_id
+                    SELECT p.item_id,CASE p.role WHEN 'AUTHOR' THEN 'author' WHEN 'ASSIGNEE' THEN 'assignee' ELSE 'reviewer' END,
+                        p.user_id,p.since
+                    FROM item_person p WHERE p.workspace_id=:workspaceId AND p.item_id=ANY(CAST(:items AS bigint[]))
+                      AND p.role<>'REVIEWED'
+                    ORDER BY CASE p.role WHEN 'AUTHOR' THEN 1 WHEN 'ASSIGNEE' THEN 2 ELSE 3 END,p.user_id
                     """, Object[].class)
                 .setParameter("workspaceId", workspaceId)
                 .setParameter("items", items, Long[].class)
                 .getResultList()) {
             standing.computeIfAbsent(number(row[0]), ignored -> new ArrayList<>())
                     .add(new Standing(number(row[2]), (String) row[1], instant(row[3])));
-            Objects.requireNonNull(users.get(Objects.requireNonNull(connections.get(number(row[0])))))
+            users.computeIfAbsent(Objects.requireNonNull(connections.get(number(row[0]))), ignored -> new HashSet<>())
                     .add(number(row[2]));
         }
         var peopleByConnection = people.byConnection(reader, users);
@@ -551,7 +500,6 @@ class WorkItemRowRepository {
                 throw new IllegalStateException("A listed work item has no reference");
             var known = peopleByConnection.getOrDefault(number(row[4]), Map.of());
             var named = new ArrayList<WorkPersonDTO>();
-            if (row[ROW_AUTHOR] != null) person(number(row[ROW_AUTHOR]), "author", known, personKeys, named);
             Instant asked = null;
             for (var entry : standing.getOrDefault(id, List.of())) {
                 person(entry.user(), entry.role(), known, personKeys, named);
@@ -578,21 +526,36 @@ class WorkItemRowRepository {
         var account = known.get(user);
         var key = personKeys.get(user);
         if (account == null || key == null) return;
-        var reference = account.reference();
-        named.add(new WorkPersonDTO(
-                new PersonRefDTO(
-                        key,
-                        Objects.requireNonNullElse(
-                                reference.title(), Objects.requireNonNullElse(reference.nativeLabel(), reference.id())),
-                        reference.avatarUrl(),
-                        reference),
-                role));
+        named.add(new WorkPersonDTO(WorkItemPeople.ref(key, account), role));
     }
 
     /** The question with the accounts of its people. */
     private Filter resolved(Admitted reader, Filter filter) {
         var asked = filter.persons();
-        return asked == null ? filter : filter.with(people.users(reader, asked));
+        var search = filter.query().get("q");
+        return new Filter(
+                filter.query(),
+                filter.types(),
+                asked,
+                asked == null ? null : people.users(reader, asked),
+                search == null
+                        ? null
+                        : people.named(reader, users(new Statement(reader, Filter.ALL), ""), words(search)),
+                filter.from(),
+                filter.to(),
+                filter.personal(),
+                filter.changes());
+    }
+
+    /** @param role what they must be, as {@link #involved} says it */
+    private Set<Long> users(Statement statement, String role) {
+        var sql = "SELECT DISTINCT involved.user_id "
+                + statement.text(" JOIN LATERAL (SELECT p.user_id" + PEOPLE + role + ") involved ON true");
+        return Set.copyOf(statement.query(session(), sql, Long.class).getResultList());
+    }
+
+    private static String words(String search) {
+        return search.strip().toLowerCase(Locale.ROOT);
     }
 
     private Session session() {
@@ -618,7 +581,7 @@ class WorkItemRowRepository {
     }
 
     /** The one text of a question: the list, the count and the groups all end with it. */
-    private static final class Statement {
+    private final class Statement {
         private final StringBuilder text = new StringBuilder(ReadableItems.CONDITIONS);
         private final Map<String, Object> values = new HashMap<>();
         private final Map<String, Long[]> numbers = new HashMap<>();
@@ -628,12 +591,6 @@ class WorkItemRowRepository {
         private final boolean changes;
 
         Statement(Admitted reader, Filter filter) {
-            this(reader, filter, true);
-        }
-
-        /** @param once whether work of two connections is one item, as everywhere where a person sees it */
-        Statement(Admitted reader, Filter filter, boolean once) {
-            if (once) text.append(ReadableItems.ONCE);
             query = filter.query();
             period = filter.from() != null;
             values.put("workspaceId", reader.workspaceId());
@@ -650,88 +607,68 @@ class WorkItemRowRepository {
                 text.append(" AND ").append(TYPE).append("=ANY(CAST(:types AS text[]))");
                 words.put("types", filter.types().toArray(String[]::new));
             }
+            var places = types.places(query);
+            if (places.length > 0) {
+                text.append(" AND ").append(PLACE).append("=ANY(CAST(:places AS text[]))");
+                words.put("places", places);
+            }
             if (query.has("status")) {
                 var statuses = query.all("status");
-                // The facts behind an open status cost a search for each item, so closed work is left out first.
-                if (!statuses.contains("merged") && !statuses.contains("closed")) text.append(" AND w.state='OPEN'");
                 text.append(" AND ").append(STATUS).append("=ANY(CAST(:statuses AS text[]))");
                 words.put("statuses", statuses.toArray(String[]::new));
             }
             if (filter.persons() != null) {
                 var resolved = Objects.requireNonNull(filter.users());
-                String users = "=ANY(CAST(:persons AS bigint[]))";
-                String author = "w.author_id" + users;
-                String assignee =
-                        "EXISTS (SELECT 1 FROM issue_assignee pa WHERE pa.issue_id=w.id AND pa.user_id" + users + ")";
-                String reviewer =
-                        "(EXISTS (SELECT 1 FROM pull_request_requested_reviewers pq WHERE pq.pull_request_id=w.id"
-                                + " AND pq.user_id" + users + ") OR EXISTS (SELECT 1 FROM pull_request_review pv"
-                                + " WHERE pv.pull_request_id=w.id AND pv.provider_id=w.provider_id AND pv.state IN "
-                                + SUBMITTED
-                                + " AND pv.author_id" + users + "))";
-                text.append(" AND ")
-                        .append(
-                                switch (query.get("role")) {
-                                    case "author" -> author;
-                                    case "assignee" -> assignee;
-                                    case "reviewer" ->
-                                        "((" + reviewer + " AND " + ANSWERED
-                                                + ") OR EXISTS (SELECT 1 FROM pull_request_requested_reviewers q"
-                                                + " WHERE q.pull_request_id=w.id AND " + ASKED + " AND q.user_id"
-                                                + users + "))";
-                                    // A submitted review; with a period, one submitted in it. An open request alone is
-                                    // none.
-                                    case "reviewed" ->
-                                        "EXISTS (SELECT 1 FROM pull_request_review pv WHERE pv.pull_request_id=w.id"
-                                                + " AND pv.provider_id=w.provider_id AND pv.state IN " + SUBMITTED
-                                                + " AND pv.author_id" + users
-                                                + (period ? " AND pv.submitted_at>=:from AND pv.submitted_at<:to" : "")
-                                                + ")";
-                                    case null, default -> "(" + author + " OR " + assignee + " OR " + reviewer + ")";
-                                });
+                text.append(" AND EXISTS (SELECT 1")
+                        .append(PEOPLE)
+                        .append(" AND p.user_id=ANY(CAST(:persons AS bigint[]))")
+                        .append(involved(query.get("role"), period))
+                        .append(")");
                 numbers.put("persons", resolved.toArray(Long[]::new));
+            }
+            var search = query.get("q");
+            if (search != null) {
+                text.append(" AND (position(CAST(:search AS text) IN lower(i.title))>0"
+                                + " OR position(CAST(:search AS text) IN lower(root.title||i.reference))>0"
+                                + " OR EXISTS (SELECT 1")
+                        .append(PEOPLE)
+                        .append(" AND p.user_id=ANY(CAST(:found AS bigint[]))))");
+                values.put("search", words(search));
+                numbers.put("found", Objects.requireNonNull(filter.found()).toArray(Long[]::new));
             }
             switch (query.get("stage")) {
                 case "opened" -> {
-                    if (period) text.append(" AND w.created_at>=:from AND w.created_at<:to");
+                    if (period) text.append(" AND i.opened_at>=:from AND i.opened_at<:to");
                 }
                 case "review" -> {
-                    if (period)
-                        // The time of a request never selects the work of a person: ADR 0202 rule 3.
-                        text.append(
-                                        " AND ("
-                                                + (filter.personal()
-                                                        ? ""
-                                                        : "EXISTS (SELECT 1 FROM pull_request_requested_reviewers q"
-                                                                + " WHERE q.pull_request_id=w.id AND q.requested_at>=:from"
-                                                                + " AND q.requested_at<:to) OR ")
-                                                + "EXISTS (SELECT 1 FROM pull_request_review v WHERE v.pull_request_id=w.id"
-                                                + " AND v.provider_id=w.provider_id AND v.author_id<>w.author_id AND v.state IN ")
-                                .append(SUBMITTED)
-                                .append(" AND v.submitted_at>=:from AND v.submitted_at<:to))");
-                    else
-                        text.append(" AND ")
-                                .append(OPEN)
-                                .append(" AND (EXISTS (SELECT 1 FROM pull_request_requested_reviewers q"
-                                        + " WHERE q.pull_request_id=w.id) OR EXISTS (SELECT 1 FROM pull_request_review v"
-                                        + " WHERE v.pull_request_id=w.id AND v.provider_id=w.provider_id"
-                                        + " AND v.author_id<>w.author_id AND v.state IN ")
-                                .append(SUBMITTED)
-                                .append("))");
+                    // The time of a request never selects the work of a person: ADR 0202 rule 3.
+                    String asked = period
+                            ? filter.personal() ? null : " AND p.role='REQUESTED' AND p.since>=:from AND p.since<:to"
+                            : " AND p.role IN ('REQUESTED','REVIEWER')";
+                    if (!period) text.append(" AND i.status NOT IN ('draft','merged','closed')");
+                    text.append(" AND (");
+                    if (asked != null)
+                        text.append("EXISTS (SELECT 1")
+                                .append(PEOPLE)
+                                .append(asked)
+                                .append(") OR ");
+                    text.append("EXISTS (SELECT 1").append(REVIEWS);
+                    if (period) text.append(" AND v.since>=:from AND v.since<:to");
+                    text.append("))");
                 }
                 case "merged" -> {
                     text.append(" AND ").append(MERGED);
-                    if (period) text.append(" AND w.merged_at>=:from AND w.merged_at<:to");
+                    if (period) text.append(" AND i.ended_at>=:from AND i.ended_at<:to");
                 }
                 case null, default -> {
                     // Without a stage a period selects the work that existed in it and changed since it began.
                     if (period)
-                        text.append(" AND w.created_at<:to AND ").append(LAST).append(">=:from");
+                        text.append(" AND i.opened_at<:to AND ").append(LAST).append(">=:from");
                 }
             }
             switch (query.get("measure")) {
                 case "first-review" -> text.append(" AND ").append(FIRST_REVIEW).append(" IS NOT NULL");
-                case "merge" -> text.append(" AND w.merged_at IS NOT NULL");
+                case "merge" -> text.append(" AND ").append(MERGED).append(" AND i.ended_at IS NOT NULL");
                 case null, default -> {}
             }
         }
@@ -743,11 +680,15 @@ class WorkItemRowRepository {
 
         /** The time that a period of this question compares; a day groups by it. */
         String moment() {
-            return "merged".equals(query.get("stage")) ? "w.merged_at" : "w.created_at";
+            return "merged".equals(query.get("stage")) ? "i.ended_at" : "i.opened_at";
         }
 
         NativeQuery<Object[]> query(Session session, String sql) {
-            var result = session.createNativeQuery(sql, Object[].class).setProperties(values);
+            return query(session, sql, Object[].class);
+        }
+
+        <T> NativeQuery<T> query(Session session, String sql, Class<T> type) {
+            var result = session.createNativeQuery(sql, type).setProperties(values);
             numbers.forEach((name, value) -> result.setParameter(name, value, Long[].class));
             words.forEach((name, value) -> result.setParameter(name, value, String[].class));
             return result;
@@ -763,21 +704,23 @@ class WorkItemRowRepository {
         /** Whether the reader may read a repository that can hold the asked work, also if it holds none now. */
         boolean offered(Session session) {
             var sql = "SELECT count(*) FROM " + ReadableItems.READABLE
-                    + " JOIN repository r ON r.id=readable.repository_id"
-                    + " JOIN identity_provider_view provider ON provider.id=r.provider_id"
-                    + " WHERE (CAST(:types AS text[]) IS NULL OR (provider.type||':'||readable.kind)=ANY(CAST(:types AS text[])))"
+                    + " JOIN item root ON root.workspace_id=:workspaceId AND root.listed"
+                    + " AND root.source_id=readable.repository_id"
+                    + " AND root.kind='" + ScmItemEvents.REPOSITORY.value() + "'"
+                    + " WHERE (CAST(:types AS text[]) IS NULL"
+                    + " OR (root.source_tool||':'||readable.kind)=ANY(CAST(:types AS text[])))"
+                    + " AND (CAST(:places AS text[]) IS NULL OR " + PLACE + "=ANY(CAST(:places AS text[])))"
                     + " AND (NOT :changes OR readable.kind=" + PULL + ")"
-                    + " AND EXISTS (SELECT 1 FROM " + ScmItemQueryRepository.ACTIVE_MONITORS
-                    + " monitor WHERE monitor.workspace_id=:workspaceId"
-                    + " AND monitor.connection_id=readable.connection_id AND monitor.provider_id=r.provider_id"
-                    + " AND monitor.native_id=r.native_id AND monitor.name_with_owner=r.name_with_owner)";
+                    // Without the files it is not known that the checks failed, so that is not zero.
+                    + " AND (NOT :checks OR readable.files=1)";
             var asked = session.createNativeQuery(sql, Long.class)
                     .setParameter("workspaceId", values.get("workspaceId"))
                     .setParameter("changes", changes)
+                    .setParameter("checks", query.all("status").equals(List.of("failed")))
                     .setParameter("types", words.get("types"), String[].class)
+                    .setParameter("places", words.get("places"), String[].class)
                     .setParameter("kinds", words.get("kinds"), String[].class);
-            for (var name : List.of("connections", "repositories", "files"))
-                asked.setParameter(name, numbers.get(name), Long[].class);
+            for (var name : List.of("repositories", "files")) asked.setParameter(name, numbers.get(name), Long[].class);
             return asked.getSingleResult() > 0;
         }
 
@@ -787,7 +730,7 @@ class WorkItemRowRepository {
 
         /** The number of the items, their earliest opening and their latest recorded change. */
         Object[] span(Session session) {
-            return query(session, "SELECT count(*),min(w.created_at),max(" + LAST + ") " + text(""))
+            return query(session, "SELECT count(*),min(i.opened_at),max(" + LAST + ") " + text(""))
                     .getSingleResult();
         }
     }

@@ -228,11 +228,12 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         var ended = derive(removed);
         var elsewhere = derive(data.onOtherWork(data.scenario(), THREAD, source));
         long ws = scenario.workspace().getId();
-        assertThat(jdbc.sql("UPDATE item SET removed_at=now() WHERE workspace_id=:ws AND id=:id")
+        assertThat(jdbc.sql("SELECT item_end(:ws,:id,now())")
                         .param("ws", ws)
                         .param("id", removed.item().getId())
-                        .update())
-                .isOne();
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
 
         eraseThreads(ws, List.of(source), ItemErasure.Reason.REMOVED_HERE);
 

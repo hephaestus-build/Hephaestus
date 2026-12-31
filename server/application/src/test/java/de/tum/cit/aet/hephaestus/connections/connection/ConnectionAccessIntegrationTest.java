@@ -96,7 +96,6 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     WORKSPACE + "/repositories",
                     "?connectionId=1&nameWithOwner=acme/repository",
                     null),
-            read(WORKSPACE + "/users"),
             new Operation(HttpMethod.GET, WORKSPACE + "/repositories/stopped", "?connectionId=1", null),
             new Operation(
                     HttpMethod.DELETE,
@@ -137,7 +136,17 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     "{\"slackChannelIds\": [\"C012345678\"]}"),
             write(HttpMethod.POST, WORKSPACE + "/slack/channels", "{\"slackChannelId\": \"C012345678\"}"),
             write(HttpMethod.PATCH, WORKSPACE + "/slack/channels/{slackChannelId}", "{\"consentState\": \"PAUSED\"}"),
-            read(WORKSPACE + "/slack/channels/{slackChannelId}/consent-events"));
+            read(WORKSPACE + "/slack/channels/{slackChannelId}/consent-events"),
+            read(CONNECTION + "/channels"),
+            read(CONNECTION + "/channels/available"),
+            write(HttpMethod.POST, CONNECTION + "/channels", "{\"channels\": [{\"nativeId\": \"C012345678\"}]}"),
+            read(CONNECTION + "/channels/readers-notice"),
+            write(HttpMethod.POST, CONNECTION + "/channels/readers-notice", "{\"nativeIds\": [\"C012345678\"]}"),
+            read(CONNECTION + "/channels/{nativeId}"),
+            write(HttpMethod.PATCH, CONNECTION + "/channels/{nativeId}", "{\"consent\": \"paused\"}"),
+            new Operation(HttpMethod.DELETE, CONNECTION + "/channels/{nativeId}", "?version=1", null),
+            read(CONNECTION + "/channels/{nativeId}/consent-events"),
+            read(CONNECTION + "/opt-outs"));
 
     private static final List<Operation> INSTANCE_ADMIN = List.of(
             write(HttpMethod.POST, CONNECTION + "/provider-resource-cleanup/{cleanupId}/release", RELEASE),

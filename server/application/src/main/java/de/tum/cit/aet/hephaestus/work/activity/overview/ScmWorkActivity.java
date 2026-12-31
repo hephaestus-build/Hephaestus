@@ -48,13 +48,11 @@ class ScmWorkActivity implements WorkActivityReader {
                                 Collectors.mapping(ActivityQueryRepository.Day::getActorId, Collectors.toSet()))));
         return new Found(
                 days.stream()
-                        .filter(day ->
-                                items.containsKey(new WorkItemRowRepository.Stored(day.getConnectionId(), day.work()))
-                                        && people.getOrDefault(day.getConnectionId(), Map.of())
-                                                .containsKey(day.getActorId()))
+                        .filter(day -> items.containsKey(day.work())
+                                && people.getOrDefault(day.getConnectionId(), Map.of())
+                                        .containsKey(day.getActorId()))
                         .map(day -> {
-                            var item = Objects.requireNonNull(
-                                    items.get(new WorkItemRowRepository.Stored(day.getConnectionId(), day.work())));
+                            var item = Objects.requireNonNull(items.get(day.work()));
                             return new Event(
                                     item.ref(),
                                     item.origin(),

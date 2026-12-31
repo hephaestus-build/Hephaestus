@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded.NotStarted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
-import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.nio.charset.StandardCharsets;
@@ -35,14 +34,10 @@ public class ReviewCommandListener {
     private final ReviewEnded ended;
     private final ReviewRepository reviews;
     private final TransactionTemplate transactions;
-    private final ActingItems acting;
 
     // Not joined: a review request runs only outside a transaction.
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
-    public void on(BotCommandReceivedEvent received) {
-        // Two connections can deliver one comment. Both deliveries name the item that is reviewed and answered.
-        var command = received.onItem(
-                acting.of(received.workspaceId(), received.itemId()).orElse(received.itemId()));
+    public void on(BotCommandReceivedEvent command) {
         var key = UUID.nameUUIDFromBytes((command.kind() + ":" + command.providerId() + ":" + command.commentId())
                 .getBytes(StandardCharsets.UTF_8));
         var answer = new ReviewRequest.CommentAnswer(command.kind(), command.commentId(), command.replyAddress());

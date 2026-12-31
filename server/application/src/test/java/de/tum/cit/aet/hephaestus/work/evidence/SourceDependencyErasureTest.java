@@ -46,7 +46,7 @@ class SourceDependencyErasureTest {
         var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
         var service = new ItemEventService(
                 ledger, repository, publisher, clock, mock(ItemEventLedgerProperties.class), mock(MeterRegistry.class));
-        var index = new ItemIndexService(repository, mock(), service, clock, mock());
+        var index = new ItemIndexService(repository, mock(), service, clock, mock(), mock());
         when(repository.remove(1, 9, Instant.EPOCH)).thenReturn(true, false);
 
         assertThat(index.remove(1, 9, Instant.EPOCH)).isTrue();
