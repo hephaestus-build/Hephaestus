@@ -179,8 +179,7 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
         eraser.eraseWorkspaceScmMirror(departing.getId());
 
         // The team sync of the other workspace can still claim the team for which it has settings.
-        assertThat(teams.findAll())
-                .extracting(Team::getId)
+        assertThat(jdbc.queryForList("SELECT id FROM github.team", Long.class))
                 .containsExactlyInAnyOrder(unrelated.getId(), awaited.getId());
         // A setting of a workspace that never syncs again would keep the team and its members for good.
         for (Team kept : List.of(unrelated, awaited))

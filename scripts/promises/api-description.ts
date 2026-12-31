@@ -110,6 +110,10 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 		status: "PUBLISHED",
 	},
 	"PATCH /workspaces/{workspaceSlug}/conversation/turns/{turnId}/status": { status: "STOPPED" },
+	// The request takes one of its two optional fields.
+	"PATCH /workspaces/{workspaceSlug}/connections/{connectionId}/projects/{nativeId}": {
+		paused: true,
+	},
 	"POST /admin/restore-barrier/hold": { heldSince: now },
 	"POST /admin/restore-barrier/stop-checks": { heldSince: now },
 	...Object.fromEntries(

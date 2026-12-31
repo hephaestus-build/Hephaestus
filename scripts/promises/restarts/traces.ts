@@ -158,7 +158,7 @@ export async function twoPeople(
 		await send(mergeRequestEvent(workspace, last, other, control));
 		await eventually("the last merge request", async () => {
 			const found = await places({ control });
-			return found.has("control: public.issue.title") ? true : undefined;
+			return found.has("control: gitlab.merge_request.title") ? true : undefined;
 		});
 	};
 	return {

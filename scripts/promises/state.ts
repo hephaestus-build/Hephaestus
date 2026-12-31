@@ -846,6 +846,8 @@ export async function groupAtProvider(
 		[name, provider.path, provider.id, workspace.id, workspace.connectionId],
 	);
 	await query("UPDATE gitlab.project SET group_id = $1 WHERE id = $2", [id, workspace.projectRow]);
+	// Nobody reads a project that moved to another group until GitLab lists its readers again.
+	await listedReaders(workspace);
 	await query(
 		`INSERT INTO gitlab.group_member (group_id, user_id, origin, access_level)
 		SELECT $1, id, 'DIRECT', 'DEVELOPER' FROM "user" WHERE provider_id = $2 AND login = $3`,
