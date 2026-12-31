@@ -1431,18 +1431,20 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     private void reviewPullRequest(IdentityProviderType tool, long repositoryId, long sourceId) {
-        long repositoryItem = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,'scm.repository',?,?) RETURNING id",
-                Long.class,
-                workspace.getId(),
-                tool.name(),
-                repositoryId));
         jdbc.update(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,parent_id,created_at) VALUES (?,'scm.pull_request',?,?,?,now())",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.repository',?,?,now()) ON CONFLICT DO NOTHING",
                 workspace.getId(),
                 tool.name(),
+                repositoryId);
+        jdbc.update(
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,parent_id,created_at)"
+                        + " SELECT workspace_id,'scm.pull_request',source_tool,?,id,now() FROM item"
+                        + " WHERE workspace_id=? AND kind='scm.repository' AND source_tool=? AND source_id=?"
+                        + " ON CONFLICT DO NOTHING",
                 sourceId,
-                repositoryItem);
+                workspace.getId(),
+                tool.name(),
+                repositoryId);
         createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM item WHERE workspace_id=? AND kind='scm.pull_request' AND source_id=?",
                 Long.class,

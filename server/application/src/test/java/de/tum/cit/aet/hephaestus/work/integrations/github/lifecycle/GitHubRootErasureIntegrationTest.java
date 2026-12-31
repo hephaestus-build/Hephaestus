@@ -137,7 +137,7 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(organizations.findById(organization.getId()))
                 .as("the organization has no workspace and can get one again")
                 .isPresent();
-        hold(staying, organization);
+        hold(workspace(5003L, "returning"), organization);
     }
 
     /** A purge leaves nothing that the workspace set, also for a team that the workspace never reached. */

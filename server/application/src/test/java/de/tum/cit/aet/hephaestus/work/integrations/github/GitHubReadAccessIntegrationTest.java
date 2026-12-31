@@ -269,7 +269,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly("COMMENTED", "Note 1");
         assertThat(many.value().earlier()).isTrue();
 
-        assertThatThrownBy(() -> details.read(opened.item(), accountId(reader), opened.reference(), "d".repeat(40)))
+        assertThatThrownBy(() -> details.read(opened.item(), opened.account(), opened.reference(), "d".repeat(40)))
                 .as("a page of an earlier commit")
                 .isInstanceOf(EntityNotFoundException.class);
         removals.removedFromRepository(work.place().providerId(), reader.getNativeId(), repo.getNativeId());
@@ -367,6 +367,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         space, ScmItemEvents.REPOSITORY, work.place().id(), null),
                 WorkspaceTestFixtures.sourceId(space));
         var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work.id(), root.itemId()));
+        // A measured read is read-only, so it cannot create the account.
         long account = accountId(reader);
         var preview = Objects.requireNonNull(
                 references.preview(space, account, List.of(item)).get(item.itemId()));
