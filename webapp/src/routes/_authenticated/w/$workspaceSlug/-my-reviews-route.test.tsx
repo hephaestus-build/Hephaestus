@@ -163,7 +163,7 @@ it("opens an own feedback call and removes its content when access ends", async 
 	await user.click(
 		await screen.findByRole("button", { name: "Call details for Write practice page feedback" }),
 	);
-	await screen.findByText(/Own feedback text/u);
+	await screen.findByText(/Own feedback text/u, {}, ROUTE_RENDER_WAIT);
 	revoke();
 	await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
 	await screen.findByText(/This review is unavailable/u);

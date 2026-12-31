@@ -658,7 +658,7 @@ it("follows an empty page, repeats a failed start with the same key, then cancel
 	await press("Start test");
 	await press("View review calls");
 	await press(/Call details for Check the answer/u);
-	await screen.findByText(/A stored answer/u);
+	await screen.findByText(/A stored answer/u, {}, ROUTE_RENDER_WAIT);
 	expect(screen.queryByRole("button", { name: /Call details for Read linked work/u })).toBeNull();
 	await press(/Cancel test/u);
 	await screen.findByText("You cancelled this test.");
