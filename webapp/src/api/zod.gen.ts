@@ -9499,9 +9499,12 @@ export const zWorkOption = z.object({
 export const zTool = z.object({
 	activities: z.array(zActivityWord),
 	connected: z.boolean().optional(),
+	importing: z.boolean().optional(),
 	key: zIntegrationKind,
+	late: z.boolean().optional(),
 	name: z.string(),
 	placeKinds: z.array(zPlaceKind),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	workKinds: z.array(zWorkOption),
 });
 

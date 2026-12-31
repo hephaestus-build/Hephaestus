@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkOptionsDTO.WorkOptionDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -21,6 +22,25 @@ public record ToolDTO(
                 description = "Whether you can see a place of this tool in the workspace; absent for an instance admin"
                         + " who is not a member")
         Boolean connected,
+
+        @Nullable
+        @Schema(
+                description = "When the last update of this tool reached its end. If you can read several connections"
+                        + " of it, this is the oldest of their last updates. Absent before the first update, and for"
+                        + " a tool without a connection that you can read")
+        Instant updatedAt,
+
+        @Nullable
+        @Schema(
+                description = "Whether an update of this tool runs or waits to run; absent for an instance admin who is"
+                        + " not a member")
+        Boolean importing,
+
+        @Nullable
+        @Schema(
+                description = "Whether this tool missed an update by its own schedule; absent for an instance admin who"
+                        + " is not a member")
+        Boolean late,
 
         @NonNull List<PlaceKindDTO> placeKinds,
 
