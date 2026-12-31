@@ -12,7 +12,10 @@ const STATE = process.env.HEPHAESTUS_E2E_RUNTIME_STATE;
 const textOf = (value: unknown): string =>
 	value instanceof Uint8Array ? Buffer.from(value).toString("latin1") : String(value);
 
-type Row = { table: string; text: string };
+interface Row {
+	table: string;
+	text: string;
+}
 
 /** The rows of a session, or none if an erasure removes its file before or while it is read. */
 function rowsOf(file: string): Row[] {
