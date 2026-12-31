@@ -148,11 +148,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHu
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteEventHandler;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabIssueCommentProcessor.SyncNoteData;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabNoteEventHandler;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabHeadPipeline;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness;

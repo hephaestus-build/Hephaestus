@@ -453,7 +453,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             MergeRequest other = another(storedVersion);
             when(mergeRequests.lock(PROJECT_ID, IID)).thenReturn(Optional.of(other));
 
-            assertThat(processor.processFromSync(new Read().data(), sync()))
+            assertThat(processor.processFromSync(page().data(), sync()))
                     .isInstanceOf(GitLabItemWrite.HeldByAnother.class);
 
             assertUntouched(other);
@@ -466,7 +466,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     .thenReturn(Optional.empty(), Optional.of(other), Optional.empty(), Optional.of(other));
 
             assertThat(processor.process(hook("open", "opened"), webhook())).isNull();
-            assertThat(processor.processFromSync(new Read().data(), sync()))
+            assertThat(processor.processFromSync(page().data(), sync()))
                     .isInstanceOf(GitLabItemWrite.HeldByAnother.class);
 
             assertUntouched(other);
@@ -489,7 +489,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         @ValueSource(booleans = {true, false})
         void shouldReportOnlyACreationWhenTheSyncFirstSeesAMergeRequest(boolean draft) {
             emptyNumber();
-            var read = new Read();
+            var read = page();
             read.draft = draft;
 
             MergeRequest result = read(read);
@@ -503,7 +503,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         void shouldReportAnUpdateWhenTheMergeRequestIsKnown() {
             stored();
 
-            read(new Read());
+            read(page());
 
             assertThat(published())
                     .hasAtLeastOneElementOfType(ScmDomainEvent.PullRequestUpdated.class)
@@ -517,7 +517,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             User approver = user(300L, NATIVE_APPROVER_ID);
             when(users.findOrCreateUser(lookup(NATIVE_APPROVER_ID), PROVIDER_ID))
                     .thenReturn(approver);
-            var read = new Read();
+            var read = page();
             read.approvers = List.of(lookup(NATIVE_APPROVER_ID));
 
             read(read);
@@ -536,7 +536,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             GitLabIssue moved = issue(82L, 43);
             when(issues.findByProviderIdAndNativeIdIn(PROVIDER_ID, List.of(81L, 82L)))
                     .thenReturn(List.of(closed, moved));
-            var read = new Read();
+            var read = page();
             read.pipeline = GitLabHeadPipeline.reported("FAILED", "d".repeat(40));
             read.closing = List.of(
                     new GitLabClosingIssueClient.IssueRef(81, NATIVE_PROJECT_ID, 41),
@@ -555,7 +555,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             GitLabIssue earlier = issue(81L, 41);
             row.getClosingIssues().add(earlier);
 
-            read(new Read());
+            read(page());
 
             assertThat(row.getClosingIssues()).containsExactly(earlier);
             assertThat(row.getHeadPipelineSha()).isNull();
@@ -565,7 +565,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         @Test
         void shouldStoreThatTheHeadHasNoPipelineWhenGitLabSaysSo() {
             MergeRequest row = emptyNumber();
-            var read = new Read();
+            var read = page();
             read.pipeline = GitLabHeadPipeline.NO_PIPELINE;
 
             read(read);
@@ -577,7 +577,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         @Test
         void shouldStoreGitLabsWordForTheMergeStatusInLowerCase() {
             MergeRequest row = emptyNumber();
-            var read = new Read();
+            var read = page();
             read.mergeStatus = "CI_MUST_PASS";
 
             read(read);
@@ -591,7 +591,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             var named = new GitLabMilestoneDTO(7003L, 3, "Sprint", null, "active", null, null, null, false, null, null);
             var milestone = new GitLabMilestone();
             when(milestones.findOrCreate(named, project)).thenReturn(milestone);
-            var read = new Read();
+            var read = page();
             read.milestone = named;
 
             read(read);
@@ -602,7 +602,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         @ParameterizedTest
         @CsvSource({"invalid-id, 5", "gid://gitlab/MergeRequest/999555, not-a-number"})
         void shouldSkipTheMergeRequestWhenItsGlobalIdOrIidIsMalformed(String globalId, String iid) {
-            var read = new Read();
+            var read = page();
             read.globalId = globalId;
             read.iid = iid;
 
@@ -616,7 +616,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             Approval gone = approval(row, 99_999L, Instant.parse(VERSION));
             when(users.findOrCreateUser(lookup(NATIVE_APPROVER_ID), PROVIDER_ID))
                     .thenReturn(user(300L, NATIVE_APPROVER_ID));
-            var read = new Read();
+            var read = page();
             read.approvers = List.of(lookup(NATIVE_APPROVER_ID));
 
             read(read);
@@ -641,7 +641,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             if (withdrawn) approval.setWithdrawnAt(noted);
             when(users.findOrCreateUser(lookup(NATIVE_APPROVER_ID), PROVIDER_ID))
                     .thenReturn(approval.getUser());
-            var read = new Read();
+            var read = page();
             read.approvers = List.of(lookup(NATIVE_APPROVER_ID));
 
             read(read);
@@ -670,7 +670,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         void shouldStoreNoReadinessNoApprovalAndNoBaseWhenThePageLostItsHead() {
             MergeRequest row = stored();
             read(status("mergeable", "SUCCESS"), Instant.now());
-            var lost = new Read();
+            var lost = page();
             lost.head = null;
             lost.base = "b".repeat(40);
             lost.updatedAt = LATER;
@@ -758,25 +758,25 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             assertThat(row.getReviewersObservedAt()).isNull();
         }
 
-        private static Read status(String mergeStatus, String pipeline) {
-            var read = new Read();
+        private static MergeRequestPage status(String mergeStatus, String pipeline) {
+            var read = page();
             read.mergeStatus = mergeStatus;
             read.pipeline = GitLabHeadPipeline.reported(pipeline, HEAD);
             return read;
         }
 
-        private static Read paired(@Nullable String head, @Nullable String base) {
-            var read = new Read();
+        private static MergeRequestPage paired(@Nullable String head, @Nullable String base) {
+            var read = page();
             read.head = head;
             read.base = base == null ? null : base.repeat(40);
             return read;
         }
 
-        private void read(Read read, Instant requestedAt) {
+        private void read(MergeRequestPage read, Instant requestedAt) {
             processor.processFromSync(read.data(), sync().withObservedAt(requestedAt));
         }
 
-        private MergeRequest read(Read read) {
+        private MergeRequest read(MergeRequestPage read) {
             return Objects.requireNonNull(
                     processor.processFromSync(read.data(), sync()).item());
         }
@@ -1321,72 +1321,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         }
     }
 
-    /** A sync's read of the merge request. */
-    private static final class Read {
-        private String globalId = "gid://gitlab/MergeRequest/" + NATIVE_ID;
-        private String iid = "" + IID;
-        private String title = "Add awesome feature";
-        private String target = "main";
-        private @Nullable String updatedAt = VERSION;
-        private @Nullable String head = HEAD;
-        private @Nullable String base;
-        private boolean draft;
-        private @Nullable String mergeStatus;
-        private @Nullable List<GitLabUserLookup> approvers;
-        private @Nullable GitLabMilestoneDTO milestone;
-        private GitLabHeadPipeline pipeline = GitLabHeadPipeline.NOT_CAPTURED;
-        private @Nullable List<GitLabClosingIssueClient.IssueRef> closing;
-
-        private GitLabMergeRequestProcessor.SyncMergeRequestData data() {
-            return new GitLabMergeRequestProcessor.SyncMergeRequestData(
-                    globalId,
-                    iid,
-                    title,
-                    "This MR adds an awesome feature",
-                    "opened",
-                    draft,
-                    null,
-                    mergeStatus,
-                    false,
-                    URL,
-                    VERSION,
-                    updatedAt,
-                    null,
-                    null,
-                    1,
-                    10,
-                    2,
-                    3,
-                    "feature/awesome-feature",
-                    target,
-                    head,
-                    base,
-                    null,
-                    false,
-                    0,
-                    "gid://gitlab/User/" + NATIVE_USER_ID,
-                    "testuser",
-                    "Test User",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    approvers,
-                    null,
-                    milestone,
-                    pipeline,
-                    closing,
-                    null);
-        }
+    private static MergeRequestPage page() {
+        return new MergeRequestPage(NATIVE_ID, IID, NATIVE_USER_ID);
     }
 }
