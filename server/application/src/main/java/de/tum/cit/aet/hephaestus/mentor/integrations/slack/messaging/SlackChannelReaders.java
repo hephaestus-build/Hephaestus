@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Ticker;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery.IdentityView;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
@@ -42,6 +43,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.task.AsyncTaskExecutor;
@@ -62,6 +64,9 @@ class SlackChannelReaders implements ChannelReaders {
     /** A page waits for the answer about every channel together. */
     private static final Duration DEADLINE = Duration.ofSeconds(2);
 
+    /** A request can wait for other work much longer than it reads. An older answer is asked again. */
+    private static final Duration KEPT = Duration.ofSeconds(5);
+
     private final MessageTeams teams;
     private final MessageRequests requests;
     private final SlackThreadRepository threads;
@@ -74,6 +79,7 @@ class SlackChannelReaders implements ChannelReaders {
     private final TransactionOperations transactions;
 
     private final AsyncTaskExecutor providerQuestionExecutor;
+    private final Ticker clock;
 
     // A cached yes would outlive a departure. Remember only refusals, never a page of members.
     private final Cache<Reader, Boolean> refusals = Caffeine.newBuilder()
@@ -81,6 +87,7 @@ class SlackChannelReaders implements ChannelReaders {
             .expireAfterWrite(Duration.ofMinutes(2))
             .build();
 
+    @Autowired
     SlackChannelReaders(
             MessageTeams teams,
             MessageRequests requests,
@@ -93,6 +100,35 @@ class SlackChannelReaders implements ChannelReaders {
             SlackMessageService slack,
             TransactionOperations transactions,
             @Qualifier("providerQuestionExecutor") AsyncTaskExecutor providerQuestionExecutor) {
+        this(
+                teams,
+                requests,
+                threads,
+                channels,
+                providers,
+                identities,
+                memberships,
+                consent,
+                slack,
+                transactions,
+                providerQuestionExecutor,
+                Ticker.systemTicker());
+    }
+
+    SlackChannelReaders(
+            MessageTeams teams,
+            MessageRequests requests,
+            SlackThreadRepository threads,
+            SlackMonitoredChannelRepository channels,
+            GitProviderRegistry providers,
+            AccountIdentityQuery identities,
+            AccountMembershipQuery memberships,
+            SlackParticipantConsentGate consent,
+            SlackMessageService slack,
+            TransactionOperations transactions,
+            AsyncTaskExecutor providerQuestionExecutor,
+            Ticker clock) {
+        this.clock = clock;
         this.teams = teams;
         this.requests = requests;
         this.threads = threads;
@@ -212,7 +248,10 @@ class SlackChannelReaders implements ChannelReaders {
         UNKNOWN
     }
 
-    private record KnownAnswers(Map<Reader, Answer> answers) {}
+    /** @param at when Slack was asked, on the clock of this class */
+    private record Kept(Answer answer, long at) {}
+
+    private record KnownAnswers(Map<Reader, Kept> answers) {}
 
     /** @param unanswered the connections with a channel whose answer is {@link Answer#UNKNOWN} */
     private record Answers(Set<Reader> open, Set<Long> unanswered) {
@@ -221,15 +260,24 @@ class SlackChannelReaders implements ChannelReaders {
 
     /**
      * The channels that Slack opens for the reader now. An answer that is late, missing or a failure opens none. One
-     * HTTP request asks about a channel once and then keeps the answer until it ends. Work outside a request keeps none.
+     * HTTP request asks about a channel once and keeps the answer for {@link #KEPT} at most. Work outside a request
+     * keeps none.
      */
     private Answers ask(long workspaceId, Set<Reader> asked) {
-        var known = known();
-        known.putAll(askSlack(
-                workspaceId,
-                asked.stream()
-                        .filter(reader -> !known.containsKey(reader) && refusals.getIfPresent(reader) == null)
-                        .collect(Collectors.toSet())));
+        var kept = kept();
+        long now = clock.read();
+        kept.values().removeIf(answer -> now - answer.at() > KEPT.toNanos());
+        askSlack(
+                        workspaceId,
+                        asked.stream()
+                                .filter(reader -> !kept.containsKey(reader) && refusals.getIfPresent(reader) == null)
+                                .collect(Collectors.toSet()))
+                .forEach((reader, answer) -> kept.put(reader, new Kept(answer, now)));
+        var known = new HashMap<Reader, Answer>();
+        for (var reader : asked) {
+            var answer = kept.get(reader);
+            if (answer != null) known.put(reader, answer.answer());
+        }
         return new Answers(
                 asked.stream()
                         .filter(reader -> known.get(reader) == Answer.YES)
@@ -241,7 +289,7 @@ class SlackChannelReaders implements ChannelReaders {
     }
 
     /** What Slack answered so far. {@link Reader} names the person, the connection's state and the channel's consent. */
-    private static Map<Reader, Answer> known() {
+    private static Map<Reader, Kept> kept() {
         var request = RequestContextHolder.getRequestAttributes();
         if (request == null) return new HashMap<>();
         if (request.getAttribute(KNOWN, RequestAttributes.SCOPE_REQUEST) instanceof KnownAnswers known)
