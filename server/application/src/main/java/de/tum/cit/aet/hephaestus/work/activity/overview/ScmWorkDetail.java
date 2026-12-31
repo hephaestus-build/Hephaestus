@@ -32,7 +32,7 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestReportDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestSuiteDTO;
-import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceOrganizationRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.text.Collator;
 import java.time.Instant;
 import java.util.Comparator;
@@ -61,7 +61,7 @@ public class ScmWorkDetail {
     private final ScmItemReferences items;
     private final ScmReferences references;
     private final List<ToolWorkRows> tools;
-    private final WorkspaceOrganizationRepository organizations;
+    private final WorkspaceRoots.Organizations organizations;
     private final ScmPlaces places;
     private final ReviewedDiff diffs;
     private final ScmLinks links;
@@ -76,8 +76,7 @@ public class ScmWorkDetail {
 
     private List<TeamRefDTO> requestedTeams(
             ToolWorkRows rows, ItemRef item, long accountId, long connection, long provider, ScmReferences.Page page) {
-        var links = organizations.linked(new Long[] {item.workspaceId()}, new Long[] {connection}).stream()
-                .map(WorkspaceOrganizationRepository.Link::organizationId)
+        var links = organizations.organizationOf(item.workspaceId(), connection).stream()
                 .toList();
         var visible = places.namedOnWork(item.workspaceId(), accountId).getOrDefault(connection, Set.of());
         return rows.requestedTeams(Objects.requireNonNull(item.sourceId()), links).stream()
