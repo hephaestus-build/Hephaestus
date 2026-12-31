@@ -1,7 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ComponentType, lazy, Suspense, useState } from "react";
 
-import { getIntegrationCatalogOptions, listConnectionsOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	getIntegrationCatalogOptions,
+	listConnectionsOptions,
+} from "@/api/@tanstack/react-query.gen";
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import {
 	WorkspaceConnectionList,

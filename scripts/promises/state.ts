@@ -138,6 +138,8 @@ export interface TeamWorkspace {
 	slug: string;
 	connectionId: string;
 	repositoryId: string;
+	/** The id of the project in the lists of its tool. */
+	projectRow: string;
 	/** The path of the project at the provider, and its id there. */
 	project: string;
 	projectId: string;
@@ -226,7 +228,17 @@ export async function teamWorkspace(
 		people.push({ id: nativeUser, username: person.name });
 	}
 	await listedReaders({ id, people });
-	return { id, slug, connectionId, repositoryId, project, projectId: native, providerId, people };
+	return {
+		id,
+		slug,
+		connectionId,
+		repositoryId,
+		projectRow: mirrored,
+		project,
+		projectId: native,
+		providerId,
+		people,
+	};
 }
 
 /**

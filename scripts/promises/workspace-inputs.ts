@@ -62,6 +62,7 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
 	[/^\/work\/gitlab\/groups\//u, { id: "groupAtProvider" }],
 	[/^\/work\/github\//u, { id: "teamAtProvider" }],
+	[/^\/work\/(?:items|counts)$/u, { project: "projectRow", repository: "projectRow" }],
 	[/^\/connections$/u, { connectionId: "reconnect" }],
 	[/^\/connections\//u, { id: "connection" }],
 	[/^\/conversations\//u, { id: "conversation" }],
@@ -305,8 +306,8 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 		/\/work\/outline\/documents\/\{itemId\}(?:\/comparison)? path itemId$/u,
 	"The connection of the workspace is to another tool, and only the tool of the address answers there.":
 		/\/connections\/\{connectionId\}\/collections\S* path connectionId$/u,
-	"The workspace gets its work from GitLab, so it has no organization, team or account on GitHub.":
-		/\/work\/github\/(?:memberships query person|(?:organizations|teams)\/\{id\}\/members path id)$/u,
+	"The workspace gets its work from GitLab, so it has no organization, team, account or repository on GitHub.":
+		/\/work\/(?:(?:items|counts) query repository|github\/(?:memberships query person|(?:organizations|teams)\/\{id\}\/members path id))$/u,
 	"A general review comment has no inline discussion to open for the problem.":
 		/\/practices\/results\/\{resultId\}\/evidence\/\{piece\} query problemId$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":
