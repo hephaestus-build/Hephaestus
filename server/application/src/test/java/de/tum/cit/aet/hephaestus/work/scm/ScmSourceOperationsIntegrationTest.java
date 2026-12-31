@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
@@ -161,7 +160,6 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         reply.setAuthor(author);
         reply.setBody("The reload test covers this.");
         reply.setHtmlUrl(later.getHtmlUrl() + "#note_872007");
-        reply.setAuthorAssociation(AuthorAssociation.NONE);
         reply.setCreatedAt(finished);
         generalComments.saveAndFlush(reply);
         list(monitor, Set.of(author.getNativeId()));
