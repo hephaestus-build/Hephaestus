@@ -561,10 +561,9 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
                         });
         AtomicInteger lookups = new AtomicInteger();
         ProxyFactory transactional = new ProxyFactory(new MergeReadinessContentSource(
-                reopenBeforeSecondPage,
                 work,
-                reviewRepository,
-                commentRepository,
+                new OwnWork(List.of(new SharedToolOwnWork(
+                        reopenBeforeSecondPage, issueRepository, commentRepository, reviewRepository))),
                 objectMapper,
                 manifests,
                 (workspaceId, pullRequestId, kind) -> {

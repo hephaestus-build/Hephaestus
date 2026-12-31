@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.context.OwnWork;
 import de.tum.cit.aet.hephaestus.work.scm.context.ScmConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer.CheckoutRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -31,7 +31,6 @@ import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -61,7 +60,7 @@ public class ScmContextLoader implements ContextLoader {
     private final ReviewRepositoryPreparer preparer;
     private final PullRequestRepository pullRequests;
     private final ScmConversationWorkQuery work;
-    private final ConversationContextQueryRepository authoredWork;
+    private final OwnWork own;
     private final RepositoryReadAccess access;
     private final IntegrationManifestRegistry manifests;
 
@@ -165,19 +164,19 @@ public class ScmContextLoader implements ContextLoader {
                 .sorted(Comparator.comparing(ScmContextLoader::folder))
                 .forEach(repository -> byId.put(repository.id(), repository));
         Map<Long, List<Integer>> open = new LinkedHashMap<>();
-        ScmConversationWorkQuery.recent(
+        own.recent(
                         work.actors(workspaceId, accountId),
                         SITUATION_AUTHORED,
-                        actors -> authoredWork.findRecentAuthoredPullRequests(
-                                workspaceId, actors, PageRequest.of(0, SITUATION_AUTHORED)),
-                        ScmConversationWorkQuery::lastUpdated)
-                .forEach(pullRequest -> {
-                    var repository = pullRequest.getRepository();
+                        (tool, reader) -> tool.recentChanges(workspaceId, reader, SITUATION_AUTHORED),
+                        recent -> recent.work().lastUpdated())
+                .forEach(recent -> {
+                    Long repository = recent.work().repositoryId();
                     if (repository == null) return;
-                    var readable = byId.get(repository.getId());
+                    var readable = byId.get(repository);
                     if (readable == null || !changes(grants, readable)) return;
-                    List<Integer> numbers = open.computeIfAbsent(repository.getId(), ignored -> new ArrayList<>());
-                    if (pullRequest.getState() == Issue.State.OPEN) numbers.add(pullRequest.getNumber());
+                    List<Integer> numbers = open.computeIfAbsent(repository, ignored -> new ArrayList<>());
+                    if (Issue.State.OPEN.name().equals(recent.work().state()))
+                        numbers.add(recent.work().number());
                 });
         byId.keySet().forEach(id -> open.putIfAbsent(id, List.of()));
         StringBuilder line =

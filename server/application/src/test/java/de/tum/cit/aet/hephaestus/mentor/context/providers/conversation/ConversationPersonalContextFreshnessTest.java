@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
-import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.context.OwnWork;
 import de.tum.cit.aet.hephaestus.work.scm.context.RecentAuthoredWorkContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.context.ScmConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationUserCounts;
@@ -60,10 +60,7 @@ class ConversationPersonalContextFreshnessTest extends BaseUnitTest {
             }
             case AUTHORED_WORK ->
                 new RecentAuthoredWorkContentSource(
-                        accounts,
-                        mock(ConversationContextQueryRepository.class),
-                        mock(ScmConversationWorkQuery.class),
-                        mapper);
+                        accounts, new OwnWork(List.of()), mock(ScmConversationWorkQuery.class), mapper);
         };
         when(accounts.findAllByIds(List.of(2L)))
                 .thenReturn(Map.of(2L, new AccountSummaryQuery.AccountSummary(2, "PROFILE-BEFORE-ERASURE", null)));

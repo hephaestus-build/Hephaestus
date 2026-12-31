@@ -14,11 +14,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
+import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository.Scope;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Reader;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -27,7 +32,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.springframework.data.domain.Pageable;
@@ -48,11 +52,19 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
     @Spy
     ObjectMapper objectMapper = new ObjectMapper();
 
-    @InjectMocks
     RecentAuthoredWorkContentSource source;
 
     @BeforeEach
     void account() {
+        source = new RecentAuthoredWorkContentSource(
+                accounts,
+                new OwnWork(List.of(new SharedToolOwnWork(
+                        queryRepository,
+                        mock(IssueRepository.class),
+                        mock(IssueCommentRepository.class),
+                        mock(PullRequestReviewRepository.class)))),
+                work,
+                objectMapper);
         when(accounts.findAllByIds(List.of(2L)))
                 .thenReturn(Map.of(2L, new AccountSummaryQuery.AccountSummary(2, "Student", null)));
     }
@@ -60,7 +72,7 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
     @Test
     void shouldOmitBranchesAndCodeResourcesWhenOnlyTheMergeRequestIsReadable() {
         when(work.actors(1L, 2L))
-                .thenReturn(List.of(new ScmConversationWorkQuery.Actors(
+                .thenReturn(List.of(new Reader(
                         5L,
                         IntegrationKind.GITLAB,
                         List.of(200L),
@@ -84,25 +96,21 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldPublishMergedPullRequestResourcesUsingItsSourceId() {
-        when(work.actors(1L, 2L))
-                .thenReturn(List.of(
-                        new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(200L), Map.of())));
+        when(work.actors(1L, 2L)).thenReturn(List.of(new Reader(5L, IntegrationKind.GITHUB, List.of(200L), Map.of())));
         PullRequest merged = new PullRequest();
         merged.setId(4009553323L);
         merged.setProviderId(5L);
         merged.setNumber(9);
         merged.setTitle("Add the simulator note");
         merged.setState(Issue.State.MERGED);
-        when(queryRepository.findRecentAuthoredPullRequests(
-                        eq(1L), any(ScmConversationWorkQuery.Actors.class), any(Pageable.class)))
+        when(queryRepository.findRecentAuthoredPullRequests(eq(1L), any(Scope.class), any(Pageable.class)))
                 .thenReturn(List.of(merged));
         Issue issue = new Issue();
         issue.setId(77L);
         issue.setNumber(14);
         issue.setTitle("Follow up on the runtime check");
         issue.setState(Issue.State.OPEN);
-        when(queryRepository.findRecentAuthoredIssues(
-                        eq(1L), any(ScmConversationWorkQuery.Actors.class), any(Pageable.class)))
+        when(queryRepository.findRecentAuthoredIssues(eq(1L), any(Scope.class), any(Pageable.class)))
                 .thenReturn(List.of(issue));
 
         JsonNode payload = source.buildPayload(1L, 2L);
@@ -133,9 +141,7 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldSayTheListIsUnknownWhenTheAccountIsNotLinked() {
-        when(work.actors(1L, 2L))
-                .thenReturn(
-                        List.of(new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(), Map.of())));
+        when(work.actors(1L, 2L)).thenReturn(List.of(new Reader(5L, IntegrationKind.GITHUB, List.of(), Map.of())));
 
         JsonNode payload = source.buildPayload(1L, 2L);
 

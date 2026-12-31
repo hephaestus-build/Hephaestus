@@ -29,7 +29,7 @@ import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.context.OwnWork;
 import de.tum.cit.aet.hephaestus.work.scm.context.ScmConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -112,7 +112,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     private ScmConversationWorkQuery work;
 
     @Autowired
-    private ConversationContextQueryRepository authoredWork;
+    private OwnWork authoredWork;
 
     @Autowired
     private RepositoryReadAccess access;
