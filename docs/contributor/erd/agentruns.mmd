@@ -36,20 +36,6 @@ erDiagram
         BIGINT account_id FK,UK
     }
 
-    AgentSandbox {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK
-        VARCHAR(96) subject_key "NOT NULL"
-        VARCHAR(16) kind "NOT NULL"
-        VARCHAR(63) claim_name UK "NOT NULL"
-        VARCHAR(12) state "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ last_used_at "NOT NULL"
-        TIMESTAMPTZ shutdown_at "NOT NULL"
-        BOOLEAN carries_source "NOT NULL"
-        VARCHAR(45) address
-    }
-
     Account["Account · Accounts"]
     Workspace["Workspace · Workspaces"]
 
@@ -57,7 +43,6 @@ erDiagram
     %% One-to-Many relationships
     Account ||--o{ AgentRun : has
     Workspace ||--o{ AgentRun : has
-    Workspace ||--o{ AgentSandbox : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
