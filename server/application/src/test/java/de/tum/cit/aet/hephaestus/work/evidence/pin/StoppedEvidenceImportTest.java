@@ -172,7 +172,8 @@ class StoppedEvidenceImportTest {
             seed(jdbc);
             jdbc.execute("""
                 CREATE TEMP TABLE captured_version(workspace_id bigint,id uuid,work_id bigint,account_id bigint);
-                INSERT INTO item VALUES(9,43,123,NULL,NULL,NULL),(9,42,99,19,'GITHUB',NULL);
+                INSERT INTO item VALUES(9,43,123,NULL,NULL,'captured.board'),(9,42,99,'GITHUB',NULL,'scm.issue');
+                INSERT INTO item_connection VALUES(9,42,19,'GITHUB',NULL);
                 INSERT INTO connection VALUES(9,19,'GITHUB');
                 """);
             UUID board = UUID.randomUUID();
@@ -343,7 +344,7 @@ class StoppedEvidenceImportTest {
             assertThat(expired.retainedOutputs()).isZero();
             assertThat(expired.retainedCaptures()).isZero();
             assertThatThrownBy(() -> importer.transfer(7, report)).isInstanceOf(IllegalStateException.class);
-            jdbc.update("UPDATE connection SET origin='https://example.test' WHERE id=19 AND workspace_id=7");
+            jdbc.update("UPDATE item_connection SET ended_at=NULL WHERE connection_id=19 AND workspace_id=7");
             assertThat(importer.inspect(7).unresolved()).isEqualTo(4);
             jdbc.execute("SELECT pg_advisory_unlock(" + MaintenanceBarrier.MIGRATION_LOCK + ")");
             assertThatThrownBy(() -> importer.trace(7, review, job, first)).isInstanceOf(IllegalStateException.class);
@@ -362,18 +363,16 @@ class StoppedEvidenceImportTest {
                 CREATE TEMP TABLE result(workspace_id bigint,id uuid,review_id uuid,evidence_copy_id uuid,about_account_id bigint);
                 CREATE TEMP TABLE review_attempt_input(workspace_id bigint,job_id uuid,copy_id uuid,path text,sha256 text,permissions text,content bytea);
                 CREATE TEMP TABLE review_step(workspace_id bigint,id uuid,job_id uuid,evidence_copy_id uuid,content jsonb,content_bytes int,reader_id bigint,reader_key uuid);
-                CREATE TEMP TABLE item(workspace_id bigint,id bigint,source_id bigint,connection_id bigint,source_tool text,removed_at timestamptz);
-                CREATE TEMP VIEW item_source AS SELECT id AS item_id,workspace_id,connection_id FROM item WHERE connection_id IS NOT NULL;
+                CREATE TEMP TABLE item(workspace_id bigint,id bigint,source_id bigint,source_tool text,removed_at timestamptz,kind text);
+                CREATE TEMP TABLE item_connection(workspace_id bigint,item_id bigint,connection_id bigint,source_tool text,ended_at timestamptz);
+                CREATE TEMP VIEW item_source AS SELECT item_id,workspace_id,connection_id FROM item_connection WHERE ended_at IS NULL;
                 CREATE TEMP TABLE connection(workspace_id bigint,id bigint,kind text,origin text);
-                CREATE TEMP TABLE github.repository(id bigint,native_id bigint,provider_id bigint);
-                CREATE TEMP TABLE github.connected_repository(workspace_id bigint,native_id bigint,connection_id bigint);
-                INSERT INTO github.repository VALUES(3,123,61);
-                INSERT INTO github.connected_repository VALUES(7,123,18),(7,123,19),(8,123,28);
                 CREATE TEMP TABLE identity_provider_view(id bigint,type text,server_url text);
                 CREATE TEMP TABLE identity(account_id bigint,provider_id bigint,provider_user_key text,provider_team_id text);
                 CREATE TEMP TABLE calibration_capture(workspace_id bigint,id uuid,account_id bigint,item_id bigint,item_version text,digest text,captured_at timestamptz,expires_at timestamptz,dependencies jsonb);
                 CREATE TEMP TABLE calibration_file(workspace_id bigint,capture_id uuid,account_id bigint,path text,sha256 text,permissions text,content bytea);
-                INSERT INTO item VALUES(7,42,99,18,'GITHUB',NULL),(8,42,99,28,'GITHUB',NULL);
+                INSERT INTO item VALUES(7,42,99,'GITHUB',NULL,'scm.issue'),(8,42,99,'GITHUB',NULL,'scm.issue'),(7,41,3,'GITHUB',NULL,'scm.repository');
+                INSERT INTO item_connection VALUES(7,42,18,'GITHUB',NULL),(8,42,28,'GITHUB',NULL),(7,41,18,'GITHUB',NULL),(7,41,19,'GITHUB',now());
                 INSERT INTO connection VALUES(7,18,'GITHUB','https://example.test'),(7,19,'GITHUB','https://other.test'),(8,28,'GITHUB','https://example.test');
                 INSERT INTO identity_provider_view VALUES(61,'GITHUB','https://example.test/'),(62,'GITHUB','https://other.test');
                 INSERT INTO identity VALUES(13,61,'99',''),(88,62,'99','');

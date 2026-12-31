@@ -10,21 +10,11 @@ import org.springframework.util.Assert;
  * that freshness rule (ADR 0093 decision 13).
  * A proof of a private repository's readers has the same bound.
  * A repository that turned private stops counting at once when a sync or a provider event records it, and otherwise once
- * its confirmation ages out. A confirmation also stops counting when the access that it was made with changes, which
- * the view {@code repository_proof} decides. Native SQL names the monitor {@code m} and binds {@code :visibilityMaxAgeSeconds} to
- * {@link #maxAgeSeconds()}.
+ * its confirmation ages out. A confirmation also stops counting when the access that it was made with changes.
+ * {@link ToolRepositoryAccess} of each tool reads the confirmation and compares it with {@link #maxAgeSeconds()}.
  */
 @Component
 public class PublicRepositoryVisibility {
-    /** Monitor {@code m} is available, and its last sync or GitLab system hook confirmed the repository public within the maximum age. */
-    public static final String MONITOR = """
-        m.unavailable_since IS NULL
-          AND m.repository_visibility_confirmed_at = m.public_observation_at
-          AND m.repository_visibility_confirmed_at > statement_timestamp() - make_interval(secs => :visibilityMaxAgeSeconds)
-          AND m.repository_visibility_confirmed_at <= statement_timestamp()
-          AND EXISTS (SELECT 1 FROM repository_proof proof WHERE proof.monitor_id = m.id AND proof.is_current)
-        """;
-
     private final double maxAgeSeconds;
 
     PublicRepositoryVisibility(@Value("${hephaestus.sync.repository-confirmation-max-age:48h}") Duration maxAge) {

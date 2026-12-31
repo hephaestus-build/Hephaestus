@@ -1793,8 +1793,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .orElseThrow()
                 .itemId();
         assertThat(items.importRoot(
-                                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.id(), null),
-                                peer)
+                                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.id(), null), peer)
                         .itemId())
                 .as("one item for the project, and two connections that read it")
                 .isEqualTo(item);

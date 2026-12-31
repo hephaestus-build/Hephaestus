@@ -275,7 +275,9 @@ class ScmReferencesTest extends BaseUnitTest {
         var items = ids.stream()
                 .map(id -> new ItemRef(4L, id, ScmItemEvents.REPOSITORY, id, null))
                 .toList();
-        var rows = ids.stream().map(id -> repositoryRow(IntegrationKind.GITHUB, id, id, 8L)).toList();
+        var rows = ids.stream()
+                .map(id -> repositoryRow(IntegrationKind.GITHUB, id, id, 8L))
+                .toList();
         when(queries.find(4L, ids)).thenReturn(rows);
         when(queries.readers(4L, rows))
                 .thenReturn(ids.stream().collect(Collectors.toMap(Function.identity(), id -> List.of(8L))));

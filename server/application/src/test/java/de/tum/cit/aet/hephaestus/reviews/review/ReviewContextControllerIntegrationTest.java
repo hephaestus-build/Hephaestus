@@ -96,8 +96,8 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
         var workspace = scenario.workspace();
         var mirrored = lookup.mirror(workspace, IdentityProviderType.GITHUB, true);
         var sibling = lookup.monitorToo(workspace, IdentityProviderType.GITHUB, mirrored);
-        var elsewhere = lookup.monitorToo(
-                data.inAnotherWorkspace(scenario).workspace(), IdentityProviderType.GITHUB, mirrored);
+        var elsewhere =
+                lookup.monitorToo(data.inAnotherWorkspace(scenario).workspace(), IdentityProviderType.GITHUB, mirrored);
         String path = "/practices/review-context?url=" + mirrored.url() + "&source=";
 
         // Both connections read the repository, and the work is one item.
