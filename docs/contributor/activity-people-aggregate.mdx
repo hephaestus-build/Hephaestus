@@ -28,18 +28,19 @@ A signed-in member can still read their own detail and work list.
 Every activity endpoint requires sign-in and workspace membership.
 
 Team keys use the provider's team slug.
+`/activity/by-source` gives one answer for each connection.
 Repository keys use the full provider path, such as `ls1intum/Artemis`.
 The full path distinguishes repositories with the same name.
 The response supplies keys and display names.
 The teams endpoint also supplies each team's slug.
 One visible team hierarchy resolves the selected team and its sub-teams.
-Unknown keys are rejected.
+An unknown team key is rejected.
 
 Aggregate, detail and work reads use one repeatable-read snapshot per request.
 Counts, metadata and coverage cannot mix states from concurrent repository changes or backfill commits.
-The selected repository identifiers constrain range counts, first-contribution dates, earliest history and coverage.
+The identifiers of the readable repositories constrain range counts, first-contribution dates, earliest history and coverage.
 An empty repository scope returns no repository activity.
-First-contribution highlights require complete selected-repository coverage and a range start after its known start.
+First-contribution highlights require complete coverage of these repositories and a range start after its known start.
 Their lifetime lookup uses the same team and repository filters as the range counts.
 
 An admin can classify an account, or hide a person from activity, if the admin can open the person at `/people/{personKey}`.
@@ -65,7 +66,7 @@ The list carries headline counts, each person's last work, and a sparse UTC week
 The last work uses the same event read as the counts. An automation has none.
 The browser puts equal values in name order.
 It does not carry per-type or per-repository breakdowns.
-`/activity/me` supplies the weekly counts and the breakdowns by type and repository of the reader.
+`/activity/me/by-source` supplies the weekly counts and the breakdowns by type and repository of the reader.
 Headline fields and type-breakdown fields have separate homes.
 A reader with no activity in the range has zero counts and empty lists.
 
