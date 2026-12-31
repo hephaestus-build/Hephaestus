@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderText;
-import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.StandingReview;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.TeamReviewRequest;
@@ -22,9 +20,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestRe
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -40,8 +35,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.SliceImpl;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 
 /** What is open for one member right now. */
 @Service
@@ -66,52 +59,7 @@ public class OpenWorkService {
 
     private final WorkItemQueryRepository workItems;
     private final ActivityScopeResolver scopes;
-    private final RepositoryReadAccess access;
-    private final RepositorySources sources;
     private final IdentityProviderLookup providers;
-    private final ScmReferences references;
-
-    /** The signed-in member's open work from repositories their account may read (ADR 0093 decision 1). */
-    // One snapshot: which repositories the reader may read and their open work must come from the same commit.
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public OpenWorkDTO openWork(
-            long workspaceId, @Nullable Long currentActor, long accountId, @Nullable String source) {
-        var grants = access.features(workspaceId, accountId);
-        var connections = grants.keySet().stream().map(Source::connectionId).collect(Collectors.toSet());
-        var providersByConnection = sources.providerIds(workspaceId);
-        long userId;
-        long connectionId;
-        if (source != null) {
-            connectionId = connections.stream()
-                    .filter(id -> id.toString().equals(source) && providersByConnection.containsKey(id))
-                    .findFirst()
-                    .orElseThrow(() -> new EntityNotFoundException("Repository", source));
-            userId = scopes.ownActor(Objects.requireNonNull(providersByConnection.get(connectionId)));
-        } else {
-            userId = Objects.requireNonNull(currentActor);
-            long providerId = scopes.providerOf(userId);
-            var connection = connections.stream()
-                    .filter(id -> Objects.equals(providersByConnection.get(id), providerId))
-                    .min(Comparator.comparing(Object::toString));
-            if (connection.isEmpty()) {
-                var none = new WorkItemListDTO(List.of(), false);
-                return new OpenWorkDTO(userId, none, none, none, none);
-            }
-            connectionId = connection.orElseThrow();
-        }
-        var requests = repositories(grants, connectionId, Feature.CHANGES);
-        var issues = repositories(grants, connectionId, Feature.ISSUES);
-        var page = references.page(workspaceId).onConnection(connectionId);
-        return read(workspaceId, connectionId, requests, issues, userId, page);
-    }
-
-    private static Set<Long> repositories(Map<Source, Set<Feature>> grants, long connectionId, Feature feature) {
-        return grants.entrySet().stream()
-                .filter(entry -> entry.getKey().connectionId() == connectionId
-                        && entry.getValue().contains(feature))
-                .map(entry -> entry.getKey().repositoryId())
-                .collect(Collectors.toSet());
-    }
 
     OpenWorkDTO read(
             long workspaceId,

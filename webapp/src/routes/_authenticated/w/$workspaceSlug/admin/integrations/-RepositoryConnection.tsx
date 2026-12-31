@@ -128,11 +128,10 @@ function GitHubRepositories({
 		<div className="space-y-4">
 			<WorkspaceConnectionEntries
 				noun={REPOSITORY}
+				tool="GitHub"
 				state={repositories.state}
 				entries={repositories.entries}
-				chosenInTool={
-					repositories.chosenInGitHub ? { name: "GitHub", manageUrl: installationUrl } : undefined
-				}
+				chosenInTool={repositories.chosenInGitHub ? { manageUrl: installationUrl } : undefined}
 				pendingId={repositories.pendingId}
 				onAct={repositories.onAct}
 				ending={

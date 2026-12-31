@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
@@ -189,8 +188,6 @@ class WorkItemRowRepository {
 
     record Latest(long itemId, Instant at) {}
 
-    record Located(ItemRef ref, ProviderReference.Origin origin) {}
-
     /** @param total null if the reader may read no repository with the asked kind of work: that is not zero */
     record Counted(@Nullable Integer total, @Nullable Integer before, List<Group> groups, boolean more) {}
 
@@ -224,32 +221,6 @@ class WorkItemRowRepository {
                 .getResultList();
         return items(reader, found).stream()
                 .collect(Collectors.toMap(row -> Long.valueOf(row.id()), Function.identity()));
-    }
-
-    /** Where stored work is, by the work, for the work that the list would show this reader. */
-    public Map<Long, Located> located(long workspaceId, long accountId, Collection<Long> workIds) {
-        var statement = new Statement(admit(workspaceId, accountId), Filter.ALL);
-        statement.numbers.put("works", workIds.toArray(Long[]::new));
-        return statement
-                .query(
-                        session(),
-                        "SELECT i.id,i.kind,i.source_id,i.parent_id,own.connection_id,i.source_tool,"
-                                + "provider.server_url "
-                                + statement.text(
-                                        " JOIN LATERAL (SELECT s.connection_id FROM item_source s WHERE s.item_id=i.id LIMIT 1) own ON true"
-                                                + " JOIN workspace_source_provider source"
-                                                + " ON source.workspace_id=i.workspace_id"
-                                                + " AND source.connection_id=own.connection_id"
-                                                + " JOIN identity_provider_view provider ON provider.id=source.provider_id")
-                                + " AND i.source_id=ANY(CAST(:works AS bigint[]))")
-                .getResultList()
-                .stream()
-                .collect(Collectors.toMap(
-                        row -> number(row[2]),
-                        row -> new Located(
-                                ref(workspaceId, row),
-                                ProviderReference.Origin.connection(
-                                        number(row[4]), IntegrationKind.fromName((String) row[5]), (String) row[6]))));
     }
 
     private List<WorkItemRowDTO> withTeams(Statement asked, List<WorkItemRowDTO> content) {

@@ -34,9 +34,7 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkTestReportDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestSuiteDTO;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceOrganizationRepository;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -115,57 +113,6 @@ public class ScmWorkDetail {
     private Optional<ScmManifest> manifest(ItemRef item) {
         return Optional.ofNullable(item.sourceTool())
                 .flatMap(tool -> ScmManifest.find(manifests, IntegrationKind.fromName(tool)));
-    }
-
-    public record Summary(@Nullable Integer approvalCount, List<LabelInfoDTO> labels) {}
-
-    /** Use the detail queries on the exact set of imports that still admit the page. */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Map<Long, Summary> summaries(long workspaceId, long accountId, Map<ItemRef, WorkItemDTO> roots) {
-        var current = items.preview(workspaceId, accountId, roots.keySet());
-        var admitted = roots.keySet().stream()
-                .filter(item -> {
-                    var preview = current.get(item.itemId());
-                    var work = Objects.requireNonNull(roots.get(item));
-                    return preview != null
-                            && item.connectionId() != null
-                            && work.id().equals(item.sourceId())
-                            && preview.reference().equals(work.reference())
-                            && work.reference() instanceof Visible;
-                })
-                .toList();
-        if (admitted.isEmpty()) return Map.of();
-        var result = new HashMap<Long, Summary>();
-        admitted.stream()
-                .collect(Collectors.groupingBy(item -> List.of(Objects.requireNonNull(item.sourceTool()), item.kind())))
-                .values()
-                .forEach(group -> {
-                    var rows = rows(group.getFirst());
-                    var kind = group.getFirst().kind();
-                    var ids = group.stream()
-                            .map(item -> Objects.requireNonNull(item.sourceId()))
-                            .toList();
-                    var labels = rows.labels(kind, ids);
-                    boolean pull = kind.equals(ScmItemEvents.PULL_REQUEST);
-                    var reviewers = pull ? rows.reviewers(ids) : Map.<Long, List<ToolWorkRows.Reviewer>>of();
-                    for (var item : group) {
-                        var work = Objects.requireNonNull(roots.get(item));
-                        result.put(
-                                item.itemId(),
-                                new Summary(
-                                        pull
-                                                ? Math.toIntExact(reviewers.getOrDefault(work.id(), List.of()).stream()
-                                                        .filter(reviewer ->
-                                                                reviewer.standing() == ToolWorkRows.Standing.APPROVED)
-                                                        .count())
-                                                : null,
-                                        labels.getOrDefault(work.id(), List.of()).stream()
-                                                .map(tag -> LabelInfoDTO.of(
-                                                        tag.id(), tag.name(), tag.color(), work.repository()))
-                                                .toList()));
-                    }
-                });
-        return result;
     }
 
     public record Read(

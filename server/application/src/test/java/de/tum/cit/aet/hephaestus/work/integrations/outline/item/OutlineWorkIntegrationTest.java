@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -78,6 +79,9 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private IdentityRepository identities;
 
     @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
     private ConnectionRepository connections;
 
     @Autowired
@@ -99,6 +103,9 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldShowTheDocumentAndCaptureItsTextOnlyForTheListedReader() {
         var user = persistUser("testuser");
         var workspace = createWorkspace("outline-work", "Outline work", "outline-work", AccountType.ORG, user);
+        // A review reads no work while the workspace has its practices off.
+        workspace.getFeatures().setPracticesEnabled(true);
+        workspaces.saveAndFlush(workspace);
         var peer = persistUser("mentor");
         ensureMembership(workspace, peer, Membership.WorkspaceRole.MEMBER);
         var connection = OutlineTestFixtures.connection(connections, workspace);
@@ -457,8 +464,6 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         same("?q=STALLED", 3);
         same("?q=a%20%26%20b", 0);
         same("?q=nothing", 0);
-        // The period before this one starts before 1970, so no list can show it.
-        same("?from=1990-01-01&to=2100-01-01", 3);
         read("/insights?unresolved=false", true)
                 .expectBody()
                 .jsonPath("$.unresolved")
@@ -490,6 +495,18 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         read("/documents", false).expectBody().jsonPath("$.content").isEmpty();
         read("/insights", false).expectBody().jsonPath("$.documents.count").isEqualTo(0);
         read("/documents?collection=" + key, false).expectStatus().isNotFound();
+
+        // An admin hides the reader. That takes nothing from the reader, and others no longer find them.
+        String own = "?person=member." + accountId(user);
+        read("/documents" + own, false).expectStatus().isOk();
+        jdbc.update(
+                "UPDATE membership SET hidden = true WHERE workspace_id = ? AND account_id = ?",
+                workspace.getId(),
+                accountId(user));
+        same("?person=me", 3);
+        same(own, 3);
+        for (var path : List.of("/documents", "/insights"))
+            read(path + own, false).expectStatus().isNotFound();
     }
 
     @Test

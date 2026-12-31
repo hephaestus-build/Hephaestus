@@ -25,6 +25,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -325,6 +326,57 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
                 .returnResult()
                 .getResponseBody();
         assertThat(body).contains("\"failed\"").doesNotContain("Salary plan");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldSayHowFarBackTheWorkGoesOnceTheOlderWorkIsImported() {
+        var monitor = seed(connectionId);
+        importRepository();
+        expectHistorySince(null);
+        importIssue(1, "2023-04-05T06:07:08Z", null);
+        importIssue(2, "2022-01-02T03:04:05Z", "2024-01-01T00:00:00Z");
+        importIssue(3, "2024-05-06T07:08:09Z", null);
+        monitor.setIssueBackfillHighWaterMark(3);
+        monitor.setIssueBackfillCheckpoint(0);
+        monitor.setPullRequestBackfillHighWaterMark(9);
+        monitor.setPullRequestBackfillCheckpoint(4);
+        monitor = monitors.saveAndFlush(monitor);
+        expectHistorySince(null);
+
+        monitor.setPullRequestBackfillCheckpoint(0);
+        monitors.saveAndFlush(monitor);
+        expectHistorySince("2023-04-05T06:07:08Z");
+    }
+
+    /** The list and the detail read the same row in two ways. */
+    private void expectHistorySince(@Nullable String since) {
+        var inList = request(HttpMethod.GET, workspace, connectionId, "")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.repositories[0].historySince");
+        var inDetail = request(HttpMethod.GET, workspace, connectionId, "/" + NATIVE_ID)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.repository.historySince");
+        if (since == null) {
+            inList.doesNotExist();
+            inDetail.doesNotExist();
+        } else {
+            inList.isEqualTo(since);
+            inDetail.isEqualTo(since);
+        }
+    }
+
+    private void importIssue(int number, String createdAt, @Nullable String deletedAt) {
+        jdbc.update("""
+                INSERT INTO issue(issue_type,native_id,provider_id,repository_id,number,title,state,created_at,deleted_at,html_url,is_locked,comments_count)
+                SELECT 'ISSUE',?,r.provider_id,r.id,?,'Handbook','OPEN',?::timestamptz,?::timestamptz,'https://example.test/work/issues',false,0
+                FROM repository r JOIN repository_to_monitor m ON m.native_id=r.native_id AND m.provider_id=r.provider_id
+                WHERE m.workspace_id=?
+                """, 810_300L + number, number, createdAt, deletedAt, workspace.getId());
     }
 
     private Workspace workspace(String name) {

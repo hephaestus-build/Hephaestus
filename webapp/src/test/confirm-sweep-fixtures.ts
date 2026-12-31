@@ -33,7 +33,7 @@ import type {
 	ReleaseStatus,
 	RunEvent,
 	RunSummary,
-	WorkspaceProviders,
+	InstanceTools,
 	WorkCounts,
 	WorkItemRow,
 } from "@/api/types.gen";
@@ -319,14 +319,14 @@ export const accountHandlers = [
 		]),
 	),
 	// Before the page's own `*/workspaces/:workspaceSlug`, which matches this path too.
-	http.get("*/workspaces/providers", () =>
+	http.get("*/api/tools", () =>
 		HttpResponse.json({
 			creationPolicy: "SELF_SERVICE",
 			available: [
 				{ kind: "GITHUB", setupUrl: "https://github.com/apps/hephaestus/installations/new" },
 				{ kind: "GITLAB", setupUrl: "https://gitlab.lrz.de" },
 			],
-		} satisfies WorkspaceProviders),
+		} satisfies InstanceTools),
 	),
 	http.get("*/workspaces/:workspaceSlug/members/me", () =>
 		HttpResponse.json(ownMembership("OWNER")),
@@ -1151,6 +1151,8 @@ export function workspaceHandlers() {
 		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/versions`, () =>
 			HttpResponse.json(VERSIONS),
 		),
+		http.get("*/workspaces/:workspaceSlug/activity/by-source", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/activity/me/by-source", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/work/items/101", () =>
 			HttpResponse.json({ ...WORK_ITEM_DETAIL, item: { ...WORK_ITEM_DETAIL.item, id: "101" } }),
 		),

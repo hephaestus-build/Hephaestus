@@ -38,7 +38,6 @@ import type {
 	AdoptGroupResponse,
 	AdoptPracticeResponse,
 	AllowMyProductFeedbackPublicResponse,
-	AssignMemberRoleResponse,
 	BindPracticeGroupResponse,
 	CalibrationAdoptResponse,
 	CalibrationEditResponse,
@@ -76,7 +75,6 @@ import type {
 	EvidenceThread,
 	EvidenceUnavailable,
 	ExchangeClientSignInResponse,
-	FollowProviderRoleResponse,
 	GetAccountAiChoiceResponse,
 	GetActivityBySourceResponse,
 	GetActivityPeopleResponse,
@@ -86,6 +84,7 @@ import type {
 	GetActivityWorkListResponse,
 	GetActivityWorkResponse,
 	GetBoardEvidenceResponse,
+	GetConnectionChannelResponse,
 	GetConnectionCollectionResponse,
 	GetConnectionRepositoryResponse,
 	GetConnectionSyncStatusResponse,
@@ -95,6 +94,8 @@ import type {
 	GetDataExportStatusResponse,
 	GetEmailStatusResponse,
 	GetFeedbackCardResponse,
+	GetFigJamBoardResponse,
+	GetFigJamInsightsResponse,
 	GetHostBoardReviewResponse,
 	GetHostPairingResponse,
 	GetIntegrationCatalogResponse,
@@ -145,6 +146,8 @@ import type {
 	GetReviewResultResponse,
 	GetReviewTimingResponse,
 	GetReviewTraceResponse,
+	GetSlackInsightsResponse,
+	GetSlackThreadResponse,
 	GetSlackUserPreferencesResponse,
 	GetSourceActivityResponse,
 	GetSourceActivitySummaryResponse,
@@ -153,20 +156,25 @@ import type {
 	GetWorkflowTestReportResponse,
 	GetWorkItemResponse,
 	GetWorkspaceJoinLinkResponse,
-	GetWorkspaceMembershipResponse,
 	GetWorkspaceResponse,
 	GrantSlackPersonalContextResponse,
+	IncludeConnectionChannelsResponse,
 	IncludeConnectionCollectionsResponse,
 	IncludeConnectionRepositoriesResponse,
 	KeepMyProductFeedbackPrivateResponse,
+	ListConnectionChannelConsentEventsResponse,
+	ListConnectionChannelsResponse,
 	ListConnectionCollectionsResponse,
+	ListConnectionOptOutsResponse,
 	ListConnectionProviderResourceCleanupsResponse,
 	ListConnectionRepositoriesResponse,
+	ListConnectionsResponse,
 	ListConnectionSyncJobsResponse,
 	ListConnectionSyncResourcesResponse,
 	ListConversationEntriesResponse,
 	ListFailedEventsResponse,
 	ListFeedbackDecisionsResponse,
+	ListFigJamBoardsResponse,
 	ListGitHubInstallationsResponse,
 	ListGitHubOrganizationMembersResponse,
 	ListGitHubRepositoriesResponse,
@@ -199,8 +207,8 @@ import type {
 	ListPracticesResponse,
 	ListPracticeVersionsResponse,
 	ListProductFeedbackNeedsActionResponse,
+	ListReadableSlackChannelsResponse,
 	ListResearchReservedDaysResponse,
-	ListResponse,
 	ListResultMarksResponse,
 	ListReviewBatchesResponse,
 	ListReviewCallsResponse,
@@ -215,8 +223,11 @@ import type {
 	ListRunsResponse,
 	ListSessionsResponse,
 	ListSlackChannelConsentEventsResponse,
+	ListSlackChannelMembersResponse,
 	ListSlackChannelsResponse,
 	ListSlackOptOutsResponse,
+	ListSlackThreadMessagesResponse,
+	ListSlackThreadsResponse,
 	ListStartedSetupsResponse,
 	ListTestCasesResponse,
 	ListWorkItemsResponse,
@@ -228,6 +239,7 @@ import type {
 	MarkConversationReadResponse,
 	MovePracticeResponse,
 	NoCopyCard,
+	PostConnectionReadersNoticeResponse,
 	PostedCard,
 	PostSlackReadersNoticeResponse,
 	PracticePageCopyOnly,
@@ -261,7 +273,6 @@ import type {
 	ScheduleErasureResponse,
 	SetConversationVoteResponse,
 	SetGroupFeedbackModeResponse,
-	SetMemberHiddenResponse,
 	SetMentoringPlanAudienceResponse,
 	SetMentoringPlanContactResponse,
 	SetMentoringPlanStatusResponse,
@@ -279,6 +290,7 @@ import type {
 	SubmitWorkspaceProductFeedbackResponse,
 	TriggerSyncJobResponse,
 	UpdateAccountAiChoiceResponse,
+	UpdateConnectionChannelResponse,
 	UpdateConnectionCollectionResponse,
 	UpdateConnectionRepositoryResponse,
 	UpdateConnectionSyncJobResponse,
@@ -1934,7 +1946,9 @@ const connectionDetailSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-export const listResponseTransformer = async (data: any): Promise<ListResponse> => {
+export const listConnectionsResponseTransformer = async (
+	data: any,
+): Promise<ListConnectionsResponse> => {
 	data = data.map((item: any) => connectionDetailSchemaResponseTransformer(item));
 	return data;
 };
@@ -2010,6 +2024,90 @@ export const continueStartedSetupResponseTransformer = async (
 	return data;
 };
 
+const connectionChannelSchemaResponseTransformer = (data: any) => {
+	if (data.consentAnnouncedAt) {
+		data.consentAnnouncedAt = new Date(data.consentAnnouncedAt);
+	}
+	if (data.readersNoticeAt) {
+		data.readersNoticeAt = new Date(data.readersNoticeAt);
+	}
+	if (data.updatedAt) {
+		data.updatedAt = new Date(data.updatedAt);
+	}
+	return data;
+};
+
+const connectionChannelListSchemaResponseTransformer = (data: any) => {
+	data.channels = data.channels.map((item: any) =>
+		connectionChannelSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const listConnectionChannelsResponseTransformer = async (
+	data: any,
+): Promise<ListConnectionChannelsResponse> => {
+	data = connectionChannelListSchemaResponseTransformer(data);
+	return data;
+};
+
+const includedChannelSchemaResponseTransformer = (data: any) => {
+	if (data.channel) {
+		data.channel = connectionChannelSchemaResponseTransformer(data.channel);
+	}
+	return data;
+};
+
+const includedChannelsSchemaResponseTransformer = (data: any) => {
+	data.results = data.results.map((item: any) => includedChannelSchemaResponseTransformer(item));
+	return data;
+};
+
+export const includeConnectionChannelsResponseTransformer = async (
+	data: any,
+): Promise<IncludeConnectionChannelsResponse> => {
+	data = includedChannelsSchemaResponseTransformer(data);
+	return data;
+};
+
+export const postConnectionReadersNoticeResponseTransformer = async (
+	data: any,
+): Promise<PostConnectionReadersNoticeResponse> => {
+	data = connectionChannelListSchemaResponseTransformer(data);
+	return data;
+};
+
+const connectionChannelDetailSchemaResponseTransformer = (data: any) => {
+	data.channel = connectionChannelSchemaResponseTransformer(data.channel);
+	return data;
+};
+
+export const getConnectionChannelResponseTransformer = async (
+	data: any,
+): Promise<GetConnectionChannelResponse> => {
+	data = connectionChannelDetailSchemaResponseTransformer(data);
+	return data;
+};
+
+export const updateConnectionChannelResponseTransformer = async (
+	data: any,
+): Promise<UpdateConnectionChannelResponse> => {
+	data = connectionChannelSchemaResponseTransformer(data);
+	return data;
+};
+
+const slackChannelConsentEventSchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	return data;
+};
+
+export const listConnectionChannelConsentEventsResponseTransformer = async (
+	data: any,
+): Promise<ListConnectionChannelConsentEventsResponse> => {
+	data = data.map((item: any) => slackChannelConsentEventSchemaResponseTransformer(item));
+	return data;
+};
+
 const connectionCollectionSchemaResponseTransformer = (data: any) => {
 	if (data.updatedAt) {
 		data.updatedAt = new Date(data.updatedAt);
@@ -2066,6 +2164,18 @@ export const updateConnectionCollectionResponseTransformer = async (
 	data: any,
 ): Promise<UpdateConnectionCollectionResponse> => {
 	data = connectionCollectionSchemaResponseTransformer(data);
+	return data;
+};
+
+const slackOptOutSchemaResponseTransformer = (data: any) => {
+	data.optedOutAt = new Date(data.optedOutAt);
+	return data;
+};
+
+export const listConnectionOptOutsResponseTransformer = async (
+	data: any,
+): Promise<ListConnectionOptOutsResponse> => {
+	data = data.map((item: any) => slackOptOutSchemaResponseTransformer(item));
 	return data;
 };
 
@@ -3530,13 +3640,6 @@ export const listMembershipsResponseTransformer = async (
 	return data;
 };
 
-export const assignMemberRoleResponseTransformer = async (
-	data: any,
-): Promise<AssignMemberRoleResponse> => {
-	data = workspaceMembershipSchemaResponseTransformer(data);
-	return data;
-};
-
 const workspaceJoinLinkSchemaResponseTransformer = (data: any) => {
 	if (data.expiresAt) {
 		data.expiresAt = new Date(data.expiresAt);
@@ -3561,27 +3664,6 @@ export const replaceWorkspaceJoinLinkResponseTransformer = async (
 export const getOwnMembershipResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnMembershipResponse> => {
-	data = workspaceMembershipSchemaResponseTransformer(data);
-	return data;
-};
-
-export const getWorkspaceMembershipResponseTransformer = async (
-	data: any,
-): Promise<GetWorkspaceMembershipResponse> => {
-	data = workspaceMembershipSchemaResponseTransformer(data);
-	return data;
-};
-
-export const setMemberHiddenResponseTransformer = async (
-	data: any,
-): Promise<SetMemberHiddenResponse> => {
-	data = workspaceMembershipSchemaResponseTransformer(data);
-	return data;
-};
-
-export const followProviderRoleResponseTransformer = async (
-	data: any,
-): Promise<FollowProviderRoleResponse> => {
 	data = workspaceMembershipSchemaResponseTransformer(data);
 	return data;
 };
@@ -6223,11 +6305,6 @@ export const registerSlackChannelResponseTransformer = async (
 	return data;
 };
 
-const slackOptOutSchemaResponseTransformer = (data: any) => {
-	data.optedOutAt = new Date(data.optedOutAt);
-	return data;
-};
-
 export const listSlackOptOutsResponseTransformer = async (
 	data: any,
 ): Promise<ListSlackOptOutsResponse> => {
@@ -6246,11 +6323,6 @@ export const updateSlackChannelConsentResponseTransformer = async (
 	data: any,
 ): Promise<UpdateSlackChannelConsentResponse> => {
 	data = slackMonitoredChannelSchemaResponseTransformer(data);
-	return data;
-};
-
-const slackChannelConsentEventSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
 	return data;
 };
 
@@ -6372,6 +6444,11 @@ const workLatestSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const personRefSchemaResponseTransformer = (data: any) => {
+	data.account = visibleReferenceSchemaResponseTransformer(data.account);
+	return data;
+};
+
 const workCountGroupSchemaResponseTransformer = (data: any) => {
 	if (data.at) {
 		data.at = new Date(data.at);
@@ -6379,6 +6456,9 @@ const workCountGroupSchemaResponseTransformer = (data: any) => {
 	data.latest = data.latest.map((item: any) => workLatestSchemaResponseTransformer(item));
 	if (data.oldest) {
 		data.oldest = new Date(data.oldest);
+	}
+	if (data.person) {
+		data.person = personRefSchemaResponseTransformer(data.person);
 	}
 	return data;
 };
@@ -6411,6 +6491,93 @@ export const getWorkDurationsResponseTransformer = async (
 	data: any,
 ): Promise<GetWorkDurationsResponse> => {
 	data = workDurationsSchemaResponseTransformer(data);
+	return data;
+};
+
+const figJamBoardRowSchemaResponseTransformer = (data: any) => {
+	data.expiresAt = new Date(data.expiresAt);
+	data.reference = visibleReferenceSchemaResponseTransformer(data.reference);
+	data.submittedAt = new Date(data.submittedAt);
+	return data;
+};
+
+const cursorPageDtoFigJamBoardRowSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => figJamBoardRowSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listFigJamBoardsResponseTransformer = async (
+	data: any,
+): Promise<ListFigJamBoardsResponse> => {
+	data = cursorPageDtoFigJamBoardRowSchemaResponseTransformer(data);
+	return data;
+};
+
+const figJamSubmissionSchemaResponseTransformer = (data: any) => {
+	data.submittedAt = new Date(data.submittedAt);
+	return data;
+};
+
+const figJamBoardSchemaResponseTransformer = (data: any) => {
+	data.expiresAt = new Date(data.expiresAt);
+	data.submissions = data.submissions.map((item: any) =>
+		figJamSubmissionSchemaResponseTransformer(item),
+	);
+	data.submittedAt = new Date(data.submittedAt);
+	return data;
+};
+
+const admittedWorkItemSchemaResponseTransformer = (data: any) => {
+	if (data.lastActivityAt) {
+		data.lastActivityAt = new Date(data.lastActivityAt);
+	}
+	data.reference = visibleReferenceSchemaResponseTransformer(data.reference);
+	return data;
+};
+
+const workRelationSchemaResponseTransformer = (data: any) => {
+	data.item = admittedWorkItemSchemaResponseTransformer(data.item);
+	return data;
+};
+
+const workItemPageSchemaResponseTransformer = (data: any) => {
+	data.asOf = new Date(data.asOf);
+	data.item = admittedWorkItemSchemaResponseTransformer(data.item);
+	if (data.outcome) {
+		data.outcome = activityOutcomeSchemaResponseTransformer(data.outcome);
+	}
+	data.relations = data.relations.map((item: any) => workRelationSchemaResponseTransformer(item));
+	return data;
+};
+
+const figJamBoardPageSchemaResponseTransformer = (data: any) => {
+	data.board = figJamBoardSchemaResponseTransformer(data.board);
+	data.work = workItemPageSchemaResponseTransformer(data.work);
+	return data;
+};
+
+export const getFigJamBoardResponseTransformer = async (
+	data: any,
+): Promise<GetFigJamBoardResponse> => {
+	data = figJamBoardPageSchemaResponseTransformer(data);
+	return data;
+};
+
+const figJamDaySchemaResponseTransformer = (data: any) => {
+	data.day = new Date(data.day);
+	return data;
+};
+
+const figJamInsightsSchemaResponseTransformer = (data: any) => {
+	data.asOf = new Date(data.asOf);
+	data.days = data.days.map((item: any) => figJamDaySchemaResponseTransformer(item));
+	return data;
+};
+
+export const getFigJamInsightsResponseTransformer = async (
+	data: any,
+): Promise<GetFigJamInsightsResponse> => {
+	data = figJamInsightsSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -6509,11 +6676,6 @@ export const listWorkspaceGitLabProjectsResponseTransformer = async (
 	data: any,
 ): Promise<ListWorkspaceGitLabProjectsResponse> => {
 	data = data.map((item: any) => workspaceGitLabProjectSchemaResponseTransformer(item));
-	return data;
-};
-
-const personRefSchemaResponseTransformer = (data: any) => {
-	data.account = visibleReferenceSchemaResponseTransformer(data.account);
 	return data;
 };
 
@@ -6681,19 +6843,6 @@ const gitLabDetailSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-const admittedWorkItemSchemaResponseTransformer = (data: any) => {
-	if (data.lastActivityAt) {
-		data.lastActivityAt = new Date(data.lastActivityAt);
-	}
-	data.reference = visibleReferenceSchemaResponseTransformer(data.reference);
-	return data;
-};
-
-const workRelationSchemaResponseTransformer = (data: any) => {
-	data.item = admittedWorkItemSchemaResponseTransformer(data.item);
-	return data;
-};
-
 const admittedWorkDetailSchemaResponseTransformer = (data: any) => {
 	data.asOf = new Date(data.asOf);
 	if (data.discussion) {
@@ -6798,16 +6947,6 @@ const outlineDocumentSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-const workItemPageSchemaResponseTransformer = (data: any) => {
-	data.asOf = new Date(data.asOf);
-	data.item = admittedWorkItemSchemaResponseTransformer(data.item);
-	if (data.outcome) {
-		data.outcome = activityOutcomeSchemaResponseTransformer(data.outcome);
-	}
-	data.relations = data.relations.map((item: any) => workRelationSchemaResponseTransformer(item));
-	return data;
-};
-
 const outlineDocumentPageSchemaResponseTransformer = (data: any) => {
 	data.document = outlineDocumentSchemaResponseTransformer(data.document);
 	data.work = workItemPageSchemaResponseTransformer(data.work);
@@ -6846,5 +6985,133 @@ export const getOutlineInsightsResponseTransformer = async (
 	data: any,
 ): Promise<GetOutlineInsightsResponse> => {
 	data = outlineInsightsSchemaResponseTransformer(data);
+	return data;
+};
+
+const slackChannelSchemaResponseTransformer = (data: any) => {
+	if (data.updatedAt) {
+		data.updatedAt = new Date(data.updatedAt);
+	}
+	return data;
+};
+
+export const listReadableSlackChannelsResponseTransformer = async (
+	data: any,
+): Promise<ListReadableSlackChannelsResponse> => {
+	data = data.map((item: any) => slackChannelSchemaResponseTransformer(item));
+	return data;
+};
+
+const slackChannelMemberSchemaResponseTransformer = (data: any) => {
+	data.person = personSchemaResponseTransformer(data.person);
+	return data;
+};
+
+const slackChannelMembersSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => slackChannelMemberSchemaResponseTransformer(item));
+	if (data.readAt) {
+		data.readAt = new Date(data.readAt);
+	}
+	return data;
+};
+
+export const listSlackChannelMembersResponseTransformer = async (
+	data: any,
+): Promise<ListSlackChannelMembersResponse> => {
+	data = slackChannelMembersSchemaResponseTransformer(data);
+	return data;
+};
+
+const slackChannelSummarySchemaResponseTransformer = (data: any) => {
+	data.lastMessageAt = new Date(data.lastMessageAt);
+	return data;
+};
+
+const slackInsightsSchemaResponseTransformer = (data: any) => {
+	data.asOf = new Date(data.asOf);
+	data.channels = data.channels.map((item: any) =>
+		slackChannelSummarySchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const getSlackInsightsResponseTransformer = async (
+	data: any,
+): Promise<GetSlackInsightsResponse> => {
+	data = slackInsightsSchemaResponseTransformer(data);
+	return data;
+};
+
+const slackThreadRowSchemaResponseTransformer = (data: any) => {
+	if (data.author) {
+		data.author = visibleReferenceSchemaResponseTransformer(data.author);
+	}
+	data.lastMessageAt = new Date(data.lastMessageAt);
+	if (data.lastReplyBy) {
+		data.lastReplyBy = visibleReferenceSchemaResponseTransformer(data.lastReplyBy);
+	}
+	data.participants = data.participants.map((item: any) =>
+		visibleReferenceSchemaResponseTransformer(item),
+	);
+	data.reference = visibleReferenceSchemaResponseTransformer(data.reference);
+	data.startedAt = new Date(data.startedAt);
+	return data;
+};
+
+const cursorPageDtoSlackThreadRowSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => slackThreadRowSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listSlackThreadsResponseTransformer = async (
+	data: any,
+): Promise<ListSlackThreadsResponse> => {
+	data = cursorPageDtoSlackThreadRowSchemaResponseTransformer(data);
+	return data;
+};
+
+const slackMessageExtrasSchemaResponseTransformer = (data: any) => {
+	data.observedAt = new Date(data.observedAt);
+	return data;
+};
+
+const slackMessageSchemaResponseTransformer = (data: any) => {
+	if (data.author) {
+		data.author = visibleReferenceSchemaResponseTransformer(data.author);
+	}
+	if (data.extras) {
+		data.extras = slackMessageExtrasSchemaResponseTransformer(data.extras);
+	}
+	data.sentAt = new Date(data.sentAt);
+	return data;
+};
+
+const slackThreadSchemaResponseTransformer = (data: any) => {
+	data.messages = data.messages.map((item: any) => slackMessageSchemaResponseTransformer(item));
+	return data;
+};
+
+const slackThreadPageSchemaResponseTransformer = (data: any) => {
+	data.thread = slackThreadSchemaResponseTransformer(data.thread);
+	data.work = workItemPageSchemaResponseTransformer(data.work);
+	return data;
+};
+
+export const getSlackThreadResponseTransformer = async (
+	data: any,
+): Promise<GetSlackThreadResponse> => {
+	data = slackThreadPageSchemaResponseTransformer(data);
+	return data;
+};
+
+const cursorPageDtoSlackMessageSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => slackMessageSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listSlackThreadMessagesResponseTransformer = async (
+	data: any,
+): Promise<ListSlackThreadMessagesResponse> => {
+	data = cursorPageDtoSlackMessageSchemaResponseTransformer(data);
 	return data;
 };

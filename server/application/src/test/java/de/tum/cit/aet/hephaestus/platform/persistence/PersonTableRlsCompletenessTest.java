@@ -38,6 +38,9 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             "sighting",
             "thread_message",
             "tool_action");
+    private static final String SLACK_PERSON_POLICY = "(((slack_team_id)::text, (slack_user_id)::text) IN ( SELECT"
+            + " u.slack_team_id, u.slack_user_id"
+            + " FROM current_owner_slack_users() u(slack_team_id, slack_user_id)))";
     private static final String BOARD_OWNER = "(" + WORKSPACE_POLICY + " AND (board_id = current_owner_board()))";
     private static final List<Policy> ACCOUNT_POLICIES = List.of(new Policy("*", OWNER_POLICY, OWNER_POLICY));
 
@@ -141,6 +144,18 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
         }
         if (table.equals("review_person")) {
             assertReviewPeopleSecurity();
+            return;
+        }
+        if (table.equals("slack_channel_member")) {
+            // The workspace owns the rows. A person's request reads and deletes the rows of their Slack users, and
+            // never writes.
+            assertPolicies(
+                    table,
+                    List.of(
+                            new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY),
+                            new Policy("r", SLACK_PERSON_POLICY, null),
+                            new Policy("d", SLACK_PERSON_POLICY, null)));
+            assertInvokerViews(table);
             return;
         }
         if (table.equals("workflow_decision")) {

@@ -2,6 +2,7 @@ import { lazyRouteComponent, useSearch } from "@tanstack/react-router";
 import { cn } from "cn";
 import { ChevronLeftIcon, XIcon } from "lucide-react";
 import { Suspense, type ReactNode } from "react";
+import type { PersonAutomatedBy } from "@/api/types.gen";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
@@ -68,6 +69,8 @@ export interface DirectoryEntry {
 	accountId?: string;
 	workspaceRole?: WorkspaceRole;
 	isYou?: boolean;
+	/** Only workspace admins get it. */
+	hidden?: boolean;
 	accounts: {
 		key: string;
 		tool: LibraryAdapter;
@@ -75,6 +78,8 @@ export interface DirectoryEntry {
 		host?: string;
 		href?: string;
 		places: string[];
+		automated: boolean;
+		automatedBy?: PersonAutomatedBy;
 	}[];
 }
 export interface DirectoryData {
@@ -87,7 +92,8 @@ export interface DirectoryView {
 	q?: string;
 }
 interface Props {
-	memberAccess?: (accountId: string) => ReactNode;
+	/** What a workspace admin can set on a person. */
+	adminControls?: (person: DirectoryEntry) => ReactNode;
 	/** What a workspace admin can set on a team or group. */
 	setup?: (place: PeoplePlace) => ReactNode;
 	retryRef?: React.Ref<HTMLButtonElement>;
@@ -175,7 +181,7 @@ type PeopleEntry = ReturnType<typeof peopleStack>[number];
 
 /** Search for a person by name or account. Filter by membership and open a row to see the person's roles. */
 export function PeopleDirectory({
-	memberAccess,
+	adminControls,
 	setup,
 	retryRef,
 	personStates,
@@ -252,7 +258,7 @@ export function PeopleDirectory({
 					return (
 						<Suspense fallback={<LoadingDrawer nested={at.nested} title="Person" />}>
 							<PersonDrawer
-								access={person?.accountId !== undefined && memberAccess?.(person.accountId)}
+								access={person && adminControls?.(person)}
 								{...at}
 								person={person}
 								state={personStates?.get(entry.id)}
@@ -274,7 +280,7 @@ export function PeopleDirectory({
 			<>
 				<Suspense fallback={<LevelLoading label="Loading person…" />}>
 					<PersonPage
-						access={subject?.accountId !== undefined && memberAccess?.(subject.accountId)}
+						access={subject && adminControls?.(subject)}
 						person={subject}
 						places={data.places}
 						selected={selected}
@@ -377,7 +383,7 @@ export function PeopleDirectory({
 										state={state}
 										query={view.q}
 										rows={rows}
-										showWorkspaceRole={memberAccess !== undefined}
+										showWorkspaceRole={adminControls !== undefined}
 										selected={selected}
 										current={current}
 										more={more}

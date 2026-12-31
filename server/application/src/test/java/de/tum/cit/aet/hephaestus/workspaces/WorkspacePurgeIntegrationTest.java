@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck;
@@ -72,7 +71,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLab
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
@@ -169,7 +168,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ActiveConnections sourceConnections;
 
     @Autowired
-    private RepositoryMonitorCommands repositoryMonitors;
+    private RepositoryMonitors repositoryMonitors;
 
     @Autowired
     private RepositoryToMonitorRepository repositoryToMonitorRepository;
@@ -248,18 +247,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private Workspace createGitLabWorkspaceWithData(String slug) {
         User owner = persistUser(slug + "-owner");
-        Workspace workspace = createPatWorkspace(
-                new CreateWorkspaceRequestDTO(
-                        slug,
-                        "Purge Test " + slug,
-                        slug + "-group",
-                        null,
-                        IntegrationKind.GITLAB,
-                        "glpat-purge-" + slug,
-                        null,
-                        null,
-                        null),
-                owner);
+        Workspace workspace =
+                createGitLabTokenWorkspace(slug, "Purge Test " + slug, slug + "-group", "glpat-purge-" + slug, owner);
 
         // Add a monitored repository (saved directly — purge reloads workspace with EAGER fetch)
         RepositoryToMonitor monitor = new RepositoryToMonitor();
@@ -794,18 +783,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         @Test
         void purgeDeletesAllWorkspaceScopedData() {
             User owner = persistUser("cleanup-owner");
-            Workspace workspace = createPatWorkspace(
-                    new CreateWorkspaceRequestDTO(
-                            "cleanup-ws",
-                            "Cleanup Test",
-                            "cleanup-group",
-                            null,
-                            IntegrationKind.GITLAB,
-                            "glpat-cleanup-token",
-                            null,
-                            null,
-                            null),
-                    owner);
+            Workspace workspace = createGitLabTokenWorkspace(
+                    "cleanup-ws", "Cleanup Test", "cleanup-group", "glpat-cleanup-token", owner);
             Long workspaceId = workspace.getId();
 
             // Add a monitored repository (saved directly — purge reloads workspace with EAGER
@@ -864,18 +843,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         @DisplayName("purging an already-purged workspace is a no-op")
         void purgeIsIdempotent() {
             User owner = persistUser("idempotent-owner");
-            Workspace workspace = createPatWorkspace(
-                    new CreateWorkspaceRequestDTO(
-                            "idempotent-ws",
-                            "Idempotent Test",
-                            "idempotent-group",
-                            null,
-                            IntegrationKind.GITLAB,
-                            "glpat-idempotent-token",
-                            null,
-                            null,
-                            null),
-                    owner);
+            Workspace workspace = createGitLabTokenWorkspace(
+                    "idempotent-ws", "Idempotent Test", "idempotent-group", "glpat-idempotent-token", owner);
 
             Workspace first = workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
             assertThat(first.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
@@ -993,18 +962,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         @Test
         void shouldDeleteEveryHephaestusConversationWhenTheWorkspaceIsPurged() {
             User owner = persistUser("chat-cleanup-owner");
-            Workspace workspace = createPatWorkspace(
-                    new CreateWorkspaceRequestDTO(
-                            "chat-cleanup-ws",
-                            "Chat Cleanup",
-                            "chat-cleanup-group",
-                            null,
-                            IntegrationKind.GITLAB,
-                            "glpat-chat-cleanup-token",
-                            null,
-                            null,
-                            null),
-                    owner);
+            Workspace workspace = createGitLabTokenWorkspace(
+                    "chat-cleanup-ws", "Chat Cleanup", "chat-cleanup-group", "glpat-chat-cleanup-token", owner);
 
             Conversation main = conversations.findOrCreateMain(workspace.getId(), accountId(owner));
             ConversationEntry question = conversationEntries.append(
@@ -1057,18 +1016,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithMentorUser
     void shouldDenyPurgeWhenUserIsNotOwner() {
         User owner = persistUser("non-owner-test-owner");
-        Workspace workspace = createPatWorkspace(
-                new CreateWorkspaceRequestDTO(
-                        "non-owner-ws",
-                        "Non-Owner Test",
-                        "non-owner-group",
-                        null,
-                        IntegrationKind.GITLAB,
-                        "glpat-non-owner-token",
-                        null,
-                        null,
-                        null),
-                owner);
+        Workspace workspace = createGitLabTokenWorkspace(
+                "non-owner-ws", "Non-Owner Test", "non-owner-group", "glpat-non-owner-token", owner);
 
         User mentorUser = persistUser("mentor");
         ensureMembership(workspace, mentorUser, Membership.WorkspaceRole.MEMBER);
@@ -1088,18 +1037,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private Workspace createBareWorkspace(String slug) {
         User owner = persistUser(slug + "-owner");
-        return createPatWorkspace(
-                new CreateWorkspaceRequestDTO(
-                        slug,
-                        "Purge Test " + slug,
-                        slug + "-group",
-                        null,
-                        IntegrationKind.GITLAB,
-                        "glpat-slack-" + slug,
-                        null,
-                        null,
-                        null),
-                owner);
+        return createGitLabTokenWorkspace(slug, "Purge Test " + slug, slug + "-group", "glpat-slack-" + slug, owner);
     }
 
     @Nested

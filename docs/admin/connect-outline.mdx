@@ -6,7 +6,9 @@ page_type: how-to
 
 Turn on Outline so that workspace admins can mirror Outline collections into a workspace.
 Hephaestus then uses the mirrored documents in its answers to members, and reviews the documents themselves.
-Hephaestus uses a document in an answer only if it can confirm that the member's linked Outline account can read the collection.
+Members also find the documents and their activity under **Work**.
+Hephaestus must confirm that the linked Outline account of the member can read a document.
+If it cannot, it does not show the document to that member or use it in an answer to them.
 
 You approve each Outline instance by its origin. A workspace admin cannot approve one by entering its address.
 After this setup, a workspace admin connects Outline in the web app, as [Connect Slack and Outline to a workspace](/user/integrations#connect-outline) describes.
@@ -24,8 +26,9 @@ Replace these names if your release uses other names.
 
 ## Register the Outline OAuth application
 
-Members use this application to link their Outline account, so that Hephaestus knows who wrote a document.
-Without it, workspaces mirror collections, but Hephaestus cannot match a document to the member who wrote it.
+Members use this application to link their Outline account.
+The link tells Hephaestus who wrote a document, and which documents a member can read.
+Without it, workspaces mirror collections, but Hephaestus shows no document to a member and matches no document to its author.
 
 1. In Outline, open **Settings → Applications**, and add an application.
 2. Set **Redirect URI** to `https://<host>/api/login/oauth2/code/outline`, without a final slash.

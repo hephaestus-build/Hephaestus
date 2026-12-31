@@ -18,6 +18,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -42,6 +44,7 @@ public class ReviewRepositoryPreparer {
     private final ActiveConnections connections;
     private final GitCredentials credentials;
     private final RepositoryRepository repositories;
+    private final RepositoryMonitors monitors;
     private final IdentityProviderLookup providers;
     /** One authorization per piece of work and connection in a snapshot read: every source of a capture asks again. */
     private final SnapshotMemo<AccessKey, Access> accesses = new SnapshotMemo<>(Access.class);
@@ -79,22 +82,21 @@ public class ReviewRepositoryPreparer {
     public List<CheckoutRepository> permittedRepositories(long workspaceId) {
         var active = connections.activeSources(workspaceId).stream()
                 .collect(Collectors.toMap(source -> source.connectionId(), source -> source));
-        var monitored = repositories.findMonitoredRepositories(workspaceId);
-        var instances = providers.requireByIds(monitored.stream()
-                .map(RepositoryRepository.MonitoredRepositoryRow::getProviderId)
-                .collect(Collectors.toSet()));
+        var monitored = monitors.repositories(workspaceId);
+        var instances = providers.requireByIds(
+                monitored.stream().map(MonitoredRepository::providerId).collect(Collectors.toSet()));
         var permitted = new ArrayList<CheckoutRepository>();
         for (var row : monitored) {
-            var connection = active.get(row.getConnectionId());
-            var provider = instances.get(row.getProviderId());
+            var connection = active.get(row.connectionId());
+            var provider = instances.get(row.providerId());
             if (connection == null
                     || provider == null
                     || !connection.kind().equals(IntegrationKind.of(provider.type()))
                     || !connection.isAt(provider.serverUrl())) continue;
             permitted.add(new CheckoutRepository(
-                    row.getId(),
-                    row.getNameWithOwner(),
-                    row.getDefaultBranch(),
+                    row.id(),
+                    row.path(),
+                    row.defaultBranch(),
                     connection.connectionId(),
                     connection.kind(),
                     connection.serverUrl()));

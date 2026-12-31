@@ -6,13 +6,11 @@ import {
 	zOutlineDocumentPage,
 	zPerson,
 	zTool,
-	zSourceActivity,
 	zWorkItem,
 } from "@/api/zod.gen";
 import { toWire } from "@/test/to-wire";
 
 import {
-	activityPeople,
 	releasesIn,
 	personReference,
 	waitingForReview,
@@ -43,13 +41,6 @@ const shapeOf = (world: World) => ({
 });
 const kindsOf = (world: World) => new Set<string>(world.items.map((item) => item.kind));
 const count = <T>(values: readonly T[], test: (value: T) => boolean) => values.filter(test).length;
-const contributions = (world: World, placeId?: string) => {
-	let sum = 0;
-	for (const row of activityPeople(world, { placeId }).people) {
-		sum += row.counts.contributions;
-	}
-	return sum;
-};
 /** The work whose links, reviewers or author point to something that the world does not hold. */
 const looseEnds = (world: World) => {
 	const places = new Set(world.places.map((place) => place.id));
@@ -380,7 +371,6 @@ describe("the story world", () => {
 		const work = world.items
 			.filter((item) => item.kind.startsWith("scm."))
 			.map((item) => toWire(workItem(world, item)));
-		const activity = selectWorkspace(world).activity.map((entry) => toWire(entry));
 		const details = pickedItems(world)
 			.filter((item) => item.readable)
 			.map((item) => toWire(workDetail(world, item)));
@@ -388,7 +378,6 @@ describe("the story world", () => {
 		expect(zTool.array().safeParse(toWire(tools)).error).toBeUndefined();
 		expect(zPerson.array().safeParse(toWire(people)).error).toBeUndefined();
 		expect(zWorkItem.array().safeParse(work).error).toBeUndefined();
-		expect(zSourceActivity.array().safeParse(activity).error).toBeUndefined();
 		const documents = pickedItems(world)
 			.filter((item) => item.kind === "docs.document")
 			.filter((item) => item.readable)
@@ -398,12 +387,7 @@ describe("the story world", () => {
 		expect(details.length).toBeGreaterThan(5);
 	});
 
-	it("counts the same work in the places as in the workspace", () => {
-		let inPlaces = 0;
-		for (const place of normal.places.filter((entry) => entry.parentId === undefined)) {
-			inPlaces += contributions(normal, place.id);
-		}
-		expect(inPlaces).toBe(contributions(normal));
+	it("gives a place its path from the top of the tool", () => {
 		expect(selectPlace(normal, "gh:a/tidewater").path.map((step) => step.place.name)).toStrictEqual(
 			["tidewater-project", "tidewater"],
 		);

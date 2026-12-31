@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRe
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -41,6 +42,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
 
     private final SlackMessageRepository slackMessageRepository;
     private final SlackThreadRepository slackThreadRepository;
+    private final SlackThreadRemoval threadRemoval;
     private final SlackMonitoredChannelRepository slackMonitoredChannelRepository;
     private final SlackChannelConsentEventRepository consentEvents;
     private final ConversationEntryService conversationEntries;
@@ -111,7 +113,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
     private void eraseRows(long workspaceId) {
         events.deleteForDisconnect(workspaceId, IntegrationKind.SLACK);
         slackMessageRepository.deleteByWorkspaceId(workspaceId);
-        slackThreadRepository.deleteByWorkspaceId(workspaceId);
+        threadRemoval.remove(workspaceId, slackThreadRepository.findIdsByWorkspaceId(workspaceId));
         slackMonitoredChannelRepository.deleteByWorkspaceId(workspaceId);
         conversationEntries.redactSlackEntries(workspaceId);
         // The tool results that could have copied a channel message go with the messages they copied.

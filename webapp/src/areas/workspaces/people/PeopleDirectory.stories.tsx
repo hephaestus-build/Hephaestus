@@ -134,7 +134,7 @@ export const LinkedAccounts = meta.story({
 
 export const AdminDirectory = meta.story({
 	args: {
-		memberAccess: () => null,
+		adminControls: () => null,
 		data: {
 			...atlas,
 			people: atlas.people.map((person) => ({

@@ -7,7 +7,8 @@ import { pageBridge } from "@/lib/page-tools/bridge";
 import { authClient } from "@/runtime/auth/auth-client";
 import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 import { dismissConfirmAccess } from "@/test/confirm-access";
-import { ok, serve, signInAgain } from "@/test/serve";
+import { connectionsOf } from "@/test/connections";
+import { failed, ok, serve, signInAgain } from "@/test/serve";
 import { toWire } from "@/test/to-wire";
 
 import {
@@ -23,6 +24,7 @@ import {
 import type {
 	ConnectionDetail,
 	ConnectionSyncStatus,
+	ConnectionRepositoryList,
 	GitLabRepositorySelection,
 	GitLabStoppedProject,
 	IntegrationCatalogEntry,
@@ -157,11 +159,20 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 				reference: entry.reference,
 			}),
 		),
+		http.get("*/workspaces/:workspaceSlug/connections", () =>
+			HttpResponse.json(connectionsOf([toWire(entry)])),
+		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync/resources", () =>
 			HttpResponse.json([]),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync/jobs", () =>
 			HttpResponse.json({ content: [], totalPages: 0 }),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/repositories", () =>
+			HttpResponse.json({
+				chosenInGitHub: installationId != null,
+				repositories: [],
+			} satisfies Wire<ConnectionRepositoryList>),
 		),
 		http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/repositories/selection", () =>
@@ -345,7 +356,7 @@ describe("connecting another tool", () => {
 	it("drops the token when the catalog withdraws the offer", async () => {
 		const { entry } = mockConnection("GITHUB");
 		const catalog = serveRead("*/workspaces/acme/connections/catalog", [entry, offer("GITLAB")]);
-		serveRead("*/workspaces/providers", {
+		serveRead("*/api/tools", {
 			creationPolicy: "SELF_SERVICE",
 			available: [{ kind: "GITLAB", setupUrl: "https://gitlab.example.org" }],
 		});
@@ -367,7 +378,7 @@ describe("connecting another tool", () => {
 		const serverUrl = "https://gitlab.example.org";
 		const groupPath = "acme/lab";
 		serveRead("*/workspaces/acme/connections/catalog", rows);
-		serveRead("*/workspaces/providers", {
+		serveRead("*/api/tools", {
 			creationPolicy: "SELF_SERVICE",
 			available: [{ kind: "GITLAB", setupUrl: serverUrl }],
 		});
@@ -458,6 +469,40 @@ describe("connecting another tool", () => {
 		]) {
 			expect(request.url.href).not.toContain("sample-token");
 		}
+	});
+
+	it("keeps what was typed when GitLab refuses a token or fails, and runs the step again", async () => {
+		const { entry } = mockConnection("GITHUB", 42);
+		serveRead("*/workspaces/acme/connections/catalog", [entry, offer("GITLAB")]);
+		serveRead("*/workspaces/providers", {
+			creationPolicy: "SELF_SERVICE",
+			available: [{ kind: "GITLAB", setupUrl: "https://gitlab.example.org" }],
+		});
+		const token = serve(
+			"post",
+			"*/workspaces/gitlab/token-validation",
+			failed(400, { detail: "GitLab does not accept this token." }),
+		);
+		const groups = serve("post", "*/workspaces/gitlab/groups", failed(503));
+		renderRouteAtWithRouter(addUrl("GITLAB"));
+		const user = userEvent.setup();
+		const input = await screen.findByLabelText("Access token", {}, ROUTE_RENDER_WAIT);
+		await user.type(input, "sample-token");
+		await press(user, "Validate token");
+		await screen.findByText("GitLab does not accept this token.");
+		expect(input).toHaveProperty("value", "sample-token");
+		expect(screen.getByRole("button", { name: "Next" })).toHaveProperty("disabled", true);
+
+		token.answer = ok({ username: "maintainer", userId: 1 });
+		await press(user, "Validate token");
+		await screen.findByText("Token valid");
+		await press(user, "Next");
+		await screen.findByText("Couldn’t load your groups");
+
+		groups.answer = ok({ content: [{ id: 12, name: "Lab", fullPath: "acme/lab" }] });
+		await press(user, "Next");
+		await screen.findByRole("radio", { name: /Lab/u });
+		expect(groups.requests).toHaveLength(2);
 	});
 });
 

@@ -3,26 +3,24 @@ package de.tum.cit.aet.hephaestus.work.scm.context;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery.Reach;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Activity;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.GivenReview;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Person;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Work;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.WrittenComment;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.WrittenCommit;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,7 +55,7 @@ public class ActivityContentSource implements ContentSource {
     private static final List<String> LISTS =
             List.of("pullRequests", "issues", "reviewsGiven", "comments", "inlineComments", "commits");
 
-    private final ConversationContextQueryRepository queryRepository;
+    private final OwnWork own;
     private final ScmConversationWorkQuery work;
     private final ObjectMapper objectMapper;
     private final Clock clock;
@@ -88,8 +86,6 @@ public class ActivityContentSource implements ContentSource {
     ObjectNode buildPayload(long workspaceId, long developerId) {
         Instant until = clock.instant();
         Instant since = until.minus(WINDOW_DAYS, ChronoUnit.DAYS);
-        PageRequest workPage = PageRequest.of(0, MAX_WORK);
-        PageRequest rows = PageRequest.of(0, MAX_ROWS);
 
         ObjectNode root = objectMapper.createObjectNode();
         root.putObject("window")
@@ -117,91 +113,56 @@ public class ActivityContentSource implements ContentSource {
         ArrayNode comments = root.putArray("comments");
         ArrayNode inline = root.putArray("inlineComments");
         ArrayNode commits = root.putArray("commits");
-        for (PullRequest pr : ScmConversationWorkQuery.recent(
-                actors,
-                MAX_WORK,
-                scope -> queryRepository.findAuthoredPullRequestsActiveSince(workspaceId, scope, since, workPage),
-                pr -> pr.getMergedAt() != null
-                        ? pr.getMergedAt()
-                        : pr.getClosedAt() != null ? pr.getClosedAt() : pr.getCreatedAt())) {
+        List<Activity> found = actors.stream()
+                .filter(reader -> !reader.userIds().isEmpty())
+                .map(reader -> own.of(reader).activity(workspaceId, reader, since, MAX_WORK, MAX_ROWS))
+                .toList();
+        for (Work pr : newest(found, Activity::changes, MAX_WORK, ActivityContentSource::lastAction)) {
             ObjectNode node = workNode(pullRequests.addObject(), pr);
-            if (ScmConversationWorkQuery.canReadCode(actors, pr))
-                node.put("resource", MergeReadinessContentSource.resourceOf(pr.getId()));
-            node.put("isDraft", pr.isDraft());
+            if (pr.codeReadable()) node.put("resource", MergeReadinessContentSource.resourceOf(pr.id()));
+            node.put("isDraft", pr.draft());
             ArrayNode actions = node.putArray("actions");
-            action(actions, "OPENED", pr.getCreatedAt(), since);
-            action(actions, "MERGED", pr.getMergedAt(), since);
-            if (!pr.isMerged()) {
-                action(actions, "CLOSED", pr.getClosedAt(), since);
+            action(actions, "OPENED", pr.createdAt(), since);
+            action(actions, "MERGED", pr.mergedAt(), since);
+            if (!pr.merged()) {
+                action(actions, "CLOSED", pr.closedAt(), since);
             }
         }
-        for (Issue issue : ScmConversationWorkQuery.recent(
-                actors,
-                MAX_WORK,
-                scope -> queryRepository.findAuthoredIssuesActiveSince(workspaceId, scope, since, workPage),
-                issue -> issue.getClosedAt() != null ? issue.getClosedAt() : issue.getCreatedAt())) {
+        for (Work issue : newest(found, Activity::issues, MAX_WORK, ActivityContentSource::lastAction)) {
             ObjectNode node = workNode(issues.addObject(), issue);
-            node.put("resource", IssueDetailSource.resourceOf(issue.getId()));
+            node.put("resource", IssueDetailSource.resourceOf(issue.id()));
             ArrayNode actions = node.putArray("actions");
-            action(actions, "OPENED", issue.getCreatedAt(), since);
-            action(actions, "CLOSED", issue.getClosedAt(), since);
+            action(actions, "OPENED", issue.createdAt(), since);
+            action(actions, "CLOSED", issue.closedAt(), since);
         }
-        for (PullRequestReview review : ScmConversationWorkQuery.recent(
-                actors,
-                MAX_ROWS,
-                scope -> queryRepository.findReviewsGivenSince(workspaceId, scope, since, rows),
-                PullRequestReview::getSubmittedAt)) {
+        for (GivenReview review : newest(found, Activity::reviews, MAX_ROWS, GivenReview::submittedAt)) {
             ObjectNode node = reviews.addObject();
-            PullRequest reviewed = Objects.requireNonNull(review.getPullRequest());
-            ObjectNode on = workNode(node.putObject("pullRequest"), reviewed);
-            User author = reviewed.getAuthor();
-            on.put("author", author == null ? null : author.getLogin());
-            node.put("state", review.getState().name());
-            Instant submittedAt = review.getSubmittedAt();
-            node.put("submittedAt", submittedAt == null ? null : submittedAt.toString());
-            node.put("url", review.getHtmlUrl());
-            putWords(node, review.getBody());
+            ObjectNode on = workNode(node.putObject("pullRequest"), review.on());
+            Person author = review.on().author();
+            on.put("author", author == null ? null : author.login());
+            node.put("state", review.state());
+            putText(node, "submittedAt", review.submittedAt());
+            node.put("url", review.url());
+            putWords(node, review.body());
         }
-        for (IssueComment comment : ScmConversationWorkQuery.recent(
-                actors,
-                MAX_ROWS,
-                scope -> queryRepository.findCommentsWrittenSince(workspaceId, scope, since, rows),
-                IssueComment::getCreatedAt)) {
+        for (WrittenComment comment : newest(found, Activity::comments, MAX_ROWS, WrittenComment::createdAt)) {
             ObjectNode node = comments.addObject();
-            Issue on = Objects.requireNonNull(comment.getIssue());
-            workNode(node.putObject("on"), on).put("kind", on instanceof PullRequest ? "PULL_REQUEST" : "ISSUE");
-            Instant createdAt = comment.getCreatedAt();
-            node.put("createdAt", createdAt == null ? null : createdAt.toString());
-            node.put("url", comment.getHtmlUrl());
-            putWords(node, comment.getBody());
+            workNode(node.putObject("on"), comment.on())
+                    .put("kind", comment.on().change() ? "PULL_REQUEST" : "ISSUE");
+            putText(node, "createdAt", comment.createdAt());
+            node.put("url", comment.url());
+            putWords(node, comment.body());
         }
-        for (PullRequestReviewComment comment : ScmConversationWorkQuery.recent(
-                actors,
-                MAX_ROWS,
-                scope -> queryRepository.findInlineCommentsWrittenSince(workspaceId, scope, since, rows),
-                PullRequestReviewComment::getCreatedAt)) {
+        for (WrittenComment comment : newest(found, Activity::inline, MAX_ROWS, WrittenComment::createdAt)) {
             ObjectNode node = inline.addObject();
-            workNode(node.putObject("pullRequest"), Objects.requireNonNull(comment.getPullRequest()));
-            node.put("path", comment.getPath());
-            Instant createdAt = comment.getCreatedAt();
-            node.put("createdAt", createdAt == null ? null : createdAt.toString());
-            node.put("url", comment.getHtmlUrl());
-            putWords(node, comment.getBody());
+            workNode(node.putObject("pullRequest"), comment.on());
+            node.put("path", comment.path());
+            putText(node, "createdAt", comment.createdAt());
+            node.put("url", comment.url());
+            putWords(node, comment.body());
         }
-        for (Commit commit : ScmConversationWorkQuery.recent(
-                actors,
-                MAX_ROWS,
-                scope -> queryRepository.findCommitsAuthoredSince(workspaceId, scope, since, rows),
-                Commit::getAuthoredAt)) {
-            ObjectNode node = commits.addObject();
-            node.put("repository", commit.getRepository().getNameWithOwner());
-            node.put(
-                    "sha",
-                    commit.getSha().substring(0, Math.min(7, commit.getSha().length())));
-            node.put("headline", commit.getMessage());
-            Instant authoredAt = commit.getAuthoredAt();
-            node.put("authoredAt", authoredAt == null ? null : authoredAt.toString());
-            node.put("url", commit.getHtmlUrl());
+        for (WrittenCommit commit : newest(found, Activity::commits, MAX_ROWS, WrittenCommit::authoredAt)) {
+            ScmContextJson.putCommit(commits.addObject().put("repository", commit.repository()), commit);
         }
         ObjectNode limits = root.putObject("listLimits");
         limits.put("pullRequests", MAX_WORK).put("issues", MAX_WORK);
@@ -209,13 +170,27 @@ public class ActivityContentSource implements ContentSource {
         return fitted(root);
     }
 
-    private static ObjectNode workNode(ObjectNode node, Issue work) {
-        node.put("sourceId", work.getId());
-        node.put("number", work.getNumber());
-        node.put("title", work.getTitle());
+    private static <T> List<T> newest(
+            List<Activity> found, Function<Activity, List<T>> rows, int limit, Function<T, @Nullable Instant> time) {
+        return OwnWork.newest(found.stream().map(rows).toList(), limit, time);
+    }
+
+    private static @Nullable Instant lastAction(Work work) {
+        if (work.mergedAt() != null) return work.mergedAt();
+        return work.closedAt() != null ? work.closedAt() : work.createdAt();
+    }
+
+    private static void putText(ObjectNode node, String key, @Nullable Instant instant) {
+        node.put(key, instant == null ? null : instant.toString());
+    }
+
+    private static ObjectNode workNode(ObjectNode node, Work work) {
+        node.put("sourceId", work.id());
+        node.put("number", work.number());
+        node.put("title", work.title());
         RecentAuthoredWorkContentSource.putRepository(node, work);
-        node.put("url", work.getHtmlUrl());
-        node.put("state", work.getState().name());
+        node.put("url", work.url());
+        node.put("state", work.state());
         return node;
     }
 

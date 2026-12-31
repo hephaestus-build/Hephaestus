@@ -1,5 +1,4 @@
 ---
-"hephaestus": minor
 ---
 
-**Workspace activity** opens with the work that moved last, one row for each pull request or issue. The table of people shows the last work of each person first. Position numbers are gone. The weeks of a person are in their own view.
+The two tables of activity that this note described have gone before a release. The notes about **Work** say what the page shows.
