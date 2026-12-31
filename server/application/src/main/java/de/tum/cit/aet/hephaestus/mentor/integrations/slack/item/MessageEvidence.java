@@ -44,6 +44,7 @@ public class MessageEvidence implements EvidenceReader.Checked {
     private final ThreadReferences references;
     private final Optional<ChannelReaders> readers;
     private final Clock clock;
+    private final ShownAuthors authors;
 
     @Override
     public boolean supports(ItemKind kind) {
@@ -97,6 +98,7 @@ public class MessageEvidence implements EvidenceReader.Checked {
         var oldest = now.minus(Duration.ofDays(89));
         var all = payload.path("messages");
         var origin = source.origin();
+        var names = authors.names(ws, team.teamId(), all);
         var turns = new ArrayList<EvidencePiece.Turn>();
         int selected = -1;
         for (int i = Math.max(0, at - 2); i < Math.min(all.size(), at + 3); i++) {
@@ -126,7 +128,7 @@ public class MessageEvidence implements EvidenceReader.Checked {
                 if (!citation.matches(text)) return citation.quoteOnly();
                 selected = turns.size();
             }
-            String label = row.path("authorName").asString("");
+            String label = names.getOrDefault(author, "");
             var person =
                     origin.person(author, null, label.isBlank() || label.length() > 128 ? null : plain(label), null);
             turns.add(new EvidencePiece.Turn(

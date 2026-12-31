@@ -54,6 +54,7 @@ class SlackDiscussion implements ThreadDiscussion {
     private final ObjectMapper json;
     private final Clock clock;
     private final TransactionOperations transactions;
+    private final ShownAuthors authors;
 
     private record Grant(
             MessageTeam team,
@@ -311,6 +312,7 @@ class SlackDiscussion implements ThreadDiscussion {
         var thread = grant.thread();
         String root = thread.getSlackThreadTs();
         var payload = grant.payload();
+        var names = authors.names(thread.getWorkspaceId(), grant.team().teamId(), payload.path("messages"));
         var admitted = new ArrayList<Message>();
         boolean partial = payload.path("truncated").asBoolean(true);
         for (var turn : payload.path("messages")) {
@@ -339,7 +341,7 @@ class SlackDiscussion implements ThreadDiscussion {
                     author,
                     text,
                     null,
-                    turn.path("authorName").asString(null),
+                    names.get(author),
                     SlackLinks.message(grant.team(), thread.getSlackChannelId(), root, ts)));
         }
         if (admitted.isEmpty()) return Optional.empty();

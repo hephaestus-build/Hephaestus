@@ -52,6 +52,7 @@ class SlackDiscussionTest extends BaseUnitTest {
     private final SlackThreadProjector projector = mock();
     private final ThreadItemSource source = mock();
     private final ObjectMapper json = new ObjectMapper();
+    private final ShownAuthors authors = mock();
     private final SlackDiscussion discussion = new SlackDiscussion(
             live,
             teams,
@@ -62,7 +63,8 @@ class SlackDiscussionTest extends BaseUnitTest {
             projector,
             json,
             Clock.fixed(Instant.ofEpochSecond(1790000010), ZoneOffset.UTC),
-            TransactionOperations.withoutTransaction());
+            TransactionOperations.withoutTransaction(),
+            authors);
     private final WorkspaceConnectionRef connection = new WorkspaceConnectionRef(IntegrationKind.SLACK, 7, "T1", 21);
     private final ItemRef item = new ItemRef(7, 41, ThreadEvents.THREAD, 19L, null, null, 21L, "SLACK");
     private final SourceOperations.Access access = new SourceOperations.Access(7, 55, "review", "1", 1, "PERSONAL");
