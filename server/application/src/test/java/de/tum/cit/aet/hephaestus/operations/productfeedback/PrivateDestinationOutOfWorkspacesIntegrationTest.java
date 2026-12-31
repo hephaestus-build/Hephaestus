@@ -1000,6 +1000,6 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .isNotEmpty();
         assertThat(number("SELECT COUNT(*) FROM gitlab.connected_project WHERE workspace_id = ?", gitLab.getId()))
                 .isEqualTo(1);
-        assertThat(monitorsOf(PRIVATE)).isEqualTo(1);
+        assertThat(monitorsOf(PRIVATE)).as("the GitHub repository").isZero();
     }
 }
