@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -410,10 +409,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
                     INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,created_at)
                     VALUES (9104,?,?,'Discussion before deletion','https://github.com/comment/9104',now())
                     """, githubProvider.getId(), issue.getId());
-            var version = Objects.requireNonNull(
-                    transactions.execute(ignored -> issueVersions.of(ScmEventPayload.IssueData.from(issueRepository
-                            .findByIdWithRepository(issue.getId())
-                            .orElseThrow()))));
+            var version = Objects.requireNonNull(transactions.execute(ignored -> issueVersions.of(issue.getId())));
 
             processor.processDeleted(createBasicIssueDto(9102L, 42), createContext());
             assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 42))

@@ -333,7 +333,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         var current = workLookup.current(item);
         ItemRef workItem = holder(item, current);
         // The work of an occasion never changes: the pull request itself, or the one the review belongs to.
-        if (!Objects.equals(evidence.work().sourceId(), current.work().id())) throw otherWork();
+        if (evidence.work().sourceId() != current.work().id()) throw otherWork();
         // Current access, never the access the occasion had: the same connection must still authorize the work.
         if (!authorize(workItem, current.work()).equals(evidence.integration())) throw versionUnavailable();
         return new Retained(

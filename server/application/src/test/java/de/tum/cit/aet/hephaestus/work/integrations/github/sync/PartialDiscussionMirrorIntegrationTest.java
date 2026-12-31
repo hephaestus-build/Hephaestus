@@ -93,7 +93,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
@@ -1064,7 +1063,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
             var metadata = JsonMapper.builder().build().createObjectNode();
             metadata.put("repository_id", repositoryId);
             metadata.put("issue_id", id);
-            var version = context.getBean(IssueEvidenceVersion.class).of(ScmEventPayload.IssueData.from(stored));
+            var version = context.getBean(IssueEvidenceVersion.class).of(id);
             var capture =
                     ScmCaptureFixtures.withVersion(ScmCaptureFixtures.context(metadata, true, integration()), version);
             var kind = IssueContentSource.COMMENTS;

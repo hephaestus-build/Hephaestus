@@ -29,9 +29,9 @@ import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
@@ -92,7 +92,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
     private ActiveConnections connections;
 
     @Autowired
-    private PullRequestReviewCommentRepository comments;
+    private StoredWorkReader stored;
 
     @Autowired
     private DeliveredPullRequestCommentLookup delivered;
@@ -172,8 +172,8 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         when(git.isRepositoryCloned(any())).thenReturn(true);
         when(git.commitExists(any(), anyString())).thenReturn(true);
         when(git.reviewBase(any(), eq("b".repeat(40)), eq(HEAD))).thenReturn("b".repeat(40));
-        preparer = new ReviewRepositoryPreparer(
-                git, pullRequests, connections, credentials, repositories, workspaceMonitors, providerLookup);
+        preparer =
+                new ReviewRepositoryPreparer(git, stored, connections, credentials, workspaceMonitors, providerLookup);
     }
 
     @AfterEach
@@ -190,8 +190,8 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
                 new FabricLayout(temporary.resolve("fabric").toString()),
                 GitTransportFixtures.simulator(upstream.getPort()),
                 new SimpleMeterRegistry());
-        var realPreparer = new ReviewRepositoryPreparer(
-                git, pullRequests, connections, credentials, repositories, workspaceMonitors, providerLookup);
+        var realPreparer =
+                new ReviewRepositoryPreparer(git, stored, connections, credentials, workspaceMonitors, providerLookup);
 
         var remote = realPreparer.remote(context.pinned(), context.work());
 
@@ -211,10 +211,9 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         var git = new GitRepositoryManager(properties, locks, layout, transports, new SimpleMeterRegistry());
         var snapshots =
                 new GitTreeSnapshots(git, properties, locks, layout, transports, GitTransportFixtures.copyFence());
-        var realPreparer = new ReviewRepositoryPreparer(
-                git, pullRequests, connections, credentials, repositories, workspaceMonitors, providerLookup);
-        var content =
-                new PullRequestContentSource(new JsonMapper(), git, pullRequests, comments, realPreparer, delivered);
+        var realPreparer =
+                new ReviewRepositoryPreparer(git, stored, connections, credentials, workspaceMonitors, providerLookup);
+        var content = new PullRequestContentSource(new JsonMapper(), git, stored, realPreparer, delivered);
         var tree = new RepositoryTreeContentSource(git, snapshots, realPreparer, personCopies);
         var capture = new ScmCaptureContext(
                 context.pinned(), context.request(), context.work(), new ScmCapturePreparation(), context.capturedAt());

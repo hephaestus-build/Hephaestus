@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
@@ -40,7 +41,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople.Part;
 import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
 import java.time.Clock;
 import java.time.Instant;
@@ -63,6 +64,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -337,22 +339,17 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         var item = new ItemRef(99, 456, ScmItemEvents.PULL_REQUEST, 456L, holder.itemId(), 1L, kind.name());
         var items = ScmLabelFixtures.items(holder, item);
         var access = mock(ScmRepositoryAccess.class);
-        when(access.authorize(99, 1L, repository))
+        when(access.authorize(
+                        99, 1L, SharedStoredWorkFixtures.stored(work).work().repository()))
                 .thenReturn(new WorkspaceConnectionRef(IntegrationKind.fromName(kind.name()), 99, null, 1L));
-        var lookup = mock(ScmWorkLookup.class);
-        when(lookup.find(item.kind(), 456L)).thenReturn(Optional.of(work));
-        when(lookup.current(item)).thenCallRealMethod();
         var pullRequests = mock(PullRequestRepository.class);
-        when(pullRequests.findById(456L)).thenReturn(Optional.of(work));
+        SharedStoredWorkFixtures.holds(pullRequests, 456L, work);
+        var stored = SharedStoredWorkFixtures.over(pullRequests);
+        var lookup = new ScmWorkLookup(stored, List.of(), new SimpleMeterRegistry());
         var git = mock(GitRepositoryManager.class);
         var preparer = mock(ReviewRepositoryPreparer.class);
         var content = new PullRequestContentSource(
-                mapper,
-                git,
-                pullRequests,
-                mock(PullRequestReviewCommentRepository.class),
-                preparer,
-                mock(DeliveredPullRequestCommentLookup.class));
+                mapper, git, stored, preparer, mock(DeliveredPullRequestCommentLookup.class));
         // The real capture owner applies consent; the sources this request does not select contribute nothing. A pull
         // request capture never asks the issue source.
         var general = mock(GeneralReviewCommentContentSource.class);
@@ -430,7 +427,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         work.setAuthor(author);
 
         contributors.require(
-                work, null, Set.of(RepositoryTreeContentSource.KIND), ScmRangeAuthors.People.NONE, List.of());
+                current(work, null), Set.of(RepositoryTreeContentSource.KIND), ScmRangeAuthors.People.NONE, List.of());
 
         verify(queries).usersOf(456, Part.COMMIT_AUTHOR, Part.COMMITTER);
         verify(queries).usersOf(456, Part.COMMIT_AUTHOR);
@@ -475,7 +472,10 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         work.setAuthor(author);
 
         assertThatThrownBy(() -> contributors.require(
-                        work, null, Set.of(RepositoryTreeContentSource.KIND), ScmRangeAuthors.People.NONE, List.of()))
+                        current(work, null),
+                        Set.of(RepositoryTreeContentSource.KIND),
+                        ScmRangeAuthors.People.NONE,
+                        List.of()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         refusal -> assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
@@ -515,7 +515,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         work.setId(456L);
         work.setAuthor(author);
 
-        assertThatThrownBy(() -> contributors.require(work, null, Set.of(source), inRange(22L), List.of()))
+        assertThatThrownBy(() -> contributors.require(current(work, null), Set.of(source), inRange(22L), List.of()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         refusal -> assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
@@ -533,7 +533,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         work.setId(456L);
         work.setAuthor(author);
 
-        people.contributors().require(work, null, Set.of(source), inRange(22L), List.of());
+        people.contributors().require(current(work, null), Set.of(source), inRange(22L), List.of());
 
         verify(people.copies).recordWriter(people.copyOf(committed));
     }
@@ -560,8 +560,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
 
         people.contributors()
                 .require(
-                        work,
-                        null,
+                        current(work, null),
                         Set.of(PullRequestContentSource.DIFF, PullRequestContentSource.COMMENTS),
                         new ScmRangeAuthors.People(Set.of(33L, 44L), Set.of(33L, 44L), true),
                         List.of());
@@ -602,8 +601,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
 
         people.contributors()
                 .require(
-                        work,
-                        review,
+                        current(work, review),
                         Set.of(source, PullRequestContentSource.COMMENTS),
                         inRange(44L),
                         List.of(new ScmCaptureConsent.Contributor(
@@ -636,14 +634,22 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         work.setId(456L);
         work.setAuthor(author);
 
-        assertThat(people.contributors().permitsCommitRecords(work, null, inRange(22L, 33L), List.of()))
+        assertThat(people.contributors().permitsCommitRecords(current(work, null), inRange(22L, 33L), List.of()))
                 .isFalse();
-        people.contributors().require(work, null, Set.of(PullRequestContentSource.CORE), inRange(22L), List.of());
+        people.contributors()
+                .require(current(work, null), Set.of(PullRequestContentSource.CORE), inRange(22L), List.of());
         verify(people.copies, never()).recordChangeMaker(any());
 
-        assertThat(people.contributors().permitsCommitRecords(work, null, inRange(22L), List.of()))
+        assertThat(people.contributors().permitsCommitRecords(current(work, null), inRange(22L), List.of()))
                 .isTrue();
         verify(people.copies).recordChangeMaker(people.copyOf(coAuthor));
+    }
+
+    private static ScmWorkLookup.Work current(PullRequest work, @Nullable PullRequestReview review) {
+        var change = SharedStoredWorkFixtures.stored(work);
+        if (review != null) review.setPullRequest(work);
+        return new ScmWorkLookup.Work(
+                change.work(), null, change, review == null ? null : SharedStoredWorkFixtures.stored(review));
     }
 
     /** People who wrote a commit of the captured range. */
@@ -682,7 +688,10 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         work.setAuthor(author);
 
         assertThatThrownBy(() -> contributors.require(
-                        work, null, Set.of(RepositoryTreeContentSource.KIND), ScmRangeAuthors.People.NONE, List.of()))
+                        current(work, null),
+                        Set.of(RepositoryTreeContentSource.KIND),
+                        ScmRangeAuthors.People.NONE,
+                        List.of()))
                 .isInstanceOfSatisfying(ItemCaptureException.class, refusal -> {
                     assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD);
                     assertThat(refusal.getMessage()).doesNotContain("11");
@@ -715,7 +724,11 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         work.getAssignees().add(merger);
 
         var leftOut = people.contributors()
-                .require(work, null, Set.of(PullRequestContentSource.COMMENTS), ScmRangeAuthors.People.NONE, List.of());
+                .require(
+                        current(work, null),
+                        Set.of(PullRequestContentSource.COMMENTS),
+                        ScmRangeAuthors.People.NONE,
+                        List.of());
 
         assertThat(leftOut).containsExactly(22L);
         verify(people.copies, never()).recordWriter(people.copyOf(refusing));
@@ -737,8 +750,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> people.contributors()
                         .require(
-                                work,
-                                null,
+                                current(work, null),
                                 Set.of(PullRequestContentSource.CORE),
                                 ScmRangeAuthors.People.NONE,
                                 List.of()))
@@ -761,7 +773,11 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         review.setAuthor(reviewer);
 
         var leftOut = people.contributors()
-                .require(work, review, Set.of(PullRequestContentSource.CORE), ScmRangeAuthors.People.NONE, List.of());
+                .require(
+                        current(work, review),
+                        Set.of(PullRequestContentSource.CORE),
+                        ScmRangeAuthors.People.NONE,
+                        List.of());
 
         assertThat(leftOut).containsExactly(11L);
     }
@@ -780,8 +796,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> people.contributors()
                         .require(
-                                work,
-                                null,
+                                current(work, null),
                                 Set.of(PullRequestContentSource.CORE),
                                 ScmRangeAuthors.People.NONE,
                                 List.of()))
@@ -805,8 +820,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> people.contributors()
                         .require(
-                                work,
-                                null,
+                                current(work, null),
                                 Set.of(PullRequestContentSource.CORE),
                                 ScmRangeAuthors.People.NONE,
                                 List.of()))
