@@ -1,6 +1,6 @@
 #### 🔴 Update API callers that create a workspace or read its providers
 
-- **When:** at the upgrade
+- **When:** in the window
 - **Action:** Change each program that calls `POST /workspaces` or `GET /workspaces/providers`. Do nothing if only the web app uses these addresses.
 
 To create a workspace, send only `workspaceSlug` and `displayName` to `POST /workspaces`. A request with another field gets a 400.
