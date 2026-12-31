@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.PersonChannelWorkspaces;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.RecordedChats;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoredResults;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
@@ -64,8 +64,7 @@ import tools.jackson.databind.ObjectMapper;
 final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStore
         implements PersonConversationRedactionSeeds {
     private static final String PERSON_WORKSPACES = """
-            SELECT workspace_id FROM slack_thread WHERE id = ANY(:conversations)
-            UNION SELECT workspace_id FROM review_job WHERE id = ANY(:derivedJobs)
+            SELECT workspace_id FROM review_job WHERE id = ANY(:derivedJobs)
             UNION SELECT workspace_id FROM text_source WHERE source_kind = 'PERSON' AND source_id = ANY(CAST(:users AS varchar[]))
             """;
 
@@ -108,7 +107,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
     private final ConversationContextFence contextFence;
     private final ConversationSandboxCopies sandboxCopies;
     private final WorkspaceMemberships memberships;
-    private final PersonChannelWorkspaces channelWorkspaces;
+    private final RecordedChats chats;
     private final Optional<OutlinePersonCopyScope> outline;
     private final ConversationBasis basis;
     private final RecordedScmWork work;
@@ -122,7 +121,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
             ConversationContextFence contextFence,
             ConversationSandboxCopies sandboxCopies,
             WorkspaceMemberships memberships,
-            PersonChannelWorkspaces channelWorkspaces,
+            RecordedChats chats,
             Optional<OutlinePersonCopyScope> outline,
             ConversationBasis basis,
             RecordedScmWork work,
@@ -143,7 +142,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         this.contextFence = contextFence;
         this.sandboxCopies = sandboxCopies;
         this.memberships = memberships;
-        this.channelWorkspaces = channelWorkspaces;
+        this.chats = chats;
         this.outline = outline;
         this.basis = basis;
         this.work = work;
@@ -161,8 +160,11 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                 SELECT person.workspace_id FROM (%s) person
                 WHERE person.workspace_id IS NOT NULL
                 """.formatted(PERSON_WORKSPACES), parameters(person, mapper), (rs, row) -> rs.getLong(1)));
-        if (!onlyOutline) broad.addAll(work.workspacesOf(person));
-        broad.addAll(channelWorkspaces.find(person));
+        if (!onlyOutline) {
+            broad.addAll(work.workspacesOf(person));
+            broad.addAll(chats.workspacesOfThreads(person.conversationIds()));
+        }
+        broad.addAll(chats.channelWorkspacesOf(person));
         List<OutlinePersonCopyScope.Source> identities = identitySources(person);
         Set<Long> legacy = legacySources(identities).keySet();
         var found = new TreeSet<>(broad);
@@ -362,7 +364,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         contextFence.exclude(workspaces.stream()
                 .map(ConversationToolResultCopyPersonDataStore::workspace)
                 .toList());
-        Set<Long> withChannels = channelWorkspaces.find(frozenScope);
+        Set<Long> withChannels = chats.channelWorkspacesOf(frozenScope);
         for (var row : workspaces) {
             long workspaceId = workspace(row);
             var sources = outlineSources(row);
@@ -440,15 +442,9 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
 
     /** The recorded threads that are gone or hold fewer messages than were ever stored in them. */
     private Set<Long> incompleteThreads(long workspaceId) {
-        return new HashSet<>(jdbc.query("""
-                SELECT DISTINCT b.source_id FROM text_source b
-                WHERE b.workspace_id = :workspaceId AND b.source_kind = 'CHAT_THREAD' AND NOT EXISTS (
-                    SELECT 1 FROM slack_thread t
-                    WHERE CAST(t.id AS varchar) = b.source_id AND t.workspace_id = b.workspace_id AND t.message_count <= (
-                        SELECT count(*) FROM slack_message m
-                        WHERE m.workspace_id = t.workspace_id AND m.slack_channel_id = t.slack_channel_id
-                          AND COALESCE(m.slack_thread_ts, m.slack_ts) = t.slack_thread_ts AND m.deleted_at IS NULL))
-                """, Map.of("workspaceId", workspaceId), (rs, row) -> rs.getLong(1)));
+        var threads = new HashSet<>(basis.sourceIds(workspaceId, SourceKind.CHAT_THREAD));
+        threads.removeAll(chats.completeThreads(workspaceId, Set.copyOf(threads)));
+        return threads;
     }
 
     /** The recorded feedback that is gone, or whose words were in an answer that is redacted now. */

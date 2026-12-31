@@ -173,8 +173,6 @@ public abstract class BaseGitHubProcessor {
         String htmlUrl = dto.htmlUrl() != null ? dto.htmlUrl() : "";
         String state =
                 parseMilestoneState(dto.state() == null ? "open" : dto.state()).name();
-        int openIssuesCount = dto.openIssuesCount() != null ? dto.openIssuesCount() : 0;
-        int closedIssuesCount = dto.closedIssuesCount() != null ? dto.closedIssuesCount() : 0;
 
         Long providerId = repository.getProviderId();
         int inserted = milestones.insertIfAbsent(
@@ -186,8 +184,6 @@ public abstract class BaseGitHubProcessor {
                 state,
                 htmlUrl,
                 dto.dueOn(),
-                openIssuesCount,
-                closedIssuesCount,
                 repository.getId(),
                 dto.createdAt(),
                 dto.updatedAt(),

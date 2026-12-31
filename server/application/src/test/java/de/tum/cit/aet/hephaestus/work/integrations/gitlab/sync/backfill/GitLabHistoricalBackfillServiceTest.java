@@ -36,12 +36,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncPass;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncSession;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
@@ -420,10 +420,11 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
 
         assertThat(service.runBackfillPass(SCOPE_ID, handle)).isEqualTo(1);
 
-        verify(syncTargetProvider, never()).updateIssueBackfillState(eq(SYNC_TARGET_ID), any(), any(), any());
+        verify(syncTargetProvider, never())
+                .updateBackfillState(eq(SYNC_TARGET_ID), eq(SyncCursorKind.ISSUE), any(), any(), any());
         verify(syncTargetProvider, never()).updateSyncCursor(eq(SYNC_TARGET_ID), any(), any());
         verify(syncTargetProvider, never()).updateSyncError(eq(SYNC_TARGET_ID), any(), any());
-        verify(syncTargetProvider).updateIssueBackfillState(8L, null, 100, null);
+        verify(syncTargetProvider).updateBackfillState(8L, SyncCursorKind.ISSUE, null, 100, null);
         verify(handle, never()).progress(any(), any(), argThat(progress -> REPO.equals(progress.currentRepository())));
         verify(handle).progress(any(), any(), argThat(progress -> "acme/other".equals(progress.currentRepository())));
 
@@ -450,7 +451,8 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
 
         verify(syncTargetProvider).updateSyncCursor(SYNC_TARGET_ID, SyncCursorKind.PULL_REQUEST, "merge-requests-2");
         verify(syncTargetProvider, never()).updateSyncCursor(eq(SYNC_TARGET_ID), eq(SyncCursorKind.ISSUE), any());
-        verify(syncTargetProvider).updateIssueBackfillState(eq(SYNC_TARGET_ID), isNull(), isNull(), notNull());
+        verify(syncTargetProvider)
+                .updateBackfillState(eq(SYNC_TARGET_ID), eq(SyncCursorKind.ISSUE), isNull(), isNull(), notNull());
         verify(syncTargetProvider, never()).updateSyncError(eq(SYNC_TARGET_ID), any(), any());
     }
 

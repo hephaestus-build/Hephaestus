@@ -505,7 +505,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         repository.setName("repo");
         repository.setNameWithOwner("example/repo");
         repository.setHtmlUrl("https://example.com/repo");
-        repository.setPushedAt(Instant.now());
         repository.setVisibility(Repository.Visibility.PUBLIC);
         repositories.saveAndFlush(repository);
         var pullRequest = new PullRequest();

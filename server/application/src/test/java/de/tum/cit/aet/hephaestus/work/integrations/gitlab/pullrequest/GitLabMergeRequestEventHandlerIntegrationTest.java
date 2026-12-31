@@ -2837,8 +2837,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                         /* issueTypeId */ null,
                         /* parentIssueId */ null,
                         /* subIssuesTotal */ null,
-                        /* subIssuesCompleted */ null,
-                        /* subIssuesPercentCompleted */ null, /* sameItemOnly */
+                        /* subIssuesCompleted */ null, /* sameItemOnly */
                         true,
                         null);
             });
@@ -3085,7 +3084,6 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         repo.setDefaultBranch("main");
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
-        repo.setPushedAt(Instant.now());
         repo.setOrganization(org);
         repo.setProviderId(Objects.requireNonNull(savedProvider.getId()));
         savedRepo = repositoryRepository.save(repo);

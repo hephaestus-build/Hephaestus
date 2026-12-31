@@ -412,8 +412,8 @@ class ProductionSchemaContractIntegrationTest {
 
     private long insertWorkspace(String slug) {
         Long id = jdbcTemplate.queryForObject(
-                "INSERT INTO workspace (slug, display_name, status, account_type, account_login,"
-                        + " public_activity_enabled) VALUES (?, ?, 'ACTIVE', 'ORG', ?, false) RETURNING id",
+                "INSERT INTO workspace (slug, display_name, status, account_type, account_login)"
+                        + " VALUES (?, ?, 'ACTIVE', 'ORG', ?) RETURNING id",
                 Long.class,
                 slug,
                 "Review scope constraint fixture",

@@ -4,7 +4,6 @@
       "http": 401,
       "queued": 0
     },
-    "events": [],
     "stored": []
   },
   "created": {
@@ -12,15 +11,6 @@
       "http": 202,
       "queued": 1
     },
-    "events": [
-      {
-        "created": {
-          "number": 1,
-          "title": "Initial",
-          "state": "OPEN"
-        }
-      }
-    ],
     "stored": [
       {
         "number": 1,
@@ -34,7 +24,6 @@
       "http": 202,
       "queued": 0
     },
-    "events": [],
     "stored": [
       {
         "number": 1,
@@ -48,15 +37,6 @@
       "http": 202,
       "queued": 1
     },
-    "events": [
-      {
-        "updated": {
-          "number": 1,
-          "title": "Renamed",
-          "state": "OPEN"
-        }
-      }
-    ],
     "stored": [
       {
         "number": 1,
@@ -70,7 +50,6 @@
       "http": 202,
       "queued": 1
     },
-    "events": [],
     "stored": [
       {
         "number": 1,
@@ -84,7 +63,6 @@
       "http": 202,
       "queued": 0
     },
-    "events": [],
     "stored": [
       {
         "number": 1,
@@ -95,7 +73,6 @@
   },
   "throttled": {
     "result": 0,
-    "events": [],
     "stored": [
       {
         "number": 1,
@@ -106,7 +83,6 @@
   },
   "truncated": {
     "result": 0,
-    "events": [],
     "stored": [
       {
         "number": 1,
@@ -117,22 +93,6 @@
   },
   "recovered": {
     "result": 2,
-    "events": [
-      {
-        "created": {
-          "number": 2,
-          "title": "Missed",
-          "state": "CLOSED"
-        }
-      },
-      {
-        "updated": {
-          "number": 1,
-          "title": "Renamed",
-          "state": "OPEN"
-        }
-      }
-    ],
     "stored": [
       {
         "number": 1,

@@ -107,7 +107,6 @@ erDiagram
         BIGINT connection_id PK,FK
         BIGINT workspace_id FK "NOT NULL"
         TIMESTAMPTZ last_event_at
-        VARCHAR(128) last_event_type
     }
 
     DeletedItem {
@@ -188,7 +187,6 @@ erDiagram
         BIGINT parent_issue_id FK
         INTEGER sub_issues_total
         INTEGER sub_issues_completed
-        INTEGER sub_issues_percent_completed
         BIGINT issue_type_id FK
         VARCHAR(255) merge_state_status
         BOOLEAN mergeable
@@ -235,7 +233,6 @@ erDiagram
         BIGINT id PK
         TIMESTAMPTZ created_at
         TIMESTAMPTZ updated_at
-        VARCHAR(255) author_association
         VARCHAR(255) html_url
         BIGINT author_id FK
         BIGINT issue_id FK
@@ -321,8 +318,6 @@ erDiagram
         BIGINT creator_id FK
         BIGINT repository_id FK,UK
         TEXT description
-        INTEGER closed_issues_count "NOT NULL"
-        INTEGER open_issues_count "NOT NULL"
         TIMESTAMPTZ last_sync_at
         BIGINT native_id UK "NOT NULL"
         BIGINT provider_id FK,UK "NOT NULL"
@@ -455,7 +450,6 @@ erDiagram
         TEXT body
         TIMESTAMPTZ created_at
         TIMESTAMPTZ updated_at
-        BOOLEAN author_can_push_to_repository
         BIGINT native_id UK "NOT NULL"
         BIGINT provider_id FK,UK "NOT NULL"
         BOOLEAN authored_text_erased "NOT NULL"
@@ -465,7 +459,6 @@ erDiagram
         BIGINT id PK
         TIMESTAMPTZ created_at
         TIMESTAMPTZ updated_at
-        VARCHAR(255) author_association
         VARCHAR(255) commit_id
         VARCHAR(255) html_url
         INTEGER line "NOT NULL"
@@ -503,12 +496,10 @@ erDiagram
         VARCHAR(16) side
         VARCHAR(16) start_side
         BOOLEAN outdated
-        BOOLEAN collapsed
         BIGINT resolved_by_id FK
         BIGINT native_id UK "NOT NULL"
         BIGINT provider_id FK,UK "NOT NULL"
         VARCHAR(64) commit_sha
-        VARCHAR(64) original_commit_sha
         TIMESTAMPTZ resolved_at
         TIMESTAMPTZ resolution_changed_at
     }
@@ -525,7 +516,6 @@ erDiagram
         BOOLEAN is_private "NOT NULL"
         VARCHAR(255) name
         VARCHAR(150) name_with_owner UK
-        TIMESTAMPTZ pushed_at
         VARCHAR(255) visibility
         BIGINT organization_id FK
         TIMESTAMPTZ last_sync_at

@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestReposito
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Executors;
@@ -138,7 +137,6 @@ class GitHubHeadCheckConcurrencyIntegrationTest extends BaseIntegrationTest {
         result.setNameWithOwner(name);
         result.setHtmlUrl(provider.getServerUrl() + "/" + name);
         result.setVisibility(Repository.Visibility.PUBLIC);
-        result.setPushedAt(Instant.parse("2026-10-01T00:00:00Z"));
         return repositories.saveAndFlush(result);
     }
 

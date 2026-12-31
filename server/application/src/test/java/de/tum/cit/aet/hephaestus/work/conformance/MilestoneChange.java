@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.work.conformance.InboundDeliveryContract.Change
 import de.tum.cit.aet.hephaestus.work.conformance.InboundDeliveryContract.Delivery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import java.time.Instant;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -31,7 +30,6 @@ record MilestoneChange(JdbcTemplate jdbc, long repositoryId, Sender sender) impl
         repository.setName(path.substring(path.lastIndexOf('/') + 1));
         repository.setNameWithOwner(path);
         repository.setHtmlUrl(provider.getServerUrl() + "/" + path);
-        repository.setPushedAt(Instant.parse("2026-01-01T00:00:00Z"));
         repository.setVisibility(Repository.Visibility.PRIVATE);
         long id = Objects.requireNonNull(repositories.saveAndFlush(repository).getId());
         return new MilestoneChange(jdbc, id, sender);

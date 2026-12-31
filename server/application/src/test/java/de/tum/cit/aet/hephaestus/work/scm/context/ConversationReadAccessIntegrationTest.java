@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.UserConte
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.WorkspaceContentSource;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
@@ -438,7 +437,6 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         comment.setAuthor(developer);
         comment.setBody("A reply.");
         comment.setHtmlUrl(pullRequest.getHtmlUrl() + "#comment");
-        comment.setAuthorAssociation(AuthorAssociation.MEMBER);
         comment.setCreatedAt(yesterday);
         comments.save(comment);
     }
