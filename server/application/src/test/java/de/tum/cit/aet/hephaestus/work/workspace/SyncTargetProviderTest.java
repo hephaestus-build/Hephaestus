@@ -4,14 +4,13 @@ import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionF
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubToken;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.withAccountPath;
+import static de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder.syncTarget;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -26,17 +25,17 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.contract.RepositoryMonitorReplacement;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
-import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.spi.ToolSyncTargets;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryExclusion;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
-import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.RecentWindow;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -45,13 +44,10 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.SyncedWorkspacesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.TypedQuery;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -59,9 +55,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.test.util.ReflectionTestUtils;
 
-/** The sessions and targets that the provider answers, and the state that it stores on a monitor. */
+/** The sessions and targets that the provider answers from the rows of the tools, and what it asks a tool to store. */
 class SyncTargetProviderTest extends BaseUnitTest {
     private static final Instant AT = Instant.parse("2026-12-18T10:00:00Z");
     private static final ActiveConnection GITLAB = gitLab(1L, 42L, "https://gitlab.example.com");
@@ -76,7 +71,13 @@ class SyncTargetProviderTest extends BaseUnitTest {
     private WorkspaceRepository workspaceRepository;
 
     @Mock
-    private RepositoryToMonitorRepository repositoryToMonitorRepository;
+    private ToolSyncTargets otherTool;
+
+    @Mock
+    private ToolSyncTargets tool;
+
+    @Mock
+    private RepositoryMonitors monitors;
 
     @Mock
     private WorkspaceScopeFilter workspaceScopeFilter;
@@ -97,30 +98,27 @@ class SyncTargetProviderTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         provider = provider(workspaceScopeFilter);
-        ReflectionTestUtils.setField(provider, "entityManager", lockingMonitors());
         lenient()
                 .when(workspaceScopeFilter.mayMonitor(anyString(), any(), anyString(), anyLong()))
                 .thenReturn(true);
         lenient()
-                .when(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionId(anyLong(), anyLong()))
-                .thenAnswer(call -> List.of(monitor(workspace(call.getArgument(0)), call.getArgument(1))));
+                .when(tool.ofConnection(anyLong(), anyLong()))
+                .thenAnswer(call -> List.of(target(call.getArgument(0), call.getArgument(1))));
     }
 
     private SyncTargetProvider provider(WorkspaceScopeFilter filter) {
         return new SyncTargetProvider(
                 new SyncedWorkspacesAdapter(workspaceRepository, mock()),
                 mock(WorkspaceSyncStates.class),
-                repositoryToMonitorRepository,
-                mock(ResourceReaderRepository.class),
+                List.of(otherTool, tool),
+                monitors,
                 mock(Removals.class),
                 filter,
                 sources,
                 connectionStatus,
                 mock(),
-                mock(RepositoryMonitorReplacement.class),
                 new RepositoryMonitorEvents(eventPublisher, mock(PrivacyJournal.class)),
                 meters,
-                mock(),
                 mock());
     }
 
@@ -140,20 +138,15 @@ class SyncTargetProviderTest extends BaseUnitTest {
         return workspace;
     }
 
-    /** The only repository that the workspace follows. */
-    private static RepositoryToMonitor monitor(Workspace workspace) {
-        return monitor(workspace, 1L);
-    }
-
-    private static RepositoryToMonitor monitor(Workspace workspace, long connectionId) {
-        long id = workspace.getId();
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setNativeId(id);
-        monitor.setId(id * 10 + connectionId - 1);
-        monitor.setNameWithOwner("org-" + id + "/repo");
-        monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(connectionId);
-        return monitor;
+    /** The only repository that the workspace follows through this connection. */
+    private static SyncTarget target(long workspaceId, long connectionId) {
+        return syncTarget()
+                .id(workspaceId * 10 + connectionId - 1)
+                .scopeId(workspaceId)
+                .connectionId(connectionId)
+                .nativeId(workspaceId)
+                .repositoryNameWithOwner("org-" + workspaceId + "/repo")
+                .build();
     }
 
     private void connect(long workspaceId, ActiveConnection source) {
@@ -168,25 +161,15 @@ class SyncTargetProviderTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStoreIssueAndPullRequestStateApart() {
-        RepositoryToMonitor monitor = monitor(workspace(7));
-        when(repositoryToMonitorRepository.findById(70L)).thenReturn(Optional.of(monitor));
+    void shouldStoreOnlyInTheToolThatHasTheRow() {
+        when(tool.find(70L)).thenReturn(Optional.of(target(7, 1)));
 
-        provider.updateBackfillState(70L, SyncCursorKind.ISSUE, 100, 40, AT);
-        provider.updateBackfillState(70L, SyncCursorKind.PULL_REQUEST, 50, null, null);
-        provider.updateSyncCursor(70L, SyncCursorKind.PULL_REQUEST, "cursor");
-        provider.updateRecentWindow(70L, SyncCursorKind.ISSUE, new RecentWindow("resume", AT));
+        provider.updateSyncTimestamp(70L, SyncType.ISSUES, AT);
+        provider.updateSyncTimestamp(71L, SyncType.ISSUES, AT);
 
-        assertThat(monitor)
-                .returns(100, RepositoryToMonitor::getIssueBackfillHighWaterMark)
-                .returns(40, RepositoryToMonitor::getIssueBackfillCheckpoint)
-                .returns(50, RepositoryToMonitor::getPullRequestBackfillHighWaterMark)
-                .returns(null, RepositoryToMonitor::getPullRequestBackfillCheckpoint)
-                .returns(AT, RepositoryToMonitor::getBackfillLastRunAt)
-                .returns(null, RepositoryToMonitor::getIssueSyncCursor)
-                .returns("cursor", RepositoryToMonitor::getPullRequestSyncCursor)
-                .returns("resume", RepositoryToMonitor::getIssueRecentCursor)
-                .returns(null, RepositoryToMonitor::getPullRequestRecentCursor);
+        verify(tool).recordRead(70L, SyncType.ISSUES, AT);
+        verify(tool, never()).recordRead(71L, SyncType.ISSUES, AT);
+        verify(otherTool, never()).recordRead(anyLong(), any(), any());
     }
 
     @Test
@@ -207,8 +190,8 @@ class SyncTargetProviderTest extends BaseUnitTest {
                 .extracting(SyncSession::scopeId, SyncSession::serverUrl)
                 .containsExactly(tuple(9L, "https://gitlab.example.com"), tuple(12L, "https://gitlab.example.com"));
         assertThat(sessions.stream().flatMap(session -> session.syncTargets().stream()))
-                .extracting(SyncTarget::id, SyncTarget::scopeId, SyncTarget::authMode)
-                .containsExactly(tuple(90L, 9L, AuthMode.ACCESS_TOKEN), tuple(120L, 12L, AuthMode.ACCESS_TOKEN));
+                .extracting(SyncTarget::id, SyncTarget::scopeId)
+                .containsExactly(tuple(90L, 9L), tuple(120L, 12L));
     }
 
     @Test
@@ -229,10 +212,9 @@ class SyncTargetProviderTest extends BaseUnitTest {
                 .extracting(SyncSession::scopeId, SyncSession::installationId)
                 .containsExactly(tuple(9L, null), tuple(12L, 4242L));
         assertThat(sessions.stream().flatMap(session -> session.syncTargets().stream()))
-                .extracting(SyncTarget::id, SyncTarget::scopeId, SyncTarget::authMode, SyncTarget::installationId)
+                .extracting(SyncTarget::id, SyncTarget::scopeId)
                 .containsExactly(
-                        tuple(90L, 9L, AuthMode.ACCESS_TOKEN, null),
-                        tuple(120L, 12L, AuthMode.INSTALLATION_APP, 4242L));
+                        tuple(90L, 9L), tuple(120L, 12L));
     }
 
     @ParameterizedTest
@@ -261,7 +243,7 @@ class SyncTargetProviderTest extends BaseUnitTest {
     void shouldReturnNoSyncTargetsWhenWorkspaceHasNoActiveConnection() {
         Workspace unconnected = workspace(7);
         when(workspaceRepository.findById(7L)).thenReturn(Optional.of(unconnected));
-        when(repositoryToMonitorRepository.findById(70L)).thenReturn(Optional.of(monitor(unconnected)));
+        when(tool.find(70L)).thenReturn(Optional.of(target(7, 1)));
 
         assertThat(provider.getSyncTargetsForScope(7L, IntegrationKind.GITLAB)).isEmpty();
         assertThat(provider.findSyncTargetById(70L)).isEmpty();
@@ -274,11 +256,12 @@ class SyncTargetProviderTest extends BaseUnitTest {
         provider = provider(filter);
         Workspace nested = workspace(9);
         nested.setAccountLogin("acme/platform");
-        RepositoryToMonitor monitor = monitor(nested);
-        monitor.setNameWithOwner("acme/platform/api");
         when(workspaceRepository.findById(9L)).thenReturn(Optional.of(nested));
-        when(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionId(9L, 1L))
-                .thenReturn(List.of(monitor));
+        when(tool.ofConnection(9L, 1L))
+                .thenReturn(List.of(syncTarget()
+                        .scopeId(9L)
+                        .repositoryNameWithOwner("acme/platform/api")
+                        .build()));
         var source = withAccountPath(GITLAB, "acme/platform");
         when(sources.findActive(9, IntegrationKind.GITLAB)).thenReturn(Optional.of(source));
         when(sources.findActive(9, 1L)).thenReturn(Optional.of(source));
@@ -294,10 +277,9 @@ class SyncTargetProviderTest extends BaseUnitTest {
         when(workspaceRepository.findById(9L)).thenReturn(Optional.of(workspace(9)));
         when(workspaceScopeFilter.isWorkspaceAllowed("org-9")).thenReturn(true);
         connect(9, gitHubApp(2L, 4242L));
-        when(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionId(9, 2))
-                .thenReturn(List.of());
+        when(tool.ofConnection(9, 2)).thenReturn(List.of());
         assertThat(provider.getSyncTargetsForScope(9L, IntegrationKind.GITHUB)).isEmpty();
-        when(repositoryToMonitorRepository.findById(90L)).thenReturn(Optional.of(monitor(workspace(9))));
+        when(tool.find(90L)).thenReturn(Optional.of(target(9, 1)));
         assertThat(provider.findSyncTargetById(90L)).isEmpty();
     }
 
@@ -375,8 +357,8 @@ class SyncTargetProviderTest extends BaseUnitTest {
                 .extracting(SyncSession::scopeId, SyncSession::serverUrl)
                 .containsExactly(9L, "https://gitlab.example.com");
         assertThat(session.orElseThrow().syncTargets())
-                .extracting(SyncTarget::id, SyncTarget::authMode)
-                .containsExactly(tuple(90L, AuthMode.ACCESS_TOKEN));
+                .extracting(SyncTarget::id)
+                .containsExactly(90L);
         verify(workspaceRepository, never()).findAll();
         verify(connectionStatus, never()).hasToken(5, 1L);
     }
@@ -425,76 +407,77 @@ class SyncTargetProviderTest extends BaseUnitTest {
 
     @Test
     void shouldRekeyNameAndRefreshConsumerWhenIdAgreesButNameChanged() {
-        RepositoryToMonitor rtm = monitored(NATIVE_ID, OLD_NAME);
-        when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID)).thenReturn(Optional.of(rtm));
+        when(tool.lock(SYNC_TARGET_ID)).thenReturn(Optional.of(monitored(SYNC_TARGET_ID)));
 
         provider.reconcileSyncTargetIdentity(SYNC_TARGET_ID, NATIVE_ID, NEW_NAME);
 
-        assertThat(rtm.getNameWithOwner()).isEqualTo(NEW_NAME);
-        verify(repositoryToMonitorRepository).saveAndFlush(rtm);
+        verify(monitors).rename(WORKSPACE_ID, SYNC_TARGET_ID, NEW_NAME);
         assertThat(published()).isInstanceOf(MonitoredRepositoriesConfirmedEvent.class);
+    }
+
+    @Test
+    void shouldKeepTheNameWhileAnotherMonitorOfTheConnectionHoldsTheNewOne() {
+        when(tool.lock(SYNC_TARGET_ID)).thenReturn(Optional.of(monitored(SYNC_TARGET_ID)));
+        when(monitors.findAt(WORKSPACE_ID, 12L, NEW_NAME))
+                .thenReturn(Optional.of(new RepositoryMonitor(
+                        99L, WORKSPACE_ID, 12L, 999L, NEW_NAME, List.of(), null, null, null, false, false)));
+
+        provider.reconcileSyncTargetIdentity(SYNC_TARGET_ID, NATIVE_ID, NEW_NAME);
+
+        verify(monitors, never()).rename(anyLong(), anyLong(), anyString());
     }
 
     /** Every sync comes here for every repository, and a changed event ends the workspace's running answers. */
     @Test
     void shouldNotAnnounceAChangeWhenTheRepositoryIsAsItWas() {
-        when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID))
-                .thenReturn(Optional.of(monitored(NATIVE_ID, OLD_NAME)));
-        when(repositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(SYNC_TARGET_ID))
-                .thenReturn(List.of(9L));
+        when(tool.lock(SYNC_TARGET_ID)).thenReturn(Optional.of(monitored(SYNC_TARGET_ID)));
+        when(monitors.repositoryIds(SYNC_TARGET_ID)).thenReturn(List.of(9L));
 
         provider.reconcileSyncTargetIdentity(SYNC_TARGET_ID, NATIVE_ID, OLD_NAME);
 
         assertThat(published()).isEqualTo(new MonitoredRepositoriesConfirmedEvent(WORKSPACE_ID, 12L, List.of(9L)));
     }
 
+    /** A different id means a different repository. */
     @Test
     void shouldNotRenameWhenStableIdDisagrees() {
-        RepositoryToMonitor rtm = monitored(111L, OLD_NAME);
-        when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID)).thenReturn(Optional.of(rtm));
+        when(tool.lock(SYNC_TARGET_ID)).thenReturn(Optional.of(monitored(SYNC_TARGET_ID)));
 
-        provider.reconcileSyncTargetIdentity(SYNC_TARGET_ID, 222L, NEW_NAME);
+        provider.reconcileSyncTargetIdentity(SYNC_TARGET_ID, NATIVE_ID + 1, NEW_NAME);
 
-        // A different id means a different repository — never rename by name alone.
-        assertThat(rtm.getNameWithOwner()).isEqualTo(OLD_NAME);
-        assertThat(rtm.getNativeId()).isEqualTo(111L);
-        verify(repositoryToMonitorRepository, never()).saveAndFlush(any());
+        verify(monitors, never()).rename(anyLong(), anyLong(), anyString());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
+    /** The webhook names no target, so the stable id is the only way to all of them. */
     @Test
     void shouldRekeyEveryMonitorSharingTheRepositoryWhenHealingFromAWebhook() {
-        // A repository can be monitored by several tenants at once; a rename webhook names no sync
-        // target, so the stable native id is the only handle onto all of them.
-        RepositoryToMonitor first = monitored(NATIVE_ID, OLD_NAME);
-        first.setId(SYNC_TARGET_ID);
-        RepositoryToMonitor second = monitored(NATIVE_ID, OLD_NAME);
-        second.setId(SYNC_TARGET_ID + 1);
-        when(repositoryToMonitorRepository.findByNativeIdsOnSourceProvider(List.of(NATIVE_ID), PROVIDER_ID))
-                .thenReturn(List.of(first, second));
-        when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID)).thenReturn(Optional.of(first));
-        when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID + 1)).thenReturn(Optional.of(second));
+        var first = monitored(SYNC_TARGET_ID);
+        var second = monitored(SYNC_TARGET_ID + 1);
+        when(tool.ofRepository(PROVIDER_ID, NATIVE_ID)).thenReturn(List.of(first, second));
+        when(tool.lock(SYNC_TARGET_ID)).thenReturn(Optional.of(first));
+        when(tool.lock(SYNC_TARGET_ID + 1)).thenReturn(Optional.of(second));
 
         provider.reconcileSyncTargetsForRepository(PROVIDER_ID, NATIVE_ID, NEW_NAME);
 
-        assertThat(first.getNameWithOwner()).isEqualTo(NEW_NAME);
-        assertThat(second.getNameWithOwner()).isEqualTo(NEW_NAME);
+        verify(monitors).rename(WORKSPACE_ID, SYNC_TARGET_ID, NEW_NAME);
+        verify(monitors).rename(WORKSPACE_ID, SYNC_TARGET_ID + 1, NEW_NAME);
     }
 
     @Test
     void shouldNotRekeyByNameWhenTheWebhookCarriesNoStableId() {
         provider.reconcileSyncTargetsForRepository(PROVIDER_ID, null, NEW_NAME);
 
-        verify(repositoryToMonitorRepository, never()).findByNativeIdsOnSourceProvider(any(), any());
-        verify(repositoryToMonitorRepository, never()).saveAndFlush(any());
+        verify(tool, never()).ofRepository(anyLong(), anyLong());
+        verify(monitors, never()).rename(anyLong(), anyLong(), anyString());
     }
 
     @Test
     void shouldBeNoOpWhenSyncTargetMissing() {
-        when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID)).thenReturn(Optional.empty());
-
         provider.reconcileSyncTargetIdentity(SYNC_TARGET_ID, NATIVE_ID, NEW_NAME);
 
-        verify(repositoryToMonitorRepository, never()).saveAndFlush(any());
+        verify(monitors, never()).rename(anyLong(), anyLong(), anyString());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
     /** The one event that the provider published. */
@@ -504,32 +487,13 @@ class SyncTargetProviderTest extends BaseUnitTest {
         return event.getValue();
     }
 
-    private static RepositoryToMonitor monitored(Long nativeId, String nameWithOwner) {
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setNativeId(nativeId);
-        monitor.setConnectionId(12L);
-        monitor.setNameWithOwner(nameWithOwner);
-        monitor.setWorkspaceId(WORKSPACE_ID);
-        return monitor;
-    }
-
-    /** The provider locks a monitor through the entity manager, which answers with what the repository stub holds. */
-    @SuppressWarnings({"DirectInvocationOnMock", "unchecked"}) // The locking query answers from the repository's stubs.
-    private EntityManager lockingMonitors() {
-        EntityManager entityManager = mock(EntityManager.class);
-        TypedQuery<RepositoryToMonitor> locking = mock(TypedQuery.class, RETURNS_SELF);
-        AtomicReference<Long> lockedId = new AtomicReference<>();
-        lenient()
-                .when(entityManager.createQuery(anyString(), eq(RepositoryToMonitor.class)))
-                .thenReturn(locking);
-        lenient().when(locking.setParameter(eq("id"), any())).thenAnswer(invocation -> {
-            lockedId.set(invocation.getArgument(1));
-            return locking;
-        });
-        lenient()
-                .when(locking.getResultList())
-                .thenAnswer(invocation -> repositoryToMonitorRepository.findById(lockedId.get()).stream()
-                        .toList());
-        return entityManager;
+    private static SyncTarget monitored(long id) {
+        return syncTarget()
+                .id(id)
+                .scopeId(WORKSPACE_ID)
+                .connectionId(12L)
+                .nativeId(NATIVE_ID)
+                .repositoryNameWithOwner(OLD_NAME)
+                .build();
     }
 }

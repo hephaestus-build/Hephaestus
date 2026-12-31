@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueSyncService;
@@ -602,7 +601,6 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         return SyncTargetTestBuilder.syncTarget()
                 .id(SYNC_TARGET_ID)
                 .scopeId(SCOPE_ID)
-                .authMode(AuthMode.ACCESS_TOKEN)
                 .repositoryNameWithOwner(REPO)
                 .lastIssuesSyncedAt(Instant.now()) // initial sync done, so backfill is allowed
                 .issueBackfillHighWaterMark(500) // initialized

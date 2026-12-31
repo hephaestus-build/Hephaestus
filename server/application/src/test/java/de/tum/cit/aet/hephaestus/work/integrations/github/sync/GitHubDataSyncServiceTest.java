@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.integrations.GitRefusal;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubTokenAccounts;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationNotFoundException;
@@ -302,8 +301,6 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .id(SYNC_TARGET_ID)
                 .scopeId(SCOPE_ID)
                 .nativeId(NATIVE_ID)
-                .installationId(100L)
-                .authMode(AuthMode.INSTALLATION_APP)
                 .repositoryNameWithOwner(REPO_NAME)
                 .lastLabelsSyncedAt(recent)
                 .lastMilestonesSyncedAt(recent)

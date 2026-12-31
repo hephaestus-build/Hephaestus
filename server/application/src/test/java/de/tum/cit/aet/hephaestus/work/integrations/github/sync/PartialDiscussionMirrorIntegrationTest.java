@@ -1461,10 +1461,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 "history",
                 "History",
                 "partial",
-                target.installationId(),
+                null,
                 null,
                 List.of(target),
-                new SyncContextProvider.SyncContext(workspaceId, "history", "History", target.installationId()),
+                new SyncContextProvider.SyncContext(workspaceId, "history", "History", null),
                 integration().connectionId());
         doReturn(List.of(session)).when(targets).getSyncSessions(IntegrationKind.GITHUB);
         assertThat(backfill.runBackfillCycle().repositoriesProcessed()).isEqualTo(processed);

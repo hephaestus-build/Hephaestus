@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.integrations.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.integrations.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -197,7 +196,6 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         return SyncTargetTestBuilder.syncTarget()
                 .id(1L)
                 .scopeId(100L)
-                .authMode(AuthMode.ACCESS_TOKEN)
                 .repositoryNameWithOwner("owner/repo")
                 .build();
     }

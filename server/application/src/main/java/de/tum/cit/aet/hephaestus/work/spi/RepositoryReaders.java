@@ -12,12 +12,6 @@ import org.jspecify.annotations.Nullable;
  * since its read began and the monitor still names the same repository.
  */
 public interface RepositoryReaders {
-    interface Observations {
-        RepositoryReads capture(long workspace, long provider, long connectionId, @Nullable Long monitor);
-
-        void recordLoss(ReadersRead read);
-    }
-
     interface PublicProofs {
         /** The workspaces whose monitor holds a proof that the provider's repository is public, in id order. */
         List<Long> workspacesWithPublicProof(long providerId, long nativeId);

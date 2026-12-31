@@ -707,43 +707,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRollBackBothMonitorAndBranchSelectionWhenMergeRollsBack() {
-        var workspace = persistWorkspace(RepositorySelection.SELECTED);
-        var kept = monitorWithScope(workspace, "HephaestusTest/current", 78L);
-        var duplicate = monitorWithScope(workspace, "HephaestusTest/old", 79L);
-        var keptKey = new ReviewScopeRepository.Key(workspace.getId(), kept.getId());
-        var duplicateKey = new ReviewScopeRepository.Key(workspace.getId(), duplicate.getId());
-        reviewScopeRepositoryRepository.saveAndFlush(
-                new ReviewScopeRepository(workspace.getId(), duplicate.getId(), List.of("release")));
-
-        transactionTemplate.executeWithoutResult(status -> {
-            assertThat(workspaceSyncTargetProvider.mergeSyncTarget(kept.getId(), duplicate.getId()))
-                    .isTrue();
-            assertThat(repositoryToMonitorRepository.findById(duplicate.getId()))
-                    .isEmpty();
-            assertThat(reviewScopeRepositoryRepository.findById(duplicateKey)).isEmpty();
-            assertThat(reviewScopeRepositoryRepository
-                            .findById(keptKey)
-                            .orElseThrow()
-                            .getBaseBranches())
-                    .containsExactly("main", "release");
-            status.setRollbackOnly();
-        });
-
-        assertThat(repositoryToMonitorRepository.findById(duplicate.getId())).isPresent();
-        assertThat(reviewScopeRepositoryRepository
-                        .findById(duplicateKey)
-                        .orElseThrow()
-                        .getBaseBranches())
-                .containsExactly("release");
-        assertThat(reviewScopeRepositoryRepository
-                        .findById(keptKey)
-                        .orElseThrow()
-                        .getBaseBranches())
-                .containsExactly("main");
-    }
-
-    @Test
     void renamedRepositoryKeepsItsMonitorMirrorAndReviewScope() {
         Workspace workspace = persistWorkspace(RepositorySelection.ALL);
         Repository mirror = persistGitHubRepository(78L, "HephaestusTest/old-name");

@@ -382,7 +382,6 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         refused(() -> targets.recheckUnavailableRepositories(workspaceId));
         refused(() -> targets.recordRepositoryLoss(read));
         refused(() -> targets.recordRepositoryReaders(read, new ReaderListing.NotListable()));
-        refused(() -> targets.mergeSyncTarget(targetId, targetId + 1));
         refused(() -> targets.removeSyncTarget(targetId));
     }
 
