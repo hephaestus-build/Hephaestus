@@ -67,10 +67,17 @@ describe("read needs", () => {
 	it("refuses Complete on a source that cannot be captured whole", () => {
 		expect(
 			readsProblem(
-				[core, { source: "scm.linked-work-items", need: "COMPLETE" }],
-				mockPullRequestItemType.readSources,
+				[{ source: "scm.example", need: "COMPLETE" }],
+				[
+					{
+						source: "scm.example",
+						label: "Example source",
+						needs: ["REQUIRED", "OPTIONAL"],
+						citation: { side: "FORBIDDEN", commit: "FORBIDDEN" },
+					},
+				],
 			),
-		).toBe("Linked work items cannot be captured whole. Change it to Required or Optional.");
+		).toBe("Example source cannot be captured whole. Change it to Required or Optional.");
 	});
 });
 

@@ -214,7 +214,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     /** The news of an item opens only to its workspace, so the owner of the tables reads it here. */
-    private static List<@Nullable String> asked(ReplyTarget target) {
+    private static List<String> asked(ReplyTarget target) {
         var event = target.event();
         return PostgreSQLTestContainer.ownerJdbc()
                 .queryForList(
@@ -222,7 +222,10 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                         String.class,
                         event.workspaceId(),
                         event.itemId(),
-                        "asked:" + event.kind().name() + ":" + event.commentId());
+                        "asked:" + event.kind().name() + ":" + event.commentId())
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     private static List<ScriptedCommentThreads.Comment> answers(ReplyTarget target) {

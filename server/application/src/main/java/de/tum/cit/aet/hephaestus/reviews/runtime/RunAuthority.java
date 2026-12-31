@@ -28,6 +28,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -49,18 +50,27 @@ class RunAuthority {
     private final StandingWorkspaceAccess admins;
     private final ReviewWriteGuard guard;
 
+    /** @param withheld the people of the targets about whom no result may be stored now */
     record Locked(
             Review review,
             ReviewRun run,
             List<ReviewTarget> targets,
             Map<Long, ReviewAssignmentSnapshot> assignments,
-            Set<DataHandlingTier> models) {
+            Set<DataHandlingTier> models,
+            Set<Long> withheld) {
         RuntimeBinding binding() {
             return RuntimeBinding.of(review, run.getRunId());
         }
 
         PinnedSources.Access access() {
             return binding().access("run", run.getRunId()).forCase(review.getSavedCaseId());
+        }
+
+        /** Whether the run could store no result about anybody. Such a run does not start. */
+        boolean withheldWhole() {
+            return !targets.isEmpty()
+                    && targets.stream()
+                            .allMatch(target -> target.getPerson() != null && withheld.contains(target.getPerson()));
         }
 
         ReviewTarget target(String id) {
@@ -110,8 +120,9 @@ class RunAuthority {
             if (requester == null) throw new IllegalArgumentException("denied");
             audience = new Members.Board(requester);
         } else audience = recipients.isEmpty() ? new Members.Nobody() : new Members.People(recipients);
-        var answer =
-                members.mayServeHeld(new Members.Work(workspace, audience, ServingUse.REVIEW, before.getCreatedAt()));
+        // A hidden person stops nothing here. The people whose results are withheld are found below.
+        var answer = members.mayServeHeld(
+                new Members.Work(workspace, audience, ServingUse.STARTED_REVIEW, before.getCreatedAt()));
         if (answer instanceof ServingAnswer.Wait) throw new IllegalStateException("Review authority is busy");
         if (!(answer instanceof ServingAnswer.Go go)) throw new IllegalArgumentException("denied");
         require(!guard.holdsEndedVersion(workspace, reviewId), "gone");
@@ -168,13 +179,17 @@ class RunAuthority {
         var workspaceFacts = workspaces.findById(workspace).orElseThrow();
         var admission = coverage.admission(workspaceFacts);
         require(
-                workspaceFacts.active()
-                        && coverage.admitsWork(workspace, admission.scope(), review.getItemId())
-                        && admission.eligible().containsAll(people)
-                        && people.stream().allMatch(admission.scope()::admitsPerson),
+                workspaceFacts.active() && coverage.admitsWork(workspace, admission.scope(), review.getItemId()),
                 "denied");
+        var withheld = people.stream()
+                .filter(person -> !admission.eligible().contains(person)
+                        || !admission.scope().admitsPerson(person))
+                .collect(Collectors.toUnmodifiableSet());
         var models = new HashSet<>(go.models());
         models.retainAll(policy.modelsOfRequester(workspace, reviewId));
-        return action.apply(new Locked(review, run, selected, pinned, models));
+        var locked = new Locked(review, run, selected, pinned, models, withheld);
+        // A started review goes on, and stores nothing about the withheld people.
+        require(review.firstStartedAt() != null || !locked.withheldWhole(), "denied");
+        return action.apply(locked);
     }
 }

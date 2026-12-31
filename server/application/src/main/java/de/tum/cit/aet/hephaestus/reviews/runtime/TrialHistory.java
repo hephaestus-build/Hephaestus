@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -98,6 +99,20 @@ public class TrialHistory {
         return new EntityNotFoundException("We could not open this trial.");
     }
 
+    /**
+     * A person asks here, so a run that the authority refuses is absent for them, like one that nobody has. While the
+     * authority is busy, its own exception stays.
+     */
+    private <T> T held(long ws, UUID run, Function<RunAuthority.Locked, T> action) {
+        try {
+            return authority.held(ws, run, action);
+        } catch (IllegalArgumentException refused) {
+            var absent = unknown();
+            absent.initCause(refused);
+            throw absent;
+        }
+    }
+
     private UUID check(RunAuthority.Locked locked, long account) {
         var r = locked.review();
         var id = r.getSavedCaseId();
@@ -112,7 +127,7 @@ public class TrialHistory {
     }
 
     public Report read(long ws, long account, UUID run) {
-        return authority.held(ws, run, locked -> {
+        return held(ws, run, locked -> {
             var id = check(locked, account);
             var review = locked.review();
             var version = locked.run().getVersion();
@@ -169,7 +184,7 @@ public class TrialHistory {
     }
 
     public void requireScope(long ws, long account, UUID run, String workflow, UUID saved) {
-        authority.held(ws, run, locked -> {
+        held(ws, run, locked -> {
             if (!saved.equals(check(locked, account))
                     || !workflow.equals(
                             locked.run().getVersion().path("workflow").asString(""))) throw unknown();
@@ -183,7 +198,7 @@ public class TrialHistory {
     }
 
     public boolean cancel(long ws, long account, UUID run, UUID session) {
-        return authority.held(ws, run, locked -> {
+        return held(ws, run, locked -> {
             check(locked, account);
             if (!session.toString()
                     .equals(locked.review()
@@ -197,7 +212,7 @@ public class TrialHistory {
     /** @param act the request of the person who reads the step. A calibration session has none. */
     public String detail(long ws, long account, @Nullable PersonAct act, UUID run, JsonNode ref) {
         var id = ref.required("id").asString();
-        authority.held(ws, run, locked -> {
+        held(ws, run, locked -> {
             check(locked, account);
             var event = runs.step(ws, run, id).orElseThrow(TrialHistory::unknown);
             if (!ref.equals(event.getEvent().at("/progress/detail"))) throw unknown();
@@ -208,7 +223,7 @@ public class TrialHistory {
                 : history.step(RunHistory.Reader.of(ws, act, null, () -> true), run, id);
         var value = result.value();
         if (value == null) throw unknown();
-        authority.held(ws, run, locked -> check(locked, account));
+        held(ws, run, locked -> check(locked, account));
         return value;
     }
 }

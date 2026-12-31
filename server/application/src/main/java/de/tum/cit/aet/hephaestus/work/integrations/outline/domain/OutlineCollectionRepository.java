@@ -60,7 +60,7 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
      * waits for the removal and then finds no registration ({@link #shareForWrite}).
      */
     @Query(value = """
-            SELECT id FROM outline_collection
+            SELECT id FROM outline.collection
             WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND collection_id = :collectionId
             FOR UPDATE
             """, nativeQuery = true)
@@ -74,7 +74,7 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
      * ({@link #lockForRemoval}).
      */
     @Query(value = """
-            SELECT id FROM outline_collection WHERE workspace_id = :workspaceId ORDER BY id FOR UPDATE
+            SELECT id FROM outline.collection WHERE workspace_id = :workspaceId ORDER BY id FOR UPDATE
             """, nativeQuery = true)
     List<Long> lockWorkspaceForRemoval(@Param("workspaceId") long workspaceId);
 
@@ -84,7 +84,7 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
      */
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
     @Query(value = """
-            SELECT id FROM outline_collection
+            SELECT id FROM outline.collection
             WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND collection_id = :collectionId
               AND (state = 'DELETED') = :deleted
             FOR SHARE

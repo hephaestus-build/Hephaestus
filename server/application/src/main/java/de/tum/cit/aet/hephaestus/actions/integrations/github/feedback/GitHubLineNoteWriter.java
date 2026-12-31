@@ -615,7 +615,12 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
 
     @Override
     public List<CopyUpdateReceipt> retract(CommentTarget target, List<CopyReceipt> copies) {
-        return rewrite(target, copies, (copy, original) -> ScmCommentFormatter.withdrawnCopyBody(original));
+        return own.correct(
+                target.integration(),
+                targets.subject(target, kind()),
+                copies,
+                (access, copy, type, original) ->
+                        write(access, copy, type, ScmCommentFormatter.withdrawnCopyBody(original)));
     }
 
     @Override
@@ -676,23 +681,6 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
                     return GitHubOwnComments.unverified(address);
                 });
         return InlineCommentWriter.wordsOf(found.get(), read.getFirst());
-    }
-
-    /** The new text of one of the author's own notes, or null when this note does not belong to the copy. */
-    @FunctionalInterface
-    private interface Rewrite {
-        @Nullable
-        String body(CopyReceipt copy, String original);
-    }
-
-    private List<CopyUpdateReceipt> rewrite(CommentTarget target, List<CopyReceipt> copies, Rewrite rewrite) {
-        return own.correct(
-                target.integration(), targets.subject(target, kind()), copies, (access, copy, type, original) -> {
-                    String rewritten = rewrite.body(copy, original);
-                    return rewritten == null
-                            ? GitHubOwnComments.unverified(copy)
-                            : write(access, copy, type, rewritten);
-                });
     }
 
     private CopyUpdateReceipt write(GitHubCalls.Access access, CopyReceipt copy, String type, String rewritten) {

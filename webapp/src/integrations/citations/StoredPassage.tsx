@@ -86,6 +86,14 @@ function PassageIcon({
 	);
 }
 
+/** The commit that a passage of code names. A stored key of the server means nothing to a reader. */
+function citedCommit(citation: Passage) {
+	const revision = "commit" in citation ? citation.commit : undefined;
+	return hasText(revision) && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/iu.test(revision)
+		? revision
+		: undefined;
+}
+
 /** A passage as the review stored it, without a read of the work. */
 export function StoredPassage({
 	caption,
@@ -103,7 +111,7 @@ export function StoredPassage({
 	const source = "sourceKind" in citation ? evidenceSourceDef(citation.sourceKind) : undefined;
 	const code = source === undefined || source.locator === "code";
 	const { path, startLine, endLine, quote } = citation;
-	const commit = "commit" in citation ? citation.commit : undefined;
+	const commit = code ? citedCommit(citation) : undefined;
 	const file = code && hasText(path) ? path.split("/").at(-1) : undefined;
 	let location;
 	if (code && hasText(path)) {
@@ -169,9 +177,7 @@ export function StoredPassage({
 				<p className="flex items-center gap-1 border-t px-3 py-1 text-xs text-muted-foreground">
 					Commit
 					<code dir="ltr" className="min-w-0 wrap-anywhere">
-						{hasText(quote) && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/iu.test(commit)
-							? commit.slice(0, 7)
-							: commit}
+						{hasText(quote) ? commit.slice(0, 7) : commit}
 					</code>
 					{hasText(quote) && <CopyButton value={commit} aria-label="Copy cited commit hash" />}
 				</p>

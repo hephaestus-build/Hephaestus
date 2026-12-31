@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The goals, the open reviews, the told feedback and the practices that the engine before the runtime left behind. */
@@ -146,10 +148,16 @@ class StoredWorkMigrationTest {
                                 .get("workflow.ts"));
     }
 
+    /** A practice and its version name each other, so one transaction stores both. */
     private static void seedPractices(TestDatabase database) {
+        var source = PracticeMigrationFixture.dataSource(database);
+        new TransactionTemplate(new DataSourceTransactionManager(source))
+                .executeWithoutResult(status -> seedPractices(new JdbcTemplate(source)));
+    }
+
+    private static void seedPractices(JdbcTemplate jdbc) {
         var json = JsonMapper.builder().build();
         var shipped = ShippedPractices.workflows();
-        var jdbc = new JdbcTemplate(PracticeMigrationFixture.dataSource(database));
         String workflow = """
                 INSERT INTO workflow_version (id, workspace_id, workflow_key, version, digest, files, created_at)
                 VALUES (?, 9803, ?, 1, ?, ?::jsonb, now())
@@ -195,7 +203,7 @@ class StoredWorkMigrationTest {
                         base,
                         base);
         }
-        execute(database, """
+        jdbc.execute("""
                 INSERT INTO practice (id, workspace_id, slug, kind, current_version_id, state) VALUES
                     (9862, 9803, 'own', 'scm.pull_request', 9872, 'ACTIVE'), (9863, 9803, 'default', 'scm.pull_request', 9873, 'ACTIVE');
                 INSERT INTO practice_version (id, workspace_id, practice_id, number, definition, workflow_version_id, workflow_practice_key, tried)

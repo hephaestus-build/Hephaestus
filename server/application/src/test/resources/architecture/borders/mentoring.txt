@@ -12,10 +12,10 @@ Reviews review_batch writes
 Reviews review_item writes
 Reviews review_item_copied_identity writes
 Reviews review_schedule writes
-Work slack_channel_consent_event writes
-Work slack_message reads
-Work slack_message writes
-Work slack_monitored_channel writes
-Work slack_participant_consent writes
-Work slack_thread reads
-Work slack_thread writes
+Work slack.channel writes
+Work slack.channel_consent_event writes
+Work slack.message reads
+Work slack.message writes
+Work slack.participant_consent writes
+Work slack.thread reads
+Work slack.thread writes

@@ -4128,26 +4128,6 @@ export const ConversationAnswerUseSchema = {
 	required: ["cited", "couldNotCheck", "read", "recorded", "refs"],
 } as const;
 
-export const ConversationContextDocumentSchema = {
-	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: [
-		"USER",
-		"WORKSPACE",
-		"RECENT_AUTHORED_WORK",
-		"ACTIVITY",
-		"MERGE_READINESS",
-		"REVIEW_ATTEMPTS",
-		"RESULTS_HISTORY",
-		"DELIVERED_FEEDBACK",
-		"PREPARED_CONVERSATION_FEEDBACK",
-		"PRACTICE_PROFILE",
-		"PRACTICE_CATALOG",
-		"SLACK_CONVERSATIONS",
-		"OUTLINE_DOCS",
-	],
-} as const;
-
 export const ConversationEntrySchema = {
 	type: "object",
 	description: "One message of a Hephaestus conversation",
@@ -4712,12 +4692,7 @@ export const ConversationUsedSourceSchema = {
 		count: {
 			type: "integer",
 			format: "int32",
-			description: "How many distinct repositories, files, commands or searches; 1 for a document",
-		},
-		document: {
-			$ref: "#/components/schemas/ConversationContextDocument",
-			description:
-				"Which context document; only for CONTEXT_DOCUMENT, absent for one with no known name",
+			description: "How many repositories, files or searches",
 		},
 		kind: {
 			$ref: "#/components/schemas/ConversationUsedSourceKind",
@@ -4729,7 +4704,7 @@ export const ConversationUsedSourceSchema = {
 export const ConversationUsedSourceKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["CONTEXT_DOCUMENT", "REPOSITORY", "FILES", "COMMAND", "CONVERSATION_SEARCH"],
+	examples: ["REPOSITORY", "FILES", "CONVERSATION_SEARCH"],
 } as const;
 
 export const ConversationVoteRequestSchema = {
@@ -7728,6 +7703,75 @@ export const FeedbackOfResultsStateSchema = {
 		"REPLACED",
 		"FAILED",
 	],
+} as const;
+
+export const FeedbackPlanSchema = {
+	type: "object",
+	description: "What Hephaestus plans to say on a piece of work, and what it said there.",
+	properties: {
+		canDecide: {
+			type: "boolean",
+			description: "Whether you can say if a comment that nobody could confirm is on the work",
+		},
+		entries: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/FeedbackPlanEntry",
+			},
+		},
+		n: {
+			type: "integer",
+			format: "int64",
+			description: "The number of the plan. It grows with each piece of news",
+		},
+	},
+	required: ["canDecide", "entries", "n"],
+} as const;
+
+export const FeedbackPlanEntrySchema = {
+	type: "object",
+	properties: {
+		decidedAt: {
+			type: "string",
+			format: "date-time",
+			description: "When they said it",
+		},
+		decidedBy: {
+			type: "string",
+			description: "Who said last whether an unconfirmed comment is on the work",
+		},
+		person: {
+			type: "integer",
+			format: "int64",
+			description:
+				"The account of the person whom the feedback is for. Absent for a tool account that no person has claimed",
+		},
+		problemId: {
+			type: "string",
+			format: "uuid",
+		},
+		reason: {
+			type: "string",
+			description: "Why Hephaestus did not say it, or did not say it yet",
+		},
+		sendKey: {
+			type: "string",
+			description: "The key of the comment that Hephaestus sends now or that nobody could confirm",
+		},
+		state: {
+			$ref: "#/components/schemas/FeedbackPlanEntryState",
+		},
+		unsure: {
+			type: "boolean",
+			description: "Whether nobody could confirm that the comment is on the work",
+		},
+	},
+	required: ["problemId", "state", "unsure"],
+} as const;
+
+export const FeedbackPlanEntryStateSchema = {
+	type: "string",
+	enum: ["PLANNED", "SAYING", "SAID", "CLOSED"],
 } as const;
 
 export const FeedbackPreferenceSchema = {
@@ -24542,6 +24586,19 @@ export const SettingSchema = {
 		},
 	},
 	required: ["cases", "mode", "requireRepair", "revision", "workflow"],
+} as const;
+
+export const SettleFeedbackSendRequestSchema = {
+	type: "object",
+	description: "What a person saw on the work.",
+	properties: {
+		posted: {
+			type: "boolean",
+			description:
+				"Whether the comment is on the work. If it is not, Hephaestus may write it again",
+		},
+	},
+	required: ["posted"],
 } as const;
 
 export const SeveritySchema = {

@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Relevance-based document selection over the mirrored {@code outline_document} rows: Postgres full-text
+ * Relevance-based document selection over the mirrored {@code outline.document} rows: Postgres full-text
  * search (websearch syntax, {@code simple} config) ranked by {@code ts_rank}. Consumed by
  * {@link OutlineDocumentProjector} to serve the agent SPI's {@code searchDocuments}; never exposed
  * outside this module.

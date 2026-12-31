@@ -486,7 +486,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
             assertThat(resolver.currentState(fixture.item())).as("%s", choice).isEqualTo(Map.of("state", "ACTIVE"));
         }
         jdbc.update(
-                "UPDATE outline_document SET archived_at=now() WHERE id=?",
+                "UPDATE outline.document SET archived_at=now() WHERE id=?",
                 fixture.item().sourceId());
         Objects.requireNonNull(entities).clear();
         assertThat(resolver.currentState(fixture.item())).isEqualTo(Map.of("state", "ARCHIVED"));
@@ -519,7 +519,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
 
     private void dropContent(ReadableDocument fixture) {
         jdbc.update(
-                "UPDATE outline_document SET body_markdown=NULL,content_hash=NULL WHERE id=?",
+                "UPDATE outline.document SET body_markdown=NULL,content_hash=NULL WHERE id=?",
                 fixture.item().sourceId());
     }
 
@@ -694,7 +694,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
 
     private static CaptureRequest request() {
         return new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(DocumentContentSource.SOURCE), "3.4.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(DocumentContentSource.SOURCE), "3.5.0", 3);
     }
 
     private record ReadableDocument(ItemRef item, long collaboratorId, long providerId, String teamId) {}

@@ -48,7 +48,7 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
         assertThat(holds("mentoring.integrations.slackfeed")).isTrue();
         assertThat(holds("mentoring.slack")).isTrue();
         assertThat(holds("mentoring.integrations.slack.unheard")).isFalse();
-        assertThat(holds("mentoring")).isFalse();
+        assertThat(holds("mentoringfeed")).isFalse();
     }
 
     @Test

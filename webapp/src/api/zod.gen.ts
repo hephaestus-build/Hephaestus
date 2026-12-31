@@ -931,11 +931,6 @@ export const zConversationAnswerRef = z.object({
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
-export const zConversationContextDocument = z.string();
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
 export const zConversationEntryKind = z.string();
 
 /**
@@ -1059,7 +1054,6 @@ export const zConversationUsedSource = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	document: zConversationContextDocument.optional(),
 	kind: zConversationUsedSourceKind,
 });
 
@@ -1512,6 +1506,28 @@ export const zFeedbackOfResultsState = z.enum([
 	"REPLACED",
 	"FAILED",
 ]);
+
+export const zFeedbackPlanEntryState = z.enum(["PLANNED", "SAYING", "SAID", "CLOSED"]);
+
+export const zFeedbackPlanEntry = z.object({
+	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	decidedBy: z.string().optional(),
+	person: z.int().optional(),
+	problemId: z.uuid(),
+	reason: z.string().optional(),
+	sendKey: z.string().optional(),
+	state: zFeedbackPlanEntryState,
+	unsure: z.boolean(),
+});
+
+/**
+ * What Hephaestus plans to say on a piece of work, and what it said there.
+ */
+export const zFeedbackPlan = z.object({
+	canDecide: z.boolean(),
+	entries: z.array(zFeedbackPlanEntry),
+	n: z.int(),
+});
 
 export const zFeedbackPreference = z.object({
 	id: z.uuid(),
@@ -6211,6 +6227,13 @@ export const zAdoption = z.object({
 	runs: z.array(z.uuid()),
 	setting: zSetting,
 	to: z.string(),
+});
+
+/**
+ * What a person saw on the work.
+ */
+export const zSettleFeedbackSendRequest = z.object({
+	posted: z.boolean(),
 });
 
 export const zSeverity = z.enum(["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"]);

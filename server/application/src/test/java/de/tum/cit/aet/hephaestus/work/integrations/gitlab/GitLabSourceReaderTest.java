@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceAdmissions;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
@@ -372,11 +373,17 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         .asInt())
                 .isEqualTo(404);
         assertThat(issues.status()).isEqualTo("partial");
+        assertThat(SourceAdmissions.ofChange(IntegrationKind.GITLAB, List.of(issues)))
+                .contains(List.of(issues));
         when(inventory.confirms(eq(1L), any(), any())).thenReturn(true);
         assertThat(reader.read(review, pinned))
                 .filteredOn(section -> section.scope().equals("issues"))
                 .singleElement()
-                .satisfies(section -> assertThat(section.status()).isEqualTo("complete"));
+                .satisfies(section -> {
+                    assertThat(section.status()).isEqualTo("complete");
+                    assertThat(SourceAdmissions.ofChange(IntegrationKind.GITLAB, List.of(section)))
+                            .contains(List.of(section));
+                });
         var repository = sections.apply("repository");
         assertThat(repository.status()).isEqualTo("complete");
         assertThat(repository.tree()).isEqualTo(new Tree(RepositoryTreeContentSource.KIND, head));

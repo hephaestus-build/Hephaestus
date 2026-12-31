@@ -1,8 +1,14 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
@@ -33,20 +39,37 @@ public class RuntimePackages {
     public record Selection(Optional<Published> version, String reason) {}
 
     public Optional<Published> trial(long workspaceId, long practiceVersionId, String workflow, long id) {
-        return versions.active(workspaceId, practiceVersionId)
+        return versions.active(workspaceId, Set.of(practiceVersionId)).stream()
+                .findFirst()
                 .filter(row -> workflow.equals(row.getWorkflowKey()))
                 .flatMap(row -> published(workspaceId, id))
                 .filter(candidate ->
                         workflow.equals(candidate.workflow()) && dependenciesMatch(workspaceId, candidate));
     }
 
-    public Selection active(long workspaceId, long practiceVersionId) {
-        var selected = versions.active(workspaceId, practiceVersionId).orElseThrow();
-        var reason = selected.getBlocked();
-        var id = selected.getVersionId();
-        if (reason != null) return new Selection(Optional.empty(), reason);
-        if (id == null) return new Selection(Optional.empty(), "UNSUPPORTED");
-        return new Selection(published(workspaceId, id).filter(p -> dependenciesMatch(workspaceId, p)), "UNSUPPORTED");
+    /** The active package of each practice version. An unknown version has no entry. */
+    public Map<Long, Selection> active(long workspaceId, Collection<Long> practiceVersionIds) {
+        if (practiceVersionIds.isEmpty()) return Map.of();
+        var rows = versions.active(workspaceId, practiceVersionIds);
+        var ids = rows.stream()
+                .filter(row -> row.getBlocked() == null)
+                .map(WorkflowVersionRepository.Selection::getVersionId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        // Many practices share one package, so each package is read once.
+        var usable = ids.isEmpty()
+                ? Map.<Long, Published>of()
+                : versions.publishedIn(workspaceId, ids).stream()
+                        .filter(p -> dependenciesMatch(workspaceId, p))
+                        .collect(Collectors.toMap(Published::id, Function.identity()));
+        return rows.stream()
+                .collect(Collectors.toMap(WorkflowVersionRepository.Selection::getPracticeVersionId, row -> {
+                    var blocked = row.getBlocked();
+                    if (blocked != null) return new Selection(Optional.empty(), blocked);
+                    var id = row.getVersionId();
+                    return new Selection(
+                            id == null ? Optional.empty() : Optional.ofNullable(usable.get(id)), "UNSUPPORTED");
+                }));
     }
 
     // The assignment can carry version references. Never copy a child package or its source into run history.

@@ -72,15 +72,15 @@ public class SilentModeService implements SilentModeQuery {
     /**
      * An admin turns silent mode off: every workspace can write to people again, so a stale session cannot do it. The
      * handler accepts an earlier passkey check, because it also turns silent mode on. The role requirement here asks for
-     * a new one. While the emergency stop is on, nobody can do it. A stop that comes at the same time wins, because
-     * {@link #turnOnWithEmergencyStop} changes the row after its own.
+     * a new one. While the emergency stop is on, nobody can do it. Both changes lock the row of the stop first. A stop
+     * that comes first is seen here, and a stop that comes later turns silent mode on again.
      */
     @Transactional
     @RequireInstanceAdmin
     @RequiresRecentSignIn(refusal = "SILENT_MODE_CHANGED")
     public SilentModeState turnOff(long actor, @Nullable EntityTagPrecondition precondition) {
         lockActingAdmin(actor);
-        if (repository.readEmergencyStop())
+        if (repository.shareEmergencyStop().orElse(false))
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "The emergency stop is on. Release it before you turn off silent mode.");
         SilentModeState read = read();

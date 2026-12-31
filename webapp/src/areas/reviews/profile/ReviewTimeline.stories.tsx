@@ -13,8 +13,8 @@ import { formatShortDay, formatTime } from "@/lib/dates";
 import { ownFeedbackRows } from "@/stories/feedback-rows";
 import { detailReview, reviewRef } from "@/stories/practice-detail-story-mock-data";
 import { conversation } from "@/stories/practice-profile-story-mock-data";
+import { question, reviewExample } from "@/stories/review-examples";
 import { daysBefore } from "@/stories/story-clock";
-import { question, reviewExample } from "./review-examples";
 
 import { ReviewTimeline } from "./ReviewTimeline";
 

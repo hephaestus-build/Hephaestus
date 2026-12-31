@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -17,10 +18,12 @@ public interface TogetherCalls {
      * One operation of {@code runtime/src/together/contract.ts}, with its request and its answer as that contract
      * gives them. The same key with the same request gives the first answer again.
      *
+     * @param model the model that the session is bound to now, as its provider names it; null when it is not known. Only
+     *     a text for the work needs it
      * @throws SecurityException when the request names another session as the caller
      * @throws IllegalArgumentException when the operation or its request is not valid
      */
-    JsonNode call(long workspaceId, String session, String op, String key, JsonNode request);
+    JsonNode call(long workspaceId, String session, String op, String key, JsonNode request, @Nullable String model);
 
     /** For each of {@code of}: may every reader of {@code circle} open it? Not known is no. */
     List<Boolean> opens(long workspaceId, String session, JsonNode circle, List<JsonNode> of);

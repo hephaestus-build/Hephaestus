@@ -281,6 +281,9 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
                 Instant.now(),
                 Objects.requireNonNull(base.account().getId()));
         admissions.running(pending);
+        assertThat(statistics.activeRunsOf(workspace, pending.review().getId()))
+                .as("the review has an open run")
+                .hasSize(1);
         return pending;
     }
 

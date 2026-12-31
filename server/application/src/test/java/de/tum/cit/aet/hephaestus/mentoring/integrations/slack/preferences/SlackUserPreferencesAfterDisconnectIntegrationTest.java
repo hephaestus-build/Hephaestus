@@ -488,7 +488,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
     private void insertMessage(String slackTs, @Nullable Long authorAccountId, String authorSlackUserId) {
         jdbc.update(
-                "INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts,"
+                "INSERT INTO slack.message (workspace_id, slack_team_id, slack_channel_id, slack_ts,"
                         + " author_slack_user_id, author_account_id, ingested_at) VALUES (?, ?, ?, ?, ?, ?, now())",
                 workspace.getId(),
                 team,
@@ -500,7 +500,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
     private List<@Nullable String> messageTimestamps() {
         return jdbc.queryForList(
-                "SELECT slack_ts FROM slack_message WHERE workspace_id = ? ORDER BY slack_ts",
+                "SELECT slack_ts FROM slack.message WHERE workspace_id = ? ORDER BY slack_ts",
                 String.class,
                 workspace.getId());
     }
@@ -513,7 +513,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         }
         ids.append('}');
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO slack_thread (workspace_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts,"
+                "INSERT INTO slack.thread (workspace_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts,"
                         + " last_ts, message_count, participant_account_ids, created_at) VALUES (?, ?, ?, 'root.1',"
                         + " '1700000000.000000', '1700000000.000000', 1, ?::bigint[], now()) RETURNING id",
                 Long.class,
@@ -525,7 +525,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
     private List<Long> participants(long thread) {
         Long[] ids = jdbc.queryForObject(
-                "SELECT participant_account_ids FROM slack_thread WHERE id = ?",
+                "SELECT participant_account_ids FROM slack.thread WHERE id = ?",
                 (rs, n) -> (Long[]) rs.getArray(1).getArray(),
                 thread);
         return List.of(Objects.requireNonNull(ids));

@@ -6,8 +6,8 @@ INSERT INTO item (id, workspace_id, kind, source_id, removed_at) VALUES (9872, 9
 INSERT INTO review (id, workspace_id, item_id, item_kind, item_version, origin, audience, version_kind, status, ordered_at, completed_at) VALUES
     ('00000000-0000-4000-8000-0000000097e8', 9801, 9872, 'scm.pull_request', 'r1', 'EVENT', 'OPERATIONAL', 'ITEM_REVISION', 'COMPLETE', '2026-12-14T10:00:00Z', '2026-12-14T10:01:00Z'),
     ('00000000-0000-4000-8000-0000000097e9', 9801, 9872, 'scm.pull_request', 'r2', 'EVENT', 'OPERATIONAL', 'ITEM_REVISION', 'COMPLETE', '2026-12-15T10:00:00Z', '2026-12-15T10:01:00Z');
-INSERT INTO review_practice (review_id, practice_id, workspace_id, status, about, practice_version_id) VALUES
-    ('00000000-0000-4000-8000-0000000097e8', 9851, 9801, 'DONE', 'AUTHOR', 9861), ('00000000-0000-4000-8000-0000000097e9', 9851, 9801, 'DONE', 'AUTHOR', 9861);
+INSERT INTO review_practice (review_id, practice_id, workspace_id, status, about, practice_version_id, level) VALUES
+    ('00000000-0000-4000-8000-0000000097e8', 9851, 9801, 'DONE', 'AUTHOR', 9861, 'ITEM'), ('00000000-0000-4000-8000-0000000097e9', 9851, 9801, 'DONE', 'AUTHOR', 9861, 'ITEM');
 INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_version, person_account_id, outcome, summary,
     explanation, evidence, evidence_version, recorded_at, source_kinds, item_kind) VALUES
     ('00000000-0000-4000-8000-0000000097a6', 9801, '00000000-0000-4000-8000-0000000097e8', 9851, 9861, 9872, 'r1', 9812, 'NOT_MET', 'Two problems.', 'A look.',
@@ -16,6 +16,10 @@ INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_i
      '{"citations": []}', 1, '2026-12-15T10:01:00Z', '{scm.pull-request.core}', 'scm.pull_request');
 INSERT INTO result_mark (id, workspace_id, result_id, kind, reason, created_at) VALUES
     ('00000000-0000-4000-8000-0000000097c9', 9801, '00000000-0000-4000-8000-0000000097a7', 'INCORRECT', 'It is not so.', '2026-12-16T10:00:00Z');
+-- Somebody took this mark back, so the result counts again.
+INSERT INTO result_mark (id, workspace_id, result_id, kind, reason, created_at, removed_at, removal_reason) VALUES
+    ('00000000-0000-4000-8000-0000000097ca', 9801, '00000000-0000-4000-8000-0000000097a6', 'INCORRECT', 'It is not so.', '2026-12-16T10:00:00Z',
+     '2026-12-16T11:00:00Z', 'It is so.');
 INSERT INTO problem (id, workspace_id, result_id, position, severity, summary, explanation, citations, identity)
 SELECT ('00000000-0000-4000-8000-0000000097' || p.id)::uuid, 9801, ('00000000-0000-4000-8000-0000000097' || p.result)::uuid, p.position, p.severity,
     'Invented.', 'Invented.', jsonb_build_array(jsonb_build_object('sourceKind', 'scm.pull-request.diff', 'sourcePath', 'diff.patch',
@@ -51,8 +55,8 @@ CREATE TEMPORARY TABLE more AS SELECT c.*, '00000000-0000-4000-8000-0000000097' 
     ('c', 9817, 'ON_WORK', 9861), ('d', 9812, 'ON_WORK', 9862)) c(id, person, destination, version);
 INSERT INTO review (id, workspace_id, item_id, item_kind, item_version, origin, audience, version_kind, status, ordered_at, completed_at)
 SELECT (start || 'e' || id)::uuid, 9801, 9873, 'scm.pull_request', 'r1', 'EVENT', 'OPERATIONAL', 'ITEM_REVISION', 'COMPLETE', '2026-12-18T10:00:00Z', '2026-12-18T10:01:00Z' FROM more;
-INSERT INTO review_practice (review_id, practice_id, workspace_id, status, about, practice_version_id)
-SELECT (start || 'e' || id)::uuid, 9851, 9801, 'DONE', 'AUTHOR', version FROM more WHERE version = 9861;
+INSERT INTO review_practice (review_id, practice_id, workspace_id, status, about, practice_version_id, level)
+SELECT (start || 'e' || id)::uuid, 9851, 9801, 'DONE', 'AUTHOR', version, 'ITEM' FROM more WHERE version = 9861;
 INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_version, person_account_id, outcome, summary,
     explanation, evidence, evidence_version, recorded_at, source_kinds, item_kind)
 SELECT (start || 'a' || id)::uuid, 9801, (start || 'e' || id)::uuid, 9851, version, 9873, 'r1', person, 'NOT_MET', 'One problem.', 'A look.',

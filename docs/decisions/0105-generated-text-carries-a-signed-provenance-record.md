@@ -39,9 +39,13 @@ It must also hold for an operator who uses a hosted model API, which offers no c
    - The newest key signs. Every key stays to verify, for the life of the instance.
    - `/.well-known/hephaestus-provenance-keys.json` publishes the public keys without sign-in.
    - The re-seal pass of the system key covers the table (`SystemSecretOwner`).
-3. **When it signs.** Text is signed when Hephaestus stores it in its final form: feedback when it is prepared (`FeedbackLedgerRecorder`). The record is stored on the row that holds the text, so tenancy, retention and erasure follow that row.
+3. **When it signs.** Text is signed when Hephaestus stores it in its final form: feedback when it is prepared (`FeedbackLedgerRecorder`), and a text that a session writes for the work when the session proposes it (`WorkDoor`).
+   The record is stored on the row that holds the text, so tenancy, retention and erasure follow that row.
+   For a text of a session that row is the action in the outbox, so a retry sends the same record.
+   A session cannot supply a record: the server signs, and no action has an input for one.
 4. **Where it goes.**
    - On GitHub and GitLab: a hidden line `<!-- hephaestus-provenance:1 <jws> -->` among the trailing markers. Copy comparison ignores it, as it ignores the footer, and a withdrawn copy drops it.
+     An edit replaces it with the record of the new words.
    - The practice page, the conversation, Slack, product-feedback issues and exports follow in later changes. They carry the same string in their own form.
 5. **No switch.** No property, setting or role turns the records off.
 
@@ -58,7 +62,9 @@ It must also hold for an operator who uses a hosted model API, which offers no c
 - `ProvenanceSignerTest`: a record verifies; a changed claim, another key, another issuer, another type and an unknown key do not. Old and new records verify after the system key rotates.
 - `ProvenanceKeysIntegrationTest`: two concurrent bootstraps make one key, and a reader who is not signed in gets the public keys only.
 - `ScmFeedbackFormatterTest`: comments carry the line, the words cannot start a provenance line, a copy posted before records existed is the same copy, and a withdrawal drops the line.
-- `FeedbackPreparationReceiptIntegrationTest`: prepared feedback is signed, and its record marks exactly its words.
+- `FeedbackLedgerRecorderTest`: prepared feedback and each of its notes are signed before they are saved.
+- `WorkDoorJourneyIntegrationTest`: the record that reaches the tool verifies, marks the words of the session and names its model.
+- `GitHubLineNoteWriterTest`, `GitLabBulkPublicationTest`, `GitHubReviewThreadCallsTest` and `GitLabThreadCallsTest`: each comment that is sent carries the record, and an edited one carries only the new record.
 
 ## Revisit trigger
 

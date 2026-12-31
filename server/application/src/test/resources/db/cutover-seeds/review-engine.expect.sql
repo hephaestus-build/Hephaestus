@@ -2,7 +2,7 @@ DO $$
 BEGIN
     IF NOT EXISTS (SELECT FROM practice_version WHERE workspace_id = 978600 AND id = 978605
                    AND workflow_version_id IS NULL AND workflow_practice_key IS NULL)
-        OR EXISTS (SELECT FROM workflow_version WHERE workspace_id = 978600) THEN
+        OR EXISTS (SELECT FROM workflow_version WHERE workspace_id = 978600 AND runtime_package IS NULL) THEN
         RAISE EXCEPTION 'The practice must run the default workflow, and its earlier package must be gone.';
     END IF;
     IF (SELECT array_agg(concat_ws('/', right(m.review_id::text, 1), m.state, m.reason, p.status, p.reason, p.about)

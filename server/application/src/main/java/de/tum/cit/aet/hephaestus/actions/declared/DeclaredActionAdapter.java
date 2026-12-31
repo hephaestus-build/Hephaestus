@@ -50,6 +50,7 @@ final class DeclaredActionAdapter implements ActionAdapter {
      *
      * @param key the key under which the action was proposed
      * @param inputs the declared inputs by name, each as text
+     * @param records the signed provenance record of each text in the inputs, made once, when the action was proposed
      * @param serverAsked the server asked for the action, for example to take a text back for an erasure. The setting
      *     of the workspace says what a session may propose, so it does not stop such an action
      */
@@ -62,6 +63,7 @@ final class DeclaredActionAdapter implements ActionAdapter {
             Account as,
             @Nullable Long personAccountId,
             JsonNode inputs,
+            Map<String, String> records,
             boolean serverAsked) {}
 
     private final ActionKind kind;
@@ -228,7 +230,8 @@ final class DeclaredActionAdapter implements ActionAdapter {
                 deliveryKey,
                 payload.as(),
                 payload.personAccountId(),
-                inputs);
+                inputs,
+                payload.records());
     }
 
     /**

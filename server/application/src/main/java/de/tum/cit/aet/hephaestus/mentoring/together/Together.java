@@ -36,8 +36,6 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class Together implements TogetherCalls {
-    private static final String MENTOR = "mentor:";
-    private static final String WORK = "work:";
 
     private enum Operation {
         INBOX,
@@ -76,8 +74,9 @@ class Together implements TogetherCalls {
 
     @Override
     @Transactional
-    public JsonNode call(long workspaceId, String session, String op, String key, JsonNode request) {
-        Long owner = personOf(workspaceId, session);
+    public JsonNode call(
+            long workspaceId, String session, String op, String key, JsonNode request, @Nullable String model) {
+        Long owner = Sessions.personOf(workspaceId, session);
         // Before any lock of an item: an erasure holds the person and then takes the items of their plan.
         if (owner != null && !removals.holdForAccount(owner, Removals.AccountWrite.RECORD)) {
             throw new SecurityException("denied");
@@ -95,7 +94,7 @@ class Together implements TogetherCalls {
             case ADVISE -> advise(workspaceId, own(session, request, "mentor"), request);
             case TAKE -> take(workspaceId, own(session, request, "mentor"), request);
             case SPOKEN -> spoken(workspaceId, own(session, request, "mentor"), request);
-            case SAY -> say(workspaceId, own(session, request, "by"), request);
+            case SAY -> say(workspaceId, own(session, request, "by"), request, model);
             case LEAVE -> leave(workspaceId, own(session, request, "by"), request);
             case QUIET -> quiet(workspaceId, own(session, request, "mentor"), request);
         };
@@ -140,11 +139,11 @@ class Together implements TogetherCalls {
     @Override
     @Transactional
     public void unfinished(long workspaceId, String session, String reason, List<String> items) {
-        Long owner = personOf(workspaceId, session);
+        Long owner = Sessions.personOf(workspaceId, session);
         if (owner != null && !removals.holdForAccount(owner, Removals.AccountWrite.RECORD)) {
             return;
         }
-        Long own = itemOf(session);
+        Long own = Sessions.itemOf(session);
         // In one order, so two Mentors that end at the same time do not wait for each other.
         for (long item :
                 own == null ? new TreeSet<>(items.stream().map(Long::valueOf).toList()) : Set.of(own)) {
@@ -188,11 +187,11 @@ class Together implements TogetherCalls {
 
     /** A work session follows its item. A Mentor follows the items whose plan has an entry for its person. */
     private List<SessionItemReadRepository.Followed> followed(long workspaceId, String session) {
-        Long item = itemOf(session);
+        Long item = Sessions.itemOf(session);
         if (item != null) {
             return reads.unreadOfItem(workspaceId, session, item);
         }
-        Long person = personOf(workspaceId, session);
+        Long person = Sessions.personOf(workspaceId, session);
         if (person == null) {
             return List.of();
         }
@@ -204,7 +203,8 @@ class Together implements TogetherCalls {
             long item = PlanJson.item(one.required("item"));
             requireOn(workspaceId, session, item);
             reads.read(workspaceId, session, item, one.required("n").asLong());
-            events.publishEvent(new SessionDecided(workspaceId, item, session, personOf(workspaceId, session)));
+            events.publishEvent(
+                    new SessionDecided(workspaceId, item, session, Sessions.personOf(workspaceId, session)));
         }
         return PlanJson.ok();
     }
@@ -219,7 +219,7 @@ class Together implements TogetherCalls {
         }
         long itemId = PlanJson.item(matter.required("id"));
         requireOpen(workspaceId, session, itemId);
-        Long person = personOf(workspaceId, session);
+        Long person = Sessions.personOf(workspaceId, session);
         Picture plan = plans.picture(workspaceId, itemId).seenBy(person == null ? null : People.person(person));
         ObjectNode item = picture.putObject("item");
         // Only the session that writes on the work reads the words there. A Mentor gets them when it takes an entry.
@@ -352,11 +352,11 @@ class Together implements TogetherCalls {
         long itemId = PlanJson.item(request.required("item"));
         long n = plans.spoken(
                 workspaceId, itemId, mentor, request.required("token").asString(), text);
-        events.publishEvent(new SessionDecided(workspaceId, itemId, mentor, personOf(workspaceId, mentor)));
+        events.publishEvent(new SessionDecided(workspaceId, itemId, mentor, Sessions.personOf(workspaceId, mentor)));
         return json.createObjectNode().put("n", n);
     }
 
-    private ObjectNode say(long workspaceId, String by, JsonNode request) {
+    private ObjectNode say(long workspaceId, String by, JsonNode request, @Nullable String model) {
         long itemId = PlanJson.item(request.required("item"));
         if (!Sessions.work(itemId).equals(by)) {
             throw new SecurityException("denied");
@@ -371,7 +371,8 @@ class Together implements TogetherCalls {
                 itemId,
                 PlanJson.send(request),
                 action.required("name").asString(),
-                inputs);
+                inputs,
+                model);
         ObjectNode answer = PlanJson.answer(said);
         if (said instanceof Answer.Done<Intent> done) {
             PlanJson.intent(answer.putObject("intent"), done.value());
@@ -403,7 +404,7 @@ class Together implements TogetherCalls {
 
     /** The person of a Mentor. Another session has none, so it may not do what only a Mentor does. */
     private static long person(long workspaceId, String mentor) {
-        Long person = personOf(workspaceId, mentor);
+        Long person = Sessions.personOf(workspaceId, mentor);
         if (person == null) {
             throw new SecurityException("denied");
         }
@@ -455,7 +456,7 @@ class Together implements TogetherCalls {
         if (Sessions.work(itemId).equals(session)) {
             return;
         }
-        Long person = personOf(workspaceId, session);
+        Long person = Sessions.personOf(workspaceId, session);
         String name = person == null ? null : People.person(person);
         boolean on = name != null
                 && plans.picture(workspaceId, itemId).entries().stream()
@@ -475,7 +476,7 @@ class Together implements TogetherCalls {
 
     /** Those of the items that the person of a Mentor may open now. Not known is no. A work session has no person. */
     private Set<Long> open(long workspaceId, String session, Set<Long> items) {
-        Long person = personOf(workspaceId, session);
+        Long person = Sessions.personOf(workspaceId, session);
         return person == null ? items : access.readableBy(workspaceId, person, items);
     }
 
@@ -484,15 +485,5 @@ class Together implements TogetherCalls {
             throw new SecurityException("denied");
         }
         return session;
-    }
-
-    private static @Nullable Long itemOf(String session) {
-        return session.startsWith(WORK) ? Long.valueOf(session.substring(WORK.length())) : null;
-    }
-
-    /** The person of a Mentor's address in this workspace. Null for another kind of session or another workspace. */
-    private static @Nullable Long personOf(long workspaceId, String session) {
-        String prefix = MENTOR + workspaceId + "/";
-        return session.startsWith(prefix) ? Long.valueOf(session.substring(prefix.length())) : null;
     }
 }

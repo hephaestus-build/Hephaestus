@@ -135,7 +135,8 @@ function LatestReviewChip({
 					</time>
 				)}
 				{progress !== undefined && <span className="text-muted-foreground">{progress}</span>}
-				<span className="min-w-0 truncate text-muted-foreground @max-md/page-header:basis-full">
+				{/* The mark of the work is made for text-sm. Here it takes the size of the chip's own icon. */}
+				<span className="min-w-0 truncate text-muted-foreground @max-md/page-header:basis-full [&_svg]:size-3">
 					{detail}
 				</span>
 			</span>

@@ -81,6 +81,9 @@ when releasing the brake. Provider gateways enforce it independently from result
 
 The emergency stop and silent mode are two rows. Silent mode holds back only what goes out.
 `EmergencyStopService` turns silent mode on in the transaction of the stop. While the stop is on, `SilentModeService` refuses to turn silent mode off, with status 409.
+
+Both changes lock the row of the stop first, so silent mode cannot go off while a stop begins.
+
 The release ends only the stop. Silent mode stays on until an admin turns it off.
 
 Feedback that was queued before that is [not sent later](./outbox.mdx).
@@ -88,7 +91,7 @@ Feedback that was queued before that is [not sent later](./outbox.mdx).
 While the emergency stop is on (`EmergencyStop`):
 
 - `RuntimeStarts` starts no review. The queue keeps its reviews, and each one passes the checks of its start after the release.
-- `EmergencyStopReviews` ends each review that started before the stop, with the stop reason `EMERGENCY_STOP`. It compares times, so it also ends them after a restart or an early release. The admitted results stay, and nothing asks for the review again.
+- `EmergencyStopReviews` ends each review that started before the stop, with the stop reason `EMERGENCY_STOP`. It compares times of the database clock, so it also ends them after a restart or an early release. The admitted results stay, and nothing asks for the review again.
 - `RuntimePayments` opens and dispatches no model call. It still takes the bill of a call that was already sent.
 - `OutboundEgressGuard` refuses each write.
 - `ConversationAdmission` answers a person that Hephaestus is paused, without a model.

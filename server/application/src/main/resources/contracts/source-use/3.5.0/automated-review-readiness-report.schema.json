@@ -1,6 +1,6 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "https://hephaestus.aet.cit.tum.de/contracts/item-source/3.4.0/automated-review-readiness-report.schema.json",
+	"$id": "https://hephaestus.aet.cit.tum.de/contracts/item-source/3.5.0/automated-review-readiness-report.schema.json",
 	"title": "Practice review readiness report",
 	"description": "Per-practice capture readiness and applicability decisions for one captured evidence manifest.",
 	"type": "object",
@@ -16,11 +16,11 @@
 	],
 	"properties": {
 		"contractVersion": {
-			"const": "3.4.0",
+			"const": "3.5.0",
 			"description": "Source contract used to interpret the referenced manifest and source checks."
 		},
 		"catalogDigest": {
-			"const": "726e2ad27379c4df033da5dfc35bc1622729303e941f67c1246039f86faee8f8",
+			"const": "5ea1099143bd5798012b70f91fe701f54e484164d18a64a3abd3f2ac98d65ee0",
 			"description": "SHA-256 digest of the exact source catalog used by the runtime."
 		},
 		"itemKind": {
@@ -398,7 +398,7 @@
 					"description": "Required logical source being checked."
 				},
 				"sourceContractVersion": {
-					"const": "3.4.0",
+					"const": "3.5.0",
 					"description": "Source contract that defines the expected source semantics."
 				},
 				"checkedAt": {

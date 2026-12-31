@@ -4,7 +4,6 @@ import { createInputController } from "@ui-sdk/core/input";
 // oxlint-disable-next-line no-restricted-imports -- React detaches and reattaches a ref callback whose identity changes. The observer must survive a render.
 import { useCallback, useState } from "react";
 import { conversationSearchSchema } from "@/areas/mentoring/lib/conversation-search";
-import { InlineLink } from "@/components/ui/inline-link";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
@@ -107,16 +106,8 @@ function ConversationPage() {
 						/>
 					}
 					workspaceName={workspace?.displayName}
-					menu={
-						<div className="flex items-center gap-2">
-							<InlineLink
-								render={<Link to="/w/$workspaceSlug/mentor" params={{ workspaceSlug }} />}
-							>
-								Activity
-							</InlineLink>
-							<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />
-						</div>
-					}
+					activityLink={<Link to="/w/$workspaceSlug/mentor" params={{ workspaceSlug }} />}
+					menu={<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />}
 				/>
 				{notice ? (
 					<WorkspaceConversationNotice

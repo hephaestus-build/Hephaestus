@@ -449,7 +449,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     @CsvSource({"PAUSED,true", "DELETED,true", "ENABLED,false"})
     void shouldRejectAStoredTeamProofWithoutAnEnabledCollectionAndRequestTime(String state, boolean stamped) {
         assertThatThrownBy(() -> eventJdbc.update("""
-            UPDATE outline_collection
+            UPDATE outline.collection
             SET state = ?, visibility_class = 'PROVIDER_TEAM', proof_state = 'PROVEN', proof_reason = 'OPEN_TO_TEAM',
                 readers_synced_at = CASE WHEN ? THEN now() END
             WHERE workspace_id = ? AND connection_id = ? AND collection_id = ?
@@ -972,12 +972,12 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var release = new CountDownLatch(1);
         CompletableFuture<Void> write = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
             eventJdbc.update(
-                    "UPDATE outline_document SET collection_id = 'col-2', version = version + 1"
+                    "UPDATE outline.document SET collection_id = 'col-2', version = version + 1"
                             + " WHERE workspace_id = ? AND document_id = ?",
                     workspaceId,
                     DOC_ONE);
             eventJdbc.update(
-                    "UPDATE outline_document SET body_markdown = 'edited words', version = version + 1"
+                    "UPDATE outline.document SET body_markdown = 'edited words', version = version + 1"
                             + " WHERE workspace_id = ? AND document_id = ?",
                     workspaceId,
                     DOC_TWO);
@@ -988,7 +988,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var source = grant();
         CompletableFuture<Void> mark = CompletableFuture.runAsync(
                 () -> mirrorWriter.markCollectionDeleted(source, COLLECTION_ID, EventSteps.untracked()));
-        awaitRowLockWait("UPDATE", "outline_document");
+        awaitRowLockWait("UPDATE", "outline.document");
         assertThat(onlyCollection().getState())
                 .as("the mark waits for the documents")
                 .isEqualTo(MirrorState.ENABLED);
@@ -1609,7 +1609,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                             document.setTitle("Written during the removal");
                         },
                         EventSteps.untracked()));
-        awaitRowLockWait("FOR SHARE", "outline_collection");
+        awaitRowLockWait("FOR SHARE", "outline.collection");
 
         release.countDown();
         removal.get(30, TimeUnit.SECONDS);
@@ -1660,7 +1660,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                             document.setOutlineUpdatedAt(T2);
                         },
                         EventSteps.untracked()));
-        awaitRowLockWait("FOR SHARE", "outline_collection");
+        awaitRowLockWait("FOR SHARE", "outline.collection");
 
         release.countDown();
         removal.get(30, TimeUnit.SECONDS);
@@ -1690,7 +1690,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
             await(held);
             // The removal must take this lock before it can delete the registration and let another one use its ID.
             assertThat(eventJdbc.queryForList(
-                            "SELECT id FROM outline_collection WHERE workspace_id=? AND connection_id=? AND"
+                            "SELECT id FROM outline.collection WHERE workspace_id=? AND connection_id=? AND"
                                     + " collection_id=? FOR UPDATE SKIP LOCKED",
                             Long.class,
                             workspaceId,
@@ -2108,16 +2108,16 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(document(DOC_TWO, COLLECTION_ID, "two"))
                 .getId();
         // The new version of the first row is behind the second row in the table.
-        eventJdbc.update("UPDATE outline_document SET title = 'moved' WHERE id = ?", first);
+        eventJdbc.update("UPDATE outline.document SET title = 'moved' WHERE id = ?", first);
         var evicted = new AtomicReference<CompletableFuture<Void>>();
 
         transactions.executeWithoutResult(status -> {
-            eventJdbc.queryForObject("SELECT id FROM outline_document WHERE id = ? FOR UPDATE", Long.class, first);
+            eventJdbc.queryForObject("SELECT id FROM outline.document WHERE id = ? FOR UPDATE", Long.class, first);
             evicted.set(CompletableFuture.runAsync(
                     () -> documentRepository.evictBodies(workspaceId, List.of(second, first))));
-            awaitRowLockWait("body_evicted_at", "outline_document");
+            awaitRowLockWait("body_evicted_at", "outline.document");
             assertThat(eventJdbc.queryForObject(
-                            "SELECT id FROM outline_document WHERE id = ? FOR UPDATE NOWAIT", Long.class, second))
+                            "SELECT id FROM outline.document WHERE id = ? FOR UPDATE NOWAIT", Long.class, second))
                     .isEqualTo(second);
         });
 

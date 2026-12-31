@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceCreatedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,10 +49,17 @@ class ShippedWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         transactions.executeWithoutResult(ignored -> {
             owners.ofWorkspaceJob(workspace);
             var keys = new HashSet<String>();
-            for (var practice : practices.findByWorkspaceId(workspace)) {
+            var installed = practices.findByWorkspaceId(workspace);
+            var selections = runtime.active(
+                    workspace,
+                    installed.stream()
+                            .map(practice -> Objects.requireNonNull(
+                                    practice.getCurrentVersion().getId()))
+                            .toList());
+            for (var practice : installed) {
                 var version = practice.getCurrentVersion();
                 var pin = version.getWorkflow();
-                var active = runtime.active(workspace, Objects.requireNonNull(version.getId()))
+                var active = Objects.requireNonNull(selections.get(version.getId()))
                         .version()
                         .orElseThrow();
                 assertThat(active.content().required("source").asString()).isNotBlank();
@@ -100,7 +108,7 @@ class ShippedWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     null,
                     new WorkflowPin(custom, "own")));
             long version = Objects.requireNonNull(practice.getCurrentVersion().getId());
-            var selected = runtime.active(workspace, version);
+            var selected = selection(workspace, version);
             assertThat(selected.version()).isEmpty();
             assertThat(selected.reason()).isEqualTo("UNSUPPORTED");
 
@@ -116,10 +124,7 @@ class ShippedWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 WHERE workspace_id=? AND workflow_key='default'
                 """, successor, custom, workspace);
             workflows.installShipped(workspace);
-            assertThat(runtime.active(workspace, version)
-                            .version()
-                            .orElseThrow()
-                            .id())
+            assertThat(selection(workspace, version).version().orElseThrow().id())
                     .isEqualTo(successor);
             assertThat(jdbc.queryForObject("""
                 SELECT draft_version_id FROM workflow_head
@@ -150,5 +155,10 @@ class ShippedWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 WHERE workspace_id=? AND workflow_key='default' AND setting_revision=3
                 """, String.class, workspace)).isEqualTo("CONFLICT");
         });
+    }
+
+    private RuntimePackages.Selection selection(long workspace, long practiceVersion) {
+        return Objects.requireNonNull(
+                runtime.active(workspace, List.of(practiceVersion)).get(practiceVersion));
     }
 }

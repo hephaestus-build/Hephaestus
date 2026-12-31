@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -13,11 +14,21 @@ const meta = preview.meta({
 	args: {
 		back: <PageBack parent={{ path: "/w/acme", name: "workspace home" }} />,
 		workspaceName: "Orbit Labs",
+		activityLink: <Link to="/w/$workspaceSlug/mentor" params={{ workspaceSlug: "acme" }} />,
 		menu: <ConversationMenu status="idle" onDelete={fn()} />,
 	},
 });
 
-export const Default = meta.story();
+/** "Activity" reads like the way back at the other end of the line. */
+export const Default = meta.story({
+	play: async ({ canvas }) => {
+		const { fontSize, fontWeight } = getComputedStyle(canvas.getByRole("link", { name: /Back/u }));
+		await expect(canvas.getByRole("link", { name: "Activity" })).toHaveStyle({
+			fontSize,
+			fontWeight,
+		});
+	},
+});
 
 /** A long name gives way to the menu, which stays in reach. */
 export const LongNameOnPhone = meta.story({

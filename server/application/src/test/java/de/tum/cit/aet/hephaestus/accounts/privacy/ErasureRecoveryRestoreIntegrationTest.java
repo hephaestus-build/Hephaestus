@@ -152,6 +152,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -917,11 +918,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var backup = Backup.of(jdbc, workspace.getId());
         // The authors' changes in Slack: an edit replaces the words, a delete tombstones the message.
         jdbc.update(
-                "UPDATE slack_message SET text = 'Words after the edit', edited_at = now() WHERE workspace_id = ? AND id = ?",
+                "UPDATE slack.message SET text = 'Words after the edit', edited_at = now() WHERE workspace_id = ? AND id = ?",
                 workspace.getId(),
                 edited);
         jdbc.update(
-                "UPDATE slack_message SET text = NULL, deleted_at = now() WHERE workspace_id = ? AND id = ?",
+                "UPDATE slack.message SET text = NULL, deleted_at = now() WHERE workspace_id = ? AND id = ?",
                 workspace.getId(),
                 deleted);
 
@@ -938,14 +939,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         assertThat(slackText(edited)).isNull();
         assertThat(jdbc.queryForObject(
-                        "SELECT edited_at IS NULL AND deleted_at IS NULL FROM slack_message WHERE id = ?",
+                        "SELECT edited_at IS NULL AND deleted_at IS NULL FROM slack.message WHERE id = ?",
                         Boolean.class,
                         edited))
                 .as("the edited message stays, and the next history read stores Slack's words")
                 .isTrue();
         assertThat(slackText(deleted)).isNull();
         assertThat(jdbc.queryForObject(
-                        "SELECT deleted_at IS NOT NULL FROM slack_message WHERE id = ?", Boolean.class, deleted))
+                        "SELECT deleted_at IS NOT NULL FROM slack.message WHERE id = ?", Boolean.class, deleted))
                 .isTrue();
         // The same manifest is safe after a restart.
         recover(manifest);
@@ -1005,11 +1006,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldEraseAgainASlackChannelThatARestoreBroughtBack() throws Exception {
         jdbc.update(
-                "INSERT INTO slack_monitored_channel (workspace_id, slack_team_id, slack_channel_id, consent_state, created_at)"
+                "INSERT INTO slack.channel (workspace_id, slack_team_id, slack_channel_id, consent_state, created_at)"
                         + " VALUES (?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')",
                 workspace.getId());
         long kept = slackMessage("1700000003.000300", "Words in a channel that is later erased");
-        jdbc.update("UPDATE slack_message SET slack_channel_id = 'C-erased' WHERE id = ?", kept);
+        jdbc.update("UPDATE slack.message SET slack_channel_id = 'C-erased' WHERE id = ?", kept);
         new SlackThreadTestSupport(jdbc)
                 .seedThread(workspace.getId(), "C-erased", "1700000003.000300", "1700000003.000300", 1, "{}");
         var backup = Backup.of(jdbc, workspace.getId());
@@ -1041,12 +1042,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldPreserveTheNewConsentPeriodWhenTheSameChannelErasureReplays() throws Exception {
         jdbc.update("""
-                INSERT INTO slack_monitored_channel
+                INSERT INTO slack.channel
                     (workspace_id, slack_team_id, slack_channel_id, consent_state, created_at)
                 VALUES (?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')
                 """, workspace.getId());
         long earlier = slackMessage("1700000003.000300", "Earlier consent");
-        jdbc.update("UPDATE slack_message SET slack_channel_id = 'C-erased' WHERE id = ?", earlier);
+        jdbc.update("UPDATE slack.message SET slack_channel_id = 'C-erased' WHERE id = ?", earlier);
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_CHANNEL_ERASED","refs":{"workspaceId":%d,"channelId":"C-erased","erasedAt":"2026-01-02T00:00:00Z"}}]}
@@ -1058,16 +1059,16 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         // Re-adding a channel reuses its row and records a new PENDING transition.
         jdbc.update("""
-                INSERT INTO slack_channel_consent_event
+                INSERT INTO slack.channel_consent_event
                     (workspace_id, slack_channel_id, from_state, to_state, created_at)
                 VALUES (?, 'C-erased', 'REVOKED', 'PENDING', '2026-01-03T00:00:00Z')
                 """, workspace.getId());
         jdbc.update("""
-                UPDATE slack_monitored_channel SET consent_state = 'ACTIVE'
+                UPDATE slack.channel SET consent_state = 'ACTIVE'
                 WHERE workspace_id = ? AND slack_channel_id = 'C-erased'
                 """, workspace.getId());
         long later = slackMessage("1767484800.000001", "New consent");
-        jdbc.update("UPDATE slack_message SET slack_channel_id = 'C-erased' WHERE id = ?", later);
+        jdbc.update("UPDATE slack.message SET slack_channel_id = 'C-erased' WHERE id = ?", later);
         new SlackThreadTestSupport(jdbc)
                 .seedThread(workspace.getId(), "C-erased", "1767484800.000001", "1767484800.000001", 1, "{}");
 
@@ -1080,7 +1081,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     private long slackThreads(String channelId) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM slack_thread WHERE workspace_id = ? AND slack_channel_id = ?",
+                "SELECT count(*) FROM slack.thread WHERE workspace_id = ? AND slack_channel_id = ?",
                 Long.class,
                 workspace.getId(),
                 channelId));
@@ -1088,7 +1089,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     private @Nullable String consent(String channelId) {
         return jdbc.queryForObject(
-                "SELECT consent_state FROM slack_monitored_channel WHERE workspace_id = ? AND slack_channel_id = ?",
+                "SELECT consent_state FROM slack.channel WHERE workspace_id = ? AND slack_channel_id = ?",
                 String.class,
                 workspace.getId(),
                 channelId);
@@ -1096,7 +1097,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     private long slackRows(String channelId) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ?",
+                "SELECT count(*) FROM slack.message WHERE workspace_id = ? AND slack_channel_id = ?",
                 Long.class,
                 workspace.getId(),
                 channelId));
@@ -1131,7 +1132,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         // Words that arrive after the recovery completed are not the erased ones: a restart replays nothing.
         jdbc.update(
-                "UPDATE slack_message SET text = 'Written after the recovery', deleted_at = NULL WHERE id = ?",
+                "UPDATE slack.message SET text = 'Written after the recovery', deleted_at = NULL WHERE id = ?",
                 message);
         recover(manifest);
         assertThat(slackText(message)).isEqualTo("Written after the recovery");
@@ -1148,7 +1149,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(slackText(message)).isNull();
 
         // The message holds words again, and its author deletes them again before a later backup.
-        jdbc.update("UPDATE slack_message SET text = 'Later words', deleted_at = NULL WHERE id = ?", message);
+        jdbc.update("UPDATE slack.message SET text = 'Later words', deleted_at = NULL WHERE id = ?", message);
         recover(manifest.formatted("2026-01-02T00:00:00Z", workspace.getId(), message));
 
         assertThat(slackText(message))
@@ -1186,7 +1187,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     private long slackMessage(String ts, String text) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts, text, ingested_at)"
+                "INSERT INTO slack.message (workspace_id, slack_team_id, slack_channel_id, slack_ts, text, ingested_at)"
                         + " VALUES (?, 'T-restore', 'C-restore', ?, ?, now()) RETURNING id",
                 Long.class,
                 workspace.getId(),
@@ -1195,7 +1196,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private @Nullable String slackText(long messageId) {
-        return jdbc.queryForObject("SELECT text FROM slack_message WHERE id = ?", String.class, messageId);
+        return jdbc.queryForObject("SELECT text FROM slack.message WHERE id = ?", String.class, messageId);
     }
 
     @Test
@@ -1250,7 +1251,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         identityProviders.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
         long workspaceId = workspace.getId();
         jdbc.update("""
-                INSERT INTO slack_participant_consent(workspace_id,slack_team_id,slack_user_id,ingestion_opted_out)
+                INSERT INTO slack.participant_consent(workspace_id,slack_team_id,slack_user_id,ingestion_opted_out)
                 VALUES (?,'TA','U1',true), (?,'TB','U1',true)
                 """, workspaceId, workspaceId);
         var backup = Backup.of(jdbc, workspaceId);
@@ -1265,7 +1266,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             backup.restore();
             recover(manifest);
             assertThat(jdbc.queryForMap("""
-                    SELECT slack_team_id, ingestion_opted_out FROM slack_participant_consent
+                    SELECT slack_team_id, ingestion_opted_out FROM slack.participant_consent
                     WHERE workspace_id=? AND slack_user_id='U1'
                     """, workspaceId))
                     .containsEntry("slack_team_id", "TB")
@@ -1320,7 +1321,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .isZero();
         assertThat(slackMessagesOf("U-staying")).isOne();
         assertThat(jdbc.queryForList(
-                        "SELECT slack_user_id FROM slack_participant_consent"
+                        "SELECT slack_user_id FROM slack.participant_consent"
                                 + " WHERE workspace_id = ? AND ingestion_opted_out",
                         String.class,
                         workspace.getId()))
@@ -1471,7 +1472,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
-    void shouldReplayAnOldRemovalOnlyOnTheImportThatItsItemNamesWhenTwoGroupsShareAServer() throws Exception {
+    void shouldReplayARemovalOnlyForItsOwnGroupWhenAnotherGroupReadsTheProject() throws Exception {
         var restored = gitLabWorkspace();
         long workspaceId = restored.getId();
         long owner = gitLabStops(restored).connectionId();
@@ -1483,26 +1484,36 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long item = items.findOnConnection(workspaceId, owner, ScmItemEvents.REPOSITORY.value(), project.getId())
                 .orElseThrow()
                 .itemId();
-        long kept = items.importRoot(
-                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null), peer)
-                .itemId();
+        assertThat(items.importRoot(
+                                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null),
+                                peer)
+                        .itemId())
+                .as("one item for the project, and two connections that read it")
+                .isEqualTo(item);
         UUID receipt = UUID.randomUUID();
 
-        // Without the item, a later reader listing could make the restored monitor usable again.
-        String ambiguous = stoppedProjectRemoved(
-                receipt, restored, project.getId(), project.getNativeId(), above(JournalIdSequence.ITEM));
-        assertThatThrownBy(() -> recover(ambiguous)).hasStackTraceContaining("ERASURE_INCOMPLETE");
-        assertThat(monitors.findById(monitor)).isPresent();
+        // A fact of an earlier release names no connection. No item, or an item that both groups read, does not name it
+        // either, and a later reader listing could make the restored monitor usable again.
+        for (long named : new long[] {above(JournalIdSequence.ITEM), item}) {
+            String ambiguous = stoppedProjectRemoved(receipt, restored, project.getId(), project.getNativeId(), named);
+            assertThatThrownBy(() -> recover(ambiguous)).hasStackTraceContaining("ERASURE_INCOMPLETE");
+            assertThat(monitors.findById(monitor)).isPresent();
+            assertThat(readersOf(item)).containsExactlyInAnyOrder(owner, peer);
+        }
 
-        String manifest = stoppedProjectRemoved(receipt, restored, project.getId(), project.getNativeId(), item);
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"entryId":"%s","kind":"REPOSITORY_REMOVED",
+                  "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d,"nativeId":%d,"connectionId":%d}}]}
+                """.formatted(receipt, workspaceId, project.getId(), item, project.getNativeId(), owner);
         for (int attempt = 0; attempt < 2; attempt++) {
             var events = recovering(manifest);
             assertThat(completionValue(events, "person_data.recovery.repository_stops.skipped"))
                     .isEqualTo(0);
             assertThat(monitors.findById(monitor)).isEmpty();
-            assertThat(items.find(workspaceId, item).orElseThrow().removed()).isTrue();
             assertThat(gitLabStops(restored).excludes(project.getNativeId())).isTrue();
-            assertThat(items.find(workspaceId, kept).orElseThrow().removed()).isFalse();
+            assertThat(items.find(workspaceId, item).orElseThrow().removed()).isFalse();
+            assertThat(readersOf(item)).containsExactly(peer);
             assertThat(beans.getBean(StoppedRepositories.class)
                             .stopped(workspaceId, peer, IdentityProviderType.GITLAB, GITLAB_URL))
                     .isEmpty();
@@ -1838,6 +1849,144 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(admits(consent, developer)).as("after the recovery").isFalse();
         assertThat(hasCase(named)).isFalse();
         assertThat(hasCase(unrelated)).isTrue();
+    }
+
+    /**
+     * The tables that only a complete sync fills. The restore test in {@code scripts/promises/restarts} has no row in
+     * them. An erasure deletes a person's rows in these, and empties those in {@link #KEPT_WITHOUT_THE_PERSON}.
+     */
+    private static final List<String> DELETED_WITH_THE_PERSON = List.of(
+            "activity_event",
+            "commit_contributor",
+            "commit_file_change",
+            "commit_identity_change",
+            "issue_assignee",
+            "organization_membership",
+            "pull_request_requested_reviewers",
+            "repository_collaborator");
+
+    /** These rows stay as the work of the team, and hold this after an erasure. */
+    private static final Map<String, String> KEPT_WITHOUT_THE_PERSON = Map.of(
+            "git_commit",
+            """
+            {"author_id":null,"committer_id":null,"author_email":null,"committer_email":null,"message":"",
+             "message_body":null,"authored_text_erased":true}""",
+            "issue_comment",
+            """
+            {"author_id":null,"body":null,"authored_text_erased":true}""",
+            "milestone",
+            """
+            {"creator_id":null,"title":"Erased work","description":null,"authored_text_erased":true}""",
+            "pull_request_review",
+            """
+            {"author_id":null,"body":null,"authored_text_erased":true}""",
+            "pull_request_review_comment",
+            """
+            {"author_id":null,"body":null,"authored_text_erased":true}""",
+            "pull_request_review_thread",
+            """
+            {"resolved_by_id":null,"state":"RESOLVED"}""");
+
+    @Test
+    void shouldEraseAgainWhatOnlyACompleteSyncWritesAboutAPerson(@Autowired PeopleRegistryService people)
+            throws Exception {
+        var developer = persistUser("restore-synced-" + System.nanoTime());
+        var colleague = persistUser("restore-synced-colleague-" + System.nanoTime());
+        long account = signedInMember(people, developer);
+        long other = signedInMember(people, colleague);
+        long provider = developer.getProviderId();
+        long developerId = Objects.requireNonNull(developer.getId());
+        long colleagueId = Objects.requireNonNull(colleague.getId());
+        var theirs = new PersonErasureAllStoresFixture(jdbc, 970100L);
+        theirs.seedScm(developerId, provider, 971000L);
+        theirs.seedActivity(workspace.getId(), developerId, "restored-" + developerId);
+        var unrelated = new PersonErasureAllStoresFixture(jdbc, 970200L);
+        unrelated.seedScm(colleagueId, provider, 972000L);
+        unrelated.seedActivity(workspace.getId(), colleagueId, "restored-" + colleagueId);
+        var before = theirs.snapshot();
+        var othersBefore = unrelated.snapshot();
+        var backup = AccountBackup.of(this, List.of(account));
+        var synced = theirs.held();
+        var profile = jdbc.queryForMap("SELECT * FROM \"user\" WHERE id = ?", developerId);
+        var restrictions = jdbc
+                .queryForList("SELECT id FROM identity_restriction WHERE provider_id = ?", UUID.class, provider)
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
+        long mark = journalMark();
+
+        long administrator = Objects.requireNonNull(
+                persistInstanceAdmin("Person data admin " + UUID.randomUUID()).getId());
+        UUID request =
+                service.preview(administrator, account, List.of()).request().getId();
+        service.requestErasure(request, administrator, false, false);
+        service.run(request);
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertErased(theirs, account);
+        String manifest = manifestAfter(mark);
+        assertThat(manifest).contains("PERSON_ERASED");
+
+        backup.restore(this, List.of(account));
+        asARestore(restore -> {
+            restore.update("DELETE FROM person_data_request WHERE id = ?", request);
+            restore.update(
+                    "DELETE FROM identity_restriction WHERE provider_id = ? AND id <> ALL(?)",
+                    provider,
+                    new SqlArrayValue("uuid", restrictions.toArray()));
+            restore.update("DELETE FROM \"user\" WHERE id = ?", developerId);
+            Backup.insert(restore, "\"user\"", profile, Set.of());
+            for (var row : synced) {
+                restore.update(
+                        "DELETE FROM " + row.table() + " WHERE " + PersonErasureAllStoresFixture.whereKeys(row.keys()),
+                        row.keys().values().toArray());
+                Backup.insert(
+                        restore, row.table(), row.columns(), backup.workspace().generated());
+            }
+        });
+        assertThat(theirs.snapshot()).as("the rows are back").isEqualTo(before);
+        for (String table : DELETED_WITH_THE_PERSON)
+            assertThat(theirs.left(table, mapper)).as(table).isNotEmpty();
+        for (String table : KEPT_WITHOUT_THE_PERSON.keySet())
+            assertThat(theirs.left(table, mapper)).as(table).isNotEmpty();
+
+        recover(manifest);
+
+        assertErased(theirs, account);
+        assertThat(accounts.findById(account).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
+        assertThat(unrelated.snapshot()).as("the rows of the colleague").isEqualTo(othersBefore);
+        assertThat(accountId(colleague)).isEqualTo(other);
+
+        // A restart before the replay record committed replays the same manifest, and finds nothing left to erase.
+        var once = theirs.snapshot();
+        restoreJournal(mark);
+        recover(manifest);
+        assertThat(theirs.snapshot()).as("after a second replay").isEqualTo(once);
+        assertThat(unrelated.snapshot())
+                .as("the rows of the colleague after a second replay")
+                .isEqualTo(othersBefore);
+    }
+
+    /** The account of a member who signed in, so it is not the one that the sync made. */
+    private long signedInMember(PeopleRegistryService people, User user) {
+        ensureMembership(workspace, user, Membership.WorkspaceRole.MEMBER);
+        long account = Objects.requireNonNull(persistAccount("Developer").getId());
+        people.absorbUnclaimed(verifiedClaim(account, accountId(user), identityOf(user)));
+        assertThat(accountId(user)).isEqualTo(account);
+        return account;
+    }
+
+    private void assertErased(PersonErasureAllStoresFixture person, long account) {
+        for (String table : DELETED_WITH_THE_PERSON)
+            assertThat(person.left(table, mapper)).as(table).isEmpty();
+        KEPT_WITHOUT_THE_PERSON.forEach((table, expected) -> assertThat(person.left(table, mapper))
+                .as(table)
+                .isNotEmpty()
+                .allSatisfy(row -> mapper.readTree(expected)
+                        .properties()
+                        .forEach(column -> assertThat(row.required(column.getKey()))
+                                .as(column.getKey())
+                                .isEqualTo(column.getValue()))));
+        person.assertNoPersonalContentOrReferences(account, mapper);
     }
 
     /** The admin blocks the account that the person uses, and its identity is newer there than the backup. */
@@ -2530,7 +2679,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long connectionId = Objects.requireNonNull(connections.save(slack).getId());
         long grant = Objects.requireNonNull(
                 jdbc.queryForObject("""
-                INSERT INTO slack_personal_context_grant
+                INSERT INTO slack.personal_context_grant
                     (workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at)
                 VALUES (?,?,?,'T-restore','UTARGET',1,1,now()) RETURNING id
                 """, Long.class, workspace.getId(), ownerAccount, connectionId));
@@ -2540,7 +2689,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 """);
 
         assertThat(jdbc.queryForObject(
-                        "SELECT revoked_at IS NOT NULL FROM slack_personal_context_grant WHERE id=?",
+                        "SELECT revoked_at IS NOT NULL FROM slack.personal_context_grant WHERE id=?",
                         Boolean.class,
                         grant))
                 .isTrue();
@@ -2799,11 +2948,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long edited = slackMessage("1700000001.000100", "Words before the edit");
         long deleted = slackMessage("1700000002.000200", "Words before the delete");
         jdbc.update(
-                "INSERT INTO slack_monitored_channel (workspace_id, slack_team_id, slack_channel_id, consent_state, created_at)"
+                "INSERT INTO slack.channel (workspace_id, slack_team_id, slack_channel_id, consent_state, created_at)"
                         + " VALUES (?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')",
                 workspace.getId());
         long inChannel = slackMessage("1700000003.000300", "Words in a channel that is later erased");
-        jdbc.update("UPDATE slack_message SET slack_channel_id = 'C-erased' WHERE id = ?", inChannel);
+        jdbc.update("UPDATE slack.message SET slack_channel_id = 'C-erased' WHERE id = ?", inChannel);
         new SlackThreadTestSupport(jdbc)
                 .seedThread(workspace.getId(), "C-erased", "1700000003.000300", "1700000003.000300", 1, "{}");
         long outlineId = outlineConnection();
@@ -2841,11 +2990,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var rows = new ArrayList<@Nullable String>();
         for (String table : List.of(
                 "connection",
-                "outline_collection",
-                "outline_document",
-                "slack_message",
-                "slack_thread",
-                "slack_monitored_channel")) {
+                "outline.collection",
+                "outline.document",
+                "slack.message",
+                "slack.thread",
+                "slack.channel")) {
             String query = "SELECT to_jsonb(t)::text FROM " + table + " t WHERE t.workspace_id = ? ORDER BY 1";
             rows.addAll(jdbc.queryForList(query, String.class, workspace.getId()));
         }
@@ -2884,7 +3033,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     private int mirrored(String collectionId) {
         Integer count = jdbc.queryForObject(
-                "SELECT count(*) FROM outline_document WHERE workspace_id = ? AND collection_id = ?",
+                "SELECT count(*) FROM outline.document WHERE workspace_id = ? AND collection_id = ?",
                 Integer.class,
                 workspace.getId(),
                 collectionId);
@@ -2910,15 +3059,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .queryForObject("SELECT status FROM account_export WHERE id = ?", String.class, exportId));
     }
 
-    /** Puts the exports back as the backup held them, as a physical restore does: no trigger runs while it writes. */
     private void restoreExports(List<Map<String, @Nullable Object>> exports) throws SQLException {
-        var administrator = PostgreSQLTestContainer.administrator();
-        try (var session = DriverManager.getConnection(
-                administrator.jdbcUrl(), administrator.username(), administrator.password())) {
-            session.setAutoCommit(false);
-            var restore = new JdbcTemplate(new SingleConnectionDataSource(session, true));
-            restore.execute("SET LOCAL session_replication_role = replica");
-            restore.execute("SET LOCAL search_path TO " + jdbc.queryForObject("SELECT current_schema()", String.class));
+        asARestore(restore -> {
             for (var export : exports) {
                 restore.update(
                         "UPDATE account_export SET status = ?, payload = ? WHERE id = ?",
@@ -2926,6 +3068,22 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         export.get("payload"),
                         export.get("id"));
             }
+        });
+    }
+
+    /**
+     * Writes in one transaction without foreign keys, and with no trigger but those that always run. The triggers that
+     * keep an erased person out always run, so remove the restrictions of the person first.
+     */
+    private void asARestore(Consumer<JdbcTemplate> writes) throws SQLException {
+        var administrator = PostgreSQLTestContainer.administrator();
+        try (var session = DriverManager.getConnection(
+                administrator.jdbcUrl(), administrator.username(), administrator.password())) {
+            session.setAutoCommit(false);
+            var restore = new JdbcTemplate(new SingleConnectionDataSource(session, true));
+            restore.execute("SET LOCAL session_replication_role = replica");
+            restore.execute("SET LOCAL search_path TO " + jdbc.queryForObject("SELECT current_schema()", String.class));
+            writes.accept(restore);
             session.commit();
         }
     }
@@ -2946,7 +3104,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     private long slackMessageBy(String ts, String author, String text) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts,"
+                "INSERT INTO slack.message (workspace_id, slack_team_id, slack_channel_id, slack_ts,"
                         + " author_slack_user_id, text, ingested_at)"
                         + " VALUES (?, 'T-restore', 'C-restore', ?, ?, ?, now()) RETURNING id",
                 Long.class,
@@ -2982,7 +3140,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     private long slackMessagesOf(String author) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM slack_message WHERE workspace_id = ? AND author_slack_user_id = ?",
+                "SELECT count(*) FROM slack.message WHERE workspace_id = ? AND author_slack_user_id = ?",
                 Long.class,
                 workspace.getId(),
                 author));
@@ -3026,6 +3184,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 connections,
                 WorkspaceTestFixtures.gitLabPatWorkspace(slug).withSlug(slug),
                 GITLAB_URL);
+    }
+
+    /** The connections that read the import now. */
+    private List<Long> readersOf(long item) {
+        return jdbc.query(
+                "SELECT connection_id FROM item_connection WHERE item_id = ? AND ended_at IS NULL",
+                (row, number) -> row.getLong(1),
+                item);
     }
 
     /** An earlier release recorded the receipt as the entry ID and omitted the connection. */
@@ -3076,7 +3242,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     private List<Long> threadParticipants(long thread) {
         Long[] participants = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT participant_account_ids FROM slack_thread WHERE id = ?",
+                "SELECT participant_account_ids FROM slack.thread WHERE id = ?",
                 (rs, n) -> (Long[]) rs.getArray(1).getArray(),
                 thread));
         return List.of(participants);
@@ -3087,7 +3253,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         slack.seedChannel(workspace.getId(), "T-restore", "C-restore", "ACTIVE");
         slack.seedThread(workspace.getId(), "C-restore", threadTs, threadTs, 1, "{" + participant + "}");
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM slack_thread WHERE workspace_id = ? AND slack_team_id = 'T-restore'"
+                "SELECT id FROM slack.thread WHERE workspace_id = ? AND slack_team_id = 'T-restore'"
                         + " AND slack_channel_id = 'C-restore' AND slack_thread_ts = ?",
                 Long.class,
                 workspace.getId(),

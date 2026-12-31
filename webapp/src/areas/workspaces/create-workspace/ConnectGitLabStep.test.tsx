@@ -4,8 +4,8 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { pageBridge } from "@/lib/page-tools/bridge";
 
+import { withWizardReducer } from "@/stories/workspace-wizard";
 import { ConnectGitLabStep } from "./ConnectGitLabStep";
-import { withWizardReducer } from "./stories-utils";
 
 afterEach(cleanup);
 

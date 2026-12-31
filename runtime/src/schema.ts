@@ -274,6 +274,17 @@ export const answer = z.discriminatedUnion("kind", [
 		]),
 	}),
 ]);
+const incomplete = z.literal("INCOMPLETE");
+/** What a model can answer. The other reasons state what the platform did, so only the platform gives them. */
+export const modelAnswer = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("unchecked"), reason: incomplete }),
+	z.object({
+		kind: z.literal("partial"),
+		missing: z.array(omission.extend({ reason: incomplete })).min(1),
+	}),
+	answer.options[2],
+	answer.options[3],
+]);
 export function equal(a: unknown, b: unknown) {
 	return JSON.stringify(a) === JSON.stringify(b);
 }
@@ -371,7 +382,11 @@ function claimsOf(value: unknown) {
 }
 // One wrong claim does not make the other claims wrong. `kept` is the answer without the
 // wrong claims. It is absent if the rest cannot stand alone.
-export function assess(value: unknown, reads: readonly Read[]): { faults: Fault[]; kept?: Answer } {
+export function assess(
+	value: unknown,
+	reads: readonly Read[],
+	shape: typeof answer | typeof modelAnswer = answer,
+): { faults: Fault[]; kept?: Answer } {
 	const faults: Fault[] = [];
 	const at = claimsOf(value);
 	const list = at?.holder[at.key];
@@ -403,7 +418,7 @@ export function assess(value: unknown, reads: readonly Read[]): { faults: Fault[
 			return { faults: faults.length > 0 ? faults : [{ field: at.key, reason: "INVALID_ANSWER" }] };
 		}
 	}
-	const parsed = answer.safeParse(candidate);
+	const parsed = shape.safeParse(candidate);
 	if (!parsed.success) {
 		return { faults: [...faults, ...parsed.error.issues.flatMap((issue) => faultsOf(issue))] };
 	}

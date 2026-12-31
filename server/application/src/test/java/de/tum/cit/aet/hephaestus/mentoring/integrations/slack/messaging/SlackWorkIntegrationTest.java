@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -181,6 +182,22 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectBody()
                 .jsonPath("$.detail")
                 .isEqualTo("This work is unavailable.");
+        get(reader, INSIGHTS)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.threads.count")
+                .isEqualTo(1)
+                .jsonPath("$.channels.length()")
+                .isEqualTo(1);
+        get(former, INSIGHTS)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.threads.count")
+                .isEqualTo(0)
+                .jsonPath("$.channels")
+                .isEmpty();
         verify(slack, atLeastOnce()).standing(grant, "U2");
 
         String happened = "?of=activity&from=2026-12-29&to=2026-12-30";
@@ -219,6 +236,8 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.groups")
+                .isEmpty()
+                .jsonPath("$.incomplete")
                 .isEmpty();
         // Without an answer from Slack a zero would be wrong, so the number says that it is incomplete.
         when(slack.memberPageOnce(grant, "C1", null, 200)).thenThrow(new SlackSendException(ws, "C1", "timeout"));
@@ -228,8 +247,8 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectBody()
                 .jsonPath("$.groups")
                 .isEmpty()
-                .jsonPath("$.incomplete[0]")
-                .isEqualTo("connection:" + connection);
+                .jsonPath("$.incomplete")
+                .isEqualTo(List.of(Map.of("tool", "SLACK")));
         doReturn(new SlackMessageService.MemberPage(List.of("U1"), null))
                 .when(slack)
                 .memberPageOnce(grant, "C1", null, 200);
@@ -548,7 +567,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static void member(long ws, long connection, String team, String user) {
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
-                        "INSERT INTO slack_channel_member"
+                        "INSERT INTO slack.channel_member"
                                 + " (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_user_id)"
                                 + " VALUES (?, ?, ?, 'C1', ?)",
                         ws,

@@ -120,6 +120,42 @@ This also applies when a delete from `feedback` cascades to them.
 `ForeignKeyDirectionDatabaseTest` fails on a table without an owner, and on a new foreign key to a higher module.
 The lists in `server/application/src/test/resources/architecture/borders/` hold the keys that remain.
 
+## Schemas of Slack and Outline
+
+The tables of Slack are in the schema `slack`, and the tables of Outline are in the schema `outline`.
+All other tables are in `public`.
+
+- An entity names both, as in `@Table(name = "message", schema = "slack")`. SQL writes `slack.message`.
+- A list or a test names such a table with its schema. It names a table of `public` without a schema.
+- A constraint or an index keeps the name that it had in `public`, such as `sfk_slack_message_author`.
+- Only the integrations folder of the tool uses its tables. `ModuleBordersArchTest` checks SQL and JPQL.
+- A foreign key to such a table starts in the same schema. `ForeignKeyDirectionDatabaseTest` checks it.
+
+To move a table, write each statement on a line of its own, and name the schema in each:
+
+```sql
+ALTER TABLE public.slack_message SET SCHEMA slack;
+ALTER TABLE slack.slack_message RENAME TO message;
+ALTER SEQUENCE slack.slack_message_id_seq RENAME TO message_id_seq;
+```
+
+The move keeps the rows, rights, policies, triggers, constraints and indexes of the table.
+The sequence of an identity column moves with its table and keeps its name, so rename it too.
+The changelog immutability guard reads these lines when it compares `legacy-owner-policies.txt` with the base.
+
+A change set that creates a schema also gives the application role its rights there.
+It grants `USAGE` on the schema, and it sets the default privileges for tables, sequences and routines.
+`20261231235903-refactor-slack-and-outline-schemas.xml` shows the statements.
+Then add the schema to the lists in `deploy/chart/hephaestus/files/database-roles.sql`.
+That file moves the objects of a database that another role migrated to `hephaestus_owner`.
+`DatabaseRolesDatabaseTest` fails for a schema that the file does not know.
+
+The drift gate compares one schema after the other. The first argument of the task `liquibaseDiff` lists them, so add a new schema there.
+`server/application/src/schemaDiff/SchemaDiff.java` gives each comparison only the entity tables of that schema.
+Two schemas can thus each have a table `issue`.
+
+A draft from `vp run db:draft-changelog` names no schema. Add `schemaName` to each change of a table outside `public`.
+
 ## Personal-data map
 
 For a change to the [personal-data map](../admin/dsms/personal-data-map), `vp run check:affected` selects the server and documentation checks.
@@ -601,14 +637,6 @@ Write the operator procedure in `docs/admin/upgrade-notes/<slug>.mdx`.
 Use the changelog filename's slug, without its timestamp.
 Link to the procedure from the migration fragment so the [1.0 upgrade guide](../admin/upgrade-to-1-0.mdx) lists it in order.
 The release checks that each labeled change set has its note.
-
-When you move a Slack direct message, preserve the entry UUID, workspace, author link, Slack origin and numeric revision.
-Keep the journal entry IDs. A revision starts at zero and increases with each edit.
-The [recovery manifest](../admin/erasure-recovery.mdx#write-the-manifest) names the first revision to keep in `beforeRevision`.
-Renumbering can hide old words from recovery or erase the replacement.
-
-Test recovery after migration with backups from both sides of an edit.
-Check the message, its copies, previous answers and ready exports before you reopen access.
 
 ### Stored transitions
 

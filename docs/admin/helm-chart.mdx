@@ -350,7 +350,8 @@ Hephaestus itself needs PostgreSQL 18 or 19 ([External database](./external-data
 - It updates the extensions `pg_partman`, `citext` and `btree_gist` to the versions that the PostgreSQL server has. The migrations never update an extension.
 - It grants `hephaestus_app` the rows of each table that it moves, unless the table already gives rights to `hephaestus_app`.
 - It grants `hephaestus_backup_reporter` its rights on the table of backup times, if that role has none there.
-- It sets the default rights of `hephaestus_app` on each object that `hephaestus_owner` creates later.
+- It sets the default rights of `hephaestus_app` on each object that `hephaestus_owner` creates later in the schema `public`.
+  The migration that creates another schema, such as `slack` or `outline`, sets them for that schema.
 
 It does not change the rights of `hephaestus_app` on an object that `hephaestus_owner` already owns. Only a migration changes them.
 

@@ -1,9 +1,9 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { atlas, emptyPerson, longDirectory } from "@/stories/people-examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { ShellExample, ORBIT } from "@/stories/shell-pages";
-import { atlas, emptyPerson, longDirectory } from "./people-examples";
 
 import { PersonPage } from "./PersonPage";
 
