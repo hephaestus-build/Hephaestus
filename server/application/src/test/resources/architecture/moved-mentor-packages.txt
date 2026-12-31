@@ -2,20 +2,20 @@
 # Packages and classes that arrived in the Mentor with the moves to the owners (ADR 0188). The rules for the Mentor's own
 # code pass over them, as they did on the tree before each move. The list must become empty: a package leaves the Mentor,
 # or it follows the rules.
-mentor.adapter.DefaultConversationReadinessQuery
-mentor.adapter.FeedbackExportAdapter
-mentor.adapter.FeedbackThreadStateListener
-mentor.adapter.FeedbackThreadStateRepository
-mentor.adapter.MemberAiReadinessAdapter
-mentor.context.providers
-mentor.conversation
-mentor.feedback
-mentor.handler
-mentor.provenance
-mentor.review.DeliveredWorkFeedbackController
-mentor.review.DeliveredWorkFeedbackRepository
-mentor.review.DeliveredWorkFeedbackService
-mentor.scm
-mentor.spi.FeedbackCompositionTrace
-mentor.spi.FeedbackLocation
-mentor.usage
+mentoring.adapter.DefaultConversationReadinessQuery
+mentoring.adapter.FeedbackExportAdapter
+mentoring.adapter.FeedbackThreadStateListener
+mentoring.adapter.FeedbackThreadStateRepository
+mentoring.adapter.MemberAiReadinessAdapter
+mentoring.context.providers
+mentoring.conversation
+mentoring.feedback
+mentoring.handler
+mentoring.provenance
+mentoring.review.DeliveredWorkFeedbackController
+mentoring.review.DeliveredWorkFeedbackRepository
+mentoring.review.DeliveredWorkFeedbackService
+mentoring.scm
+mentoring.spi.FeedbackCompositionTrace
+mentoring.spi.FeedbackLocation
+mentoring.usage

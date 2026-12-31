@@ -18,9 +18,9 @@ Instance	open
 accounts	Accounts
 accounts.identity.spi.IntegrationFamily	Workspaces
 accounts.identity.spi.IntegrationKind	Workspaces
-agentruns	AI
-aimodels	AI
-calibration	Reviews
+ai	AI
+ai	AI
+reviews.calibration	Reviews
 connections	Connections
 connections.connection.ActiveConnection	Connections	published
 connections.connection.ActiveConnections	Connections	published
@@ -60,17 +60,17 @@ actions.spi.FeedbackDecisionReason	Mentor
 actions.spi.FeedbackSendState	Mentor
 actions.spi.NoteThreadState	Mentor
 actions.spi.WorkCopyGenerations	Mentor
-mentor	Mentor
-mentor.integrations.slack.capture	Work
-mentor.integrations.slack.channel	Work
-mentor.integrations.slack.domain	Work
-mentor.integrations.slack.domain.EarlierConnection	Mentor
-mentor.integrations.slack.domain.SlackPersonalContextGrant	Mentor
-mentor.integrations.slack.domain.SlackPersonalContextGrantRepository	Mentor
-mentor.integrations.slack.item	Work
-mentor.integrations.slack.retention	Work
-mentor.integrations.slack.sync	Work
-mentor.integrations.slack.thread	Work
+mentoring	Mentor
+mentoring.integrations.slack.capture	Work
+mentoring.integrations.slack.channel	Work
+mentoring.integrations.slack.domain	Work
+mentoring.integrations.slack.domain.EarlierConnection	Mentor
+mentoring.integrations.slack.domain.SlackPersonalContextGrant	Mentor
+mentoring.integrations.slack.domain.SlackPersonalContextGrantRepository	Mentor
+mentoring.integrations.slack.item	Work
+mentoring.integrations.slack.retention	Work
+mentoring.integrations.slack.sync	Work
+mentoring.integrations.slack.thread	Work
 operations	Instance
 platform	platform
 practices	Practices

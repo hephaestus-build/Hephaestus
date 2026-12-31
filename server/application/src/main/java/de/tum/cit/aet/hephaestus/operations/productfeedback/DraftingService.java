@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDraftCalls;
-import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDrafts;
+import de.tum.cit.aet.hephaestus.ai.productfeedback.drafting.ProductFeedbackDraftCalls;
+import de.tum.cit.aet.hephaestus.ai.productfeedback.drafting.ProductFeedbackDrafts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;

@@ -11,10 +11,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.TextCallbacks;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
+import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.ai.runtime.TextCallbacks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

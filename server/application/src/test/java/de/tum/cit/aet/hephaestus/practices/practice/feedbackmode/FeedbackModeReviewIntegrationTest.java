@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.practice.feedbackmode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupAttributes;

@@ -1,0 +1,119 @@
+package de.tum.cit.aet.hephaestus.mentoring.adapter.privacy;
+
+import java.util.List;
+
+/**
+ * The rows whose stored text is searched for a person's names. The search reads every string value of the row, at any
+ * depth of a JSON column. It reads no column name, no JSON key, no number, and no value that is as a whole a UUID.
+ *
+ * <p>{@link #unsearched} names the places that hold a code, a time, a hash, a signature, or an id that no person or
+ * model writes. By decision it also names two places that can hold words:
+ * {@code path} and {@code chat_last_error} of a copy. A place is a column, or a path in a JSON column in which
+ * {@code []} stands for each element of an array, and everything inside it is left out too. A column or a field that is
+ * not named here is searched.
+ */
+enum SearchedText {
+    RESULT(
+            "workflow_key",
+            "item_kind",
+            "revision",
+            "about_role",
+            "outcome",
+            "source_kinds",
+            "recorded_at",
+            "replaced_at",
+            "ended_at",
+            "end_reason",
+            "warrants.search.consulted",
+            "warrants.inapplicability.consulted",
+            "facts.read[].source",
+            "facts.model"),
+    /** The key is searched: a workflow can choose it. */
+    PROBLEM("about_role"),
+    SIGHTING("severity", "basis.type"),
+    /**
+     * A quote is searched with its paths, and with the id, the scope and the label of the part that it names. The
+     * author of a diagram can choose the id of an element.
+     */
+    EVIDENCE(
+            "use",
+            "revision",
+            "source",
+            "side",
+            "part_type",
+            "digest",
+            "source_digest",
+            "writer_keys",
+            "writer_account_ids"),
+    /**
+     * {@code checks} holds codes, times and flags of each check. A row that a migration copied can hold more there. It
+     * goes in each workspace where the person was active, whatever its text says. {@code provenance} is a signed record
+     * with a hash of the body.
+     */
+    FEEDBACK(
+            "item_kind",
+            "item_tool",
+            "audience",
+            "destination",
+            "state",
+            "stop_reason",
+            "provenance",
+            "checks",
+            "created_at",
+            "delivered_at",
+            "composition.omittedEvidenceOrdinals",
+            "composition.readAt",
+            "composition.readback[].status",
+            "composition.readback[].anchor.side"),
+    /** {@code path} is the place of a note, and {@code chat_last_error} is what a send reported. */
+    FEEDBACK_COPY(
+            "kind",
+            "path",
+            "side",
+            "stop_reason",
+            "provenance",
+            "chat_readback",
+            "chat_last_error",
+            "chat_state",
+            "chat_write_started_at",
+            "chat_write_key",
+            "chat_posted_at",
+            "chat_locator",
+            "chat_earlier",
+            "removal_asked_at",
+            "created_at");
+
+    @SuppressWarnings("ImmutableEnumChecker") // List.of returns an unmodifiable list.
+    private final List<String> unsearched;
+
+    SearchedText(String... unsearched) {
+        this.unsearched = List.of(unsearched);
+    }
+
+    /** The places that the search leaves out by name. */
+    List<String> unsearched() {
+        return unsearched;
+    }
+
+    /**
+     * Whether the row {@code alias} of this table holds one of the patterns {@code names} in a searched value. A run of white space
+     * counts as one space, as in {@link PersonBindings}, so a name that a line break divides is found too.
+     */
+    String holds(String alias, String names) {
+        return """
+                EXISTS(WITH RECURSIVE part(place,value) AS (
+                 SELECT CAST('' AS text),to_jsonb(%s)
+                 UNION ALL
+                 SELECT inner_part.place,inner_part.value FROM part CROSS JOIN LATERAL (
+                  SELECT CASE part.place WHEN '' THEN '' ELSE part.place||'.' END||field.key,field.value
+                  FROM jsonb_each(CASE jsonb_typeof(part.value) WHEN 'object' THEN part.value END) field
+                  UNION ALL
+                  SELECT part.place||'[]',element.value
+                  FROM jsonb_array_elements(CASE jsonb_typeof(part.value) WHEN 'array' THEN part.value END) element
+                 ) inner_part(place,value) WHERE inner_part.place<>ALL(CAST('{%s}' AS text[]))
+                ) SELECT 1 FROM part WHERE jsonb_typeof(value)='string'
+                 AND value#>>'{}' !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+                 AND regexp_replace(value#>>'{}','[ \\n\\r\\t\\f\\v]+',' ','g')~*ANY(%s))
+                """.formatted(alias, String.join(",", unsearched), names);
+    }
+}

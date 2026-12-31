@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyRequiredException
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ConversationContextShare;
+import de.tum.cit.aet.hephaestus.ai.spi.ConversationContextShare;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQuestion;

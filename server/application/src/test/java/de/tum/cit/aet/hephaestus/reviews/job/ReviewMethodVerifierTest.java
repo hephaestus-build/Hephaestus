@@ -5,12 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.ai.run.model.ModelPin;
+import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.ai.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.ai.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;

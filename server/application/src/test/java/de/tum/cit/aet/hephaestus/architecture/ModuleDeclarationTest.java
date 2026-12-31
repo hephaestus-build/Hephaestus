@@ -42,10 +42,10 @@ class ModuleDeclarationTest {
     @Test
     void shouldKeepTheProvenanceKeysOutOfTheProvenanceInterface() {
         var mentor = ModulithVerificationTest.applicationModules()
-                .getModuleByName("mentor")
+                .getModuleByName("mentoring")
                 .orElseThrow();
-        var provenance = mentor.getNamedInterfaces().getByName("provenance").orElseThrow();
-        String keys = "de.tum.cit.aet.hephaestus.mentor.provenance.";
+        var provenance = mentoring.getNamedInterfaces().getByName("provenance").orElseThrow();
+        String keys = "de.tum.cit.aet.hephaestus.mentoring.provenance.";
         assertThat(provenance)
                 .extracting(JavaClass::getName)
                 .doesNotContain(

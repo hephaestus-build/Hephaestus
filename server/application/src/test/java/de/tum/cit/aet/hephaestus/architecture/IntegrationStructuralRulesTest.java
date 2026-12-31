@@ -316,12 +316,12 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     void shouldHoldOnlyTheOwnersAndThePlatformAtTheTopLevel() {
         var owners = Set.of(
                 "accounts",
-                "agentruns",
-                "aimodels",
-                "calibration",
+                "ai",
+                "ai",
+                "reviews.calibration",
                 "connections",
                 "actions",
-                "mentor",
+                "mentoring",
                 "operations",
                 "practices",
                 "reviews",

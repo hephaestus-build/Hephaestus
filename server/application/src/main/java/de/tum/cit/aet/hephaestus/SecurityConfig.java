@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientRegi
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.PublicUsageReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectableTool;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationScopeEpoch;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.spi.ConversationScopeEpoch;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.security.HostAddresses;
 import de.tum.cit.aet.hephaestus.platform.security.ProblemSecurityResponses;

@@ -24,12 +24,12 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.mentor.AssessmentReadFixture;
-import de.tum.cit.aet.hephaestus.mentor.SealedRowsOutsideBoardFixture;
-import de.tum.cit.aet.hephaestus.mentor.conversation.AssessmentSqlFixture;
-import de.tum.cit.aet.hephaestus.mentor.review.board.HistoryRowsFixture;
-import de.tum.cit.aet.hephaestus.mentor.review.board.SealedRowsFixture;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
+import de.tum.cit.aet.hephaestus.mentoring.AssessmentReadFixture;
+import de.tum.cit.aet.hephaestus.mentoring.SealedRowsOutsideBoardFixture;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.AssessmentSqlFixture;
+import de.tum.cit.aet.hephaestus.mentoring.review.board.HistoryRowsFixture;
+import de.tum.cit.aet.hephaestus.mentoring.review.board.SealedRowsFixture;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAssignmentQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -90,8 +90,9 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                                             || callsRawQuery(type))))));
     // SealedReviewReads exists for the board seal alone. It returns only the rows of a board review, which name no
     // person. Its one caller gives them to the work session of the board and stores what the session writes.
-    private static final DescribedPredicate<JavaClass> BOARD_SEAL_CALLER = named(".mentor.runtime.BoardFeedbackDesk");
-    private static final DescribedPredicate<JavaClass> BOARD_SEAL = resideInAnyPackage("..mentor.review.board..");
+    private static final DescribedPredicate<JavaClass> BOARD_SEAL_CALLER =
+            named(".mentoring.runtime.BoardFeedbackDesk");
+    private static final DescribedPredicate<JavaClass> BOARD_SEAL = resideInAnyPackage("..mentoring.review.board..");
     private static final DescribedPredicate<JavaClass> SEALED_BOARD_ROWS = equivalentTo(SealedReviewReads.class)
             .or(equivalentTo(SealedReviewReads.SealedBoardResult.class))
             .or(equivalentTo(SealedReviewReads.PreviousBoardReview.class))
@@ -148,11 +149,11 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             .dependOnClassesThat(resideInAnyPackage(
                     BASE_PACKAGE + ".accounts..",
                     BASE_PACKAGE + ".work..",
-                    BASE_PACKAGE + ".mentor.conversation..",
-                    BASE_PACKAGE + ".mentor.memory..",
-                    BASE_PACKAGE + ".mentor.plan..",
-                    BASE_PACKAGE + ".mentor.relationship..",
-                    BASE_PACKAGE + ".mentor.integrations.slack.."));
+                    BASE_PACKAGE + ".mentoring.conversation..",
+                    BASE_PACKAGE + ".mentoring.memory..",
+                    BASE_PACKAGE + ".mentoring.plan..",
+                    BASE_PACKAGE + ".mentoring.relationship..",
+                    BASE_PACKAGE + ".mentoring.integrations.slack.."));
 
     @Test
     void shouldGiveBoardFeedbackNothingAboutItsRequester() {

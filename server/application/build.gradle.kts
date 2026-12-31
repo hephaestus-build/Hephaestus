@@ -890,10 +890,10 @@ tasks.jacocoTestCoverageVerification {
                 listOf(
                     "de.tum.cit.aet.hephaestus.work.integrations.outline.webhook",
                     "de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook",
-                    "de.tum.cit.aet.hephaestus.mentor.context",
+                    "de.tum.cit.aet.hephaestus.mentoring.context",
                     "de.tum.cit.aet.hephaestus.reviews.context",
                     "de.tum.cit.aet.hephaestus.work.context",
-                    "de.tum.cit.aet.hephaestus.mentor.context.providers",
+                    "de.tum.cit.aet.hephaestus.mentoring.context.providers",
                 )
             limit {
                 counter = "BRANCH"
@@ -923,7 +923,7 @@ tasks.jacocoTestCoverageVerification {
             element = "PACKAGE"
             includes =
                 listOf(
-                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.webhook",
+                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook",
                     "de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook",
                     "de.tum.cit.aet.hephaestus.work.evidence",
                 )

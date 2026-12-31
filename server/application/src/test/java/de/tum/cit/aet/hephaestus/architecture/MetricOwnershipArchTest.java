@@ -52,8 +52,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class MetricOwnershipArchTest {
 
     private static final Path PRODUCTION_SOURCES = Path.of("src/main/java/de/tum/cit/aet/hephaestus");
-    private static final Set<String> FIXTURE_CATALOGS =
-            Set.of("de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics");
+    private static final Set<String> FIXTURE_CATALOGS = Set.of("de.tum.cit.aet.hephaestus.ai.metrics.AgentMetrics");
 
     @Test
     void shouldNameOnlyExistingClassesInFixtureCatalogs() {

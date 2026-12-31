@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
-import de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadStopReason;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.ai.run.AgentRunStopReason;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.thread.FeedbackThreadStopReason;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.metrics.WorkReason;
 import de.tum.cit.aet.hephaestus.platform.metrics.WorkReason.Conclusion;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
