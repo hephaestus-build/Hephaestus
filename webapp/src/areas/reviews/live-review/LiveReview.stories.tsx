@@ -144,6 +144,7 @@ export const Queued = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("2 reviews are ahead of this one.")).toBeVisible();
 		await expect(canvas.queryByRole("table", { name: "Review results" })).toBeNull();
+		await expect(canvas.queryByText(/read in full/u)).toBeNull();
 	},
 });
 
@@ -278,7 +279,7 @@ export const AllMet = meta.story({
  */
 export const StepFailed = meta.story({
 	args: { state: ready(exampleReview({ failed: "default/personal/judge" })) },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const summary = within(canvas.getByRole("region", { name: "Summary" }));
 		// The review ran to its end, but it is not complete: one practice has no result.
 		await expect(summary.getByText("Partial")).toBeVisible();
@@ -304,6 +305,38 @@ export const StepFailed = meta.story({
 		await expect(
 			steps.getByRole("rowheader", { name: /Write the feedback/u }),
 		).not.toHaveTextContent("Skipped");
+
+		await userEvent.click(
+			results.getByRole("button", { name: "Protect personal data · Default · Not reviewed" }),
+		);
+		const details = within(canvas.getByRole("region", { name: "Details" }));
+		await expect(details.getByText("The time limit was reached.")).toBeVisible();
+	},
+});
+
+/** An open workflow run lists its steps, and a step opens from the list. */
+export const RunDetails = meta.story({
+	args: {
+		state: ready(exampleReview({ failed: "default/personal/judge" })),
+		selected: { kind: "run", id: "default" },
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		const details = within(canvas.getByRole("region", { name: "Details" }));
+		await expect(details.getByText("Workflow run")).toBeVisible();
+		await expect(details.getByText("Duration")).toBeVisible();
+		await userEvent.click(details.getByRole("button", { name: "Write the feedback" }));
+		await expect(args.onSelect).toHaveBeenLastCalledWith(
+			expect.objectContaining({ kind: "step", run: "default" }),
+		);
+	},
+});
+
+/** The review found nothing in this part of the work. */
+export const PartWithoutProblems = meta.story({
+	args: { state: ready(exampleReview()), selected: { kind: "part", id: "description" } },
+	play: async ({ canvas }) => {
+		const details = within(canvas.getByRole("region", { name: "Details" }));
+		await expect(details.getByText("No problems here")).toBeVisible();
 	},
 });
 
@@ -342,13 +375,25 @@ export const RunAgainWithQuestion = meta.story({
 export const CommentNotConfirmed = meta.story({
 	args: {
 		state: ready(exampleReview({ unconfirmed: true })),
-		settle: { run: fn() },
+		settle: { run: fn(), failed: "We could not save your answer." },
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("Was this comment posted?")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /Open in GitHub/u })).toBeVisible();
+		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not save your answer.");
+		await userEvent.click(canvas.getByRole("button", { name: "It was posted" }));
+		await expect(args.settle?.run).toHaveBeenLastCalledWith("w-3f", true);
 		await userEvent.click(canvas.getByRole("button", { name: "It was not posted" }));
-		await expect(args.settle?.run).toHaveBeenCalledWith("w-3f", false);
+		await expect(args.settle?.run).toHaveBeenLastCalledWith("w-3f", false);
+	},
+});
+
+/** Every other reader sees that the comment is not confirmed, and gets no question. */
+export const CommentNotConfirmedReadOnly = meta.story({
+	args: { state: ready(exampleReview({ unconfirmed: true })), cancel: undefined },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Comment not confirmed yet")).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "It was posted" })).toBeNull();
 	},
 });
 
@@ -370,6 +415,9 @@ export const PartialEvidence = meta.story({
 		const details = within(canvas.getByRole("region", { name: "Details" }));
 		await expect(details.getByText("Couldn’t load")).toBeVisible();
 		await expect(details.getByText("GitHub did not return this file")).toBeVisible();
+		await expect(canvas.getByText(/Lines 1–400 of 1,280/u)).toBeVisible();
+		await expect(canvas.getByText(/Generated file/u)).toBeVisible();
+		await expect(canvas.getByText(/\d+ of \d+ read in full/u)).toBeVisible();
 		const results = within(canvas.getByRole("table", { name: "Review results" }));
 		await expect(
 			results.getByRole("button", {
@@ -403,9 +451,19 @@ export const ReadOnly = meta.story({
 
 /** The live connection dropped. The page keeps the last state that it read. */
 export const Reconnecting = meta.story({
-	args: { reconnecting: true },
+	args: {
+		reconnecting: true,
+		state: {
+			status: "ready",
+			review: exampleReview({ at: 128 }),
+			runsFailure: { read: true, error: { status: 500 }, pending: false, onRetry: fn() },
+		},
+	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("status")).toHaveTextContent("Reconnecting…");
+		await expect(canvas.getByText("Reconnecting…")).toBeVisible();
+		await expect(
+			canvas.getByText("We could not refresh the workflow runs. They show the last known state."),
+		).toBeVisible();
 	},
 });
 
@@ -416,12 +474,21 @@ export const Loading = meta.story({
 	},
 });
 
+const retryReview = fn();
+
 export const LoadFailed = meta.story({
 	args: {
-		state: { status: "error", error: new Error("Network error"), onRetry: fn(), pending: false },
+		state: {
+			status: "error",
+			error: new Error("Network error"),
+			onRetry: retryReview,
+			pending: false,
+		},
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("Couldn’t load this review")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /^Retry/u }));
+		await expect(retryReview).toHaveBeenCalledOnce();
 	},
 });
 
