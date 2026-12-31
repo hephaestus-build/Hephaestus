@@ -60,7 +60,9 @@ public record ToolDTO(
             @NonNull String code, @NonNull String name) {}
 
     public record ActivityWordDTO(
-            @NonNull String code,
+            @NonNull
+            @Schema(description = "Occurs again for a second kind of work, with the same verb and another count")
+            String code,
 
             @NonNull @Schema(description = "Kinds of work that it happens on")
             List<String> itemKinds,
@@ -71,7 +73,8 @@ public record ToolDTO(
             @NonNull @Schema(description = "What the person who acted did")
             String did,
 
-            @NonNull @Schema(description = "What a count is called for the person that it is credited to")
+            @NonNull
+            @Schema(description = "What a count is called. It names the items, such as pull requests with comments")
             WordsDTO counted) {
         static ActivityWordDTO from(ActivityWord word) {
             return new ActivityWordDTO(

@@ -477,7 +477,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
             String token = "mock-jwt-member-" + accountId(bobOnlyB);
             webTestClient
                     .get()
-                    .uri("/workspaces/{slug}/activity/me/open-work", workspaceB.getWorkspaceSlug())
+                    .uri("/workspaces/{slug}/activity/me/by-source", workspaceB.getWorkspaceSlug())
                     .headers(headers -> headers.setBearerAuth(token))
                     .exchange()
                     .expectStatus()
@@ -485,21 +485,10 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .expectBody(Void.class);
             webTestClient
                     .get()
-                    .uri("/workspaces/{slug}/activity/me/open-work", workspaceA.getWorkspaceSlug())
+                    .uri("/workspaces/{slug}/activity/me/by-source", workspaceA.getWorkspaceSlug())
                     .headers(headers -> headers.setBearerAuth(token))
                     .exchange()
                     .expectStatus()
-                    .isNotFound()
-                    .expectBody(Void.class);
-        }
-
-        @Test
-        @WithMentorUser
-        void shouldReturnNotFoundWhenWorkMemberOnlyBelongsToAnotherWorkspace() {
-            seedActivity(workspaceA, overlapUser, 1);
-            WorkspaceTestFixtures.everyMemberReads(jdbc, workspaceA.getId(), Set.of());
-            expectDetailStatus("/activity/work?login={key}", "mentor").isOk().expectBody(Void.class);
-            expectDetailStatus("/activity/work?login={key}", bobOnlyB.getLogin())
                     .isNotFound()
                     .expectBody(Void.class);
         }

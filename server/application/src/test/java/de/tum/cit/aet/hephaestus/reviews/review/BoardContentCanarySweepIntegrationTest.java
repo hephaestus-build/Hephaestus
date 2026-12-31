@@ -150,10 +150,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private static final Set<String> CONTENT_ROUTES = Set.of(W + "/work/items/{itemId}", BOARD_PAGE);
 
     private static final Set<String> WORK_ROUTES = Set.of(
-            W + "/work/activity",
             W + "/work/items",
             W + "/work/items/{itemId}",
             W + "/work/counts",
+            W + "/work/overview",
             W + "/work/figma/boards",
             BOARD_PAGE);
     /** These reads refuse a request without a question. Lists and counts ask for boards; a duration has no board type. */
@@ -162,6 +162,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             "type=figma.board",
             W + "/work/counts",
             "type=figma.board&by=type&of=activity&from="
+                    + LocalDate.now(ZoneOffset.UTC).minusDays(300)
+                    + "&to="
+                    + LocalDate.now(ZoneOffset.UTC).plusDays(2),
+            W + "/work/overview",
+            "from="
                     + LocalDate.now(ZoneOffset.UTC).minusDays(300)
                     + "&to="
                     + LocalDate.now(ZoneOffset.UTC).plusDays(2),
@@ -189,15 +194,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "The instance's practice catalog; no review content."),
             Map.entry("/mcp/oauth/requests/{requestId}", "An OAuth consent request; no review content."),
             Map.entry("/oauth/callback/{kind}", "An OAuth callback; no review content."),
-            Map.entry(
-                    W + "/activity/people/{userId}",
-                    "Provider activity of a provider user; it holds no review content (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/people/{userId}/work",
-                    "Provider activity of a provider user; it holds no review content (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/people/{userId}/work/list",
-                    "Provider activity of a provider user; it holds no review content (ADR 0045)."),
             Map.entry(
                     W + "/connections/{connectionId}/provider-resource-cleanup",
                     "An integration connection; no review content."),
@@ -348,20 +344,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/activity/by-source", "Contributors and their activity counts by source."),
             Map.entry(W + "/activity/facets", "ActivityFacetsDTO: repository and team names."),
             Map.entry(W + "/activity/me", "ActivityPersonDetailDTO: provider activity counts (ADR 0045)."),
-            Map.entry(W + "/activity/me/open-work", "OpenWorkDTO: the member's open work on the provider (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/me/work",
-                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/me/work/list",
-                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
             Map.entry(W + "/activity/people", "ActivityPeopleDTO: provider activity counts by person (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/work",
-                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/work/list",
-                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
             Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
             Map.entry(W + "/people", "Workspace members and linked accounts."),

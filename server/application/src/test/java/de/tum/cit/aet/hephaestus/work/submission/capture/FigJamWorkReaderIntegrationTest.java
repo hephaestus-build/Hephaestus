@@ -17,10 +17,12 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader.History;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -86,6 +88,15 @@ class FigJamWorkReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @AfterEach
     void clearPrincipal() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void shouldKnowTheHistoryOnlyAsLongAsSubmissionsAreKept() {
+        var now = Instant.now();
+        assertThat(reader.historySince(ws, mine, now.minus(Duration.ofDays(89))))
+                .isEqualTo(History.COMPLETE);
+        assertThat(reader.historySince(ws, mine, now.minus(Duration.ofDays(91))))
+                .isEqualTo(History.PARTIAL);
     }
 
     @Test

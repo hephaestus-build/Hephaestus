@@ -28,11 +28,11 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
     private static final int MAX_DAYS = 400;
 
     private static final Set<String> SEVERAL = Set.of("tool", "type", "status", "person", "repository", "project");
-    private static final Set<String> ONE = Set.of("of", "role", "stage", "from", "to", "measure", "q");
+    private static final Set<String> ONE = Set.of("of", "role", "stage", "from", "to", "measure", "event", "q");
     /** Agreed names that no read can answer yet. */
     private static final Set<String> UNANSWERED = Set.of("team");
     /** What a tool can say about its activity. The other keys are facts that only stored work has. */
-    private static final Set<String> OF_ACTIVITY = Set.of("of", "tool", "type", "person", "from", "to");
+    private static final Set<String> OF_ACTIVITY = Set.of("of", "tool", "type", "person", "from", "to", "event");
 
     private static final Set<String> OF_CHANGES = Set.of("draft", "changes", "failed", "review", "merge", "merged");
     private static final Map<String, Set<String>> VALUES = Map.of(
@@ -86,6 +86,7 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
         });
         if (has("from") != has("to")) throw new InvalidInputException("Give from and to together.");
         if (has("from") && !day("to").isAfter(day("from"))) throw new InvalidInputException("Choose a to after from.");
+        if (has("event") && !ofActivity()) throw new InvalidInputException("Give event only with of=activity.");
         if (ofActivity()) {
             if (!OF_ACTIVITY.containsAll(values.keySet()))
                 throw new InvalidInputException("Activity takes only the filters "

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -25,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService;
 import de.tum.cit.aet.hephaestus.work.people.PeopleService;
 import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader.History;
 import de.tum.cit.aet.hephaestus.work.workspace.MemberWorkSources;
 import java.time.Clock;
 import java.time.Instant;
@@ -61,7 +63,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkReads {
     private static final int MAX_SIZE = 50;
     private static final Set<String> COUNTED_BY = Set.of("type", "status", "person", "stage", "day", "week");
-    private static final Set<String> ACTIVITY_BY = Set.of("type", "person", "day", "week");
+    private static final Set<String> ACTIVITY_BY = Set.of("type", "person", "event", "day", "week");
     private static final Set<String> MEASURED_BY = Set.of("type");
     /** One of these must narrow a list: work of all tools and people is no list that anybody reads. */
     private static final Set<String> NARROWING =
@@ -75,6 +77,10 @@ public class WorkReads {
     private final MemberWorkSources sources;
     private final Clock clock;
 
+    static void requirePageSize(int size) {
+        if (size < 1 || size > MAX_SIZE) throw new InvalidInputException("Choose a page size from 1 to 50.");
+    }
+
     /** @param sort {@code -lastEventAt}, the default, or {@code openedAt} */
     public CursorPageDTO<WorkItemRowDTO> list(
             long workspaceId,
@@ -83,7 +89,7 @@ public class WorkReads {
             @Nullable String sort,
             @Nullable String cursor,
             int size) {
-        if (size < 1 || size > MAX_SIZE) throw new InvalidInputException("Choose a page size from 1 to 50.");
+        requirePageSize(size);
         if (sort != null && !Set.of("-lastEventAt", "openedAt").contains(sort))
             throw new InvalidInputException("Sort by -lastEventAt or by openedAt.");
         if (NARROWING.stream().noneMatch(query::has))
@@ -241,6 +247,11 @@ public class WorkReads {
             return answered.contains(type.tool())
                     && (!type.stored() || rows.offered(workspaceId, accountId, type.code()));
         });
+        var compared = new HashMap<IntegrationKind, Boolean>();
+        var since = start(earlier == null ? query : earlier);
+        Predicate<String> compares = key -> compared.computeIfAbsent(
+                types.require(key).tool(),
+                tool -> activity.historySince(workspaceId, accountId, tool, since) == History.COMPLETE);
         var shown = admitted.shown(
                 workspaceId,
                 act,
@@ -259,6 +270,8 @@ public class WorkReads {
                                 WorkActivity.items(Objects.requireNonNull(split.get(false))),
                                 query.text(),
                                 earlier == null
+                                                || !compares.test(
+                                                        query.all("type").getFirst())
                                         ? null
                                         : new WorkCountBeforeDTO(
                                                 WorkActivity.items(Objects.requireNonNull(split.get(true))),
@@ -266,15 +279,15 @@ public class WorkReads {
                         : null,
                 groups.stream()
                         .map(group -> {
-                            boolean numbered = counted
-                                    && knows.test(Objects.requireNonNullElseGet(
-                                            group.by().get("type"),
-                                            () -> query.all("type").getFirst()));
+                            var type = Objects.requireNonNullElseGet(
+                                    group.by().get("type"),
+                                    () -> counted ? query.all("type").getFirst() : "");
+                            boolean numbered = counted && knows.test(type);
                             return new WorkCountGroupDTO(
                                     group.by(),
                                     narrowed(query, group.by()).text(),
                                     numbered ? group.count() : null,
-                                    !numbered || earlier == null || group.before() == null
+                                    !numbered || earlier == null || group.before() == null || !compares.test(type)
                                             ? null
                                             : new WorkCountBeforeDTO(
                                                     group.before(),
@@ -282,6 +295,7 @@ public class WorkReads {
                                                             .text()),
                                     group.at(),
                                     numbered && !dated ? group.weeks() : null,
+                                    numbered && !dated ? group.days() : null,
                                     null,
                                     latest(shown, group.latest(), Latest::itemId, Latest::at, Latest::event),
                                     group.automated() ? true : null,
@@ -357,6 +371,7 @@ public class WorkReads {
                                     group.latest().isEmpty()
                                             ? null
                                             : group.latest().getFirst().at(),
+                                    null,
                                     null,
                                     // How long the work of one person waits is no number to show (ADR 0202 rule 3).
                                     query.has("person") || query.has("q") ? null : group.oldest(),
@@ -493,6 +508,12 @@ public class WorkReads {
         return query.with("from", from.minusDays(query.days()).toString()).with("to", from.toString());
     }
 
+    /** The history of a tool since the asked period, or since the equal one before. */
+    History history(long workspaceId, long accountId, IntegrationKind tool, WorkItemQuery query, boolean before) {
+        var earlier = before ? previous(query, false) : query;
+        return activity.historySince(workspaceId, accountId, tool, start(Objects.requireNonNull(earlier)));
+    }
+
     private static Instant start(WorkItemQuery query) {
         return query.day("from").atStartOfDay(ZoneOffset.UTC).toInstant();
     }
@@ -515,7 +536,9 @@ public class WorkReads {
     }
 
     private WorkActivity.Filter happened(long accountId, WorkItemQuery query) {
-        return new WorkActivity.Filter(types(query), persons(accountId, query));
+        var event = query.get("event");
+        return new WorkActivity.Filter(
+                types(query), persons(accountId, query), event == null ? null : types.requireMeasure(event));
     }
 
     private static @Nullable Set<String> persons(long accountId, WorkItemQuery query) {
@@ -555,6 +578,19 @@ public class WorkReads {
                 query.has("from") ? end(query) : null,
                 query.has("person") || query.has("q") || by.contains("person"),
                 query.changesOnly() || by.contains("stage"));
+    }
+
+    /** Whether zero can be said of this type: the reader may read such work somewhere. */
+    boolean offers(long workspaceId, long accountId, WorkTypes.Type type) {
+        return !type.stored() || rows.offered(workspaceId, accountId, type.code());
+    }
+
+    /** A person of the question whom this reader cannot see answers like one who is not there. */
+    void requireSeen(long workspaceId, long accountId, WorkItemQuery query) {
+        var asked = persons(accountId, query);
+        if (asked == null || asked.contains(PersonKeys.ofMember(accountId))) return;
+        if (!seen(workspaceId, accountId, asked))
+            throw new EntityNotFoundException("Person", String.join(",", query.all("person")));
     }
 
     /** Whether the reader may see one of these people. For the others an answer without work is not zero. */
