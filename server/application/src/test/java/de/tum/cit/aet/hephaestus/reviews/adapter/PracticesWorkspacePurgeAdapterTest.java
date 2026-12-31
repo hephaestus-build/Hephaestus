@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,5 +63,35 @@ class PracticesWorkspacePurgeAdapterTest extends BaseIntegrationTest {
                         .query(Boolean.class)
                         .single())
                 .isTrue();
+    }
+
+    @Test
+    @Transactional
+    void shouldDeleteARunningReviewAndKeepTheChargeOfItsOpenCall() {
+        long workspace = scenario.workspace().getId();
+        var review = data.activeReview(
+                scenario,
+                Objects.requireNonNull(scenario.account().getId()),
+                ReviewStatus.RUNNING,
+                Instant.now(),
+                null);
+        data.openRun(review);
+        var call = data.openCall(review);
+
+        purge.deleteWorkspaceData(workspace);
+
+        assertThat(jdbc.sql("SELECT count(*) FROM review WHERE workspace_id=:ws")
+                        .param("ws", workspace)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(jdbc.sql(
+                                "SELECT call_state,review_id,cost_bound_usd=0.25 AS bounded FROM llm_usage_event WHERE id=:id")
+                        .param("id", call)
+                        .query()
+                        .singleRow())
+                .containsEntry("call_state", "SETTLED")
+                .containsEntry("review_id", null)
+                .containsEntry("bounded", true);
     }
 }

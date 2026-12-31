@@ -210,9 +210,15 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     }
 
     @Test
-    void unknownCustodyIsUnavailable() {
+    void unknownCustodyAndAResultThatAnErasureHoldsAreUnavailable() {
         assertThat(authorization.authorized(
                         result.facts(), new HistoryCustody(false, false, List.of(), List.of(), List.of()), purpose))
+                .isFalse();
+        assertThat(authorization.authorized(result.facts(), receipt(List.of()), purpose))
+                .isTrue();
+        // The erasure already deleted the rows that name the people, so the custody names nobody.
+        when(removals.held(Removals.Held.RESULT, List.of(result.getId()))).thenReturn(Set.of(result.getId()));
+        assertThat(authorization.authorized(result.facts(), receipt(List.of()), purpose))
                 .isFalse();
     }
 
@@ -924,8 +930,10 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
 
         var admitted = authorization.permitsAll(1, facts(rows), purpose);
         var checks = authorization.checkAll(1, facts(rows), purpose);
-        // The reads of many rows read the items at once, not one by one.
+        // The reads of many rows read the items and the held results at once, not one by one.
         verify(items, never()).find(eq(1L), anyLong());
+        verify(removals, times(2)).held(eq(Removals.Held.RESULT), argThat(ids -> ids.size() > 1));
+        verify(removals, never()).held(eq(Removals.Held.RESULT), argThat(ids -> ids.size() == 1));
 
         assertThat(admitted)
                 .isEqualTo(rows.stream()
@@ -974,6 +982,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         private final Map<UUID, ReviewItem> retained = new HashMap<>();
         final Result permitted = row(2, custody(List.of(copy("native-7")), List.of(9L)));
         final Result alsoPermitted = row(2, custody(List.of(copy("native-7")), List.of(9L)));
+        final Result heldByAnErasure = row(2, custody(List.of(copy("native-7")), List.of(9L)));
         final Result personSuppressed = row(2, custody(List.of(copy("native-8")), List.of()));
         final Result accountSuppressed = row(2, custody(List.of(copy("native-9")), List.of()));
         final Result quotesNoAi = row(2, custody(List.of(copy("native-10")), List.of()));
@@ -1016,6 +1025,12 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
             owner("native-12", 12, Account.Status.DELETING, AiChoice.CLOUD);
             Mockito.lenient().when(removals.isRemoved(8, "native-8", null)).thenReturn(true);
             Mockito.lenient().when(removals.removedAccounts(Set.of(9L))).thenReturn(Set.of(9L));
+            Mockito.lenient()
+                    .when(removals.held(eq(Removals.Held.RESULT), any()))
+                    .thenAnswer(call -> {
+                        Collection<UUID> ids = call.getArgument(1);
+                        return ids.contains(heldByAnErasure.getId()) ? Set.of(heldByAnErasure.getId()) : Set.of();
+                    });
             // Custody is retained on each row's assignment, in whichever workspace the row is read.
             Mockito.lenient()
                     .when(assignments.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
@@ -1036,6 +1051,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
             return List.of(
                     permitted,
                     alsoPermitted,
+                    heldByAnErasure,
                     personSuppressed,
                     accountSuppressed,
                     quotesNoAi,

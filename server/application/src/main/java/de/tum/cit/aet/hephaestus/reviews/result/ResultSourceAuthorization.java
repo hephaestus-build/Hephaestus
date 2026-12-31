@@ -113,6 +113,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             SourceReadAudience audience,
             Lookups lookups) {
         if (!facts.complete()) return false;
+        if (lookups.held(result.id())) return false;
         if (!ResultWorkRefusals.developerPermits(result, audience, lookups)) return false;
         if (!sourceAuthorized(result, facts, purpose, audience, lookups)) return false;
         return custodyAuthorized(
@@ -276,6 +277,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         private final Map<Long, Boolean> partlyErased = new HashMap<>();
         private final Map<Long, Optional<People.AccountView>> accounts = new HashMap<>();
         private final Map<Long, Boolean> suppressedAccounts = new HashMap<>();
+        private final Map<UUID, Boolean> heldResults = new HashMap<>();
         private final Map<UUID, Boolean> erasedHistory = new HashMap<>();
         private final Map<PersonKey, Boolean> suppressedPeople = new HashMap<>();
         private final Map<PersonKey, Optional<Optional<Long>>> owners = new HashMap<>();
@@ -293,8 +295,9 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         private final Map<ReviewItem.Id, Optional<HistoryCustody>> storedCustody = new HashMap<>();
         private final Map<UUID, List<EvidenceRepository.ProblemQuote>> problemQuotes = new HashMap<>();
         // Registered by prefetchChecks and read in one batch at the first check that asks for one of them, so a read
-        // whose checks never reach an item reads none.
+        // whose checks never reach an item or a held result reads none.
         private final Set<Long> pendingItems = new LinkedHashSet<>();
+        private final Set<UUID> pendingResults = new LinkedHashSet<>();
         private long pendingWorkspace;
 
         /**
@@ -334,7 +337,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
 
         /**
          * Registers what the checks of {@code owned} may ask and this read has not seen: the rows' practice versions, their
-         * work items and those items' parents. The first check that asks for one reads all of its kind in chunked
+         * work items and those items' parents, and whether an active erasure holds each row. The first check that asks for one reads all of its kind in chunked
          * collection queries. An item that a read does not return is kept as absent, as its single lookup finds it.
          */
         void prefetchChecks(long workspaceId, List<ResultFacts> owned) {
@@ -348,6 +351,10 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     .map(ResultFacts::itemId)
                     .filter(id -> !items.containsKey(id))
                     .forEach(pendingItems::add);
+            owned.stream()
+                    .map(ResultFacts::id)
+                    .filter(id -> !heldResults.containsKey(id))
+                    .forEach(pendingResults::add);
         }
 
         /** Reads the practice versions that prefetchChecks registered in the same batch as this one. */
@@ -584,6 +591,23 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         boolean erasedHistory(ResultFacts result) {
             prefetchErasedHistory(result.workspaceId(), List.of(result));
             return Boolean.TRUE.equals(erasedHistory.get(result.id()));
+        }
+
+        /**
+         * Whether an active erasure froze the result. It deletes the rows that name whose words the result copied before
+         * it deletes the result, so the check of those people alone would open the result in between (#5223).
+         */
+        boolean held(UUID result) {
+            if (!heldResults.containsKey(result)) {
+                pendingResults.add(result);
+                var unread = List.copyOf(pendingResults);
+                pendingResults.clear();
+                for (var chunk : chunks(unread)) {
+                    var held = removals.held(Removals.Held.RESULT, chunk);
+                    chunk.forEach(id -> heldResults.put(id, held.contains(id)));
+                }
+            }
+            return Boolean.TRUE.equals(heldResults.get(result));
         }
 
         boolean personSuppressed(PersonKey person) {
