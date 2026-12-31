@@ -144,6 +144,9 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 	"Only a contribution that a test judged has an expected answer of its own.": ["account", "role"],
 };
 
+/** The evidence of the stored runs is gone. So a run has no events, and each step and target answers the same. */
+const NO_CONTROL = ["get_run_evidence id", "get_run_step path", "list_run_events run"];
+
 function kindOf(tool: Operation, input: Input): string | undefined {
 	const last = input.name.split(".").at(-1) ?? "";
 	const names = [`${tool.name} ${last}`, tool.name, last];
@@ -441,6 +444,6 @@ void test("an AI client stays in its workspace", async (t) => {
 				same.push(`${one.operation.name} ${one.input.name}`);
 			}
 		}
-		assert.deepEqual(same, []);
+		assert.deepEqual(same.toSorted(), NO_CONTROL);
 	});
 });

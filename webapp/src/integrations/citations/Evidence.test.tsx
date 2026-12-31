@@ -9,13 +9,8 @@ import { PartOnly, ReviewedItem } from "./evidence-scope";
 import { EvidenceExcerpt } from "./EvidenceFrame";
 import { FindingTarget, FindingTargets } from "./FindingTarget";
 import { conversation, diff, discussion, feedback, header, messages, passage } from "./fixtures";
-import {
-	BoardEvidenceReaderContext,
-	EvidenceReaderContext,
-	type BoardReaderProps,
-	type OwnReaderProps,
-} from "./readers";
-import { BoardResultEvidence, ResultEvidence, ReviewedPassages } from "./ResultEvidence";
+import { EvidenceReaderContext, type OwnReaderProps } from "./readers";
+import { ResultEvidence, ReviewedPassages } from "./ResultEvidence";
 import { RunEvidence, TrialEvidence } from "./StoredPassage";
 
 afterEach(cleanup);
@@ -179,20 +174,11 @@ describe("the passages that a result cites", () => {
 	});
 });
 
-function PassageReader({ children }: BoardReaderProps) {
-	return children(ready(passage));
-}
-
 const exampleRead = (resultId: string) => ({ resultId, locator: { piece: "EXAMPLE" as const } });
 
 describe("evidence that only the developer may read", () => {
 	it("reads nothing outside a workspace", () => {
-		const view = render(
-			<>
-				<ResultEvidence resultId="r" locator={{ piece: "HEADER" }} />
-				<BoardResultEvidence boardKey="b" reviewId="v" resultId="r" index={0} />
-			</>,
-		);
+		const view = render(<ResultEvidence resultId="r" locator={{ piece: "HEADER" }} />);
 		expect(view.container.textContent).toBe("");
 	});
 
@@ -205,18 +191,6 @@ describe("evidence that only the developer may read", () => {
 	])("opens %o and says when the answer is not that", async (locator, label) => {
 		withReader(<ResultEvidence resultId="r" locator={locator} />, () => ({ kind: "UNAVAILABLE" }));
 		await userEvent.click(screen.getByRole("button", { name: label }));
-		await screen.findByText("This evidence isn’t available.");
-	});
-
-	it("reads a board selection only as a section", async () => {
-		render(
-			<BoardEvidenceReaderContext
-				value={{ workspaceSlug: "acme", reader: "ada", auth: () => "token", Reader: PassageReader }}
-			>
-				<BoardResultEvidence boardKey="b" reviewId="v" resultId="r" index={0} />
-			</BoardEvidenceReaderContext>,
-		);
-		await userEvent.click(screen.getByRole("button", { name: "Show board selection 1" }));
 		await screen.findByText("This evidence isn’t available.");
 	});
 
