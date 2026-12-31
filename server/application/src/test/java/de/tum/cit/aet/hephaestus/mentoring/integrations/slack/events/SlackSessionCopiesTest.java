@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
@@ -28,6 +29,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -145,6 +147,37 @@ class SlackSessionCopiesTest extends BaseUnitTest {
         channelErasure.replay(7L, "C1", ERASED, THROUGH, true);
 
         verify(mentors).forgetLooks(7L, ACTIVE, THROUGH);
+    }
+
+    /** Slack's deletion time can precede an activation that Hephaestus recorded before the event arrived. */
+    @Test
+    void shouldEndTheLooksOfAnActivationAfterSlackDeletedTheChannelAndRepeatThemAfterARestore() {
+        Instant activated = ERASED.plusSeconds(60);
+        history(event(ConsentState.PENDING, ACTIVE), event(ConsentState.ACTIVE, activated));
+        when(mentors.forgetLooks(7L, activated)).thenReturn(THROUGH);
+
+        channelErasure.erase(7L, "C1", ERASED);
+        verify(mentors).forgetLooks(7L, activated);
+        channelErasure.replay(
+                7L,
+                "C1",
+                (Instant) Objects.requireNonNull(recorded.get("erasedAt")),
+                (Instant) Objects.requireNonNull(recorded.get("copiesErasedThrough")),
+                (Boolean) recorded.get("collected"));
+
+        verify(mentors).forgetLooks(7L, activated, THROUGH);
+    }
+
+    /** An entry without the decision has only the erasure time as a safe cutoff. */
+    @Test
+    void shouldEndOnlyTheLooksUpToTheErasureWhenTheEntryDoesNotSayWhetherTheChannelWasCollected() {
+        history(event(ConsentState.ACTIVE, ACTIVE));
+        channelErasure.replay(7L, "C1", ERASED, ERASED, null);
+        verify(mentors).forgetLooks(7L, ACTIVE, ERASED);
+
+        history(event(ConsentState.PENDING, ACTIVE), event(ConsentState.ACTIVE, ERASED.plusSeconds(60)));
+        channelErasure.replay(7L, "C1", ERASED, ERASED, null);
+        verifyNoMoreInteractions(mentors);
     }
 
     @Test
