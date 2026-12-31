@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -265,6 +266,8 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
                         Long.class,
                         workspace.getId()))
                 .isEqualTo(1L);
+        // The second request repeated the choice.
+        AuditedRequestCheck.acceptUnchanged(ConnectionRepositoryController.class, "updateConnectionRepository");
 
         act(connectionId, "{\"acting\": true}").expectStatus().isOk().expectBody(Void.class);
         expectActing(connectionId, true, List.of("end"));
