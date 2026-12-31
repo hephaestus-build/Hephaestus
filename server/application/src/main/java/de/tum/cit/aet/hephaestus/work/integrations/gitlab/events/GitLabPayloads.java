@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.events;
 
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Note;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabel;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -24,6 +27,33 @@ public final class GitLabPayloads {
                 note.getUpdatedAt(),
                 note.getWork().getId(),
                 note.getWork().getProject().getId());
+    }
+
+    /** An issue, in the general words of the events. */
+    public static ScmEventPayload.IssueData issue(GitLabIssue issue) {
+        boolean closed = issue.getState() == GitLabIssue.State.CLOSED;
+        GitLabMilestone milestone = issue.getMilestone();
+        return new ScmEventPayload.IssueData(
+                issue.getId(),
+                issue.getIid(),
+                Objects.requireNonNullElse(issue.getTitle(), ""),
+                issue.getDescription(),
+                closed ? Issue.State.CLOSED : Issue.State.OPEN,
+                !closed ? null : issue.isClosedAsDuplicate() ? "DUPLICATE" : "COMPLETED",
+                issue.getWebUrl(),
+                false,
+                issue.getProject().ref(),
+                id(issue.getAuthor()),
+                issue.getType(),
+                milestone == null ? null : milestone.getTitle(),
+                issue.getLabels().stream().map(GitLabLabel::getName).toList(),
+                issue.getAssignees().stream()
+                        .map(User::getLogin)
+                        .filter(Objects::nonNull)
+                        .toList(),
+                issue.getCreatedAt(),
+                issue.getUpdatedAt(),
+                issue.getClosedAt());
     }
 
     /** A merge request, in the general words of the events. GitLab's "locked" is a merge request that is still open. */
