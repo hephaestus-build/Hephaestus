@@ -159,7 +159,7 @@ public final class CalibrationDTO {
             @Schema(requiredMode = RequiredMode.REQUIRED) boolean changedByYou,
             @Schema(requiredMode = RequiredMode.REQUIRED) Instant changedAt) {}
 
-    /** @param state saved, or conflict with the expectation that another admin wrote first */
+    /** @param state saved, or conflict with the expectation that was saved first */
     public record ExpectationSavedDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) String state,
             @Nullable ExpectationDTO expectation) {}

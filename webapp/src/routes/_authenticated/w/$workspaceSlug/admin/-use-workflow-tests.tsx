@@ -386,7 +386,6 @@ export function useWorkflowTests({
 							formKey={`${entry.id}~${read?.revision ?? 0}`}
 							form={{
 								answer: answerOf(read),
-								sharedWithAdmins: false,
 								conflict: held ? answerOf(held.theirs) : undefined,
 								pending: decide.isPending,
 								error: decide.isError ? "We could not save the expected answer." : undefined,
@@ -399,7 +398,7 @@ export function useWorkflowTests({
 										read,
 										revision: held ? held.theirs.revision : (read?.revision ?? 0),
 									}),
-								onUseTheirs: held
+								onUseSaved: held
 									? () => {
 											setWritten({ level: entry.id, expectation: held.theirs });
 											setConflict(undefined);
