@@ -1054,14 +1054,15 @@ UPDATE item i SET removed_at = coalesce(i.removed_at, now()) FROM pull_request_r
 WHERE i.kind = 'scm.pull_request_review' AND i.source_id = r.id AND NOT EXISTS (SELECT FROM gitlab.approval a WHERE a.id = r.id);
 -- A discussion gets a new id: the old reviews and the old threads had a sequence each, so one id can name both, and both are read as a review.
 -- An approval keeps its id, because an item can name it. Nothing stored names a thread by its id, except its comments, which follow below.
-CREATE TEMPORARY TABLE moved_thread ON COMMIT DROP AS
+-- The owner of the database may not create temporary tables.
+CREATE TABLE gitlab.moved_thread AS
 SELECT o.id AS was, nextval('public.tool_row_id_seq') AS id
 FROM (SELECT t.id FROM pull_request_review_thread t JOIN gitlab.merge_request g ON g.id = t.pull_request_id ORDER BY t.id) o;
-ALTER TABLE moved_thread ADD PRIMARY KEY (was);
-ANALYZE moved_thread;
+ALTER TABLE gitlab.moved_thread ADD PRIMARY KEY (was);
+ANALYZE gitlab.moved_thread;
 INSERT INTO gitlab.discussion (id, provider_id, native_id, merge_request_id, resolved, resolved_by_id, resolved_at, resolution_changed_at, created_at, updated_at)
 SELECT n.id, t.provider_id, t.node_id, t.pull_request_id, t.state = 'RESOLVED', t.resolved_by_id, t.resolved_at, t.resolution_changed_at, t.created_at, t.updated_at
-FROM pull_request_review_thread t JOIN moved_thread n ON n.was = t.id;
+FROM pull_request_review_thread t JOIN gitlab.moved_thread n ON n.was = t.id;
 -- Until 1.0.0-rc.31 an edit could store the editor as the author of a note. No stored row says who wrote it, so an edited note
 -- comes without author and words, and the next sync reads it again. Its erasure mark is copied, never set here.
 -- A comment keeps its id. A comment on a line gets a new one, because its old id can also be the id of a comment.
@@ -1078,13 +1079,14 @@ SELECT c.provider_id, c.native_id, t.merge_request_id, t.id, CASE WHEN c.updated
     CASE WHEN c.updated_at = c.created_at AND o.same IS NOT FALSE THEN c.body END, c.html_url, c.commit_id, CASE WHEN c.side = 'LEFT' THEN c.path END,
     CASE WHEN c.side IS DISTINCT FROM 'LEFT' THEN c.path END, CASE WHEN c.side = 'LEFT' THEN c.line END, CASE WHEN c.side IS DISTINCT FROM 'LEFT' THEN c.line END,
     c.authored_text_erased OR coalesce(o.erased, false), c.created_at, c.updated_at
-FROM pull_request_review_comment c JOIN moved_thread n ON n.was = c.thread_id JOIN gitlab.discussion t ON t.id = n.id
+FROM pull_request_review_comment c JOIN gitlab.moved_thread n ON n.was = c.thread_id JOIN gitlab.discussion t ON t.id = n.id
 -- The other copy of a note that both old tables hold. An erasure that reached one copy holds for the note. Two copies that differ in author, words or time
 -- prove neither, so the note comes without author and words, and the next read brings them.
 LEFT JOIN LATERAL (SELECT bool_or(o.authored_text_erased) AS erased,
         bool_and((o.author_id, o.body, o.created_at, o.updated_at) IS NOT DISTINCT FROM (c.author_id, c.body, c.created_at, c.updated_at)) AS same
     FROM issue_comment o WHERE o.provider_id = c.provider_id AND o.native_id = c.native_id) o ON true
 ORDER BY c.id;
+DROP TABLE gitlab.moved_thread;
 INSERT INTO gitlab.deleted_item SELECT d.repository_id, CASE WHEN d.kind IN ('COMMENT', 'REVIEW_COMMENT') THEN 'NOTE' ELSE d.kind END, d.native_id
 FROM deleted_item d JOIN gitlab.project g ON g.id = d.repository_id ON CONFLICT DO NOTHING;
 -- By name, in the order of the old table: both have the same columns, some with a new name.
