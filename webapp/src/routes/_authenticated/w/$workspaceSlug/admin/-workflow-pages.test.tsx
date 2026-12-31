@@ -313,6 +313,9 @@ function commentPage(answer: () => Response, canDecide = true) {
 		http.get("*/workspaces/acme/practices/reviews/:id", () =>
 			HttpResponse.json({ ...review, runs: [summary], outcomes: [] }),
 		),
+		http.post("*/workspaces/acme/calibration/workflow", () =>
+			HttpResponse.json({ ...view, graph, version: "420" }),
+		),
 		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/practices/items/:item/feedback-plan", () =>
 			HttpResponse.json({ n: 1, entries: [unconfirmed], canDecide }),
@@ -391,6 +394,9 @@ it("shows nothing about the comments to a reader who may not see them", async ()
 	server.use(
 		http.get("*/workspaces/acme/practices/reviews/:id", () =>
 			HttpResponse.json({ ...review, runs: [summary], outcomes: [] }),
+		),
+		http.post("*/workspaces/acme/calibration/workflow", () =>
+			HttpResponse.json({ ...view, graph, version: "420" }),
 		),
 		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/practices/items/:item/feedback-plan", () => {
