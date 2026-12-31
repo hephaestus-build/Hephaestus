@@ -71,6 +71,7 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         private final User outsider = member("outsider", WorkspaceRole.MEMBER);
         private final User admin = member("admin", WorkspaceRole.ADMIN);
         private final long account = signedIn(reader);
+        private final long organization;
         private final long course;
         private final long inside;
         private final long secret;
@@ -82,7 +83,7 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         private OnGitHub() {
             connectActivitySource(workspace, ensureGitHubProvider());
             connection = WorkspaceTestFixtures.sourceId(space);
-            long organization = rows.gitHubOrganization(space, connection, provider, "work-teams");
+            organization = rows.gitHubOrganization(space, connection, provider, "work-teams");
             course = rows.gitHubTeam(organization, null, "course", "VISIBLE");
             inside = rows.gitHubTeam(organization, course, "inside", "VISIBLE");
             secret = rows.gitHubTeam(organization, null, "secret", "SECRET");
@@ -124,7 +125,8 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     "team=" + github.inside,
                     "team=" + github.secret,
                     "team=" + github.course + "&repository=" + github.library,
-                    "group=" + github.course)) likeNoTeam(github.account, base + nothing);
+                    "group=" + github.course,
+                    "group=" + github.organization)) likeNoTeam(github.account, base + nothing);
         }
 
         jdbc.update("DELETE FROM github.team_member WHERE user_id = ?", github.reader.getId());
