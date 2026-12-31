@@ -150,7 +150,12 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private static final Set<String> CONTENT_ROUTES = Set.of(W + "/work/items/{itemId}", BOARD_PAGE);
 
     private static final Set<String> WORK_ROUTES = Set.of(
-            W + "/work/items", W + "/work/items/{itemId}", W + "/work/counts", W + "/work/figma/boards", BOARD_PAGE);
+            W + "/work/items",
+            W + "/work/items/{itemId}",
+            W + "/work/counts",
+            W + "/work/overview",
+            W + "/work/figma/boards",
+            BOARD_PAGE);
     /** These reads refuse a request without a question. Lists and counts ask for boards; a duration has no board type. */
     private static final Map<String, String> QUESTIONS = Map.of(
             W + "/work/items",
@@ -346,7 +351,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     W + "/mentor/notes",
                     "The caller's own Mentor session, addressed by their account. No session runs here."),
-            Map.entry(W + "/work/overview", "WorkOverviewDTO: counts of work by type, status and day; no title."),
             Map.entry(W + "/work/durations", "WorkDurationsDTO: numbers and times of repository work."),
             Map.entry(
                     W + "/work/figma/insights",
@@ -374,10 +378,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     W + "/practices/items/{itemId}/feedback-plan",
                     "Refuses a board: a plan is for work that takes comments. FeedbackPlansTest covers who reads one."),
-            Map.entry(W + "/work/sources", "Tool names for the current member."),
-            Map.entry(W + "/work/activity/summary", "Daily event counts by source and action."),
-            Map.entry(W + "/activity/me/by-source", "Personal activity and open work by source."),
-            Map.entry(W + "/activity/by-source", "Contributors and their activity counts by source."),
             Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
             Map.entry(W + "/people", "Workspace members and linked accounts."),
