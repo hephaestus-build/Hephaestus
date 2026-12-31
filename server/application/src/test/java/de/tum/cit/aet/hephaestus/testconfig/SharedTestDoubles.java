@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilitiesDTO;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilityProbe;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ToolChoiceTestError;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.credential.GitLabTokenRotationClient;
@@ -30,9 +31,49 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.test.context.bean.override.mockito.MockReset;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.web.client.ResourceAccessException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 @TestConfiguration(proxyBeanMethods = false)
 public class SharedTestDoubles {
+    /**
+     * The agent runtime of the test server. A test says what the runtime answers, until the test ends. Without that,
+     * the runtime holds nothing: it takes a text run, it knows no run that a caller stops or erases, and it answers no
+     * other call. A context that imports only this class has the runtime and no other double.
+     */
+    @TestConfiguration(proxyBeanMethods = false)
+    public static class AgentRuntime {
+        // The suite that runs against a real runtime sets the property and keeps the real client.
+        @Bean
+        @Primary
+        @ConditionalOnProperty(name = "hephaestus.review.test", havingValue = "false", matchIfMissing = true)
+        RuntimeClient scriptedRuntime() {
+            return mock(RuntimeClient.class, MockReset.after().defaultAnswer(call -> switch (call.getMethod()
+                    .getName()) {
+                case "startText" -> runtimeState("queued");
+                case "control", "eraseText" -> runtimeState("absent");
+                default -> {
+                    if (call.getMethod().getDeclaringClass() == RuntimeClient.class)
+                        throw new ResourceAccessException("No test said what the runtime answers");
+                    yield RETURNS_DEFAULTS.answer(call);
+                }
+            }));
+        }
+    }
+
+    /** The answer of the runtime that took a request. */
+    public static JsonNode runtimeState(String state) {
+        var reply = JsonNodeFactory.instance.objectNode().put("ok", true);
+        reply.putObject("value").put("state", state);
+        return reply;
+    }
+
+    /** The answer of the runtime that refused a request. */
+    public static JsonNode runtimeRefusal(String reason) {
+        return JsonNodeFactory.instance.objectNode().put("ok", false).put("reason", reason);
+    }
+
     @Bean
     @Primary
     @ConditionalOnProperty("hephaestus.review.test")
@@ -74,10 +115,10 @@ public class SharedTestDoubles {
         });
     }
 
-    /** No review starts, as on a server without an agent runtime. A test that needs a start says so, until it ends. */
+    /** No review starts, although the test server has an agent runtime. A test that needs a start says so, until it ends. */
     @Bean
     @Primary
-    ReviewStarts reviewStartsWithoutAgentRuntime() {
+    ReviewStarts noReviewStarts() {
         return mock(ReviewStarts.class, MockReset.after());
     }
 

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.evidence;
+package de.tum.cit.aet.hephaestus.platform.security;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;

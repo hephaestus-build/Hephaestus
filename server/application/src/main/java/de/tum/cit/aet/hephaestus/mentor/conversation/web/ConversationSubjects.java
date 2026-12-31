@@ -32,7 +32,7 @@ class ConversationSubjects {
         long item;
         try {
             item = Long.parseLong(subject.itemId());
-        } catch (NumberFormatException tooLarge) {
+        } catch (NumberFormatException _) {
             throw unavailable();
         }
         if (work.shown(workspace, PersonAct.fromPrincipal(), List.of(item)).isEmpty()) throw unavailable();

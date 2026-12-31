@@ -1,5 +1,6 @@
-package de.tum.cit.aet.hephaestus.actions.spi;
+package de.tum.cit.aet.hephaestus.mentor.spi;
 
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
 import java.util.List;
-import java.util.Optional;
 
 /** Facts of monitors that need no monitor row. */
 public interface RepositoryMonitorQuery {
@@ -12,9 +11,6 @@ public interface RepositoryMonitorQuery {
 
     /** The workspaces that monitor a repository with exactly this name, in any state. */
     List<Long> workspacesMonitoringPath(String nameWithOwner);
-
-    /** The present path of a repository that the workspace monitors through this connection, by the provider's own ID. */
-    Optional<String> monitoredPath(long workspaceId, long connectionId, long nativeId);
 
     /** The workspace's monitored repositories that the provider has not reported as missing. */
     List<MonitoredRepository> available(long workspaceId, long connectionId);

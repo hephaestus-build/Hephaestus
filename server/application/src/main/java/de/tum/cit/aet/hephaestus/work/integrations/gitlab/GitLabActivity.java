@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -134,7 +133,8 @@ class GitLabActivity {
         var author = identities
                 .accountFor(identity)
                 .flatMap(people::find)
-                .filter(person -> person.active() && person.aiChoice() == AiChoice.CLOUD && person.aiChoiceAt() != null)
+                // The AI choice of the author is in the rule above. Which model may read the work is the model route's.
+                .filter(People.AccountView::active)
                 .orElse(null);
         if (author == null
                 || removals.isRemoved(identity.providerId(), identity.subject(), null)
