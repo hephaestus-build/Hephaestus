@@ -563,7 +563,10 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 				assert.deepEqual(await kept(run), { kept: true, applied: 0 });
 
 				run.store.state.stopAfter = Number.POSITIVE_INFINITY;
-				const moved = { code: 0, report: { owners: 3, records: 20 } };
+				const moved = {
+					code: 0,
+					report: { owners: 3, records: 20, slackQuestionsWithoutPlace: 0 },
+				};
 				assert.deepEqual(await run.convert("--transfer-conversations"), moved);
 				const second = await run.query(receipts);
 				assert.equal(second.length, first.length + 1);
@@ -598,7 +601,7 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 					// An operator who repeats the two steps after the drop finds nothing to do.
 					assert.deepEqual(await run.convert("--transfer-conversations"), {
 						code: 0,
-						report: { owners: 0, records: 0 },
+						report: { owners: 0, records: 0, slackQuestionsWithoutPlace: 0 },
 					});
 					assert.deepEqual(await run.convert("--verify"), {
 						code: 0,
@@ -629,6 +632,49 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 					assert.ok(!sent.includes("INVENTED-PAYLOAD-MUST-NOT-ARRIVE"));
 					assert.ok(!sent.includes("weekly_digest.json"));
 					assert.ok(sent.includes("Weekly digest for 30 November."));
+				} finally {
+					await run.close();
+				}
+			},
+		),
+		t.test(
+			"an early question from Slack takes the direct message of its main conversation",
+			async () => {
+				const run = await scenario("slack");
+				try {
+					// Beside the seeded question without a place: one in a channel that is no direct message, and two with one time.
+					await run.query(`SET session_replication_role = replica;
+					INSERT INTO conversation_entry (id, conversation_id, workspace_id, account_id, created_at, kind, surface, seq, text,
+						search_text, slack_ts, slack_post_team_id, slack_post_channel_id)
+					SELECT ('00000000-0000-4000-8000-0000000098f' || q.n)::uuid, '${id("a3")}', 9801, 9812, '2026-12-05T10:00:00Z', 'USER', 'SLACK',
+						10 + q.n, 'Invented.', 'Invented.', q.native, q.team, q.channel
+					FROM (VALUES (1, '1700000000.000300', 'T0INVENTED', 'C0INVENTED'), (2, '1700000000.000400', NULL, NULL),
+						(3, '1700000000.000400', NULL, NULL)) q(n, native, team, channel);
+					RESET session_replication_role`);
+					await run.migrate();
+					assert.deepEqual(await run.convert("--transfer-conversations"), {
+						code: 0,
+						report: { owners: 3, records: 23, slackQuestionsWithoutPlace: 3 },
+					});
+					const sent = run.store.stores.get("mentor:9801/9812")?.rows ?? [];
+					assert.deepEqual(
+						sent
+							.filter((row) => row.type === "entry" && row.kind === "USER")
+							.map((row) => (row.type === "entry" ? [row.native, row.team, row.channel] : [])),
+						[
+							["1700000000.000100", "T0INVENTED", "D0INVENTED"],
+							["1700000000.000300", "T0INVENTED", "C0INVENTED"],
+							["1700000000.000400", null, null],
+							["1700000000.000400", null, null],
+						],
+					);
+					// The answer keeps what it recorded itself.
+					assert.deepEqual(
+						sent
+							.filter((row) => row.type === "entry" && row.kind === "ANSWER")
+							.map((row) => (row.type === "entry" ? [row.native, row.team, row.channel] : [])),
+						[["1700000000.000200", null, null]],
+					);
 				} finally {
 					await run.close();
 				}
@@ -1243,7 +1289,7 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 				assert.equal(await applied(run), 1);
 				assert.deepEqual(await run.convert("--transfer-conversations"), {
 					code: 0,
-					report: { owners: 0, records: 0 },
+					report: { owners: 0, records: 0, slackQuestionsWithoutPlace: 0 },
 				});
 				assert.deepEqual(await run.convert("--verify"), {
 					code: 0,
