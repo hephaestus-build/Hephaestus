@@ -11,7 +11,8 @@ import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/component
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import { byProvider, useWorkGlyph } from "@/integrations/registry";
+import { useWorkGlyph } from "@/integrations/artwork";
+import { byProvider } from "@/integrations/registry";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 

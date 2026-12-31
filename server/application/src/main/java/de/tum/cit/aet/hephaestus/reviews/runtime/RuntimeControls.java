@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
-import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.WorkspaceTextErasures;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.ai.runtime.WorkspaceTextErasures;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;

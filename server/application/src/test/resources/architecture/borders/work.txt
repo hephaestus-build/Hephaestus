@@ -10,10 +10,10 @@ Connections LockedConnection
 Connections RecordedConnection
 Connections RecordedConnections
 Connections SyncConnections
-Mentor ConversationContextFence
-Mentor SlackChannelMessageHandler
-Mentor SlackIngestService
-Mentor SlackMessageService
-Mentor SlackParticipantConsentGate
-Mentor SlackPersonalContextGrantRepository
-Mentor SlackSendException
+Mentoring ConversationContextFence
+Mentoring SlackChannelMessageHandler
+Mentoring SlackIngestService
+Mentoring SlackMessageService
+Mentoring SlackParticipantConsentGate
+Mentoring SlackPersonalContextGrantRepository
+Mentoring SlackSendException

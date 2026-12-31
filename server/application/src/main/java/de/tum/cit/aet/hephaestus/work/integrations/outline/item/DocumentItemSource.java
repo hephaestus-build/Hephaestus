@@ -91,7 +91,8 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
 
     @Override
     public boolean supports(ItemRef item) {
-        return IntegrationKind.OUTLINE.name().equals(item.sourceTool())
+        return item.connectionId() != null
+                && IntegrationKind.OUTLINE.name().equals(item.sourceTool())
                 && OutlineDocumentPermission.READS
                         .shape(item, ItemReadRule.Kind.DOCUMENT)
                         .isEmpty();

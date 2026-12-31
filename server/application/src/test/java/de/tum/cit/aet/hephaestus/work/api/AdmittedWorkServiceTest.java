@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -419,7 +420,11 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                         new Entry(withdrawn.ref(), null, List.of(latest))));
         when(reader.preview(eq(4L), eq(9L), anyList()))
                 .thenReturn(Map.of(10L, preview(7), 9L, preview(7), 8L, preview(7)));
-        when(index.current(4, person, List.of(9L, 8L))).thenReturn(Map.of(9L, visible));
+        when(index.current(
+                        eq(4L),
+                        eq(person),
+                        argThat(ids -> ids != null && Set.copyOf(ids).equals(Set.of(8L, 9L)))))
+                .thenReturn(Map.of(9L, visible));
         var service = new SourceActivityService(
                 mock(ActivityTeamAccess.class), List.of(source), List.of(), index, work, admission, Clock.systemUTC());
         assertThat(service.summary(4, person, new Filters(range, false, null))

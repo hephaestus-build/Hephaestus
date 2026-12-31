@@ -72,10 +72,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSupport;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;

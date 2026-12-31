@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.aimodels.runtime.DeletedReviewCalls;
+import de.tum.cit.aet.hephaestus.ai.runtime.DeletedReviewCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeControls;

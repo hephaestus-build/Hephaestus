@@ -55,7 +55,7 @@ export const PERIOD_SEARCH_KEYS = ["range", "from", "to"] as const;
 export const WORK_SEARCH_DEFAULTS = periodSearchSchema.parse({});
 
 /** What the table of Work groups its rows by, as the address and the counts read name it. */
-export const WORK_GROUPS = ["type", "week", "status"] as const;
+export const WORK_GROUPS = ["type", "week", "status", "person"] as const;
 
 export type WorkGroup = (typeof WORK_GROUPS)[number];
 

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
-import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures;
-import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.FeedbackRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures;
+import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.FeedbackRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchRows.ItemRow;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;

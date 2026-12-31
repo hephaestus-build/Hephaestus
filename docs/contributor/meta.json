@@ -38,7 +38,7 @@
 		"conversation-core",
 		"ingest-durability",
 		"transactions",
-		"delivery",
+		"actions",
 		"outbox",
 		"lifecycles",
 		"workspace-context",

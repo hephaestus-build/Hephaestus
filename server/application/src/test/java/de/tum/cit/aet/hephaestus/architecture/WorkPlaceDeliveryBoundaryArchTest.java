@@ -26,10 +26,10 @@ import de.tum.cit.aet.hephaestus.actions.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryReceipt;
-import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackNotice;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackNoticeActions;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackSendQueue;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNotice;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
@@ -62,13 +62,13 @@ import org.junit.jupiter.api.Test;
  * Only the owners in {@link #LEARNER_ACTIONS} name an outbox action that posts learner-visible text on Slack.
  */
 class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
-    private static final String MENTOR = BASE_PACKAGE + ".mentor.";
+    private static final String MENTOR = BASE_PACKAGE + ".mentoring.";
 
     private static final String CORE_ACTION = BASE_PACKAGE + ".actions.action.";
-    private static final String DELIVERY = BASE_PACKAGE + ".mentor.feedback.";
+    private static final String DELIVERY = BASE_PACKAGE + ".mentoring.feedback.";
     private static final String DELIVERY_ADAPTER = BASE_PACKAGE + ".actions.adapter.";
 
-    private static final String SLACK = BASE_PACKAGE + ".mentor.integrations.slack.";
+    private static final String SLACK = BASE_PACKAGE + ".mentoring.integrations.slack.";
     private static final String WORK_ITEMS = BASE_PACKAGE + ".work.scm.domain.item.";
 
     /**

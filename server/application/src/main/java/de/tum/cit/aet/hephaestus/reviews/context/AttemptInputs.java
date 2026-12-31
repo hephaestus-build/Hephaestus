@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.context;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
+import de.tum.cit.aet.hephaestus.ai.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
 import de.tum.cit.aet.hephaestus.work.spi.CapturedCheckouts;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;

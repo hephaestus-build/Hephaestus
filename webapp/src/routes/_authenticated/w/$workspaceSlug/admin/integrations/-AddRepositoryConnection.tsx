@@ -10,7 +10,7 @@ import {
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { CreateConnectionResult } from "@/api/types.gen";
-import { selectedScmOffer, setupSource, type ScmSettings } from "@/areas/connections/lib/settings";
+import { selectedScmOffer, type ScmSettings } from "@/areas/connections/lib/settings";
 import { GitLabWizardSkeleton } from "@/areas/workspaces/create-workspace/CreateWorkspaceSkeletons";
 import {
 	LevelHeader,
@@ -19,6 +19,7 @@ import {
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { DrawerBody } from "@/components/ui/drawer";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { toolSource } from "@/integrations/tools";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
@@ -87,7 +88,7 @@ export function AddRepositoryConnection({
 	});
 	const setup = combinePanelStates([queryLoadState(catalog), queryLoadState(instanceTools)]);
 	const levelHeader = <LevelHeader {...header} current={title} />;
-	const setupName = offer?.displayName ?? setupSource(kind).name;
+	const setupName = offer?.displayName ?? toolSource(kind).name;
 	if (
 		setup.status !== "ready" ||
 		!catalog.isFetchedAfterMount ||

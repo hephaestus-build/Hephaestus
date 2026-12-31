@@ -6,8 +6,8 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.positive
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
-import de.tum.cit.aet.hephaestus.aimodels.runtime.TextCallbacks;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.WorkspaceTexts;
+import de.tum.cit.aet.hephaestus.ai.runtime.TextCallbacks;
+import de.tum.cit.aet.hephaestus.ai.runtime.WorkspaceTexts;
 import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;

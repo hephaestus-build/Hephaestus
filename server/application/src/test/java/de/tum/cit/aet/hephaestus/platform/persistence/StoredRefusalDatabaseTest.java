@@ -78,7 +78,7 @@ class StoredRefusalDatabaseTest {
                     "ck_privacy_journal_prune_floor_singleton"),
             new Refusal(
                     "an assignment to a different pull request in the same workspace",
-                    "INSERT INTO item(id,workspace_id,kind,source_id) VALUES(978110,978001,'scm.pull_request',4210)",
+                    "INSERT INTO item(id,workspace_id,kind,source_tool,source_id) VALUES(978110,978001,'scm.pull_request','GITHUB',4210)",
                     """
                     INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version)
                     VALUES('%s',978001,978004,978110,'scm.pull_request','v1')""".formatted(REVIEW),

@@ -377,7 +377,7 @@ class ItemFactsMigrationTest {
                 "UPDATE issue SET body='Other words', last_sync_at=now()",
                 "UPDATE issue_comment SET body='Other words'",
                 "UPDATE pull_request_review SET body='Other words', is_dismissed=true",
-                "UPDATE repository SET description='Other words', pushed_at=now()",
+                "UPDATE repository SET description='Other words', last_sync_at=now()",
             })
     void shouldWriteNothingWhenAWriteChangesNothingThatAListShows(String write) throws Exception {
         var database = upgraded(ItemFactsMigrationTest::followed);

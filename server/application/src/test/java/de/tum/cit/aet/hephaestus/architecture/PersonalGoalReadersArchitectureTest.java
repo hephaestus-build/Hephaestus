@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalController;
-import de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalExportAdapter;
-import de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoals;
+import de.tum.cit.aet.hephaestus.mentoring.memory.PersonalGoalController;
+import de.tum.cit.aet.hephaestus.mentoring.memory.PersonalGoalExportAdapter;
+import de.tum.cit.aet.hephaestus.mentoring.memory.PersonalGoals;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.io.IOException;
@@ -25,8 +25,8 @@ import org.junit.jupiter.api.Test;
  * sources learn only which goal the owner keeps, by its id. No other conversation, agent, review or Slack code may reach the words: not through the service or the export port, not by calling the controller, not through the entity with an {@code EntityManager}, not through a second mapping of the table, and not with SQL or JPQL.
  */
 class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
-    private static final String MEMORY = "de.tum.cit.aet.hephaestus.mentor.memory.";
-    private static final String ANSWER_SOURCES = "de.tum.cit.aet.hephaestus.mentor.adapter.MentorAnswerSources";
+    private static final String MEMORY = "de.tum.cit.aet.hephaestus.mentoring.memory.";
+    private static final String ANSWER_SOURCES = "de.tum.cit.aet.hephaestus.mentoring.adapter.MentorAnswerSources";
 
     private static final Path PRODUCTION_SOURCES = Path.of("src/main/java");
 
@@ -51,7 +51,7 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
                 .that()
                 .doNotBelongToAnyOf(PersonalGoalExportAdapter.class, PersonalGoals.class)
                 .and()
-                .doNotHaveFullyQualifiedName("de.tum.cit.aet.hephaestus.mentor.adapter.privacy.MentorExport")
+                .doNotHaveFullyQualifiedName("de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.MentorExport")
                 .should()
                 .dependOnClassesThat()
                 .belongToAnyOf(PersonalGoalExportAdapter.class)
@@ -165,7 +165,7 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
         assertThat(Stream.of(
                         "\"SELECT g.words FROM (VALUES (1)) v(x), personal_goal g WHERE g.account_id = :id\"",
                         "\"SELECT g.words FROM Account a, PersonalGoal g WHERE g.accountId = a.id\"",
-                        "\"SELECT g.words FROM de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoal g\"",
+                        "\"SELECT g.words FROM de.tum.cit.aet.hephaestus.mentoring.memory.PersonalGoal g\"",
                         "\"DELETE FROM x USING \\\"personal_goal\\\" g\"",
                         "\"TABLE public.personal_goal\"",
                         "\"SELECT words FROM \" + \"personal_\" + \"goal\"",

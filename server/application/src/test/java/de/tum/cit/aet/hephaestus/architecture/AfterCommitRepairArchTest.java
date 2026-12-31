@@ -40,11 +40,11 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
 
     private static final Map<String, Repair> REPAIRS = Map.ofEntries(
             Map.entry(
-                    "aimodels.usage.LlmUsageRepricingSweeper.onPriceCompleted",
+                    "ai.usage.LlmUsageRepricingSweeper.onPriceCompleted",
                     new Repair(
                             RepairKind.POLL,
                             "The scheduled pass retries verified unpriced usage against the same saved price.",
-                            "aimodels.usage.LlmUsageRepricingSweeper.reprice",
+                            "ai.usage.LlmUsageRepricingSweeper.reprice",
                             true)),
             Map.entry(
                     "work.scm.workspace.ExcludedRepositoryWithdrawalService.onExcludedFromWorkspaces",
@@ -61,7 +61,7 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "accounts.auth.audit.AuthEventWriter.writeInCurrentTransaction",
                             false)),
             Map.entry(
-                    "mentor.integrations.slack.sync.SlackChannelSyncRequest.onChannelConsentActivated",
+                    "mentoring.integrations.slack.sync.SlackChannelSyncRequest.onChannelConsentActivated",
                     new Repair(
                             RepairKind.POLL,
                             "SyncRuns.tick asks the Slack runner which active channels still wait for their first read.",

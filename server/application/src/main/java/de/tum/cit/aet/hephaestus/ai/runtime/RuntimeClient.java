@@ -1,0 +1,160 @@
+package de.tum.cit.aet.hephaestus.ai.runtime;
+
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
+import org.springframework.boot.http.client.HttpClientSettings;
+import org.springframework.boot.http.client.HttpRedirects;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+
+@Component
+@ConditionalOnServerRole
+@ConditionalOnProperty("hephaestus.runtime.url")
+public class RuntimeClient {
+    /** The scope of a text run. It takes the place of the workspace id. */
+    public static final String INSTANCE = "instance";
+
+    private final RestClient client;
+
+    public RuntimeClient(
+            RestClient.Builder builder,
+            @Value("${hephaestus.runtime.url}") String url,
+            @Value("${hephaestus.runtime.token}") String token) {
+        if (token.isBlank() || token.length() < 32) throw new IllegalStateException("Missing runtime credential");
+        client = builder.baseUrl(url)
+                .requestFactory(ClientHttpRequestFactoryBuilder.jdk()
+                        .build(HttpClientSettings.defaults()
+                                .withTimeouts(Duration.ofSeconds(5), Duration.ofSeconds(30))
+                                .withRedirects(HttpRedirects.DONT_FOLLOW)))
+                .defaultHeaders(headers -> headers.setBearerAuth(token))
+                .build();
+    }
+
+    public JsonNode start(
+            long workspace, String owner, String principal, long generation, String audience, JsonNode body) {
+        return send(
+                "start",
+                Long.toString(workspace),
+                owner,
+                principal,
+                generation,
+                audience,
+                body.required("run").asString(),
+                body);
+    }
+
+    public JsonNode control(
+            long workspace, UUID run, String principal, long generation, String audience, boolean erase) {
+        return control(workspace, run, principal, generation, audience, erase ? "erase" : "stop");
+    }
+
+    public JsonNode status(long workspace, UUID run, String principal, long generation, String audience) {
+        return control(workspace, run, principal, generation, audience, "status");
+    }
+
+    private JsonNode control(long workspace, UUID run, String principal, long generation, String audience, String op) {
+        var body = JsonNodeFactory.instance.objectNode().put("op", op).put("generation", generation);
+        body.putObject("owner").put("kind", "run").put("id", run.toString());
+        return send(
+                "control",
+                Long.toString(workspace),
+                "run:" + run,
+                principal,
+                generation,
+                audience,
+                run + "/" + op + "/" + generation,
+                body);
+    }
+
+    public JsonNode compile(long workspace, long account, String workflow, String source) {
+        var body =
+                JsonNodeFactory.instance.objectNode().put("workflow", workflow).put("source", source);
+        var reply = send(
+                "compile",
+                Long.toString(workspace),
+                "workflow:" + workflow,
+                "account:" + account,
+                1,
+                "PERSONAL",
+                workflow,
+                body);
+        if (!reply.path("ok").isBoolean() || !reply.path("ok").asBoolean()) {
+            throw new IllegalArgumentException("Invalid workflow");
+        }
+        return reply.required("value");
+    }
+
+    /** A call to one session. A Mentor belongs to one person, and every other session works for the workspace. */
+    public JsonNode post(String op, long workspace, String owner, String principal, String key, JsonNode body) {
+        String audience = owner.startsWith("session:mentor:") ? "PERSONAL" : "OPERATIONAL";
+        return send(op, Long.toString(workspace), owner, principal, 1, audience, key, body);
+    }
+
+    /** Starts one model call for the instance. Only this start and its erase use the scope of the instance. */
+    public JsonNode startText(String run, String system, String prompt, Instant deadline) {
+        return startText(INSTANCE, run, system, prompt, deadline);
+    }
+
+    /** Starts one model call for a workspace. */
+    public JsonNode startText(long workspace, String run, String system, String prompt, Instant deadline) {
+        return startText(Long.toString(workspace), run, system, prompt, deadline);
+    }
+
+    private JsonNode startText(String scope, String run, String system, String prompt, Instant deadline) {
+        var body = JsonNodeFactory.instance
+                .objectNode()
+                .put("mode", "text")
+                .put("run", run)
+                .put("system", system)
+                .put("prompt", prompt)
+                .put("deadline", deadline.toString());
+        return send("start", scope, "run:" + run, "system", 1, "OPERATIONAL", run, body);
+    }
+
+    /** Ends the text run if it still runs, and removes its messages and its answer. */
+    public JsonNode eraseText(String run) {
+        return eraseText(INSTANCE, run);
+    }
+
+    public JsonNode eraseText(long workspace, String run) {
+        return eraseText(Long.toString(workspace), run);
+    }
+
+    private JsonNode eraseText(String scope, String run) {
+        var body = JsonNodeFactory.instance.objectNode().put("op", "erase").put("generation", 1);
+        body.putObject("owner").put("kind", "run").put("id", run);
+        return send("control", scope, "run:" + run, "system", 1, "OPERATIONAL", run + "/erase/1", body);
+    }
+
+    private JsonNode send(
+            String op,
+            String workspace,
+            String owner,
+            String principal,
+            long generation,
+            String audience,
+            String key,
+            JsonNode body) {
+        return Objects.requireNonNull(client.post()
+                .uri("/internal/runtime/{op}", op)
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-Runtime-Workspace", workspace)
+                .header("X-Runtime-Owner", owner)
+                .header("X-Runtime-Principal", principal)
+                .header("X-Runtime-Generation", Long.toString(generation))
+                .header("X-Runtime-Audience", audience)
+                .body(Map.of("op", op, "workspace", workspace, "key", key, "body", body))
+                .retrieve()
+                .body(JsonNode.class));
+    }
+}

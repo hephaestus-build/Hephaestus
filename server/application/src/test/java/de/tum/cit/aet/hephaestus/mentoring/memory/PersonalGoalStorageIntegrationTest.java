@@ -1,0 +1,171 @@
+package de.tum.cit.aet.hephaestus.mentoring.memory;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.util.Objects;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    @Autowired
+    private AccountPurger purger;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private PersonalGoals goals;
+
+    @Test
+    void shouldRequireTheAccountOwnerEvenWithoutAWorkspace() {
+        long owner =
+                Objects.requireNonNull(accounts.save(new Account("Goal owner")).getId());
+        long other = Objects.requireNonNull(
+                accounts.save(new Account("Other account")).getId());
+        String words = "Give specific review feedback.";
+        var tx = new TransactionTemplate(transactions);
+        tx.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            jdbc.update(
+                    "INSERT INTO personal_goal (account_id, goal_id, words, revision) VALUES (?, ?, ?, 1)",
+                    owner,
+                    UUID.randomUUID(),
+                    words);
+        });
+
+        assertThat(jdbc.queryForList("SELECT words FROM personal_goal WHERE account_id = ?", String.class, owner))
+                .isEmpty();
+        var denied = tx.execute(status -> {
+            owners.ofJob(other);
+            assertThat(jdbc.update("UPDATE personal_goal SET words = 'Other' WHERE account_id = ?", owner))
+                    .isZero();
+            return jdbc.queryForList("SELECT words FROM personal_goal WHERE account_id = ?", String.class, owner);
+        });
+        assertThat(denied).isEmpty();
+        var allowed = tx.execute(status -> {
+            owners.ofJob(owner);
+            return jdbc.queryForList("SELECT words FROM personal_goal WHERE account_id = ?", String.class, owner);
+        });
+        assertThat(allowed).containsExactly(words);
+    }
+
+    @Test
+    void shouldKeepTheGoalWithoutItsWorkspaceWhenTheWorkspaceIsPurged() {
+        Account account = accounts.save(new Account("Goal owner"));
+        long owner = Objects.requireNonNull(account.getId());
+        String words = "Give specific review feedback.";
+        var tx = new TransactionTemplate(transactions);
+        var workspace = workspaces.save(TestEntities.activeWorkspace("goal-purge"));
+        long purged = Objects.requireNonNull(workspace.getId());
+        tx.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            jdbc.update(
+                    "INSERT INTO personal_goal (account_id, goal_id, words, revision, workspace_id, workspace_revision)"
+                            + " VALUES (?, ?, ?, 1, ?, 1)",
+                    owner,
+                    UUID.randomUUID(),
+                    words,
+                    purged);
+        });
+
+        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+
+        assertThat(workspaces.findById(purged).orElseThrow().getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
+        var kept = tx.execute(status -> {
+            owners.ofJob(owner);
+            return jdbc.queryForList("SELECT words FROM personal_goal WHERE account_id = ?", String.class, owner);
+        });
+        assertThat(kept).containsExactly(words);
+        tx.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            // The export keeps the words, and names no workspace that is gone.
+            assertThat(goals.goalForExport(owner)).isEqualTo(new PersonalGoalExportAdapter.Goal(words, null));
+        });
+    }
+
+    /** The previous release writes only the words and the revision, so its words belong to no workspace. */
+    @Test
+    void shouldTieWordsOfThePreviousReleaseToNoWorkspace() {
+        long owner =
+                Objects.requireNonNull(accounts.save(new Account("Goal owner")).getId());
+        long chosen = Objects.requireNonNull(
+                workspaces.save(TestEntities.activeWorkspace("goal-chosen")).getId());
+        var tx = new TransactionTemplate(transactions);
+        tx.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            jdbc.update(
+                    "INSERT INTO personal_goal (account_id, goal_id, words, revision, workspace_id, workspace_revision)"
+                            + " VALUES (?, ?, 'Ask earlier', 3, ?, 3)",
+                    owner,
+                    UUID.randomUUID(),
+                    chosen);
+        });
+        tx.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            assertThat(goals.goalForExport(owner))
+                    .isNotEqualTo(new PersonalGoalExportAdapter.Goal("Ask earlier", null));
+        });
+
+        tx.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            jdbc.update("UPDATE personal_goal SET words = 'Written there', revision = 4 WHERE account_id = ?", owner);
+        });
+
+        tx.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            assertThat(goals.goalForExport(owner)).isEqualTo(new PersonalGoalExportAdapter.Goal("Written there", null));
+        });
+    }
+
+    @Test
+    void shouldEraseTheGoalDuringTheExistingAccountPurge() {
+        long owner = Objects.requireNonNull(
+                accounts.save(new Account("Goal owner for erasure")).getId());
+        var tx = new TransactionTemplate(transactions);
+        tx.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            jdbc.update(
+                    "INSERT INTO personal_goal (account_id, goal_id, words, revision) VALUES (?, ?, ?, 1)",
+                    owner,
+                    UUID.randomUUID(),
+                    "Give specific review feedback.");
+        });
+
+        jdbc.update("UPDATE account SET status = 'DELETING', deleted_at = CURRENT_TIMESTAMP WHERE id = ?", owner);
+        tx.executeWithoutResult(status -> purger.purgeInCurrentTransaction(owner));
+
+        tx.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            assertThat(jdbc.queryForList("SELECT revision FROM personal_goal WHERE account_id = ?", Long.class, owner))
+                    .isEmpty();
+        });
+    }
+}

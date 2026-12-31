@@ -24,6 +24,7 @@ export function useWorkTable({
 	connections,
 	by,
 	listLink,
+	personLink,
 	statusName,
 }: WorkTableRequest): WorkTableState | undefined {
 	const options = getWorkCountsOptions({
@@ -41,7 +42,7 @@ export function useWorkTable({
 	}
 	return lastReadState(read, (counts) => ({
 		status: "ready" as const,
-		groups: groupsOfCounts(counts, { by, listLink, statusName }),
+		groups: groupsOfCounts(counts, { by, listLink, personLink, statusName }),
 		current: question.period === undefined,
 		cut: counts.moreGroups,
 		incomplete: counts.incomplete,

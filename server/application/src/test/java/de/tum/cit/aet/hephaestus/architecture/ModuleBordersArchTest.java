@@ -30,15 +30,15 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
             "Accounts\topen",
             "Practices\tclosed",
             "Reviews\topen",
-            "Mentor\topen",
+            "Mentoring\topen",
             "",
             "accounts\tAccounts",
-            "mentor\tMentor",
+            "mentoring\tMentoring",
             "platform\tplatform",
             "practices\tPractices",
             "practices.Client\tPractices\tpublished",
             "practices.old\tReviews",
-            "practices.old.Told\tMentor"));
+            "practices.old.Told\tMentoring"));
 
     @Test
     void shouldAddNoUseAcrossABorder() throws IOException {
@@ -64,7 +64,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
         Borders.assertListed(modules, Set.of("", TableUses.READS, TableUses.WRITES), refused);
     }
 
-    /** The chat source still lives under mentor.integrations.slack.item, which belongs to Work. */
+    /** The chat source still lives under mentoring.integrations.slack.item, which belongs to Work. */
     @Test
     void shouldKeepTheReadRuleInsideWork() {
         var modules = TargetModules.read();
@@ -101,39 +101,39 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
     void shouldFindTheModuleOfTheNearestLine() {
         assertThat(Stream.of("practices.A", "practices.old.B", "practices.old.Told", "platform.C", "unknown.D")
                         .map(fixture -> MODULES.moduleOf(name(fixture)).orElse("none")))
-                .containsExactly("Practices", "Reviews", "Mentor", "none", "none");
+                .containsExactly("Practices", "Reviews", "Mentoring", "none", "none");
     }
 
     @Test
     void shouldRefuseEachUseOfAHigherModule() {
         assertThat(refused(
-                        use("practices.A", "mentor.Told"),
-                        use("practices.B", "mentor.Told"),
-                        use("practices.B", "mentor.other.Told"),
+                        use("practices.A", "mentoring.Told"),
+                        use("practices.B", "mentoring.Told"),
+                        use("practices.B", "mentoring.other.Told"),
                         use("practices.A", "practices.old.Told"),
-                        use("practices.A", "mentor.contract.Figures"),
-                        use("practices.A", "mentor.Audited"),
+                        use("practices.A", "mentoring.contract.Figures"),
+                        use("practices.A", "mentoring.Audited"),
                         use("accounts.A", "practices.contract.PracticeVersions")))
                 .as("also of its contract and its annotations")
                 .isEqualTo(Map.of(
-                        "Practices", Set.of("Mentor Told", "Mentor Figures", "Mentor Audited"),
+                        "Practices", Set.of("Mentoring Told", "Mentoring Figures", "Mentoring Audited"),
                         "Accounts", Set.of("Practices PracticeVersions")));
     }
 
     @Test
     void shouldRefuseAUseOfALowerModuleWhenItIsClosed() {
         assertThat(refused(
-                        use("mentor.A", "practices.Practice"),
-                        use("mentor.A", "practices.contractual.Terms"),
-                        use("mentor.A", "practices.rules.contract.Inner")))
-                .isEqualTo(Map.of("Mentor", Set.of("Practices Practice", "Practices Terms", "Practices Inner")));
+                        use("mentoring.A", "practices.Practice"),
+                        use("mentoring.A", "practices.contractual.Terms"),
+                        use("mentoring.A", "practices.rules.contract.Inner")))
+                .isEqualTo(Map.of("Mentoring", Set.of("Practices Practice", "Practices Terms", "Practices Inner")));
         assertThat(refused(
-                        use("mentor.A", "practices.contract.PracticeVersions"),
-                        use("mentor.A", "practices.Client"),
-                        use("mentor.A", "practices.Audited"),
-                        use("mentor.A", "accounts.Account"),
-                        use("mentor.A", "platform.Clock"),
-                        use("mentor.A", "mentor.B")))
+                        use("mentoring.A", "practices.contract.PracticeVersions"),
+                        use("mentoring.A", "practices.Client"),
+                        use("mentoring.A", "practices.Audited"),
+                        use("mentoring.A", "accounts.Account"),
+                        use("mentoring.A", "platform.Clock"),
+                        use("mentoring.A", "mentoring.B")))
                 .as(
                         "a contract, a published class, an annotation, an open module, the platform and its own classes are free")
                 .isEmpty();
@@ -148,16 +148,17 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldNameThePlaceOfANewUseAndRefuseALineWithoutAUse() {
-        var listed = Borders.parse(List.of("# debt: shrink-only", "Mentor Gone", "Mentor More", "Mentor Fewer"));
+        var listed =
+                Borders.parse(List.of("# debt: shrink-only", "Mentoring Gone", "Mentoring More", "Mentoring Fewer"));
         var found = refusedUses(
-                use("practices.A", "mentor.More"),
-                use("practices.B", "mentor.More"),
-                use("practices.A", "mentor.Fewer"),
-                use("practices.A", "mentor.New"));
+                use("practices.A", "mentoring.More"),
+                use("practices.B", "mentoring.More"),
+                use("practices.A", "mentoring.Fewer"),
+                use("practices.A", "mentoring.New"));
         assertThat(Borders.problems("Practices", listed, found.getOrDefault("Practices", Map.of())))
                 .containsExactly(
-                        "Practices uses Mentor New from practices.A",
-                        "Practices uses Mentor Gone no more: remove its line");
+                        "Practices uses Mentoring New from practices.A",
+                        "Practices uses Mentoring Gone no more: remove its line");
     }
 
     @Test
@@ -175,7 +176,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
     }
 
     private static Map<String, Map<String, Set<Use>>> refusedUses(Use... uses) {
-        return Borders.refused(List.of(uses), MODULES, Set.of(name("practices.Audited"), name("mentor.Audited")));
+        return Borders.refused(List.of(uses), MODULES, Set.of(name("practices.Audited"), name("mentoring.Audited")));
     }
 
     private static Map<String, Set<String>> refused(Use... uses) {

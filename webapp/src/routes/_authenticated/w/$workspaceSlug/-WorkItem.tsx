@@ -15,13 +15,14 @@ import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-cur
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { useArtwork } from "@/integrations/artwork";
 import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import type { Artwork, OwnItem } from "@/integrations/define-integration";
 import { type Arrival, AskAboutPart } from "@/integrations/items/ArrivalTarget";
 import { partLabel } from "@/integrations/items/item-part";
 import { refText } from "@/integrations/items/ladder";
 import { LevelLoading } from "@/integrations/levels/LevelStates";
-import { typeOfReference, useArtwork } from "@/integrations/registry";
+import { typeOfReference } from "@/integrations/registry";
 import { isAvailableReference, isVisibleReference, refKey } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
