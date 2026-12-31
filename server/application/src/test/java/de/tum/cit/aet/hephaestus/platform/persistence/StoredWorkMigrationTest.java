@@ -162,6 +162,12 @@ class StoredWorkMigrationTest {
                         STOPPED + "|9843|{}",
                         CHANGED + "|9841|{}",
                         "our-own-check|READ_ONLY|{\"9842\": \"NO_EQUIVALENT\"}");
+        // A practice with a script of its own never ran the default package.
+        assertThat(column(database, """
+                SELECT concat_ws('|', v.definition->>'script', v.workflow_version_id IS NULL,
+                    (SELECT count(*) FROM workflow_head h WHERE h.workspace_id = 9804 AND h.active_version_id IS NOT NULL))
+                FROM practice p JOIN practice_version v ON v.id = p.current_version_id WHERE p.workspace_id = 9804
+                """)).containsExactly("return 1;|t|0");
         // Each practice runs exactly one package, except the one whose package has no successor. A stopped one stays
         // stopped.
         // Each unchanged copy has the package of its base again, so its page offers no update that nobody made.
@@ -496,16 +502,21 @@ class StoredWorkMigrationTest {
         jdbc.execute("""
                 INSERT INTO practice (id, workspace_id, slug, kind, current_version_id, state) VALUES
                     (9862, 9803, 'own', 'scm.pull_request', 9872, 'ACTIVE'), (9863, 9803, 'default', 'scm.pull_request', 9873, 'ACTIVE');
+                INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
+                VALUES (9804, 'stored-script', 'Stored script', 'stored-script', 'ORG', 'ACTIVE');
+                INSERT INTO practice (id, workspace_id, slug, kind, current_version_id, state)
+                VALUES (9865, 9804, 'scripted', 'scm.pull_request', 9878, 'ACTIVE');
                 INSERT INTO practice_version (id, workspace_id, practice_id, number, definition, workflow_version_id, workflow_practice_key, tried)
-                SELECT v.id, 9803, v.practice, v.number, jsonb_build_object('name', 'Invented', 'criteria', v.criteria, 'about', 'AUTHOR',
+                SELECT v.id, CASE v.practice WHEN 9865 THEN 9804 ELSE 9803 END, v.practice, v.number, jsonb_build_object('name', 'Invented', 'criteria', v.criteria, 'about', 'AUTHOR',
                         'reviewOn', '{"state":{"state":["OPEN"]},"events":["scm.pull_request.opened"]}'::jsonb,
                         'reads', '{"sources":[{"need":"REQUIRED","source":"scm.pull-request.core"}]}'::jsonb,
                         'reviewedBy', '{"by":"HEPHAESTUS","limits":[],"humanReason":null}'::jsonb,
                         'guidance', '{"guide":null,"visual":null,"goingWell":null,"whyItMatters":null,"whatGoodLooksLike":null}'::jsonb,
-                        'script', NULL, 'scan', NULL, 'lineNotes', false, 'appliesWhen', NULL),
+                        'script', CASE v.practice WHEN 9865 THEN 'return 1;' END, 'scan', NULL, 'lineNotes', false, 'appliesWhen', NULL),
                     v.workflow, v.key, v.tried
                 FROM (VALUES (9871, 9861, 1, 'Explain the purpose.', 9841, 'merges-only-after-approval', false),
                     (9872, 9862, 1, 'Explain the purpose.', 9842, 'own', false), (9873, 9863, 1, 'Explain the purpose.', NULL, NULL, false),
+                    (9878, 9865, 1, 'Explain the purpose.', NULL, NULL, false),
                     (9874, 9864, 1, 'Explain the purpose.', 9843, 'links-the-change-to-its-issue', false),
                     (9876, 9861, 2, 'Explain the need.', 9841, 'merges-only-after-approval', true),
                     (9877, 9861, 3, 'Explain the risk.', 9842, 'merges-only-after-approval', true))
