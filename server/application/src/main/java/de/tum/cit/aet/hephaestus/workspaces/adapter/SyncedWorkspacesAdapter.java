@@ -53,7 +53,6 @@ public class SyncedWorkspacesAdapter implements SyncedWorkspaces {
                 workspace.getDisplayName(),
                 workspace.getAccountLogin(),
                 organizationId,
-                workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE,
-                workspace.isPersonal());
+                workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE);
     }
 }
