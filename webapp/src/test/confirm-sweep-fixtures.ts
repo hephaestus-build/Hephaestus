@@ -924,11 +924,10 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", ({ params }) =>
 			HttpResponse.json(gitLab(params.workspaceSlug) ? gitLabIntegrations : integrations),
 		),
-		// All projects: choosing only the listed ones saves at once, and widening asks first.
-		http.get("*/workspaces/:workspaceSlug/repositories/selection", () =>
-			HttpResponse.json({ repositorySelection: "ALL" }),
+		// Not included yet: turning it on asks first.
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/projects", () =>
+			HttpResponse.json({ newProjects: false, projects: [] }),
 		),
-		http.get("*/workspaces/:workspaceSlug/repositories/stopped", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId", ({ params }) =>
 			HttpResponse.json({
 				id: Number(params.connectionId),
@@ -951,7 +950,6 @@ export function workspaceHandlers() {
 			} satisfies Wire<ConnectionDetail>),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json(connections)),
-		http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json(["acme/app"])),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync", ({ params }) =>
 			HttpResponse.json({
 				connectionId: Number(params.connectionId),

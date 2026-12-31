@@ -1,40 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
-import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 import { toast } from "@/lib/toast";
-import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
 import {
-	addRepositoryToMonitorMutation,
 	createConnectionMutation,
 	disconnectConnectionMutation,
-	getGitLabRepositorySelectionOptions,
-	getGitLabRepositorySelectionQueryKey,
 	getIntegrationCatalogOptions,
-	getRepositoriesToMonitorOptions,
-	getStoppedGitLabProjectsOptions,
 	getWorkspaceOptions,
 	getWorkspaceSetupQueryKey,
+	listConnectionProjectsQueryKey,
 	listConnectionRepositoriesQueryKey,
 	listWorkspacesQueryKey,
-	removeRepositoryToMonitorMutation,
-	removeStoppedGitLabProjectMutation,
 	readOptions,
 	replaceConnectionTokenMutation,
-	updateGitLabRepositorySelectionMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type {
-	GitLabRepositorySelection,
-	GitLabStoppedProject,
-	IntegrationCatalogEntry,
-} from "@/api/types.gen";
+import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import type { WorkspaceGitHubReconnect } from "@/areas/connections/admin/integrations/WorkspaceGitHubReconnect";
-import type { WorkspaceGitLabProjectSelection } from "@/areas/connections/admin/integrations/WorkspaceGitLabProjectSelection";
-import type { WorkspaceRepositoriesSettings } from "@/areas/connections/admin/integrations/WorkspaceRepositoriesSettings";
 import type { WorkspaceRepositoryDisconnect } from "@/areas/connections/admin/integrations/WorkspaceRepositoryDisconnect";
 import type { WorkspaceRepositoryTokenSettings } from "@/areas/connections/admin/integrations/WorkspaceRepositoryTokenSettings";
-import type { WorkspaceStoppedGitLabProjects } from "@/areas/connections/admin/integrations/WorkspaceStoppedGitLabProjects";
-import { SCM_CLASS_KEYS } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
+import { useConnectionProjects } from "@/areas/connections/hooks/use-connection-projects";
 import { useConnectionRepositories } from "@/areas/connections/hooks/use-connection-repositories";
 import {
 	type ConnectionSyncOptions,
@@ -48,7 +32,7 @@ import {
 	scmDisconnectTool,
 	installationUrl,
 } from "@/areas/connections/lib/settings";
-import { problemIsRetryable, isProblemType, problemDetailOf } from "@/lib/problem-detail";
+import { problemIsRetryable, problemDetailOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 /** Whether a failed refresh can be retried, so the data this key last read still stands beside it. */
@@ -154,41 +138,9 @@ export function useRepositoryConnection(
 		nextAction: entry?.nextAction,
 		connectionReads: [workspaceQuery, catalogQuery],
 		entry,
-		expectedClassKeys: SCM_CLASS_KEYS,
-		// A GitHub connection lists its own repositories, each with its state.
-		readsResources: kind !== "GITHUB",
 		cancelsAfter: "step",
 		onJobReceived,
 	});
-
-	// Only an active GitLab connection has a project choice or stopped projects; the server refuses
-	// both reads for any other, and removes stopped work only while the connection is active.
-	const followsGitLabGroup = kind === "GITLAB" && isConnectionActive;
-	const monitorsRepositories = followsGitLabGroup && !isManagedAtProvider;
-	const monitoring = { path: { workspaceSlug }, query: { connectionId: connectionId ?? -1 } };
-	const repositoriesQueryOptions = getRepositoriesToMonitorOptions(monitoring);
-	const repositoriesQuery = useQuery({
-		...repositoriesQueryOptions,
-		enabled: monitorsRepositories,
-		refetchInterval: syncPollInterval(sync.hasActiveJob),
-	});
-	useQueryReadRefusal(
-		repositoriesQueryOptions.queryKey,
-		repositoriesQuery.isError,
-		repositoriesQuery.error,
-	);
-	// A failed refresh that can be retried keeps the rows, and a Stop open on one, beside the failure.
-	// A refusal, or a read that never succeeded, shows none.
-	const repositories = retainedRead(repositoriesQuery);
-
-	const stoppedQueryOptions = getStoppedGitLabProjectsOptions(monitoring);
-	const stoppedQuery = useQuery({
-		...stoppedQueryOptions,
-		enabled: followsGitLabGroup,
-		refetchInterval: syncPollInterval(sync.hasActiveJob),
-	});
-	useQueryReadRefusal(stoppedQueryOptions.queryKey, stoppedQuery.isError, stoppedQuery.error);
-	const stopped = retainedRead(stoppedQuery);
 
 	// Whether Get started still asks an admin to set up the workspace follows the connection and its repositories.
 	const setupQueryKey = getWorkspaceSetupQueryKey({ path: { workspaceSlug } });
@@ -204,107 +156,24 @@ export function useRepositoryConnection(
 		},
 	});
 
-	// A Stop, an Add and a removal each move a project between the two lists.
+	const gitLabProjects = useConnectionProjects({
+		workspaceSlug,
+		connectionId,
+		active: kind === "GITLAB" && isConnectionActive,
+		syncing: sync.hasActiveJob,
+		onChanged: () => {
+			void queryClient.invalidateQueries({ queryKey: setupQueryKey });
+			sync.invalidateSyncActivity();
+		},
+	});
+
+	// A new token or connection can read other repositories or projects.
 	const invalidateRepositorySet = () => {
-		void queryClient.invalidateQueries({ queryKey: repositoriesQueryOptions.queryKey });
-		void queryClient.invalidateQueries({ queryKey: stoppedQueryOptions.queryKey });
-		void queryClient.invalidateQueries({
-			queryKey: listConnectionRepositoriesQueryKey({
-				path: { workspaceSlug, connectionId: connectionId ?? -1 },
-			}),
-		});
+		const path = { workspaceSlug, connectionId: connectionId ?? -1 };
+		void queryClient.invalidateQueries({ queryKey: listConnectionProjectsQueryKey({ path }) });
+		void queryClient.invalidateQueries({ queryKey: listConnectionRepositoriesQueryKey({ path }) });
 		void queryClient.invalidateQueries({ queryKey: setupQueryKey });
 		sync.invalidateSyncActivity();
-	};
-
-	// A different mutation key detaches the observer and leaves callbacks with the original account.
-	const addRepository = useMutation({
-		...addRepositoryToMonitorMutation(),
-		mutationKey: repositoriesQueryOptions.queryKey,
-		onSuccess: invalidateRepositorySet,
-		onError: (e) => {
-			toast.error(`Couldn’t add the ${scope.one}`, { description: problemDetailOf(e) });
-		},
-	});
-	const removeRepository = useMutation({
-		...removeRepositoryToMonitorMutation(),
-		mutationKey: repositoriesQueryOptions.queryKey,
-		onSuccess: invalidateRepositorySet,
-		onError: (e) => {
-			if (isProblemType(e, "journal-pending")) {
-				invalidateRepositorySet();
-				toast.info("Monitoring stopped. The recovery copy is pending.");
-				return;
-			}
-			toast.error(`Couldn’t stop monitoring the ${scope.one}`, {
-				description: problemDetailOf(e),
-			});
-		},
-	});
-
-	// A refused or stale removal is answered by a fresh read, never sent again on its own. A newer Stop
-	// read then replaces the row and its open confirmation, so the reason also stays in a toast.
-	const removeStoppedProject = useMutation({
-		...removeStoppedGitLabProjectMutation(),
-		mutationKey: stoppedQueryOptions.queryKey,
-		onError: (e) => {
-			toast.error("Couldn’t remove the synced work", { description: problemDetailOf(e) });
-		},
-		onSettled: invalidateRepositorySet,
-	});
-
-	const selectionQueryOptions = getGitLabRepositorySelectionOptions(monitoring);
-	const selectionQuery = useQuery({ ...selectionQueryOptions, enabled: followsGitLabGroup });
-	useQueryReadRefusal(selectionQueryOptions.queryKey, selectionQuery.isError, selectionQuery.error);
-	const selection = retainedRead(selectionQuery);
-
-	const changeSelection = useMutation({
-		...updateGitLabRepositorySelectionMutation(),
-		mutationKey: selectionQueryOptions.queryKey,
-		// The answer is the stored choice; reading it again afterwards catches a change made meanwhile.
-		onSuccess: (stored, { path, query }) => {
-			queryClient.setQueryData(getGitLabRepositorySelectionQueryKey({ path, query }), stored);
-		},
-		onSettled: async (_stored, _error, { path, query }) => {
-			await queryClient.invalidateQueries({
-				queryKey: getGitLabRepositorySelectionQueryKey({ path, query }),
-			});
-		},
-	});
-
-	// Mutation observers reset after render. The first render of another account must already be idle.
-	const isCurrent = (target: typeof monitoring | undefined) =>
-		target?.path.workspaceSlug === workspaceSlug && target.query.connectionId === connectionId;
-	const writeState = (mutation: {
-		status: string;
-		error: unknown;
-		variables?: typeof monitoring;
-	}): ComponentProps<typeof WorkspaceGitLabProjectSelection>["saveState"] => {
-		if (!isCurrent(mutation.variables)) {
-			return { status: "idle" };
-		}
-		return mutation.status === "error"
-			? { status: "error", error: mutation.error }
-			: { status: mutation.status === "pending" ? "pending" : "idle" };
-	};
-	const saveState = writeState(changeSelection);
-
-	const handleSelectionChange = async (
-		repositorySelection: GitLabRepositorySelection["repositorySelection"],
-	) => {
-		if (
-			!followsGitLabGroup ||
-			selection.state.status !== "ready" ||
-			saveState.status === "pending"
-		) {
-			return false;
-		}
-		try {
-			await changeSelection.mutateAsync({ ...monitoring, body: { repositorySelection } });
-			return true;
-		} catch {
-			return false;
-		}
 	};
 
 	const invalidateConnection = async () =>
@@ -392,8 +261,7 @@ export function useRepositoryConnection(
 		reconnectsWithToken,
 		isErasing: entry?.noActionReason === "ERASING",
 		problem: metadata.problem,
-		followsGitLabGroup,
-		monitorsRepositories,
+		gitLabProjects: gitLabProjects.enabled ? gitLabProjects : undefined,
 		gitHubRepositories: gitHubRepositories.enabled ? gitHubRepositories : undefined,
 		disconnectProps,
 		gitHubReconnectProps: useGitHubReconnect(workspaceSlug, entry),
@@ -401,14 +269,7 @@ export function useRepositoryConnection(
 			catalogQuery.isSuccess && catalogQuery.isFetchedAfterMount
 				? selected?.kind === "GITHUB" && selected.connectionState === "ACTIVE"
 				: undefined,
-		projectSelectionProps: {
-			selection: selection.data?.repositorySelection,
-			state: selection.state,
-			saveState,
-			onSelectionChange: handleSelectionChange,
-		} satisfies ComponentProps<typeof WorkspaceGitLabProjectSelection>,
 		syncStatusHeaderProps: sync.syncStatusHeaderProps,
-		syncResourcesProps: sync.syncResourcesProps,
 		jobHistoryProps: sync.jobHistoryProps,
 		tokenWrite: { error: tokenWrite.error, reset: tokenWrite.reset },
 		tokenSettingsProps: {
@@ -418,60 +279,6 @@ export function useRepositoryConnection(
 			error: tokenWrite.error,
 			onSave: handleReplaceToken,
 		} satisfies ComponentProps<typeof WorkspaceRepositoryTokenSettings>,
-		repositoriesSettingsProps: {
-			repositories: (repositories.data ?? []).map((repo) => ({
-				nameWithOwner: repo,
-			})),
-			entry,
-			state: repositories.state,
-			addState: writeState(addRepository),
-			removingRepository:
-				removeRepository.isPending && isCurrent(removeRepository.variables)
-					? removeRepository.variables.query.nameWithOwner
-					: undefined,
-			onAddRepository: async (nameWithOwner: string) => {
-				if (!monitorsRepositories || repositories.state.status !== "ready") {
-					return false;
-				}
-				try {
-					await addRepository.mutateAsync({
-						path: monitoring.path,
-						query: { ...monitoring.query, nameWithOwner },
-					});
-					return true;
-				} catch {
-					return false;
-				}
-			},
-			onRemoveRepository: (nameWithOwner: string) => {
-				if (!monitorsRepositories || repositories.data?.includes(nameWithOwner) !== true) {
-					return;
-				}
-				removeRepository.mutate({
-					path: monitoring.path,
-					query: { ...monitoring.query, nameWithOwner },
-				});
-			},
-		} satisfies ComponentProps<typeof WorkspaceRepositoriesSettings>,
-		stoppedProjectsProps: {
-			projects: stopped.data ?? [],
-			state: stopped.state,
-			onRemove: async ({ repositoryItemId, stopReceipt }: GitLabStoppedProject) => {
-				if (
-					!followsGitLabGroup ||
-					stopped.data?.some(
-						(project) =>
-							project.repositoryItemId === repositoryItemId && project.stopReceipt === stopReceipt,
-					) !== true
-				) {
-					throw new Error("The stopped project is no longer listed.");
-				}
-				await removeStoppedProject.mutateAsync({
-					path: { workspaceSlug, repositoryItemId },
-					query: { ...monitoring.query, stopReceipt },
-				});
-			},
-		} satisfies ComponentProps<typeof WorkspaceStoppedGitLabProjects>,
 	};
 }
 

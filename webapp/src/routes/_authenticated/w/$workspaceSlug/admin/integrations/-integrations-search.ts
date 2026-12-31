@@ -17,7 +17,6 @@ export const connectResultSearch = {
 
 export const integrationsSearch = {
 	...detailStackSchema(INTEGRATION_LEVELS).shape,
-	repository: z.string().min(1).optional().catch(undefined),
 	...connectResultSearch,
 };
 

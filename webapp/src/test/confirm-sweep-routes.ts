@@ -192,7 +192,7 @@ export const CONNECTION_LEVEL_ROUTES = {
 	projects: {
 		url: `/w/${GITLAB_WORKSPACE}/admin/integrations?detail=connection%3A1`,
 		heading: "Integrations",
-		mustReach: ["Projects to follow"],
+		mustReach: ["Include new projects"],
 	},
 } satisfies Record<string, SweptRoute>;
 
