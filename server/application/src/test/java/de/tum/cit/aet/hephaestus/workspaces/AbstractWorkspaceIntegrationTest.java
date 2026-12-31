@@ -201,7 +201,8 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
                 workspaceService.createForAccount(slug, displayName, account, AccountType.ORG, accountId(owner))));
         TokenConnections.connect(fixtureBeans, workspace.getId(), config, account, token);
         WorkspaceTestFixtures.chooseTestBudgets(fixtureJdbc, workspace.getId());
-        return workspace;
+        // The connection became the member source after the workspace was read.
+        return fixtureWorkspaces.findById(workspace.getId()).orElseThrow();
     }
 
     /** {@link #createTokenWorkspace} with a group on the usual GitLab server. */
