@@ -16,7 +16,7 @@ public interface MembershipSearch {
 
     record Order(Field field, Sort.Direction direction) {}
 
-    /** A team filter applies only within the connected organization that owns the team. */
+    /** The team is a GitHub team of a connected organization. Without a team that the reader sees, nobody is found. */
     record Filter(
             long workspaceId,
             @Nullable String query,

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -13,7 +12,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -39,9 +37,6 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
     private static final Set<String> ONE = Set.of("of", "role", "stage", "from", "to", "measure", "event", "q");
     /** The keys that name a place. */
     private static final Set<String> PLACES = Set.of("repository", "project", "team", "group");
-    /** The word of a tool for its teams, and the tool. {@link WorkTypes#places} knows the words for a repository. */
-    private static final Map<String, IntegrationKind> TEAMS =
-            Map.of("team", IntegrationKind.GITHUB, "group", IntegrationKind.GITLAB);
     /** What a tool can say about its activity. The other keys are facts that only stored work has. */
     private static final Set<String> OF_ACTIVITY =
             Set.of("of", "tool", "type", "person", "repository", "project", "team", "group", "from", "to", "event");
@@ -129,12 +124,6 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
     /** Whether the question names a place, so that only work in a repository or project answers it. */
     boolean placed() {
         return PLACES.stream().anyMatch(this::has);
-    }
-
-    /** The teams or groups that the query names, each as its tool and its number. */
-    List<String> teams(String key) {
-        var tool = Objects.requireNonNull(TEAMS.get(key));
-        return all(key).stream().map(id -> tool.name() + ":" + id).toList();
     }
 
     boolean ofTeamRequests() {

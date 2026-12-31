@@ -66,8 +66,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueCommentRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.RequestedReviewer.ReviewState;
@@ -75,12 +73,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.Pull
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
-import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembership;
-import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembershipRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.github.team.permission.TeamRepositoryPermission;
-import de.tum.cit.aet.hephaestus.work.integrations.github.team.permission.TeamRepositoryPermissionRepository;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
@@ -89,7 +81,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
@@ -201,22 +192,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private IssueCommentRepository issueCommentRepository;
 
     @Autowired
-    private OrganizationRepository organizationRepository;
-
-    @Autowired
     private WorkspaceRepository workspaceRepository;
-
-    @Autowired
-    private TeamRepository teamRepository;
-
-    @Autowired
-    private TeamMembershipRepository teamMembershipRepository;
-
-    @Autowired
-    private TeamRepositoryPermissionRepository teamRepositoryPermissionRepository;
-
-    @Autowired
-    private WorkspaceTeamSettingsService teamSettingsService;
 
     private final AtomicLong nativeIds = new AtomicLong(770_000);
 
@@ -855,7 +831,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(comments.actionSeries().days())
                     .flatExtracting(ActivityActionBucketDTO::actions)
                     .containsExactly(new ActivityActionDTO(ActivityKind.COMMENTED, 2));
-            assertThat(detail(author, null, Set.of(project.getNameWithOwner())).actionSeries())
+            assertThat(detail(author, Set.of(project.getNameWithOwner())).actionSeries())
                     .isEqualTo(comments.actionSeries());
 
             listed(project, GUEST, List.of(reader));
@@ -1302,7 +1278,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .singleElement()
                     .extracting(ActivityPersonDTO::kind)
                     .isEqualTo(ActivityContributorKind.AUTOMATION);
-            assertThat(detail(machine, null, Set.of()).kind()).isEqualTo(ActivityContributorKind.AUTOMATION);
+            assertThat(detail(machine, Set.of()).kind()).isEqualTo(ActivityContributorKind.AUTOMATION);
             assertThat(jdbc.queryForList(
                             "SELECT entity_type FROM config_audit_event WHERE workspace_id=? AND entity_id=?",
                             String.class,
@@ -1387,7 +1363,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -3L, monday.plusSeconds(1));
             everyMemberReads();
 
-            var series = detail(ada, null, Set.of()).actionSeries();
+            var series = detail(ada, Set.of()).actionSeries();
             var issued = new ActivityActionDTO(ActivityKind.REVIEW_COMMENTED, 1);
             var discussion = new ActivityActionDTO(ActivityKind.COMMENTED, 1);
             var inline = new ActivityActionBucketDTO(
@@ -1641,7 +1617,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     assertThat(row.counts().contributions()).isEqualTo(1);
                     assertThat(row.firstContributionAt()).isEqualTo(before);
                 });
-        var detail = detail(ada, null, Set.of(monitored.getNameWithOwner()));
+        var detail = detail(ada, Set.of(monitored.getNameWithOwner()));
         assertThat(detail.counts().contributions()).isEqualTo(1);
     }
 
@@ -1799,7 +1775,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             imports.add(new ActivityScope.Import(
                     row.getMonitorId(), row.getConnectionId(), row.getProviderId(), row.getId(), Feature.ALL, false));
         }
-        return new ActivityScope(workspace.getId(), Set.of(), Set.of(), imports);
+        return new ActivityScope(workspace.getId(), Set.of(), imports);
     }
 
     /** The start of all time, and the date since which the complete repositories are covered. */
@@ -1928,7 +1904,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     monitored);
             Repository other = repository("activity-org/gadgets", true);
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -902L, DAY, other);
-            var detail = detail(ada, null, Set.of());
+            var detail = detail(ada, Set.of());
             assertThat(detail.person().id()).isEqualTo(ada.getId());
             assertThat(detail.counts().contributions()).isEqualTo(2);
             assertThat(detail.counts().pullRequestsReviewed()).isEqualTo(1);
@@ -1939,7 +1915,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(detail.repositories())
                     .extracting(row -> row.repository().id())
                     .containsExactlyInAnyOrder(monitored.getId(), other.getId());
-            var filtered = detail(ada, null, Set.of(other.getNameWithOwner()));
+            var filtered = detail(ada, Set.of(other.getNameWithOwner()));
             assertThat(filtered.counts().contributions()).isEqualTo(1);
             assertThat(filtered.repositories())
                     .singleElement()
@@ -1955,456 +1931,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     -903L,
                     Instant.parse(FROM).minusSeconds(1),
                     monitored);
-            var detail = detail(ada, null, Set.of());
+            var detail = detail(ada, Set.of());
             assertThat(detail.counts().contributions()).isZero();
             assertThat(detail.weeks()).isEmpty();
             assertThat(detail.repositories()).isEmpty();
-        }
-    }
-
-    @Nested
-    class Teams {
-
-        private static final String ORGANIZATION = "activity-org-now";
-
-        private Organization home;
-
-        private Team platform;
-
-        /** A sub-team of {@link #platform}; Zoe is its member and it can write to the monitored repository. */
-        private Team web;
-
-        @BeforeEach
-        void seedTeams() {
-            // The workspace can still store the login that the organization had before.
-            home = organization(ORGANIZATION);
-            workspace = workspaceRepository.save(workspace);
-            WorkspaceTestFixtures.linkOrganization(workspace, home.getId());
-
-            platform = team("platform", null);
-            web = team("platform-web", platform.getId());
-            teamMembershipRepository.save(new TeamMembership(web, zoe, TeamMembership.Role.MEMBER));
-            teamRepositoryPermissionRepository.save(
-                    new TeamRepositoryPermission(web, monitored, TeamRepositoryPermission.PermissionLevel.WRITE));
-        }
-
-        @Test
-        void shouldFindTheFirstContributionInsideTheTeamScope() {
-            Instant old = Instant.parse(FROM).minus(Duration.ofDays(1000));
-            record(
-                    zoe,
-                    ActivityEventType.ISSUE_CREATED,
-                    ActivityTargetType.ISSUE,
-                    -980L,
-                    old,
-                    repository("acme/other-team", true));
-            record(
-                    ada,
-                    ActivityEventType.ISSUE_CREATED,
-                    ActivityTargetType.ISSUE,
-                    -981L,
-                    old.plusSeconds(1),
-                    monitored);
-            record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -982L, DAY, monitored);
-            jdbc.update(
-                    "UPDATE repository_to_monitor SET issue_backfill_high_water_mark=0,"
-                            + " pull_request_backfill_high_water_mark=0 WHERE workspace_id=?",
-                    workspace.getId());
-            everyMemberReads();
-            var result = grouped.people(
-                            workspace.getId(),
-                            new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO)),
-                            platform.getSlug())
-                    .getFirst()
-                    .people();
-            assertThat(result.highlights().firstContributors()).contains(zoe.getId());
-            assertThat(result.people()).singleElement().satisfies(person -> {
-                assertThat(person.person().id()).isEqualTo(zoe.getId());
-                assertThat(person.firstContributionAt()).isEqualTo(DAY);
-            });
-        }
-
-        @Test
-        void shouldCoverOnlyTheTeamAndItsSubTeamsWhenATeamIsGiven() {
-            PullRequest zoesWork = pullRequest(zoe, monitored, work -> work);
-            record(
-                    zoe,
-                    ActivityEventType.PULL_REQUEST_OPENED,
-                    ActivityTargetType.PULL_REQUEST,
-                    zoesWork.getId(),
-                    DAY,
-                    monitored);
-            record(
-                    zoe,
-                    ActivityEventType.ISSUE_CREATED,
-                    ActivityTargetType.ISSUE,
-                    -50L,
-                    DAY.plusSeconds(60),
-                    unmonitored);
-            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -51L, DAY);
-
-            assertThat(members(uri -> uri.queryParam("team", platform.getSlug())))
-                    .extracting(member -> member.person().id())
-                    .containsExactly(zoe.getId());
-            TypeCounts summary = summary(uri -> uri.queryParam("team", platform.getSlug()));
-            assertThat(summary.pullRequestsOpened()).isEqualTo(1);
-            assertThat(summary.issuesOpened()).isZero();
-        }
-
-        @Test
-        void shouldCountOnlyTheTeamsRepositoriesWhenAMemberIsReadInATeamsScope() {
-            PullRequest zoesWork = pullRequest(zoe, monitored, work -> work);
-            record(
-                    zoe,
-                    ActivityEventType.PULL_REQUEST_OPENED,
-                    ActivityTargetType.PULL_REQUEST,
-                    zoesWork.getId(),
-                    DAY,
-                    monitored);
-            record(
-                    zoe,
-                    ActivityEventType.ISSUE_CREATED,
-                    ActivityTargetType.ISSUE,
-                    -52L,
-                    DAY.plusSeconds(60),
-                    unmonitored);
-
-            TypeCounts summary =
-                    summary(uri -> uri.queryParam("login", zoe.getLogin()).queryParam("team", platform.getSlug()));
-
-            assertThat(summary.pullRequestsOpened()).isEqualTo(1);
-            assertThat(summary.issuesOpened())
-                    .as("the team cannot access the repository the issue is in")
-                    .isZero();
-        }
-
-        @Test
-        void shouldNotFindATeamWhenItBelongsToAnotherWorkspace() {
-            Workspace other = createWorkspace(
-                    "activity-other", "Other", "other-org", AccountType.ORG, persistUser("other-owner"));
-            Team elsewhere = team("elsewhere", null);
-            elsewhere.setOrganization(organization(Objects.requireNonNull(other.getAccountLogin())));
-            elsewhere = teamRepository.save(elsewhere);
-            // Another organization has the login that this workspace stored.
-            Team atTheStoredLogin = team("at-the-stored-login", null);
-            atTheStoredLogin.setOrganization(organization(Objects.requireNonNull(workspace.getAccountLogin())));
-            atTheStoredLogin = teamRepository.save(atTheStoredLogin);
-
-            for (String key : List.of(elsewhere.getSlug(), atTheStoredLogin.getSlug())) {
-                summaryStatus(uri -> uri.queryParam("team", key)).isNotFound().expectBody(Void.class);
-            }
-        }
-
-        @Test
-        void shouldLeaveOutAHiddenSubTeamAndEverythingBelowItWhenTheParentTeamIsRead() {
-            Team webUi = team("platform-web-ui", web.getId());
-            teamMembershipRepository.save(new TeamMembership(webUi, ada, TeamMembership.Role.MEMBER));
-            PullRequest zoesWork = pullRequest(zoe, monitored, work -> work);
-            record(
-                    zoe,
-                    ActivityEventType.PULL_REQUEST_OPENED,
-                    ActivityTargetType.PULL_REQUEST,
-                    zoesWork.getId(),
-                    DAY,
-                    monitored);
-            teamSettingsService.updateTeamVisibility(workspace.getId(), web.getId(), true);
-
-            assertThat(members(uri -> uri.queryParam("team", platform.getSlug())))
-                    .as("Zoe is only in the hidden sub-team, Ada only in the team below it")
-                    .isEmpty();
-            assertThat(summary(uri -> uri.queryParam("login", zoe.getLogin()).queryParam("team", platform.getSlug()))
-                            .pullRequestsOpened())
-                    .as("only the hidden sub-team can access the repository")
-                    .isZero();
-        }
-
-        @Test
-        void shouldListNothingWhenTheTeamHasNoMembers() {
-            Team empty = team("platform-empty", null);
-            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -70L, DAY);
-
-            assertThat(members(uri -> uri.queryParam("team", empty.getSlug()))).isEmpty();
-            assertThat(summary(uri -> uri.queryParam("team", empty.getSlug())))
-                    .isEqualTo(new TypeCounts(0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
-        }
-
-        @Test
-        void shouldNotFindATeamWhenItIsHiddenFromWorkspaceActivity() {
-            teamSettingsService.updateTeamVisibility(workspace.getId(), platform.getId(), true);
-
-            summaryStatus(uri -> uri.queryParam("team", platform.getSlug()))
-                    .isNotFound()
-                    .expectBody(Void.class);
-        }
-
-        @Test
-        void shouldOfferASecretTeamToTheMembersWhoAreInItUntilHidden() {
-            Team shut = secretTeam("shut", null);
-            Team inner = team("shut-inner", shut.getId());
-            Team vault = secretTeam("vault", null);
-            teamMembershipRepository.save(new TeamMembership(inner, caller, TeamMembership.Role.MEMBER));
-            teamMembershipRepository.save(new TeamMembership(vault, caller, TeamMembership.Role.MEMBER));
-            User admin = persistUser("activity-admin");
-            ensureMembership(workspace, admin, WorkspaceRole.ADMIN);
-            Consumer<HttpHeaders> asInsider = TestAuthUtils.withCurrentUser();
-            String outsiderToken = "mock-jwt-member-" + accountId(ada);
-            String adminToken = "mock-jwt-member-" + accountId(admin);
-            Consumer<HttpHeaders> asOutsider = headers -> headers.setBearerAuth(outsiderToken);
-            Consumer<HttpHeaders> asAdmin = headers -> headers.setBearerAuth(adminToken);
-
-            assertThat(offeredTeams(asInsider))
-                    .containsExactlyInAnyOrder("platform", "platform-web", "shut-inner", "vault");
-            assertThat(offeredTeams(asOutsider)).containsExactlyInAnyOrder("platform", "platform-web");
-            assertThat(offeredTeams(asAdmin))
-                    .containsExactlyInAnyOrder("platform", "platform-web", "shut", "shut-inner", "vault");
-            peopleOfTeam(asInsider, vault).isOk().expectBody(Void.class);
-            peopleOfTeam(asOutsider, vault).isNotFound().expectBody(Void.class);
-            peopleOfTeam(asOutsider, inner).isNotFound().expectBody(Void.class);
-
-            teamSettingsService.updateTeamVisibility(workspace.getId(), shut.getId(), true);
-            teamSettingsService.updateTeamVisibility(workspace.getId(), vault.getId(), true);
-
-            assertThat(offeredTeams(asInsider)).containsExactlyInAnyOrder("platform", "platform-web");
-            peopleOfTeam(asInsider, vault).isNotFound().expectBody(Void.class);
-        }
-
-        private Team secretTeam(String name, @Nullable Long parentId) {
-            Team secret = team(name, parentId);
-            secret.setPrivacy(Team.Privacy.SECRET);
-            return teamRepository.saveAndFlush(secret);
-        }
-
-        private List<String> offeredTeams(Consumer<HttpHeaders> reader) {
-            return Objects.requireNonNull(webTestClient
-                            .get()
-                            .uri("/workspaces/{slug}/activity/by-source", workspace.getWorkspaceSlug())
-                            .headers(reader)
-                            .exchange()
-                            .expectStatus()
-                            .isOk()
-                            .expectBody(new ParameterizedTypeReference<List<ActivitySourcePeopleDTO>>() {})
-                            .returnResult()
-                            .getResponseBody())
-                    .stream()
-                    .flatMap(source -> source.people().teams().stream())
-                    .map(offered -> offered.key())
-                    .toList();
-        }
-
-        private StatusAssertions peopleOfTeam(Consumer<HttpHeaders> reader, Team team) {
-            return webTestClient
-                    .get()
-                    .uri(
-                            "/workspaces/{slug}/activity/by-source?team={team}",
-                            workspace.getWorkspaceSlug(),
-                            team.getSlug())
-                    .headers(reader)
-                    .exchange()
-                    .expectStatus();
-        }
-
-        @Test
-        void shouldOfferOnlySyncedRepositoriesAndVisibleTeamsWhateverTheTeam() {
-            team("platform-web-ui", web.getId());
-            teamSettingsService.updateTeamVisibility(workspace.getId(), web.getId(), true);
-            Team secret = team("secret", null);
-            secret.setPrivacy(Team.Privacy.SECRET);
-            teamRepository.saveAndFlush(secret);
-            summaryStatus(uri -> uri.queryParam("team", secret.getSlug()))
-                    .isNotFound()
-                    .expectBody(Void.class);
-            Repository onGitLab = repository("activity-org/on-gitlab", true);
-            onGitLab.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
-            repositoryRepository.save(onGitLab);
-            RepositoryToMonitor notSynced = new RepositoryToMonitor();
-            notSynced.setNativeId(987654321L);
-            notSynced.setWorkspaceId(workspace.getId());
-            WorkspaceTestFixtures.bindMonitor(notSynced, WorkspaceTestFixtures.sourceId(workspace.getId()));
-            notSynced.setNameWithOwner("activity-org/not-synced");
-            repositoryToMonitorRepository.save(notSynced);
-
-            var facets = sources(uri -> uri.queryParam("team", platform.getSlug()))
-                    .getFirst()
-                    .people();
-            assertThat(facets.repositories())
-                    .extracting(repository -> repository.key())
-                    .as("monitored, of the workspace's provider and synced")
-                    .containsExactly(monitored.getNameWithOwner());
-            assertThat(facets.teams())
-                    .extracting(team -> team.key())
-                    .as("a hidden sub-team and everything below it are left out")
-                    .containsExactly(platform.getSlug());
-        }
-
-        @Test
-        void shouldAnswerNotFoundForAnotherWorkspaceToANonMember() {
-            Workspace other = createWorkspace(
-                    "activity-facets-other",
-                    "Other",
-                    "activity-facets-other",
-                    AccountType.ORG,
-                    persistUser("activity-facets-other-owner"));
-
-            webTestClient
-                    .get()
-                    .uri("/workspaces/{slug}/activity/by-source", other.getWorkspaceSlug())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isNotFound()
-                    .expectBody(Void.class);
-        }
-
-        @Test
-        void shouldListAPullRequestAskingTheMembersTeamWhenTheTeamIsAskedForAReview() {
-            PullRequest asking = pullRequest(ada, monitored, requestingTeam(web).andThen(requestingTeam(platform)));
-
-            OpenWorkDTO zoes = openWork(zoe);
-
-            assertThat(zoes.teamReviewRequests().content())
-                    .filteredOn(item -> item.id().equals(asking.getId()))
-                    .singleElement()
-                    .satisfies(item -> assertThat(item.requestedTeams())
-                            .as("only the teams Zoe is in")
-                            .singleElement()
-                            .satisfies(team -> {
-                                assertThat(team.id()).isEqualTo(web.getId());
-                                assertThat(((ProviderReference.Visible) team.reference()).title())
-                                        .isEqualTo("platform-web");
-                            }));
-            assertThat(zoes.reviewRequests().content())
-                    .extracting(WorkItemDTO::id)
-                    .doesNotContain(asking.getId());
-            assertThat(openWork(ada).teamReviewRequests().content())
-                    .as("Ada is in no team the pull request asks")
-                    .extracting(WorkItemDTO::id)
-                    .doesNotContain(asking.getId());
-        }
-
-        /** A pull request asking Zoe's team, and whether Zoe's open work lists it as a team request. */
-        enum TeamRequest {
-            ASKED_DIRECTLY(false),
-            AUTHORED(false),
-            APPROVED(false),
-            CHANGES_REQUESTED(false),
-            DRAFT(false),
-            UNMONITORED(false),
-            COMMENTED(true),
-            APPROVAL_DISMISSED(true);
-
-            private final boolean listedAsTeamRequest;
-
-            TeamRequest(boolean listedAsTeamRequest) {
-                this.listedAsTeamRequest = listedAsTeamRequest;
-            }
-        }
-
-        /** A comment is not a verdict, and a dismissed approval no longer stands. */
-        @ParameterizedTest
-        @EnumSource(TeamRequest.class)
-        void shouldListATeamRequestOnlyWhenNothingElseAsksTheMemberOrAnswersIt(TeamRequest given) {
-            PullRequest asking = switch (given) {
-                case ASKED_DIRECTLY ->
-                    pullRequest(ada, monitored, requestingTeam(web).andThen(requesting(zoe)));
-                case AUTHORED -> pullRequest(zoe, monitored, requestingTeam(web));
-                case DRAFT ->
-                    pullRequest(ada, monitored, requestingTeam(web).andThen(work -> {
-                        work.setDraft(true);
-                        return work;
-                    }));
-                case UNMONITORED -> pullRequest(ada, unmonitored, requestingTeam(web));
-                case APPROVED, CHANGES_REQUESTED, COMMENTED, APPROVAL_DISMISSED ->
-                    pullRequest(ada, monitored, requestingTeam(web));
-            };
-            switch (given) {
-                case APPROVED -> review(asking, zoe, PullRequestReview.State.APPROVED);
-                case CHANGES_REQUESTED -> review(asking, zoe, PullRequestReview.State.CHANGES_REQUESTED);
-                case COMMENTED -> review(asking, zoe, PullRequestReview.State.COMMENTED);
-                case APPROVAL_DISMISSED -> {
-                    PullRequestReview withdrawn = review(asking, zoe, PullRequestReview.State.APPROVED);
-                    withdrawn.setDismissed(true);
-                    reviewRepository.save(withdrawn);
-                }
-                default -> {}
-            }
-
-            List<Long> teamRequests = openWork(zoe).teamReviewRequests().content().stream()
-                    .map(WorkItemDTO::id)
-                    .toList();
-
-            if (given.listedAsTeamRequest) {
-                assertThat(teamRequests).contains(asking.getId());
-            } else {
-                assertThat(teamRequests).doesNotContain(asking.getId());
-            }
-        }
-
-        @Test
-        void shouldListADirectRequestAmongTheReviewRequestsWhenTheTeamIsAskedToo() {
-            PullRequest direct = pullRequest(ada, monitored, requestingTeam(web).andThen(requesting(zoe)));
-
-            assertThat(openWork(zoe).reviewRequests().content())
-                    .extracting(WorkItemDTO::id)
-                    .contains(direct.getId());
-        }
-
-        @Test
-        void shouldLeaveOutATeamRequestWhenTheMemberLeavesTheTeam() {
-            PullRequest asking = pullRequest(ada, monitored, requestingTeam(web));
-
-            teamMembershipRepository.deleteById(new TeamMembership.Id(web.getId(), zoe.getId()));
-
-            assertThat(openWork(zoe).teamReviewRequests().content())
-                    .extracting(WorkItemDTO::id)
-                    .doesNotContain(asking.getId());
-        }
-
-        @Test
-        void shouldKeepATeamRequestWhenTheTeamIsHiddenFromWorkspaceActivity() {
-            PullRequest asking = pullRequest(ada, monitored, requestingTeam(web));
-            teamSettingsService.updateTeamVisibility(workspace.getId(), web.getId(), true);
-            teamSettingsService.updateTeamVisibility(workspace.getId(), platform.getId(), true);
-
-            assertThat(openWork(zoe).teamReviewRequests().content())
-                    .as("hiding a team shapes workspace activity, not what Zoe is asked to do")
-                    .extracting(WorkItemDTO::id)
-                    .contains(asking.getId());
-        }
-
-        @Test
-        void shouldLeaveOutARequestToATeamOutsideTheWorkspaceWhenTheMemberIsInIt() {
-            Team outside = team("outside", null);
-            outside.setOrganization(organization("other-org"));
-            outside = teamRepository.save(outside);
-            teamMembershipRepository.save(new TeamMembership(outside, zoe, TeamMembership.Role.MEMBER));
-            PullRequest asking = pullRequest(ada, monitored, requestingTeam(outside));
-
-            assertThat(openWork(zoe).teamReviewRequests().content())
-                    .extracting(WorkItemDTO::id)
-                    .doesNotContain(asking.getId());
-        }
-
-        private Organization organization(String login) {
-            Organization organization = new Organization();
-            organization.setNativeId(nativeIds.incrementAndGet());
-            organization.setLogin(login);
-            organization.setHtmlUrl("https://github.com/" + login);
-            organization.setProviderId(
-                    Objects.requireNonNull(ensureGitHubProvider().getId()));
-            return organizationRepository.save(organization);
-        }
-
-        private Team team(String name, @Nullable Long parentId) {
-            Team team = new Team();
-            team.setNativeId(nativeIds.incrementAndGet());
-            team.setName(name);
-            team.setSlug(name);
-            team.setOrganization(home);
-            team.setHtmlUrl("https://github.com/orgs/" + ORGANIZATION + "/teams/" + name);
-            team.setPrivacy(Team.Privacy.VISIBLE);
-            team.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
-            team.setParentId(parentId);
-            return teamRepository.save(team);
         }
     }
 
@@ -2767,23 +2297,18 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
     }
 
-    private ActivityPersonDetailDTO detail(User person, @Nullable String team, Set<String> repositories) {
-        return detail(person.getId(), team, repositories);
+    private ActivityPersonDetailDTO detail(User person, Set<String> repositories) {
+        return detail(person.getId(), repositories);
     }
 
     /** What the page of a person counts in the pinned range, as the caller reads it. */
-    private ActivityPersonDetailDTO detail(long person, @Nullable String team, Set<String> repositories) {
+    private ActivityPersonDetailDTO detail(long person, Set<String> repositories) {
         everyMemberReads();
         var range = new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO));
         return Objects.requireNonNull(transactions.execute(ignored -> {
             var page = references.page(workspace.getId());
             var filters = filters(page, repositories);
             var scope = filters.all();
-            if (team != null) {
-                var ids = filters.descendants(team);
-                var members = ActivityTeamAccess.members(peopleQueries, workspace.getId(), ids);
-                scope = ActivityPeopleService.narrow(scope, ids, members.actorIds(), filters);
-            }
             return peopleService.person(page, filters, scope, range, person);
         }));
     }
@@ -2799,7 +2324,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var page = references.page(workspace.getId());
             var filters = filters(page, Set.of(monitored.getNameWithOwner()));
             var scope = filters.all();
-            return peopleService.aggregate(scope.page(page), scope, range, filters.teams(), filters.offered());
+            return peopleService.aggregate(scope.page(page), scope, range, filters.offeredTeams(), filters.offered());
         }));
     }
 
@@ -2847,16 +2372,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         };
     }
 
-    private static Function<PullRequest, PullRequest> requestingTeam(Team team) {
-        return work -> {
-            Set<Team> teams = new HashSet<>();
-            work.getRequestedTeams().forEach(listed -> teams.add(listed.getTeam()));
-            teams.add(team);
-            work.replaceRequestedTeams(teams, DAY);
-            return work;
-        };
-    }
-
     private TypeCounts summary(Function<UriBuilder, UriBuilder> query) {
         var raw = UriComponentsBuilder.fromPath("");
         var parameters =
@@ -2867,8 +2382,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         return sum(members(people).stream()
                 .filter(p -> login == null || p.person().login().equals(login))
                 .map(person -> {
-                    var detail =
-                            detail(Objects.requireNonNull(person.person().id()), parameters.getFirst("team"), Set.of());
+                    var detail = detail(Objects.requireNonNull(person.person().id()), Set.of());
                     var counts = detail.counts();
                     var types = detail.breakdown();
                     return new TypeCounts(
@@ -2884,10 +2398,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             types.issuesClosed());
                 })
                 .toList());
-    }
-
-    private StatusAssertions summaryStatus(Function<UriBuilder, UriBuilder> query) {
-        return get("/by-source", query);
     }
 
     private List<ActivityPersonDTO> members(Function<UriBuilder, UriBuilder> query) {

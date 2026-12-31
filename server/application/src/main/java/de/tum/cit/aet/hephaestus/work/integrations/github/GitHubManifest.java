@@ -61,23 +61,8 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
-    public String rootPlace(String path) {
-        return "ORGANIZATION";
-    }
-
-    @Override
     public PlaceCodes placeCodes() {
         return new PlaceCodes("TEAM", "REPOSITORY");
-    }
-
-    @Override
-    public String rootReferenceKind() {
-        return "scm.organization";
-    }
-
-    @Override
-    public TeamPage teamPage(String root, String slug) {
-        return new TeamPage(root + "/" + slug, "orgs/" + root + "/teams/" + slug);
     }
 
     @Override
