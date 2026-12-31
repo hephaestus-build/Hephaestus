@@ -768,6 +768,14 @@ ALTER FUNCTION public.pull_request_review_comment_keeps_authored_text_erased() S
 ALTER FUNCTION github.pull_request_review_comment_keeps_authored_text_erased() RENAME TO review_comment_keeps_authored_text_erased;
 ALTER FUNCTION public.pull_request_review_keeps_authored_text_erased() SET SCHEMA github;
 ALTER FUNCTION github.pull_request_review_keeps_authored_text_erased() RENAME TO review_keeps_authored_text_erased;
+CREATE OR REPLACE FUNCTION github.review_keeps_authored_text_erased() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN NEW.authored_text_erased := OLD.authored_text_erased OR NEW.authored_text_erased; END IF;
+    IF NEW.authored_text_erased OR (NEW.author_id IS NOT NULL AND public.scm_user_erased(NEW.author_id)) THEN
+        NEW := public.pull_request_review_authored_text_erasure(NEW);
+    END IF;
+    RETURN NEW;
+END $$;
 ALTER FUNCTION public.milestone_keeps_authored_text_erased() SET SCHEMA github;
 
 -- A repository that another owner took over: nobody keeps access to it in any workspace, until GitHub lists the readers again. The people who could read it
