@@ -1,7 +1,8 @@
 -- Invented feedback, for after results.sql: a comment that stands, an answer in a conversation, a comment that was
 -- prepared, one that nobody could prove, and one about a result that a person marked as incorrect.
 SET session_replication_role = replica;
-INSERT INTO item (id, workspace_id, kind, source_id) VALUES (9872, 9801, 'scm.pull_request', 72);
+-- No connection reads this item, so it is ended, as the change for connections left it.
+INSERT INTO item (id, workspace_id, kind, source_id, removed_at) VALUES (9872, 9801, 'scm.pull_request', 72, now());
 INSERT INTO review (id, workspace_id, item_id, item_kind, item_version, origin, audience, version_kind, status, ordered_at, completed_at) VALUES
     ('00000000-0000-4000-8000-0000000097e8', 9801, 9872, 'scm.pull_request', 'r1', 'EVENT', 'OPERATIONAL', 'ITEM_REVISION', 'COMPLETE', '2026-12-14T10:00:00Z', '2026-12-14T10:01:00Z'),
     ('00000000-0000-4000-8000-0000000097e9', 9801, 9872, 'scm.pull_request', 'r2', 'EVENT', 'OPERATIONAL', 'ITEM_REVISION', 'COMPLETE', '2026-12-15T10:00:00Z', '2026-12-15T10:01:00Z');
@@ -45,7 +46,7 @@ JOIN feedback_copy c ON c.id = ('00000000-0000-4000-8000-0000000097' || p.copy):
 -- Four comments or answers on one more item: to an account that nobody claimed, a blocked one and a deleted one, and one
 -- about a person whose role nothing records (practice version 9862, and no row of review_practice).
 INSERT INTO account (id, display_name, status) VALUES (9815, 'Invented Eli', 'UNCLAIMED'), (9816, 'Invented Fay', 'BLOCKED'), (9817, 'Invented Gus', 'DELETED');
-INSERT INTO item (id, workspace_id, kind, source_id) VALUES (9873, 9801, 'scm.pull_request', 73);
+INSERT INTO item (id, workspace_id, kind, source_id, removed_at) VALUES (9873, 9801, 'scm.pull_request', 73, now());
 CREATE TEMPORARY TABLE more AS SELECT c.*, '00000000-0000-4000-8000-0000000097' AS start FROM (VALUES ('a', 9815, 'ON_WORK', 9861), ('b', 9816, 'CONVERSATION', 9861),
     ('c', 9817, 'ON_WORK', 9861), ('d', 9812, 'ON_WORK', 9862)) c(id, person, destination, version);
 INSERT INTO review (id, workspace_id, item_id, item_kind, item_version, origin, audience, version_kind, status, ordered_at, completed_at)
