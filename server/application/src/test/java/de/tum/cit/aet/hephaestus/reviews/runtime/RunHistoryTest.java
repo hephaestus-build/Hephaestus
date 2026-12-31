@@ -29,6 +29,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.UnreadReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
@@ -75,8 +77,8 @@ class RunHistoryTest {
             details,
             results,
             authorization,
-            new RunReaders(
-                    runs, targets, reviews, workspace, access, live, trials, work, evidence, transactions, open));
+            new RunReaders(runs, targets, reviews, workspace, access, live, trials, work, evidence, transactions, open),
+            evidence);
 
     private void assigned(ReviewAudience audience, ReviewKind kind) {
         var row = Review.builder()
@@ -311,6 +313,32 @@ class RunHistoryTest {
         var session = new RunHistory.Reader(9, 8, null, null, () -> true);
         assertThatThrownBy(() -> history.step(session, run, STEP)).isInstanceOf(EntityNotFoundException.class);
         assertThat(history.stepForRun(session, run, STEP)).isEqualTo(new RunDetailDTO("available", "original"));
+    }
+
+    @Test
+    void shouldTellOnlyStaffWhichLinkedWorkTheReadCouldNotOpen() {
+        var text = """
+            {"kind":"read","input":{"op":"source","scope":"issues"},"output":{}}
+            """;
+        kept(text);
+        when(evidence.unread(any(), eq(review), eq(run), any(), eq("issues")))
+                .thenReturn(List.of(new SourceOperations.Unread("acme/api#1", UnreadReason.NO_ACCESS)));
+        assertThat(history.step(reader, run, STEP).unread())
+                .containsExactly(new RunUnreadDTO("acme/api#1", UnreadReason.NO_ACCESS));
+        assertThat(history.stepForRun(reader, run, STEP)).isEqualTo(new RunDetailDTO("available", text));
+        respond("deleted", null);
+        assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("deleted", null));
+        // The copy can go while the bucket answers. The reasons go with it.
+        respond(text);
+        when(evidence.unread(any(), eq(review), eq(run), any(), eq("issues"))).thenThrow(new SecurityException());
+        assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("unavailable", null));
+    }
+
+    private void kept(String text) {
+        var event = RuntimeProtocol.object();
+        event.putObject("progress").putObject("detail").put("id", STEP).put("digest", CanonicalDigest.sha256Hex(text));
+        when(runs.step(9, run, STEP)).thenReturn(Optional.of(new RunEvent(9, run, 1, "hash", event)));
+        respond(text);
     }
 
     private RunCall attempt(UUID id) {

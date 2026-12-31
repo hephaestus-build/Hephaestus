@@ -364,6 +364,42 @@ class EvidenceServiceTest {
     }
 
     @Test
+    void shouldKeepTheReasonOfAnUnreadIssueWithTheCopyAndOutOfEachRead() {
+        prepare(owner);
+        var unread = new SourceOperations.Unread("acme/api#1", SourceOperations.UnreadReason.PROVIDER_ERROR);
+        var issues = new SourceOperations.Section("issues", "partial", List.of(), List.of("One linked issue"));
+        var section = new AtomicReference<>(issues.withUnread(List.of(unread)));
+        when(sources.capture(owner.authority(), "4", "a"))
+                .thenAnswer(_ -> Optional.of(new SourceOperations.Snapshot(
+                        "a",
+                        now,
+                        now.plusSeconds(60),
+                        List.of("origin"),
+                        List.of(3L),
+                        List.of(section.get()),
+                        "proof")));
+        var pin = evidence.pin(owner, review, 4, "a");
+        assertThat(evidence.unread(reader, review, run, pin, "issues")).containsExactly(unread);
+        assertThat(evidence.unread(reader, review, run, pin, "record")).isEmpty();
+        var body = (ObjectNode) body(pin);
+        body.set("query", JSON.valueToTree(Map.of("op", "source", "scope", "issues")));
+        assertThat(evidence.read(reader, review, run, body).toString())
+                .contains("One linked issue")
+                .doesNotContain("acme/api#1", "PROVIDER_ERROR");
+
+        var row = stored.get().orElseThrow();
+        stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), now, "deleted", null, null)));
+        assertThatThrownBy(() -> evidence.unread(reader, review, run, pin, "issues"))
+                .isInstanceOf(SecurityException.class);
+
+        // A read that says it is complete would hide the reference.
+        stored.set(Optional.empty());
+        section.set(
+                new SourceOperations.Section("issues", "complete", List.of(), List.of()).withUnread(List.of(unread)));
+        assertThatThrownBy(() -> evidence.pin(owner, review, 4, "a")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void shouldRequireTheOriginalSourceAndTheCurrentReaderAndReportLostCopies() {
         var pin = capture();
         when(index.hold(eq(7L), any())).thenReturn(true);

@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
@@ -23,12 +24,15 @@ import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class RunHistory {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ReviewRequestTransactions transactions;
     private final ReviewRunRepository runs;
     private final RunHistoryRepository history;
@@ -37,6 +41,7 @@ public class RunHistory {
     private final ResultRepository results;
     private final EvidenceAuthorization authorization;
     private final RunReaders readers;
+    private final PinnedEvidence evidence;
 
     /** @param act the request of the person. A run that reads for a person has none, and then only its own read works. */
     public record Reader(
@@ -165,7 +170,7 @@ public class RunHistory {
     public RunDetailDTO step(Reader reader, UUID run, String id) {
         if (!id.matches("[0-9a-f]{64}")) throw new InvalidInputException("Use the detail ID of a step.");
         readers.requireOpen(reader, run);
-        var step = stepForRun(reader, run, id);
+        var step = read(reader, run, id, reader.ownReview() == null);
         // The person can lose the work in its tool while the bucket answers.
         if (step.value() != null) readers.requireOpen(reader, run);
         return step;
@@ -176,19 +181,46 @@ public class RunHistory {
      * access decides. Never give the answer to a person.
      */
     RunDetailDTO stepForRun(Reader reader, UUID run, String id) {
+        return read(reader, run, id, false);
+    }
+
+    private RunDetailDTO read(Reader reader, UUID run, String id, boolean staff) {
         var ref = reference(reader, run, id);
         var pin = ref.pin();
         if (pin == null || !ref.state().equals("available")) return new RunDetailDTO(ref.state(), null);
         StepDetails.Detail detail;
+        var unread = List.<RunUnreadDTO>of();
         try {
             detail = details.detail(ref.access(), ref.review(), run, pin, id, ref.digest());
-        } catch (IllegalStateException unreadable) {
+            var scope = staff && detail.text() != null ? scope(detail.text()) : null;
+            if (scope != null)
+                unread = evidence.unread(ref.access(), ref.review(), run, pin, scope).stream()
+                        .map(work -> new RunUnreadDTO(work.reference(), work.reason()))
+                        .toList();
+        } catch (IllegalStateException | SecurityException unreadable) {
             return unavailable();
         }
         // The reader can lose access while the bucket answers.
         if (!ref.equals(reference(reader, run, id))) return unavailable();
         var text = detail.text();
-        return new RunDetailDTO(detail.state(), text, text != null && ref.failed() ? RunFailureDTO.from(text) : null);
+        return new RunDetailDTO(
+                detail.state(),
+                text,
+                text != null && ref.failed() ? RunFailureDTO.from(text) : null,
+                unread.isEmpty() ? null : unread);
+    }
+
+    /** The part of the work that the step read, or null for another kind of step. */
+    private static @Nullable String scope(String step) {
+        try {
+            var kept = JSON.readTree(step);
+            return "read".equals(kept.path("kind").asString(""))
+                    ? kept.at("/input/scope").asString(null)
+                    : null;
+        } catch (JacksonException text) {
+            // The step of a log keeps plain words.
+            return null;
+        }
     }
 
     /** The kept text of a finished step, with the access of the run that wrote it. */
