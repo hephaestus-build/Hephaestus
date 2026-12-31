@@ -6,7 +6,7 @@ import { STAT_TILE_GRID, StatTile, StatTileSkeleton } from "@/components/pattern
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { LoadingRegion } from "@/components/ui/loading-region";
-import { useWorkGlyph } from "@/integrations/registry";
+import { useWorkGlyph } from "@/integrations/artwork";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 

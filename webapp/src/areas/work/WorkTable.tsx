@@ -15,7 +15,7 @@ import {
 	TableRow,
 	TableCell,
 } from "@/components/ui/table";
-import { useWorkGlyph } from "@/integrations/registry";
+import { useWorkGlyph } from "@/integrations/artwork";
 import { formatNumber } from "@/lib/numbers";
 import type { WorkGroup } from "./activity/activity-search";
 import { NoWork, StillImporting } from "./NoWork";

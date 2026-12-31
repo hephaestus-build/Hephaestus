@@ -1,4 +1,4 @@
-import { displayHost } from "@/integrations/registry";
+import { displayHost } from "@/integrations/tools";
 import { asDate, formatDate, formatTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import {

@@ -28,7 +28,7 @@ import { filePart } from "@/integrations/items/file-part";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { ReviewLines, type LineNotes } from "@/integrations/items/scm-conversation";
 import { reviewThreads, useReviewLines } from "@/integrations/items/ScmContent";
-import { displayHost } from "@/integrations/registry";
+import { displayHost } from "@/integrations/tools";
 import { formatCalendarDate } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import { isAvailableReference, isRemovedReference } from "@/lib/item-reference";

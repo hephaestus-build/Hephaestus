@@ -5,7 +5,7 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 import type { PanelState } from "@/lib/panel-state";
 
 import type { ProviderResourceCleanup } from "@/api/types.gen";
-import { setupSource, needsManualTokenRevocation } from "@/areas/connections/lib/settings";
+import { needsManualTokenRevocation } from "@/areas/connections/lib/settings";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -23,6 +23,7 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
+import { toolSource } from "@/integrations/tools";
 
 const RESOURCE_LABELS: Record<ProviderResourceCleanup["resourceType"], string> = {
 	INSTALLATION: "App installation",
@@ -141,7 +142,7 @@ export function ProviderResourceCleanups({
 									<ShieldAlertIcon />
 									<AlertTitle>{words.label}</AlertTitle>
 									<AlertDescription className="space-y-2">
-										<SourceLabel source={setupSource(cleanup.kind)} />
+										<SourceLabel source={toolSource(cleanup.kind)} />
 										<p>{words.state}</p>
 										{cleanup.replacementInUse && (
 											<p>
@@ -265,7 +266,7 @@ function ReleaseConfirmation({
 					</DialogDescription>
 				</DialogHeader>
 				<div className="space-y-4">
-					<SourceLabel source={setupSource(cleanup.kind)} />
+					<SourceLabel source={toolSource(cleanup.kind)} />
 					<p className="font-mono text-xs break-all">
 						{[cleanup.origin, cleanup.parentId, cleanup.resourceId].filter(Boolean).join(" · ")}
 					</p>
