@@ -1,0 +1,37 @@
+import type { CursorPageDtoWorkItemRow } from "@/api/types.gen";
+
+import type { WorkQuery } from "./work-address";
+import type { WorkFilters } from "./work-question";
+import type { WorkItem } from "./work-reads";
+import { itemOfRow } from "./work-rows";
+
+/** What waits for the reader: reviews that are asked of them, and their own work that came back. */
+export const ATTENTION = {
+	reviews: { person: ["me"], role: "reviewer", status: ["review"] },
+	returned: { person: ["me"], role: "author", status: ["changes", "failed"] },
+} satisfies Record<string, WorkFilters & WorkQuery>;
+
+export type AttentionPart = keyof typeof ATTENTION;
+
+export interface WorkAttentionData {
+	/** The reviews first, then the reader's own work, each in the order of the server. */
+	items: readonly WorkItem[];
+	/** The parts that have more work than the list holds. */
+	more: readonly AttentionPart[];
+}
+
+export function attentionOf(
+	pages: Record<AttentionPart, CursorPageDtoWorkItemRow>,
+): WorkAttentionData {
+	return {
+		items: [
+			// The query says that a review is asked, also where the time of the request is not known.
+			...pages.reviews.content.map((row) => ({ ...itemOfRow(row), reason: "requests" as const })),
+			...pages.returned.content.map((row) => ({
+				...itemOfRow(row),
+				reason: row.status === "failed" ? ("failed" as const) : ("changes" as const),
+			})),
+		],
+		more: (["reviews", "returned"] as const).filter((part) => pages[part].nextCursor !== undefined),
+	};
+}

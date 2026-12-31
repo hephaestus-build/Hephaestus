@@ -1,8 +1,11 @@
-import { displayHost } from "@/integrations/registry";
+import { displayHost } from "@/integrations/tools";
 import type { Source } from "./grammar";
 
+/** A connected source, or a tool by itself. */
+type NamedSource = Pick<Source, "name"> & Partial<Pick<Source, "mark" | "provider" | "server">>;
+
 /** The name remains visible in forced colors. */
-function SourceName({ source }: { source: Source }) {
+function SourceName({ source }: { source: NamedSource }) {
 	const Mark = source.mark;
 	return (
 		<span className="inline-flex max-w-full shrink-0 items-center gap-1.5 text-xs font-normal text-foreground">
@@ -18,7 +21,7 @@ function SourceName({ source }: { source: Source }) {
 	);
 }
 
-export function SourceLabel({ source }: { source: Source }) {
+export function SourceLabel({ source }: { source: NamedSource }) {
 	const host = displayHost(source.provider, source.server);
 	return (
 		<span className="inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 align-middle">

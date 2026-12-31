@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { loadArtwork } from "@/integrations/artwork";
 import { byProvider } from "@/integrations/registry";
 
 import {
@@ -21,7 +22,7 @@ it.each([
 	["GITLAB", "merge request"],
 ])("names and draws activity from %s", async (provider, noun) => {
 	const adapter = byProvider.get(provider);
-	const artwork = await adapter?.artwork?.();
+	const artwork = await loadArtwork(provider);
 	const grammar = { adapter, artwork };
 	expect(activityCategory("pull-requests", grammar).headline.noun.one).toBe(`${noun} merged`);
 	expect(countPhrase("PULL_REQUEST_OPENED", 3, grammar)).toBe(`3 ${noun}s opened`);

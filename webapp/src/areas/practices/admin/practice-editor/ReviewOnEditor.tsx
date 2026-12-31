@@ -2,7 +2,7 @@ import { cn } from "cn";
 import type { ItemEventOption, PracticeItemTypeOption, ReviewOn } from "@/api/types.gen";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
-import { useWorkGlyph } from "@/integrations/registry";
+import { useWorkGlyph } from "@/integrations/artwork";
 import { useWorkOptions } from "@/lib/work-options";
 
 import { eventBands, eventDef, eventProvider, PHASE_LABEL, withdrawnEvents } from "./review-events";

@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.Outlin
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookTestFixtures;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
@@ -111,15 +112,15 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Proof for {@link OutlineConnectionAdminController}: the secret-adjacent
- * {@code /connections/outline/api-key} endpoints (the health snapshot and manual reconcile trigger were
+ * Proof for the connections of Outline: the secret-adjacent
+ * {@code /connections/{id}/token} endpoints (the health snapshot and manual reconcile trigger were
  * absorbed into the unified sync-observability API — see
  * {@code de.tum.cit.aet.hephaestus.integration.core.sync.api.SyncControllerIntegrationTest} for that
  * authorization coverage). The controller is guarded by a class-level
  * {@code @RequireAtLeastWorkspaceAdmin}; this test pins that a workspace MEMBER is refused (403) while a
  * workspace ADMIN is admitted (200), so a future refactor dropping the annotation cannot ship silently.
  * The key replacement is proved here end to end, on the rows it writes; the probe's behaviour lives in
- * {@link OutlineConnectionAdminServiceTest}.
+ * {@link OutlineStoredTokenCheckTest}.
  */
 @TestPropertySource(
         properties = {
@@ -784,6 +785,26 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         verify(outlineApiClient).validateToken(SERVER_URL, "outline-token");
     }
 
+    @Test
+    @WithAdminUser
+    void shouldSendNoKeyForAConnectionThatThisReadDoesNotServe() {
+        ensureAdminMembership(workspace);
+        Workspace other = createWorkspace("other-team", "Other", "other-team", AccountType.ORG, persistUser("other"));
+        Connection foreign = seedActiveOutlineConnection(other);
+        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T1", "Acme", null));
+        ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
+
+        tokenRequest(foreign.getId()).expectStatus().isNotFound().expectBody(Void.class);
+        tokenRequest(connectionRepository.save(slack).getId())
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody(Void.class);
+        disconnect();
+        tokenRequest().expectStatus().isNotFound().expectBody(Void.class);
+
+        verify(outlineApiClient, never()).validateToken(anyString(), anyString());
+    }
+
     /** The removal at Outline is still open, so the old subscription goes on sending. */
     @Test
     @WithAdminUser
@@ -1081,14 +1102,19 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     private void registerCollection() {
         webTestClient
                 .post()
-                .uri("/workspaces/{slug}/outline/collections", workspace.getWorkspaceSlug())
+                .uri(
+                        "/workspaces/{slug}/connections/{id}/collections",
+                        workspace.getWorkspaceSlug(),
+                        connection.getId())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("collectionId", COLLECTION))
+                .bodyValue(Map.of("collections", List.of(Map.of("nativeId", COLLECTION))))
                 .exchange()
                 .expectStatus()
-                .isCreated()
-                .expectBody(Void.class);
+                .isOk()
+                .expectBody()
+                .jsonPath("$.results[0].collection.nativeId")
+                .isEqualTo(COLLECTION);
     }
 
     /** The removal at a provider and the erasure both run before the answer. */
@@ -1166,9 +1192,13 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     private WebTestClient.ResponseSpec tokenRequest() {
+        return tokenRequest(connection.getId());
+    }
+
+    private WebTestClient.ResponseSpec tokenRequest(long connectionId) {
         return webTestClient
                 .get()
-                .uri("/workspaces/{slug}/connections/outline/api-key", workspace.getWorkspaceSlug())
+                .uri("/workspaces/{slug}/connections/{id}/token", workspace.getWorkspaceSlug(), connectionId)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange();
     }

@@ -89,6 +89,10 @@ public class SlackThread {
     @ColumnDefault("'{}'::bigint[]")
     private long[] participantAccountIds = new long[0];
 
+    /** Whether Slack has a reply that is not stored, such as one of a guest or an app. Null if it is not known. */
+    @Column(name = "has_unstored_reply")
+    private @Nullable Boolean hasUnstoredReply;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

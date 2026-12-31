@@ -28,7 +28,10 @@ const anchor = z.object({
 	line: z.coerce.number().int().positive(),
 	end: z.coerce.number().int().positive().optional(),
 });
-const looked = z.strictObject({ review: z.string().min(1) });
+const looked = z.union([
+	z.strictObject({ review: z.string().min(1) }),
+	z.strictObject({ refused: z.string().min(1) }),
+]);
 export function tools(desk: Desk) {
 	const { java } = desk;
 	const item = parts(java.address).subject;
@@ -143,8 +146,8 @@ export function tools(desk: Desk) {
 		defineTool({
 			name: "another_look",
 			description:
-				"Ask for a review of this item at a revision with one question that the results do not answer. The result arrives later as news.",
-			parameters: obj({ revision: opt(str()), question: str(), for: opt(str()) }),
+				"Ask for a review of this item with one question that the results do not answer. Give the revision that the question is about, as the plan shows it. The result arrives later as news.",
+			parameters: obj({ revision: opt(str()), question: str() }),
 			replay: "safe",
 			execute: async (a, api) => {
 				const { turn } = placed(desk, api);
@@ -157,7 +160,9 @@ export function tools(desk: Desk) {
 				);
 				answered(desk, turn, key, asked);
 				return report(
-					"Asked. The result arrives as news on the item. Do not wait for it in this turn.",
+					"refused" in asked
+						? `Not asked. ${asked.refused}`
+						: "Asked. The result arrives as news on the item. Do not wait for it in this turn.",
 				);
 			},
 		}),

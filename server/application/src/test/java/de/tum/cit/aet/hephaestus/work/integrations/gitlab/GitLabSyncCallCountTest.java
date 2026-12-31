@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuedependency.GitLabIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelSyncService;
@@ -167,11 +168,12 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
 
     private GitLabLabelSyncService labelSync(GitLabCalls calls, Duration timeout) {
         return new GitLabLabelSyncService(
-                new GitLabGraphQlClientProvider(calls),
-                new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
+                new GitLabListReader(
+                        new GitLabGraphQlClientProvider(calls),
+                        new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
+                        new GitLabSyncProperties(timeout, timeout, Duration.ZERO)),
                 labels,
                 labelRepository,
-                new GitLabSyncProperties(timeout, timeout, Duration.ZERO),
                 admission);
     }
 

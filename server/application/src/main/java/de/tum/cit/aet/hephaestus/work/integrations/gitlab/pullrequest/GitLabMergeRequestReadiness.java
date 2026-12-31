@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor.SyncReviewerData;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor.SyncUserData;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.PostgresStringUtils;
@@ -211,7 +210,7 @@ public class GitLabMergeRequestReadiness {
     boolean recoverStandingApprovalDates(
             PullRequest pr,
             @Nullable String head,
-            @Nullable List<SyncUserData> approvers,
+            @Nullable List<GitLabUserLookup> approvers,
             GitLabApprovalClient.@Nullable Snapshot rows,
             Instant requestedAt) {
         Repository repository = pr.getRepository();
@@ -338,24 +337,16 @@ public class GitLabMergeRequestReadiness {
      */
     boolean fillUnknownMerge(
             PullRequest pr,
-            @Nullable SyncUserData merger,
+            @Nullable GitLabUserLookup merger,
             @Nullable Instant mergedAt,
             @Nullable String commit,
             Long providerId) {
         boolean changed = false;
         if (pr.getMergedBy() == null && merger != null) {
-            var lookup = new GitLabUserLookup(
-                    merger.globalId(),
-                    merger.username(),
-                    merger.name(),
-                    merger.avatarUrl(),
-                    merger.webUrl(),
-                    merger.publicEmail(),
-                    merger.bot());
             // An erased merger is linked to nothing again (#6188); the merge request keeps no merger.
-            User user = gitLabUserService.isErased(lookup, providerId)
+            User user = gitLabUserService.isErased(merger, providerId)
                     ? null
-                    : gitLabUserService.findOrCreateUser(lookup, providerId);
+                    : gitLabUserService.findOrCreateUser(merger, providerId);
             if (user != null) {
                 pr.setMergedBy(user);
                 changed = true;
@@ -486,7 +477,7 @@ public class GitLabMergeRequestReadiness {
             @Nullable String detailedMergeStatus,
             @Nullable Boolean approved,
             @Nullable List<SyncReviewerData> reviewers,
-            @Nullable List<SyncUserData> approvers) {
+            @Nullable List<GitLabUserLookup> approvers) {
         if (isSettling(detailedMergeStatus)) {
             return null;
         }
@@ -556,7 +547,7 @@ public class GitLabMergeRequestReadiness {
     }
 
     void reconcileApprovals(
-            @Nullable List<SyncUserData> syncApprovers,
+            @Nullable List<GitLabUserLookup> syncApprovers,
             PullRequest pr,
             Long providerId,
             @Nullable ProcessingContext ctx,
@@ -568,7 +559,7 @@ public class GitLabMergeRequestReadiness {
                 : null;
 
         Set<Long> expectedApprovers = new HashSet<>();
-        for (SyncUserData approver : syncApprovers) {
+        for (GitLabUserLookup approver : syncApprovers) {
             var globalId = approver.globalId();
             if (globalId == null || approver.username() == null) continue;
             long approverId;
@@ -579,16 +570,7 @@ public class GitLabMergeRequestReadiness {
                 continue;
             }
             if (erased(providerId, approverId)) continue;
-            User user = gitLabUserService.findOrCreateUser(
-                    new GitLabUserLookup(
-                            globalId,
-                            approver.username(),
-                            approver.name(),
-                            approver.avatarUrl(),
-                            approver.webUrl(),
-                            approver.publicEmail(),
-                            approver.bot()),
-                    providerId);
+            User user = gitLabUserService.findOrCreateUser(approver, providerId);
             if (user == null) continue;
 
             if (!expectedApprovers.add(approverId)) continue;
@@ -670,15 +652,7 @@ public class GitLabMergeRequestReadiness {
 
         Map<User, RequestedReviewer.@Nullable ReviewState> reviewers = new HashMap<>();
         for (SyncReviewerData reviewer : syncReviewers) {
-            SyncUserData data = reviewer.user();
-            var lookup = new GitLabUserLookup(
-                    data.globalId(),
-                    data.username(),
-                    data.name(),
-                    data.avatarUrl(),
-                    data.webUrl(),
-                    data.publicEmail(),
-                    data.bot());
+            GitLabUserLookup lookup = reviewer.user();
             // An erased person is asked for no review again (#6188).
             if (gitLabUserService.isErased(lookup, providerId)) continue;
             User user = gitLabUserService.findOrCreateUser(lookup, providerId);

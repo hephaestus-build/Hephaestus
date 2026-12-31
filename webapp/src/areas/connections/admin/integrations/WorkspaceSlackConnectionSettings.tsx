@@ -1,11 +1,7 @@
 import { CalendarClockIcon, ExternalLinkIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import type {
-	ConnectionProblem,
-	DisconnectEffects,
-	IntegrationCatalogEntry,
-} from "@/api/types.gen";
+import type { ConnectionProblem, DisconnectEffects } from "@/api/types.gen";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
 import { setupSource } from "@/areas/connections/lib/settings";
 import { DocLink } from "@/components/patterns/details/DocLink";
@@ -20,8 +16,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
-import { ItemReference } from "@/integrations/items/ItemReference";
 import type { PanelState } from "@/lib/panel-state";
 
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
@@ -67,7 +61,6 @@ export type WorkspaceSlackConnectionSettingsProps =
 	  }
 	| {
 			state: "connected";
-			reference: IntegrationCatalogEntry["reference"];
 			problem?: ConnectionProblem;
 			scopeCheck: SlackScopeCheck;
 			/**
@@ -95,15 +88,18 @@ export function WorkspaceSlackConnectionSettings(props: WorkspaceSlackConnection
 					render={
 						<h2>
 							{SlackIcon && <SlackIcon aria-hidden className="size-4" />}
-							Slack integration
+							{props.state === "connected" ? "Slack app" : "Slack integration"}
 						</h2>
 					}
 				/>
-				<CardDescription>
-					Install Hephaestus in Slack to talk with Hephaestus in direct messages, manage privacy
-					controls in App Home, and monitor channels you choose. Hephaestus stores no channel
-					messages until an admin activates a channel.
-				</CardDescription>
+				{/* The invitation is for a workspace that has not installed the app. */}
+				{props.state !== "connected" && (
+					<CardDescription>
+						Install Hephaestus in Slack to talk with Hephaestus in direct messages, manage privacy
+						controls in App Home, and monitor channels you choose. Hephaestus stores no channel
+						messages until an admin activates a channel.
+					</CardDescription>
+				)}
 			</CardHeader>
 
 			{props.state === "connected" && <SlackConnected {...props} />}
@@ -273,7 +269,6 @@ function MissingScopes({ scopes }: { scopes: readonly string[] }) {
 }
 
 function SlackConnected({
-	reference,
 	problem,
 	scopeCheck,
 	onReconnect,
@@ -293,24 +288,15 @@ function SlackConnected({
 
 	return (
 		<>
-			<CardContent>
-				<Item variant="outline" size="sm">
-					<ItemContent>
-						<ItemTitle>
-							<ItemReference to={reference} level="placed" interactive={false} />
-						</ItemTitle>
-						<ItemDescription className={status === "connected" ? "line-clamp-2" : undefined}>
-							{status === "scopes-missing" ? (
-								<MissingScopes scopes={missingScopes} />
-							) : (
-								TOKEN_DESCRIPTION[status]
-							)}
-						</ItemDescription>
-					</ItemContent>
-					<ItemActions>
-						<Badge variant={TOKEN_BADGE[status].variant}>{TOKEN_BADGE[status].label}</Badge>
-					</ItemActions>
-				</Item>
+			<CardContent className="space-y-2">
+				<Badge variant={TOKEN_BADGE[status].variant}>{TOKEN_BADGE[status].label}</Badge>
+				<p className="text-sm text-muted-foreground">
+					{status === "scopes-missing" ? (
+						<MissingScopes scopes={missingScopes} />
+					) : (
+						TOKEN_DESCRIPTION[status]
+					)}
+				</p>
 			</CardContent>
 
 			<CardFooter className="flex-wrap justify-end gap-2">

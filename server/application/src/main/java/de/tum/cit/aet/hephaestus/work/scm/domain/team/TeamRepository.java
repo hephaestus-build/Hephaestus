@@ -47,9 +47,6 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
     void insertInherited(
             long teamId, long userId, String nativeRole, @Nullable Long grantedBy, @Nullable Instant expiresAt);
 
-    @EntityGraph(attributePaths = {"inheritedMembers", "inheritedMembers.user"})
-    List<Team> findWithInheritedMembersByOrganizationIdAndProviderId(long organizationId, long providerId);
-
     Optional<Team> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
     /**
@@ -158,8 +155,6 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
             "The erasure and the daily deletion keep a team while any workspace that has settings for it can claim it")
     @Query(value = """
         SELECT workspace_id FROM workspace_team_settings WHERE team_id = :teamId
-        UNION SELECT workspace_id FROM workspace_team_label_filter WHERE team_id = :teamId
-        UNION SELECT workspace_id FROM workspace_team_repository_settings WHERE team_id = :teamId
         """, nativeQuery = true)
     List<Long> findWorkspaceIdsWithSettings(@Param("teamId") long teamId);
 
@@ -169,29 +164,11 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
         WITH unclaimed AS (
             SELECT id FROM team WHERE organization_id IS NULL
               AND (CAST(:teamIds AS bigint[]) IS NULL OR id = ANY(CAST(:teamIds AS bigint[])))
-        ), labels AS (
-            DELETE FROM workspace_team_label_filter
-            WHERE workspace_id = :workspaceId AND team_id IN (SELECT id FROM unclaimed)
-        ), repositories AS (
-            DELETE FROM workspace_team_repository_settings
-            WHERE workspace_id = :workspaceId AND team_id IN (SELECT id FROM unclaimed)
         )
         DELETE FROM workspace_team_settings
         WHERE workspace_id = :workspaceId AND team_id IN (SELECT id FROM unclaimed)
         """, nativeQuery = true)
     void deleteSettingsOfTeamsWithoutOrganization(long workspaceId, Long @Nullable [] teamIds);
-
-    /**
-     * Teams with their repository permissions. A team's memberships load in a second query
-     * ({@link #findWithMembershipsByOrganizationIdAndProviderId}) in the same transaction: one fetch of both
-     * collections returns a row for every pair of permission and membership.
-     */
-    @EntityGraph(attributePaths = {"organization", "repoPermissions", "repoPermissions.repository"})
-    List<Team> findWithRepoPermissionsByOrganizationIdAndProviderId(long organizationId, long providerId);
-
-    /** Teams with their memberships, for the teams that the permission query already loaded. */
-    @EntityGraph(attributePaths = {"memberships", "memberships.user"})
-    List<Team> findWithMembershipsByOrganizationIdAndProviderId(long organizationId, long providerId);
 
     @EntityGraph(attributePaths = {"organization", "repoPermissions", "repoPermissions.repository"})
     Optional<Team> findWithRepoPermissionsById(Long id);

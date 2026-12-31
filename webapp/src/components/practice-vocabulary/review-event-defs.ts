@@ -1,5 +1,5 @@
-import type { WorkOption } from "@/api/types.gen";
 import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
+import type { WorkOption } from "@/lib/work-options";
 
 /**
  * What the reader does, or what happens to their work, when an item event starts a review: the

@@ -46,6 +46,7 @@ const SLACK: Wire<IntegrationCatalogEntry> = {
 	kind: "SLACK",
 	reference: exampleWireReference({ provider: "SLACK", kind: "tool", id: "7", title: "Slack" }),
 	displayName: "Slack",
+	severalConnections: false,
 	nextAction: "CONNECT",
 	managedAtProvider: false,
 	credentialsStored: false,

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -70,7 +71,10 @@ public class WorkspaceQueryService {
                 workspace,
                 sources.size() == 1 ? sources.getFirst() : null,
                 addresses.of(workspace.getWorkspaceSlug()),
-                MembershipByLink.membersFollowProviderRoster(workspace, sources),
+                workspace.followsRoster()
+                        && sources.stream()
+                                .anyMatch(source ->
+                                        Objects.equals(source.connectionId(), workspace.getMembershipConnectionId())),
                 current && CurrentScmIdentityHolder.getUserId().isPresent(),
                 current ? ownActivitySources(sources) : List.of());
     }

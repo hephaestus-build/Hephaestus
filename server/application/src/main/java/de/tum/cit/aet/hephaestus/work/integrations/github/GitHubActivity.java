@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
@@ -15,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSo
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
@@ -25,17 +25,15 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -58,7 +56,7 @@ public class GitHubActivity {
     private final PullRequestReviewRepository reviews;
     private final ChangeDiscussion discussions;
     private final IdentityProviderLookup providers;
-    private final ScmCaptureConsent consent;
+    private final LinkedIssues linked;
     private final ClasspathSourceCatalogRegistry catalog;
 
     public record Origin(
@@ -114,13 +112,11 @@ public class GitHubActivity {
             @Nullable ReviewDecision reviewDecision,
             @Nullable HeadCheckRuns checks,
             ChangeDiscussion.Said said,
-            List<Closing> closing)
+            LinkedIssues.@Nullable Linked issues)
             implements Detail {}
 
     /** One submitted review as a piece of work of its own. */
     public record Submitted(ChangeDiscussion.Decision decision) implements Detail {}
-
-    public record Closing(long itemId, int number, String revision) {}
 
     /** A current observation. Retained occasions must be read from their own capture. */
     @Transactional(readOnly = true)
@@ -187,7 +183,7 @@ public class GitHubActivity {
                     changeAuthors = pins.changeAuthors(pin).map(List::copyOf).orElse(null);
                     if (changeAuthors != null) writers.addAll(changeAuthors);
                 }
-                detail = pull(item, pull, provider, purpose, writers, related);
+                detail = pull(pin, pull, provider, purpose, changeAuthors != null, writers, related);
                 if (purpose == SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW
                         && catalog.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)
                         && pull.getClosingIssues().isEmpty()) {
@@ -245,43 +241,22 @@ public class GitHubActivity {
     }
 
     private Pull pull(
-            ItemRef item,
+            ItemSnapshot pin,
             PullRequest pull,
             IdentityProviderLookup.Provider provider,
             SourceUsePurpose purpose,
+            boolean readsCommits,
             Set<PersonIdentity> writers,
             Set<Long> related) {
         String head = Objects.requireNonNull(pull.getHeadRefOid());
-        var said = discussions.read(item, pull, provider, IntegrationKind.GITHUB, purpose);
+        var said = discussions.read(pin.item(), pull, provider, IntegrationKind.GITHUB, purpose);
         writers.addAll(said.writers());
         related.addAll(said.related());
-        List<Closing> closing = new ArrayList<>();
+        LinkedIssues.Linked named = null;
         if (catalog.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)) {
-            var targets = pull.getClosingIssues().stream()
-                    .filter(issue -> Objects.equals(pull.requireRepository(), issue.getRepository())
-                            && issue.getDeletedAt() == null
-                            && !issue.isAuthoredTextErased())
-                    .sorted(Comparator.comparingInt(Issue::getNumber))
-                    .toList();
-            long repositoryItem = Objects.requireNonNull(item.parentId());
-            var admitted = discussions.admitted(
-                    item,
-                    ScmItemEvents.ISSUE,
-                    repositoryItem,
-                    targets.stream().map(Issue::getId).toList(),
-                    purpose);
-            for (var issue : targets) {
-                var target = admitted.get(issue.getId());
-                if (target == null) continue;
-                var linked = pins.currentVersion(target).orElse(null);
-                if (linked != null) {
-                    var author = issue.getAuthor();
-                    if (author != null && !admit(author, provider, writers)) continue;
-                    related.add(repositoryItem);
-                    related.add(target.itemId());
-                    closing.add(new Closing(target.itemId(), issue.getNumber(), linked.value()));
-                }
-            }
+            named = linked.read(pin, pull, provider, purpose, true, readsCommits);
+            writers.addAll(named.writers());
+            related.addAll(named.related());
         }
         var checks = pull.getHeadCheckRuns();
         return new Pull(
@@ -300,13 +275,6 @@ public class GitHubActivity {
                         ? checks
                         : null,
                 said,
-                List.copyOf(closing));
-    }
-
-    private boolean admit(
-            @Nullable User author, IdentityProviderLookup.Provider provider, Set<PersonIdentity> writers) {
-        if (author == null || !consent.mayRead(author, provider)) return false;
-        writers.add(new PersonIdentity(provider.id(), Long.toString(author.getNativeId()), null));
-        return true;
+                named);
     }
 }

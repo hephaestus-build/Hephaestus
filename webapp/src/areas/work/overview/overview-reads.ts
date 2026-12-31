@@ -1,15 +1,18 @@
 import type {
+	ActivityKind,
 	ActivityPeople,
 	ActivitySourcePeople,
 	ProviderReference,
 	SourceActivitySummary,
 } from "@/api/types.gen";
+import { ITEM_KIND } from "@/lib/item-kinds";
 import { isVisibleReference } from "@/lib/item-reference";
 
 import type {
 	OverviewCoverage,
 	OverviewMeasure,
 	OverviewNewcomer,
+	OverviewFlow,
 	OverviewOpenWork,
 	OverviewYear,
 	WorkOverviewData,
@@ -25,23 +28,31 @@ export interface OverviewReads {
 	 * counts only what is outside code repositories, so a scope with only code has none.
 	 */
 	summary?: SourceActivitySummary;
-	/** The same read for the last year, `range=1y`: the calendar of each tool. */
-	year?: SourceActivitySummary;
 	/** A count's name in its tool's words, "Issues closed". A kind that its tool does not name has no row. */
 	activityLabel: (provider: string, kind: string) => string | undefined;
 	/**
 	 * The read of each code tool by connection, `getActivityBySourceOptions` or the reader's own
 	 * `getOwnActivityBySourceOptions`, or the one read of the tool that the page is narrowed to.
-	 * Its days give the requests opened and merged.
+	 * Its days give the requests merged and opened, the reviews and the issues closed.
 	 */
 	sources?: readonly {
 		provider: string;
 		people: Pick<ActivityPeople, "from" | "to" | "actionSeries">;
 	}[];
-	/** The requests of a code tool in its own word: "Pull requests", "Merge requests". */
-	requestLabel?: (provider: string) => string | undefined;
-	/** The open requests of each code tool by lane, where the route has them. No read fills it yet. */
+	/**
+	 * A type of work as its tool names it, with the states that the tool has for it: "Pull
+	 * requests", "Merge requests"; "Reviews", "Approvals". The registry of the tools has it.
+	 */
+	workType?: (
+		provider: string,
+		kind: string,
+	) => { label: string; states: readonly string[] } | undefined;
+	/** The open requests of each type by status, as the count by status gives them. */
 	openWork?: readonly OverviewOpenWork[];
+	/** The time to merge of each type, as the read of the durations gives it. */
+	flows?: readonly OverviewFlow[];
+	/** The last year of each type, as the counts by day and by week give it. */
+	years?: readonly OverviewYear[];
 }
 
 const DAY_MS = 24 * 3_600_000;
@@ -136,10 +147,20 @@ function daysOf(from: Date, to: Date): number[] {
 	return starts;
 }
 
-const REQUEST_ACTIONS = [
-	{ action: "PULL_REQUEST_OPENED", verb: "opened" },
-	{ action: "PULL_REQUEST_MERGED", verb: "merged" },
+/** What the card of a code tool counts, first to last. */
+const CODE_COUNTS = [
+	{ key: "PULL_REQUEST_MERGED", kind: ITEM_KIND.pullRequest, verb: "merged" },
+	{ key: "PULL_REQUEST_OPENED", kind: ITEM_KIND.pullRequest, verb: "opened" },
+	{ key: "REVIEWS", kind: ITEM_KIND.pullRequestReview, verb: undefined },
+	{ key: "ISSUE_CLOSED", kind: ITEM_KIND.issue, verb: "closed" },
 ] as const;
+
+/** The review decisions that the days of the read count, by the state of a review in its tool. */
+const REVIEW_ACTIONS = new Map<string, ActivityKind>([
+	["APPROVED", "REVIEW_APPROVED"],
+	["CHANGES_REQUESTED", "REVIEW_CHANGES_REQUESTED"],
+	["COMMENTED", "REVIEW_COMMENTED"],
+]);
 
 /** The reads of the people by source as the overview takes them. A source that the reader may not see has no part. */
 export function sourcesOf(
@@ -151,38 +172,51 @@ export function sourcesOf(
 }
 
 /**
- * The requests that each code tool opened and merged per day, in the tool's word for a request.
- * A tool counts over all its sources: two organizations of one tool are one row. The read of the
- * people has no count of the period before and no filter for a list, so these rows have neither.
- * A tool that does not name its requests has no row.
+ * What each code tool did per day, in the tool's own words and in this order: its requests merged
+ * and opened, its reviews, its issues closed. The reviews are the decisions that the tool has as a
+ * state of a review. A tool counts over all its sources: two organizations of one tool are one
+ * row. The read of the people has no count of the period before and no filter for a list, so
+ * these rows have neither. A type that the tool does not name has no row.
  */
-export function requestMeasuresOf(
+export function codeMeasuresOf(
 	sources: NonNullable<OverviewReads["sources"]>,
-	requestLabel: NonNullable<OverviewReads["requestLabel"]>,
+	workType: NonNullable<OverviewReads["workType"]>,
 ): OverviewMeasure[] {
 	const tools = [...new Set(sources.map(({ provider }) => provider))];
 	return tools.flatMap((provider) => {
-		const label = requestLabel(provider);
 		const reads = sources.filter((source) => source.provider === provider);
 		const [first] = reads;
-		if (label === undefined || first === undefined) {
+		if (first === undefined) {
 			return [];
 		}
+		const counts = CODE_COUNTS.flatMap(({ key, kind, verb }) => {
+			const type = workType(provider, kind);
+			if (type === undefined) {
+				return [];
+			}
+			const actions: readonly ActivityKind[] =
+				key === "REVIEWS" ? type.states.flatMap((state) => REVIEW_ACTIONS.get(state) ?? []) : [key];
+			return [
+				{ key, kind, label: verb === undefined ? type.label : `${type.label} ${verb}`, actions },
+			];
+		});
 		const starts = daysOf(first.people.from, first.people.to);
-		return REQUEST_ACTIONS.map(({ action, verb }) => {
+		return counts.map(({ key, kind, label, actions }) => {
 			const byDay = new Map<number, number>();
 			for (const { people } of reads) {
-				for (const { start, actions } of people.actionSeries.days) {
-					const done = actions.find(({ kind }) => kind === action)?.count ?? 0;
-					byDay.set(start.getTime(), (byDay.get(start.getTime()) ?? 0) + done);
+				for (const day of people.actionSeries.days) {
+					const done = day.actions
+						.filter((action) => actions.includes(action.kind))
+						.reduce((sum, { count }) => sum + count, 0);
+					byDay.set(day.start.getTime(), (byDay.get(day.start.getTime()) ?? 0) + done);
 				}
 			}
 			const buckets = starts.map((start) => ({ start, count: byDay.get(start) ?? 0 }));
 			return {
-				key: `${provider}:${action}`,
+				key: `${provider}:${key}`,
 				provider,
-				kind: "scm.pull_request",
-				label: `${label} ${verb}`,
+				kind,
+				label,
 				total: buckets.reduce((sum, { count }) => sum + count, 0),
 				bucket: "DAY" as const,
 				buckets,
@@ -243,53 +277,26 @@ export function measuresOf(
 }
 
 /**
- * One calendar per tool: every action that the tool names, by day. A tool with no action in the
- * year has no calendar, and two tools never share one.
- */
-export function yearsOf(
-	year: SourceActivitySummary,
-	activityLabel: OverviewReads["activityLabel"],
-): OverviewYear[] {
-	const tools = new Map<string, Map<number, number>>();
-	for (const row of year.current.counts) {
-		const { provider } = row.origin;
-		if (row.count > 0 && activityLabel(provider, row.kind) !== undefined) {
-			const days = tools.get(provider) ?? new Map<number, number>();
-			days.set(row.day.getTime(), (days.get(row.day.getTime()) ?? 0) + row.count);
-			tools.set(provider, days);
-		}
-	}
-	return [...tools].map(([provider, days]) => ({
-		key: provider.toLowerCase(),
-		provider,
-		span: { from: year.current.from, to: year.current.to },
-		noun: { one: "contribution", many: "contributions" },
-		days: [...days].map(([day, count]) => ({ day: new Date(day), count })),
-		marks: [],
-	}));
-}
-
-/**
  * The overview that today's reads can fill: how complete the history is, new contributors, the
- * counts per tool, the open requests by lane and the year of each tool. A block that no read gives is
+ * counts per tool, the open requests by lane and the year of each type. A block that no read gives is
  * left out, so the page shows nothing for it.
  */
 export function overviewFromReads({
 	period,
 	people,
 	summary,
-	year,
 	activityLabel,
 	sources,
-	requestLabel,
+	workType,
 	openWork,
+	flows,
+	years,
 }: OverviewReads): WorkOverviewData {
 	const newcomers = people === undefined ? [] : newcomersOf(people);
 	const measures = [
-		...(requestLabel === undefined ? [] : requestMeasuresOf(sources ?? [], requestLabel)),
+		...(workType === undefined ? [] : codeMeasuresOf(sources ?? [], workType)),
 		...(summary === undefined ? [] : measuresOf(summary, activityLabel)),
 	];
-	const years = year === undefined ? [] : yearsOf(year, activityLabel);
 	const counted = summary?.current ?? people;
 	return {
 		period: {
@@ -299,7 +306,8 @@ export function overviewFromReads({
 		coverage: people === undefined ? undefined : coverageOf(people),
 		newcomers: newcomers.length > 0 ? { rows: newcomers } : undefined,
 		openWork: openWork !== undefined && openWork.length > 0 ? openWork : undefined,
+		flows: flows !== undefined && flows.length > 0 ? flows : undefined,
 		measures: measures.length > 0 ? measures : undefined,
-		years: years.length > 0 ? { tools: years } : undefined,
+		years: years !== undefined && years.length > 0 ? years : undefined,
 	};
 }

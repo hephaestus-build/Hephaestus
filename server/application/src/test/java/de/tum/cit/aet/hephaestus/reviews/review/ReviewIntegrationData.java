@@ -96,6 +96,7 @@ public class ReviewIntegrationData {
     private final ProductItemQuery productItems;
     private final ClasspathSourceCatalogRegistry sourceCatalog;
     private final OwnerScope owners;
+    private final ReviewItemCustody custodies;
 
     public record Scenario(Workspace workspace, Account account, Practice practice, Item item) {}
 
@@ -820,6 +821,19 @@ public class ReviewIntegrationData {
                 .createdById(account)
                 .createdAt(result.getRecordedAt())
                 .build());
+    }
+
+    /** Stores on the review item of the result whose words its review copied. */
+    @Transactional
+    public void recordCustody(Result result, HistoryCustody custody) {
+        var member = reviewItems
+                .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
+                        result.getWorkspaceId(), result.getReviewId(), result.getPracticeId(), result.getItemId())
+                .orElseThrow();
+        var detail = json.createObjectNode();
+        custodies.record(member, detail, custody);
+        member.setDetail(detail);
+        reviewItems.saveAndFlush(member);
     }
 
     @Transactional

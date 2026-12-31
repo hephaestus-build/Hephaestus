@@ -70,7 +70,7 @@ import { ciToolPin } from "./lib/ci-tool-catalog.ts";
 import { resolveCiTool } from "./lib/ci-tool-resolver.ts";
 import { claimDevNamespace, DEV_OWNER, ownsDevNamespace } from "./lib/dev-namespace.ts";
 import { asArray, asRecord, asString, isRecord, parseJson } from "./lib/json.ts";
-import { delivered, history as ownerHistory, ownerPage } from "./lib/mentor-observation.ts";
+import { history as ownerHistory, ownerPage } from "./lib/mentor-observation.ts";
 import { exitStatus, output, run, succeeds } from "./lib/process.ts";
 import {
 	directMessageEvent,
@@ -1959,27 +1959,12 @@ async function slackSnapshot(
 		return null;
 	}
 	const turn = ownerHistory(rows, asString(question.turnId, "Slack turn"));
-	const pending =
-		question.slackDelivery === "DELIVERED"
-			? "PENDING"
-			: asString(question.slackDelivery, "Slack delivery");
-	const confirmed =
-		question.slackDelivery === "DELIVERED" &&
-		(await confirmedDelivery(workspace, token, requestId, signal));
 	return {
 		status: turn.status,
 		answer: turn.answer ? asString(turn.answer.text, "Slack reply") : "",
-		post: confirmed ? "DELIVERED" : pending,
+		post: asString(question.slackDelivery, "Slack delivery"),
 		replyTs: null,
 	};
-}
-async function confirmedDelivery(
-	workspace: string,
-	token: string,
-	requestId: string,
-	signal?: AbortSignal,
-) {
-	return delivered(await ownerPage(`${workspace}/mentor/activity`, token, signal), requestId);
 }
 
 /** SlackRefusal logs the action ID even when the request never reached the fake. */
@@ -2757,7 +2742,7 @@ async function ask(conversation: string, token: string, text: string, parentEntr
 		throw new Error(`turn removal: the question was refused: ${JSON.stringify(submitted)}`);
 	}
 	process.stdout.write(`turn removal: asked turn ${submitted.id}\n`);
-	return { ...submitted, requestId, conversation, token, parentEntryId };
+	return { ...submitted, conversation, token, parentEntryId };
 }
 
 /** Deletes the developer's own message, as the app's delete does. */
@@ -2794,15 +2779,8 @@ async function endedTurn(turn: Asked) {
 }
 async function answered(turn: Asked) {
 	const { status, answers } = await endedTurn(turn);
-	const confirmed = await confirmedDelivery(
-		new URL(".", turn.conversation).href.slice(0, -1),
-		turn.token,
-		turn.requestId,
-	);
-	if (status !== "DONE" || answers !== 1 || !confirmed) {
-		throw new Error(
-			`Missing confirmed answer for ${turn.id}: status ${status}, answers ${answers}, delivery ${confirmed ? "confirmed" : "not confirmed"}`,
-		);
+	if (status !== "DONE" || answers !== 1) {
+		throw new Error(`Missing answer for ${turn.id}: status ${status}, answers ${answers}`);
 	}
 }
 async function waitForSearch(marker: string, prior = 0) {

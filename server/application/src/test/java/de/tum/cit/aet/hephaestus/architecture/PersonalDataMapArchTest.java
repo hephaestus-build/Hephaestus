@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.SecurityRetentionDeletionProof;
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -148,6 +149,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // One time: how far the next redelivery run reads back in the GitHub App's delivery list.
             "github_webhook_redelivery_position",
             "identity_provider",
+            // Paths of the repositories of organizations and groups. The path of a personal repository is never stored.
+            "repository_path",
             "issue_blocking",
             "issue_label",
             "privacy_journal_backup_horizon", // Only dates from the instance backup job.
@@ -210,8 +213,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "workspace_slug_history",
             // Namespace labels with no account or contributor reference; erasure replaces a person's with a token.
             "workspace_slug_reservation",
-            "workspace_team_label_filter",
-            "workspace_team_repository_settings",
             "workspace_team_settings");
 
     /** Closed list of personal data retained for security: every addition requires an accepted ADR. */
@@ -295,6 +296,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     private static final Map<String, String> NOT_A_PERSON = Map.ofEntries(
             Map.entry("git_commit.authored_by_committer", "Whether the author also committed the commit: a flag"),
             Map.entry("git_commit.signature_was_signed_by_github", "Whether GitHub signed the commit: a flag"),
+            Map.entry(
+                    "membership.listed_by_connection_ids",
+                    "The connections that list the member. The column names no person, and goes with the membership"),
             Map.entry("item_event.found_by", "How the event was found: a fixed code"),
             Map.entry(
                     "case_expectation.proven_by",
@@ -352,6 +356,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         // The personal goal and the profile use account export and purge. A staff preview must not identify them.
         required.remove("personal_goal");
         required.removeAll(Set.of("learning_goal", "feedback_preference", "own_note"));
+        // The export reads each session in the runtime. The erasure removes the rows with an erasure of each store.
+        required.remove("session");
         // The copy store exports and deletes both rows together. A second store would freeze a second selection.
         assertThat(required).contains("comment_placement", "feedback_copy");
         assertThat(TestDataOwner.contributors(catalogs)).anySatisfy(store -> {
@@ -368,7 +374,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     .contains("thread_actor_receipt");
         });
         required.remove("thread_message");
-        assertThat(declared).doesNotContain("personal_goal", "learning_goal", "feedback_preference", "own_note");
+        assertThat(declared)
+                .doesNotContain("personal_goal", "learning_goal", "feedback_preference", "own_note", "session");
         assertThat(beans.getBeansWithAnnotation(ErasesColumns.class).values().stream()
                         .flatMap(bean -> declared(bean).stream()))
                 .contains(
@@ -376,6 +383,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                         "learning_goal.account_id",
                         "feedback_preference.account_id",
                         "own_note.account_id",
+                        "session.account_id",
                         "connection_audit.actor_account_id",
                         "connection_audit.actor_ref",
                         "connection_audit.detail",
@@ -754,7 +762,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     private static List<String> unerasedColumns(Set<String> personColumns, Set<String> catalogued, Set<String> erased) {
         return personColumns.stream()
-                .filter(column -> catalogued.contains(column.substring(0, column.indexOf('.')))
+                .filter(column -> catalogued.contains(column.substring(0, column.lastIndexOf('.')))
                         && !erased.contains(column)
                         && !PERSON_COLUMNS_OUTSIDE_THE_CATALOG.containsKey(column)
                         && !NOT_A_PERSON.containsKey(column))
@@ -773,7 +781,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                                 column))
                         .isOne());
         assertThat(personColumns().stream()
-                        .filter(column -> NOT_PERSONAL_DATA.contains(column.substring(0, column.indexOf('.'))))
+                        .filter(column -> NOT_PERSONAL_DATA.contains(column.substring(0, column.lastIndexOf('.'))))
                         .filter(column -> !SOURCE_NAMESPACE.contains(column) && !NOT_A_PERSON.containsKey(column))
                         .toList())
                 .as("person-referencing columns in tables that NOT_PERSONAL_DATA declares free of personal data")
@@ -783,8 +791,10 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     /** Every table in the migrated schema, mapped or native, except Liquibase's and ShedLock's bookkeeping. */
     private Set<String> tableNames() {
         return new TreeSet<>(jdbc.queryForList("""
-                SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-                WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+                SELECT""" + OwnSchemas.name("c") + """
+                FROM pg_class c
+                WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
+                AND c.relkind IN ('r', 'p') AND NOT c.relispartition
                   AND c.relname NOT IN ('databasechangelog', 'databasechangeloglock', 'shedlock')
                 """, String.class));
     }
@@ -797,10 +807,12 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      */
     private Set<String> personColumns() {
         return new TreeSet<>(jdbc.queryForList("""
-                SELECT t.relname || '.' || a.attname
-                FROM pg_class t JOIN pg_namespace n ON n.oid = t.relnamespace
+                SELECT""" + OwnSchemas.name("t") + """
+                || '.' || a.attname
+                FROM pg_class t
                 JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped
-                WHERE n.nspname = 'public' AND t.relkind IN ('r', 'p') AND NOT t.relispartition
+                WHERE t.relnamespace IN""" + OwnSchemas.OIDS + """
+                AND t.relkind IN ('r', 'p') AND NOT t.relispartition
                   AND t.relname NOT IN ('databasechangelog', 'databasechangeloglock', 'shedlock')
                   AND (a.attname ~ '(^|_)(account|user|actor|author|creator|developer|requester|owner|sender|recipient|assignee|reviewer|member|subject)(_ids?)?$'
                     OR a.attname ~ '(^|_)(login|email|ip|ip_address)$'

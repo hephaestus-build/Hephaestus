@@ -1,7 +1,7 @@
 import { format, subDays } from "date-fns";
 import { AlertCircle, History } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import type { CreateReviewBatchRequest, ReviewBatch, WorkOption } from "@/api/types.gen";
+import type { CreateReviewBatchRequest, ReviewBatch } from "@/api/types.gen";
 import {
 	REVIEW_BATCH_STATUS_DEFS,
 	reviewBatchSkipSummary,
@@ -36,7 +36,7 @@ import { formatCostUsd } from "@/lib/money";
 import { formatNumber } from "@/lib/numbers";
 import type { LoadState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
-import { useWorkOptions } from "@/lib/work-options";
+import { type WorkOption, useWorkOptions } from "@/lib/work-options";
 import { reviewTargets } from "./review/review-targets";
 
 export type ReviewBatchStatusChange = "RUNNING" | "PAUSED" | "CANCELLED";

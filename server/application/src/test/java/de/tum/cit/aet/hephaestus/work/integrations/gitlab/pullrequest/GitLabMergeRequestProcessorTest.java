@@ -1869,7 +1869,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null,
                     null,
                     null,
-                    List.of(new GitLabMergeRequestProcessor.SyncUserData(
+                    List.of(new GitLabUserLookup(
                             "gid://gitlab/User/11111",
                             "reviewer1",
                             "Reviewer One",
@@ -1973,7 +1973,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null,
                     null,
                     null,
-                    List.of(new GitLabMergeRequestProcessor.SyncUserData(
+                    List.of(new GitLabUserLookup(
                             "gid://gitlab/User/11111",
                             "reviewer1",
                             "Reviewer One",
@@ -2335,8 +2335,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     true,
                     GitLabHeadPipeline.NOT_CAPTURED,
                     List.of(),
-                    List.of(new GitLabMergeRequestProcessor.SyncUserData(
-                            "gid://gitlab/User/11111", "approver", null, null, null, null, false)),
+                    List.of(new GitLabUserLookup("gid://gitlab/User/11111", "approver", null, null, null, null, false)),
                     GitLabMergeRequestReadinessReader.Merge.UNKNOWN,
                     rows);
         }

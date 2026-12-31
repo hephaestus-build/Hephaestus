@@ -54,7 +54,7 @@ export interface Turn {
 	seen: Seen;
 	asked?: Pick<
 		Said,
-		"nativeId" | "surface" | "sender" | "replyTo" | "pageContext" | "unreadFile" | "text"
+		"nativeId" | "surface" | "sender" | "replyTo" | "about" | "unreadFile" | "text"
 	>;
 	// For each item, the number of its news that this turn decided on. The revision is
 	// there while the turn knows it.
@@ -621,13 +621,15 @@ export class Journal {
 			);
 			this.kv.put(`parent:${conversation}`, parent.conversation);
 		}
-		const { nativeId, surface, sender, replyTo, pageContext, unreadFile, text } = message;
+		const { nativeId, surface, sender, replyTo, about, unreadFile, text } = message;
+		// A direct message of a tool shows nothing of the app, so it names nothing of it either.
+		requireState(about === undefined || surface.kind === "app");
 		const turn = this.enqueue(cause, conversation, at, request, {
 			nativeId,
 			surface,
 			sender,
 			replyTo,
-			pageContext,
+			about,
 			unreadFile,
 			text,
 		});
@@ -917,7 +919,7 @@ export class Journal {
 		this.kv.put(key("message:", row.position), {
 			...row,
 			text: "",
-			pageContext: undefined,
+			about: undefined,
 			unreadFile: undefined,
 			deleted: true,
 			attachments: [],

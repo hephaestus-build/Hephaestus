@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionProgress;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -28,9 +29,12 @@ import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -39,7 +43,7 @@ import org.springframework.stereotype.Service;
 /** Application service for sync status and manual job control. */
 @ConditionalOnServerRole
 @Service
-public class SyncStatusService {
+public class SyncStatusService implements ConnectionProgress {
 
     private final SyncConnections syncConnections;
     private final WorkReferences words;
@@ -122,9 +126,8 @@ public class SyncStatusService {
         Instant lastSuccessfulSyncAt =
                 lastSuccessfulJob.map(SyncJob::getFinishedAt).orElse(null);
         Instant now = Instant.now();
-        long erroredResources =
-                resources.stream().filter(r -> r.lastError() != null).count();
-        ResourceCountsDTO resourceCounts = rollUp(resources, erroredResources, providerDetails.syncInterval(), now);
+        ResourceCountsDTO resourceCounts = rollUp(resources, providerDetails.syncInterval(), now);
+        long erroredResources = resourceCounts.errored();
         boolean needsAttention =
                 providerDetails.vendorHealthDegraded() || syncConnections.hasProblem(workspaceId, connectionId);
         ConnectionHealth health = deriveHealth(connection.state(), lastFinishedJob, erroredResources, needsAttention);
@@ -149,12 +152,62 @@ public class SyncStatusService {
                         .tool(null, connection.state() == ConnectionState.DISCONNECTED));
     }
 
+    @Override
+    public Map<Long, Progress> of(long workspaceId, List<Source> connections) {
+        if (connections.isEmpty()) return Map.of();
+        var active = syncJobRepository.findByWorkspaceIdAndStatusIn(workspaceId, SyncJobStatus.ACTIVE).stream()
+                .collect(Collectors.toMap(SyncJob::getConnectionId, Function.identity()));
+        var lastSuccessful = syncJobRepository.findLastFinished(workspaceId, SyncJobStatus.SUCCESSFUL).stream()
+                .collect(Collectors.toMap(
+                        SyncJobRepository.LastFinished::getConnectionId,
+                        SyncJobRepository.LastFinished::getFinishedAt));
+        Instant now = Instant.now();
+        var answers = new HashMap<Long, Progress>();
+        for (var source : connections) {
+            var ref = new WorkspaceConnectionRef(
+                    IntegrationKind.fromName(source.kind()),
+                    workspaceId,
+                    source.providerAccountId(),
+                    source.connectionId());
+            var provider = providerFor(ref.kind());
+            var counts = provider == null
+                    ? new ResourceCountsDTO(0L, 0L, 0L, 0L)
+                    : rollUp(provider.resources(ref, ref.connectionId()), provider.syncInterval(), now);
+            var job = active.get(ref.connectionId());
+            answers.put(
+                    ref.connectionId(),
+                    new Progress(
+                            lastSuccessful.get(ref.connectionId()),
+                            new Included(counts.total(), counts.errored(), counts.pending(), counts.stale()),
+                            job == null ? null : activeJob(job)));
+        }
+        return answers;
+    }
+
+    private static ActiveJob activeJob(SyncJob job) {
+        var progress = SyncJobProgressDTO.from(job.getProgress());
+        return new ActiveJob(
+                job.getId(),
+                switch (job.getType()) {
+                    case INITIAL -> Work.INITIAL;
+                    case RECONCILIATION -> Work.RECONCILIATION;
+                    case BACKFILL -> Work.BACKFILL;
+                },
+                job.getStatus() == SyncJobStatus.RUNNING,
+                job.getStartedAt(),
+                job.getItemsProcessed(),
+                job.getItemsTotal(),
+                progress == null ? null : progress.currentStep());
+    }
+
     /**
      * The overview's honest headline. Note the three subsets overlap (an errored resource is usually
      * also stale) — they are counted independently and must not be summed into "total".
      */
     private static ResourceCountsDTO rollUp(
-            List<SyncResourceState> resources, long erroredResources, @Nullable Duration syncInterval, Instant now) {
+            List<SyncResourceState> resources, @Nullable Duration syncInterval, Instant now) {
+        long erroredResources =
+                resources.stream().filter(r -> r.lastError() != null).count();
         long pending = resources.stream().filter(r -> r.lastSyncedAt() == null).count();
 
         long stale = resources.stream()

@@ -6,14 +6,21 @@ import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
 import { EvidenceReaderContext, OwnEvidenceReader } from "@/hooks/use-evidence";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { hasText } from "@/lib/text";
-import { WorkOptionsContext } from "@/lib/work-options";
+import { workOptions, WorkOptionsContext } from "@/lib/work-options";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import {
+	NO_WORKSPACE_TOOLS,
+	type WorkspaceTools,
+	WorkspaceToolsContext,
+} from "@/lib/workspace-tools";
 import { useAuth } from "@/runtime/auth/AuthContext";
+import { retainedRead } from "@/runtime/tanstack-query/retained-read";
+import { itemSearch } from "./-detail-address";
 import { OutlineComparisonProvider } from "./-OutlineComparison";
 import { practiceDetail, reviewDetail, WorkItem } from "./-workspace-details";
 
 import {
-	getWorkOptionsOptions,
+	listToolsOptions,
 	getWorkspaceOptions,
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
@@ -145,12 +152,16 @@ function WorkspaceLayout() {
 	const { role, error } = useWorkspaceAccess();
 	const member =
 		workspace !== undefined && reader !== undefined && role !== undefined && error === undefined;
-	const options = useQuery({
-		...getWorkOptionsOptions({ path: { workspaceSlug } }),
+	const tools = useQuery({
+		...listToolsOptions({ path: { workspaceSlug } }),
 		queryKeyHashFn: (key) => hashKey([key, reader, role]),
 		enabled: member,
 		gcTime: 0,
 	});
+	const toolsRead = retainedRead(tools);
+	const workspaceTools: WorkspaceTools = member
+		? { tools: toolsRead.data ?? [], state: toolsRead.state }
+		: NO_WORKSPACE_TOOLS;
 	const settingUp =
 		useMatch({
 			from: "/_authenticated/w/$workspaceSlug/onboarding",
@@ -159,41 +170,51 @@ function WorkspaceLayout() {
 	return (
 		// Model-written links on every page of the workspace may point only to its own hosts.
 		<ModelLinkHostsContext value={workspace?.linkHosts ?? NO_HOSTS}>
-			<WorkOptionsContext value={member && options.isSuccess ? options.data.kinds : []}>
-				<EvidenceReaderContext
-					value={member ? { workspaceSlug, reader, Reader: OwnEvidenceReader } : null}
-				>
-					<WorkWorkspace value={member ? workspaceSlug : undefined}>
-						<OutlineComparisonProvider>
-							<DetailBoundary
-								workspaceSlug={workspaceSlug}
-								resolve={(address) => {
-									if (!member || settingUp || workspace.status === "SUSPENDED") {
-										return;
-									}
-									const prefix = `/w/${encodeURIComponent(workspaceSlug)}/work/items/`;
-									if (address.pathname.startsWith(prefix)) {
-										const itemId = address.pathname.slice(prefix.length);
-										if (!WORK_ITEM_ID.test(itemId) || Object.keys(address.search).length > 0) {
+			<WorkspaceToolsContext value={workspaceTools}>
+				<WorkOptionsContext value={member && tools.isSuccess ? workOptions(tools.data) : []}>
+					<EvidenceReaderContext
+						value={member ? { workspaceSlug, reader, Reader: OwnEvidenceReader } : null}
+					>
+						<WorkWorkspace value={member ? workspaceSlug : undefined}>
+							<OutlineComparisonProvider>
+								<DetailBoundary
+									workspaceSlug={workspaceSlug}
+									resolve={(address) => {
+										if (!member || settingUp || workspace.status === "SUSPENDED") {
 											return;
 										}
-										return {
-											title: "Work",
-											content: <WorkItem workspaceSlug={workspaceSlug} itemId={itemId} panel />,
-										};
-									}
-									return (
-										practiceDetail(address, workspaceSlug, workspace.practicesEnabled) ??
-										reviewDetail(address, workspaceSlug, hasMinimumWorkspaceRole(role, "ADMIN"))
-									);
-								}}
-							>
-								<Outlet />
-							</DetailBoundary>
-						</OutlineComparisonProvider>
-					</WorkWorkspace>
-				</EvidenceReaderContext>
-			</WorkOptionsContext>
+										const prefix = `/w/${encodeURIComponent(workspaceSlug)}/work/items/`;
+										if (address.pathname.startsWith(prefix)) {
+											const itemId = address.pathname.slice(prefix.length);
+											const search = itemSearch.strict().safeParse(address.search);
+											if (!WORK_ITEM_ID.test(itemId) || !search.success) {
+												return;
+											}
+											return {
+												title: "Work",
+												content: (
+													<WorkItem
+														workspaceSlug={workspaceSlug}
+														itemId={itemId}
+														type={search.data.type}
+														panel
+													/>
+												),
+											};
+										}
+										return (
+											practiceDetail(address, workspaceSlug, workspace.practicesEnabled) ??
+											reviewDetail(address, workspaceSlug, hasMinimumWorkspaceRole(role, "ADMIN"))
+										);
+									}}
+								>
+									<Outlet />
+								</DetailBoundary>
+							</OutlineComparisonProvider>
+						</WorkWorkspace>
+					</EvidenceReaderContext>
+				</WorkOptionsContext>
+			</WorkspaceToolsContext>
 		</ModelLinkHostsContext>
 	);
 }

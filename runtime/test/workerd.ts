@@ -18,6 +18,7 @@ for (const scenario of [
 	"child-missing",
 	"wait",
 	"timeout",
+	"expired",
 	"known",
 	"truncated",
 	"throttled",

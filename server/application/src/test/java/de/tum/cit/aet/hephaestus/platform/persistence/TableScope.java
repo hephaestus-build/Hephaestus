@@ -89,6 +89,7 @@ enum TableScope {
                         "release_activation",
                         "repository",
                         "repository_collaborator",
+                        "repository_path",
                         "restore_barrier",
                         "review_history",
                         "shedlock",
@@ -146,6 +147,7 @@ enum TableScope {
                         "gitlab_item_retry",
                         "item",
                         "item_event",
+                        "item_person",
                         "llm_model_workspace_grant",
                         "mcp_client_grant",
                         "membership",
@@ -212,8 +214,6 @@ enum TableScope {
                         "workspace_onboarding_settings",
                         "workspace_organization",
                         "workspace_sync_state",
-                        "workspace_team_label_filter",
-                        "workspace_team_repository_settings",
                         "workspace_team_settings");
             case BOARD ->
                 Set.of(

@@ -2,6 +2,7 @@ query GetMergeRequestLabels($fullPath: ID!, $iid: String!, $first: Int!, $after:
     project(fullPath: $fullPath) {
         mergeRequests(iids: [$iid]) {
             nodes {
+                id
                 labels(first: $first, after: $after) {
                     count
                     pageInfo {

@@ -1,20 +1,23 @@
 package de.tum.cit.aet.hephaestus.mentor.integrations.slack.capture;
 
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.ChannelReaders;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The Slack threads the developer took part in, for a Hephaestus turn. The server builds the context of a turn, so this
+ * The Slack threads the developer took part in and can open now, for a Hephaestus turn. The server builds the context of a turn, so this
  * source exists wherever capture runs. {@code SlackThreadProjector} bounds the document.
  */
 @Component
@@ -27,12 +30,20 @@ public class SlackThreadsCaptureSource implements ContentSource {
     private final ThreadProjection projection;
     private final SlackThreadRepository threads;
     private final ObjectMapper objectMapper;
+    private final ChannelReaders readers;
+    private final TransactionOperations transactions;
 
     public SlackThreadsCaptureSource(
-            ThreadProjection projection, SlackThreadRepository threads, ObjectMapper objectMapper) {
+            ThreadProjection projection,
+            SlackThreadRepository threads,
+            ObjectMapper objectMapper,
+            ChannelReaders readers,
+            TransactionOperations transactions) {
         this.projection = projection;
         this.threads = threads;
         this.objectMapper = objectMapper;
+        this.readers = readers;
+        this.transactions = transactions;
     }
 
     @Override
@@ -45,10 +56,19 @@ public class SlackThreadsCaptureSource implements ContentSource {
         return false;
     }
 
+    /** Slack answers between two transactions. The second one checks the stored rows again and reads the words. */
     @Override
-    @Transactional(readOnly = true)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
-        ObjectNode payload = projection.buildPayload(request.workspaceId(), request.developerId());
+        long workspaceId = request.workspaceId();
+        long developer = request.developerId();
+        var asked = transactions.execute(status -> projection.participated(workspaceId, developer));
+        var open = readers.checkBatch(workspaceId, developer, asked == null ? List.of() : asked);
+        transactions.executeWithoutResult(status -> write(
+                request, files, open.map(batch -> batch.recheck().keySet()).orElse(Set.of())));
+    }
+
+    private void write(ConversationContextRequest request, Map<String, byte[]> files, Set<Long> readable) {
+        ObjectNode payload = projection.buildPayload(request.workspaceId(), request.developerId(), readable);
         payload.path("conversations")
                 .forEach(thread -> threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
                                 request.workspaceId(),

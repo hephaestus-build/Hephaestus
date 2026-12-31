@@ -116,7 +116,7 @@ public class ScmWorkDetail {
         for (var item : admitted) {
             var work = Objects.requireNonNull(roots.get(item));
             var tags = labels.getOrDefault(item.itemId(), List.of()).stream()
-                    .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), work.repository(), false))
+                    .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), work.repository()))
                     .toList();
             Integer approvals = null;
             if (work.type() == WorkItemDTO.WorkItemType.PULL_REQUEST) {
@@ -188,7 +188,7 @@ public class ScmWorkDetail {
         var page = references.page(item.workspaceId()).onConnection(connection);
         var place = page.repository(row.providerId(), row.repositoryId(), row.path(), row.url());
         if (!(place instanceof Visible repo) || !repo.asPlace().equals(reference.place())) throw unavailable();
-        var repository = new RepositoryInfoDTO(row.repositoryId(), repo, null, null, false);
+        var repository = new RepositoryInfoDTO(row.repositoryId(), repo, null);
         var author = row.authorId() == null || row.login() == null
                 ? null
                 : new UserInfoDTO(
@@ -236,7 +236,7 @@ public class ScmWorkDetail {
                 pull ? requestedTeams(item, connection, row.providerId(), page) : null,
                 reference);
         var labels = rows.labels(item.workspaceId(), List.of(item.itemId()), List.of(connection)).stream()
-                .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), repository, false))
+                .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), repository))
                 .toList();
         var events = rows.history(
                 item.workspaceId(), connection, source, row.providerId(), ActivityKind.storedEventTypes(), LIMIT);

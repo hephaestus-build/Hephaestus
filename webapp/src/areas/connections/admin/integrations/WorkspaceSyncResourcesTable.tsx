@@ -33,7 +33,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { asDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
-import { andList, hasText } from "@/lib/text";
+import { andList, capitalise, hasText } from "@/lib/text";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 import { SyncErrorTip } from "./SyncErrorTip";
 
@@ -237,14 +237,20 @@ function ResourcesTableHeader({
 		<TableHeader sticky>
 			<TableRow variant="static">
 				<TableHead scope="col" sort={sort("name")}>
-					<span className="capitalize">{resourceNoun}</span>
+					{capitalise(resourceNoun)}
 				</TableHead>
 				<TableHead scope="col" sort={sort("lastSynced")}>
 					Last synced
 				</TableHead>
 				{columns.map((column) => (
-					<TableHead key={column.key} scope="col" numeric sort={sort(column.key)}>
-						<span className="capitalize">{column.label}</span>
+					<TableHead
+						key={column.key}
+						scope="col"
+						numeric
+						sort={sort(column.key)}
+						className={WIDE_ONLY}
+					>
+						{capitalise(column.label)}
 					</TableHead>
 				))}
 				<TableHead className="w-0 text-right">
@@ -255,13 +261,32 @@ function ResourcesTableHeader({
 	);
 }
 
+/** A narrow table has no room for the count columns, so the first cell of a row states them. */
+const WIDE_ONLY = "max-sm:hidden";
+
+function NarrowCounts({ counts }: { counts: { label: string; count: number | undefined }[] }) {
+	const known = counts.filter((entry) => entry.count !== undefined);
+	if (known.length === 0) {
+		return null;
+	}
+	return (
+		<span className="mt-0.5 block max-w-[30ch] text-xs font-normal whitespace-normal text-muted-foreground tabular-nums sm:hidden">
+			{known
+				.map(({ label, count }) => `${formatNumber(count ?? 0)} ${label.toLowerCase()}`)
+				.join(" · ")}
+		</span>
+	);
+}
+
 /** A Slack ID can distinguish two channels with the same name. An SCM path often repeats the label. */
 function ResourceNameCell({
 	resource,
 	resourceNoun,
+	columns,
 }: {
 	resource: SyncResourceState;
 	resourceNoun: string;
+	columns: ClassColumn[];
 }) {
 	const percent = resource.backfillPercent;
 	const isBackfillingRow = percent != null && percent < 100;
@@ -329,6 +354,12 @@ function ResourceNameCell({
 					</span>
 				)}
 			</TipPopover>
+			<NarrowCounts
+				counts={columns.map((column) => ({
+					label: column.label,
+					count: membersOf(resource, column).length > 0 ? columnTotal(resource, column) : undefined,
+				}))}
+			/>
 			{isBackfillingRow && (
 				<div className="mt-1 flex items-center gap-2">
 					<Progress
@@ -464,7 +495,7 @@ function ClassCountCell({
 
 	if (members.length === 0) {
 		return (
-			<TableCell className="text-end text-muted-foreground">
+			<TableCell className={cn("text-end text-muted-foreground", WIDE_ONLY)}>
 				<span aria-hidden>–</span>
 				<span className="sr-only">{column.label} count unavailable</span>
 			</TableCell>
@@ -472,7 +503,7 @@ function ClassCountCell({
 	}
 	if (total === 0) {
 		return (
-			<TableCell className="text-end">
+			<TableCell className={cn("text-end", WIDE_ONLY)}>
 				<span className="text-muted-foreground/50" aria-hidden>
 					·
 				</span>
@@ -483,7 +514,7 @@ function ClassCountCell({
 
 	if (members.length > 1) {
 		return (
-			<TableCell className="text-end">
+			<TableCell className={cn("text-end", WIDE_ONLY)}>
 				<Tooltip toggleable type="description">
 					<TooltipTrigger
 						render={
@@ -507,7 +538,11 @@ function ClassCountCell({
 		);
 	}
 
-	return <TableCell numeric>{formatNumber(total)}</TableCell>;
+	return (
+		<TableCell numeric className={WIDE_ONLY}>
+			{formatNumber(total)}
+		</TableCell>
+	);
 }
 
 function ResourceErrorCell({ resource }: { resource: SyncResourceState }) {
@@ -552,12 +587,20 @@ function TotalsFooter({
 	return (
 		<TableFooter sticky>
 			<TableRow variant="static">
-				<TableCell className="font-medium capitalize">All {resourceNounPlural}</TableCell>
+				<TableCell className="font-medium">
+					All {resourceNounPlural}
+					<NarrowCounts
+						counts={sums.map(({ column, sum, complete }) => ({
+							label: column.label,
+							count: complete ? sum : undefined,
+						}))}
+					/>
+				</TableCell>
 				<TableCell />
 				{sums.map(({ column, sum, complete }) => {
 					if (!complete) {
 						return (
-							<TableCell key={column.key} numeric>
+							<TableCell key={column.key} numeric className={WIDE_ONLY}>
 								–
 							</TableCell>
 						);
@@ -570,7 +613,7 @@ function TotalsFooter({
 						);
 					if (broken) {
 						return (
-							<TableCell key={column.key} className="text-end text-warning">
+							<TableCell key={column.key} className={cn("text-end text-warning", WIDE_ONLY)}>
 								<Tooltip toggleable type="description">
 									<TooltipTrigger
 										render={
@@ -597,7 +640,7 @@ function TotalsFooter({
 						);
 					}
 					return (
-						<TableCell key={column.key} numeric>
+						<TableCell key={column.key} numeric className={WIDE_ONLY}>
 							{formatNumber(sum)}
 						</TableCell>
 					);
@@ -823,7 +866,11 @@ export function WorkspaceSyncResourcesTable({
 						) : (
 							visible.map((resource) => (
 								<TableRow key={resource.id}>
-									<ResourceNameCell resource={resource} resourceNoun={resourceNoun} />
+									<ResourceNameCell
+										resource={resource}
+										resourceNoun={resourceNoun}
+										columns={columns}
+									/>
 									<LastSyncedCell entry={entry} resource={resource} resourceNoun={resourceNoun} />
 									{columns.map((column) => (
 										<ClassCountCell key={column.key} resource={resource} column={column} />

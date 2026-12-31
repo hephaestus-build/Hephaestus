@@ -51,6 +51,21 @@ void test("the review shard checks the packaged server against the workflow runt
 	assert.equal(command.getIn(["env", "HEPHAESTUS_TEST_POSTGRES_IMAGE"]), "hephaestus-postgres:ci");
 	assert.equal(command.getIn(["env", "TESTCONTAINERS_RYUK_DISABLED"]), "true");
 	assert.equal(command.hasIn(["env", "HEPHAESTUS_INTEGRATION_SHARD"]), false);
+
+	const state = namedStep(
+		tests,
+		["jobs", "server-integration"],
+		"Verify runtime state in a bucket",
+	);
+	assert.equal(state.get("if"), "env.INTEGRATION_SHARD == 'review'");
+	assert.equal(state.get("run"), "node --test runtime/test/state.ts");
+	const image = /"(?<image>bitnamilegacy\/minio:[^"]+)"/u.exec(
+		await readFile("runtime/test/state.ts", "utf8"),
+	)?.groups?.image;
+	const loaded = step(tests, ["jobs", "server-integration"], "./.github/actions/pinned-images").get(
+		"images",
+	);
+	assert.ok(image !== undefined && String(loaded).split("\n").includes(image));
 });
 
 void test("Android checks shared build inputs and only iOS paths start the simulator", async () => {

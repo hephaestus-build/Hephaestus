@@ -309,7 +309,19 @@ export function shared(desk: Desk) {
 						journal.observe(turn, page.messages);
 					}
 				});
-				return report(JSON.stringify(page));
+				return report(
+					JSON.stringify(
+						page.op === "messages"
+							? {
+									...page,
+									// The name of a part can hold words of work that the person can no longer open.
+									messages: page.messages.map(({ about, ...message }) =>
+										about === undefined ? message : { ...message, about: { item: about.item } },
+									),
+								}
+							: page,
+					),
+				);
 			},
 		}),
 		defineTool({

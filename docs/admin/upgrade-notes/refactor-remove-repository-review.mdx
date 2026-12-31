@@ -17,6 +17,11 @@ page_type: how-to
 4. Follow the [stopped upgrade procedure](../upgrade#stopped-schema-upgrades).
    Verify the database backup. Keep every runtime role stopped until the migration completes.
 
+Before its first change, the migration looks for data that still needs a repository review.
+If it finds such data, it stops, deletes nothing and logs the counts.
+Otherwise it logs how many repository and file practices it deletes, with the number that an administrator wrote.
+If the migration fails later, correct the cause and run it again, or restore the database backup.
+
 ## After the upgrade
 
 Start only the new release. Check that you can open a review of a pull request.

@@ -117,13 +117,13 @@ The next check then asks GitLab only whether it accepts the stored token:
 - If GitLab refuses the token, the new token is lost. The connection audit records `GITLAB_TOKEN_ROTATION_UNCERTAIN`, and the workspace needs a new token from GitLab.
 - If GitLab does not answer, Hephaestus asks again after 5 minutes.
 
-### One token for each workspace
+### One token for each connection [#one-token-for-each-workspace]
 
 A rotation ends the old token at once, for everyone who uses it.
-Thus one GitLab token belongs to one workspace.
+Thus one GitLab token belongs to one connection, also if one workspace connects several groups.
 Hephaestus refuses a token that another active connection to the same GitLab uses.
-This applies when a person creates a workspace, reconnects GitLab, or replaces a token.
-The answer does not name the other workspace.
+This applies when a person creates a workspace, adds a group, reconnects GitLab, or replaces a token.
+The answer does not name the other connection.
 
 If two workspaces already use one token when you upgrade, both continue to sync.
 Hephaestus rotates neither token. Both workspaces show the problem, and their owners and admins get an email.

@@ -1,112 +1,89 @@
 import type { ReactElement } from "react";
-import { isAvailableReference } from "@/lib/item-reference";
+
+import type { WorkCounts } from "@/api/types.gen";
+import { workTypeOfKey } from "@/integrations/registry";
+import { formatCalendarDate } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
-import { firstNonBlank } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
-import { contributionWeekRows } from "./activity/activity-tally";
-import type { WorkspacePeopleRow, WorkspacePeopleState } from "./activity/workspace-people";
+
+import type { WorkGroup } from "./activity/activity-search";
+import { filtersOf } from "./work-address";
 import type { WorkItem } from "./work-reads";
-import type { WorkListProps } from "./WorkList";
+import { itemOfLatest } from "./work-rows";
 
 export interface GroupCount {
 	tool: string;
 	kind: string;
 	label: string;
 	count: number;
-	link?: ReactElement;
+	link: ReactElement;
 }
 
 export interface WorkTableGroup {
 	key: string;
 	name: string;
-	person?: { avatarUrl?: string; login?: string; isYou?: boolean };
-	mark?: ReactElement;
-	detail?: string;
-	link?: ReactElement;
-	showAllLink?: ReactElement;
-	rows: WorkListProps["state"];
+	showAllLink: ReactElement;
+	/** The latest work of the group, at most three items. */
+	items: readonly WorkItem[];
 	latest?: Date;
 	weeks?: readonly number[];
-	counts?: readonly GroupCount[];
+	/** Absent where the tool did not answer in full, which is not zero. */
+	count?: GroupCount;
 }
 
 export type WorkTableState = PanelState<{
 	groups: readonly WorkTableGroup[];
-	pinned?: WorkTableGroup;
-	automation?: number;
-	quiet?: number;
-	stale?: boolean;
+	/** The table counts the work as it is now, not the work of a period. */
+	current?: boolean;
+	/** The server gives only the first groups. */
+	cut?: boolean;
+	/** The names of the connections that did not answer in full, so work of them can be missing. */
+	incomplete?: readonly string[];
 	refreshFailure?: RefreshFailure;
 }>;
 
-interface PeopleOptions {
-	viewerId?: number;
-	personLink?: (row: WorkspacePeopleRow) => ReactElement | undefined;
-	showAllLink?: (row: WorkspacePeopleRow) => ReactElement | undefined;
+export interface CountedBy {
+	by: WorkGroup;
+	/** The link of the query of a group: the list of its work. */
+	listLink: (query: string) => ReactElement;
 }
 
-/** Only the last item is available on the activity people read. A repository id is not an item address. */
-export function peopleWorkTableState(
-	state: WorkspacePeopleState,
-	{ viewerId, personLink, showAllLink }: PeopleOptions = {},
-): WorkTableState {
-	if (state.status !== "ready") {
-		return state;
-	}
-	const groups: WorkTableGroup[] = [];
-	for (const row of state.people) {
-		const { person, lastWork, weeks } = row.account;
-		if (!lastWork) {
-			continue;
+const WEEKS = 12;
+
+/** The groups of the counts, in the order of the server and in the words of each tool. */
+export function groupsOfCounts(
+	counts: Pick<WorkCounts, "groups">,
+	{ by, listLink }: CountedBy,
+): WorkTableGroup[] {
+	return counts.groups.flatMap((group) => {
+		const key = group.by[by];
+		if (key === undefined) {
+			return [];
 		}
-		const account = isAvailableReference(person.reference) ? person.reference : undefined;
-		const name = firstNonBlank(account?.title, account?.nativeLabel) ?? row.name;
-		const { work } = lastWork;
-		const content: WorkItem[] = [];
-		if (work && isAvailableReference(work.reference)) {
-			const { reference } = work;
-			content.push({
-				id: reference.itemId ?? "",
-				tool: reference.origin.provider,
-				kind: reference.kind,
-				reference,
-				state: (reference.state?.code ?? work.state).toLowerCase(),
-				draft: work.isDraft,
-				labels: [],
-				people: [],
-				lastEventAt: lastWork.occurredAt,
-			});
-		}
-		const login = account?.nativeLabel ?? (account ? person.login : undefined);
-		groups.push({
-			key: JSON.stringify([row.origin?.sourceKey, person.id]),
-			name,
-			person: { avatarUrl: account?.avatarUrl, login, isYou: viewerId === person.id },
-			detail: [
-				row.sourceKey === undefined ? undefined : row.origin?.name,
-				login === name ? undefined : login,
-			]
-				.filter(Boolean)
-				.join(" · "),
-			link: row.canOpen ? personLink?.(row) : undefined,
-			showAllLink: row.canOpen ? showAllLink?.(row) : undefined,
-			rows: { status: "ready", page: { content } },
-			latest: lastWork.occurredAt,
-			weeks: contributionWeekRows(weeks, row.span)
-				.slice(-12)
-				.map((week) => week.count),
-		});
-	}
-	groups.sort(
-		(a, b) =>
-			Number(b.person?.isYou === true) - Number(a.person?.isYou === true) ||
-			(b.latest?.getTime() ?? 0) - (a.latest?.getTime() ?? 0),
-	);
-	return {
-		status: "ready",
-		groups,
-		automation: state.automation.length,
-		stale: state.stale,
-		refreshFailure: state.refreshFailure,
-	};
+		const type = workTypeOfKey(by === "type" ? key : (filtersOf(group.query).type?.[0] ?? ""));
+		const names = {
+			type: type?.label ?? group.latest[0]?.reference.noun.many ?? key,
+			week: `Week of ${formatCalendarDate(new Date(key))}`,
+		} satisfies Record<WorkGroup, string>;
+		return [
+			{
+				key,
+				name: names[by],
+				showAllLink: listLink(group.query),
+				items: group.latest.map((item) => itemOfLatest(item)),
+				latest: group.at,
+				weeks: group.weeks?.slice(-WEEKS),
+				count:
+					type && group.count !== undefined
+						? {
+								tool: type.provider,
+								kind: type.kind,
+								label: type.label,
+								count: group.count,
+								link: listLink(group.query),
+							}
+						: undefined,
+			},
+		];
+	});
 }

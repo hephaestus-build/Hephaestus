@@ -1,7 +1,8 @@
 import { z } from "zod";
-import type { WorkNoun, WorkOption } from "@/api/types.gen";
+import type { WorkNoun } from "@/api/types.gen";
 
 import { andList, capitalise, hasText } from "@/lib/text";
+import type { WorkOption } from "./work-options";
 
 // Item kinds form an open wire vocabulary; unknown domain kinds need a neutral presentation.
 export const ITEM_KIND = {

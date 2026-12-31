@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.WorkFacts;
@@ -75,11 +76,13 @@ class GitLabActivity {
     /**
      * @param checks the jobs of the pipeline that ran for the head, or null when none were read
      * @param changeAuthors the people of the commits in a stable order, or null when this purpose may not read the change
+     * @param issues null when this purpose may not read linked issues
      */
     record Merge(
             ChangeDiscussion.Said said,
             @Nullable HeadCheckRuns checks,
-            @Nullable List<PersonIdentity> changeAuthors) {}
+            @Nullable List<PersonIdentity> changeAuthors,
+            LinkedIssues.@Nullable Linked issues) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<Snapshot> read(Access access, ItemRef item, String revision) {
@@ -160,11 +163,20 @@ class GitLabActivity {
                             access.accountId(),
                             Set.of(Feature.CHANGES, Feature.FILES))
                     .isPresent();
-            merge = changes.read(item, source, revision, provider, purpose, code)
+            // A project can show its merge requests to a person and keep its issues from them.
+            boolean issues = readers.proof(
+                            workspace, connection, origin.repositoryId(), access.accountId(), Set.of(Feature.ISSUES))
+                    .isPresent();
+            merge = changes.read(item, source, revision, provider, purpose, issues, code)
                     .orElse(null);
             if (merge == null) return Optional.empty();
             var writers = new LinkedHashSet<>(merge.said().writers());
             if (merge.changeAuthors() != null) writers.addAll(merge.changeAuthors());
+            var linked = merge.issues();
+            if (linked != null) {
+                writers.addAll(linked.writers());
+                for (var id : linked.related()) dependencies.add(SourceDependencies.item(workspace, id));
+            }
             for (var writer : writers) {
                 dependencies.add(SourceDependencies.writer(writer));
                 identities.accountFor(writer).ifPresent(accounts::add);

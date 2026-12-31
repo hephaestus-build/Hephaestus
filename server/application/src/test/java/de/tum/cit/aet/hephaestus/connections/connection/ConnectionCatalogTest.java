@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProbl
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionControllerTest.FakeStrategy;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionProgress;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Erased;
@@ -29,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberConnections;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +41,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -105,12 +109,29 @@ class ConnectionCatalogTest extends BaseUnitTest {
     @Mock
     private EndingTokens endingTokens;
 
+    @Mock
+    private ConnectionProgress progress;
+
+    @Mock
+    private MemberConnections memberConnections;
+
     @InjectMocks
     private ConnectionCatalog catalog;
 
+    @BeforeEach
+    void declareTheTools() {
+        lenient()
+                .when(tools.severalConnections(any()))
+                .thenAnswer(call -> call.<IntegrationKind>getArgument(0).family() == IntegrationFamily.SCM);
+        lenient()
+                .when(tools.storesDataByConnection(any()))
+                .thenAnswer(call -> !IntegrationKind.SLACK.equals(call.getArgument(0)));
+    }
+
     @Test
     void shouldNotReadAConnectionThatTheWorkspaceDoesNotHave() {
-        when(connectionRepository.findByIdAndWorkspaceId(42L, 7L)).thenReturn(Optional.empty());
+        when(connectionRepository.findSummaryRows(eq(7L), anyCollection()))
+                .thenReturn(List.of(active(IntegrationKind.GITHUB, false)));
 
         assertThatThrownBy(() -> catalog.read(7L, 42L)).isInstanceOf(EntityNotFoundException.class);
     }
@@ -219,30 +240,59 @@ class ConnectionCatalogTest extends BaseUnitTest {
         }
     }
 
-    /** The owners erase the data of a whole family, so the other tool of the family waits too. */
+    /** Every import names its connection, so a due erasure holds up only the account that it erases. */
     @Test
-    void catalogOffersNothingInAFamilyWhileADueErasureIsNotDone() {
+    void shouldHoldUpOnlyTheEndedAccountWhenASourceErasureIsDue() {
         var due = Instant.EPOCH.plusSeconds(7);
-        when(erasures.isDue(due)).thenReturn(true);
-        when(tools.connectableKinds())
-                .thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.OUTLINE));
+        when(erasures.isDue(any())).thenAnswer(call -> due.equals(call.getArgument(0)));
+        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
         when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
-                .thenReturn(List.of(
-                        removed(8, IntegrationKind.GITLAB, due),
-                        // A later connection of the same tool. Its data is gone.
-                        removed(9, IntegrationKind.GITLAB, null)));
+                .thenReturn(List.of(removed(8, IntegrationKind.GITLAB, due), removed(9, IntegrationKind.GITLAB, null)));
 
-        offer(IntegrationKind.GITLAB, IntegrationKind.OUTLINE);
+        offer(IntegrationKind.GITHUB, IntegrationKind.GITLAB);
         assertThat(catalog.catalog(1L))
                 .extracting(
                         IntegrationCatalogEntryDTO::kind,
+                        IntegrationCatalogEntryDTO::connectionId,
                         IntegrationCatalogEntryDTO::nextAction,
                         IntegrationCatalogEntryDTO::noActionReason)
                 .containsExactly(
-                        tuple(IntegrationKind.GITHUB, IntegrationNextAction.NONE, IntegrationNoActionReason.ERASING),
-                        tuple(IntegrationKind.GITLAB, IntegrationNextAction.NONE, IntegrationNoActionReason.ERASING),
-                        tuple(IntegrationKind.GITLAB, IntegrationNextAction.NONE, IntegrationNoActionReason.ERASING),
-                        tuple(IntegrationKind.OUTLINE, IntegrationNextAction.CONNECT, null));
+                        tuple(IntegrationKind.GITHUB, null, IntegrationNextAction.CONNECT, null),
+                        tuple(
+                                IntegrationKind.GITLAB,
+                                8L,
+                                IntegrationNextAction.NONE,
+                                IntegrationNoActionReason.ERASING),
+                        tuple(IntegrationKind.GITLAB, 9L, IntegrationNextAction.RECONNECT, null),
+                        tuple(IntegrationKind.GITLAB, null, IntegrationNextAction.CONNECT, null));
+    }
+
+    /** The rows of Slack name only the workspace, so another team waits. Those of Outline name their connection. */
+    @Test
+    void shouldHoldUpTheWholeToolOnlyWhenItsDataNamesNoConnection() {
+        var due = Instant.EPOCH.plusSeconds(7);
+        when(erasures.isDue(any())).thenAnswer(call -> due.equals(call.getArgument(0)));
+        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.OUTLINE, IntegrationKind.SLACK));
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
+                .thenReturn(List.of(removed(8, IntegrationKind.OUTLINE, due), removed(9, IntegrationKind.SLACK, due)));
+
+        offer(IntegrationKind.OUTLINE, IntegrationKind.SLACK);
+        assertThat(catalog.catalog(1L))
+                .extracting(
+                        IntegrationCatalogEntryDTO::kind,
+                        IntegrationCatalogEntryDTO::connectionId,
+                        IntegrationCatalogEntryDTO::nextAction,
+                        IntegrationCatalogEntryDTO::noActionReason)
+                .containsExactlyInAnyOrder(
+                        tuple(IntegrationKind.OUTLINE, null, IntegrationNextAction.CONNECT, null),
+                        tuple(
+                                IntegrationKind.SLACK,
+                                9L,
+                                IntegrationNextAction.NONE,
+                                IntegrationNoActionReason.ERASING));
+        assertThat(catalog.listForWorkspace(1L))
+                .extracting(ConnectionDetailDTO::id, ConnectionDetailDTO::noActionReason)
+                .contains(tuple(8L, IntegrationNoActionReason.ERASING));
     }
 
     @Test
@@ -258,9 +308,49 @@ class ConnectionCatalogTest extends BaseUnitTest {
         assertThat(catalog.catalog(1L))
                 .extracting(IntegrationCatalogEntryDTO::nextAction, IntegrationCatalogEntryDTO::noActionReason)
                 .containsExactly(
-                        tuple(IntegrationNextAction.RECONNECT, null),
+                        tuple(IntegrationNextAction.NONE, IntegrationNoActionReason.ERASING),
                         tuple(IntegrationNextAction.SYNC, null),
                         tuple(IntegrationNextAction.CONNECT, null));
+    }
+
+    @Test
+    void shouldCarryTheProgressOfEachLiveConnection() {
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
+                .thenReturn(List.of(active(IntegrationKind.GITLAB, false), removed(8, IntegrationKind.GITLAB, null)));
+        // Asked for the live connection only.
+        when(progress.of(1L, List.of(new ConnectionProgress.Source(12L, "GITLAB", "42"))))
+                .thenReturn(Map.of(
+                        12L,
+                        new ConnectionProgress.Progress(
+                                Instant.EPOCH,
+                                new ConnectionProgress.Included(9, 1, 2, 3),
+                                new ConnectionProgress.ActiveJob(
+                                        5,
+                                        ConnectionProgress.Work.RECONCILIATION,
+                                        true,
+                                        Instant.EPOCH,
+                                        4,
+                                        null,
+                                        "Reads issues"))));
+
+        offer(IntegrationKind.GITLAB);
+        assertThat(catalog.listForWorkspace(1L))
+                .extracting(ConnectionDetailDTO::id, ConnectionDetailDTO::progress)
+                .containsExactly(
+                        tuple(
+                                12L,
+                                new ConnectionProgressDTO(
+                                        Instant.EPOCH,
+                                        new ConnectionProgressDTO.IncludedProgressDTO(9L, 1L, 2L, 3L),
+                                        new ConnectionProgressDTO.ActiveSyncDTO(
+                                                5L,
+                                                ConnectionProgress.Work.RECONCILIATION,
+                                                ConnectionProgressDTO.ActiveSyncDTO.Status.RUNNING,
+                                                Instant.EPOCH,
+                                                4,
+                                                null,
+                                                "Reads issues"))),
+                        tuple(8L, null));
     }
 
     private static SummaryRow removed(long id, IntegrationKind kind, @Nullable Instant eraseAfter) {
@@ -310,6 +400,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                         IntegrationKind.GITLAB,
                         "GitLab",
                         null,
+                        true,
                         IntegrationNextAction.NONE,
                         IntegrationNoActionReason.NOT_ENABLED,
                         8L,
@@ -629,38 +720,67 @@ class ConnectionCatalogTest extends BaseUnitTest {
                                 null)));
 
         assertThat(catalog.listForWorkspace(7L))
+                .extracting(
+                        ConnectionDetailDTO::id,
+                        ConnectionDetailDTO::managedAtProvider,
+                        ConnectionDetailDTO::credentialsStored,
+                        ConnectionDetailDTO::nextAction,
+                        ConnectionDetailDTO::problem)
                 .containsExactly(
-                        new ConnectionSummaryDTO(
-                                11L,
-                                IntegrationKind.GITHUB,
-                                IntegrationFamily.SCM,
-                                ConnectionState.ACTIVE,
-                                "acme",
-                                Instant.EPOCH,
-                                Instant.EPOCH.plusSeconds(1),
-                                null,
-                                null,
-                                "\"4\"",
-                                ConnectionSummaryDTO.reference(
-                                        11L, config(IntegrationKind.GITHUB, true), "acme", ConnectionState.ACTIVE)),
-                        new ConnectionSummaryDTO(
+                        tuple(11L, true, false, IntegrationNextAction.SYNC, null),
+                        tuple(
                                 12L,
-                                IntegrationKind.OUTLINE,
-                                IntegrationKind.OUTLINE.family(),
-                                ConnectionState.ACTIVE,
-                                null,
-                                Instant.EPOCH,
-                                Instant.EPOCH.plusSeconds(2),
+                                false,
+                                true,
+                                IntegrationNextAction.NONE,
                                 new ConnectionProblemDTO(
                                         ConnectionProblemType.CREDENTIAL_UNREADABLE,
                                         ConnectionProblemAction.REPLACE_TOKEN,
                                         "Replace the API key.",
                                         failed,
-                                        null),
-                                null,
-                                "\"5\"",
-                                ConnectionSummaryDTO.reference(
-                                        12L, config(IntegrationKind.OUTLINE, false), null, ConnectionState.ACTIVE)));
+                                        null)));
+    }
+
+    @Test
+    void shouldGiveEachOfTwoConnectionsItsOwnStateAndAction() {
+        var due = Instant.EPOCH.plusSeconds(7);
+        lenient().when(erasures.isDue(due)).thenReturn(true);
+        when(memberConnections.of(1L)).thenReturn(Set.of(12L));
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
+                .thenReturn(List.of(
+                        removed(8, IntegrationKind.GITLAB, due),
+                        active(IntegrationKind.GITLAB, false),
+                        removed(9, IntegrationKind.GITLAB, null)));
+
+        offer(IntegrationKind.GITLAB);
+        assertThat(catalog.listForWorkspace(1L))
+                .extracting(
+                        ConnectionDetailDTO::id,
+                        ConnectionDetailDTO::state,
+                        ConnectionDetailDTO::nextAction,
+                        ConnectionDetailDTO::noActionReason,
+                        ConnectionDetailDTO::membersJoin)
+                .containsExactly(
+                        tuple(
+                                8L,
+                                ConnectionState.DISCONNECTED,
+                                IntegrationNextAction.NONE,
+                                IntegrationNoActionReason.ERASING,
+                                null),
+                        tuple(12L, ConnectionState.ACTIVE, IntegrationNextAction.SYNC, null, true),
+                        tuple(9L, ConnectionState.DISCONNECTED, IntegrationNextAction.RECONNECT, null, null));
+        assertThat(catalog.read(1L, 12L)).isEqualTo(catalog.listForWorkspace(1L).get(1));
+    }
+
+    @Test
+    void shouldOfferNoWayBackToAnEndedConnectionBesideTheOnlyOneOfItsTool() {
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
+                .thenReturn(List.of(
+                        removed(8, IntegrationKind.SLACK, null), row(IntegrationKind.SLACK, ConnectionState.ACTIVE)));
+
+        offer(IntegrationKind.SLACK);
+        assertThat(catalog.listForWorkspace(1L).getFirst().noActionReason())
+                .isEqualTo(IntegrationNoActionReason.OTHER_CONNECTED);
     }
 
     /** A project that is no longer monitored has no name, so an empty list is not the same as no list. */
@@ -672,7 +792,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
         when(repositories.names(7L, 13L, Set.of(41L, 42L))).thenReturn(List.of());
 
         assertThat(catalog.listForWorkspace(7L))
-                .extracting(ConnectionSummaryDTO::problem)
+                .extracting(ConnectionDetailDTO::problem)
                 .containsExactly(webhookMissingFor(List.of("team/api")), webhookMissingFor(List.of()));
     }
 

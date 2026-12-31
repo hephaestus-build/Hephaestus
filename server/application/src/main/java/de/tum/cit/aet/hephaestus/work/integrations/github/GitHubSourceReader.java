@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
@@ -24,7 +23,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -126,6 +124,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
         var result = new ArrayList<>(facts);
         var check = current.closingCheck();
         if (check != null && inventory.empty(current.origin(), pull, check)) {
+            result.removeIf(section -> section.scope().equals("issues"));
             result.add(new SourceOperations.Section("issues", "complete", List.of(), List.of()));
         }
         var authors = current.changeAuthors();
@@ -157,19 +156,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
                 result.add(change.decisions(place(current), pull.said()));
                 result.add(change.checks(place(current), pull.checks(), pull.head(), "GitHub"));
                 result.add(change.discussion(place(current), pull.said()));
-                if (!pull.closing().isEmpty()) {
-                    var issues = pull.closing().stream()
-                            .map(link -> Map.of("number", link.number(), "revision", link.revision()))
-                            .toList();
-                    result.add(partial(
-                            "issues",
-                            List.of(entry(
-                                    current,
-                                    LinkedWorkItemContentSource.KIND,
-                                    "item/issues.json",
-                                    mapper.writeValueAsString(Map.of("items", issues)),
-                                    List.of()))));
-                }
+                if (pull.issues() != null) result.add(change.issues(place(current), pull.issues()));
             }
         }
         return List.copyOf(result);

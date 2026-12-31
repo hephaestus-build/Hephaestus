@@ -138,7 +138,7 @@ public class GitHubTeamSyncService {
         var source = reads.begin(scopeId);
         SourceGrant grant = GitHubReads.writeGrant(source);
         List<FetchedTeam> fetched = new ArrayList<>();
-        // Another team at the slug makes the whole list doubtful: this team can be renamed or deleted meanwhile.
+        // A list of one team without a stated end can be of another team, so it does not prove which teams are gone.
         var doubtful = new AtomicBoolean();
         var stop = reads.pages(
                 source,
@@ -150,8 +150,17 @@ public class GitHubTeamSyncService {
                     for (int i = 0; i < page.items().size(); i++) {
                         var team = page.items().get(i);
                         var members = members(page.grant(), team, answered.path(i), organizationLogin);
-                        var repositories = repositories(page.grant(), team, answered.path(i), organizationLogin);
-                        if (isDoubtful(members) || isDoubtful(repositories)) doubtful.set(true);
+                        var moved = movedFrom(members);
+                        var repositories = moved == null
+                                ? repositories(page.grant(), team, answered.path(i), organizationLogin)
+                                : null;
+                        if (moved == null) moved = movedFrom(repositories);
+                        if (moved != null) {
+                            // To store the listed team would take the slug from the team that has it now.
+                            fetched.clear();
+                            return moved;
+                        }
+                        if (isUnreadable(members) || isUnreadable(repositories)) doubtful.set(true);
                         fetched.add(new FetchedTeam(team, members, repositories));
                     }
                     return null;
@@ -161,8 +170,8 @@ public class GitHubTeamSyncService {
         // GitHub has answered for every team. Each team's members and repositories take their own transaction: a
         // disconnect waits for the write that holds the connection, and one write of a large organization outlasts
         // its lock bound.
-        List<StoredTeam> stored = sourceWrites.writeWithRetry(
-                grant, () -> storeTeams(organizationId, scopeId, fetched, complete, logScopeId));
+        List<StoredTeam> stored =
+                sourceWrites.writeWithRetry(grant, () -> storeTeams(organizationId, scopeId, fetched, complete));
         int permissions = 0;
         for (StoredTeam team : stored) {
             permissions += sourceWrites.writeWithRetry(grant, () -> storeAccess(team));
@@ -182,8 +191,16 @@ public class GitHubTeamSyncService {
             @Nullable ListRead<GHTeamMemberEdge> members,
             @Nullable ListRead<GHTeamRepositoryEdge> repositories) {}
 
-    private static boolean isDoubtful(@Nullable ListRead<?> read) {
-        return read instanceof Incomplete<?>(var _, var stop) && (stop == Stop.UNREADABLE || stop == Stop.NOT_VISIBLE);
+    private static boolean isUnreadable(@Nullable ListRead<?> read) {
+        return read instanceof Incomplete<?>(var _, var stop) && stop == Stop.UNREADABLE;
+    }
+
+    /** Why the slug no longer leads to the listed team, or null. */
+    private static @Nullable Stop movedFrom(@Nullable ListRead<?> read) {
+        return read instanceof Incomplete<?>(var _, var stop)
+                        && (stop == Stop.OTHER_RESOURCE || stop == Stop.NOT_VISIBLE)
+                ? stop
+                : null;
     }
 
     private static <T> List<T> listed(ListRead<T> read) {
@@ -198,7 +215,7 @@ public class GitHubTeamSyncService {
 
     /** Stores the teams that GitHub listed, resolves parent teams, and removes deleted teams if the listing is complete. */
     private List<StoredTeam> storeTeams(
-            Long organizationId, Long scopeId, List<FetchedTeam> fetched, boolean complete, String logScopeId) {
+            Long organizationId, Long scopeId, List<FetchedTeam> fetched, boolean complete) {
         Organization organization =
                 organizationRepository.findById(organizationId).orElse(null);
         if (organization == null) {
@@ -210,8 +227,6 @@ public class GitHubTeamSyncService {
         Set<Long> syncedTeamIds = new HashSet<>();
         // GitHub native ID -> persisted Team, for parent resolution after all teams are saved.
         Map<Long, Team> syncedTeamsByNativeId = new HashMap<>();
-        // Child team's native ID -> parent team's native ID, from GraphQL.
-        Map<Long, Long> parentNativeIdByChildNativeId = new HashMap<>();
         List<StoredTeam> stored = new ArrayList<>();
         for (FetchedTeam entry : fetched) {
             GHTeam graphQlTeam = entry.team();
@@ -221,17 +236,11 @@ public class GitHubTeamSyncService {
             }
             syncedTeamIds.add(team.getNativeId());
             syncedTeamsByNativeId.put(team.getNativeId(), team);
-            if (graphQlTeam.getParentTeam() != null
-                    && graphQlTeam.getParentTeam().getDatabaseId() != null) {
-                parentNativeIdByChildNativeId.put(
-                        team.getNativeId(),
-                        graphQlTeam.getParentTeam().getDatabaseId().longValue());
-            }
             stored.add(new StoredTeam(Objects.requireNonNull(team.getId()), entry));
         }
 
         // Parents resolve after every team is persisted, so a child listed before its parent still finds it.
-        resolveParentReferences(syncedTeamsByNativeId, parentNativeIdByChildNativeId, logScopeId);
+        resolveParents(syncedTeamsByNativeId, fetched, complete, Objects.requireNonNull(organization.getProviderId()));
 
         // Only a complete listing removes stale teams: an aborted one (rate limit, error, pagination limit,
         // another organization on the login) would delete teams that still exist.
@@ -267,7 +276,7 @@ public class GitHubTeamSyncService {
         Team team = teamProcessor.process(dto, organization, EventContext.from(context));
 
         if (team != null) {
-            // NOTE: parentId resolution is deferred to resolveParentReferences()
+            // NOTE: parentId resolution is deferred to resolveParents()
             // which runs after all teams have been persisted. This ensures parent
             // teams are available for lookup regardless of processing order.
 
@@ -280,50 +289,34 @@ public class GitHubTeamSyncService {
     }
 
     /**
-     * Resolves parent team references after all teams have been persisted.
-     * <p>
-     * The GitHub GraphQL API returns {@code parentTeam.databaseId} (the GitHub native ID),
-     * but our {@code team.parent_id} column references the internal auto-increment PK.
-     * This method translates native IDs to internal IDs using the in-memory map built
-     * during this sync, and clears stale parent references for teams whose parent was
-     * removed in GitHub.
-     *
-     * @param syncedTeamsByNativeId         map of GitHub native ID → persisted Team
-     * @param parentNativeIdByChildNativeId map of child native ID → parent native ID from GraphQL
-     * @param logScopeId                  scope ID for logging
+     * Sets the parent of each listed team, after all of them are stored. A list that is not whole changes a parent only
+     * where it is known: GitHub says that the team has none, or names one that is stored.
      */
-    private void resolveParentReferences(
-            Map<Long, Team> syncedTeamsByNativeId, Map<Long, Long> parentNativeIdByChildNativeId, String logScopeId) {
-        List<Team> changed = new ArrayList<>();
-
-        for (Map.Entry<Long, Team> entry : syncedTeamsByNativeId.entrySet()) {
-            Team child = entry.getValue();
-            Long parentNativeId = parentNativeIdByChildNativeId.get(entry.getKey());
-
-            // Determine the correct internal parent ID (null if no parent in GraphQL)
-            Long correctParentId = null;
-            if (parentNativeId != null) {
-                Team parent = syncedTeamsByNativeId.get(parentNativeId);
-                if (parent != null) {
-                    correctParentId = parent.getId();
-                } else {
-                    log.warn(
-                            "Parent team not found in current sync: child={}, parentNativeId={}, scopeId={}",
-                            child.getName(),
-                            parentNativeId,
-                            logScopeId);
-                }
+    private void resolveParents(
+            Map<Long, Team> listedByNativeId, List<FetchedTeam> fetched, boolean complete, long providerId) {
+        for (FetchedTeam entry : fetched) {
+            Integer nativeId = entry.team().getDatabaseId();
+            Team child = nativeId == null ? null : listedByNativeId.get(nativeId.longValue());
+            if (child == null) continue;
+            GHTeam named = entry.team().getParentTeam();
+            Long parentNativeId = named == null || named.getDatabaseId() == null
+                    ? null
+                    : named.getDatabaseId().longValue();
+            Team parent = parentNativeId == null ? null : listedByNativeId.get(parentNativeId);
+            // A whole list removes a team that it does not name, so that one is no parent.
+            if (named != null && parent == null && !complete) {
+                parent = parentNativeId == null
+                        ? null
+                        : teamRepository
+                                .findByNativeIdAndProviderId(parentNativeId, providerId)
+                                .orElse(null);
+                if (parent == null) continue;
             }
-
-            if (!Objects.equals(correctParentId, child.getParentId())) {
-                child.setParentId(correctParentId);
-                changed.add(child);
+            Long parentId = parent == null ? null : parent.getId();
+            if (!Objects.equals(parentId, child.getParentId())) {
+                child.setParentId(parentId);
+                teamRepository.save(child);
             }
-        }
-
-        if (!changed.isEmpty()) {
-            teamRepository.saveAll(changed);
-            log.info("Resolved parent team references: scopeId={}, updated={}", logScopeId, changed.size());
         }
     }
 

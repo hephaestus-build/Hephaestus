@@ -45,7 +45,7 @@ final class ReviewDiscussions {
                                     links.comment(work, row.url())))
                             .toList();
                     return new WorkReviewThreadDTO(
-                            Long.toString(first.threadId()),
+                            first.threadId(),
                             first.resolved(),
                             first.outdated(),
                             root == null ? null : anchor(root),

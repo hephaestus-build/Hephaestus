@@ -231,6 +231,7 @@ An exclusion with no clear owner still applies to each possible owner.
 Only a confirmed organization can supply workspace members.
 If the migration cannot confirm the source of the member list, it closes the join link that the previous release blocked.
 A workspace admin can create a new link.
+
 The migration keeps delivery receipts to prevent a webhook from running twice.
 
 The migration applies each Slack message preference to the same user ID on each recorded Slack team of the workspace.

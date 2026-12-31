@@ -266,11 +266,11 @@ public class ChangeDiscussion {
     }
 
     /** A person who declined, whose words were erased or whom the provider no longer names: the count tells no more. */
-    private static String withheld(int count, String noun) {
+    static String withheld(int count, String noun) {
         return plural(count, noun) + " that Hephaestus may not read";
     }
 
-    private static String plural(int count, String noun) {
+    static String plural(int count, String noun) {
         return count + " " + noun + (count == 1 ? "" : "s");
     }
 

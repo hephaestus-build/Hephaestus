@@ -6,12 +6,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
@@ -19,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResponseService;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -158,12 +154,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
 
     @MockitoBean
     ResultSourceAuthorization authorization;
-
-    @MockitoSpyBean
-    ResultCaptureTimes captureTimes;
-
-    @MockitoBean
-    HistoryCustodyQuery custody;
 
     @MockitoBean
     ReviewRuntimeQuery runtime;
@@ -682,6 +672,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
     void shouldNeitherCompareNorDateAResultWhoseWordsAreDenied() {
         var work = monitoredPullRequest();
         var recorded = data.result(work, ResultOutcome.NOT_MET, Instant.now(), Instant.now(), storedVersion(work));
+        readAt(recorded, Instant.now());
         decide(purpose -> false);
 
         var row = history.forDeveloper(recorded.getWorkspaceId(), scenarioAccountId, Instant.EPOCH, 20)
@@ -690,31 +681,19 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         assertThat(row.storedWorkVersion()).isEqualTo(ResultHistoryEntry.StoredWorkVersion.UNKNOWN);
         assertThat(row.capturedAt()).isNull();
         verify(productItems, never()).currentWorkVersion(anyLong(), anyLong());
-        verify(captureTimes, never()).producingJobs(anyLong(), any());
-        verify(custody, never()).capturedAt(anyLong(), any());
     }
 
-    /**
-     * The producer lookup and the capture receipt are controlled here; {@code ResultCaptureTimesTest} and
-     * {@code HistoryCustodyQueryAdapterTest} prove what they answer.
-     */
     @Test
-    void shouldDateEachResultByItsOwnReviewsProducingJobRatherThanByItsRecordedTime() {
+    void shouldDateEachResultByWhenItsOwnReviewReadTheWorkRatherThanByItsRecordedTime() {
         var work = monitoredPullRequest();
         var recordedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         var other = data.result(
                 work, ResultOutcome.MET, recordedAt.minusSeconds(60), recordedAt.minusSeconds(60), storedVersion(work));
         var own = data.result(work, ResultOutcome.NOT_MET, recordedAt, recordedAt, storedVersion(work));
-        var job = UUID.randomUUID();
         var capturedAt = recordedAt.minusSeconds(3600);
         long workspace = own.getWorkspaceId();
-        doReturn(Map.of(own.getId(), job, other.getId(), job))
-                .when(captureTimes)
-                .producingJobs(eq(workspace), any());
-        // The job belongs to the first result's review, so the second review's receipt names no time.
-        var dated = new HistoryCustodyQuery.Receipt(own.getReviewId(), job);
-        var undated = new HistoryCustodyQuery.Receipt(other.getReviewId(), job);
-        when(custody.capturedAt(eq(workspace), any())).thenReturn(Map.of(dated, capturedAt));
+        // Only the own review recorded a time, and the other result of the same work must not take it.
+        readAt(own, capturedAt);
 
         var rows = history.forDeveloper(workspace, scenarioAccountId, Instant.EPOCH, 20);
         assertThat(rows).extracting(ResultHistoryEntry::resultId).containsExactly(own.getId(), other.getId());
@@ -726,14 +705,21 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         assertThat(rows)
                 .extracting(ResultHistoryEntry::storedWorkVersion)
                 .containsOnly(ResultHistoryEntry.StoredWorkVersion.SAME);
-        // One read compares the shared work once, and finds the producers and capture times of all its rows at once.
+        // One read compares the shared work once.
         verify(productItems).currentWorkVersion(workspace, work.item().getId());
-        verify(captureTimes).producingJobs(eq(workspace), any());
-        verify(custody).capturedAt(workspace, Set.of(dated, undated));
         var detail = history.find(workspace, own.getId(), scenarioAccountId, SourceUsePurpose.CONVERSATIONAL_MENTORING)
                 .orElseThrow();
         assertThat(detail.capturedAt()).isEqualTo(capturedAt);
         assertThat(detail.storedWorkVersion()).isEqualTo(ResultHistoryEntry.StoredWorkVersion.SAME);
+    }
+
+    private void readAt(Result recorded, Instant time) {
+        var assignment = captureDecisions
+                .findByWorkspaceIdAndReviewIdAndPracticeId(
+                        recorded.getWorkspaceId(), recorded.getReviewId(), recorded.getPracticeId())
+                .orElseThrow();
+        assignment.setCaptureDecision(json.createObjectNode().put("decidedAt", time.toString()));
+        captureDecisions.saveAndFlush(assignment);
     }
 
     @Autowired

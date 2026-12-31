@@ -30,6 +30,7 @@ class TrialReviewsService implements TrialReviews {
     private final ReviewItemRepository items;
     private final SavedTrialInputs saved;
     private final StandingWorkspaceAccess admins;
+    private final WorkReadAccess access;
 
     @Override
     public Optional<UUID> replay(long workspaceId, UUID key, String digest) {
@@ -57,7 +58,8 @@ class TrialReviewsService implements TrialReviews {
                         review.getCreatedAt(),
                         review.getCompletedAt(),
                         review.getReport(),
-                        review.getReport() != null && saved.withholdsLiveCopy(review)));
+                        review.getReport() != null
+                                && (saved.withholdsLiveCopy(review) || !access.permitsTrialQuotes(review, accountId))));
     }
 
     @Override

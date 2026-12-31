@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.work.api;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.MergeRequestDetailDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PullRequestDetailDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes.ActivityOutcomeDTO;
-import de.tum.cit.aet.hephaestus.work.spi.DocumentDetailDTO;
 import de.tum.cit.aet.hephaestus.work.spi.FigJamDetailDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkResultDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
@@ -21,14 +21,17 @@ public record AdmittedWorkDetailDTO(
         @Nullable WorkDiscussionDTO discussion,
         @Nullable PullRequestDetailDTO github,
         @Nullable MergeRequestDetailDTO gitlab,
-        @Nullable DocumentDetailDTO outline,
         @Nullable FigJamDetailDTO figma,
         @NonNull List<SourceOccurrenceDTO> history,
         @Nullable Integer omitted,
-        @Nullable List<WorkResultDTO> results) {
+        @Nullable List<WorkResultDTO> results,
+
+        @Nullable @Schema(description = "What the reader can ask Hephaestus to do with this work; absent if not known")
+        List<WorkActionDTO> actions) {
     public AdmittedWorkDetailDTO {
         relations = List.copyOf(relations);
         history = List.copyOf(history);
         if (results != null) results = List.copyOf(results);
+        if (actions != null) actions = List.copyOf(actions);
     }
 }

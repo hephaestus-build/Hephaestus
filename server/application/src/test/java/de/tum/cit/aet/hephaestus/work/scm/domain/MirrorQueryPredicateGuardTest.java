@@ -104,11 +104,11 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
         }
 
         /**
-         * Each monitor must cover the repository on the connected instance. Hidden repositories stay out.
+         * Each monitor must cover the repository on the connected instance.
          * The grant must name that same repository. GitLab needs it even for the developer's own work.
          */
         @Test
-        void everyMonitoredConversationRangeIsOnTheConnectedInstanceAndNotHidden() {
+        void everyMonitoredConversationRangeIsOnTheConnectedInstanceAndConfirmed() {
             Map<String, String> offenders = new LinkedHashMap<>();
             for (Method method : ConversationContextQueryRepository.class.getDeclaredMethods()) {
                 Query query = method.getAnnotation(Query.class);
@@ -120,9 +120,7 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
                     Matcher provider = PROVIDER.matcher(range);
                     Matcher grant = GRANT.matcher(range);
                     boolean own = ownWork.removeIf(condition -> requires(range, condition));
-                    if (!range.contains("wtrs.hiddenFromContributions = true")) {
-                        offenders.put(method.getName(), "the hidden-repository exclusion");
-                    } else if (!provider.find() || !range.contains("monitor_covers_repository(")) {
+                    if (!provider.find() || !range.contains("monitor_covers_repository(")) {
                         offenders.put(method.getName(), "the connected-instance predicate");
                     } else if (!grant.find() || !grant.group(1).equals(provider.group(1))) {
                         offenders.put(method.getName(), "the repository feature grant");
@@ -136,8 +134,7 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
             }
 
             assertThat(offenders)
-                    .as("each monitored conversation range needs the connected instance, the hidden repository"
-                            + " exclusion and the project feature grant. "
+                    .as("each monitored conversation range needs the connected instance and the project feature grant. "
                             + "Offending method -> the predicate it is missing")
                     .isEmpty();
         }

@@ -538,6 +538,7 @@ jobs:
               - 'webapp/src/components/ui/part-class.ts'
               - 'webapp/src/lib/sign-in-providers.ts'
               - 'webapp/src/lib/text.ts'
+              - 'webapp/src/lib/work-options.ts'
               - 'webapp/src/styles.css'
               - 'webapp/src/styles/theme-tokens.css'
               - 'webapp/tools/oxlint/**'
@@ -560,7 +561,7 @@ jobs:
               - 'runtime/src/**'
               - 'runtime/*.capnp'
               - 'runtime/build.ts'
-              - 'runtime/test/{review,workers}.ts'
+              - 'runtime/test/{review,state,workers}.ts'
               - 'server/**'
               # Server tests read these pages; check-affected.test.ts holds them in step with
               # `serverDocs` in scripts/check-affected.ts.
@@ -912,6 +913,7 @@ jobs:
               - 'webapp/src/components/ui/part-class.ts'
               - 'webapp/src/lib/sign-in-providers.ts'
               - 'webapp/src/lib/text.ts'
+              - 'webapp/src/lib/work-options.ts'
               - 'webapp/src/styles.css'
               - 'webapp/src/styles/theme-tokens.css'
               - 'webapp/e2e/seed.sql'
