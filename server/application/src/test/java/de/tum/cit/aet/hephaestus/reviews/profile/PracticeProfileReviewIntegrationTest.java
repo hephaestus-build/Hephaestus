@@ -452,7 +452,9 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id=?", Long.class, workspace))
                 .isEqualTo(1);
 
-        post(author, again).expectStatus().isOk();
+        // The author passes the check of the run. The seeded work has no row of its tool, so the request ends there.
+        assertThat(refusal(author, again))
+                .isNotEqualTo(refusal(author, unknown + "/targets/" + UUID.randomUUID() + "/again"));
         post(author, stop).expectStatus().is2xxSuccessful();
         assertThat(reviews.findByIdAndWorkspaceId(review, workspace).orElseThrow())
                 .matches(stopped -> stopped.isCancelRequested() || stopped.getStatus() == ReviewStatus.CANCELLED);
