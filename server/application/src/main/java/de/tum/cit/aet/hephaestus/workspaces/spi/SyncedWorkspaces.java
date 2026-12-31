@@ -22,5 +22,6 @@ public interface SyncedWorkspaces {
             String displayName,
             @Nullable String accountLogin,
             @Nullable Long organizationId,
-            boolean active) {}
+            boolean active,
+            boolean personal) {}
 }
