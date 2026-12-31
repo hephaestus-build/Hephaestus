@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClos
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -34,8 +33,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,16 +40,18 @@ import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.ResponseEntity;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** What a review reads of a merge request that GitLab merged, and of the issues that it closed. */
 class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
     private static final Instant MERGED = Instant.parse("2026-06-08T11:20:00Z");
+    /** The commit messages come from a mirror on disk, which the tests do not have, so each read says this. */
+    private static final String NO_MIRROR = "Issues that only the commit messages name";
 
-    /** The commit messages come from a mirror on disk, which this test does not have. */
-    @MockitoSpyBean
+    private static final String NOT_LISTED = "Issues that GitLab links to this change and that Hephaestus has not read";
+
+    @Autowired
     private ScmItemService items;
 
     @Autowired
@@ -93,14 +92,13 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
                 Map.of(author.getId(), Permission.WRITE, reviewer.getId(), Permission.WRITE));
         access = new Access(workspaceId, account(author), "review", "fixture", 1, "PERSONAL");
         account(reviewer);
-        doReturn(Optional.of(new IssueMentions(Set.of(), List.of(), List.of(), true)))
-                .when(items)
-                .issueMentions(any(), anyBoolean());
-        doReturn(false).when(items).fetchMissing(any());
+        // GitLab is asked only which issues it closed.
+        var stored = mock(ScmItemService.class, delegatesTo(items));
+        doReturn(false).when(stored).fetchMissing(any());
         when(gitlab.ofWorkspace(workspaceId, connectionId)).thenReturn(answers);
         var closing =
                 new GitLabClosingIssues(mergeRequests, processor, new GitLabClosingIssueClient(gitlab), admission);
-        reader = new GitLabSourceReader(activity, items, sections, closing, mapper);
+        reader = new GitLabSourceReader(activity, stored, sections, closing, mapper);
     }
 
     @Test
@@ -116,7 +114,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
         assertThat(record.path("mergedByAuthor").booleanValue(true)).isFalse();
         assertThat(record.toString()).doesNotContain(reviewer.getLogin());
         var linked = section(read, "issues");
-        assertThat(linked.status()).isEqualTo("complete");
+        assertThat(linked.omissions()).containsExactly(NO_MIRROR);
         var item = json(linked).path("items").path(0);
         assertThat(item.path("number").asInt()).isEqualTo(7);
         assertThat(item.path("how").asString()).isEqualTo("closesOnMerge");
@@ -134,18 +132,18 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
                         any(),
                         any(Object[].class)))
                 .thenThrow(new IllegalStateException("unavailable"));
-        assertThat(section(read(pinned), "issues").status()).isEqualTo("partial");
+        assertThat(section(read(pinned), "issues").omissions()).containsExactly(NOT_LISTED, NO_MIRROR);
         reset(answers);
 
         gitLabCloses();
-        assertThat(section(read(pinned), "issues").status()).isEqualTo("complete");
+        assertThat(section(read(pinned), "issues").omissions()).containsExactly(NO_MIRROR);
         assertThat(json(section(read(pinned), "record")).path("mergedByAuthor").booleanValue(false))
                 .isTrue();
 
         jdbc.update("UPDATE gitlab.merge_request SET description = 'Other words.' WHERE id = ?", source(pinned));
         var later = items.pin(pinned.item(), null);
-        assertThat(section(reader.read(access, later), "issues").status()).isEqualTo("partial");
-        assertThat(section(read(later), "issues").status()).isEqualTo("complete");
+        assertThat(section(reader.read(access, later), "issues").omissions()).containsExactly(NOT_LISTED, NO_MIRROR);
+        assertThat(section(read(later), "issues").omissions()).containsExactly(NO_MIRROR);
     }
 
     @Test
@@ -157,7 +155,8 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
         var confidential = section(read(pinned), "issues");
         assertThat(confidential.status()).isEqualTo("partial");
         assertThat(confidential.omissions())
-                .containsExactly("1 issue that GitLab links to this change and that Hephaestus has not read");
+                .containsExactly(
+                        NO_MIRROR, "1 issue that GitLab links to this change and that Hephaestus has not read");
         assertThat(json(confidential).path("items")).hasSize(1);
 
         jdbc.update("""
@@ -174,12 +173,16 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
     void shouldNameNoStoredIssueToAPersonWhoLostTheIssuesOfTheProject() {
         var pinned = merged(reviewer);
         gitLabCloses(closedIssue(7));
-        assertThat(section(read(pinned), "issues").status()).isEqualTo("complete");
+        assertThat(section(read(pinned), "issues").omissions()).containsExactly(NO_MIRROR);
 
         jdbc.update("UPDATE gitlab.project SET issues_access = 'DISABLED' WHERE id = ?", project.getId());
 
         var linked = section(read(pinned), "issues");
-        assertThat(linked.status()).isEqualTo("partial");
+        assertThat(linked.omissions())
+                .containsExactly(
+                        NOT_LISTED,
+                        NO_MIRROR,
+                        "The issues of this repository, which this reader may not read on GitLab");
         assertThat(linked.entries()).hasSize(1);
         assertThat(json(linked).path("items")).isEmpty();
         assertThat(json(linked).path("unresolved")).isEmpty();
