@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -139,7 +138,6 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @AfterEach
     void resetSlackMessageService() {
         reset(slackMessageService);
-        SharedTestDoubles.declareSlackMessaging(slackMessageService);
     }
 
     @BeforeEach
@@ -846,7 +844,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
         return channels(HttpMethod.PATCH, "/" + channelId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(
-                        new UpdateConnectionChannelRequestDTO(SlackChannelConsentTarget.valueOf(target.name()), reason))
+                        new UpdateConnectionChannelRequestDTO(ConnectionChannelConsentTarget.valueOf(target.name()), reason))
                 .exchange();
     }
 

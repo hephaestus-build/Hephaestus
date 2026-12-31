@@ -501,7 +501,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             native_id, provider_id, number, title, body, state, state_reason, html_url, is_locked, native_state, native_state_observed_at,
             closed_at, comments_count, last_sync_at, created_at, updated_at,
             author_id, repository_id, milestone_id, issue_type_id,
-            parent_issue_id, sub_issues_total, sub_issues_completed, sub_issues_percent_completed,
+            parent_issue_id, sub_issues_total, sub_issues_completed,
             issue_type
         )
         VALUES (
@@ -509,7 +509,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             COALESCE(:isLocked, false), :nativeState, CASE WHEN CAST(:nativeState AS text) IS NOT NULL THEN CAST(:lastSyncAt AS timestamptz) END,
             :closedAt, :commentsCount, :lastSyncAt, :createdAt, :updatedAt,
             :authorId, :repositoryId, :milestoneId, :issueTypeId,
-            :parentIssueId, :subIssuesTotal, :subIssuesCompleted, :subIssuesPercentCompleted,
+            :parentIssueId, :subIssuesTotal, :subIssuesCompleted,
             'ISSUE'
         )
         ON CONFLICT (repository_id, issue_type, number) WHERE NOT retired DO UPDATE SET
@@ -536,7 +536,6 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             parent_issue_id = COALESCE(EXCLUDED.parent_issue_id, issue.parent_issue_id),
             sub_issues_total = COALESCE(EXCLUDED.sub_issues_total, issue.sub_issues_total),
             sub_issues_completed = COALESCE(EXCLUDED.sub_issues_completed, issue.sub_issues_completed),
-            sub_issues_percent_completed = COALESCE(EXCLUDED.sub_issues_percent_completed, issue.sub_issues_percent_completed),
             -- An equal version can repair a deletion sweep. Only a newer public version clears confidentiality.
             -- Keep this comment free of the apostrophe character: Hibernate reads one as the start of
             -- a quoted range it never finds the end of, and the whole ApplicationContext fails to
@@ -574,7 +573,6 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             @Param("parentIssueId") @Nullable Long parentIssueId,
             @Param("subIssuesTotal") @Nullable Integer subIssuesTotal,
             @Param("subIssuesCompleted") @Nullable Integer subIssuesCompleted,
-            @Param("subIssuesPercentCompleted") @Nullable Integer subIssuesPercentCompleted,
             @Param("sameItemOnly") boolean sameItemOnly,
             @Param("nativeState") @Nullable String nativeState);
 }

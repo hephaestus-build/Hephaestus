@@ -6,13 +6,10 @@ import { activityPeople, storyWorld } from "@/stories/world/world-api";
 
 import {
 	countsOfSources,
-	coverageOf,
 	groupsOfSources,
 	measuresOf,
-	newcomersOf,
 	overviewFromReads,
 	codeMeasuresOf,
-	yearsOf,
 } from "./overview-reads";
 
 const day = (date: string) => new Date(`${date}T00:00:00Z`);
@@ -55,39 +52,6 @@ const label = (_provider: string, kind: string) =>
 		"document.updated": "Documents updated",
 	})[kind];
 
-describe("coverageOf and newcomersOf", () => {
-	const people = activityPeople(storyWorld());
-
-	it("names the repositories whose history is not complete, and nothing when all are", () => {
-		const missing = people.coverage.totalRepositories - people.coverage.completeRepositories;
-		expect(coverageOf(people)?.incomplete).toMatchObject({
-			count: missing,
-			of: people.coverage.totalRepositories,
-		});
-		const complete = {
-			...people,
-			coverage: {
-				totalRepositories: 3,
-				completeRepositories: 3,
-				since: new Date(people.from.getTime() - 1),
-			},
-		};
-		expect(coverageOf(complete)).toBeUndefined();
-	});
-
-	it("lists only people the read marks as first contributors, newest first, never automation", () => {
-		const rows = newcomersOf(people);
-		const marked = new Set(people.highlights.firstContributors);
-		const automation = new Set(people.automation.map(({ person }) => person.id));
-		expect(rows.filter(({ person }) => !marked.has(person.id))).toStrictEqual([]);
-		expect(rows.filter(({ person }) => automation.has(person.id))).toStrictEqual([]);
-		expect(rows.map(({ at }) => at.getTime())).toStrictEqual(
-			rows.map(({ at }) => at.getTime()).sort((a, b) => b - a),
-		);
-		expect(rows.every(({ first }) => first === undefined)).toBe(true);
-	});
-});
-
 describe("measuresOf", () => {
 	const measures = measuresOf(SUMMARY, label);
 
@@ -122,9 +86,9 @@ describe("overviewFromReads", () => {
 				previous: "Previous 30 days",
 				span: { from: day("2026-12-01"), to: day("2026-12-04") },
 			},
-			coverage: undefined,
-			newcomers: undefined,
 			openWork: undefined,
+			flows: undefined,
+			reviewing: undefined,
 			measures: undefined,
 			years: undefined,
 		});
@@ -213,27 +177,6 @@ describe("codeMeasuresOf", () => {
 
 	it("has no row for a tool that does not name its work", () => {
 		expect(codeMeasuresOf([{ provider: "GITHUB", people }], gitLabWords)).toStrictEqual([]);
-	});
-});
-
-describe("yearsOf", () => {
-	const years = yearsOf(SUMMARY, label);
-
-	it("gives each tool its own calendar and adds the counts of a day within the tool", () => {
-		expect(
-			years.map(({ provider, days }) => [provider, days.map(({ count: n }) => n)]),
-		).toStrictEqual([
-			["GITHUB", [2, 5]],
-			["GITLAB", [4]],
-			["SLACK", [9]],
-		]);
-	});
-
-	it("has no calendar for a tool whose only counts have no name", () => {
-		const unnamed = {
-			current: { ...SUMMARY.current, counts: [count("SLACK", "unnamed", "2026-12-02", 1)] },
-		};
-		expect(yearsOf(unnamed, label)).toStrictEqual([]);
 	});
 });
 

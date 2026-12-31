@@ -183,7 +183,7 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
 
     private ConsentState remove() {
         return consent.transition(workspaceId, CHANNEL, ConsentState.REVOKED, null)
-                .getConsentState();
+                .consentState();
     }
 
     /** A new workspace whose channel waits for its announcement, with the attempt that carries the announcement out. */

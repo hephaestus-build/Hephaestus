@@ -1,22 +1,18 @@
 import type { ActivityFacets, ProviderReference, ProviderOrigin, Workspace } from "@/api/types.gen";
-import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 import { isAvailableReference } from "@/lib/item-reference";
 
-import { WORKSPACE_WORK_LEVEL_KINDS, type WorkSearch } from "./activity-search";
+import type { WorkSearch } from "./activity-search";
 
 export function isWorkspaceTeam(key: string) {
 	return /^(?:team|group):[1-9]\d*$/u.test(key);
 }
 
-/** A team, a repository path and a person can each occur on more than one tool. */
+/** A team and a repository path can each occur on more than one tool. */
 export function activityScope(search: WorkSearch) {
 	const own = search.view === "yours";
-	const details = parseDetailStack(search.detail, WORKSPACE_WORK_LEVEL_KINDS);
 	const paths = own ? undefined : search.repo;
 	const scoped =
-		(search.team !== undefined && !isWorkspaceTeam(search.team)) ||
-		(search.repo?.length ?? 0) > 0 ||
-		details.some(({ kind }) => kind === "person" || kind === "activity");
+		(search.team !== undefined && !isWorkspaceTeam(search.team)) || (search.repo?.length ?? 0) > 0;
 	return { paths, scoped, combined: !scoped };
 }
 
@@ -27,7 +23,7 @@ export function pageActivitySelection(
 ) {
 	const { paths, scoped, combined } = activityScope(search);
 	const selection = activitySelection(sites, search.source, paths, combined, otherSites);
-	// A shared path, team or login cannot identify which installation the sender meant.
+	// A shared path or team cannot identify which installation the sender meant.
 	const ambiguous = search.source === undefined && selection.choices.length > 1 && scoped;
 	return { ...selection, ambiguous };
 }
@@ -106,7 +102,6 @@ export function activitySelection(
 	}
 	const filters =
 		sourceKey === undefined ? paths && [...paths] : [`source:${sourceKey}`, ...(paths ?? [])];
-	const repo = hideCodeFilters ? undefined : filters;
 	return {
 		all,
 		selected,
@@ -123,8 +118,6 @@ export function activitySelection(
 		readOther,
 		/** The sources outside code that the selection reads now, by key. */
 		otherSources,
-		repo,
-		// Only the two item histories and their copies accept the combined selector.
-		timelineRepo: all && readCode ? ["source:*"] : repo,
+		repo: hideCodeFilters ? undefined : filters,
 	};
 }

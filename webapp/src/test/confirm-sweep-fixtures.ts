@@ -4,8 +4,6 @@ import { exampleWireReference, exampleReference } from "@/stories/integrations/t
 import type {
 	AccountAiChoice,
 	Person,
-	ActivityWork,
-	ActivityWorkList,
 	AdmittedWorkDetail,
 	ConsentStatus,
 	IdentityView,
@@ -33,6 +31,8 @@ import type {
 	ProductFeedbackDestinations,
 	ReleaseStatus,
 	WorkspaceProviders,
+	WorkCounts,
+	WorkItemRow,
 } from "@/api/types.gen";
 import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import { mockAvailableModels, servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
@@ -86,16 +86,7 @@ import type { Wire } from "@/lib/dates";
 import { activityFor } from "@/mocks/fixtures/activity";
 import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
-import {
-	ada,
-	OPEN_WORK,
-	PEOPLE,
-	peopleOf,
-	REPOSITORIES,
-	TEAMS,
-	WORK_LOG,
-	WORKSPACE_WORK_LOG,
-} from "@/stories/activity-story-data";
+import { ada, bob, PEOPLE, peopleOf, REPOSITORIES, TEAMS } from "@/stories/activity-story-data";
 import { issue, pull } from "@/stories/integrations/examples";
 import {
 	groupStandings,
@@ -679,10 +670,39 @@ export const directoryHandlers = [
 
 const people = peopleOf(PEOPLE);
 
-/** The answer that the text to copy is made from: opening the dialog reads it. */
-function wholeRange(content: ActivityWork[]): ActivityWorkList {
-	return { content, coverage: people.coverage, from: people.from, to: people.to, tooLong: false };
-}
+/** Work of another person that waits for the reader. */
+const WORK_OF_BOB = {
+	id: "102",
+	type: "github.pull_request",
+	reference: { ...pull, title: "Show open work on the Activity page" },
+	status: "review",
+	people: [
+		{ role: "author", person: { key: "member.2", name: "Bob Brenner", account: bob.reference } },
+	],
+	waitingSince: minutesBefore(90),
+} satisfies WorkItemRow;
+
+/** One group of the table of Work, which starts closed over its latest work. */
+const WORK_COUNTS = {
+	asOf: minutesBefore(1),
+	groups: [
+		{
+			by: { type: WORK_OF_BOB.type },
+			query: `type=${WORK_OF_BOB.type}`,
+			count: 4,
+			latest: [
+				{
+					id: "103",
+					type: WORK_OF_BOB.type,
+					reference: { ...pull, title: "Group the timeline by the work it happened on" },
+					at: minutesBefore(30),
+				},
+			],
+		},
+	],
+	moreGroups: false,
+	incomplete: [],
+} satisfies WorkCounts;
 
 export const ownActivity = activityFor(ada, people.from, people.to);
 
@@ -811,9 +831,6 @@ export function workspaceHandlers() {
 			HttpResponse.json({ total: 0 }),
 		),
 		http.get("*/workspaces/:workspaceSlug/config-audit", () => HttpResponse.json({ content: [] })),
-		http.get("*/workspaces/:workspaceSlug/activity/hidden-contributors", () =>
-			HttpResponse.json([]),
-		),
 		http.get("*/workspaces/:workspaceSlug/onboarding/settings", () =>
 			HttpResponse.json(onboarding),
 		),
@@ -953,16 +970,7 @@ export function workspaceHandlers() {
 		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/versions`, () =>
 			HttpResponse.json(VERSIONS),
 		),
-		http.get("*/workspaces/:workspaceSlug/activity/me/work", () =>
-			HttpResponse.json({ content: WORK_LOG }),
-		),
-		http.get("*/workspaces/:workspaceSlug/activity/me/work/list", () =>
-			HttpResponse.json(wholeRange(WORK_LOG)),
-		),
 		http.get("*/workspaces/:workspaceSlug/activity/me", () => HttpResponse.json(ownActivity)),
-		http.get("*/workspaces/:workspaceSlug/activity/me/open-work", () =>
-			HttpResponse.json(OPEN_WORK),
-		),
 		http.get("*/workspaces/:workspaceSlug/activity/people", () => HttpResponse.json(people)),
 		http.get("*/workspaces/:workspaceSlug/work/items/101", () =>
 			HttpResponse.json({ ...WORK_ITEM_DETAIL, item: { ...WORK_ITEM_DETAIL.item, id: "101" } }),
@@ -970,12 +978,10 @@ export function workspaceHandlers() {
 		http.get(`*/workspaces/:workspaceSlug/work/items/${WORK_ITEM_DETAIL.item.id}`, () =>
 			HttpResponse.json(WORK_ITEM_DETAIL),
 		),
-		http.get("*/workspaces/:workspaceSlug/activity/work", () =>
-			HttpResponse.json({ content: WORKSPACE_WORK_LOG }),
+		http.get("*/workspaces/:workspaceSlug/work/items", () =>
+			HttpResponse.json({ content: [WORK_OF_BOB] }),
 		),
-		http.get("*/workspaces/:workspaceSlug/activity/work/list", () =>
-			HttpResponse.json(wholeRange(WORKSPACE_WORK_LOG)),
-		),
+		http.get("*/workspaces/:workspaceSlug/work/counts", () => HttpResponse.json(WORK_COUNTS)),
 		http.get("*/workspaces/:workspaceSlug/activity/facets", () =>
 			HttpResponse.json({ repositories: REPOSITORIES, teams: TEAMS }),
 		),

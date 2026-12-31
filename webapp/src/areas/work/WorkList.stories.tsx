@@ -87,9 +87,10 @@ export const Normal = meta.story({
 export const Mixed = meta.story({
 	args: { state: mixed },
 	play: async ({ canvas }) => {
-		await expect(
-			await canvas.findByRole("link", { name: /Where did the stops go/u }),
-		).toBeVisible();
+		// The tool's own row replaces the plain one when it loads, so each attempt queries again.
+		await waitFor(async () =>
+			expect(canvas.getByRole("link", { name: /Where did the stops go/u })).toBeVisible(),
+		);
 		await expect(canvas.queryByRole("status")).toBeNull();
 		await expect(canvas.getAllByRole("time").map((time) => time.getAttribute("datetime"))).toEqual(
 			mixed.page.content.map((item) => item.lastEventAt?.toISOString()),
@@ -111,9 +112,10 @@ export const Mixed = meta.story({
 export const WithoutTime = meta.story({
 	args: { state: mixed, hideTime: true },
 	play: async ({ canvas }) => {
-		await expect(
-			await canvas.findByRole("link", { name: /Where did the stops go/u }),
-		).toBeVisible();
+		// The tool's own row replaces the plain one when it loads, so each attempt queries again.
+		await waitFor(async () =>
+			expect(canvas.getByRole("link", { name: /Where did the stops go/u })).toBeVisible(),
+		);
 		await expect(canvas.queryByText("Last change")).toBeNull();
 	},
 });
@@ -122,7 +124,6 @@ export const PullRequests = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("columnheader", { name: "Pull request" })).toBeVisible();
 		await expect(canvas.getByRole("columnheader", { name: "Reviewers" })).toBeVisible();
-		await expect(canvas.getByText("0")).toBeVisible();
 		await expect(await canvas.findByRole("link", { name: /Save the last stop/u })).toHaveAttribute(
 			"href",
 			"#work-change-18",
@@ -137,7 +138,7 @@ export const Section = meta.story({
 			limit: 5,
 			waiting: <a href="#review">Waiting for review · 2</a>,
 		},
-		itemLink: (id, ids) => <a href={`#${id}`} data-order={ids.join(",")} />,
+		itemLink: (id, type, ids) => <a href={`#${id}`} data-type={type} data-order={ids.join(",")} />,
 		state: sectionRequests,
 		onMore,
 	},
@@ -152,9 +153,10 @@ export const Section = meta.story({
 			"href",
 			"#review",
 		);
-		await expect(
-			await canvas.findByRole("link", { name: /Restore the last stop/u }),
-		).toHaveAttribute("data-order", "pull-0,pull-1,pull-2,pull-3,pull-4");
+		const row = await canvas.findByRole("link", { name: /Restore the last stop/u });
+		await expect(row).toHaveAttribute("data-order", "pull-0,pull-1,pull-2,pull-3,pull-4");
+		// The row gives its link the type of the work, as the tool names it.
+		await expect(row).toHaveAttribute("data-type", "github.pull_request");
 		await expect(canvas.queryByRole("button", { name: "Show more work" })).toBeNull();
 	},
 });

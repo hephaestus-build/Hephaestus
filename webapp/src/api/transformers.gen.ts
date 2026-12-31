@@ -83,6 +83,7 @@ import type {
 	GetActivityWorkResponse,
 	GetBoardEvidenceResponse,
 	GetConnectionCollectionResponse,
+	GetConnectionRepositoryResponse,
 	GetConnectionSyncStatusResponse,
 	GetConnectionTokenStateResponse,
 	GetConversationResponse,
@@ -151,10 +152,12 @@ import type {
 	GetWorkspaceResponse,
 	GrantSlackPersonalContextResponse,
 	IncludeConnectionCollectionsResponse,
+	IncludeConnectionRepositoriesResponse,
 	JudgedScanReportItem,
 	KeepMyProductFeedbackPrivateResponse,
 	ListConnectionCollectionsResponse,
 	ListConnectionProviderResourceCleanupsResponse,
+	ListConnectionRepositoriesResponse,
 	ListConnectionSyncJobsResponse,
 	ListConnectionSyncResourcesResponse,
 	ListConversationEntriesResponse,
@@ -269,6 +272,7 @@ import type {
 	TriggerSyncJobResponse,
 	UpdateAccountAiChoiceResponse,
 	UpdateConnectionCollectionResponse,
+	UpdateConnectionRepositoryResponse,
 	UpdateConnectionSyncJobResponse,
 	UpdateConversationTurnStatusResponse,
 	UpdatedLaterCard,
@@ -1936,6 +1940,65 @@ export const listConnectionProviderResourceCleanupsResponseTransformer = async (
 	data: any,
 ): Promise<ListConnectionProviderResourceCleanupsResponse> => {
 	data = offsetPageDtoProviderResourceCleanupSchemaResponseTransformer(data);
+	return data;
+};
+
+const connectionRepositorySchemaResponseTransformer = (data: any) => {
+	if (data.updatedAt) {
+		data.updatedAt = new Date(data.updatedAt);
+	}
+	return data;
+};
+
+const connectionRepositoryListSchemaResponseTransformer = (data: any) => {
+	data.repositories = data.repositories.map((item: any) =>
+		connectionRepositorySchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const listConnectionRepositoriesResponseTransformer = async (
+	data: any,
+): Promise<ListConnectionRepositoriesResponse> => {
+	data = connectionRepositoryListSchemaResponseTransformer(data);
+	return data;
+};
+
+const includedRepositorySchemaResponseTransformer = (data: any) => {
+	if (data.repository) {
+		data.repository = connectionRepositorySchemaResponseTransformer(data.repository);
+	}
+	return data;
+};
+
+const includedRepositoriesSchemaResponseTransformer = (data: any) => {
+	data.results = data.results.map((item: any) => includedRepositorySchemaResponseTransformer(item));
+	return data;
+};
+
+export const includeConnectionRepositoriesResponseTransformer = async (
+	data: any,
+): Promise<IncludeConnectionRepositoriesResponse> => {
+	data = includedRepositoriesSchemaResponseTransformer(data);
+	return data;
+};
+
+const connectionRepositoryDetailSchemaResponseTransformer = (data: any) => {
+	data.repository = connectionRepositorySchemaResponseTransformer(data.repository);
+	return data;
+};
+
+export const getConnectionRepositoryResponseTransformer = async (
+	data: any,
+): Promise<GetConnectionRepositoryResponse> => {
+	data = connectionRepositoryDetailSchemaResponseTransformer(data);
+	return data;
+};
+
+export const updateConnectionRepositoryResponseTransformer = async (
+	data: any,
+): Promise<UpdateConnectionRepositoryResponse> => {
+	data = connectionRepositorySchemaResponseTransformer(data);
 	return data;
 };
 

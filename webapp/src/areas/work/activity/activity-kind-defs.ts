@@ -238,20 +238,6 @@ export function tallyActions(
 		.filter((action) => action.count > 0);
 }
 
-/** An absent work record can keep its event counts without identifying a source. */
-export function goneWork(kinds: readonly ActivityKind[], change = requestNoun()) {
-	const works = new Set(
-		kinds.map((kind) => definitionFor(ACTIVITY_KIND_DEFS, kind, UNKNOWN_ACTIVITY_KIND_DEF).work),
-	);
-	if (works.has("change")) {
-		return `A ${change.one} that is no longer available`;
-	}
-	if (works.has("issue")) {
-		return "An issue that is no longer available";
-	}
-	return "Work that is no longer available";
-}
-
 export interface ActivityCategoryDef {
 	label: string;
 	icon: Glyph;

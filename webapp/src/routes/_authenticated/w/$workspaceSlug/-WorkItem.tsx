@@ -18,7 +18,7 @@ import type { Artwork, OwnItem } from "@/integrations/define-integration";
 import type { Arrival } from "@/integrations/items/ArrivalTarget";
 import { refKey } from "@/integrations/items/ladder";
 import { LevelLoading } from "@/integrations/levels/LevelStates";
-import { useArtwork } from "@/integrations/registry";
+import { typeOfReference, useArtwork } from "@/integrations/registry";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
@@ -52,6 +52,7 @@ function contentOf(
 export function WorkItem({
 	workspaceSlug,
 	itemId,
+	type,
 	panel = false,
 	part,
 	at,
@@ -59,6 +60,8 @@ export function WorkItem({
 }: {
 	workspaceSlug: string;
 	itemId: string;
+	/** The type of the item as the tools name it, where the address has it. It names the tool that reads the item. */
+	type?: string;
 	panel?: boolean;
 	part?: string;
 	at?: Arrival;
@@ -71,7 +74,7 @@ export function WorkItem({
 	const selected = part ?? target.part;
 	const feedback = hash === "feedback";
 	const { chromeWorkspace, isAdmin, error } = useWorkspaceAccess();
-	const query = useOpenedItem(workspaceSlug, itemId);
+	const query = useOpenedItem(workspaceSlug, itemId, type);
 	const artwork = useArtwork(query.data?.item.reference.origin.provider);
 	const requestReview = query.data?.actions?.find(({ kind }) => kind === "REQUEST_REVIEW");
 	// A closing reference identifies the issue but may omit its state. Closing a
@@ -119,7 +122,9 @@ export function WorkItem({
 			? { ...peer.reference, state: { code: work.state, name: signal.label } }
 			: peer.reference;
 	}
-	const pageLink = (id: string) => <WorkLink workspaceSlug={workspaceSlug} itemId={id} />;
+	const pageLink = (id: string, itemType?: string) => (
+		<WorkLink workspaceSlug={workspaceSlug} itemId={id} itemType={itemType} />
+	);
 	const state = panelState(query, (opened): WorkItemState => {
 		// A timeline actor or linked issue can keep an earlier detail in the cache.
 		if (!query.isFetchedAfterMount) {
@@ -240,7 +245,13 @@ export function WorkItem({
 				}
 				const label = relationLabels.get(kind);
 				return label !== undefined && isVisibleReference(peer.reference)
-					? [{ label, reference: linkedReference(peer), link: pageLink(peer.id) }]
+					? [
+							{
+								label,
+								reference: linkedReference(peer),
+								link: pageLink(peer.id, typeOfReference(peer.reference)),
+							},
+						]
 					: [];
 			}),
 		};
@@ -257,6 +268,7 @@ export function WorkItem({
 					<WorkLink
 						workspaceSlug={workspaceSlug}
 						itemId={itemId}
+						itemType={type}
 						hash={encodeURI(anchor).replaceAll("#", "%23")}
 					/>
 				))
@@ -275,6 +287,7 @@ export function WorkItem({
 												}
 											: {
 													path: `/w/${encodeURIComponent(workspaceSlug)}/work/items/${encodeURIComponent(itemId)}`,
+													search: type === undefined ? undefined : { type },
 													name: state.status === "ready" ? state.reference.noun.one : "item",
 												}
 									}

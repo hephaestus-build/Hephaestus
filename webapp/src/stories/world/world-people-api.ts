@@ -269,13 +269,6 @@ function memberOf(
 	};
 }
 
-/** The ids of the repositories whose history was read with a gap. */
-export function readWithGap(world: World): string[] {
-	return gitHubStructure(world)
-		.repositories.filter((repository) => !repository.complete)
-		.map((repository) => repository.id);
-}
-
 /**
  * The people of the workspace, and each tool's own lists with the same ids: an id in a membership
  * is the id of an organization, team or group here. Slack and Outline give accounts only.

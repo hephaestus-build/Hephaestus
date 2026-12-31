@@ -7,6 +7,8 @@ export const WorkWorkspace = createContext<string | undefined>(undefined);
 interface WorkLinkProps extends Omit<ComponentProps<"a">, "href"> {
 	workspaceSlug?: string;
 	itemId: string;
+	/** The type of the work as its tool names it, where the link knows it: `github.pull_request`. */
+	itemType?: string;
 	hash?: string;
 }
 
@@ -18,7 +20,7 @@ export const WorkLinkTarget = createContext<
 	((link: Omit<WorkLinkProps, "workspaceSlug">) => ReactElement) | undefined
 >(undefined);
 
-export function WorkLink({ workspaceSlug, itemId, hash, ...props }: WorkLinkProps) {
+export function WorkLink({ workspaceSlug, itemId, itemType, hash, ...props }: WorkLinkProps) {
 	const current = use(WorkWorkspace);
 	const slug = workspaceSlug ?? current;
 	const detailLink = useDetailLink();
@@ -28,7 +30,7 @@ export function WorkLink({ workspaceSlug, itemId, hash, ...props }: WorkLinkProp
 	}
 	// A page opens only the work of its own workspace over itself.
 	if (target !== undefined && slug === current) {
-		return target({ itemId, hash, ...props });
+		return target({ itemId, itemType, hash, ...props });
 	}
 	return (
 		<Link
@@ -37,6 +39,7 @@ export function WorkLink({ workspaceSlug, itemId, hash, ...props }: WorkLinkProp
 				linkOptions({
 					to: "/w/$workspaceSlug/work/items/$itemId",
 					params: { workspaceSlug: slug, itemId },
+					search: { type: itemType },
 					hash,
 				}),
 			)}

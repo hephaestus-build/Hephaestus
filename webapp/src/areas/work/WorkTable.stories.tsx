@@ -14,7 +14,9 @@ const meta = preview.meta({
 		groupBy: "type",
 		options: groupOptions.slice(1),
 		state: { status: "ready", groups: typeGroups },
-		itemLink: (id, ids) => <a href={`#work-${id}`} data-order={ids.join(",")} />,
+		itemLink: (id, type, ids) => (
+			<a href={`#work-${id}`} data-type={type} data-order={ids.join(",")} />
+		),
 	},
 });
 
@@ -71,7 +73,7 @@ export const NotComplete = meta.story({
 			status: "ready",
 			groups: typeGroups,
 			cut: true,
-			incomplete: ["Atlas GitLab"],
+			incomplete: ["connection:880000013"],
 			refreshFailure: { error: new Error("Unavailable"), onRetry, pending: false },
 		},
 	},
@@ -79,8 +81,23 @@ export const NotComplete = meta.story({
 		await expect(canvas.getByText("We could not refresh work")).toBeVisible();
 		await expect(canvas.getByText("Only the first groups are shown.")).toBeVisible();
 		await expect(
-			canvas.getByText("Atlas GitLab did not answer in full, so some work can be missing."),
+			canvas.getByText("Some work can be missing, because not every tool answered in full."),
 		).toBeVisible();
+		await expect(canvas.queryByText(/connection:/u)).toBeNull();
+	},
+});
+
+/** The page shows one tool, so the sentence names it. */
+export const OneToolNotComplete = meta.story({
+	args: {
+		state: { status: "ready", groups: typeGroups, incomplete: ["connection:880000013"] },
+		toolName: "GitLab",
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Some work can be missing, because GitLab did not answer in full."),
+		).toBeVisible();
+		await expect(canvas.queryByText(/connection:/u)).toBeNull();
 	},
 });
 

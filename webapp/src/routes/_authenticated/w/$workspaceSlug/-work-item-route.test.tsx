@@ -15,7 +15,7 @@ import { merge } from "@/integrations/items/token-examples";
 import { documentPage } from "@/integrations/outline/components/work-example";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { mergedPullRequest, WORK_LOG } from "@/stories/activity-story-data";
+import { mergedPullRequest, peopleOf } from "@/stories/activity-story-data";
 import { pull, issue, thread } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { detailResult } from "@/stories/practice-detail-story-mock-data";
@@ -29,12 +29,15 @@ import {
 	testQueryClient,
 } from "@/test/router-harness";
 
-const timeline = "/w/acme/work?view=workspace&list=timeline";
+const workPage = "/w/acme/work?view=workspace";
 const path = "*/workspaces/:workspaceSlug/work/items/:itemId";
 const documentPath = "*/workspaces/:workspaceSlug/work/outline/documents/:itemId";
 const request = { id: "9007199254740993", kind: pull.kind, reference: pull };
 const page = `/w/acme/work/items/${request.id}`;
 const bug = { id: "902", kind: issue.kind, reference: issue };
+// A link that has the reference of the work names its type in the address.
+const requestLevel = `item:github.pull_request:${request.id}`;
+const bugLevel = `item:github.issue:${bug.id}`;
 const resultPath = "*/workspaces/acme/practices/results/:resultId";
 const queryKey = getWorkItemQueryKey({ path: { workspaceSlug: "acme", itemId: request.id } });
 const reviewId = "6a3f581d-338a-473c-9037-28ca4c36c17a";
@@ -86,12 +89,13 @@ function readItems(reads: string[]) {
 	});
 }
 
-beforeAll(async () => loadRouteCode(timeline, page), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode(workPage, page), ROUTE_RENDER_WAIT.timeout);
 
 beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
 	server.use(
 		http.get(resultPath, () => HttpResponse.json({ status: 404 }, { status: 404 })),
+		http.get("*/workspaces/acme/activity/people", () => HttpResponse.json(peopleOf([]))),
 		http.get("*/workspaces/acme/activity/facets", () =>
 			HttpResponse.json({ teams: [], repositories: [] }),
 		),
@@ -103,34 +107,11 @@ beforeEach(() => {
 	);
 });
 
-it("reads only the missing merger before the reader opens the other item and follows its peer", async () => {
+it("reads each item once when the reader opens a linked item, and opens its review", async () => {
 	const reads: string[] = [];
-	server.use(
-		http.get("*/workspaces/acme/activity/work", () =>
-			HttpResponse.json({
-				content: [
-					{
-						...WORK_LOG[0],
-						work: { ...WORK_LOG[0]?.work, reference: pull },
-						itemId: request.id,
-						hasLinkedWork: true,
-					},
-					{ ...WORK_LOG[1], itemId: "903", hasLinkedWork: false },
-				],
-			}),
-		),
-		readItems(reads),
-	);
-	const { router, queryClient } = renderRouteAtWithRouter(timeline);
-	const trigger = await screen.findByRole(
-		"link",
-		{ name: /^Linked work for /u },
-		ROUTE_RENDER_WAIT,
-	);
-	await waitFor(() => expect(reads).toStrictEqual(["acme/903"]));
+	server.use(readItems(reads));
+	const { router, queryClient } = renderRouteAtWithRouter(`${workPage}&detail=${requestLevel}`);
 	const user = userEvent.setup();
-	await user.click(trigger);
-	// The row opens the item's level over Work. Work has no second kind of panel.
 	const reviewLink = await screen.findByRole<HTMLAnchorElement>(
 		"link",
 		{ name: "Open review" },
@@ -138,8 +119,10 @@ it("reads only the missing merger before the reader opens the other item and fol
 	);
 	const level = within(screen.getByRole("dialog"));
 	expect(router.state.location.maskedLocation).toBeUndefined();
-	expect(router.state.location.search.detail).toBe(`item:${request.id}`);
-	expect(level.getAllByRole("link", { name: "Open as page" })[0]?.getAttribute("href")).toBe(page);
+	expect(router.state.location.search.detail).toBe(requestLevel);
+	expect(level.getAllByRole("link", { name: "Open as page" })[0]?.getAttribute("href")).toBe(
+		`${page}?type=github.pull_request`,
+	);
 	expect(level.queryByRole("link", { name: /Part of repository/u })).toBeNull();
 	const review = new URL(reviewLink.href);
 	expect(review.pathname).toBe(`/w/acme/reviews/${reviewId}`);
@@ -156,8 +139,8 @@ it("reads only the missing merger before the reader opens the other item and fol
 	expect(screen.queryByRole("link", { name: "Open review" })).toBeNull();
 	expect(screen.queryByText("Cover the regression")).toBeNull();
 	expect(screen.queryByText("retain-stops")).toBeNull();
-	expect(router.state.location.search.detail).toBe("item:902");
-	expect(reads).toStrictEqual(["acme/903", `acme/${request.id}`, "acme/902"]);
+	expect(router.state.location.search.detail).toBe(bugLevel);
+	expect(reads).toStrictEqual([`acme/${request.id}`, "acme/902"]);
 	// The way back names the item that went, and its answer does not stay behind for the name.
 	await waitFor(() => expect(queryClient.getQueryData(queryKey)).toBeUndefined());
 	await user.click(await screen.findByRole("button", { name: /Back to.*Save the last stop/u }));
@@ -168,13 +151,10 @@ it("reads only the missing merger before the reader opens the other item and fol
 	expect(router.state.location.pathname).toBe("/w/acme/work");
 });
 
-it("opens an item of the address as a level over Work, and a linked item in its place", async () => {
+it("opens an item of an address without a type as a level over Work, and a linked item in its place", async () => {
 	const reads: string[] = [];
-	server.use(
-		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
-		readItems(reads),
-	);
-	const { router } = renderRouteAtWithRouter(`${timeline}&detail=item:${request.id}`);
+	server.use(readItems(reads));
+	const { router } = renderRouteAtWithRouter(`${workPage}&detail=item:${request.id}`);
 	const closes = await screen.findByRole("link", { name: /Closes.*#41/u }, ROUTE_RENDER_WAIT);
 	expect(router.state.location.pathname).toBe("/w/acme/work");
 	expect(router.state.location.maskedLocation).toBeUndefined();
@@ -186,8 +166,12 @@ it("opens an item of the address as a level over Work, and a linked item in its 
 	const user = userEvent.setup();
 	await user.click(closes);
 	await waitFor(
-		() => expect(router.state.location.search.detail).toBe("item:902"),
+		() => expect(router.state.location.search.detail).toBe(bugLevel),
 		ROUTE_RENDER_WAIT,
+	);
+	const linked = within(screen.getByRole("dialog"));
+	expect(linked.getAllByRole("link", { name: "Open as page" })[0]?.getAttribute("href")).toBe(
+		`/w/acme/work/items/${bug.id}?type=github.issue`,
 	);
 	expect(router.state.location.state.workTrail).toStrictEqual([`item:${request.id}`]);
 	// The level names itself for a screen reader, and the work shows its own title.
@@ -204,31 +188,28 @@ it("opens an item of the address as a level over Work, and a linked item in its 
 
 it("steps to the row after and back in the place of the level, off the trail", async () => {
 	server.use(
-		http.get("*/workspaces/acme/activity/work", () =>
+		http.get("*/workspaces/acme/work/items", () =>
 			HttpResponse.json({
 				content: [
-					{
-						...WORK_LOG[0],
-						work: { ...WORK_LOG[0]?.work, reference: pull },
-						itemId: request.id,
-						hasLinkedWork: false,
-					},
-					{ ...WORK_LOG[1], itemId: bug.id, hasLinkedWork: false },
+					{ id: request.id, type: "github.pull_request", reference: pull, people: [] },
+					{ id: bug.id, type: "github.issue", reference: issue, people: [] },
 				],
 			}),
 		),
 		readItems([]),
 	);
-	const { router } = renderRouteAtWithRouter(`${timeline}&detail=item:${request.id}`);
+	const list = "list:tool=github";
+	const { router } = renderRouteAtWithRouter(`${workPage}&detail=${list}&detail=${requestLevel}`);
 	const level = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
-	// The first row of the timeline: no row before it.
+	// The first row of the list: no row before it.
 	const next = await level.findByRole("link", { name: "Next work" }, ROUTE_RENDER_WAIT);
 	expect(level.getByRole("button", { name: "Previous work" }).hasAttribute("disabled")).toBe(true);
 	const entry = router.history.location.state.__TSR_index;
 
 	const user = userEvent.setup();
 	await user.click(next);
-	await waitFor(() => expect(router.state.location.search.detail).toBe(`item:${bug.id}`));
+	// A step takes the type from the row that it goes to.
+	await waitFor(() => expect(router.state.location.search.detail).toStrictEqual([list, bugLevel]));
 	expect(router.history.location.state.__TSR_index).toBe(entry);
 	expect(router.state.location.state.workTrail).toBeUndefined();
 	// The row after has a level of its own, with the last row's controls.
@@ -236,7 +217,9 @@ it("steps to the row after and back in the place of the level, off the trail", a
 	expect(screen.getByRole("button", { name: "Next work" }).hasAttribute("disabled")).toBe(true);
 
 	await user.click(previous);
-	await waitFor(() => expect(router.state.location.search.detail).toBe(`item:${request.id}`));
+	await waitFor(() =>
+		expect(router.state.location.search.detail).toStrictEqual([list, requestLevel]),
+	);
 });
 
 it("opens the work of a query as a level, an item on top with the rows' order, and closes back", async () => {
@@ -256,7 +239,6 @@ it("opens the work of a query as a level, an item on top with the rows' order, a
 				}),
 			]),
 		),
-		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/work/items", () =>
 			HttpResponse.json({
 				content: [
@@ -277,7 +259,7 @@ it("opens the work of a query as a level, an item on top with the rows' order, a
 		readItems([]),
 	);
 	const list = "list:type=github.pull_request";
-	const { router } = renderRouteAtWithRouter(`${timeline}&detail=${list}`);
+	const { router } = renderRouteAtWithRouter(`${workPage}&detail=${list}`);
 	const level = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
 	// The header is there with the level. Its body says that it loads, and then shows the rows.
 	await level.findByText("Loading work…", undefined, ROUTE_RENDER_WAIT);
@@ -289,7 +271,7 @@ it("opens the work of a query as a level, an item on top with the rows' order, a
 	const user = userEvent.setup();
 	await user.click(row);
 	await waitFor(() =>
-		expect(router.state.location.search.detail).toStrictEqual([list, `item:${request.id}`]),
+		expect(router.state.location.search.detail).toStrictEqual([list, requestLevel]),
 	);
 	// The item is the first row of the list behind it.
 	await screen.findByRole("link", { name: "Next work" }, ROUTE_RENDER_WAIT);
@@ -305,8 +287,7 @@ it("opens the work of a query as a level, an item on top with the rows' order, a
 });
 
 it("opens the detail of a chart in the list level and keeps its period in the level's own id", async () => {
-	server.use(http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })));
-	const { router } = renderRouteAtWithRouter(`${timeline}&detail=list:chart=measures`);
+	const { router } = renderRouteAtWithRouter(`${workPage}&detail=list:chart=measures`);
 	const level = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
 	// The detail starts with the period of the page, and the page keeps its own.
 	const week = await level.findByRole("radio", { name: "7 days" }, ROUTE_RENDER_WAIT);
@@ -372,7 +353,7 @@ it("opens the exact heading of a document and returns to the full text", async (
 
 it.each([
 	["its page", page],
-	["a level over Work", `${timeline}&detail=item:${request.id}`],
+	["a level over Work", `${workPage}&detail=item:${request.id}`],
 ])(
 	"shows nothing of the lookup in %s when the document's own read is refused",
 	async (_, address) => {
@@ -385,7 +366,6 @@ it.each([
 			asOf: detail.asOf,
 		} satisfies GetWorkItemResponse;
 		server.use(
-			http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
 			http.get(path, () => {
 				lookups.push(request.id);
 				return HttpResponse.json(lookup);
@@ -400,6 +380,27 @@ it.each([
 		expect(lookups).toHaveLength(1);
 	},
 );
+
+it.each([
+	["its page", `/w/acme/work/items/${documentPage.work.item.id}?type=outline.document`],
+	["a level over Work", `${workPage}&detail=item:outline.document:${documentPage.work.item.id}`],
+])("reads a document whose address names its type from Outline alone in %s", async (_, address) => {
+	const lookups: string[] = [];
+	server.use(
+		http.get(path, ({ params }) => {
+			lookups.push(String(params.itemId));
+			return HttpResponse.json({ title: "Not Found", status: 404 }, { status: 404 });
+		}),
+		http.get(documentPath, () => HttpResponse.json(documentPage)),
+	);
+	renderRouteAt(address);
+	await screen.findByRole(
+		"heading",
+		{ name: documentPage.work.item.reference.title },
+		ROUTE_RENDER_WAIT,
+	);
+	expect(lookups).toStrictEqual([]);
+});
 
 it.each([
 	"private-name.ts:NEW:4",
@@ -427,17 +428,14 @@ it("marks only the description on arrival", async () => {
 });
 
 it("marks in the level what its address points at", async () => {
-	server.use(
-		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
-		http.get(path, () => HttpResponse.json(detail)),
-	);
+	server.use(http.get(path, () => HttpResponse.json(detail)));
 	const targets: Element[] = [];
 	using scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
 		this: Element,
 	) {
 		targets.push(this);
 	});
-	renderRouteAt(`${timeline}&detail=item:${request.id}&at=DESCRIPTION:description`);
+	renderRouteAt(`${workPage}&detail=item:${request.id}&at=DESCRIPTION:description`);
 	const body = await screen.findByText(detail.github.body, {}, ROUTE_RENDER_WAIT);
 	await waitFor(() => expect(targets.some((target) => target.contains(body))).toBe(true));
 	expect(scroll).toHaveBeenCalledWith({ block: "center" });
@@ -521,7 +519,6 @@ it("removes a discussion when the reader can still open the item but no longer r
 it("redirects old drawer addresses without showing a cached item after access changes", async () => {
 	const access = deferred();
 	server.use(
-		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
 		http.get(path, async () => {
 			await access.promise;
 			return HttpResponse.json({ title: "Forbidden", status: 403 }, { status: 403 });
@@ -529,7 +526,7 @@ it("redirects old drawer addresses without showing a cached item after access ch
 	);
 	const client = testQueryClient();
 	client.setQueryData(queryKey, detail);
-	renderRouteAt(`${timeline}&detail=item:${request.id}`, client);
+	renderRouteAt(`${workPage}&detail=item:${request.id}`, client);
 	const panel = screen;
 	await screen.findByText("Loading work…", {}, ROUTE_RENDER_WAIT);
 	const previous = panel.queryByText("Cover the regression");
@@ -611,6 +608,21 @@ it("shows only the evidence and suggestion for the admitted review on this work"
 	expect(screen.queryByText("expect(route).toBeDefined()")).toBeNull();
 });
 
+it("reads an item with a type in its address by its id, and opens a linked item with its type", async () => {
+	const reads: string[] = [];
+	server.use(readItems(reads));
+	const { router } = renderRouteAtWithRouter(`${page}?type=github.pull_request`);
+	const link = await screen.findByRole("link", { name: /Closes.*#41/u }, ROUTE_RENDER_WAIT);
+	expect(reads[0]).toBe(`acme/${request.id}`);
+	const linked = `/w/acme/work/items/${bug.id}?type=github.issue`;
+	expect(link.getAttribute("href")).toBe(linked);
+
+	// The page opens the linked item in its panel, under the address of that item.
+	await userEvent.setup().click(link);
+	await waitFor(() => expect(router.state.location.maskedLocation?.href).toBe(linked));
+	expect(router.state.location.pathname).toBe(page);
+});
+
 it("takes the state of a linked issue from its own admitted work", async () => {
 	const reference = { ...issue, state: undefined };
 	const item = { ...bug, reference };
@@ -633,52 +645,6 @@ it("takes the state of a linked issue from its own admitted work", async () => {
 	renderRouteAt(page);
 	const link = await screen.findByRole("link", { name: /Closes.*#41/u }, ROUTE_RENDER_WAIT);
 	await within(link).findByRole("img", { name: "Issue · Closed" });
-});
-
-it("names the merger only for an exact match in the item history", async () => {
-	const actor = {
-		...pull,
-		kind: "person",
-		id: "8",
-		title: "Morgan Lee",
-		nativeLabel: "activity-admin",
-		place: undefined,
-		state: undefined,
-		url: undefined,
-		noun: { one: "person", many: "people" },
-	};
-	const occurrence = { kind: "PULL_REQUEST_MERGED", occurredAt: detail.asOf };
-	const row = {
-		...WORK_LOG[0],
-		work: detail.github.work,
-		itemId: request.id,
-		hasLinkedWork: true,
-		occurrences: [{ ...occurrence, actorId: 4 }],
-		lastOccurredAt: detail.asOf,
-	};
-	server.use(
-		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [row] })),
-		http.get(path, () => HttpResponse.json({ ...detail, history: [{ ...occurrence, actor }] })),
-	);
-	const client = renderRouteAt(timeline);
-	const event = await screen.findByRole(
-		"button",
-		{ name: /Events for.*Merged.*Morgan Lee/u },
-		ROUTE_RENDER_WAIT,
-	);
-	expect(event.textContent).not.toContain("activity-admin");
-	server.use(
-		http.get(path, () =>
-			HttpResponse.json({
-				...detail,
-				history: [{ ...occurrence, actor, occurredAt: new Date(detail.asOf.getTime() - 1) }],
-			}),
-		),
-	);
-	await act(async () => {
-		await client.invalidateQueries({ queryKey });
-	});
-	await waitFor(() => expect(screen.queryByText("Morgan Lee")).toBeNull());
 });
 
 it("links a staff review to Reviews without requesting the author's personal results", async () => {
@@ -808,8 +774,11 @@ it("opens a GitLab merge request with its approval, the jobs of its pipeline and
 });
 
 it("opens one changed file of a GitLab merge request by its address", async () => {
-	renderRouteAt(`${serveGitLab(labRequest, mergeRequestDetail)}#file:${mapFile}`);
+	const address = `${serveGitLab(labRequest, mergeRequestDetail)}?type=gitlab.merge_request`;
+	renderRouteAt(`${address}#file:${mapFile}`);
 	await screen.findByText(mapFile, {}, ROUTE_RENDER_WAIT);
+	const back = screen.getByRole("link", { name: "Back to merge request" });
+	expect(back.getAttribute("href")).toBe(address);
 	const main = screen.getByRole("main");
 	expect(main.textContent).toContain("return reload(route);");
 	expect(screen.queryByRole("tablist")).toBeNull();

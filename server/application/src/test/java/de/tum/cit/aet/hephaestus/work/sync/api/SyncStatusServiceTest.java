@@ -380,7 +380,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void getStatus_activityRecorded_includesLastEventProcessedAtFromActivityRepository_notProvider() {
         Instant lastEventAt = Instant.parse("2026-07-14T10:00:00Z");
         when(connectionActivityRepository.findByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
-                .thenReturn(Optional.of(new ConnectionActivity(CONNECTION_ID, WORKSPACE_ID, lastEventAt, "push")));
+                .thenReturn(Optional.of(new ConnectionActivity(CONNECTION_ID, WORKSPACE_ID, lastEventAt)));
 
         var status = service.getStatus(WORKSPACE_ID, CONNECTION_ID);
 

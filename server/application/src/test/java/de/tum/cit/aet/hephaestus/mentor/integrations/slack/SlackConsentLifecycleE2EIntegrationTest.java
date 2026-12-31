@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelC
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentActions;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackMonitoredChannelDTO;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConsentTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEvent;
@@ -107,7 +108,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/** Service-layer lifecycle test; HTTP authorization is covered by ConnectionChannelControllerIntegrationTest.
+/** Service-layer lifecycle test; HTTP authorization is covered by SlackChannelAdminControllerIntegrationTest.
  * SlackConversationSchemaContractIntegrationTest covers the Liquibase schema.
  *
  * Ingest requires timestamps after consent, but review requires a settled thread.
@@ -359,10 +360,10 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {false, true})
     void shouldEraseTheChannelWhenAnAdminRevokesConsentOrSlackDeletesIt(boolean deletedInSlack) {
 
-        SlackMonitoredChannel registered = consentService
+        SlackMonitoredChannelDTO registered = consentService
                 .register(workspaceId, C1, "general", EventSteps.untracked())
                 .channel();
-        assertThat(registered.getConsentState()).isEqualTo(ConsentState.PENDING);
+        assertThat(registered.consentState()).isEqualTo(ConsentState.PENDING);
         assertThat(currentChannel(C1).getConsentAnnouncedAt()).isNull();
         consentService.register(workspaceId, C2, "random", EventSteps.untracked());
 

@@ -78,16 +78,7 @@ public class PullRequestReviewThread extends BaseGitServiceEntity {
     @Column(name = "commit_sha", length = 64)
     private @Nullable String commitSha;
 
-    /**
-     * SHA of the base commit the thread's root note anchors to (GitLab: {@code diffRefs.baseSha},
-     * falling back to {@code startSha} when the base is unavailable).
-     */
-    @Column(name = "original_commit_sha", length = 64)
-    private @Nullable String originalCommitSha;
-
     private @Nullable Boolean outdated;
-
-    private @Nullable Boolean collapsed;
 
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "root_comment_id")

@@ -7,11 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useId } from "react";
-import {
-	getPersonOptions,
-	getWorkspaceOptions,
-	listToolsOptions,
-} from "@/api/@tanstack/react-query.gen";
+import { getPersonOptions, getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import type { Person } from "@/api/types.gen";
 import { ActivityVisibility } from "@/areas/workspaces/people/ActivityVisibility";
 import {
@@ -56,12 +52,13 @@ import {
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/lib/workspace-roles";
+import { useWorkspaceTools } from "@/lib/workspace-tools";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
-import { retainedRead } from "@/runtime/tanstack-query/retained-read";
+import { retainedRead, retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 import {
 	useQueriesReadRefusal,
 	useQueryReadRefusal,
@@ -322,12 +319,9 @@ export function PeopleScreen(props: ScreenProps) {
 	} = useWorkspaceAccess();
 	const allowed =
 		workspace?.workspaceSlug === workspaceSlug && role !== undefined && error === undefined;
-	const toolsOptions = listToolsOptions({ path: { workspaceSlug } });
-	const tools = useQuery({ ...toolsOptions, enabled: allowed });
-	useQueryReadRefusal(toolsOptions.queryKey, tools.isError, tools.error);
-	const toolRead = retainedRead(tools);
+	const { tools, state: toolState } = useWorkspaceTools();
 	// Each connected tool lists its own structure. The page reads every list of every tool at once.
-	const connected = allowed ? connectedReads(toolRead.data ?? []) : [];
+	const connected = allowed ? connectedReads(tools) : [];
 	const lists = connected.flatMap(({ tool, reads }) =>
 		reads.lists(workspaceSlug).map((read) => ({ tool, read })),
 	);
@@ -337,14 +331,14 @@ export function PeopleScreen(props: ScreenProps) {
 		answers,
 	);
 	const listed = answers.map((answer) => retainedRead(answer));
-	const state = combinePanelStates([toolRead.state, ...listed.map((entry) => entry.state)]);
+	const state = combinePanelStates([toolState, ...listed.map((entry) => entry.state)]);
 	// A tool has a structure when each of its lists has answered.
 	const structures = connected.flatMap(({ tool }) => {
 		const parts = lists.flatMap((list, index) => (list.tool === tool ? [listed[index]?.data] : []));
 		const complete = parts.filter((part) => part !== undefined);
 		return complete.length === parts.length ? [{ tool, parts: complete }] : [];
 	});
-	const loaded = toolRead.data !== undefined && structures.length === connected.length;
+	const loaded = toolState.status === "ready" && structures.length === connected.length;
 	const adminRole = allowed && hasMinimumWorkspaceRole(role, "ADMIN") ? role : undefined;
 	const settings = useQuery({
 		...getWorkspaceOptions({ path: { workspaceSlug } }),
@@ -375,7 +369,11 @@ export function PeopleScreen(props: ScreenProps) {
 	if (!allowed) {
 		return <NoWorkspaceContainer />;
 	}
-	const failure = state.status === "ready" ? combineReadFailures([tools, ...answers]) : undefined;
+	// The tools first: without them the page does not know which lists to read again.
+	const failure =
+		state.status === "ready"
+			? (retainedReadFailure(toolState) ?? combineReadFailures(answers))
+			: undefined;
 	return (
 		<PageLayout>
 			{person === undefined && (

@@ -128,7 +128,6 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryProviderNotConnect
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
@@ -140,6 +139,7 @@ import de.tum.cit.aet.hephaestus.work.sync.api.SyncJobProgressDTO;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -2834,7 +2834,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         repository.setProviderId(Objects.requireNonNull(identityProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
                 .orElseThrow()
@@ -2933,7 +2932,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             repository.setDefaultBranch("main");
             repository.setCreatedAt(Instant.now());
             repository.setUpdatedAt(Instant.now());
-            repository.setPushedAt(Instant.now());
             repository.setOrganization(organization);
             repository.setProviderId(Objects.requireNonNull(provider.getId()));
             return repositoryRepository.save(repository);

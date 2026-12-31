@@ -9,9 +9,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.util.Locale;
@@ -20,7 +17,6 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,17 +40,14 @@ public class GitHubMilestoneProcessor {
     private final MilestoneRepository milestoneRepository;
     private final IssueRepository issueRepository;
     private final GitHubUserProcessor gitHubUserProcessor;
-    private final ApplicationEventPublisher eventPublisher;
 
     public GitHubMilestoneProcessor(
             MilestoneRepository milestoneRepository,
             IssueRepository issueRepository,
-            GitHubUserProcessor gitHubUserProcessor,
-            ApplicationEventPublisher eventPublisher) {
+            GitHubUserProcessor gitHubUserProcessor) {
         this.milestoneRepository = milestoneRepository;
         this.issueRepository = issueRepository;
         this.gitHubUserProcessor = gitHubUserProcessor;
-        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -117,9 +110,8 @@ public class GitHubMilestoneProcessor {
 
         Instant incomingUpdatedAt = ProviderStateVersion.atStoredPrecision(dto.updatedAt());
         // A late delivery would restore an older title, state or due date (sync-lifecycle.mdx).
-        // A sync read that began after the last write may settle an equal version, because issue counts change
-        // without moving updated_at. Identity is not versioned: a refused webhook still records the real id above,
-        // which a later delete looks up.
+        // A sync read that began after the last write may settle an equal version. Identity is not versioned:
+        // a refused webhook still records the real id above, which a later delete looks up.
         if (!isNew
                 && ProviderStateVersion.refuses(
                         incomingUpdatedAt,
@@ -160,13 +152,6 @@ public class GitHubMilestoneProcessor {
             // Default to OPEN for new milestones without state
             milestone.setState(Milestone.State.OPEN);
         }
-        // Set issue counts if provided
-        if (dto.openIssuesCount() != null) {
-            milestone.setOpenIssuesCount(dto.openIssuesCount());
-        }
-        if (dto.closedIssuesCount() != null) {
-            milestone.setClosedIssuesCount(dto.closedIssuesCount());
-        }
         // Set timestamps if provided
         if (dto.createdAt() != null) {
             milestone.setCreatedAt(dto.createdAt());
@@ -190,14 +175,9 @@ public class GitHubMilestoneProcessor {
 
         Milestone saved = milestoneRepository.save(milestone);
 
-        // Publish domain event with ScmEventPayload DTO
-        ScmEventPayload.MilestoneData milestoneData = ScmEventPayload.MilestoneData.from(saved);
-        EventContext eventContext = EventContext.from(context);
         if (isNew) {
-            eventPublisher.publishEvent(new ScmDomainEvent.MilestoneCreated(milestoneData, eventContext));
             log.debug("Created milestone: milestoneId={}, milestoneNumber={}", saved.getId(), saved.getNumber());
         } else {
-            eventPublisher.publishEvent(new ScmDomainEvent.MilestoneUpdated(milestoneData, eventContext));
             log.debug("Updated milestone: milestoneId={}, milestoneNumber={}", saved.getId(), saved.getNumber());
         }
 
@@ -249,8 +229,6 @@ public class GitHubMilestoneProcessor {
                     }
 
                     milestoneRepository.delete(milestone);
-                    eventPublisher.publishEvent(new ScmDomainEvent.MilestoneDeleted(
-                            milestoneId, milestone.getTitle(), EventContext.from(context)));
                     log.info(
                             "Deleted milestone: milestoneId={}, milestoneNumber={}",
                             milestoneId,

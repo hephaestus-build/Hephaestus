@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
 @Schema(description = "Activate, pause or resume a channel")
 public record UpdateConnectionChannelRequestDTO(
         @NonNull @NotNull @Schema(description = "The consent that an admin asks for")
-        SlackChannelConsentTarget consent,
+        ConnectionChannelConsentTarget consent,
 
         @Nullable @Size(max = 2000) @Schema(description = "Optional text that is kept in the history of the consent")
         String reason) {}

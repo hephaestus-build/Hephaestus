@@ -1,5 +1,5 @@
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
-import { listPeopleInfiniteOptions, listToolsOptions } from "@/api/@tanstack/react-query.gen";
+import type { QueryClient } from "@tanstack/react-query";
+import { listPeopleInfiniteOptions } from "@/api/@tanstack/react-query.gen";
 import { answeringPages, parseStructureKey } from "@/integrations/places/people";
 import { peopleReads } from "@/integrations/places/people-reads";
 import { adapters } from "@/integrations/registry";
@@ -56,33 +56,23 @@ export function connectedReads(tools: readonly { key: string; connected?: boolea
 	});
 }
 
+/**
+ * What a hover on a link to the page reads ahead: everybody. The lists of the tools and the members
+ * of one team or group wait for the page, which has the tools from the workspace layout.
+ */
 export async function preloadPeople(
 	queryClient: QueryClient,
 	workspaceSlug: string,
 	narrowed: boolean,
 	q?: string,
 ) {
-	async function quietly<T>(queryKey: QueryKey, read: () => Promise<T>) {
-		try {
-			return await read();
-		} catch (error) {
-			clearRefusedRead(queryClient, queryKey, error);
-			return null;
-		}
+	if (narrowed) {
+		return;
 	}
-	const tools = listToolsOptions({ path: { workspaceSlug } });
 	const people = peopleRead(workspaceSlug, q);
-	async function loadStructures() {
-		const found = (await quietly(tools.queryKey, async () => queryClient.query(tools))) ?? [];
-		await Promise.all(
-			connectedReads(found)
-				.flatMap(({ reads }) => reads.lists(workspaceSlug))
-				.map(async (list) => quietly(list.queryKey, async () => queryClient.query(list))),
-		);
+	try {
+		await queryClient.infiniteQuery(people);
+	} catch (error) {
+		clearRefusedRead(queryClient, people.queryKey, error);
 	}
-	await Promise.all([
-		loadStructures(),
-		// A narrowed list comes from the members of one team or group, which the page reads itself.
-		!narrowed && quietly(people.queryKey, async () => queryClient.infiniteQuery(people)),
-	]);
 }

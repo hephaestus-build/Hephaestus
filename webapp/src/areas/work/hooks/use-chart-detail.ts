@@ -12,11 +12,13 @@ import {
 import type { WorkSearch } from "@/areas/work/activity/activity-search";
 import { pageActivitySelection } from "@/areas/work/activity/activity-source";
 import type { ChartLevel } from "@/areas/work/chart-level";
-import { useActivityPeople } from "@/areas/work/hooks/use-activity";
 import {
-	countedRequestTypes,
+	countedTypes,
+	requestTypesOf,
+	useCodeReviews,
 	useMergeTimes,
 	useOpenWorkCounts,
+	useYears,
 } from "@/areas/work/hooks/use-overview-counts";
 import { chartDetailOf, type ChartDetailData } from "@/areas/work/overview/chart-detail";
 import {
@@ -28,6 +30,7 @@ import { useNow } from "@/hooks/use-now";
 import { useArtworks, workType } from "@/integrations/registry";
 import { combineReadFailures, panelState, type PanelState } from "@/lib/panel-state";
 import { capitalise } from "@/lib/text";
+import { useWorkspaceTools } from "@/lib/workspace-tools";
 
 export interface ChartDetailRequest {
 	workspaceSlug: string;
@@ -69,39 +72,32 @@ export function useChartDetail({
 		enabled: readsSummary,
 		gcTime: 0,
 	});
-	// The calendar of each tool counts the last year, whatever days the level counts.
-	const readsYear = chart === "years" && selection.readOther;
-	const year = useQuery({
-		...getSourceActivitySummaryOptions({ path, query: { range: "1y", ...scope } }),
-		enabled: readsYear,
-		gcTime: 0,
-	});
-	const readsPeople = chart === "newcomers" && !own && !selection.hideCodeFilters;
-	const people = useActivityPeople({
-		workspaceSlug,
-		period,
-		team: search.team,
-		repo: selection.repo,
-		enabled: readsPeople,
-	});
 	// The open work and the time to merge are the workspace's: the reader's own page has neither.
 	const readsOpenWork = chart === "openRequests" && !own;
 	const readsFlows = chart === "flows" && !own;
-	const requestTypes =
-		readsOpenWork || readsFlows ? countedRequestTypes({ selection, search }) : [];
+	const { tools } = useWorkspaceTools();
+	const types = countedTypes({ tools, selection, search: own ? { repo: search.repo } : search });
+	const requestTypes = requestTypesOf(types);
+	const today = new Date(useNow());
 	const openWork = useOpenWorkCounts(workspaceSlug, readsOpenWork ? requestTypes : []);
 	const mergeTimes = useMergeTimes(
 		workspaceSlug,
 		readsFlows ? requestTypes : [],
-		periodUtcDays(period, new Date(useNow())),
+		periodUtcDays(period, today),
 	);
+	const reviews = useCodeReviews(
+		workspaceSlug,
+		chart === "reviewing" && !own ? requestTypes : [],
+		periodUtcDays(period, today),
+	);
+	const years = useYears(workspaceSlug, chart === "years" ? types : [], { own, today });
 	const artwork = useArtworks(selection.choices.map((source) => source.provider));
 
 	if (chart === undefined) {
 		return undefined;
 	}
 	const detailOf = (
-		reads: Pick<OverviewReads, "people" | "summary" | "year" | "openWork" | "flows">,
+		reads: Pick<OverviewReads, "summary" | "openWork" | "flows" | "reviewing" | "years">,
 	) => {
 		const overview = overviewFromReads({
 			period: {
@@ -126,23 +122,21 @@ export function useChartDetail({
 			detailOf({ summary: countsOfSources(data, selection.otherSources) }),
 		);
 	}
-	if (readsYear) {
-		return panelState(year, (data) =>
-			detailOf({ year: countsOfSources(data, selection.otherSources) }),
-		);
-	}
-	if (readsPeople) {
-		return people.status === "ready" ? detailOf({ people: people.people }) : people;
-	}
-	if (readsOpenWork || readsFlows) {
-		const reads = readsOpenWork ? openWork.reads : mergeTimes.reads;
+	// At most one of them has reads: the one that fills the chart.
+	const reads = [...openWork.reads, ...mergeTimes.reads, ...reviews.reads, ...years.reads];
+	if (reads.length > 0) {
 		const failure = combineReadFailures(reads);
 		if (failure !== undefined) {
 			return failure;
 		}
 		return reads.some((read) => read.isPending)
 			? { status: "loading" }
-			: detailOf(readsOpenWork ? { openWork: openWork.openWork } : { flows: mergeTimes.flows });
+			: detailOf({
+					openWork: openWork.openWork,
+					flows: mergeTimes.flows,
+					reviewing: reviews.reviewing,
+					years: years.years,
+				});
 	}
 	return detailOf({});
 }

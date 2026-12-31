@@ -7,13 +7,13 @@ import {
 	includeConnectionCollectionsMutation,
 	listAvailableConnectionCollectionsOptions,
 	listConnectionCollectionsOptions,
-	listToolsOptions,
 	updateConnectionCollectionMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
+import { useWorkspaceTools, workTypeOf } from "@/lib/workspace-tools";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -122,20 +122,9 @@ export function useConnectionCollections({
 		},
 	});
 	const version = detail.data?.collection.version;
-	// The server names what a removal erases by code. The words for the codes are the tools' own.
-	const tools = useQuery({
-		...listToolsOptions({ path: { workspaceSlug } }),
-		enabled: enabled && endingId !== undefined,
-	});
-	const words = new Map(
-		tools.data?.flatMap(({ types }) =>
-			types.flatMap(({ key, kind, name }) => [
-				[key, name.many],
-				[kind, name.many],
-			]),
-		),
-	);
-	const wordsPending = tools.isPending && detail.isSuccess;
+	// The server names what a removal erases by the type of work. The words are the tools' own.
+	const { tools, state: toolsState } = useWorkspaceTools();
+	const wordsPending = toolsState.status === "loading" && detail.isSuccess;
 
 	const [addOpen, setAddOpen] = useState(false);
 	if (addOpen && !enabled) {
@@ -166,9 +155,9 @@ export function useConnectionCollections({
 			: panelState(detail, ({ ending: { keeps, removes } }) => ({
 					status: "ready" as const,
 					keeps,
-					// A code without a word says nothing to the reader, so then the list is left out.
-					removes: removes.every((code) => words.has(code))
-						? removes.flatMap((code) => words.get(code) ?? [])
+					// A type without a word says nothing to the reader, so then the list is left out.
+					removes: removes.every((key) => workTypeOf(tools, key) !== undefined)
+						? removes.flatMap((key) => workTypeOf(tools, key)?.type.name.many ?? [])
 						: [],
 				})),
 		onEndingChange: (collection: { nativeId: string } | undefined) => {

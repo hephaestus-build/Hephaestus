@@ -108,7 +108,7 @@ public class ConnectionChannelService {
             long workspaceId,
             long connectionId,
             String nativeId,
-            SlackChannelConsentTarget target,
+            ConnectionChannelConsentTarget target,
             @Nullable String reason) {
         var source = requireActive(workspaceId, connectionId);
         requireIncluded(source, nativeId);
@@ -120,8 +120,10 @@ public class ConnectionChannelService {
     public ConnectionChannelListDTO postReadersNotice(long workspaceId, long connectionId, List<String> nativeIds) {
         var source = requireActive(workspaceId, connectionId);
         nativeIds.forEach(nativeId -> requireIncluded(source, nativeId));
-        return new ConnectionChannelListDTO(consent.postReadersNotice(workspaceId, nativeIds).stream()
-                .map(channel -> ConnectionChannelDTO.from(channel, true))
+        consent.postReadersNotice(workspaceId, nativeIds);
+        return new ConnectionChannelListDTO(nativeIds.stream()
+                .distinct()
+                .map(nativeId -> ConnectionChannelDTO.from(requireIncluded(source, nativeId), true))
                 .toList());
     }
 

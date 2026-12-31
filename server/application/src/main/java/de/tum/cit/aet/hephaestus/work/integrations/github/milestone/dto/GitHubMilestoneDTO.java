@@ -25,8 +25,6 @@ public record GitHubMilestoneDTO(
         @JsonProperty("state") @Nullable String state,
         @JsonProperty("due_on") @Nullable Instant dueOn,
         @JsonProperty("html_url") @Nullable String htmlUrl,
-        @JsonProperty("open_issues") Integer openIssuesCount,
-        @JsonProperty("closed_issues") Integer closedIssuesCount,
         @JsonProperty("created_at") @Nullable Instant createdAt,
         @JsonProperty("updated_at") @Nullable Instant updatedAt,
         @JsonProperty("closed_at") @Nullable Instant closedAt) {
@@ -48,8 +46,6 @@ public record GitHubMilestoneDTO(
                 convertState(milestone.getState()),
                 toInstant(milestone.getDueOn()),
                 uriToString(milestone.getUrl()),
-                milestone.getOpenIssueCount(),
-                milestone.getClosedIssueCount(),
                 toInstant(milestone.getCreatedAt()),
                 toInstant(milestone.getUpdatedAt()),
                 toInstant(milestone.getClosedAt()));

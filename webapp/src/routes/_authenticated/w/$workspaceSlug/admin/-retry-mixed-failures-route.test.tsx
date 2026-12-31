@@ -79,7 +79,7 @@ function workspaceReads() {
 		http.get("*/workspaces/acme/practices/reviews", () =>
 			HttpResponse.json({ content: [], totalElements: 0 }),
 		),
-		http.get("*/workspaces/acme/activity/hidden-contributors", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/people", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/work/github/teams", () => HttpResponse.json([])),
 	);
 	return {

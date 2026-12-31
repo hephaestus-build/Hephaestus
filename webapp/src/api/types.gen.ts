@@ -833,6 +833,27 @@ export type AvailableLlmModel = {
 };
 
 /**
+ * The repository with the full name of the search, if the connection can read it and does not include it
+ */
+export type AvailableRepositories = {
+	repositories: Array<AvailableRepository>;
+};
+
+/**
+ * A repository that an admin can include
+ */
+export type AvailableRepository = {
+	/**
+	 * Full name, with the owner
+	 */
+	name: string;
+	/**
+	 * ID of the repository in GitHub
+	 */
+	nativeId: string;
+};
+
+/**
  * A provider that a new workspace can start with
  */
 export type AvailableWorkspaceProvider = {
@@ -1640,6 +1661,68 @@ export type ConnectionProgress = {
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type ConnectionProgressWork = string;
+
+/**
+ * A repository that a GitHub connection includes
+ */
+export type ConnectionRepository = {
+	/**
+	 * Whether Hephaestus reviews work and writes in the repository through this connection. Of the connections that read it, exactly one does
+	 */
+	acting: boolean;
+	/**
+	 * IDs of the other active connections of this workspace that read the repository
+	 */
+	alsoReadBy: Array<number>;
+	/**
+	 * What an admin can do with the repository now
+	 */
+	can: Array<GitHubRepositoryAction>;
+	/**
+	 * Full name, with the owner
+	 */
+	name: string;
+	/**
+	 * ID of the repository in GitHub
+	 */
+	nativeId: string;
+	/**
+	 * One sentence about the state; absent if the state says enough
+	 */
+	reason?: string;
+	/**
+	 * ID of the repository in Hephaestus; absent until its first import
+	 */
+	repositoryId?: string;
+	state: GitHubRepositoryReading;
+	/**
+	 * Its issues and pull requests are read up to this time; absent until both are read once
+	 */
+	updatedAt?: Date;
+	/**
+	 * Send it back to end the repository. It changes when the repository is included again
+	 */
+	version: string;
+};
+
+/**
+ * One repository of a GitHub connection, and what its end does
+ */
+export type ConnectionRepositoryDetail = {
+	ending: RepositoryEnding;
+	repository: ConnectionRepository;
+};
+
+/**
+ * The repositories that a GitHub connection includes
+ */
+export type ConnectionRepositoryList = {
+	/**
+	 * Whether the repositories are chosen in GitHub, because the connection uses the GitHub App. Then none can be included or ended here
+	 */
+	chosenInGitHub: boolean;
+	repositories: Array<ConnectionRepository>;
+};
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
@@ -4086,6 +4169,10 @@ export type GitHubRepository = {
 	url?: string;
 };
 
+export type GitHubRepositoryAction = "act" | "end";
+
+export type GitHubRepositoryReading = "importing" | "reading" | "archived" | "failed" | "not_found";
+
 export type GitHubTeam = {
 	/**
 	 * Whether an admin hid the team from the members. Only workspace admins get it
@@ -4740,6 +4827,13 @@ export type IncludeCollectionsRequest = {
 };
 
 /**
+ * The repositories to include in what a GitHub connection reads
+ */
+export type IncludeRepositoriesRequest = {
+	repositories: Array<RepositoryToInclude>;
+};
+
+/**
  * One collection of the request, included or refused
  */
 export type IncludedCollection = {
@@ -4781,6 +4875,31 @@ export type IncludedProgress = {
 	 */
 	stale: number;
 	total: number;
+};
+
+/**
+ * What happened to each repository of a request to include some, in the order of the request
+ */
+export type IncludedRepositories = {
+	results: Array<IncludedRepository>;
+};
+
+/**
+ * One repository of the request, included or refused
+ */
+export type IncludedRepository = {
+	/**
+	 * ID of the repository in GitHub
+	 */
+	nativeId: string;
+	/**
+	 * Why it was refused, in one sentence; absent if it is included
+	 */
+	refusal?: string;
+	/**
+	 * The included repository; absent if it was refused
+	 */
+	repository?: ConnectionRepository;
 };
 
 /**
@@ -8643,6 +8762,20 @@ export type ReplaceConnectionTokenRequest = {
 };
 
 /**
+ * What the end of a repository removes and keeps
+ */
+export type RepositoryEnding = {
+	/**
+	 * What stays, in sentences
+	 */
+	keeps: Array<string>;
+	/**
+	 * Codes of the types of work that are removed from Hephaestus
+	 */
+	removes: Array<string>;
+};
+
+/**
  * Information about a git repository
  */
 export type RepositoryInfo = {
@@ -8663,6 +8796,20 @@ export type RepositoryReviewRequest = {
 };
 
 export type RepositorySelection = "ALL" | "SELECTED";
+
+/**
+ * One repository to include. It is refused if its name now names another repository
+ */
+export type RepositoryToInclude = {
+	/**
+	 * Full name, with the owner
+	 */
+	name: string;
+	/**
+	 * ID of the repository in GitHub
+	 */
+	nativeId: string;
+};
 
 export type ResearchConsent = {
 	granted: boolean;
@@ -11484,6 +11631,16 @@ export type UpdateConnectionCollectionRequest = {
  */
 export type UpdateConnectionMembersRequest = {
 	enabled: boolean;
+};
+
+/**
+ * Makes this connection the one that reviews and writes in the repository
+ */
+export type UpdateConnectionRepositoryRequest = {
+	/**
+	 * Always true. To take it back, send it to another connection that reads the repository
+	 */
+	acting: boolean;
 };
 
 /**
@@ -23447,6 +23604,315 @@ export type ReleaseConnectionProviderResourceCleanupResponses = {
 export type ReleaseConnectionProviderResourceCleanupResponse =
 	ReleaseConnectionProviderResourceCleanupResponses[keyof ReleaseConnectionProviderResourceCleanupResponses];
 
+export type ListConnectionRepositoriesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories";
+};
+
+export type ListConnectionRepositoriesErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitHub connection with this ID, or it does not include this repository
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListConnectionRepositoriesError =
+	ListConnectionRepositoriesErrors[keyof ListConnectionRepositoriesErrors];
+
+export type ListConnectionRepositoriesResponses = {
+	/**
+	 * Each included repository, also one that GitHub does not show anymore
+	 */
+	200: ConnectionRepositoryList;
+};
+
+export type ListConnectionRepositoriesResponse =
+	ListConnectionRepositoriesResponses[keyof ListConnectionRepositoriesResponses];
+
+export type IncludeConnectionRepositoriesData = {
+	body: IncludeRepositoriesRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories";
+};
+
+export type IncludeConnectionRepositoriesErrors = {
+	/**
+	 * The request names no repository, too many, or one without an ID or a name
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitHub connection with this ID, or it does not include this repository
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active, or its repositories are chosen in GitHub
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type IncludeConnectionRepositoriesError =
+	IncludeConnectionRepositoriesErrors[keyof IncludeConnectionRepositoriesErrors];
+
+export type IncludeConnectionRepositoriesResponses = {
+	/**
+	 * Each repository of the request, included or refused
+	 */
+	200: IncludedRepositories;
+};
+
+export type IncludeConnectionRepositoriesResponse =
+	IncludeConnectionRepositoriesResponses[keyof IncludeConnectionRepositoriesResponses];
+
+export type ListAvailableConnectionRepositoriesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query: {
+		q: string;
+	};
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/available";
+};
+
+export type ListAvailableConnectionRepositoriesErrors = {
+	/**
+	 * The full name is absent or too long
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitHub connection with this ID, or it does not include this repository
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active, or its repositories are chosen in GitHub
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListAvailableConnectionRepositoriesError =
+	ListAvailableConnectionRepositoriesErrors[keyof ListAvailableConnectionRepositoriesErrors];
+
+export type ListAvailableConnectionRepositoriesResponses = {
+	/**
+	 * The repository, or none. The answer is not cached
+	 */
+	200: AvailableRepositories;
+};
+
+export type ListAvailableConnectionRepositoriesResponse =
+	ListAvailableConnectionRepositoriesResponses[keyof ListAvailableConnectionRepositoriesResponses];
+
+export type EndConnectionRepositoryData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query: {
+		version: string;
+	};
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}";
+};
+
+export type EndConnectionRepositoryErrors = {
+	/**
+	 * The version is absent
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitHub connection with this ID, or it does not include this repository
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active, its repositories are chosen in GitHub, or the repository was included again since
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type EndConnectionRepositoryError =
+	EndConnectionRepositoryErrors[keyof EndConnectionRepositoryErrors];
+
+export type EndConnectionRepositoryResponses = {
+	/**
+	 * The connection does not include the repository anymore
+	 */
+	204: void;
+};
+
+export type EndConnectionRepositoryResponse =
+	EndConnectionRepositoryResponses[keyof EndConnectionRepositoryResponses];
+
+export type GetConnectionRepositoryData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}";
+};
+
+export type GetConnectionRepositoryErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitHub connection with this ID, or it does not include this repository
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetConnectionRepositoryError =
+	GetConnectionRepositoryErrors[keyof GetConnectionRepositoryErrors];
+
+export type GetConnectionRepositoryResponses = {
+	/**
+	 * The repository
+	 */
+	200: ConnectionRepositoryDetail;
+};
+
+export type GetConnectionRepositoryResponse =
+	GetConnectionRepositoryResponses[keyof GetConnectionRepositoryResponses];
+
+export type UpdateConnectionRepositoryData = {
+	body: UpdateConnectionRepositoryRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}";
+};
+
+export type UpdateConnectionRepositoryErrors = {
+	/**
+	 * The request does not say that the connection acts
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitHub connection with this ID, or it does not include this repository
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active, or it does not reach the repository now
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateConnectionRepositoryError =
+	UpdateConnectionRepositoryErrors[keyof UpdateConnectionRepositoryErrors];
+
+export type UpdateConnectionRepositoryResponses = {
+	/**
+	 * The repository after the change
+	 */
+	200: ConnectionRepository;
+};
+
+export type UpdateConnectionRepositoryResponse =
+	UpdateConnectionRepositoryResponses[keyof UpdateConnectionRepositoryResponses];
+
 export type GetConnectionSyncStatusData = {
 	body?: never;
 	path: {
@@ -34005,15 +34471,15 @@ export type ListOutlineDocumentsData = {
 		/**
 		 * the first UTC day with a publication or a saved revision that the reader may see
 		 */
-		from?: Date;
+		from?: string;
 		/**
 		 * the UTC day after the last one
 		 */
-		to?: Date;
+		to?: string;
 		/**
 		 * documents without an edit since the start of this UTC day
 		 */
-		quietSince?: Date;
+		quietSince?: string;
 		/**
 		 * whether it has an unresolved comment
 		 */
@@ -34148,15 +34614,15 @@ export type GetOutlineInsightsData = {
 		/**
 		 * the first UTC day with a publication or a saved revision that the reader may see
 		 */
-		from?: Date;
+		from?: string;
 		/**
 		 * the UTC day after the last one
 		 */
-		to?: Date;
+		to?: string;
 		/**
 		 * documents without an edit since the start of this UTC day
 		 */
-		quietSince?: Date;
+		quietSince?: string;
 		/**
 		 * whether it has an unresolved comment
 		 */

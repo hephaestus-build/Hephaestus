@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { type ChartDetailData, type ChartSeries, chartDetailOf, holds } from "./chart-detail";
-import type { OverviewMeasure, WorkOverviewData } from "./work-overview";
+import type { OverviewMeasure, OverviewYear, WorkOverviewData } from "./work-overview";
 
 const DAY = 24 * 3_600_000;
 const FROM = Date.UTC(2026, 10, 1);
@@ -20,6 +20,16 @@ function measure(key: string, provider: string, kind: string, days: number): Ove
 	};
 }
 
+const year = (key: string, provider: string): OverviewYear => ({
+	key,
+	provider,
+	title: key,
+	noun: { one: "one", many: "many" },
+	span: { from: new Date(FROM), to: new Date(FROM + 7 * DAY) },
+	days: [],
+	weeks: [1],
+});
+
 function overview(days: number, more: Partial<WorkOverviewData> = {}): WorkOverviewData {
 	return {
 		period: {
@@ -30,17 +40,6 @@ function overview(days: number, more: Partial<WorkOverviewData> = {}): WorkOverv
 		measures: [
 			measure("issues", "GITHUB", "scm.issue", days),
 			measure("threads", "SLACK", "chat.thread", days),
-		],
-		places: [
-			{
-				key: "channels",
-				title: "Channels",
-				noun: { one: "channel", many: "channels" },
-				provider: "SLACK",
-				rows: [],
-				total: 4,
-				query: "",
-			},
 		],
 		...more,
 	};
@@ -72,9 +71,7 @@ describe("chartDetailOf", () => {
 		);
 		const series = barsOf(detail);
 		expect(series.map(({ key, patch }) => [key, patch])).toStrictEqual([["threads", undefined]]);
-		expect(detail?.sources).toStrictEqual([
-			{ provider: "SLACK", places: [{ count: 4, noun: { one: "channel", many: "channels" } }] },
-		]);
+		expect(detail?.sources).toStrictEqual([{ provider: "SLACK" }]);
 	});
 
 	it("counts a longer period in runs of seven days, the last one to the end of the period", () => {
@@ -91,14 +88,9 @@ describe("chartDetailOf", () => {
 		});
 	});
 
-	it("names each tool of the chart once, and no places where the tool has none", () => {
+	it("names each tool of the chart once", () => {
 		const detail = chartDetailOf(overview(30), { chart: "measures", query: {} }, typeKey);
-		expect(
-			detail?.sources?.map(({ provider, places }) => [provider, places?.length]),
-		).toStrictEqual([
-			["GITHUB", undefined],
-			["SLACK", 1],
-		]);
+		expect(detail?.sources).toStrictEqual([{ provider: "GITHUB" }, { provider: "SLACK" }]);
 	});
 
 	it("gives the card of one tool only the part of that tool", () => {
@@ -111,16 +103,22 @@ describe("chartDetailOf", () => {
 		expect(detail?.sources?.map(({ provider }) => provider)).toStrictEqual(["SLACK"]);
 	});
 
+	it("narrows the calendars to the type of the week that opened them", () => {
+		const issues = year("github.issue", "GITHUB");
+		const threads = year("slack.thread", "SLACK");
+		const years = [issues, threads];
+		const calendarsOf = (query: { type?: string[]; from?: string; to?: string }) =>
+			chartDetailOf(overview(30, { years }), { chart: "years", query }, typeKey)?.chart;
+
+		expect(calendarsOf({})).toStrictEqual({ form: "calendar", years });
+		expect(
+			calendarsOf({ type: ["slack.thread"], from: "2026-11-02", to: "2026-11-09" }),
+		).toStrictEqual({ form: "calendar", years: [threads] });
+	});
+
 	it("has no detail where the chart has no data", () => {
 		const empty = overview(30, { measures: undefined });
-		for (const chart of [
-			"measures",
-			"openRequests",
-			"flows",
-			"years",
-			"places",
-			"newcomers",
-		] as const) {
+		for (const chart of ["measures", "openRequests", "flows", "reviewing", "years"] as const) {
 			expect(chartDetailOf(empty, { chart, query: {} }, typeKey)).toBeUndefined();
 		}
 		expect(

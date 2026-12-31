@@ -13,7 +13,6 @@ export const WORK_LEVEL_KINDS = [
 	"place",
 	"person",
 	"list",
-	"activity",
 	"item",
 	"part",
 	"result",
@@ -39,13 +38,24 @@ export function listLevel(query: string): WorkLevel<"list"> {
 	return { kind: "list", id: query };
 }
 
-/** One category of a person's work: the short form of a list that Work already uses. */
-export function activityLevel(category: string): WorkLevel<"activity"> {
-	return { kind: "activity", id: category };
+const ITEM_TYPE = /^[a-z_]+\.[a-z_]+$/u;
+
+/**
+ * One piece of work, by its id and by its type as the tools name it: `github.pull_request`. The
+ * type says which tool reads the work. A link that does not know the type leaves it out.
+ */
+export function itemLevel(id: string, type?: string): WorkLevel<"item"> {
+	return { kind: "item", id: type === undefined ? id : `${type}:${id}` };
 }
 
-export function itemLevel(id: string): WorkLevel<"item"> {
-	return { kind: "item", id };
+/**
+ * The work that the id of an item level names. Only a first part with the form of a type is one,
+ * so an id with a colon and an address from before the types read back whole.
+ */
+export function itemOfLevel(levelId: string): { id: string; type?: string } {
+	const colon = levelId.indexOf(":");
+	const type = levelId.slice(0, Math.max(colon, 0));
+	return ITEM_TYPE.test(type) ? { id: levelId.slice(colon + 1), type } : { id: levelId };
 }
 
 /**
@@ -88,7 +98,6 @@ const SLOT = {
 	place: CONTEXT,
 	person: CONTEXT,
 	list: CONTEXT,
-	activity: CONTEXT,
 	item: WORK,
 	part: EXACT,
 	result: EXACT,
@@ -97,12 +106,10 @@ const SLOT = {
 
 /**
  * The one context that may stand over another, by the kind it stands over: a person in a place is
- * another answer than the person or the place alone, and a category or a list narrows a person
- * the same way. No other two contexts stack, which is what keeps a stack at four levels.
+ * another answer than the person or the place alone, and a list narrows a person the same way. No other two contexts stack, which is what keeps a stack at four levels.
  */
 const NARROWS: Partial<Record<WorkLevelKind, WorkLevelKind>> = {
 	person: "place",
-	activity: "person",
 	list: "person",
 };
 
