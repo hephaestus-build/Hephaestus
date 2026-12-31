@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organizat
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.RequestedReviewer;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
@@ -45,7 +44,6 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -417,10 +415,8 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
             var pullRequest = pullRequestRows.findById(pullRequestId).orElseThrow();
             var person = users.findById(erasedUser).orElseThrow();
             pullRequest.getAssignees().add(person);
-            Map<User, RequestedReviewer.@Nullable ReviewState> reviewers = new HashMap<>();
-            reviewers.put(person, null);
-            reviewers.put(users.findById(otherUser).orElseThrow(), null);
-            pullRequest.replaceRequestedReviewers(reviewers, Instant.now());
+            pullRequest.replaceRequestedReviewers(
+                    Set.of(person, users.findById(otherUser).orElseThrow()), Instant.now());
             pullRequest.setTitle("A title the session changed");
             pullRequest.setAdditions(7);
         });

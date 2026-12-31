@@ -314,7 +314,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
 
         onRoute(pushEvent);
 
-        verify(persister).persist(eq(capturedCommit("fine")), eq(repo), any(), any());
+        verify(persister).persist(eq(capturedCommit("fine")), eq(RepositoryRef.of(repo)), any(), any());
         verify(commitRepository)
                 .upsertPushedCommit(argThat(pushed -> Objects.equals(pushed.sha(), "rolled back")), eq(0), any());
         verify(commitMergeRequestLinker).linkCommits(eq(7L), eq(repo), any(), any());

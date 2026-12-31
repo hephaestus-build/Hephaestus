@@ -1053,7 +1053,6 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 mock(GitHubTokenAccounts.class),
                 graphQlClients,
                 ledger,
-                mock(GitHubIssueCommentSyncService.class),
                 sourceWrites);
         when(monitors.ensureAllInstallationRepositoriesCovered(123L, null, true))
                 .thenReturn(true);

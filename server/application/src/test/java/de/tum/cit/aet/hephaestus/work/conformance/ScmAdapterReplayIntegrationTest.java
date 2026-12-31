@@ -183,7 +183,6 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                 row.setName("sample");
                 row.setNameWithOwner(PROJECT);
                 row.setHtmlUrl(provider.getServerUrl() + "/" + PROJECT);
-                row.setPushedAt(Instant.parse("2026-01-01T00:00:00Z"));
                 row.setVisibility(Repository.Visibility.PRIVATE);
                 project = repositories.saveAndFlush(row);
                 repositoryId = project.getId();

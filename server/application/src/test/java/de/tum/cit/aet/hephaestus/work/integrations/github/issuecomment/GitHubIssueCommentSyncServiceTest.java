@@ -194,19 +194,19 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
         @ParameterizedTest
         @ValueSource(booleans = {true, false})
         void shouldStoreTheConversationPrefixBeforeReportingARefusedInstallation(boolean pull) {
-            GitHubWork issue = pull ? new PullRequest() : new Issue();
-            issue.setId(500L);
-            issue.setNumber(NUMBER);
-            issue.setRepository(createRepository());
+            GitHubWork work = pull ? new PullRequest() : new Issue();
+            work.setId(500L);
+            work.setNumber(NUMBER);
+            work.setRepository(createRepository());
             String document = pull ? "GetPullRequestComments" : "GetIssueComments";
             when(content.read(any(), eq(document), any(), eq(GitHubContent.Waiter.SYNC)))
                     .thenReturn(commentPage(pull ? "pullRequest" : "issue", "", true))
                     .thenReturn(new GitHubContent.Failed(new GitHubContent.Refused(17L)));
 
             assertThatThrownBy(() -> {
-                        if (issue instanceof PullRequest pr)
+                        if (work instanceof PullRequest pr)
                             service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1", true);
-                        else
+                        else if (work instanceof Issue issue)
                             service.syncIssueComments(
                                     GitHubRepositoryPagesFixture.grant(SCOPE_ID), issue, "cursor-page-1");
                     })

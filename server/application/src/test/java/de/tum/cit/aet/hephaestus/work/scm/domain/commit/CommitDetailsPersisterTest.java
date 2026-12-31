@@ -79,7 +79,10 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                 commitRepository, new PassThroughTransactionTemplate(), sourceWrites, eventPublisher);
 
         assertThatThrownBy(() -> ended.persist(
-                        details("subject", "file"), repository, origin.authorizedBy(grant), EventSteps.untracked()))
+                        details("subject", "file"),
+                        RepositoryRef.of(repository),
+                        origin.authorizedBy(grant),
+                        EventSteps.untracked()))
                 .isInstanceOf(ConnectionEndedException.class);
 
         verifyNoInteractions(commitRepository, eventPublisher);
