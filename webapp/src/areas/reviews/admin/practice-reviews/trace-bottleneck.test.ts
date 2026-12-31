@@ -141,16 +141,16 @@ describe("traceBottleneck for the review itself", () => {
 	});
 
 	it.each([
-		{ state: "queued", startedAt: undefined },
-		{ state: "running", startedAt: at("17:48:00") },
-	])("measures no run while another run is $state", (open) => {
+		{ state: "queued", startedAt: undefined, said: { title: "Review still open" } },
+		{
+			state: "running",
+			startedAt: at("17:48:00"),
+			said: { title: "Running", text: "It has been running for 12 min." },
+		},
+	])("measures no run while another run is $state", ({ said, ...open }) => {
 		const { lineage } = lineageStateCase("running");
 		const detail = detailOf("running", { runs: [run({}), run({ ...open, endedAt: undefined })] });
-		expect(traceBottleneck(lineage, REVIEW, detail, NOW)).toMatchObject(
-			open.startedAt === undefined
-				? { title: "Review still open" }
-				: { title: "Running", text: "It has been running for 12 min." },
-		);
+		expect(traceBottleneck(lineage, REVIEW, detail, NOW)).toMatchObject(said);
 		expect(traceSpans(lineage, REVIEW, detail).some((entry) => entry.kind === "run")).toBe(false);
 	});
 
