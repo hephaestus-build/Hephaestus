@@ -13,6 +13,13 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrigins {
+    /** Whether the workspace holds the repository as an active item, also one that it no longer connects. */
+    @Query(value = """
+        SELECT EXISTS (SELECT 1 FROM item i WHERE i.workspace_id=:workspaceId AND i.kind='scm.repository'
+          AND i.parent_id IS NULL AND i.source_id=:repositoryId AND i.removed_at IS NULL)
+        """, nativeQuery = true)
+    boolean holdsRepository(long workspaceId, long repositoryId);
+
     @Query(value = """
         SELECT i.id, work.provider_id AS providerId, p.type AS tool
         FROM item i JOIN issue work ON work.id=i.source_id AND work.issue_type='PULL_REQUEST'

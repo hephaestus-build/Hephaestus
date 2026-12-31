@@ -15,7 +15,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Commits are shared mirror rows: a {@link GitRepository}
+ * Commits are shared mirror rows: a repository
  * can be monitored by several workspaces, and {@code git_commit} has no {@code workspace_id} column. Reads key on
  * {@code repository_id}, which the tenancy check accepts. A write that it refuses names its reason with
  * {@code @WorkspaceAgnostic}.
@@ -33,14 +33,14 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     @Transactional
     // Hibernate renders joined deletes as correlated EXISTS; resolving the commit once permits the commit_id index.
     @Query("DELETE FROM CommitFileChange f WHERE f.commit.id = "
-            + "(SELECT c.id FROM Commit c WHERE c.repository.id = :repositoryId AND c.sha = :sha)")
+            + "(SELECT c.id FROM Commit c WHERE c.repositoryId = :repositoryId AND c.sha = :sha)")
     void deleteFileChanges(@Param("repositoryId") Long repositoryId, @Param("sha") String sha);
 
     /**
      * Whether an erasure removed the message of a commit, and with it the file list. A writer of file changes asks this
      * after its upsert: the upsert locks the row, so an erasure waits, and its mark then removes the new file changes.
      */
-    @Query("SELECT c.authoredTextErased FROM Commit c WHERE c.repository.id = :repositoryId AND c.sha = :sha")
+    @Query("SELECT c.authoredTextErased FROM Commit c WHERE c.repositoryId = :repositoryId AND c.sha = :sha")
     boolean isAuthoredTextErased(@Param("repositoryId") Long repositoryId, @Param("sha") String sha);
 
     /**
@@ -90,7 +90,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             @Param("committer") boolean committer);
 
     @Query(
-            "SELECT c.sha FROM Commit c WHERE c.repository.id = :repositoryId AND c.sha IN :shas AND c.gitDetailsCapturedAt IS NOT NULL")
+            "SELECT c.sha FROM Commit c WHERE c.repositoryId = :repositoryId AND c.sha IN :shas AND c.gitDetailsCapturedAt IS NOT NULL")
     Set<String> findGitDetailsCapturedShas(@Param("repositoryId") Long repositoryId, @Param("shas") List<String> shas);
 
     /**

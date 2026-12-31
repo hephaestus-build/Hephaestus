@@ -821,8 +821,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             historicalCommit.setMessage("Earlier repository work");
             historicalCommit.setAuthoredAt(Instant.now());
             historicalCommit.setCommittedAt(Instant.now());
-            historicalCommit.setRepository(
-                    TestEntities.gitRepository(fixture.repository().getId()));
+            historicalCommit.setRepositoryId(fixture.repository().getId());
             historicalCommit.setAuthor(past);
             historicalCommits.add(commits.saveAndFlush(historicalCommit));
         }
@@ -2116,7 +2115,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         commit.setMessage("Part of the change");
         commit.setAuthoredAt(Instant.now());
         commit.setCommittedAt(Instant.now());
-        commit.setRepository(TestEntities.gitRepository(fixture.repository().getId()));
+        commit.setRepositoryId(fixture.repository().getId());
         commit.setAuthor(author);
         Long commitId = commits.saveAndFlush(commit).getId();
         jdbc.update(
@@ -3227,7 +3226,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         commit.setMessage("Work on the repository");
         commit.setAuthoredAt(Instant.now());
         commit.setCommittedAt(Instant.now());
-        commit.setRepository(TestEntities.gitRepository(fixture.repository().getId()));
+        commit.setRepositoryId(fixture.repository().getId());
         if (author != null) commit.setAuthor(author);
         if (committer != null) commit.setCommitter(committer);
         return commits.saveAndFlush(commit);

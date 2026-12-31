@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -61,18 +62,14 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void erasedAndLivePeople() {
         databaseTestUtils.cleanDatabase();
-        provider = Objects.requireNonNull(
-                IdentityProviderFixtures.gitHub(providers).getId());
+        var gitHub = IdentityProviderFixtures.gitHub(providers);
+        provider = Objects.requireNonNull(gitHub.getId());
         erasedUser = user(ERASED_NATIVE_ID, "erased-person");
         liveUser = user(LIVE_NATIVE_ID, "live-person");
         jdbc.update("UPDATE \"user\" SET login = 'erased:' || id, email = NULL WHERE id = ?", erasedUser);
         restrict(provider, ERASED_NATIVE_ID);
-        repository = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
-                  html_url,visibility)
-                VALUES (961890002,?,'repo','erasure/commits',false,false,false,'https://example.com/repo','PUBLIC')
-                RETURNING id
-                """, Long.class, provider));
+        repository = StoredWorkFixtures.place(jdbc, gitHub, "erasure/commits", 961_890_002L, "PUBLIC")
+                .id();
         new SchemaRowSeeder(jdbc).insert("git_commit", Map.of("id", COMMIT_ID, "repository_id", repository));
     }
 

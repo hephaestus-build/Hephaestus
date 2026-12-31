@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.time.Instant;
@@ -29,9 +29,6 @@ class CommitContributorLinkIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private CommitContributorRepository contributors;
-
-    @Autowired
-    private RepositoryRepository repositories;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -56,13 +53,13 @@ class CommitContributorLinkIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLinkOnlyTheSyncedRepositoryWhenAnotherRepositoryHasTheSameEmail() {
-        Repository synced = repository();
-        Repository other = repository();
+        Place synced = repository();
+        Place other = repository();
         long syncedContributor = contributor(synced);
         long otherContributor = contributor(other);
         long userId = Objects.requireNonNull(user().getId());
 
-        int linked = contributors.backfillUserIdByEmail(email.toUpperCase(Locale.ROOT), synced.getId(), userId);
+        int linked = contributors.backfillUserIdByEmail(email.toUpperCase(Locale.ROOT), synced.id(), userId);
 
         assertThat(linked).isEqualTo(1);
         assertThat(linkedUser(syncedContributor)).isEqualTo(userId);
@@ -71,13 +68,13 @@ class CommitContributorLinkIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepAnExistingLinkWhenTheRepositoryIsSyncedAgain() {
-        Repository synced = repository();
+        Place synced = repository();
         long contributor = contributor(synced);
         long first = Objects.requireNonNull(user().getId());
         long second = Objects.requireNonNull(user().getId());
-        contributors.backfillUserIdByEmail(email, synced.getId(), first);
+        contributors.backfillUserIdByEmail(email, synced.id(), first);
 
-        int linked = contributors.backfillUserIdByEmail(email, synced.getId(), second);
+        int linked = contributors.backfillUserIdByEmail(email, synced.id(), second);
 
         assertThat(linked).isZero();
         assertThat(linkedUser(contributor)).isEqualTo(first);
@@ -102,40 +99,34 @@ class CommitContributorLinkIntegrationTest extends BaseIntegrationTest {
         return users.save(user);
     }
 
-    private Repository repository() {
-        String name = "link-" + UUID.randomUUID();
-        var created = new Repository();
-        created.setNativeId(ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE));
-        created.setName(name);
-        created.setNameWithOwner("link/" + name);
-        created.setHtmlUrl("https://gitlab.com/link/" + name);
-        created.setVisibility(Repository.Visibility.PRIVATE);
-        created.setProviderId(Objects.requireNonNull(provider.getId()));
-        return repositories.save(created);
+    private Place repository() {
+        String path = "link/" + UUID.randomUUID();
+        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
+        return StoredWorkFixtures.place(jdbc, provider, path, nativeId, "PRIVATE");
     }
 
-    private long contributor(Repository repository) {
+    private long contributor(Place repository) {
         String sha = UUID.randomUUID().toString().replace("-", "") + "00000000";
         Instant now = Instant.now();
         commits.upsertCommit(
                 sha,
                 "Work",
                 null,
-                repository.getHtmlUrl() + "/commit/" + sha,
+                repository.url() + "/commit/" + sha,
                 now,
                 now,
                 0,
                 0,
                 0,
                 now,
-                repository.getId(),
+                repository.id(),
                 null,
                 null,
                 email,
                 email,
                 null,
                 false);
-        long commitId = Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, repository.getId())
+        long commitId = Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, repository.id())
                 .orElseThrow()
                 .getId());
         return Objects.requireNonNull(jdbc.queryForObject(

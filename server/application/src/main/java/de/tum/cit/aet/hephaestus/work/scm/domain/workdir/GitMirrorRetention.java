@@ -5,9 +5,8 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
@@ -96,7 +95,7 @@ public class GitMirrorRetention {
     private final GitRepositoryLockManager locks;
     private final FabricLayout layout;
     private final RepositoryMonitors monitors;
-    private final ItemIndexService items;
+    private final ScmItemQueryRepository items;
     private final long maxCacheBytes;
     private final AtomicLong cacheBytes = new AtomicLong();
     private final Counter volumeEvictions;
@@ -109,7 +108,7 @@ public class GitMirrorRetention {
             GitRepositoryLockManager locks,
             FabricLayout layout,
             RepositoryMonitors monitors,
-            ItemIndexService items,
+            ScmItemQueryRepository items,
             GitRepositoryProperties properties,
             MeterRegistry meterRegistry) {
         this(mirrors, locks, layout, monitors, items, properties, meterRegistry, path -> {
@@ -123,7 +122,7 @@ public class GitMirrorRetention {
             GitRepositoryLockManager locks,
             FabricLayout layout,
             RepositoryMonitors monitors,
-            ItemIndexService items,
+            ScmItemQueryRepository items,
             GitRepositoryProperties properties,
             MeterRegistry meterRegistry,
             NodeDisk nodeDisk) {
@@ -245,8 +244,7 @@ public class GitMirrorRetention {
 
     private boolean isRetained(RepositoryKey repository) {
         return monitors.removalRepositoryIds(repository.workspaceId(), null).contains(repository.repositoryId())
-                || items.isIndexed(
-                        repository.workspaceId(), ScmItemEvents.REPOSITORY.value(), repository.repositoryId());
+                || items.holdsRepository(repository.workspaceId(), repository.repositoryId());
     }
 
     /** The mirrors under this process's root, whichever workspace they belong to. */

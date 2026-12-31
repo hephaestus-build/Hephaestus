@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organizat
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.GitRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
@@ -60,13 +59,6 @@ public final class TestEntities {
             repo.setDefaultBranch(defaultBranch);
         }
         return repo;
-    }
-
-    /** What a commit belongs to. The database writes the row, so the entity has no setters. */
-    public static GitRepository gitRepository(long id) {
-        var repository = new GitRepository();
-        ReflectionTestUtils.setField(repository, "id", id);
-        return repository;
     }
 
     /** An {@link Organization} with id and {@code login} set. */

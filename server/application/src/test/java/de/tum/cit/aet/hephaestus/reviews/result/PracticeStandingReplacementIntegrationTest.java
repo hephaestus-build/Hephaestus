@@ -181,7 +181,7 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
         comment.setBody("An owned contribution.");
         comment.setHtmlUrl(pull.getHtmlUrl() + "#issuecomment-1");
         comment.setAuthor(nativeUser);
-        comment.setPullRequest(pull);
+        comment.setWork(pull);
         comment.setCreatedAt(Instant.now());
         comment.setUpdatedAt(Instant.now());
         comments.saveAndFlush(comment);

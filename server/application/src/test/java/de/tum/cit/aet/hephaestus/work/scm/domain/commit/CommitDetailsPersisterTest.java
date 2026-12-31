@@ -119,7 +119,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
     @Test
     void shouldFitMessageAndFilenamesToTheirColumnsWhenGitReportsLongerValues() {
         Commit commit = TestEntities.commit(1L, SHA);
-        commit.setRepository(TestEntities.gitRepository(1L));
+        commit.setRepositoryId(repository.id());
         when(commitRepository.findByShaAndRepositoryId(SHA, 1L))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(commit));
@@ -159,7 +159,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
     @Test
     void shouldPublishCommitCreatedUnderTheOriginWhenTheRowIsNew() {
         Commit commit = TestEntities.commit(1L, SHA);
-        commit.setRepository(TestEntities.gitRepository(1L));
+        commit.setRepositoryId(repository.id());
         when(commitRepository.findByShaAndRepositoryId(SHA, 1L))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(commit));
@@ -178,7 +178,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
     @Test
     void shouldCompleteAnUncapturedRowWithoutPublishingAnotherCreatedEvent() {
         Commit stub = TestEntities.commit(1L, SHA);
-        stub.setRepository(TestEntities.gitRepository(1L));
+        stub.setRepositoryId(repository.id());
         when(commitRepository.findByShaAndRepositoryId(SHA, 1L)).thenReturn(Optional.of(stub));
 
         assertThat(persister.persist(details("subject", "file"), repository, origin, EventSteps.untracked()))

@@ -292,13 +292,9 @@ public class Commit {
 
     // Relationships
 
-    /**
-     * The repository this commit belongs to.
-     */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "repository_id", nullable = false)
-    @ToString.Exclude
-    private GitRepository repository;
+    /** The row of {@code git_repository}: the repository of any tool has the same id in the tool's own table. */
+    @Column(name = "repository_id", nullable = false)
+    private Long repositoryId;
 
     /**
      * The user who authored the commit.

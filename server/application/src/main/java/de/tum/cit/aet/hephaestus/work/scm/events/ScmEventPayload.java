@@ -127,7 +127,7 @@ public final class ScmEventPayload {
                     commit.getHtmlUrl(),
                     commit.getAuthor() != null ? commit.getAuthor().getId() : null,
                     commit.getCommitter() != null ? commit.getCommitter().getId() : null,
-                    commit.getRepository().getId());
+                    commit.getRepositoryId());
         }
     }
 }

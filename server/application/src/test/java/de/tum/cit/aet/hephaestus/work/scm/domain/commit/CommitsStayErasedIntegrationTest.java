@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionService;
@@ -101,15 +102,10 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void aRepository() {
         databaseTestUtils.cleanDatabase();
-        provider = Objects.requireNonNull(
-                IdentityProviderFixtures.gitHub(providers).getId());
-        repository = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
-                  html_url,visibility)
-                VALUES (961930101,?,'repo','commits-stay/erased',false,false,false,'https://example.com/repo',
-                  'PUBLIC')
-                RETURNING id
-                """, Long.class, provider));
+        var gitHub = IdentityProviderFixtures.gitHub(providers);
+        provider = Objects.requireNonNull(gitHub.getId());
+        repository = StoredWorkFixtures.place(jdbc, gitHub, "commits-stay/erased", 961_930_101L, "PUBLIC")
+                .id();
     }
 
     @ParameterizedTest

@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityR
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.PendingRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.CredentialLost;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.Pause;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
@@ -250,11 +249,9 @@ public class CommitIdentityResolutionJob {
             int budget,
             Map<CredentialGeneration, Instant> pausedThisRun,
             Set<Long> lostThisRun) {
-        // The tool can remove the repository after the queue was read.
-        var path = stored.repository(repository.getRepositoryId())
-                .map(StoredRepository::path)
-                .orElse(null);
-        if (path == null) return new Turn(0, false);
+        var stored = this.stored.repository(repository.getRepositoryId()).orElse(null);
+        // Removed since the queue was read, and its questions with it.
+        if (stored == null) return new Turn(0, false);
         var origin = origins.findById(repository.getProviderId()).orElseThrow();
         var provider = provider(origin).orElseThrow();
         var triedConnections = new HashSet<Long>();
@@ -288,7 +285,7 @@ public class CommitIdentityResolutionJob {
             triedConnections.add(selected.connection().connectionId());
             reads++;
             var batch = provider.answer(
-                    path, repository.getProviderId(), selected.scopeId(), selected.connection(), questions);
+                    stored.path(), repository.getProviderId(), selected.scopeId(), selected.connection(), questions);
             var stop = batch.stop();
             if (stop instanceof Pause pause) {
                 var generation = pause.credential();
