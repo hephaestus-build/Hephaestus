@@ -1,9 +1,9 @@
 import type { ReactElement } from "react";
 
 import type { OutlineDocumentRow, WorkCount } from "@/api/types.gen";
+import { NoWork, StillImporting } from "@/areas/work/NoWork";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
-import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
@@ -28,6 +28,8 @@ export interface DocumentTableProps {
 	state: PanelState<{ documents: readonly OutlineDocumentRow[]; total?: WorkCount } & MorePages>;
 	/** The list is of documents as they are now, not of those that a period names. */
 	current?: boolean;
+	/** The names of the tools of the list whose first import still runs. The table says so, also when it is empty. */
+	importing?: readonly string[];
 	itemLink: (id: string, type?: string) => ReactElement;
 	/** The documents of one collection. */
 	collectionLink: (collectionId: string) => ReactElement;
@@ -37,6 +39,7 @@ export interface DocumentTableProps {
 export function DocumentTable({
 	state,
 	current = false,
+	importing,
 	itemLink,
 	collectionLink,
 }: DocumentTableProps) {
@@ -60,12 +63,13 @@ export function DocumentTable({
 				<QueryErrorAlert title="We could not refresh the documents" {...refreshFailure} />
 			)}
 			{documents.length === 0 && !more.hasMore ? (
-				<EmptyState
-					variant="plain"
+				<NoWork
 					title={current ? "No documents here" : "No documents in this period"}
+					importing={importing}
 				/>
 			) : (
 				<>
+					<StillImporting importing={importing} />
 					{total && (
 						<p role="status" className="text-sm text-muted-foreground">
 							{formatNumber(total.count)} {total.count === 1 ? "document" : "documents"}

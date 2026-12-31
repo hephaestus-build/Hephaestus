@@ -34,7 +34,7 @@ const filters = z.strictObject({
 	repository: texts,
 	project: texts,
 	person: texts,
-	role: z.enum(["author", "reviewer", "reviewed", "assignee"]).optional(),
+	role: z.enum(["author", "reviewer", "team-reviewer", "reviewed", "assignee"]).optional(),
 	from: z.string().optional(),
 	to: z.string().optional(),
 	stage: z.enum(["opened", "review", "merged"]).optional(),

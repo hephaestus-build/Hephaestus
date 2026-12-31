@@ -9,11 +9,13 @@ import { hasText } from "@/lib/text";
 import { workOptions, WorkOptionsContext } from "@/lib/work-options";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import {
+	isFirstImport,
 	NO_WORKSPACE_TOOLS,
 	type WorkspaceTools,
 	WorkspaceToolsContext,
 } from "@/lib/workspace-tools";
 import { useAuth } from "@/runtime/auth/AuthContext";
+import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { itemSearch } from "./-detail-address";
 import { OutlineComparisonProvider } from "./-OutlineComparison";
@@ -158,6 +160,9 @@ function WorkspaceLayout() {
 		queryKeyHashFn: (key) => hashKey([key, reader, role]),
 		enabled: member,
 		gcTime: 0,
+		// An import ends without the page being told, so the read that says it runs is read again.
+		refetchInterval: ({ state }) =>
+			state.data?.some(isFirstImport) === true ? BACKGROUND_POLL_MS : false,
 	});
 	const toolsRead = retainedRead(tools);
 	const workspaceTools: WorkspaceTools = member

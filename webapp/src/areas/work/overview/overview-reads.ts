@@ -1,5 +1,6 @@
 import type { Tool, WorkOverview } from "@/api/types.gen";
 import { capitalise } from "@/lib/text";
+import { isFirstImport } from "@/lib/workspace-tools";
 
 import type {
 	OverviewFlow,
@@ -113,9 +114,13 @@ export function overviewFromReads({
 		reviewing: filled(reviewing),
 		measures: filled(ofTools.flatMap(({ counted, tool }) => measuresOf(counted, tool))),
 		incompleteHistory: filled(
-			(counts?.tools ?? [])
-				.filter(({ historyComplete }) => historyComplete === false)
-				.map(({ tool }) => tool),
+			// A first import has its own line over the list, which says the same.
+			ofTools
+				.filter(
+					({ counted, tool }) =>
+						counted.historyComplete === false && !(tool && isFirstImport(tool)),
+				)
+				.map(({ counted }) => counted.tool),
 		),
 		gaps: filled(ofTools.flatMap(({ counted, tool }) => gapsOf(counted, tool))),
 		years: filled(years),

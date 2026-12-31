@@ -3,6 +3,7 @@ import type { ComponentType, ReactElement, ReactNode } from "react";
 
 import { periodFromSearch, periodSearch } from "@/areas/work/activity/activity-period";
 import type { WorkSearch } from "@/areas/work/activity/activity-search";
+import { useImportRefresh } from "@/areas/work/hooks/use-import-refresh";
 import { toolKey } from "@/areas/work/work-address";
 import { toolFilters, toolSearch } from "@/areas/work/work-pages";
 import { WorkFilters } from "@/areas/work/WorkFilters";
@@ -13,6 +14,7 @@ import { useWorkspaceTools } from "@/lib/workspace-tools";
 
 import type { ToolFilterProps } from "./-facet-status";
 import type { ToolWorkParts } from "./-ToolWork";
+import { useImportingTools } from "./-use-importing-tools";
 import { WorkPersonFilter } from "./-WorkPersonFilter";
 import { WorkProjectFilter } from "./-WorkProjectFilter";
 import { WorkRepositoryFilter } from "./-WorkRepositoryFilter";
@@ -41,6 +43,7 @@ export function useWorkFrame({
 	};
 	const { tools } = useWorkspaceTools();
 	const { workspaceSlug } = Route.useParams();
+	useImportRefresh(workspaceSlug, useImportingTools().length > 0);
 	const everyone = search.view === "workspace";
 	// A tool without a connection only has the work that each member submits, which is their own.
 	const namesPeople =

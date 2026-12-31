@@ -12,6 +12,7 @@ import { LevelBlock } from "@/integrations/levels/LevelBody";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { useSearchState } from "@/lib/search-params";
 
+import { useImportingTools } from "./-use-importing-tools";
 import { useWorkConnections } from "./-use-work-connections";
 import type { ListLevelRead } from "./-WorkListLevel";
 
@@ -34,6 +35,7 @@ export function WorkListBody({
 }) {
 	const search = Route.useSearch();
 	const setSearch = useSearchState();
+	const importing = useImportingTools();
 	const connections = useWorkConnections(workspaceSlug) ?? [];
 	const chart = useChartDetail({ workspaceSlug, search, level, period: days.period, connections });
 	// Links and the period write the level as its id names it, without what the level under it adds.
@@ -54,6 +56,7 @@ export function WorkListBody({
 		list === undefined ? undefined : (
 			<WorkList
 				{...list}
+				importing={importing}
 				itemLink={(itemId, type) => <WorkLevelLink level={itemLevel(itemId, type)} />}
 			/>
 		);

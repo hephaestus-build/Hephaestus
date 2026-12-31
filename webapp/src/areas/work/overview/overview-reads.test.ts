@@ -226,4 +226,24 @@ describe("overviewFromReads", () => {
 			"GITLAB",
 		]);
 	});
+
+	it("leaves the first import of a tool to its own notice, and names the other tool with an incomplete history", () => {
+		const counts: WorkOverview = {
+			asOf: day("2026-12-03"),
+			from: day("2026-12-01"),
+			to: day("2026-12-03"),
+			tools: [
+				{ ...ofGitLab(), historyComplete: false },
+				{ ...ofGitLab(), tool: "GITHUB", historyComplete: false },
+			],
+			query: "",
+			items: { content: [] },
+		};
+		// GitHub only runs one more update, which `updatedAt` tells from a first import.
+		const updated = { ...GITLAB, key: "GITHUB", importing: true, updatedAt: day("2026-12-02") };
+		const tools: Tool[] = [{ ...GITLAB, importing: true }, updated];
+		expect(overviewFromReads({ period, tools, counts }).incompleteHistory).toStrictEqual([
+			"GITHUB",
+		]);
+	});
 });

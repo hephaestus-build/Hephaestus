@@ -17,6 +17,7 @@ import { workTypeOfKey } from "@/integrations/registry";
 import { hasText } from "@/lib/text";
 import { useWorkspaceTools, workTypeOf } from "@/lib/workspace-tools";
 
+import { useImportingTools } from "./-use-importing-tools";
 import { useWorkConnections } from "./-use-work-connections";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
@@ -32,6 +33,7 @@ export function WorkTablePart({ workspaceSlug }: { workspaceSlug: string }) {
 	const search = Route.useSearch();
 	const today = new Date(useNow());
 	const { workspaces } = useActiveWorkspaceSlug();
+	const importing = useImportingTools();
 	const connections = useWorkConnections(workspaceSlug);
 	const own = search.view !== "workspace";
 	const by = groupOf(search);
@@ -78,6 +80,7 @@ export function WorkTablePart({ workspaceSlug }: { workspaceSlug: string }) {
 						link: <Link {...groupLink(workspaceSlug, search, group)} />,
 					}))}
 				state={state}
+				importing={importing}
 				action={copy && <CopyWorkAction {...copy} />}
 				itemLink={(id, type) => <WorkLevelLink level={itemLevel(id, type)} />}
 			/>

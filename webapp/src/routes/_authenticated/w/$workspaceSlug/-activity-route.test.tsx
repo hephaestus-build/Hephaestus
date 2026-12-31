@@ -20,7 +20,7 @@ import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
+import { BACKGROUND_POLL_MS, QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 import { apiPathOf } from "@/test/api-path";
 import { deferred } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
@@ -183,20 +183,23 @@ async function openCopy(user: UserEvent) {
 function serveAttention(
 	{
 		reviews = [],
+		teamReviews = [],
 		returned = [],
 		approved = [],
-	}: Partial<Record<"reviews" | "returned" | "approved", unknown[]>>,
+	}: Partial<Record<"reviews" | "teamReviews" | "returned" | "approved", unknown[]>>,
 	record?: (request: Request) => void,
 ) {
 	return http.get("*/workspaces/acme/work/items", ({ request }) => {
 		record?.(request);
-		const status = new URL(request.url).searchParams.get("status") ?? "";
+		const { searchParams } = new URL(request.url);
 		const parts = new Map([
-			["review", reviews],
-			["changes", returned],
-			["merge", approved],
+			["reviewer review", reviews],
+			["team-reviewer review", teamReviews],
+			["author changes", returned],
+			["author merge", approved],
 		]);
-		return HttpResponse.json({ content: parts.get(status) ?? [] });
+		const part = [searchParams.get("role"), searchParams.get("status")].join(" ");
+		return HttpResponse.json({ content: parts.get(part) ?? [] });
 	});
 }
 
@@ -599,12 +602,35 @@ describe("Your activity", () => {
 		table.getByRole("columnheader", { name: "Type" });
 		expect(items).toStrictEqual([
 			"person=me&role=reviewer&status=review&size=10",
+			"person=me&role=team-reviewer&status=review&size=10",
 			"person=me&role=author&status=changes&status=failed&size=10",
 			"person=me&role=author&status=merge&size=10",
 		]);
 		expect(counted.filter(({ by }) => by === "type")).toStrictEqual([
 			{ person: "me", of: "activity", from: "2026-09-01", to: "2026-10-01", by: "type" },
 		]);
+	});
+
+	it("names your team on the work that asks it for a review, and lists work that also asks you once", async () => {
+		const { rows } = threeConnectionsOfWhichOneLeaves();
+		const [asked, team] = rows.map((row) => ({ ...row, status: "review" }));
+		server.use(
+			serveAttention({
+				reviews: [asked],
+				teamReviews: [
+					{ ...asked, requestedTeams: ["Platform"] },
+					{ ...team, requestedTeams: ["Platform", "Design"] },
+				],
+			}),
+		);
+		renderRouteAtWithRouter("/w/acme/work?view=yours");
+		const waiting = within(
+			await screen.findByRole("region", { name: "Needs your attention" }, ROUTE_RENDER_WAIT),
+		);
+		await waiting.findByText("Requested from Platform and Design");
+		waiting.getByText("Pull request 71");
+		expect(waiting.getAllByText("Pull request 70")).toHaveLength(1);
+		expect(waiting.queryByText("Requested from Platform")).toBeNull();
 	});
 
 	/** The reader's work in pages of these rows. A page without rows does not load. */
@@ -1060,6 +1086,14 @@ const daysAsked = ({ searchParams }: URL) =>
 	(Date.parse(String(searchParams.get("to"))) - Date.parse(String(searchParams.get("from")))) /
 	86_400_000;
 
+/** GitHub while an update of it runs: its first import, until one update has reached its end. */
+const serveImport = (updatedAt: string | undefined, counts: Wire<WorkCounts>) => [
+	http.get("*/workspaces/acme/tools", () =>
+		HttpResponse.json([{ ...GITHUB_TOOL, importing: true, updatedAt }]),
+	),
+	http.get("*/workspaces/acme/work/counts", () => HttpResponse.json(counts)),
+];
+
 describe("Workspace activity", () => {
 	let reads: URL[] = [];
 	let role: WorkspaceMembership["role"] = "MEMBER";
@@ -1230,6 +1264,27 @@ describe("Workspace activity", () => {
 		await screen.findByText("Unknown project", undefined, ROUTE_RENDER_WAIT);
 		await userEvent.setup().click(screen.getByRole("button", { name: "Clear project" }));
 		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("project"));
+	});
+
+	it("says that a tool still imports, and shows its new work without a reload", async () => {
+		serveGitHubRequests();
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			server.use(...serveImport(undefined, NO_COUNT));
+			renderRouteAtWithRouter("/w/acme/work?view=workspace");
+			await vi.waitFor(
+				() => screen.getByText("GitHub is still importing, so work can be missing."),
+				ROUTE_RENDER_WAIT,
+			);
+			// The next update runs already. It leaves nothing out, so it is no import to wait for.
+			server.use(...serveImport("2026-12-30T10:00:00Z", ONE_TYPE));
+			// The interval is faked, so the waits poll on vitest's own timer rather than on setInterval.
+			await vi.advanceTimersByTimeAsync(BACKGROUND_POLL_MS);
+			await vi.waitFor(() => screen.getByRole("button", { name: "Pull requests" }));
+			expect(screen.queryByText(/still importing/u)).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("groups the work of one type by the statuses of its tool", async () => {
