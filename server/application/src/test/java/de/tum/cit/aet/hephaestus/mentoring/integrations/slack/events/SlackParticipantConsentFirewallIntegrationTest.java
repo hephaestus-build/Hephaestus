@@ -214,13 +214,10 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 new SlackChannelErasure(
                         new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                         storedEvents,
-                        threadRepository,
-                        threadRemoval,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
-                        modules,
-                        messages,
-                        mock(SlackChannelMembers.class),
+                        new SlackChannelContent(
+                                threadRepository, threadRemoval, modules, messages, mock(SlackChannelMembers.class)),
                         mock(ConversationEntryService.class),
                         contextFence,
                         mock(ToolDisconnects.class),
@@ -467,8 +464,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         contextFence,
                         event -> {},
                         subjects,
-                        mock(SlackChannelConsentEventRepository.class),
-                        mock(ToolDisconnects.class)),
+                        mock(SlackLooks.class)),
                 removals,
                 subjects,
                 mock(SlackChannelMembers.class));

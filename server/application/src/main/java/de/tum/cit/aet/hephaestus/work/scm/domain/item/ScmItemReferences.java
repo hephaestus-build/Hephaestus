@@ -50,11 +50,7 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
                     || preview == null
                     || !(preview.reference() instanceof ProviderReference.Visible reference)
                     || !reference.kind().equals(item.kind().value())
-                    || !reference.origin().provider().equals(item.sourceTool())
-                    || !reference
-                            .origin()
-                            .sourceKey()
-                            .equals(item.connectionId().toString())) continue;
+                    || !reference.origin().provider().equals(item.sourceTool())) continue;
             result.put(item.itemId(), preview);
         }
         return result;
@@ -66,6 +62,10 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
         return Feature.FILES;
     }
 
+    /**
+     * The preview of each item, as a connection reads it that gives the account the kind of the item. The grant of one
+     * connection never shows what another connection knows.
+     */
     Map<Long, Preview> readIds(long workspaceId, long accountId, List<Long> ids, boolean currentOnly) {
         if (ids.isEmpty()) return Map.of();
         var rows = queries.references(workspaceId, ids, ScmItemAccess.KINDS);
@@ -74,13 +74,13 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
         var allowed = access.features(workspaceId, accountId);
         var result = new HashMap<Long, Preview>();
         for (var row : rows) {
+            if (result.containsKey(row.getId())) continue;
             if (currentOnly && (row.getDeleted() || row.getErased())) continue;
             var kind = new ItemKind(row.getKind());
+            var granted = allowed.getOrDefault(
+                    new RepositoryReadAccess.Source(row.getConnectionId(), row.getRepositoryId()), Set.of());
             // A reader who may read anything in a repository may see its name.
-            var needed = kind.equals(ScmItemEvents.REPOSITORY) ? Feature.ALL : Set.of(feature(kind));
-            if (needed.stream()
-                    .noneMatch(one -> RepositoryReadAccess.permits(allowed, row.getRepositoryId(), Set.of(one))))
-                continue;
+            if (kind.equals(ScmItemEvents.REPOSITORY) ? granted.isEmpty() : !granted.contains(feature(kind))) continue;
             var page = all.onConnection(row.getConnectionId());
             var provider = row.getProviderId();
             var repository = page.repository(provider, row.getRepositoryId(), row.getPath(), row.getRepositoryUrl());
@@ -114,9 +114,7 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
                         ProviderReference.UNAVAILABLE);
             }
             var at = row.getActivityAt();
-            var revision = RepositoryReadAccess.permits(allowed, row.getRepositoryId(), Set.of(Feature.FILES))
-                    ? row.getRevision()
-                    : null;
+            var revision = granted.contains(Feature.FILES) ? row.getRevision() : null;
             if (revision != null && !revision.matches("[0-9a-f]{40}|[0-9a-f]{64}")) revision = null;
             result.put(row.getId(), new Preview(reference, at, revision, at == null ? null : row.getActivityKind()));
         }

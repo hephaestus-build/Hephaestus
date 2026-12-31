@@ -119,7 +119,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         var rows = List.of(row(90, null), row(88, null), row(87, null));
         when(index.page(4, person, withheld.getLast().id(), null, null)).thenReturn(rows);
         when(reader.preview(4, 9, rows.stream().map(Candidate::ref).toList()))
-                .thenReturn(Map.of(90L, preview(7), 88L, preview(8), 87L, preview(7)));
+                .thenReturn(Map.of(90L, preview(7), 87L, preview(7)));
         when(reader.preview(4, 9, List.of(row(90, null).ref(), row(87, null).ref())))
                 .thenReturn(Map.of(90L, preview(7), 87L, preview(7)));
         when(reader.preview(4, 9, List.of(row(87, null).ref()))).thenReturn(Map.of(87L, preview(7)));
@@ -134,7 +134,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         var rest = rows.subList(1, 3);
         when(index.page(4, person, 90, null, null)).thenReturn(rest);
         when(reader.preview(4, 9, rest.stream().map(Candidate::ref).toList()))
-                .thenReturn(Map.of(88L, preview(8), 87L, preview(7)))
+                .thenReturn(Map.of(87L, preview(7)))
                 .thenReturn(Map.of());
         var next = work.list(4, person, null, null, cursor, 1);
         assertThat(next.content()).extracting(AdmittedWorkItemDTO::id).containsExactly("87");

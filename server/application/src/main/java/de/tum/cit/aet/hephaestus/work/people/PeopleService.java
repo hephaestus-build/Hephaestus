@@ -50,6 +50,7 @@ public class PeopleService {
      * @param member whether they are in the workspace. An instance admin can administer a workspace that they are not in,
      *     and sees no place and no work of it
      */
+    @NamedInterface("people")
     public record Reader(long accountId, boolean member, boolean admin) {}
 
     /** What a list of people is narrowed by. A repeated part widens, another part narrows, an absent part does nothing. */
@@ -76,6 +77,7 @@ public class PeopleService {
     }
 
     /** One person with the memberships of their accounts that the reader may see. */
+    @NamedInterface("people")
     public record Listed(PersonDTO person, List<Member> memberships) {}
 
     public CursorPageDTO<PersonDTO> page(

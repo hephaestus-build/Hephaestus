@@ -28,12 +28,15 @@ public final class SlackConsentTestSupport {
             SlackMessageService client, SlackChannelActivation activation, Workspaces workspaces, ObjectMapper mapper) {
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         return new SlackMessageContent(
-                        mock(AgentActions.class),
-                        mock(FeedbackCopyLocations.class),
                         beans.getBeanProvider(SlackMessageService.class),
                         mock(ConversationSlackReplies.class),
                         mock(ConversationSlackMessages.class),
-                        mock(ConversationTurnCompletion.class),
+                        new SlackMessageEnds(
+                                mock(AgentActions.class),
+                                mock(FeedbackCopyLocations.class),
+                                mock(ConversationSlackMessages.class),
+                                mock(ConversationTurnCompletion.class),
+                                mapper),
                         mock(LinkHosts.class),
                         mapper,
                         workspaces,
