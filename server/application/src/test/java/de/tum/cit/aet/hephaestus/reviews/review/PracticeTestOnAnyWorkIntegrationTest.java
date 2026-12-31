@@ -534,11 +534,20 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
 
     @ParameterizedTest
     @EnumSource(Kind.class)
-    void shouldShowOnlyTheOutcomeToAnAdminWhoCannotOpenTheWorkAnyMore(Kind kind, @Autowired PracticeTrialService trials)
-            throws Exception {
+    void shouldShowOnlyTheOutcomeToAnAdminWhoCannotOpenTheWorkAnyMore(
+            Kind kind, @Autowired PracticeTrialService trials, @Autowired ReviewStepsService steps) throws Exception {
         var tried = tried(kind);
         var trial = start(tried);
         assertTried(trial);
+        long ws = tried.workspace();
+        var job = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM review_job WHERE workspace_id=? AND review_id=?", UUID.class, ws, trial));
+        var step = ReviewStepFixtures.store(
+                ws, job, "read", ReviewStepView.State.SUCCEEDED, "{\"answer\":\"%s\"}".formatted(WORDS));
+        assertThat(Objects.requireNonNull(asAdmin(tried, () -> steps.one(ws, trial, step, tried.admin())))
+                        .call()
+                        .contentState())
+                .isEqualTo(ContentState.KEPT);
         var saved = save(tried);
         var before = read(tried, trial);
         assertThat(Objects.requireNonNull(before.outcome()).summary()).isNotEmpty();
@@ -550,6 +559,10 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                 .opens(eq(tried.workspace()), any(), eq(tried.item().itemId()));
 
         assertDetailWithheld(tried, before, trials);
+        // A step of the trial quotes the work, so it closes with the work.
+        var closed = Objects.requireNonNull(asAdmin(tried, () -> steps.one(ws, trial, step, tried.admin())));
+        assertThat(closed.call().contentState()).isEqualTo(ContentState.HIDDEN);
+        assertThat(closed.answer()).isNull();
         // The case stays for tests, without the words and the address of the work.
         assertThat(cases.list(PersonActFixture.self(tried.admin()), tried.workspace(), null, 10)
                         .content())
