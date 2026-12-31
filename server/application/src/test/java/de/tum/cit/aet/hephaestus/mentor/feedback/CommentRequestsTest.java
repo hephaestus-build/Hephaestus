@@ -68,7 +68,7 @@ class CommentRequestsTest extends BaseUnitTest {
         ended(did);
         when(sends.unanswered(11L, 22L, "44")).thenReturn(true);
 
-        requests.ended(11L, review);
+        requests.on(new CommentRequest.Ended(11L, review));
 
         verify(plans).asked(eq(11L), eq(22L), eq("asked:GITLAB:44"), eq("44"), contains("has no answer"), eq(false));
         verifyNoInteractions(work);
@@ -78,7 +78,7 @@ class CommentRequestsTest extends BaseUnitTest {
     void shouldTellNothingWhenTheWorkSessionAnsweredTheCommentAlready() {
         ended(Did.REVIEWED);
 
-        requests.ended(11L, review);
+        requests.on(new CommentRequest.Ended(11L, review));
 
         verify(plans, never()).asked(anyLong(), anyLong(), any(), any(), any(), anyBoolean());
         verifyNoInteractions(work);
@@ -87,7 +87,7 @@ class CommentRequestsTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(NotStarted.class)
     void shouldAnswerInTheNameOfTheWorkSessionWhyNoReviewStarted(NotStarted reason) {
-        requests.notStarted(11L, 22L, command(IntegrationKind.GITLAB), reason);
+        requests.on(new CommentRequest.NotReviewed(11L, 22L, command(IntegrationKind.GITLAB), reason));
 
         assertThat(said("asked:GITLAB:44"))
                 .startsWith("Hephaestus did not start a review: ")
@@ -97,7 +97,8 @@ class CommentRequestsTest extends BaseUnitTest {
 
     @Test
     void shouldNameNobodysChoiceWhenAiIsNotAvailable() {
-        requests.notStarted(11L, 22L, command(IntegrationKind.GITLAB), NotStarted.AI_UNAVAILABLE);
+        requests.on(
+                new CommentRequest.NotReviewed(11L, 22L, command(IntegrationKind.GITLAB), NotStarted.AI_UNAVAILABLE));
 
         assertThat(said("asked:GITLAB:44"))
                 .isEqualTo("Hephaestus did not start a review: an AI review is not available for this merge request"
@@ -111,7 +112,7 @@ class CommentRequestsTest extends BaseUnitTest {
         when(origins.origin(11L, 22L)).thenReturn(new ItemOrigins.Origin("draw.sheet", "DRAW"));
         when(words.name("DRAW", "draw.sheet")).thenReturn(new ItemOrigins.Name("sheet", "sheets"));
 
-        requests.notStarted(11L, 22L, command(tool), NotStarted.NOT_ALLOWED);
+        requests.on(new CommentRequest.NotReviewed(11L, 22L, command(tool), NotStarted.NOT_ALLOWED));
 
         assertThat(said("asked:DRAW:44"))
                 .isEqualTo("Hephaestus did not start a review: only the author or an assignee of this sheet, or a"
@@ -125,7 +126,8 @@ class CommentRequestsTest extends BaseUnitTest {
                 .thenReturn(new Answer.Refused<>(
                         Answer.Reason.NOT_ALLOWED, 7L, List.of(), "Hephaestus cannot read the work now"));
 
-        requests.notStarted(11L, 22L, command(IntegrationKind.GITLAB), NotStarted.WORK_UNREADABLE);
+        requests.on(
+                new CommentRequest.NotReviewed(11L, 22L, command(IntegrationKind.GITLAB), NotStarted.WORK_UNREADABLE));
 
         verify(plans).unanswered(11L, 22L, "asked:GITLAB:44", "44", "Hephaestus cannot read the work now");
     }

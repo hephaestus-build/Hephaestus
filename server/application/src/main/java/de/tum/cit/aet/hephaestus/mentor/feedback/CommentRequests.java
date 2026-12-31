@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class CommentRequests {
+class CommentRequests {
     private final FeedbackReviews reviews;
     private final ItemPlans plans;
     private final ItemSends sends;
@@ -42,9 +43,18 @@ public class CommentRequests {
     private final ItemOrigins.References words;
     private final OwnerScope owners;
 
-    /** The review ended. When a comment requested it and has no answer yet, the work session learns that one is due. */
+    @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
-    public void ended(long workspaceId, UUID reviewId) {
+    public void on(CommentRequest request) {
+        switch (request) {
+            case CommentRequest.Ended ended -> ended(ended.workspaceId(), ended.reviewId());
+            case CommentRequest.NotReviewed none ->
+                notStarted(none.workspaceId(), none.itemId(), none.command(), none.reason());
+        }
+    }
+
+    /** The review ended. When a comment requested it and has no answer yet, the work session learns that one is due. */
+    private void ended(long workspaceId, UUID reviewId) {
         var ended = reviews.endedForComment(workspaceId, reviewId).orElse(null);
         if (ended == null) return;
         owners.keepWorkspaceJob(workspaceId);
@@ -66,8 +76,7 @@ public class CommentRequests {
     }
 
     /** The comment started no review. A comment that is delivered twice gets one answer, because its id is the key. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void notStarted(long workspaceId, long itemId, CommentAnswer command, NotStarted reason) {
+    private void notStarted(long workspaceId, long itemId, CommentAnswer command, NotStarted reason) {
         owners.keepWorkspaceJob(workspaceId);
         String tool = command.kind().name();
         String comment = Long.toString(command.commentId());

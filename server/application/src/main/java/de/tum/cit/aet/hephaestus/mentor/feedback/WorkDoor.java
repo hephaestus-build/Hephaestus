@@ -129,11 +129,6 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                 .toList();
     }
 
-    /** Whether a session can write on the work at all. */
-    boolean reaches(long workspaceId, long itemId) {
-        return actions.address(workspaceId, itemId).isPresent();
-    }
-
     @Override
     public void refresh(long workspaceId, long itemId) {
         points.refresh(workspaceId, open(plans.picture(workspaceId, itemId)));

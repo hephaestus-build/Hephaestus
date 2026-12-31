@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.mentor.together.Entry;
@@ -46,10 +47,9 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
     private final Removals removals;
     private final ReviewProducerPin producers;
     private final FeedbackOutcomes outcomes;
-    private final CommentRequests requests;
     private final FeedbackReviews reviews;
     private final ItemPlans plans;
-    private final WorkDoor door;
+    private final DeclaredActions actions;
     private final ApplicationEventPublisher events;
 
     /**
@@ -140,10 +140,10 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
                 ReviewFeedbackAudience.WORK,
                 null,
                 end.workNotWritten() ? SilenceReason.NOT_WRITTEN : silence(end).onWork(),
-                item != null && door.reaches(workspace, item));
+                item != null && actions.address(workspace, item).isPresent());
         if (item == null) return;
         plans.reviewEnded(workspace, item, FeedbackDecisions.ended(review));
-        requests.ended(workspace, review);
+        events.publishEvent(new CommentRequest.Ended(workspace, review));
     }
 
     /** @param waits whether a session still decides what this audience is told */
@@ -174,7 +174,7 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
     /** There is no record, because there is no review. The plan of the work keeps the request and its answer. */
     @Override
     public void notStarted(long workspaceId, long itemId, ReviewRequest.CommentAnswer command, NotStarted reason) {
-        requests.notStarted(workspaceId, itemId, command, reason);
+        events.publishEvent(new CommentRequest.NotReviewed(workspaceId, itemId, command, reason));
     }
 
     /**
