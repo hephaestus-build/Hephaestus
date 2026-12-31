@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { WORK_ITEM_ID } from "@/areas/work/items/work-item-id";
+import { outlineFilterSchema } from "@/areas/work/outline/outline-filter";
 import { choices } from "@/areas/work/work-address";
 
 import {
@@ -150,6 +151,8 @@ export const workSearchSchema = workspaceActivityFilterSchema.extend({
 	place: choices,
 	// Only the workspace's view narrows to a person.
 	person: choices,
+	// The filters of one tool. They leave the address with the tool: `filterLink`.
+	...outlineFilterSchema.shape,
 	// An invalid source must fail the route's connection lookup. Absence would widen the read.
 	source: z.coerce.string().min(1).max(128).optional().catch(""),
 	...detailStackSchema(WORKSPACE_WORK_LEVEL_KINDS).shape,
