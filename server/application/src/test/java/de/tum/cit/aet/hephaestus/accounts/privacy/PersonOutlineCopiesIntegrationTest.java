@@ -323,8 +323,8 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         document.setBodyMarkdown(COPIED_WORDS);
         document.setCollaboratorSubjects(List.of());
         documents.saveAndFlush(document);
-        long itemId = Objects.requireNonNull(
-                PostgreSQLTestContainer.ownerJdbc().queryForObject("""
+        long itemId = Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject("""
                 WITH added AS (
                     INSERT INTO item (workspace_id,kind,source_id,source_tool) VALUES (?,'docs.document',?,'OUTLINE')
                     RETURNING id,workspace_id,source_tool)
@@ -853,8 +853,8 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         }
         document.setCollaboratorSubjects(List.of(subject));
         documents.saveAndFlush(document);
-        long itemId = Objects.requireNonNull(
-                PostgreSQLTestContainer.ownerJdbc().queryForObject("""
+        long itemId = Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject("""
                 WITH added AS (
                     INSERT INTO item (workspace_id,kind,source_id,source_tool) VALUES (?,'docs.document',?,'OUTLINE')
                     RETURNING id,workspace_id,source_tool)

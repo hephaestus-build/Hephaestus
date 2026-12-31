@@ -231,7 +231,8 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     }
 
     private long importWithEvidence(long workspaceId, long connectionId, long repositoryId) {
-        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc().queryForObject("""
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject("""
             WITH root AS (
                 INSERT INTO item(workspace_id,source_tool,kind,source_id)
                 VALUES (?,'GITHUB','scm.repository',?) RETURNING workspace_id,id,source_id
