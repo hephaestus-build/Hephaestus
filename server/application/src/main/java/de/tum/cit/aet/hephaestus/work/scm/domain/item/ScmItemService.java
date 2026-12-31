@@ -503,16 +503,6 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         return tree.files(reviewed.key(), ScmVersion.reviewedHead(pinned.version()));
     }
 
-    /**
-     * The files at {@code commit}, which a saved case was made with, also after its work got newer commits. The caller
-     * has checked the access to the case. It fetches nothing: a commit that the mirror no longer holds cannot be read.
-     */
-    public SourceOperations.Files savedFiles(ItemRef item, String commit) {
-        var key = transactions.read(
-                () -> workCapture.reviewedRepository(pinItem(item, null), null).key());
-        return tree.files(key, commit);
-    }
-
     /** Reads only the current pinned diff that this server's mirror already holds. */
     public CaptureContribution captureChange(ItemSnapshot pinned, CaptureRequest request) {
         if (!ScmWorkCapture.retains(pinned.item().kind())

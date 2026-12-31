@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProgress;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSavedFiles;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
@@ -75,8 +76,9 @@ class GitHubSourceReaderTest extends BaseUnitTest {
             List.of("Issues that GitHub links to this change and that Hephaestus has not read"),
             List.of());
     private final GitHubClosingInventory inventory = mock();
+    private final ScmSavedFiles savedFiles = mock();
     private final GitHubSourceReader reader = new GitHubSourceReader(
-            activity, identities, people, mapper, items, inventory, new ChangeSections(items, mapper));
+            activity, identities, people, mapper, items, savedFiles, inventory, new ChangeSections(items, mapper));
 
     @Test
     void refusesOtherWorkspacesAndUnprovenAudiencesBeforeLookingUpTheItem() {
@@ -100,7 +102,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 ScmVersion.pullRequest("a".repeat(40), head, "Title", null).value(), null);
         var tree = new SourceOperations.Tree(RepositoryTreeContentSource.KIND, head);
         SourceOperations.Files saved = mock();
-        when(items.savedFiles(item, head)).thenReturn(saved);
+        when(savedFiles.at(item, head)).thenReturn(saved);
 
         assertThat(reader.files(
                         new SourceOperations.Access(1, 7, "calibration", "1", 1, "OPERATIONAL"),
