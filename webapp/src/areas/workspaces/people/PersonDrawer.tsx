@@ -7,7 +7,7 @@ import { DrawerBody } from "@/components/ui/drawer";
 import { personLevel } from "@/integrations/levels/level-kinds";
 import { LevelActions } from "@/integrations/levels/LevelActions";
 import { PersonLevelHeader } from "@/integrations/levels/PersonLevelHeader";
-import type { PeoplePlace } from "@/integrations/places/people";
+import type { Structure } from "@/integrations/people/structure";
 import { useFocusedShortcut } from "@/lib/keyboard-shortcuts";
 import type { LoadState } from "@/lib/panel-state";
 import { searchFor } from "./people-address";
@@ -20,7 +20,7 @@ export function PersonDrawer({
 	person,
 	path,
 	nested,
-	places,
+	structures,
 	selected,
 	state,
 	workLink,
@@ -32,8 +32,8 @@ export function PersonDrawer({
 	person?: DirectoryEntry;
 	path: LevelPath;
 	nested: boolean;
-	places: PeoplePlace[];
-	selected?: PeoplePlace;
+	structures: Structure[];
+	selected?: Structure;
 	state?: LoadState;
 	access?: ReactNode;
 	workLink?: ReactElement;
@@ -97,7 +97,7 @@ export function PersonDrawer({
 			/>
 			<DrawerBody className="space-y-4 pt-2">
 				{access}
-				<PersonProfile person={person} places={places} selected={selected} />
+				<PersonProfile person={person} structures={structures} selected={selected} />
 			</DrawerBody>
 		</div>
 	);

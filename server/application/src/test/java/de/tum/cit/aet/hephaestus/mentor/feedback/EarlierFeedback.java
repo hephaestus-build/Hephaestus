@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -116,7 +117,10 @@ public final class EarlierFeedback {
                         .path(input.path())
                         .startLine(input.startLine())
                         .endLine(input.endLine())
-                        .side(input.side())
+                        .side(
+                                input.side() == null
+                                        ? null
+                                        : CitationSide.valueOf(input.side().name()))
                         .state(reason == null ? FeedbackCopyState.PLANNED : FeedbackCopyState.WITHHELD)
                         .stopReason(reason)
                         .writeKey(input.writeKey())

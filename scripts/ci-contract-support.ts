@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { glob, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { glob, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -390,7 +390,20 @@ export async function runStep(
 	readonly outputs: Record<string, string>;
 	readonly diagnosis: string;
 }> {
-	const outputFile = path.join(await mkdtemp(path.join(tmpdir(), "ci-contract-")), "output");
+	const directory = await mkdtemp(path.join(tmpdir(), "ci-contract-"));
+	try {
+		return await runStepIn(directory, shell, environment);
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+}
+
+async function runStepIn(
+	directory: string,
+	shell: string,
+	environment: Record<string, string>,
+): ReturnType<typeof runStep> {
+	const outputFile = path.join(directory, "output");
 	await writeFile(outputFile, "");
 	const run = spawnSync("bash", ["--noprofile", "--norc", "-e", "-c", shell], {
 		encoding: "utf8",

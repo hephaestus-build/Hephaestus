@@ -51,7 +51,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryExcludedFromWorksp
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeFilter;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
@@ -162,7 +162,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     private RepositoryToMonitorRepository monitorRows;
 
     @Autowired
-    private RepositoryMonitorQuery monitorQuery;
+    private RepositoryMonitors monitorQuery;
 
     @Autowired
     private SqlStatementCounter statements;
@@ -287,8 +287,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 holder.getId(),
                 repository);
         long item = number("""
-                INSERT INTO item(workspace_id, connection_id, source_tool, kind, parent_id, source_id, created_at)
-                SELECT workspace_id, connection_id, source_tool, 'scm.issue', id, ?, now()
+                INSERT INTO item(workspace_id, source_tool, kind, parent_id, source_id, created_at)
+                SELECT workspace_id, source_tool, 'scm.issue', id, ?, now()
                 FROM item WHERE workspace_id = ? AND id = ? RETURNING id
                 """, issueId, holder.getId(), parent);
         jdbc.update(
@@ -649,8 +649,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     void shouldRemoveLiveWorkBelowARemovedItemWhenTheWorkspaceHasNoActivity() {
         long item = heldIn(workspace, PRIVATE_ID, 91L);
         long below = number("""
-                INSERT INTO item(workspace_id, connection_id, source_tool, kind, parent_id, source_id, created_at)
-                SELECT workspace_id, connection_id, source_tool, 'scm.pull_request_review', id, 92, now()
+                INSERT INTO item(workspace_id, source_tool, kind, parent_id, source_id, created_at)
+                SELECT workspace_id, source_tool, 'scm.pull_request_review', id, 92, now()
                 FROM item WHERE workspace_id = ? AND id = ? RETURNING id
                 """, workspace.getId(), item);
         jdbc.update(

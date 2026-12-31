@@ -43,6 +43,7 @@ final class PersonErasureAllStoresFixture {
             "calibration_file",
             "captured_work",
             "captured_version",
+            "slack_channel_member",
             "board_feedback",
             "feedback_plan",
             "send_intent",
@@ -274,6 +275,28 @@ final class PersonErasureAllStoresFixture {
                 CANARY);
         long connection = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM connection WHERE workspace_id=? AND kind='SLACK'", Long.class, workspace));
+        row(
+                "slack_monitored_channel",
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "slack_team_id",
+                "T1",
+                "slack_channel_id",
+                "C2");
+        row(
+                "slack_channel_member",
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "slack_team_id",
+                "T1",
+                "slack_channel_id",
+                "C2",
+                "slack_user_id",
+                "UTARGET");
         row(
                 "slack_personal_context_grant",
                 "workspace_id",

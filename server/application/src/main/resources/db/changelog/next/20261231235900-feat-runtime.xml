@@ -35,10 +35,6 @@ BEGIN
         UNION ALL SELECT 'feedback', count(*) FROM public.feedback
         WHERE review_id IN (SELECT id FROM gone_review) OR item_id IN (SELECT id FROM gone_item)
         UNION ALL SELECT 'text_source', count(*) FROM public.text_source WHERE result_id IN (SELECT id FROM gone_result)
-        UNION ALL SELECT 'practice_advice', count(*) FROM public.practice_advice
-        WHERE practice_id IN (SELECT id FROM gone_practice)
-        UNION ALL SELECT 'practice_advice_source', count(*) FROM public.practice_advice_source
-        WHERE result_id IN (SELECT id FROM gone_result)
         UNION ALL SELECT 'board_feedback', count(*) FROM public.board_feedback
         WHERE review_id IN (SELECT id FROM gone_review)
         UNION ALL SELECT 'board_feedback_source', count(*) FROM public.board_feedback_source
@@ -61,8 +57,6 @@ BEGIN
           AND (run_id IN (SELECT id FROM gone_run) OR handed_off_run_id IN (SELECT id FROM gone_run))
         UNION ALL SELECT 'review_practice', count(*) FROM public.review_practice
         WHERE review_id NOT IN (SELECT id FROM gone_review) AND practice_id IN (SELECT id FROM gone_practice)
-        UNION ALL SELECT 'review_job_script_run', count(*) FROM public.review_job_script_run
-        WHERE job_id NOT IN (SELECT id FROM gone_job) AND practice_id IN (SELECT id FROM gone_practice)
         UNION ALL SELECT 'review_item', count(*) FROM public.review_item
         WHERE review_id NOT IN (SELECT id FROM gone_review)
           AND (item_id IN (SELECT id FROM gone_item) OR practice_id IN (SELECT id FROM gone_practice)

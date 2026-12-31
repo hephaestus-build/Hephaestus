@@ -47,7 +47,7 @@ class DerivedResultEraserOrderTest {
     private final ResultRepository results = mock(ResultRepository.class);
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
     private final ReviewTermination termination = mock(ReviewTermination.class);
-    private final ReviewCopies copies = mock(ReviewCopies.class);
+    private final ReviewCopyCleanup copies = mock(ReviewCopyCleanup.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final List<Object> events = new ArrayList<>();
     private final DerivedResultEraser eraser = new DerivedResultEraser(

@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -78,6 +79,9 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private IdentityRepository identities;
 
     @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
     private ConnectionRepository connections;
 
     @Autowired
@@ -99,6 +103,9 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldShowTheDocumentAndCaptureItsTextOnlyForTheListedReader() {
         var user = persistUser("testuser");
         var workspace = createWorkspace("outline-work", "Outline work", "outline-work", AccountType.ORG, user);
+        // A review reads no work while the workspace has its practices off.
+        workspace.getFeatures().setPracticesEnabled(true);
+        workspaces.saveAndFlush(workspace);
         var peer = persistUser("mentor");
         ensureMembership(workspace, peer, Membership.WorkspaceRole.MEMBER);
         var connection = OutlineTestFixtures.connection(connections, workspace);

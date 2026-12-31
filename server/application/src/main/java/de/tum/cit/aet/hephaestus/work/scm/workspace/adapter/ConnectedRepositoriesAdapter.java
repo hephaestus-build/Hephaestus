@@ -7,10 +7,8 @@ import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.contract.SelectedRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.InstalledRepositories;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery.MonitoredRepository;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -28,14 +26,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 public class ConnectedRepositoriesAdapter implements ConnectedRepositories {
-    private final RepositoryMonitorSources sources;
-    private final RepositoryMonitorQuery monitors;
+    private final RepositoryMonitors monitors;
     private final WorkspaceScopeFilter scopeFilter;
     private final OrganizationService organizations;
     private final InstalledRepositories installed;
     private final WorkspaceSummaryQuery workspaces;
     private final WorkspaceSyncStates states;
-    private final RepositoryMonitorCommands commands;
 
     @Override
     public boolean isExcluded(String nameWithOwner, @Nullable Long nativeId) {
@@ -44,18 +40,25 @@ public class ConnectedRepositoriesAdapter implements ConnectedRepositories {
 
     @Override
     public Set<Long> followedIds(long workspaceId, long connectionId) {
-        return sources.monitoredNativeIds(workspaceId, connectionId);
+        return monitors.ofSource(workspaceId, connectionId).stream()
+                .map(RepositoryMonitor::nativeId)
+                .collect(Collectors.toSet());
     }
 
     @Override
     public List<String> names(long workspaceId, long connectionId, Set<Long> ids) {
-        return sources.monitoredNames(workspaceId, connectionId, ids);
+        return monitors.ofSource(workspaceId, connectionId).stream()
+                .filter(monitor -> ids.contains(monitor.nativeId()))
+                .map(RepositoryMonitor::path)
+                .sorted()
+                .toList();
     }
 
     @Override
     public Set<Long> reachableIds(long workspaceId, long connectionId) {
-        return monitors.available(workspaceId, connectionId).stream()
-                .map(MonitoredRepository::nativeId)
+        return monitors.ofSource(workspaceId, connectionId).stream()
+                .filter(monitor -> monitor.unavailableSince() == null)
+                .map(RepositoryMonitor::nativeId)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
@@ -88,6 +91,6 @@ public class ConnectedRepositoriesAdapter implements ConnectedRepositories {
         var _ = workspaces.findStateForUpdate(workspaceId).orElseThrow();
         states.select(workspaceId, connectionId, selection);
         first.forEach(repository ->
-                commands.add(workspaceId, connectionId, repository.nameWithOwner(), repository.nativeId()));
+                monitors.add(workspaceId, connectionId, repository.nameWithOwner(), repository.nativeId()));
     }
 }

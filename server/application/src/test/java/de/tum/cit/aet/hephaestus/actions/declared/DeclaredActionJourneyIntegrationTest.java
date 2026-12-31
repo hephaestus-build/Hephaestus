@@ -466,6 +466,21 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     @Test
+    void shouldRefuseANewProposalUnderTheKeyOfAForgottenAction() {
+        stamp("gone");
+        run();
+        transaction.executeWithoutResult(_ -> actions.forget(workspaceId, List.of("gone")));
+
+        assertThat(stamp("gone"))
+                .isEqualTo(new Proposed.Refused(
+                        "The key names an action that was forgotten. A new action needs a new key."));
+
+        assertThat(run()).isEmpty();
+        assertThat(actions.find(workspaceId, "gone")).isEmpty();
+        assertThat(tool.writes).hasValue(1);
+    }
+
+    @Test
     void shouldLetAnAdminSwitchAnActionAndResetItWithARecordOfBoth() {
         settings(HttpMethod.PUT, "/QUILLROOM/STAMP_WIDGET", admin, "{\"enabled\":false}")
                 .expectStatus()

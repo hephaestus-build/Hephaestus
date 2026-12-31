@@ -2,7 +2,8 @@
 -- result of migrated history. The block skips the triggers and keys, which need the whole admission of a review.
 SET session_replication_role = replica;
 INSERT INTO membership (workspace_id, account_id) VALUES (9801, 9812) ON CONFLICT DO NOTHING;
-INSERT INTO item (id, workspace_id, kind, source_id) VALUES (9871, 9801, 'scm.pull_request', 71);
+-- No connection reads this item, so it is ended, as the change for connections left it.
+INSERT INTO item (id, workspace_id, kind, source_id, removed_at) VALUES (9871, 9801, 'scm.pull_request', 71, now());
 INSERT INTO practice (id, workspace_id, slug, kind, current_version_id) VALUES (9851, 9801, 'invented', 'scm.pull_request', 9861);
 INSERT INTO practice_version (id, workspace_id, practice_id, number, definition, meaning_key) VALUES (9861, 9801, 9851, 1, '{"about":"AUTHOR","criteria":"Invented."}', 9861),
     (9862, 9801, 9851, 2, '{"criteria":"Nobody recorded a role."}', 9862);

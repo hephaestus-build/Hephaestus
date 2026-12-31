@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.integrations.slack.preferences;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.ConnectionChannelService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentGate;
@@ -18,14 +20,28 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
 class SlackOptOuts {
+    private final ConnectionChannelService channels;
     private final MessageTeams teams;
     private final SlackParticipantConsentRepository consents;
     private final SlackParticipantConsentGate gate;
     private final SlackConversationIdentityResolver identities;
 
     @Transactional(readOnly = true)
+    public List<SlackOptOutDTO> list(long workspaceId, long connectionId) {
+        channels.requireSlackConnection(workspaceId, connectionId);
+        return list(
+                workspaceId,
+                teams.findActive(workspaceId)
+                        .filter(team -> team.connection().connectionId() == connectionId)
+                        .orElse(null));
+    }
+
+    @Transactional(readOnly = true)
     public List<SlackOptOutDTO> list(long workspaceId) {
-        var active = teams.findActive(workspaceId).orElse(null);
+        return list(workspaceId, teams.findActive(workspaceId).orElse(null));
+    }
+
+    private List<SlackOptOutDTO> list(long workspaceId, @Nullable MessageTeam active) {
         if (active == null || active.teamId().isBlank()) return List.of();
         String team = active.teamId();
         return consents

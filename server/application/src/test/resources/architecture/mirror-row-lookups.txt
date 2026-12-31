@@ -9,10 +9,10 @@ work.activity.overview.OpenWorkService#requestedTeams -> WorkItemQueryRepository
 work.activity.overview.OpenWorkService#reviewers -> WorkItemQueryRepository#findRequestedReviewers | HELD the pull requests come from a query over the workspace's readable repositories
 work.activity.overview.OpenWorkService#reviewers -> WorkItemQueryRepository#findStandingReviews | HELD the pull requests come from a query over the workspace's readable repositories
 work.scm.activity.ActivityScmFactsAdapter#organizationTeams -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD the caller passes the organization of the workspace's own team scope
-work.scm.context.IssueDetailSource#describe -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the conversation query over the workspace returned the work
-work.scm.context.IssueDetailSource#describe -> IssueRepository#countChildrenByParentIssueId | HELD the conversation query over the workspace returned the work
-work.scm.context.MergeReadinessContentSource#describe -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the conversation query over the workspace returned the work
-work.scm.context.MergeReadinessContentSource#describe -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the conversation query over the workspace returned the work
+work.scm.context.SharedToolOwnWork#detail -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the conversation query over the workspace returned the work
+work.scm.context.SharedToolOwnWork#subIssuesCompleted -> IssueRepository#countChildrenByParentIssueId | HELD the conversation query over the workspace returned the work
+work.scm.context.SharedToolOwnWork#comments -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the conversation query over the workspace returned the work
+work.scm.context.SharedToolOwnWork#latestReviews -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the conversation query over the workspace returned the work
 work.integrations.github.GitHubActivity#current -> IssueRepository#findByIdWithRepository | HELD the indexed issue belongs to the repository admitted for this reader
 work.integrations.github.GitHubActivity#current -> PullRequestRepository#findById | HELD the indexed pull request belongs to the repository admitted for this reader
 work.integrations.github.GitHubActivity#current -> PullRequestReviewRepository#findById | HELD the review id comes from the admitted item on the same connection
@@ -96,12 +96,6 @@ work.scm.domain.item.IssueEvidenceVersion#of -> IssueRepository#countChildrenByP
 work.scm.domain.item.IssueEvidenceVersion#of -> IssueRepository#findByIdWithRepository | HELD the version is of an item that the source access admitted
 work.scm.domain.item.IssueEvidenceVersion#reviewedComments -> IssueCommentRepository#findStoredByIssueId | HELD the version is of an item that the source access admitted
 work.scm.domain.item.PullRequestChecksSource#checks -> PullRequestRepository#findById | HELD the source id comes from an item of the workspace
-work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#diffAuthors | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#diffContributors | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#issueCommentAuthors | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#reviewAuthors | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#reviewCommentAuthors | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#threadResolvers | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.item.ScmItemEventRecorder#claim -> RepositoryRepository#claimForIndex | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
 work.scm.domain.item.ScmItemEventRecorder#claim -> RepositoryRepository#findById | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
 work.scm.domain.item.ScmItemEventRecorder#onDeleted -> IssueRepository#findByIdWithRepository | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
@@ -165,7 +159,7 @@ work.scm.workspace.UnusedRepositories#deleteIfUnused -> RepositoryRepository#fin
 work.scm.workspace.UnusedRepositories#deleteIfUnused -> RepositoryRepository#isIndexedByAnyWorkspace | HELD the caller names a repository that its workspace monitored or kept indexed; a row that another workspace uses stays
 work.scm.workspace.UnusedRepositories#lockForRemoval -> RepositoryRepository#acquireRemovalLock | HELD the caller names a repository that its workspace monitored or kept indexed, or that a provider event names; it takes only a lock
 work.scm.workspace.adapter.ItemReadersAdapter#undivided -> RepositoryRepository#findMonitorCandidates | HELD the workspace items name the repositories
-work.scm.workspace.adapter.RepositoryReadAccessAdapter#confirm -> RepositoryCollaboratorRepository#findReadByAll | HELD the repositories come from the monitors of the workspace
+work.scm.workspace.adapter.SharedToolRepositoryAccess#readByEveryCollaborator -> RepositoryCollaboratorRepository#findReadByAll | HELD the repositories come from the monitors of the workspace
 work.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter#removeStoppedProjectAgain -> RepositoryRepository#findById | NO_REQUEST the recovery after a restore replays a removal that the privacy journal recorded
 work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#desiredRoles -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#grantedUsers -> OrganizationMembershipRepository#findByOrganizationId | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it

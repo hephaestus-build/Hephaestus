@@ -69,7 +69,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLab
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
@@ -166,7 +166,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ActiveConnections sourceConnections;
 
     @Autowired
-    private RepositoryMonitorCommands repositoryMonitors;
+    private RepositoryMonitors repositoryMonitors;
 
     @Autowired
     private RepositoryToMonitorRepository repositoryToMonitorRepository;

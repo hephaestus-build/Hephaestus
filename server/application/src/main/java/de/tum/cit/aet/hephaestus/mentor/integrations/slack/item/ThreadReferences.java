@@ -52,6 +52,11 @@ public class ThreadReferences implements ItemReferenceSource.Live {
         return () -> recheck(workspaceId, items, candidates, live);
     }
 
+    /** For threads that the reader's proof already covers. */
+    Map<Long, Preview> admitted(long workspaceId, Collection<ItemRef> items, ChannelReaders.Batch live) {
+        return recheck(workspaceId, items, whole(workspaceId, items), live);
+    }
+
     private Map<Long, Preview> recheck(
             long workspaceId,
             Collection<ItemRef> items,

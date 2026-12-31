@@ -10,7 +10,7 @@ const meta = preview.meta({
 	component: PersonPage,
 	tags: ["page"],
 	parameters: { layout: "fullscreen", router: { initialUrl: "/w/atlas/people/member-1" } },
-	args: { person: atlas.people[0], places: atlas.places, onBack: fn() },
+	args: { person: atlas.people[0], structures: atlas.structures, onBack: fn() },
 	render: (args) => (
 		<ShellExample
 			account={{ name: "Amara Okafor", username: "amara" }}
@@ -52,7 +52,7 @@ export const OneOrganization = meta.story({
 });
 
 export const Empty = meta.story({
-	args: { person: emptyPerson, places: [] },
+	args: { person: emptyPerson, structures: [] },
 	play: async ({ canvas, args, userEvent }) => {
 		await expect(canvas.getByText("No connected accounts")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Back to People" }));

@@ -31,8 +31,8 @@ import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation"
 import { usePasskeySignIn } from "@/areas/accounts/hooks/use-passkey-sign-in";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
 import { passkeysSupported } from "@/areas/accounts/lib/passkey-support";
-import { useConversationUnread } from "@/areas/mentor/hooks/use-conversation-unread";
-import { prefillConversationDraft } from "@/areas/mentor/lib/composer-drafts";
+import { useConversationUnread } from "@/areas/mentoring/hooks/use-conversation-unread";
+import { prefillConversationDraft } from "@/areas/mentoring/lib/composer-drafts";
 import { usePublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
 import { useWaitingProductFeedback } from "@/areas/operations/hooks/use-waiting-product-feedback";
 import type { ProductFeedbackComposerView } from "@/areas/operations/product-feedback/ProductFeedbackDialog";

@@ -42,23 +42,26 @@ public class SlackChannelJoinNoticeHandler {
     private final MessageTeams teams;
     private final SlackInteractiveReplyAdapter replies;
     private final SlackChannelConsentService consentService;
+    private final SlackChannelMemberService members;
 
     public SlackChannelJoinNoticeHandler(
             SlackChannelConsentGate consentGate,
             SlackParticipantConsentGate participantConsentGate,
             MessageTeams teams,
             SlackInteractiveReplyAdapter replies,
-            SlackChannelConsentService consentService) {
+            SlackChannelConsentService consentService,
+            SlackChannelMemberService members) {
         this.consentGate = consentGate;
         this.participantConsentGate = participantConsentGate;
         this.teams = teams;
         this.replies = replies;
         this.consentService = consentService;
+        this.members = members;
     }
 
     /**
      * Handle a {@code member_joined_channel} event: post the just-in-time consent notice iff the joiner is a real
-     * member of an actively-ingested channel. Never throws.
+     * member of an actively-ingested channel, and keep the joiner as a member of a channel that was told so.
      *
      * @param teamId        the Slack {@code T…} workspace id from the verified event envelope
      * @param event         the inner {@code member_joined_channel} event ({@code user} = joiner, {@code channel} = channel)
@@ -87,6 +90,8 @@ public class SlackChannelJoinNoticeHandler {
             consentService.register(workspaceId, channelId, null, attempt);
             return;
         }
+
+        members.onJoined(workspaceId, teamId, event);
 
         if (!noticeAllowed) {
             return;
