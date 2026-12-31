@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -65,8 +66,9 @@ class GroupReadsMembershipTest extends BaseUnitTest {
         when(response.field("group.id")).thenReturn(groupId);
         for (String origin : List.of("direct", "inherited", "invited")) {
             ClientResponseField nodes = mock(ClientResponseField.class);
-            doReturn(List.of()).when(nodes).getValue();
-            when(response.field("group." + origin + ".nodes")).thenReturn(nodes);
+            // The reader stops at the first unreadable entry, so it does not always ask for all three.
+            lenient().doReturn(List.of()).when(nodes).getValue();
+            lenient().when(response.field("group." + origin + ".nodes")).thenReturn(nodes);
             lists.put(origin, nodes);
         }
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
