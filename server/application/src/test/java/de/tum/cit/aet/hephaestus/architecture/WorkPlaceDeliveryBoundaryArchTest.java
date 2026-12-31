@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.actions.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.mentoring.board.BoardFeedbackStore;
-import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.BoardFeedbackDoor;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackSendQueue;
