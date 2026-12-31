@@ -42,7 +42,6 @@ public class ReviewLiveQueryService {
     private final WorkReadAccess access;
     private final Practices practices;
     private final FeedbackModeQuery feedbackModes;
-    private final ReviewReaderOutcomes feedbackOutcomes;
 
     /** The read of a review. Each has its own rule on who sees what. */
     public enum Route {
@@ -80,7 +79,7 @@ public class ReviewLiveQueryService {
     @Transactional(readOnly = true, noRollbackFor = EntityNotFoundException.class)
     public ReviewLiveDTO require(Reader reader) {
         var review = find(reader);
-        return review.flatMap(found -> admit(reader, found).map(grant -> project(found, grant, reader.accountId())))
+        return review.flatMap(found -> admit(reader, found).map(grant -> project(found, grant)))
                 .orElseThrow(() ->
                         new EntityNotFoundException("Review", reader.reviewId().toString()));
     }
@@ -143,7 +142,7 @@ public class ReviewLiveQueryService {
         var reader = new Reader(Route.OWN, workspaceId, reviewId, itemId, account);
         return find(reader)
                 .flatMap(review ->
-                        own(reader, review).map(grant -> new OwnState(project(review, grant, account), grant.named())))
+                        own(reader, review).map(grant -> new OwnState(project(review, grant), grant.named())))
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
     }
 
@@ -151,13 +150,10 @@ public class ReviewLiveQueryService {
         return Optional.of(new Grant(scope, Set.of()));
     }
 
-    private ReviewLiveDTO project(Review review, Grant grant, long accountId) {
+    private ReviewLiveDTO project(Review review, Grant grant) {
         var writing = switch (grant.scope()) {
-            case STATUS -> null;
-            case OWN ->
-                review.getFeedbackWriting() == null
-                        ? null
-                        : feedbackOutcomes.forPerson(review.getWorkspaceId(), review.getId(), accountId);
+            // The outcome is about the whole review, so it would tell a person about the feedback of others.
+            case STATUS, OWN -> null;
             case PRACTICES, PRACTICES_AND_COUNTS -> review.getFeedbackWriting();
         };
         return new ReviewLiveDTO(

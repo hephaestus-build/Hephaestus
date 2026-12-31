@@ -41,9 +41,6 @@ final class ErasureOrder {
             new Step(REVIEWS, "calibration_session"),
             // Remove captures while the reviews still identify the copies of the person.
             new Step(REVIEWS, "calibration_capture"),
-            new Step(REVIEWS, "person_evidence_copy"),
-            // After person_evidence_copy, whose step cancels the jobs and deletes the inputs of most attempts.
-            new Step(REVIEWS, "review_attempt_input"),
             // Delete personal targets before Work retires a capture and its shared traces.
             new Step(REVIEWS, "review_target"),
             new Step(WORK, "artifact"),
@@ -95,7 +92,6 @@ final class ErasureOrder {
             new Step(MENTOR, "conversation_turn"),
             new Step(MENTOR, "conversation"),
             new Step(AI, "llm_usage_event"),
-            new Step(AI, "review_job"),
             new Step(WORK, "activity_automation"),
             new Step(MENTOR, "slack_message"),
             new Step(WORK, "activity_event"),

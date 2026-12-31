@@ -21,16 +21,6 @@ public class ReviewJobAssignments {
     private final ReviewSnapshotQuery reviews;
     private final ReviewAssignmentQuery assignments;
 
-    public ReviewSnapshot review(ReviewJob job) {
-        return reviews.find(job.getWorkspaceId(), job.getReviewId())
-                .filter(review -> review.id().equals(job.getReviewId()) && review.workspaceId() == job.getWorkspaceId())
-                .orElseThrow(() -> invalid("The review does not belong to this job's workspace"));
-    }
-
-    public List<ReviewAssignmentSnapshot> load(ReviewJob job) {
-        return load(job.getWorkspaceId(), job.getReviewId(), job.getInput());
-    }
-
     public List<ReviewAssignmentSnapshot> load(long workspaceId, UUID reviewId, ReviewJobInput input) {
         ReviewSnapshot review = reviews.find(workspaceId, reviewId)
                 .orElseThrow(() -> invalid("The review is unavailable in this workspace"));
