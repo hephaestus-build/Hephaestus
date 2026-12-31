@@ -58,7 +58,7 @@ BEGIN
     END IF;
 END $$;
 ]]></sql>
-        <rollback/>
+        <rollback>SELECT 1;</rollback>
     </changeSet>
     <changeSet id="1798604671463-1" author="hephaestus">
         <comment>Pin workflow versions and evidence for each Review. Keep the outcome for each selected target and the receipt for each model call.</comment>
