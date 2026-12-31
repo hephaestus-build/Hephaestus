@@ -248,7 +248,8 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(posts).singleElement().satisfies(post -> {
             assertThat(post.channelId()).isEqualTo(DM);
-            assertThat(post.text()).isEqualTo(ANSWER);
+            // The first answer in a direct message also says that an AI system wrote it.
+            assertThat(post.text()).startsWith(ANSWER + " Hephaestus is an AI system");
         });
         assertThat(session.receipts).containsExactly("confirmed");
     }
@@ -283,7 +284,8 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(posts)
                 .singleElement()
                 .extracting(SlackMessageService.Outgoing::text)
-                .isEqualTo(ANSWER);
+                .asString()
+                .startsWith(ANSWER);
         assertThat(session.receipts).containsExactly("confirmed");
         verifyNothingDeleted();
     }

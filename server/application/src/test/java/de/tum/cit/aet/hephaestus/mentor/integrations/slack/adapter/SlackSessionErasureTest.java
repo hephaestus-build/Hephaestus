@@ -62,7 +62,9 @@ class SlackSessionErasureTest extends BaseUnitTest {
     void shouldRepeatTheErasureWithItsTimeAndLeaveWhatALaterConnectionShowed() {
         var erasedAt = Instant.parse("2026-02-01T00:00:00Z");
         var ref = new WorkspaceConnectionRef(IntegrationKind.SLACK, 42L, "T1", 7L);
-        when(consentEvents.findFirstActiveTime(42L)).thenReturn(Optional.of(FIRST_READ), Optional.of(erasedAt));
+        when(consentEvents.findFirstActiveTime(42L))
+                .thenReturn(Optional.of(FIRST_READ))
+                .thenReturn(Optional.of(erasedAt));
 
         erasure.repeatOutside(ref, erasedAt);
         verify(mentors).forgetTool(42L, "T1", erasedAt);

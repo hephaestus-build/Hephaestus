@@ -248,12 +248,12 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
             return new Finished(new ActionResult.Defer(TOKEN_REFUSED));
         // Only an earlier notice can be older than the edit that asks for this one.
         String oldestTs = attempt.lookFirst() ? notice.postedAfter() : notice.messageTs();
-
+        var shown = notices.shown(attempt, notice);
         return noticePost(
                 attempt,
                 new Destination(notice.channelId(), notice.threadTs(), oldestTs),
-                notices.blocks(notice),
-                notice.text(),
+                shown.blocks(),
+                shown.text(),
                 Set.of());
     }
 
