@@ -204,7 +204,6 @@ class GitLabActivity {
                         active.origin(),
                         Long.toString(active.fencingToken().lifecycleGeneration()),
                         Long.toString(active.fencingToken().credentialGeneration()),
-                        Long.toString(active.version()),
                         merge == null ? null : Boolean.toString(merge.changeAuthors() != null),
                         purpose.name())
                 .value();

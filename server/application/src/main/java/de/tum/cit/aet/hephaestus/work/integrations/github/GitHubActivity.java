@@ -199,7 +199,6 @@ public class GitHubActivity {
         String epoch = ScmVersion.ofContentDigest(
                         Long.toString(token.lifecycleGeneration()),
                         Long.toString(token.credentialGeneration()),
-                        Long.toString(active.version()),
                         Long.toString(item.itemId()),
                         Boolean.toString(changeAuthors != null),
                         pin.version().value())

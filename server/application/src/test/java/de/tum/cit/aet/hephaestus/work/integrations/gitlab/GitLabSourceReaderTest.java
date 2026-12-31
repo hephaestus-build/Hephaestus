@@ -104,10 +104,14 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     }
 
     private void connect(String host, long id, long credential) {
+        connect(host, id, credential, 1);
+    }
+
+    private void connect(String host, long id, long credential, long version) {
         when(connections.findActive(1, 5))
                 .thenReturn(Optional.of(new ActiveConnection(
                         new ConnectionFencingToken(id, IntegrationKind.GITLAB, 1, credential),
-                        1,
+                        version,
                         AuthMode.ACCESS_TOKEN,
                         host,
                         "42",
@@ -198,6 +202,12 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         when(permissions.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(true);
         var original = reader.authorize(calibration, ITEM, version.value()).orElseThrow();
+        // A setting or a problem of the connection does not change who may read.
+        connect(HOST, 5, 1, 2);
+        assertThat(reader.authorize(calibration, ITEM, version.value())
+                        .orElseThrow()
+                        .dependencies())
+                .isEqualTo(original.dependencies());
         connect(HOST, 5, 2);
         assertThat(reader.authorize(calibration, ITEM, version.value())
                         .orElseThrow()
