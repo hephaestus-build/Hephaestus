@@ -98,7 +98,7 @@ class GitLabOwnWorkDetails {
                 jdbc.sql("SELECT u.id,u.login,u.type FROM gitlab.issue_assignee a JOIN \"user\" u ON u.id=a.user_id"
                                 + " WHERE a.issue_id=:issue ORDER BY u.login")
                         .param("issue", issueId)
-                        .query((assignee, row) -> Objects.requireNonNull(person(assignee, "id", "login", "type")))
+                        .query((assignee, row) -> assignee(assignee))
                         .list(),
                 strings(rs, "labels"),
                 rs.getString("milestone"),
@@ -200,7 +200,7 @@ class GitLabOwnWorkDetails {
                 work,
                 rs.getString("description"),
                 rs.getBoolean("discussions_read_whole") && "NONE".equals(rs.getString("discussions_unstored_notes")),
-                work.merged() || "OPEN".equals(work.state()) || head != null ? work.merged() : null,
+                (work.merged() || "OPEN".equals(work.state()) || head != null) ? work.merged() : null,
                 person(rs, "merger_id", "merger", "merger_type"),
                 instant(rs, "last_sync_at"),
                 GitLabGeneralWords.mergeable(status),
@@ -347,5 +347,9 @@ class GitLabOwnWorkDetails {
                 .query((rs, row) -> new AskedReviewer(
                         Objects.requireNonNull(rs.getString("login")), rs.getBoolean("awaited"), rs.getString("state")))
                 .list();
+    }
+
+    private static Person assignee(ResultSet rs) throws SQLException {
+        return Objects.requireNonNull(person(rs, "id", "login", "type"));
     }
 }

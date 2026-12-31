@@ -66,9 +66,11 @@ public class Discussion {
     private @Nullable Instant createdAt;
     private @Nullable Instant updatedAt;
 
-    public Discussion(GitLabWork work) {
-        providerId = work.getProviderId();
-        if (work instanceof MergeRequest parent) mergeRequest = parent;
-        else issue = (GitLabIssue) work;
+    public static Discussion on(GitLabWork work) {
+        var discussion = new Discussion();
+        discussion.providerId = work.getProviderId();
+        if (work instanceof MergeRequest parent) discussion.mergeRequest = parent;
+        else discussion.issue = (GitLabIssue) work;
+        return discussion;
     }
 }

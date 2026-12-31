@@ -279,7 +279,7 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
                 case "locked" -> LOCKED;
                 case "merged" -> MERGED;
                 default -> {
-                    log.warn("Unknown state of a GitLab merge request, taken as open: length={}", word.length());
+                    log.warn("Unknown state of a GitLab merge request, taken as open");
                     yield OPENED;
                 }
             };

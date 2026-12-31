@@ -184,7 +184,7 @@ public class GitLabDiscussionWriter {
                 .find(mergeRequest.getId(), read.nativeId())
                 .or(() -> unnamed(read, mergeRequest))
                 .orElseGet(() -> {
-                    var discussion = new Discussion(mergeRequest);
+                    var discussion = Discussion.on(mergeRequest);
                     discussion.setNativeId(read.nativeId());
                     discussion.setResolved(false);
                     discussion.setCreatedAt(read.notes().getFirst().createdAt());
