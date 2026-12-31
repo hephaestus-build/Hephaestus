@@ -39,6 +39,9 @@ const NAMES: Readonly<Record<string, string>> = {
 	slug: "practice",
 	trialId: "trial",
 	versionId: "draftVersion",
+	"delete_test_case caseId": "caseRef",
+	"set_expected_answer caseId": "caseRef",
+	"set_expected_answer practiceVersion": "practiceVersion",
 	"get_review_call reviewId": "workReview",
 	"list_reviews reviewId": "workReview",
 	"preview_practice_reset slug": "adoptedPractice",
@@ -64,6 +67,13 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	"A position in the caller's own list, which grants no access to a case.": [
 		"list_practice_cases cursor",
 		"list_test_cases cursor",
+		"inspect_calibration cursor",
+		"get_workflow_draft cursor",
+		"get_workflow_graph cursor",
+		"compare_workflow cursor",
+		"get_workflow_adoption cursor",
+		"list_workflow_adoptions cursor",
+		"get_workflow_test_report cursor",
 	],
 	"A position in the version of the detail that the caller can read.": [
 		"get_review_feedback cursor",
@@ -85,11 +95,15 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"check_practice_files slug",
 		"create_practice slug",
 		"reason",
-		"try_practice requestKey",
 		"save_practice_case note",
-		"start_practice_comparison requestKey",
-		"set_expected_answer role",
 		"set_expected_answer why",
+		"edit_workflow ts",
+		"requestKey",
+		"text",
+		"find",
+		"replacement",
+		"path",
+		"source",
 	],
 	"The instance's catalog: every workspace has the same.": [
 		"adopt_catalog_group slug",
@@ -103,30 +117,22 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 	"It saves a new version of a practice with this name, or a new practice if nothing has the name.":
 		["save_practice_draft slug"],
-	"Only an account that a test of the case judged has an expected answer, and no test here ends.": [
-		"set_expected_answer account",
+	"No workspace here has a workflow of its own, so nothing has a version or a test of one.": [
+		"workflow",
+		"version",
+		"from",
+		"expectedVersion",
+		"expectedActive",
+		"expectationVersion",
+		"practiceVersion",
+		"practices{}",
+		"cases",
+		"runs",
+		"sourceRun",
+		"caseId",
 	],
-	"No workspace here has a workflow package, so each argument of these tools names nothing. PracticeWorkflowRoutesIntegrationTest asks for one of another workspace.":
-		[
-			"adopt_workflow",
-			"compare_workflow",
-			"edit_workflow",
-			"get_workflow_adoption",
-			"get_workflow_draft",
-			"get_workflow_graph",
-			"get_workflow_test_report",
-			"list_workflow_adoptions",
-			"run_workflow_tests",
-			"set_workflow_adoption",
-		],
-	"This suite does not open a calibration session.": [
-		"inspect_calibration",
-		"open_calibration",
-		"resume_calibration",
-		"run_calibration",
-		"steer_calibration",
-		"stop_calibration",
-	],
+	"This suite does not open a calibration session.": ["sessionId"],
+	"Only a contribution that a test judged has an expected answer of its own.": ["account", "role"],
 };
 
 function kindOf(tool: Operation, input: Input): string | undefined {
