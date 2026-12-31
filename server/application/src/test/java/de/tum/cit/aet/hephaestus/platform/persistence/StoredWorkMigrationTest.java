@@ -141,7 +141,9 @@ class StoredWorkMigrationTest {
                         database,
                         "SELECT definition #>> '{workflow,files,workflow.ts}' FROM catalog_entry WHERE slug = '"
                                 + CHANGED + "'"))
-                .containsExactly(ShippedWorkflows.bundled().get(CHANGED).get("workflow.ts"));
+                .containsExactly(
+                        Objects.requireNonNull(ShippedWorkflows.bundled().get(CHANGED))
+                                .get("workflow.ts"));
     }
 
     private static void seedPractices(TestDatabase database) {
