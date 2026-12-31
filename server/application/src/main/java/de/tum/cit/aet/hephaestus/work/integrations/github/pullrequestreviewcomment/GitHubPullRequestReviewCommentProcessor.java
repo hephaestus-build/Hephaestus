@@ -205,18 +205,17 @@ public class GitHubPullRequestReviewCommentProcessor {
 
     /** Deletes the comment and remembers its ID, so no later delivery stores the comment again. */
     @Transactional
-    public void processDeleted(Long commentId, Long prId, @Nullable String nodeId, @NonNull ProcessingContext context) {
+    public void processDeleted(Long commentId, @Nullable String nodeId, @NonNull ProcessingContext context) {
         deletedItems.add(
                 Objects.requireNonNull(context.repository()).getId(),
                 DeletedItemKind.REVIEW_COMMENT,
                 List.of(commentId));
-        int deleted = commentRepository.deleteByNativeIdAndProviderId(
-                commentId, Objects.requireNonNull(context.providerId()));
-        if (deleted > 0) {
-            eventPublisher.publishEvent(
-                    new ScmDomainEvent.ReviewCommentDeleted(commentId, prId, nodeId, context.event()));
-            log.debug("Deleted review comment: commentId={}", commentId);
-        }
+        long providerId = Objects.requireNonNull(context.providerId());
+        var pullRequest = commentRepository.findPullRequestId(commentId, providerId);
+        if (commentRepository.deleteByNativeIdAndProviderId(commentId, providerId) == 0) return;
+        pullRequest.ifPresent(id -> eventPublisher.publishEvent(
+                new ScmDomainEvent.ReviewCommentDeleted(commentId, id, nodeId, context.event())));
+        log.debug("Deleted review comment: commentId={}", commentId);
     }
 
     /** A comment can arrive before the review. A later delivery can supply the link without replacing the text. */

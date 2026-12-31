@@ -122,7 +122,8 @@ class GitLabStoredDiscussions implements ToolStoredDiscussions {
                         : new StoredLineComment.InThread(
                                 discussion.getId(),
                                 discussion.getNativeId(),
-                                Boolean.TRUE.equals(discussion.getResolved())),
+                                Boolean.TRUE.equals(discussion.getResolved()),
+                                discussion.getResolvedAt()),
                 start == null || start.equals(note)
                         ? null
                         : new StoredLineComment.Parent(

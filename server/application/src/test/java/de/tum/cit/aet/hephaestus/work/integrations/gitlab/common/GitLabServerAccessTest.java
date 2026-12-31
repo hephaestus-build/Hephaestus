@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.Beare
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabCommitSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
@@ -180,8 +179,7 @@ class GitLabServerAccessTest extends BaseUnitTest {
         var admission = mock(GitLabProjectAdmission.class);
         // The project is still in the workspace, so the result tells how the run ended.
         lenient().when(admission.current(any())).thenReturn(true);
-        return new GitLabIssueDependencySyncService(
-                mock(ItemIndexService.class), issues, mock(ProjectRepository.class), gitlab, admission);
+        return new GitLabIssueDependencySyncService(issues, mock(ProjectRepository.class), gitlab, admission);
     }
 
     private static Project project() {

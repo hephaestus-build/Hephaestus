@@ -102,13 +102,13 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
     }
 
     @Override
-    public boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available) {
-        return repositories.isConnected(workspaceId, connectionId, repositoryId, available);
+    public List<Reader> claimReaders(StoredRepository repository, @Nullable Long workspaceId) {
+        return sources.claimReaders(repository.providerId(), repository.nativeId(), repository.path(), workspaceId);
     }
 
     @Override
-    public List<Monitoring> claimMonitors(long repositoryId, @Nullable Long workspaceId) {
-        return sources.claimMonitors(repositoryId, workspaceId);
+    public boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available) {
+        return repositories.isConnected(workspaceId, connectionId, repositoryId, available);
     }
 
     @Override
@@ -189,6 +189,8 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
                 pull.getReviewDecision() == null
                         ? null
                         : pull.getReviewDecision().name(),
+                // GitHubClosingInventory asks GitHub for the list.
+                null,
                 checks(pull));
     }
 

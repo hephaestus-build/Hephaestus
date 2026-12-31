@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
@@ -102,9 +101,6 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
     @Mock
     private ApplicationEventPublisher events;
 
-    @Mock
-    private ItemIndexService items;
-
     private final List<Approval> approvalRows = new ArrayList<>();
     private GitLabMergeRequestReadiness readiness;
     private GitLabMergeRequestProcessor processor;
@@ -113,7 +109,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         readiness = new GitLabMergeRequestReadiness(
-                mergeRequests, approvals, reviewers, users, events, mock(Removals.class), items);
+                mergeRequests, approvals, reviewers, users, events, mock(Removals.class));
         var writer = new MergeRequestWriter(mergeRequests);
         ReflectionTestUtils.setField(writer, "entityManager", mock(EntityManager.class));
         processor = new GitLabMergeRequestProcessor(
@@ -127,8 +123,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 issues,
                 events,
                 new GitLabItemIdentity(new SimpleMeterRegistry()),
-                mock(GitLabDeletedItems.class),
-                items);
+                mock(GitLabDeletedItems.class));
         project = new Project();
         project.setId(PROJECT_ID);
         project.setNativeId(NATIVE_PROJECT_ID);
@@ -168,7 +163,6 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
 
             assertThat(result.getState()).isEqualTo(stored);
             assertThat(result.getTitle()).isEqualTo("Add awesome feature");
-            verify(items).refresh(result.itemKind(), List.of(result.getId()));
         }
 
         /** A webhook sent by someone else stores the author that GitLab names, never the user who acted (#6206). */
@@ -550,6 +544,10 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             assertThat(row.getHeadPipelineStatus()).isEqualTo("failed");
             assertThat(row.getHeadPipelineSha()).isEqualTo("d".repeat(40));
             assertThat(row.getClosingIssues()).containsExactly(closed);
+            // The one that is not stored counts, so the list does not look whole.
+            assertThat(row.currentClosingIssuesListed()).isEqualTo(2);
+            row.setDescription("Other words.");
+            assertThat(row.currentClosingIssuesListed()).isNull();
         }
 
         @Test
@@ -561,6 +559,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             read(page());
 
             assertThat(row.getClosingIssues()).containsExactly(earlier);
+            assertThat(row.currentClosingIssuesListed()).isNull();
             assertThat(row.getHeadPipelineSha()).isNull();
             assertThat(row.getHeadPipelineObservedAt()).isNull();
         }

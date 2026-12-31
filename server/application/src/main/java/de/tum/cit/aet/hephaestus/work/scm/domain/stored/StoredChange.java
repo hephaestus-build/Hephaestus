@@ -14,6 +14,8 @@ import tools.jackson.databind.node.ObjectNode;
  * @param head the last commit
  * @param counts null when the tool did not give every count for this head
  * @param reviewDecision {@code APPROVED}, {@code CHANGES_REQUESTED} or {@code REVIEW_REQUIRED}
+ * @param closingIssues how many issues the tool lists that this change closes, also those that are not stored. Null if
+ *     nobody read that list to its end for the content of now
  * @param checks what a review reads about checks, with the fields of {@code PullRequestChecksRecord}: one record for
  *     {@code head}, and one for an earlier commit whose checks the tool still has. A review can be about that one
  */
@@ -29,6 +31,7 @@ public record StoredChange(
         @Nullable User mergedBy,
         @Nullable Counts counts,
         @Nullable String reviewDecision,
+        @Nullable Integer closingIssues,
         List<ObjectNode> checks) {
     public record Counts(int additions, int deletions, int changedFiles) {}
 

@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
@@ -75,16 +74,13 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
     @Mock
     private Removals removals;
 
-    @Mock
-    private ItemIndexService items;
-
     private GitLabMergeRequestReadiness readiness;
     private IdentityProvider gitLab;
     private MergeRequest pr;
 
     @BeforeEach
     void setUp() {
-        readiness = new GitLabMergeRequestReadiness(pullRequests, approvals, reviewers, users, events, removals, items);
+        readiness = new GitLabMergeRequestReadiness(pullRequests, approvals, reviewers, users, events, removals);
         gitLab = new IdentityProvider();
         gitLab.setId(PROVIDER_ID);
         gitLab.setType(IdentityProviderType.GITLAB);
@@ -130,8 +126,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
                 mock(GitLabIssueRepository.class),
                 events,
                 mock(GitLabItemIdentity.class),
-                mock(GitLabDeletedItems.class),
-                items);
+                mock(GitLabDeletedItems.class));
         var data = mock(GitLabMergeRequestProcessor.SyncMergeRequestData.class);
         when(data.globalId()).thenReturn("gid://gitlab/MergeRequest/" + MR);
         when(data.iid()).thenReturn("5");

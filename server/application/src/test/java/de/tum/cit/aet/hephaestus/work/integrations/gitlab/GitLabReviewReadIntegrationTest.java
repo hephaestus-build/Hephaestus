@@ -1,0 +1,276 @@
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient.IssueRef;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/** What a review reads of a merge request that GitLab merged, and of the issues that it closed. */
+class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
+    private static final Instant MERGED = Instant.parse("2026-06-08T11:20:00Z");
+
+    /** The commit messages come from a mirror on disk, which this test does not have. */
+    @MockitoSpyBean
+    private ScmItemService items;
+
+    @Autowired
+    private GitLabActivity activity;
+
+    @Autowired
+    private ChangeSections sections;
+
+    @Autowired
+    private ObjectMapper mapper;
+
+    @Autowired
+    private GitLabMergeRequestProcessor processor;
+
+    @Autowired
+    private GitLabProjectAdmission admission;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    private final GitLabCalls gitlab = mock(GitLabCalls.class);
+    private final GitLabCalls.Access answers = mock(GitLabCalls.Access.class);
+    private GitLabSourceReader reader;
+    private Access access;
+
+    @BeforeEach
+    void letTheAuthorRead() {
+        jdbc.update("UPDATE workspace SET practices_enabled = TRUE WHERE id = ?", workspaceId);
+        jdbc.update("UPDATE gitlab.project SET visibility = 'PRIVATE' WHERE id = ?", project.getId());
+        WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, project.getId());
+        WorkspaceTestFixtures.completeListing(
+                jdbc,
+                project.getId(),
+                Duration.ZERO,
+                Map.of(author.getId(), Permission.WRITE, reviewer.getId(), Permission.WRITE));
+        access = new Access(workspaceId, account(author), "review", "fixture", 1, "PERSONAL");
+        account(reviewer);
+        doReturn(Optional.of(new IssueMentions(Set.of(), List.of(), List.of(), true)))
+                .when(items)
+                .issueMentions(any(), anyBoolean());
+        doReturn(false).when(items).fetchMissing(any());
+        when(gitlab.ofWorkspace(workspaceId, connectionId)).thenReturn(answers);
+        var closing =
+                new GitLabClosingIssues(mergeRequests, processor, new GitLabClosingIssueClient(gitlab), admission);
+        reader = new GitLabSourceReader(activity, items, sections, closing, mapper);
+    }
+
+    @Test
+    void shouldReadTheMergeAndTheClosedIssueWhenTheWholeListIsStored() {
+        var pinned = merged(reviewer);
+        gitLabCloses(closedIssue(7));
+
+        var read = read(pinned);
+
+        var record = json(section(read, "record"));
+        assertThat(record.path("state").asString()).isEqualTo("MERGED");
+        assertThat(record.path("mergedAt").asString()).isEqualTo(MERGED.toString());
+        assertThat(record.path("mergedByAuthor").booleanValue(true)).isFalse();
+        assertThat(record.toString()).doesNotContain(reviewer.getLogin());
+        var linked = section(read, "issues");
+        assertThat(linked.status()).isEqualTo("complete");
+        var item = json(linked).path("items").path(0);
+        assertThat(item.path("number").asInt()).isEqualTo(7);
+        assertThat(item.path("how").asString()).isEqualTo("closesOnMerge");
+        assertThat(item.path("state").asString()).isEqualTo("CLOSED");
+        assertThat(item.path("closedAt").asString()).isEqualTo(MERGED.toString());
+        assertThat(reader.read(access, pinned)).as("the stored rows alone").isEqualTo(read);
+    }
+
+    @Test
+    void shouldSayThatNoIssueIsLinkedOnlyAfterGitLabSaidSoForTheseWords() {
+        var pinned = merged(author);
+        when(answers.read(
+                        any(),
+                        ArgumentMatchers.<ParameterizedTypeReference<List<IssueRef>>>any(),
+                        any(),
+                        any(Object[].class)))
+                .thenThrow(new IllegalStateException("unavailable"));
+        assertThat(section(read(pinned), "issues").status()).isEqualTo("partial");
+        reset(answers);
+
+        gitLabCloses();
+        assertThat(section(read(pinned), "issues").status()).isEqualTo("complete");
+        assertThat(json(section(read(pinned), "record")).path("mergedByAuthor").booleanValue(false))
+                .isTrue();
+
+        jdbc.update("UPDATE gitlab.merge_request SET description = 'Other words.' WHERE id = ?", source(pinned));
+        var later = items.pin(pinned.item(), null);
+        assertThat(section(reader.read(access, later), "issues").status()).isEqualTo("partial");
+        assertThat(section(read(later), "issues").status()).isEqualTo("complete");
+    }
+
+    @Test
+    void shouldCountTheIssuesThatItMayNotNameTheSameForEachReason() {
+        var other = closedIssue(8);
+        jdbc.update("UPDATE gitlab.issue SET confidential = TRUE WHERE id = ?", other.getId());
+        var pinned = merged(reviewer);
+        gitLabCloses(closedIssue(7), other);
+        var confidential = section(read(pinned), "issues");
+        assertThat(confidential.status()).isEqualTo("partial");
+        assertThat(confidential.omissions())
+                .containsExactly("1 issue that GitLab links to this change and that Hephaestus has not read");
+        assertThat(json(confidential).path("items")).hasSize(1);
+
+        jdbc.update("""
+                UPDATE gitlab.issue SET confidential = FALSE, title = NULL, description = NULL, state = NULL
+                WHERE id = ?
+                """, other.getId());
+        assertThat(section(read(pinned), "issues")).as("only named").isEqualTo(confidential);
+
+        jdbc.update("UPDATE gitlab.issue SET deleted_at = now() WHERE id = ?", other.getId());
+        assertThat(section(read(pinned), "issues")).as("deleted").isEqualTo(confidential);
+    }
+
+    @Test
+    void shouldNameNoStoredIssueToAPersonWhoLostTheIssuesOfTheProject() {
+        var pinned = merged(reviewer);
+        gitLabCloses(closedIssue(7));
+        assertThat(section(read(pinned), "issues").status()).isEqualTo("complete");
+
+        jdbc.update("UPDATE gitlab.project SET issues_access = 'DISABLED' WHERE id = ?", project.getId());
+
+        var linked = section(read(pinned), "issues");
+        assertThat(linked.status()).isEqualTo("partial");
+        assertThat(linked.entries()).hasSize(1);
+        assertThat(json(linked).path("items")).isEmpty();
+        assertThat(json(linked).path("unresolved")).isEmpty();
+    }
+
+    @Test
+    void shouldReadALockedMergeRequestAsOpen() {
+        var pinned = merged(null);
+        gitLabCloses();
+        jdbc.update("UPDATE gitlab.merge_request SET state = 'LOCKED', merged_at = NULL WHERE id = ?", source(pinned));
+
+        var record = json(section(read(pinned), "record"));
+
+        assertThat(record.path("state").asString()).isEqualTo("OPEN");
+        assertThat(record.has("mergedAt")).isFalse();
+        assertThat(record.has("mergedByAuthor")).isFalse();
+    }
+
+    @Test
+    void shouldReadNothingForAPersonWhoLostTheProject() {
+        var pinned = merged(reviewer);
+        gitLabCloses();
+        assertThat(read(pinned)).isNotEmpty();
+
+        WorkspaceTestFixtures.completeListing(
+                jdbc, project.getId(), Duration.ZERO, Map.of(reviewer.getId(), Permission.WRITE));
+
+        assertThat(reader.authorize(access, pinned.item(), pinned.version().value()))
+                .isEmpty();
+        assertThat(read(pinned)).isEmpty();
+    }
+
+    private List<Section> read(ItemSnapshot pinned) {
+        reader.prepare(access, pinned);
+        return reader.read(access, pinned);
+    }
+
+    private static Section section(List<Section> read, String scope) {
+        return read.stream()
+                .filter(section -> section.scope().equals(scope))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /** The first entry of a section is its record. The others are texts. */
+    private JsonNode json(Section section) {
+        return mapper.readTree(section.entries().getFirst().text());
+    }
+
+    private GitLabIssue closedIssue(int iid) {
+        var issue = issue(iid, 0);
+        issue.setState(GitLabIssue.State.CLOSED);
+        issue.setClosedAt(MERGED);
+        issue = issues.saveAndFlush(issue);
+        item(ScmItemEvents.ISSUE, issue);
+        return issue;
+    }
+
+    private ItemSnapshot merged(@Nullable User by) {
+        var change = mergeRequest(7, true);
+        change.setState(MergeRequest.State.MERGED);
+        change.setMergedAt(MERGED);
+        change.setMergeUser(by);
+        change = mergeRequests.saveAndFlush(change);
+        return items.pin(item(ScmItemEvents.PULL_REQUEST, change), null);
+    }
+
+    private void gitLabCloses(GitLabIssue... closed) {
+        var listed = Arrays.stream(closed)
+                .map(issue -> new IssueRef(issue.getNativeId(), project.getNativeId(), issue.getIid()))
+                .toList();
+        when(answers.read(
+                        any(),
+                        ArgumentMatchers.<ParameterizedTypeReference<List<IssueRef>>>any(),
+                        any(),
+                        any(Object[].class)))
+                .thenReturn(ResponseEntity.ok(listed));
+    }
+
+    private static long source(ItemSnapshot pinned) {
+        return Objects.requireNonNull(pinned.item().sourceId());
+    }
+
+    private long account(User user) {
+        TestUserFactory.ensureAccountForUser(accounts, identities, user);
+        long account = jdbc.queryForObject(
+                "SELECT account_id FROM identity WHERE provider_id = ? AND provider_user_key = ?",
+                Long.class,
+                providerId,
+                Long.toString(user.getNativeId()));
+        jdbc.update("UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?", account);
+        return account;
+    }
+}

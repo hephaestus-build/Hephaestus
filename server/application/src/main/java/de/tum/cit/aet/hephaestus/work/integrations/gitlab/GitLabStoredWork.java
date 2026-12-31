@@ -108,17 +108,17 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
     }
 
     @Override
+    public List<Reader> claimReaders(StoredRepository repository, @Nullable Long workspaceId) {
+        return sources.claimReaders(repository.providerId(), repository.nativeId(), repository.path(), workspaceId);
+    }
+
+    @Override
     public boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available) {
         return available
                 ? connected.existsAvailable(workspaceId, connectionId, repositoryId)
                 : connected
                         .findIdCovering(workspaceId, connectionId, repositoryId)
                         .isPresent();
-    }
-
-    @Override
-    public List<Monitoring> claimMonitors(long repositoryId, @Nullable Long workspaceId) {
-        return sources.claimMonitors(repositoryId, workspaceId);
     }
 
     @Override
@@ -286,6 +286,7 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
                         : new StoredChange.Counts(
                                 change.getAdditions(), change.getDeletions(), change.getChangedFiles()),
                 decision == null ? null : decision.name(),
+                change.currentClosingIssuesListed(),
                 Stream.of(change.getHeadSha(), change.getHeadPipelineSha())
                         .filter(Objects::nonNull)
                         .distinct()

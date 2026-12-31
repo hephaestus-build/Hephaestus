@@ -17,6 +17,16 @@ public interface ToolStoredRepositories {
      */
     boolean claimForIndex(long repositoryId);
 
+    /**
+     * The connections that monitor the repository at its path now, of every workspace or of {@code workspaceId} alone.
+     * Their rows stay until the transaction ends: a removal that starts later waits and then finds what this transaction
+     * indexed, and one that committed before is not in the answer. It refuses at once while a removal holds a row, because
+     * the removal can wait for a row of the caller.
+     */
+    List<Reader> claimReaders(StoredRepository repository, @Nullable Long workspaceId);
+
+    record Reader(long workspaceId, long connectionId) {}
+
     /** The id of the repository that this provider knows by its own ID. */
     Optional<Long> repositoryId(long providerId, long nativeId);
 
@@ -26,16 +36,6 @@ public interface ToolStoredRepositories {
      * @param available whether the repository must also be available now, with a current proof of its readers
      */
     boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available);
-
-    /**
-     * The workspaces that monitor the repository, or {@code workspaceId} alone if it does. Their monitors stay until the
-     * transaction ends: a removal that starts later waits and then finds what this transaction indexed, and one that
-     * committed before is not in the answer. It refuses at once while a removal holds a monitor, because that removal can
-     * wait for a row of the caller.
-     */
-    List<Monitoring> claimMonitors(long repositoryId, @Nullable Long workspaceId);
-
-    record Monitoring(long workspaceId, long connectionId) {}
 
     /** What the active connections of the workspace monitor, also a repository that is not available now. */
     List<Monitored> monitored(long workspaceId);

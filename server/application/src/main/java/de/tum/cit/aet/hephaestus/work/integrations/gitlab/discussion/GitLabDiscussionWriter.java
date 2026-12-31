@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion;
 
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
@@ -37,7 +36,6 @@ public class GitLabDiscussionWriter {
     private final NoteRepository storedNotes;
     private final GitLabNoteProcessor notes;
     private final GitLabReviewDecisions decisions;
-    private final ItemIndexService items;
     private final ApplicationEventPublisher events;
 
     /** @param missed the notes that should be stored and are not. A note withheld or deleted on GitLab is not missed. */
@@ -135,18 +133,16 @@ public class GitLabDiscussionWriter {
             return false;
         }
         mergeRequest.setDiscussionsObservedAt(requestedAt);
-        boolean changed = false;
         for (ReadDiscussion discussion : read) {
             if (discussion.position() == null || hasNoStorableComment(discussion, mergeRequest)) continue;
-            changed |= recordResolution(discussion, mergeRequest, requestedAt);
+            recordResolution(discussion, mergeRequest, requestedAt);
         }
-        if (changed) items.refresh(mergeRequest.itemKind(), List.of(mergeRequest.getId()));
         return true;
     }
 
-    private boolean recordResolution(ReadDiscussion read, MergeRequest mergeRequest, Instant requestedAt) {
+    private void recordResolution(ReadDiscussion read, MergeRequest mergeRequest, Instant requestedAt) {
         Discussion discussion = findOrCreate(read, mergeRequest);
-        if (read.resolved() == null) return false;
+        if (read.resolved() == null) return;
         boolean resolved = read.resolved();
         boolean before = Boolean.TRUE.equals(discussion.getResolved());
         boolean changed = before != resolved;
@@ -175,7 +171,6 @@ public class GitLabDiscussionWriter {
                 events.publishEvent(new ReviewThreadChangedEvent(
                         item.getWorkspaceId(), item.getItemId(), read.nativeId(), resolved, actor));
         }
-        return changed;
     }
 
     /** A discussion from before GitLab had its own tables can miss GitLab's id. Its notes name it. */

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.lenient;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
@@ -59,9 +58,6 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
 
     @Mock
     private GitLabLabelProcessor labels;
-
-    @Mock
-    private ItemIndexService items;
 
     @Mock
     private GitLabIssueRepository issueRepository;
@@ -155,7 +151,7 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
     private List<SyncResult> sync(CountingGitLab gitlab, Duration timeout) {
         server.setDispatcher(gitlab);
         var calls = calls();
-        var links = new GitLabIssueDependencySyncService(items, issueRepository, projects, calls, admission);
+        var links = new GitLabIssueDependencySyncService(issueRepository, projects, calls, admission);
         return List.of(
                 labelSync(calls, timeout).syncLabels(WORKSPACE, project),
                 links.syncDependenciesForRepository(WORKSPACE, project));

@@ -158,6 +158,23 @@ It links an author or committer who is a stored user.
 The author and commit enrichment runs later in the same sync. It brings the other people and the text.
 A later capture fills in the stored commit without publishing `CommitCreated`.
 
+### GitLab lists the issues that a merge request closes
+
+`GitLabClosingIssueClient` reads this list to its end, also for issues of other projects.
+Hephaestus links only the stored issues of the same project that are not confidential.
+
+- `closing_issues_listed` holds how many issues the list had.
+- `closing_issues_read_for` holds a digest of the head, the target branch, the title and the description at that time.
+  If one of them changes, the list counts as not read.
+
+A webhook reads the list when a merge request opens or changes.
+A sync reads it when a merge request changed, or when the list is not read for the stored content.
+A review reads it when the list is not read, or when a listed issue has no link.
+A read that fails changes nothing.
+
+A review calls the linked issues complete only if the list is read and it can show each listed issue.
+Otherwise it names the number of the missing issues. It does not say why they are missing.
+
 ### A provider limits requests
 
 For ordinary GitLab GraphQL requests, each server remembers the retry deadline for the endpoint and credential.
