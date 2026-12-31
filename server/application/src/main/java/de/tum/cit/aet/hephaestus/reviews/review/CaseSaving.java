@@ -46,9 +46,9 @@ class CaseSaving {
         if (request.kind() != ReviewKind.TRIAL
                 || !Objects.equals(request.requestedById(), owner)
                 || !admins.mayAdminister(ws, owner)) throw CaseHold.unknown();
-        try (var admission = copies.capture(ws);
+        try (var _ = copies.capture(ws);
                 var copied = recorder.begin()) {
-            var taken = captures.take(request, owner, admission, copied);
+            var taken = captures.take(request, owner, copied);
             var capture = taken.capture();
             var material =
                     runtime.map(ignored -> new CaseRows.Material(taken.pinned(), taken.sources(), evidenceOf(capture)));

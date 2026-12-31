@@ -1,5 +1,22 @@
 BEGIN;
 
+-- The work stops too: no review starts and no model is called. A backup from before the table gets its stop on the second pass.
+DO $$
+DECLARE
+    stopped BOOLEAN;
+BEGIN
+    IF to_regclass('public.emergency_stop') IS NULL THEN
+        RETURN;
+    END IF;
+    INSERT INTO emergency_stop (id, engaged, stopped_at) VALUES (1, TRUE, clock_timestamp())
+    ON CONFLICT (id) DO UPDATE SET engaged = TRUE, stopped_at = EXCLUDED.stopped_at, revision = gen_random_uuid()
+    RETURNING engaged INTO stopped;
+    IF stopped IS NOT TRUE THEN
+        RAISE EXCEPTION 'restore clone lockdown did not turn on the emergency stop';
+    END IF;
+END
+$$;
+
 -- Silent mode is a set of columns of instance_settings in a backup from before the table silent_mode.
 DO $$
 DECLARE

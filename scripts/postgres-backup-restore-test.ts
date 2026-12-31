@@ -256,7 +256,9 @@ try {
 	const lockDown = () => applyFile("restore-clone-lockdown.sql");
 	lockDown();
 	if (sql(target, restoreHolds) !== "t") {
-		throw new Error("restored instance did not engage Silent Mode and hold provider changes");
+		throw new Error(
+			"restored instance did not stop its work, engage Silent Mode and hold provider changes",
+		);
 	}
 	const restoredPolicy = sql(
 		target,

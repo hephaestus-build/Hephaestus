@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.actions.action;
 
+import de.tum.cit.aet.hephaestus.actions.emergencystop.EmergencyStopService;
 import de.tum.cit.aet.hephaestus.actions.silentmode.SilentModeService;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -31,6 +32,7 @@ public class RestoreBarrier implements RestoreBarrierHistory {
             "(NOT EXISTS (SELECT 1 FROM restore_barrier WHERE held_since IS NOT NULL AND lifted_at IS NULL))";
 
     private final RestoreBarrierRepository barrier;
+    private final EmergencyStopService emergencyStop;
     private final SilentModeService silentMode;
     private final ActionKinds kinds;
 
@@ -51,7 +53,8 @@ public class RestoreBarrier implements RestoreBarrierHistory {
     /**
      * Only an active hold for the same recovery point can keep its check results. Different recoveries can
      * record the same completion time. The same transaction turns silent mode on
-     * ({@link SilentModeService#turnOnAfterRestore}), also when the active hold stays.
+     * ({@link SilentModeService#turnOnAfterRestore}), also when the active hold stays. Only a new hold turns the emergency
+     * stop on ({@link EmergencyStopService#turnOnAfterRestore}), so a restart does not undo the release of an admin.
      *
      * @return the new hold, or empty when the active one stays
      */
@@ -63,6 +66,7 @@ public class RestoreBarrier implements RestoreBarrierHistory {
                 && row.getLiftedAt() == null
                 && restorePoint.equals(row.getRaisedForRestorePoint());
         Optional<Raised> raised = stays ? Optional.empty() : Optional.of(raiseAndMark(restorePoint));
+        if (raised.isPresent()) emergencyStop.turnOnAfterRestore();
         silentMode.turnOnAfterRestore(raised.isPresent());
         return raised;
     }

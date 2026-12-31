@@ -401,11 +401,15 @@ void test("an AI client stays in its workspace", async (t) => {
 		review: JSON.stringify(other.values.review),
 		person: JSON.stringify(other.people.colleague.name),
 	};
-	// The server ends the trial above by itself. An end during the calls would look like a change that a call made.
-	await eventually("the end of the reviews of the other workspace", async () => {
-		const { running, waiting } = await theirs.read("get_review_queue");
-		return running === 0 && waiting === 0 ? true : undefined;
-	});
+	// The server ends the trial on its own, and the comparison below allows no change. The pause saves calls of the owner.
+	await eventually(
+		"the end of all reviews of the other workspace",
+		async () => {
+			const { running, waiting } = await theirs.read("get_review_queue");
+			return running === 0 && waiting === 0 ? true : undefined;
+		},
+		{ pause: 1000 },
+	);
 	const before = await overview(theirs);
 	assert.deepEqual(found(marks, textOf(before)), Object.keys(marks), "a search would not find all");
 

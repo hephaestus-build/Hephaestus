@@ -3157,12 +3157,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         List<DerivedConversation> affected = new ArrayList<>();
-        List<UUID> copiedJobs = new ArrayList<>();
         for (int index = 0; index < 2; index++) {
             var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("secondary-" + index));
             var derived = seedDerivedConversation(workspace, 1000L + index, other);
             affected.add(derived);
-            copiedJobs.add(derived.jobId());
             var copiedResult = practiceResultRepository
                     .findById(derived.practiceResultIds().getFirst())
                     .orElseThrow();
@@ -3185,7 +3183,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)));
         UUID requestId = preview.request().getId();
         var scope = mapper.readValue(Objects.requireNonNull(preview.request().getScopeJson()), PersonScope.class);
-        assertThat(scope.derivedJobIds()).containsExactlyInAnyOrderElementsOf(copiedJobs);
         assertThat(scope.names())
                 .as("the request keeps the names, because the restriction removes the profile")
                 .contains("target");

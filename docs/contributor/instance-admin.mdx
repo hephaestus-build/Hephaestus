@@ -86,6 +86,8 @@ Both changes lock the row of the stop first, so silent mode cannot go off while 
 
 The release ends only the stop. Silent mode stays on until an admin turns it off.
 
+A backup does not know a stop from after it. Thus, `RestoreBarrier` turns the stop on in the transaction of each new restore hold, before a normal server starts. A restart of the recovery with the same hold keeps the release of an admin.
+
 Feedback that was queued before that is [not sent later](./outbox.mdx).
 
 While the emergency stop is on (`EmergencyStop`):
