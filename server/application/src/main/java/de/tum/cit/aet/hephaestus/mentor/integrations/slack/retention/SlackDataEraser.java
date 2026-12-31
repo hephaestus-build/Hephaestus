@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitored
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.spi.EndedSources;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
