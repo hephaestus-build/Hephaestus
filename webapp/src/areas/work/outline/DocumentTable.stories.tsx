@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 
 import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -95,7 +95,7 @@ export const ManyDocuments = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent("214 documents");
-		await expect(canvas.getByText("Route guide 60")).toBeVisible();
+		await waitFor(async () => expect(canvas.getByText("Route guide 60")).toBeVisible());
 	},
 });
 
@@ -103,7 +103,9 @@ export const ManyDocuments = meta.story({
 export const LongTitles = meta.story({
 	args: { state: { status: "ready", documents: [longDocument, ...documents], ...paging } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/Which entrance to use at East Quay/u)).toBeVisible();
+		await waitFor(async () =>
+			expect(canvas.getByText(/Which entrance to use at East Quay/u)).toBeVisible(),
+		);
 		await expectNoPageOverflow();
 	},
 });
@@ -115,7 +117,7 @@ export const LongTitlesOnPhone = LongTitles.extend({
 export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Your first day")).toBeVisible();
+		await waitFor(async () => expect(canvas.getByText("Your first day")).toBeVisible());
 		await expectNoPageOverflow();
 	},
 });

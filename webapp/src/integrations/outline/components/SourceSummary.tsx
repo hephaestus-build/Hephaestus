@@ -54,11 +54,7 @@ export function SourceSummary(props: SourceSummaryProps) {
 						{state?.code === "DRAFT" && <Badge>{state.name}</Badge>}
 					</div>
 					<div className={styles.meta}>
-						{collection !== undefined && (
-							<InlineLink render={links.place} tone="inherit">
-								<bdi>{collection}</bdi>
-							</InlineLink>
-						)}
+						{collection !== undefined && <bdi>{collection}</bdi>}
 						{links.author && <span>by {links.author}</span>}
 					</div>
 					{aside != null && <div className={styles.meta}>{aside}</div>}

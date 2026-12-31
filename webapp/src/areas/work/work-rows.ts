@@ -12,7 +12,6 @@ export function itemOfRow(row: WorkItemRow): WorkItem {
 		tool: reference.origin.provider,
 		kind: reference.kind,
 		draft: status === "draft",
-		labels: [],
 		people,
 		openedAt,
 		lastEventAt,
@@ -29,7 +28,6 @@ export function itemOfLatest({ id, reference, at }: WorkLatest): WorkItem {
 		reference,
 		tool: reference.origin.provider,
 		kind: reference.kind,
-		labels: [],
 		people: [],
 		lastEventAt: at,
 	};

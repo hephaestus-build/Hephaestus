@@ -40,11 +40,7 @@ export function SourceSummary(props: SourceSummaryProps) {
 				<div className="grid min-w-0 gap-1">
 					{(channel ?? links.author) && (
 						<div className={s.meta}>
-							{channel && (
-								<InlineLink render={links.place} tone="inherit">
-									<ChannelName channel={channel} register="compact" />
-								</InlineLink>
-							)}
+							{channel && <ChannelName channel={channel} register="compact" />}
 							{links.author}
 						</div>
 					)}

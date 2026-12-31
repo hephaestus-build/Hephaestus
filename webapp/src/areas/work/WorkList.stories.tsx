@@ -71,7 +71,6 @@ const meta = preview.meta({
 	args: {
 		state: ready([openPull, apiPull], 2),
 		itemLink: (id) => <a href={`#work-${id}`} />,
-		placeLink: (key) => <a href={`#place-${key}`} />,
 		personLink: (key) => <a href={`#person-${key}`} />,
 	},
 });

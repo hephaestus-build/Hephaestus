@@ -116,7 +116,7 @@ export function DocumentNumbers({ state, span, listLink }: DocumentNumbersProps)
 									Collection
 								</TableHead>
 								<TableHead numeric>Documents</TableHead>
-								<TableHead numeric>Unresolved comments</TableHead>
+								<TableHead numeric>With unresolved comments</TableHead>
 								<TableHead numeric>{quietLabel}</TableHead>
 								<TableHead>Last edited</TableHead>
 							</TableRow>

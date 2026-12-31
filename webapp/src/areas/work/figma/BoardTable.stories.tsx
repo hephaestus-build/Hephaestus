@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 
 import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -23,9 +23,12 @@ export const Default = meta.story({
 		await expect(canvas.getByRole("status")).toHaveTextContent(
 			"4 boards. Only you can see the boards that you submitted.",
 		);
-		await expect(
-			canvas.getByRole("link", { name: /Closed stops: what riders need/u }),
-		).toHaveAttribute("href", "#item-81");
+		await waitFor(async () =>
+			expect(canvas.getByRole("link", { name: /Closed stops: what riders need/u })).toHaveAttribute(
+				"href",
+				"#item-81",
+			),
+		);
 		await expect(canvas.getByText("Part of a page")).toBeVisible();
 	},
 });
@@ -58,7 +61,7 @@ export const Failed = meta.story({
 export const ManyBoards = meta.story({
 	args: { state: { status: "ready", boards: manyBoards, ...paging, hasMore: true } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Workshop 60")).toBeVisible();
+		await waitFor(async () => expect(canvas.getByText("Workshop 60")).toBeVisible());
 	},
 });
 
@@ -66,7 +69,9 @@ export const ManyBoards = meta.story({
 export const LongTitles = meta.story({
 	args: { state: { status: "ready", boards: [longBoard, ...boards], ...paging } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/two workshops at East Quay/u)).toBeVisible();
+		await waitFor(async () =>
+			expect(canvas.getByText(/two workshops at East Quay/u)).toBeVisible(),
+		);
 		await expectNoPageOverflow();
 	},
 });

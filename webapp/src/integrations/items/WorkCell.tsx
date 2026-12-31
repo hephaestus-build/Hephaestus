@@ -1,9 +1,8 @@
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
-import { InlineLink } from "@/components/ui/inline-link";
 import type { WorkColumn } from "@/integrations/define-integration";
 import { workType } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
-import { firstNonBlank, hasText } from "@/lib/text";
+import { firstNonBlank } from "@/lib/text";
 import { useRefScope } from "./ItemReference";
 import { describeRef } from "./ladder";
 import type { WorkListItem } from "./work-list-item";
@@ -14,10 +13,7 @@ export function workColumns(tool: string, kind: string) {
 	return workType(tool, kind)?.columns;
 }
 
-interface WorkCellProps extends Pick<
-	WorkRowProps,
-	"hidePlace" | "itemLink" | "placeLink" | "personLink"
-> {
+interface WorkCellProps extends Pick<WorkRowProps, "hidePlace" | "itemLink" | "personLink"> {
 	column: WorkColumn;
 	item: WorkListItem;
 }
@@ -49,13 +45,9 @@ export function WorkCell({ column, item, ...links }: WorkCellProps) {
 				<div className="grid min-w-0 justify-items-start gap-1">
 					<WorkReference item={item} {...links} />
 					{name !== undefined && (
-						<InlineLink
-							size="xs"
-							tone="muted"
-							render={hasText(item.place) ? links.placeLink?.(item.place) : undefined}
-						>
+						<span className="text-xs text-muted-foreground">
 							<bdi className="wrap-anywhere">{name}</bdi>
-						</InlineLink>
+						</span>
 					)}
 				</div>
 			);
