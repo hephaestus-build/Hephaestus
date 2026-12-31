@@ -10,7 +10,8 @@ import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibil
 
 /**
  * What a workspace admin can set on the page of a person: how each account counts, and for somebody
- * without a membership, whether they show in workspace activity. A member is hidden under Members.
+ * without a membership, whether they show in workspace activity. A member is hidden under Members, so
+ * their page only says it.
  */
 export default function PersonAdministration({
 	workspaceSlug,
@@ -85,6 +86,9 @@ export default function PersonAdministration({
 					automation.mutate({ path: { ...path, accountKey }, body: { automated } })
 				}
 			/>
+			{person.accountId !== undefined && person.hidden === true && (
+				<ActivityVisibility name={person.name} hidden />
+			)}
 			{person.accountId === undefined && (
 				<ActivityVisibility
 					name={person.name}

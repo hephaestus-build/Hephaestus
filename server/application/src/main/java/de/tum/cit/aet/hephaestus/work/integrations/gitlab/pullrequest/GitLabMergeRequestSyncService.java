@@ -256,16 +256,17 @@ public class GitLabMergeRequestSyncService {
                 for (int index = 0; index < nodes.size(); index++) {
                     Map<String, Object> mrNode = nodes.get(index);
                     try {
-                        if (processMrNode(
-                                        Objects.requireNonNull(response),
-                                        "project.mergeRequests.nodes[" + index + "]",
-                                        mrNode,
-                                        project,
-                                        scopeId,
-                                        fetchedAt,
-                                        pageRead)
-                                != null) {
-                            retries.stored(mrNode);
+                        var mergeRequestRead = processMrNode(
+                                Objects.requireNonNull(response),
+                                "project.mergeRequests.nodes[" + index + "]",
+                                mrNode,
+                                project,
+                                scopeId,
+                                fetchedAt,
+                                pageRead);
+                        if (mergeRequestRead.stored()) {
+                            // One whose discussions GitLab did not give keeps waiting if it waited before.
+                            if (mergeRequestRead.discussionsEnded()) retries.stored(mrNode);
                             totalSynced++;
                         } else {
                             totalSkipped++;
@@ -596,14 +597,16 @@ public class GitLabMergeRequestSyncService {
     // processMrNode — delegates to focused extraction helpers
 
     /**
+     * @param stored false when the merge request was skipped or refused because its number holds another one
+     * @param discussionsEnded whether no discussion of the merge request is left to read
+     */
+    private record MergeRequestRead(boolean stored, boolean discussionsEnded) {}
+
+    /**
      * Processes the merge request {@code node} read at {@code nodePath} of {@code response}; the path names it for the
      * field errors that belong to it alone ({@link GitLabMergeRequestFields}).
-     *
-     * @return the stored merge request, or {@code null} when it was skipped or refused because its number holds
-     *     another merge request
      */
-    @Nullable
-    private MergeRequest processMrNode(
+    private MergeRequestRead processMrNode(
             ClientGraphQlResponse response,
             String nodePath,
             Map<String, Object> node,
@@ -725,6 +728,7 @@ public class GitLabMergeRequestSyncService {
         // A refused merge request is not synced and has no discussions to read: its number holds another one.
         MergeRequest mergeRequest = write instanceof GitLabItemWrite.Stored<MergeRequest> stored ? stored.item() : null;
 
+        boolean discussionsEnded = true;
         // A zero user-note count does not cover system-note history or establish a first whole discussion read.
         // Uses discussion-based sync to preserve thread structure, resolution state, and diff positions.
         if (mergeRequest != null
@@ -736,17 +740,20 @@ public class GitLabMergeRequestSyncService {
                                 syncApprovers != null && !syncApprovers.isEmpty(),
                                 fields.state()))) {
             try {
-                discussionSyncService.syncDiscussionsForMergeRequest(scopeId, project, mergeRequest, read);
+                discussionsEnded = discussionSyncService
+                        .syncDiscussionsForMergeRequest(scopeId, project, mergeRequest, read)
+                        .ended();
             } catch (ConcurrencyFailureException incomplete) {
                 throw incomplete;
             } catch (SyncRunLostException lost) {
                 throw lost;
             } catch (Exception e) {
+                discussionsEnded = false;
                 log.error("Discussion sync failed for MR: context={}", mrContext, e);
             }
         }
 
-        return mergeRequest;
+        return new MergeRequestRead(mergeRequest != null, discussionsEnded);
     }
 
     /**

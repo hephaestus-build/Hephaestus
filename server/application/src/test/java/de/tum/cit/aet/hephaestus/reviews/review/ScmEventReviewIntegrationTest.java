@@ -5868,7 +5868,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     author.getNativeId(),
                     createdAt,
                     updatedAt,
-                    "abc123",
+                    "gid://gitlab/Discussion/abc123",
                     position,
                     null);
             var result = context.getBean(GitLabNoteProcessor.class)

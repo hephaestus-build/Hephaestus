@@ -159,7 +159,8 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
 
         var recorded = reads.measure(
                 () -> lookup.findForPullRequest(workspace.getId(), work.id(), ScmItemEvents.PULL_REQUEST));
-        assertThat(recorded.cost().statements()).isEqualTo(3);
+        // The item, the receipts, and the comments and line comments of each source-control tool.
+        assertThat(recorded.cost().statements()).isEqualTo(6);
         assertThat(recorded.value())
                 .isEqualTo(new CommentIds(Set.of(101L, 102L, 103L, 104L), Set.of(201L, 202L), Set.of()));
         assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id(), ScmItemEvents.PULL_REQUEST))
@@ -244,7 +245,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
             var found = reads.measure(
                     () -> lookup.findForPullRequest(workspace.getId(), work.id(), ScmItemEvents.PULL_REQUEST));
             assertThat(found.value()).isEqualTo(new CommentIds(Set.of(102L), Set.of(202L), Set.of(), Set.of()));
-            assertThat(found.cost().statements()).isEqualTo(3);
+            assertThat(found.cost().statements()).isEqualTo(6);
             assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id(), ScmItemEvents.PULL_REQUEST))
                     .isEqualTo(new CommentIds(Set.of(), Set.of(), Set.of()));
         }
@@ -308,23 +309,46 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
                 Long.class,
                 work.id(),
                 (gitHub ? "" : "thread-") + nativeId));
-        rows.insert(
-                gitHub ? "github.review_comment" : "gitlab.note",
-                Map.of(
-                        gitHub ? "thread_id" : "discussion_id",
-                        thread,
-                        "provider_id",
-                        provider,
-                        "native_id",
-                        nativeId,
-                        change,
-                        work.id(),
-                        gitHub ? "path" : "new_path",
-                        "src/A.java",
-                        gitHub ? "html_url" : "web_url",
-                        work.url() + "#discussion_r" + nativeId,
-                        "body",
-                        body));
+        var comment = new HashMap<String, Object>(Map.of(
+                gitHub ? "thread_id" : "discussion_id",
+                thread,
+                "provider_id",
+                provider,
+                "native_id",
+                nativeId,
+                change,
+                work.id(),
+                gitHub ? "path" : "new_path",
+                "src/A.java",
+                gitHub ? "html_url" : "web_url",
+                work.url() + "#discussion_r" + nativeId,
+                "body",
+                body));
+        if (gitHub) comment.put("review_id", submittedReview(work, nativeId));
+        rows.insert(gitHub ? "github.review_comment" : "gitlab.note", comment);
+    }
+
+    /** Each line comment on GitHub belongs to a review. */
+    private long submittedReview(Work work, long nativeId) {
+        new SchemaRowSeeder(jdbc)
+                .insert(
+                        "github.review",
+                        Map.of(
+                                "provider_id",
+                                work.place().providerId(),
+                                "pull_request_id",
+                                work.id(),
+                                "native_id",
+                                nativeId,
+                                "state",
+                                "COMMENTED",
+                                "html_url",
+                                work.url() + "#pullrequestreview-" + nativeId));
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM github.review WHERE pull_request_id = ? AND native_id = ?",
+                Long.class,
+                work.id(),
+                nativeId));
     }
 
     private long source(Workspace scope, Place project) {

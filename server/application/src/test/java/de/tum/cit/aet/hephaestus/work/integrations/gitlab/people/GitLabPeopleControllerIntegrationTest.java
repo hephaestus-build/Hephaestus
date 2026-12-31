@@ -200,6 +200,13 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         hide(group, true, 204);
         assertThat(keys(read("/groups", member), "$[*].id")).isEmpty();
         refused("/groups/" + subgroupId() + "/members", member, 404);
+        long account = accountId(developer);
+        Consumer<HttpHeaders> instanceAdmin = headers -> headers.setBearerAuth("mock-jwt-admin-" + account);
+        assertThat(keys(read("/groups", instanceAdmin), "$[*].id"))
+                .as("an instance admin who is only a member here reads what a member reads")
+                .isEmpty();
+        refused("/groups/" + subgroupId() + "/members", instanceAdmin, 404);
+        hide(workspace, instanceAdmin, group, false, 403);
 
         hide(group, false, 204);
         assertThat(keys(read("/groups", member), "$[*].id")).contains(subgroupId());

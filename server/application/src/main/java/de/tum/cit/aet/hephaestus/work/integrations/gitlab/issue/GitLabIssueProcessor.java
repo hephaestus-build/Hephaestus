@@ -194,6 +194,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                 .lock(projectId, iid)
                 .or(() -> issueRepository.lockHidden(projectId, iid, context.providerId(), nativeId));
     }
+
     /** Hides the former public copy of the issue. A sync also applies this change if GitLab missed the webhook. */
     @Transactional
     public boolean purgeConfidential(GitLabIssueEventDTO event, ProcessingContext context) {
@@ -224,7 +225,6 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
      */
     private boolean hideConfidential(
             ProcessingContext context, int number, long nativeId, @Nullable Instant updatedAt) {
-
         var issue = locked(context, number, nativeId).orElse(null);
         if (issue == null
                 || issue.getNativeId() != nativeId

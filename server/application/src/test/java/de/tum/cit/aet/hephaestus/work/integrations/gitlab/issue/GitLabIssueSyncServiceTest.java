@@ -46,6 +46,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -231,8 +232,8 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(3))
                 .thenReturn(List.of(4))
                 .thenReturn(List.of());
-        scriptedResponses.add(named(3));
-        scriptedResponses.add(named(4));
+        scriptedResponses.add(named(0, 3));
+        scriptedResponses.add(named(0, 4));
         scriptedResponses.add(page("GetProjectIssues", false));
         when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new GitLabIssue()));
 
@@ -243,21 +244,42 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         assertThat(scriptedResponses).isEmpty();
     }
 
-    /** The whole answer for one number. */
-    private static ClientGraphQlResponse named(int iid) {
-        List<Map<String, Object>> nodes = List.of(Map.of(
-                "id",
-                "gid://gitlab/Issue/300" + iid,
-                "iid",
-                Integer.toString(iid),
-                "title",
-                "Issue #" + iid,
-                "state",
-                "closed",
-                "confidential",
-                false,
-                "userNotesCount",
-                0));
+    /** Nothing else asks for the notes of an issue that does not change any more. */
+    @Test
+    void shouldKeepAnIssueWaitingWhenItsNotesWereNotReadToTheEnd() {
+        when(progress.retryPage(any(), eq(SyncCursorKind.ISSUE), any(), anyInt()))
+                .thenReturn(List.of(3, 4, 5))
+                .thenReturn(List.of());
+        scriptedResponses.add(named(1, 3, 4, 5));
+        scriptedResponses.add(named(1));
+        when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new GitLabIssue()));
+        when(noteSyncService.syncNotesForIssue(anyLong(), any(), any(), any()))
+                .thenReturn(new GitLabNoteSyncService.Sync(1, false))
+                .thenThrow(new IllegalStateException("ordinary failure"))
+                .thenReturn(new GitLabNoteSyncService.Sync(1, true));
+
+        assertThat(service.syncIssues(SCOPE_ID, repository(), null)).isEqualTo(SyncResult.completed(3));
+
+        verify(progress).resolved(any(), eq(SyncCursorKind.ISSUE), eq(Set.of(5)));
+    }
+
+    /** The whole answer for these numbers. */
+    private static ClientGraphQlResponse named(int notes, int... iids) {
+        List<Map<String, Object>> nodes = Arrays.stream(iids)
+                .mapToObj(iid -> Map.<String, Object>of(
+                        "id",
+                        "gid://gitlab/Issue/300" + iid,
+                        "iid",
+                        Integer.toString(iid),
+                        "title",
+                        "Issue #" + iid,
+                        "state",
+                        "closed",
+                        "confidential",
+                        false,
+                        "userNotesCount",
+                        notes))
+                .toList();
         assertVendorCouldReturn(GITLAB, "GetProjectIssues", "project.issues.nodes", nodes);
         return GraphQlResponses.of(
                 Map.of(
@@ -266,7 +288,13 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
                                 "id",
                                 "gid://gitlab/Project/7",
                                 "issues",
-                                Map.of("nodes", nodes, "count", 1, "pageInfo", Map.of("hasNextPage", false)))),
+                                Map.of(
+                                        "nodes",
+                                        nodes,
+                                        "count",
+                                        nodes.size(),
+                                        "pageInfo",
+                                        Map.of("hasNextPage", false)))),
                 List.of());
     }
 
@@ -431,7 +459,7 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         when(noteSyncService.syncNotesForIssue(anyLong(), any(), any(), any()))
                 .thenThrow(
                         new ObjectOptimisticLockingFailureException("private-repository-canary", "private-row-canary"))
-                .thenReturn(1);
+                .thenReturn(new GitLabNoteSyncService.Sync(1, true));
 
         assertThat(service.syncIssues(SCOPE_ID, repository, null)).isEqualTo(SyncResult.abortedError(0));
         assertThat(scriptedResponses).hasSize(1);
@@ -450,7 +478,7 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         when(noteSyncService.syncNotesForIssue(anyLong(), any(), any(), any()))
                 .thenThrow(
                         new ObjectOptimisticLockingFailureException("private-repository-canary", "private-row-canary"))
-                .thenReturn(1);
+                .thenReturn(new GitLabNoteSyncService.Sync(1, true));
 
         assertThat(service.backfillIssues(SCOPE_ID, repository, null, 1))
                 .isEqualTo(BackfillBatchResult.abortedWithError());
@@ -470,7 +498,7 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new GitLabIssue()));
         when(noteSyncService.syncNotesForIssue(anyLong(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("ordinary failure"))
-                .thenReturn(1);
+                .thenReturn(new GitLabNoteSyncService.Sync(1, true));
 
         assertThat(service.syncIssues(SCOPE_ID, repository, null)).isEqualTo(SyncResult.completed(2));
         assertThat(scriptedResponses).isEmpty();

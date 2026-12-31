@@ -31,12 +31,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
     /** Columns of a stored change that are not part of its revision. An older row can have none of them. */
     private static List<String> outsideTheRevision(IdentityProviderType tool) {
-        var columns = new ArrayList<>(List.of("additions", "deletions", "commits", "changed_files"));
-        columns.addAll(
+        // GitHub always gives the four counts, so its table refuses a missing one.
+        return new ArrayList<>(
                 tool == IdentityProviderType.GITHUB
                         ? List.of("base_ref_name", "head_ref_name")
-                        : List.of("source_branch", "target_branch"));
-        return columns;
+                        : List.of(
+                                "additions",
+                                "deletions",
+                                "commits",
+                                "changed_files",
+                                "source_branch",
+                                "target_branch"));
     }
 
     @Autowired

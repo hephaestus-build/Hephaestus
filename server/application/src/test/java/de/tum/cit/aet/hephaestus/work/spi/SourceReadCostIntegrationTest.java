@@ -93,6 +93,7 @@ class SourceReadCostIntegrationTest extends BaseIntegrationTest {
         }
         var monitored = reads.measure(() -> repositories.confirmedFor(id, 1));
         assertThat(monitored.value()).isEmpty();
-        assertThat(monitored.cost().statements()).isEqualTo(2);
+        // Two reads in the tables of each source-control tool.
+        assertThat(monitored.cost().statements()).isEqualTo(4);
     }
 }

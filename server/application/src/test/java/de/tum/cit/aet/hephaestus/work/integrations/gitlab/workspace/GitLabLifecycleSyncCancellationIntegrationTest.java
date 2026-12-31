@@ -48,6 +48,9 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncExcep
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabDiscussionSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabDiscussionWriter;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabSelectedMembershipProjection;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabSyncResult;
@@ -107,10 +110,12 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
@@ -243,6 +248,9 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private GitLabMergeRequestProcessor mergeRequestWriter;
 
     @Autowired
+    private GitLabDiscussionWriter discussionWriter;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -321,40 +329,56 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         var failedMerge = mock(GitLabMergeRequestProcessor.class);
         when(failedIssue.processFromSync(any(), any())).thenThrow(new IllegalStateException("store refused"));
         when(failedMerge.processFromSync(any(), any())).thenThrow(new IllegalStateException("store refused"));
-        readOneIssueAndMergeRequest(failedIssue, failedMerge, null);
+        readWork(failedIssue, failedMerge, null, 1);
 
         assertThat(progress.waitingItems(id)).isEqualTo(2);
-        assertThat(issueRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 3))
+        assertThat(issueRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 1))
                 .isEmpty();
-        assertThat(mergeRequestRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 7))
+        assertThat(mergeRequestRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 1))
                 .isEmpty();
-        readOneIssueAndMergeRequest(issueWriter, mergeRequestWriter, AFTER_THE_LAST_CHANGE);
-        assertThat(issueRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 3))
+        readWork(issueWriter, mergeRequestWriter, AFTER_THE_LAST_CHANGE, 1);
+        assertThat(issueRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 1))
                 .isPresent();
-        assertThat(mergeRequestRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 7))
+        assertThat(mergeRequestRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 1))
                 .isPresent();
         assertThat(progress.waitingItems(id)).isZero();
     }
 
-    /** The upgrade takes the words and the author from work that was never read whole, and leaves its number to read. */
+    /**
+     * The upgrade takes the words and the author from work that was never read whole and from edited notes, and leaves
+     * the numbers to read. One sync brings all of it back, also when the numbers need more than one page. It leaves
+     * erased and deleted work as it is.
+     */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldListWorkAgainThatTheUpgradeLeftWithoutItsWords(boolean reconnected) {
+        int last = 12;
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        String shown = "SELECT f.kind, f.reference, f.visible, f.title, f.url, p.login FROM gitlab.item_facts f"
+        String shown = "SELECT f.kind, substr(f.reference, 2) AS iid, f.visible, f.title, f.url, p.login,"
+                + " n.native_id AS note, n.body, writer.login AS writer FROM gitlab.item_facts f"
                 + " LEFT JOIN gitlab.item_people w ON w.source_id = f.source_id AND w.role = 'AUTHOR'"
-                + " LEFT JOIN \"user\" p ON p.id = w.user_id WHERE f.repository_id = " + first.getId()
-                + " ORDER BY f.kind";
-        readOneIssueAndMergeRequest(issueWriter, mergeRequestWriter, null);
+                + " LEFT JOIN \"user\" p ON p.id = w.user_id"
+                + " LEFT JOIN gitlab.note n ON n.issue_id = f.source_id OR n.merge_request_id = f.source_id"
+                + " LEFT JOIN \"user\" writer ON writer.id = n.author_id WHERE f.repository_id = " + first.getId()
+                + " ORDER BY f.kind, f.source_id, n.native_id";
+        readWork(issueWriter, mergeRequestWriter, null, last);
         var before = owner.queryForList(shown);
         assertThat(before)
-                .hasSize(2)
-                .allSatisfy(
-                        work -> assertThat(work).containsEntry("visible", true).containsEntry("login", "author"));
-        for (String table : List.of("issue", "merge_request"))
+                .hasSize(2 * last)
+                .allSatisfy(work -> assertThat(work)
+                        .containsEntry("visible", true)
+                        .containsEntry("login", "author")
+                        .containsEntry("writer", "commenter"));
+        for (String table : List.of("issue", "merge_request")) {
+            String ofProject = " WHERE project_id = " + first.getId();
+            String notes = " WHERE " + table + "_id IN (SELECT id FROM gitlab." + table + ofProject;
+            owner.update("UPDATE gitlab.note SET author_id = NULL, body = NULL" + notes + ")");
+            owner.update("UPDATE gitlab.note SET authored_text_erased = TRUE" + notes + " AND iid = 2)");
             owner.update("UPDATE gitlab." + table
-                    + " SET author_id = NULL, title = NULL, description = NULL, web_url = NULL WHERE project_id = "
-                    + first.getId());
+                    + " SET author_id = NULL, title = NULL, description = NULL, web_url = NULL" + ofProject);
+            owner.update("UPDATE gitlab." + table + " SET deleted_at = now()" + ofProject + " AND iid = 3");
+            owner.update("UPDATE gitlab." + table + " SET authored_text_erased = TRUE" + ofProject + " AND iid = 4");
+        }
         if (reconnected) {
             // The upgrade can name the numbers only for a project that is connected at that time.
             connectedProjects.delete(monitor(first));
@@ -367,40 +391,145 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                     .isPresent());
         } else {
             var read = projectAdmission.capture(workspace.getId(), first).orElseThrow();
-            progress.retryLater(read, SyncCursorKind.ISSUE, 3);
-            progress.retryLater(read, SyncCursorKind.PULL_REQUEST, 7);
+            for (int iid = 1; iid <= last; iid++) {
+                if (iid == 3 || iid == 4) continue;
+                progress.retryLater(read, SyncCursorKind.ISSUE, iid);
+                progress.retryLater(read, SyncCursorKind.PULL_REQUEST, iid);
+            }
         }
-        assertThat(progress.waitingItems(workspace.getId())).isEqualTo(2);
-        assertThat(owner.queryForList(shown))
-                .hasSize(2)
-                .allSatisfy(work -> assertThat(work).containsEntry("visible", false));
+        assertThat(progress.waitingItems(workspace.getId())).isEqualTo(2 * (last - 2));
+        var upgraded = owner.queryForList(shown);
+        assertThat(upgraded).allSatisfy(work -> assertThat(work).containsEntry("visible", false));
 
-        readOneIssueAndMergeRequest(issueWriter, mergeRequestWriter, AFTER_THE_LAST_CHANGE);
+        var asked = readWork(issueWriter, mergeRequestWriter, AFTER_THE_LAST_CHANGE, last);
 
-        assertThat(owner.queryForList(shown)).isEqualTo(before);
+        assertThat(asked).hasSize(2 * (last - 2)).doesNotHaveDuplicates();
         assertThat(progress.waitingItems(workspace.getId())).isZero();
+        var after = owner.queryForList(shown);
+        assertThat(after)
+                .filteredOn(work -> !Set.of("2", "3", "4").contains(work.get("iid")))
+                .isEqualTo(before.stream()
+                        .filter(work -> !Set.of("2", "3", "4").contains(work.get("iid")))
+                        .toList());
+        assertThat(after)
+                .filteredOn(work -> "2".equals(work.get("iid")))
+                .hasSize(2)
+                .allSatisfy(work -> assertThat(work)
+                        .containsEntry("visible", true)
+                        .containsEntry("login", "author")
+                        .containsEntry("body", null)
+                        .containsEntry("writer", null));
+        assertThat(after)
+                .filteredOn(work -> Set.of("3", "4").contains(work.get("iid")))
+                .isEqualTo(upgraded.stream()
+                        .filter(work -> Set.of("3", "4").contains(work.get("iid")))
+                        .toList());
     }
 
-    /** GitLab gives both only without a lower time limit, or when the read names their numbers. */
-    private void readOneIssueAndMergeRequest(
+    /**
+     * Reads the issues and merge requests 1 to {@code last}, each with one note. GitLab gives them only without a lower
+     * time limit, or when the read names their numbers.
+     *
+     * @return the kind and number of each item that a read named
+     */
+    private List<String> readWork(
             GitLabIssueProcessor issueStore,
             GitLabMergeRequestProcessor mergeRequestStore,
-            @Nullable OffsetDateTime after) {
+            @Nullable OffsetDateTime after,
+            int last) {
         long id = workspace.getId();
+        var asked = new ArrayList<String>();
         var client = mock(GitLabGraphQlClientProvider.class);
-        when(client.getRateLimitRemaining(id)).thenReturn(100);
-        when(client.forScope(eq(id), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
-            boolean issue = request.document().equals("GetProjectIssues");
-            String kind = issue ? "Issue" : "MergeRequest";
-            String number = issue ? "3" : "7";
-            String updated = "2026-02-01T10:00:00Z";
-            var node = Map.of(
+        // So few requests are left that a page is at its smallest.
+        when(client.getRateLimitRemaining(id)).thenReturn(1);
+        var gitLab = ScriptedGraphQlClient.of(request -> {
+            var project = switch (request.document()) {
+                case "GetProjectIssues" -> Map.of("issues", work("Issue", request, last, asked));
+                case "GetProjectMergeRequests" -> Map.of("mergeRequests", work("MergeRequest", request, last, asked));
+                case "GetIssueNotes" ->
+                    Map.of(
+                            "issue",
+                            Map.of(
+                                    "id",
+                                    "gid://gitlab/Issue/300" + request.text("iid"),
+                                    "notes",
+                                    whole(List.of(note("40" + request.text("iid"))))));
+                case "GetMergeRequestDiscussions" ->
+                    Map.of(
+                            "mergeRequest",
+                            Map.of(
+                                    "id",
+                                    "gid://gitlab/MergeRequest/300" + request.text("iid"),
+                                    "discussions",
+                                    whole(List.of(Map.of(
+                                            "id",
+                                            "gid://gitlab/Discussion/abc" + request.text("iid"),
+                                            "notes",
+                                            whole(List.of(note("50" + request.text("iid")))))))));
+                default -> throw new IllegalStateException("Unexpected read: " + request.document());
+            };
+            var named = new HashMap<String, Object>(project);
+            named.put("id", "gid://gitlab/Project/901");
+            return Mono.just(GraphQlResponses.of(Map.of("project", named), List.of()));
+        });
+        when(client.forScope(eq(id), any())).thenReturn(gitLab);
+        when(client.forConnection(eq(id), any(), any())).thenReturn(gitLab);
+        var lists = new GitLabListReader(client, graphQlResponseHandler, gitLabProperties);
+        new GitLabIssueSyncService(
+                        client,
+                        graphQlResponseHandler,
+                        issueStore,
+                        new GitLabNoteSyncService(
+                                client,
+                                graphQlResponseHandler,
+                                discussionWriter,
+                                gitLabProperties,
+                                projectAdmission,
+                                issueRows),
+                        gitLabProperties,
+                        projectAdmission,
+                        progress,
+                        lists)
+                .syncIssues(id, first, after);
+        new GitLabMergeRequestSyncService(
+                        client,
+                        graphQlResponseHandler,
+                        mergeRequestStore,
+                        new GitLabDiscussionSyncService(
+                                client,
+                                graphQlResponseHandler,
+                                discussionWriter,
+                                gitLabProperties,
+                                projectAdmission,
+                                mergeRequestRows),
+                        mock(),
+                        gitLabProperties,
+                        mock(),
+                        projectAdmission,
+                        progress,
+                        lists)
+                .syncMergeRequests(id, first, after);
+        return asked;
+    }
+
+    private static Map<String, Object> work(
+            String kind, ScriptedGraphQlClient.Request request, int last, List<String> asked) {
+        boolean issue = kind.equals("Issue");
+        String updated = "2026-02-01T10:00:00Z";
+        List<Object> nodes = new ArrayList<>();
+        for (int iid = 1; iid <= last; iid++) {
+            boolean named = request.variables().get("iids") instanceof List<?> numbers
+                    && numbers.contains(Integer.toString(iid));
+            if (named) asked.add(kind + iid);
+            else if (request.variables().get("iids") != null
+                    || request.variables().get("updatedAfter") != null) continue;
+            nodes.add(Map.of(
                     "id",
-                    "gid://gitlab/" + kind + "/300" + number,
+                    "gid://gitlab/" + kind + "/300" + iid,
                     "iid",
-                    number,
+                    Integer.toString(iid),
                     "title",
-                    kind,
+                    kind + " " + iid,
                     "state",
                     issue ? "closed" : "opened",
                     "createdAt",
@@ -408,53 +537,35 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                     "updatedAt",
                     updated,
                     "userNotesCount",
-                    0,
+                    1,
                     "webUrl",
-                    "https://gitlab.com/initial-group/a/-/" + (issue ? "issues/" : "merge_requests/") + number,
+                    "https://gitlab.com/initial-group/a/-/" + (issue ? "issues/" : "merge_requests/") + iid,
                     "author",
-                    Map.of("id", "gid://gitlab/User/77", "username", "author", "name", "Author"));
-            boolean present = request.variables().get("updatedAfter") == null
-                    && (request.variables().get("iids") == null
-                            || List.of(number).equals(request.variables().get("iids")));
-            var nodes = present ? List.of(node) : List.of();
-            return Mono.just(GraphQlResponses.of(
-                    Map.of(
-                            "project",
-                            Map.of(
-                                    "id",
-                                    "gid://gitlab/Project/901",
-                                    issue ? "issues" : "mergeRequests",
-                                    Map.of(
-                                            "count",
-                                            nodes.size(),
-                                            "pageInfo",
-                                            Map.of("hasNextPage", false),
-                                            "nodes",
-                                            nodes))),
-                    List.of()));
-        }));
-        new GitLabIssueSyncService(
-                        client,
-                        graphQlResponseHandler,
-                        issueStore,
-                        mock(),
-                        gitLabProperties,
-                        projectAdmission,
-                        progress,
-                        new GitLabListReader(client, graphQlResponseHandler, gitLabProperties))
-                .syncIssues(id, first, after);
-        new GitLabMergeRequestSyncService(
-                        client,
-                        graphQlResponseHandler,
-                        mergeRequestStore,
-                        mock(),
-                        mock(),
-                        gitLabProperties,
-                        mock(),
-                        projectAdmission,
-                        progress,
-                        new GitLabListReader(client, graphQlResponseHandler, gitLabProperties))
-                .syncMergeRequests(id, first, after);
+                    Map.of("id", "gid://gitlab/User/77", "username", "author", "name", "Author")));
+        }
+        return whole(nodes);
+    }
+
+    private static Map<String, Object> note(String id) {
+        return Map.of(
+                "id",
+                "gid://gitlab/Note/" + id,
+                "body",
+                "Words of " + id,
+                "system",
+                false,
+                "internal",
+                false,
+                "createdAt",
+                "2026-02-01T10:00:00Z",
+                "updatedAt",
+                "2026-02-01T11:00:00Z",
+                "author",
+                Map.of("id", "gid://gitlab/User/78", "username", "commenter", "name", "Commenter"));
+    }
+
+    private static Map<String, Object> whole(List<?> nodes) {
+        return Map.of("count", nodes.size(), "pageInfo", Map.of("hasNextPage", false), "nodes", nodes);
     }
 
     @Test

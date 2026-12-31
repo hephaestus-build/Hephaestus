@@ -245,6 +245,8 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var visitor = persistUser("visitor");
         openIssue(readable, visitor, 1);
         var admin = TestAuthUtils.withCurrentUser();
+        long account = accountId(reader);
+        Consumer<HttpHeaders> instanceAdmin = headers -> headers.setBearerAuth("mock-jwt-admin-" + account);
 
         for (String key : List.of(memberKey(member("colleague")), "github.account." + visitor.getId())) {
             String path = "/people/" + key;
@@ -257,6 +259,10 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(keys(read("/people?hidden=true", admin), "$.content[*].key"))
                     .containsExactly(key);
             assertThat(keys(read("/people", admin), "$.content[*].key")).contains(key);
+            assertThat(keys(read("/people", instanceAdmin), "$.content[?(@.hidden==true)].key"))
+                    .as("an instance admin who is only a member here is told that the person is hidden")
+                    .containsExactly(key);
+            assertThat(read(path, instanceAdmin)).contains("\"hidden\":true");
 
             change(HttpMethod.PATCH, path, "{\"hidden\":false}", admin, 204);
             assertThat(read(path, as(reader))).doesNotContain("\"hidden\"");
@@ -771,6 +777,13 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(ids(read(TEAMS, as(reader)))).isEmpty();
         refused(members(team), as(reader), 404);
         assertThat(keys(read(TEAMS, admin), "$[?(@.hidden==true)].id")).containsExactly(id(team));
+        long account = accountId(reader);
+        Consumer<HttpHeaders> instanceAdmin = headers -> headers.setBearerAuth("mock-jwt-admin-" + account);
+        assertThat(ids(read(TEAMS, instanceAdmin)))
+                .as("an instance admin who is only a member here reads what a member reads")
+                .isEmpty();
+        refused(members(team), instanceAdmin, 404);
+        change(HttpMethod.PATCH, path, "{\"hidden\":false}", instanceAdmin, 403);
 
         for (int repeat = 0; repeat < 2; repeat++) change(HttpMethod.PATCH, path, "{\"hidden\":false}", admin, 204);
         assertThat(ids(read(TEAMS, as(reader)))).containsExactly(id(team));

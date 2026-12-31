@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryStops;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ public class ScmRepositoryItemLifecycle {
     private final StoredWorkReader stored;
     private final ScmRepositoryAccess access;
     private final ScmWorkItemIndex work;
+    private final RepositoryStops stops;
     private final Clock clock;
 
     /** Removing the repository item alone would leave the work under it, with the words it retained. */
@@ -71,6 +73,7 @@ public class ScmRepositoryItemLifecycle {
     private void removeWithWork(long workspaceId, long itemId, @Nullable Long connectionId) {
         if (connectionId == null) writer.remove(workspaceId, itemId, clock.instant());
         else if (!writer.disconnect(workspaceId, itemId, connectionId, clock.instant())) return;
+        stops.stopped(workspaceId, itemId);
         removeBelow(workspaceId, itemId);
     }
 
@@ -85,9 +88,18 @@ public class ScmRepositoryItemLifecycle {
     private void stop(long workspaceId, long itemId, long repositoryId, @Nullable Long connectionId) {
         if (connectionId == null) writer.remove(workspaceId, itemId, clock.instant());
         else if (!writer.disconnect(workspaceId, itemId, connectionId, clock.instant())) return;
+        stops.stopped(workspaceId, itemId);
         stored.repository(repositoryId)
                 .ifPresent(repository ->
                         writer.keepNativeId(workspaceId, itemId, repository.providerId(), repository.nativeId()));
+    }
+
+    /** The item of a stopped GitLab project stays, so its end cannot tell the other modules. */
+    private void stopRetained(long workspaceId, long repositoryId) {
+        if (stored.monitored(workspaceId).stream()
+                .anyMatch(monitored -> monitored.repository().id() == repositoryId)) return;
+        writer.findSource(workspaceId, ScmItemEvents.REPOSITORY.value(), repositoryId)
+                .ifPresent(item -> stops.stopped(workspaceId, item.itemId()));
     }
 
     /** A disconnected source no longer passes the active monitor lookup. A peer can still use the same mirror. */
@@ -119,7 +131,10 @@ public class ScmRepositoryItemLifecycle {
         var monitored = new ArrayList<StoredRepository>();
         for (long repositoryId : repositoryIds.stream().distinct().sorted().toList()) {
             if (!stored.monitors(workspaceId, connectionId, repositoryId, false)) {
-                if (retainIndex) continue;
+                if (retainIndex) {
+                    stopRetained(workspaceId, repositoryId);
+                    continue;
+                }
                 writer.findOnConnection(workspaceId, connectionId, ScmItemEvents.REPOSITORY.value(), repositoryId)
                         .ifPresent(item -> stop(workspaceId, item.itemId(), repositoryId, connectionId));
                 continue;
