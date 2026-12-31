@@ -15,6 +15,16 @@ interface PlanEntryRepository extends Repository<PlanEntry, PlanEntry.Id> {
             """)
     List<PlanEntry> of(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
+    /** As {@link #of} for a reader without the lock. It keeps no entity that a later step in the transaction would find. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.mentoring.together.Entry(
+                new de.tum.cit.aet.hephaestus.mentoring.together.EntryKey(e.id.problemId, e.id.person, e.id.place),
+                e.state, e.held, e.receipt, e.owes, e.tookBack, e.unsure, e.elsewhere, e.reason, e.because)
+            FROM PlanEntry e WHERE e.workspaceId = :workspaceId AND e.id.itemId = :itemId
+            ORDER BY e.id.problemId, e.id.person, e.id.place
+            """)
+    List<Entry> read(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+
     /** The items with an entry for a person in one of these states, in the order in which they are locked. */
     @Query("""
             SELECT DISTINCT e.id.itemId FROM PlanEntry e

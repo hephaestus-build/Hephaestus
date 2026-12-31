@@ -57,10 +57,22 @@ public class MonitoredPullRequestData {
                 seed.workspace().getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installation, null));
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
+        return of(seed, IdentityProviderType.GITHUB, "https://github.com", connection.getId());
+    }
+
+    /** As above, on a merge request that the workspace reads through a GitLab connection. */
+    public ReviewIntegrationData.Scenario ofGitLab(ReviewIntegrationData.Scenario seed) {
+        String server = "https://gitlab.example.test";
+        WorkspaceTestFixtures.connectGitLab(connections, seed.workspace(), server);
+        var connection = connections.findByWorkspaceId(seed.workspace().getId()).getFirst();
+        return of(seed, IdentityProviderType.GITLAB, server, connection.getId());
+    }
+
+    private ReviewIntegrationData.Scenario of(
+            ReviewIntegrationData.Scenario seed, IdentityProviderType type, String server, long connection) {
         var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> providers.saveAndFlush(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+                .findByTypeAndServerUrl(type, server)
+                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, server)));
         long authorId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         // A login is unique per provider, and a test that keeps earlier rows may call this more than once.
         var author = users.saveAndFlush(TestUserFactory.createUser(authorId, "author-" + authorId, provider));
@@ -69,7 +81,7 @@ public class MonitoredPullRequestData {
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(author.getNativeId().toString());
         identities.saveAndFlush(identity);
-        return pullRequest(seed, provider, author, connection.getId());
+        return pullRequest(seed, provider, author, connection);
     }
 
     /** Another pull request through the same repository connection and author. */

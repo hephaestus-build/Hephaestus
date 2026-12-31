@@ -695,7 +695,7 @@ Then the candidate takes the review.
 2. A one-shot Pod of the release signs in an instance administrator.
    It uses the API of the release to bind a review model to the workspace of the review.
    The model has a NO_CHARGE price, and points at an endpoint that nothing answers.
-3. The drill adds the developer of the reviewed work.
+3. The drill switches practices on in the workspace, and adds its review settings and the developer of the reviewed work.
    It queues the run and its target as the server stores them.
 4. Within 10 minutes, the release must end the run at its evidence.
    No provider holds the reviewed work, so the server cannot capture it.
@@ -704,6 +704,10 @@ Then the candidate takes the review.
 5. After a rolling upgrade, the drill rolls forward to the candidate and checks it again.
 
 The drill does not start the workflow in the private runtime.
+
+If the previous release has sandboxes, the drill adds a sandbox claim after the servers stop.
+The commands of [Remove previous sandbox workloads](../admin/upgrade#remove-previous-sandbox-workloads) must fail while the claim cannot be deleted.
+They must remove it on the next run, with the file that the drill put in its workspace.
 
 If the previous release stores personal goals, the drill also saves one before the upgrade.
 After the upgrade, the profile of the person must hold the same words.

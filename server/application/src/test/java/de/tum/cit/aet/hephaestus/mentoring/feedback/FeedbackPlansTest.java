@@ -78,7 +78,9 @@ class FeedbackPlansTest extends BaseUnitTest {
                         List.of()));
         lenient().when(sends.settled(WS, ITEM)).thenReturn(Map.of());
         lenient().when(sends.find(anyLong(), any())).thenReturn(Optional.empty());
-        lenient().when(sends.find(WS, "w1")).thenReturn(Optional.of(new Saved(ITEM, intent())));
+        lenient()
+                .when(sends.find(WS, "w1"))
+                .thenReturn(Optional.of(new Saved(ITEM, Intent.Kind.TELL, List.of(onWork))));
     }
 
     @Test
@@ -110,7 +112,7 @@ class FeedbackPlansTest extends BaseUnitTest {
 
     @Test
     void shouldKnowNoCommentOfOtherWork() {
-        when(sends.find(WS, "w2")).thenReturn(Optional.of(new Saved(ITEM + 1, intent())));
+        when(sends.find(WS, "w2")).thenReturn(Optional.of(new Saved(ITEM + 1, Intent.Kind.TELL, List.of(onWork))));
 
         assertThatThrownBy(() -> page.settle(WS, ITEM, "w2", AUTHOR, true)).isInstanceOf(EntityNotFoundException.class);
         assertThatThrownBy(() -> page.settle(WS, ITEM, "none", AUTHOR, true))
@@ -119,19 +121,5 @@ class FeedbackPlansTest extends BaseUnitTest {
 
     private static Entry entry(EntryKey key) {
         return new Entry(key, Entry.State.SAYING, "w1", null, false, false, true, false, null, null);
-    }
-
-    private Intent intent() {
-        return new Intent(
-                "w1",
-                "work:" + ITEM,
-                Intent.Kind.TELL,
-                List.of(onWork),
-                List.of(),
-                List.of(),
-                5,
-                Intent.State.UNCERTAIN,
-                null,
-                null);
     }
 }

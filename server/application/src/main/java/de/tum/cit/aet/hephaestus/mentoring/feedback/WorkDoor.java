@@ -470,8 +470,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
         var saved = sends.find(workspaceId, key).orElse(null);
         // An erasure or a purge deleted the send before its write started. What it takes back has a key of its own.
         if (saved == null) return DeclaredActions.takesBack(key);
-        if (saved.intent().kind() == Intent.Kind.TELL
-                && points.hold(workspaceId, saved.intent().covers()).refusal().isPresent()) return false;
+        if (saved.kind() == Intent.Kind.TELL
+                && points.hold(workspaceId, saved.covers()).refusal().isPresent()) return false;
         return sends.attempt(workspaceId, saved.itemId(), key).go();
     }
 
@@ -484,6 +484,9 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
         var saved = sends.find(workspaceId, key).orElse(null);
         if (saved == null) return;
         long itemId = saved.itemId();
+        // A person can settle the send, or an erasure can delete it, until the plan is locked.
+        var intent = sends.hold(workspaceId, itemId, key).orElse(null);
+        if (intent == null) return;
         switch (receipt.outcome()) {
             case CONFIRMED ->
                 sends.receipt(
@@ -494,8 +497,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                         receipt.missing());
             case FAILED -> sends.failed(workspaceId, itemId, key, reason(receipt));
             case UNCERTAIN -> sends.uncertain(workspaceId, itemId, key);
-            case NOT_ATTEMPTED ->
-                sends.notAttempted(workspaceId, itemId, key, whyNot(workspaceId, saved.intent(), receipt));
+            case NOT_ATTEMPTED -> sends.notAttempted(workspaceId, itemId, key, whyNot(workspaceId, intent, receipt));
             case PENDING, REMOVED, UNDONE -> {}
         }
         // The page of a review says that its work has feedback once the tool confirmed it.

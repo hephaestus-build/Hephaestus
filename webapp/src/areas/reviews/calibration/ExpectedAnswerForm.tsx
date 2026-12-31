@@ -29,29 +29,23 @@ export interface ExpectedAnswerFormProps {
 	 * read, and keep that key while `conflict` is set, so that the draft stays.
 	 */
 	answer: ExpectedAnswer;
-	/**
-	 * Who reads the answer and its reason, said beside the field before the admin saves: the other admins of the
-	 * workspace who can open the work, or only this admin.
-	 */
-	sharedWithAdmins: boolean;
-	/** What another admin saved after this admin opened the form. The draft is kept beside it. */
+	/** What was saved elsewhere, such as in a second tab, after this form opened. The draft is kept beside it. */
 	conflict?: ExpectedAnswer;
 	pending?: boolean;
 	error?: string;
 	onSave: (answer: ExpectedAnswer) => void;
-	/** Drops the draft and shows the other admin's answer. */
-	onUseTheirs?: () => void;
+	/** Drops the draft and shows the saved answer. */
+	onUseSaved?: () => void;
 }
 
 /** What a practice must find on a test case, and why. */
 export function ExpectedAnswerForm({
 	answer,
-	sharedWithAdmins,
 	conflict,
 	pending = false,
 	error,
 	onSave,
-	onUseTheirs,
+	onUseSaved,
 }: ExpectedAnswerFormProps) {
 	const [expected, setExpected] = useState<string>(answer.expected ?? NOT_DECIDED);
 	const [reason, setReason] = useState(answer.reason);
@@ -78,16 +72,16 @@ export function ExpectedAnswerForm({
 			<AlertRegion>
 				{conflict !== undefined && (
 					<Alert variant="warning">
-						<AlertTitle>Another admin changed this expected answer</AlertTitle>
+						<AlertTitle>This expected answer has changed</AlertTitle>
 						<AlertDescription>
 							<p>
-								Their answer:{" "}
+								Saved answer:{" "}
 								{conflict.expected === undefined
 									? "Not decided"
 									: definitionFor(OUTCOME_DEFS, conflict.expected).label}
 								{conflict.reason !== "" && <> — {conflict.reason}</>}
 							</p>
-							<p>Your text is still here. Save again to replace their answer.</p>
+							<p>Your text is still here. Save again to replace the saved answer.</p>
 						</AlertDescription>
 					</Alert>
 				)}
@@ -113,7 +107,7 @@ export function ExpectedAnswerForm({
 				<FieldDescription>
 					{decided
 						? definitionFor(OUTCOME_DEFS, expected).description
-						: "Tests of this case are not counted as right or wrong until someone decides."}
+						: "Tests of this case are not counted as right or wrong until you decide."}
 				</FieldDescription>
 			</Field>
 			<Field invalid={submitted && missingReason}>
@@ -125,19 +119,15 @@ export function ExpectedAnswerForm({
 					autoResize
 					placeholder="What in the work makes this the right answer?"
 				/>
-				<FieldDescription>
-					{sharedWithAdmins
-						? "The admins of this workspace who can open the work can read the answer and this reason."
-						: "Only you can read the answer and this reason."}
-				</FieldDescription>
+				<FieldDescription>Only you can read the answer and this reason.</FieldDescription>
 				{submitted && missingReason && (
 					<FieldError match>Give the reason for this answer.</FieldError>
 				)}
 			</Field>
 			<div className="flex flex-wrap items-center justify-end gap-2">
-				{conflict !== undefined && onUseTheirs && (
-					<Button type="button" variant="outline" disabled={pending} onClick={onUseTheirs}>
-						Use their answer
+				{conflict !== undefined && onUseSaved && (
+					<Button type="button" variant="outline" disabled={pending} onClick={onUseSaved}>
+						Use the saved answer
 					</Button>
 				)}
 				<Button type="submit" pending={pending} disabled={!dirty && conflict === undefined}>

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring.Reason;
 import de.tum.cit.aet.hephaestus.work.evidence.CopiedItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.AddedRow;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.CandidateRow;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.Reservation;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -120,6 +121,30 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems {
                         metadata.dependencies().toArray(String[]::new),
                         metadata.accounts().toArray(Long[]::new))
                 > 0;
+    }
+
+    @Override
+    public void addPeople(long workspaceId, UUID id, Collection<String> writers, Collection<Long> accounts) {
+        if (writers.isEmpty() && accounts.isEmpty()) return;
+        bind(workspaceId);
+        rows.addPeople(workspaceId, id, writers.toArray(String[]::new), accounts.toArray(Long[]::new));
+    }
+
+    @Override
+    public void addPeopleOf(long workspaceId, UUID id, Collection<UUID> others) {
+        bind(workspaceId);
+        var added = rows.added(workspaceId, others.toArray(UUID[]::new));
+        addPeople(
+                workspaceId,
+                id,
+                added.stream()
+                        .map(AddedRow::getSourceKey)
+                        .filter(Objects::nonNull)
+                        .toList(),
+                added.stream()
+                        .map(AddedRow::getAccountId)
+                        .filter(Objects::nonNull)
+                        .toList());
     }
 
     @Override

@@ -33,8 +33,14 @@ interface ItemNumberRepository extends Repository<ItemNumber, Long> {
             """)
     List<Long> lockInIdOrder(@Param("workspaceId") long workspaceId, @Param("itemIds") Long[] itemIds);
 
-    @Query("SELECT h FROM ItemNumber h WHERE h.workspaceId = :workspaceId AND h.itemId = :itemId")
-    Optional<ItemNumber> find(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+    /** Without a lock, so it gives values: a loaded number would stay as it was read also after {@link #lock}. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.mentoring.together.ItemNumberRepository$Head(h.n, h.revision)
+            FROM ItemNumber h WHERE h.workspaceId = :workspaceId AND h.itemId = :itemId
+            """)
+    Optional<Head> read(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+
+    record Head(long n, String revision) {}
 
     @Modifying
     @Query("DELETE FROM ItemNumber x WHERE x.workspaceId = :workspaceId")

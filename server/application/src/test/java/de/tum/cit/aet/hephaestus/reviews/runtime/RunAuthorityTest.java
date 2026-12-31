@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -146,6 +147,10 @@ class RunAuthorityTest {
     /** What can forbid a result after its run started. */
     enum Change {
         NOTHING,
+        /** A trial whose requester may still read its work. */
+        NOTHING_OF_A_TRIAL,
+        /** Among others, the channel of the thread is paused. Then no model call and no answer passes. */
+        WORK_OF_A_TRIAL_UNAVAILABLE,
         SHARED_WORK_OFF,
         REQUESTER_LEFT,
         AI_REFUSED,
@@ -171,6 +176,8 @@ class RunAuthorityTest {
         var members = mock(Members.class);
         var coverage = mock(PracticeReviewCoverageService.class);
         var workspaces = mock(WorkspaceQueries.class);
+        var trials = mock(SavedTrialInputs.class);
+        var admins = mock(StandingWorkspaceAccess.class);
         var authority = new RunAuthority(
                 tx,
                 reviews,
@@ -181,9 +188,11 @@ class RunAuthorityTest {
                 members,
                 coverage,
                 workspaces,
-                mock(SavedTrialInputs.class),
-                mock(StandingWorkspaceAccess.class),
+                trials,
+                admins,
                 mock(ReviewWriteGuard.class));
+        boolean trial = EnumSet.of(Change.NOTHING_OF_A_TRIAL, Change.WORK_OF_A_TRIAL_UNAVAILABLE)
+                .contains(change);
         var id = UUID.randomUUID();
         var review = Review.builder()
                 .workspaceId(7)
@@ -191,7 +200,11 @@ class RunAuthorityTest {
                 .itemId(9)
                 .itemVersion("revision")
                 .audience(ReviewAudience.PERSONAL)
+                .kind(trial ? ReviewKind.TRIAL : ReviewKind.ITEM)
+                .requestedById(trial ? 13L : null)
                 .build();
+        when(admins.mayAdminister(7, 13)).thenReturn(true);
+        when(trials.available(review)).thenReturn(change == Change.NOTHING_OF_A_TRIAL);
         var run = new ReviewRun(7, id, RuntimeProtocol.object(), RuntimeProtocol.object(), null, Instant.EPOCH);
         if (change == Change.PERSON_NOT_ELIGIBLE_AFTER_THE_START) review.start(Instant.EPOCH);
         var people = change == Change.ONE_OF_TWO_NOT_ELIGIBLE ? List.of(13L, 15L) : List.of(13L);
@@ -210,7 +223,7 @@ class RunAuthorityTest {
         when(runs.audience(7, id)).thenReturn(Optional.of(audience));
         when(runs.people(7, id)).thenReturn(Set.copyOf(people));
         when(audience.getAudience()).thenReturn(ReviewAudience.PERSONAL);
-        when(audience.getRequestedById()).thenReturn(null);
+        when(audience.getRequestedById()).thenReturn(trial ? 13L : null);
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
         when(reviews.lockByIdAndWorkspaceId(id, 7)).thenReturn(Optional.of(review));
         when(runs.findByWorkspaceIdAndRunId(7, run.getRunId())).thenReturn(Optional.of(run));
@@ -246,10 +259,18 @@ class RunAuthorityTest {
                         scope));
         when(coverage.admitsWork(7, scope, 9)).thenReturn(change != Change.WORK_OUT_OF_SCOPE);
 
-        if (EnumSet.of(Change.NOTHING, Change.PERSON_NOT_ELIGIBLE_AFTER_THE_START, Change.ONE_OF_TWO_NOT_ELIGIBLE)
+        if (EnumSet.of(
+                        Change.NOTHING,
+                        Change.NOTHING_OF_A_TRIAL,
+                        Change.PERSON_NOT_ELIGIBLE_AFTER_THE_START,
+                        Change.ONE_OF_TWO_NOT_ELIGIBLE)
                 .contains(change)) {
             assertThat(authority.held(7, run.getRunId(), RunAuthority.Locked::withheld))
-                    .isEqualTo(change == Change.NOTHING ? Set.of() : Set.of(13L));
+                    .isEqualTo(
+                            EnumSet.of(Change.NOTHING, Change.NOTHING_OF_A_TRIAL)
+                                            .contains(change)
+                                    ? Set.of()
+                                    : Set.of(13L));
             verify(members).mayServeHeld(argThat(work -> work.use() == ServingUse.STARTED_REVIEW));
             return;
         }

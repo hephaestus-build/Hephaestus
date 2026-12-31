@@ -5,16 +5,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Account;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
+import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions;
+import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions.Proposal;
+import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions.Proposed;
+import de.tum.cit.aet.hephaestus.actions.declared.StampIntegration;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.FeedbackPlanPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Result;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -70,6 +79,12 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private DeclaredActions declared;
+
+    @Autowired
+    private ConnectionRepository connections;
 
     private long ws;
     private long item;
@@ -240,6 +255,113 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly("w1");
     }
 
+    /** Only the note of the erased person, who stood between the two others, is missing on the work. */
+    @Test
+    void shouldSettleTheOthersByTheirOwnPartsAfterAPersonOfTheSendIsErased() {
+        long lena = sendToThree();
+
+        eraseFromSends(maya);
+
+        assertThat(sends.hold(ws, item, "w1").orElseThrow())
+                .extracting(Intent::covers, Intent::parts)
+                .containsExactly(
+                        List.of(key(P1, jonas, Place.WORK), key(P3, lena, Place.WORK)),
+                        List.of(List.of("n0"), List.of("n2")));
+        sends.receipt(ws, item, "w1", "comment-1", List.of("n1"));
+        assertThat(plans.picture(ws, item).entries())
+                .filteredOn(entry ->
+                        entry.key().place() == Place.WORK && !entry.key().equals(key(P2, maya, Place.WORK)))
+                .extracting(Entry::state, Entry::receipt)
+                .containsExactly(tuple(Entry.State.SAID, "comment-1"), tuple(Entry.State.SAID, "comment-1"));
+        assertThat(sendNotes("w2", key(P3, lena, Place.WORK)))
+                .as("nothing is sent a second time")
+                .isInstanceOf(Answer.Refused.class);
+    }
+
+    /** An empty text for each person says that nobody knows which part of the comment told whom. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSettleASendOfTheUpgradeForThePeopleWhoAreLeft(boolean sent) {
+        long lena = sendToThree();
+        owner.update("UPDATE send_intent SET parts = ARRAY['','',''] WHERE item_id = ?", item);
+
+        eraseFromSends(maya);
+        assertThat(sends.hold(ws, item, "w1").orElseThrow().parts()).isEqualTo(List.of(List.of(), List.of()));
+        sends.settle(ws, item, "w1", jonas, sent);
+
+        assertThat(plans.picture(ws, item).entries())
+                .extracting(Entry::key, Entry::state)
+                .contains(
+                        tuple(key(P1, jonas, Place.WORK), sent ? Entry.State.SAID : Entry.State.PLANNED),
+                        tuple(key(P3, lena, Place.WORK), sent ? Entry.State.SAID : Entry.State.PLANNED));
+        assertThat(sends.hold(ws, item, "w1").orElseThrow())
+                .extracting(Intent::state, Intent::receipt)
+                .containsExactly(
+                        sent ? Intent.State.CONFIRMED : Intent.State.NOT_ATTEMPTED, sent ? "seen by a person" : null);
+    }
+
+    /** One comment tells the unclaimed account and its person the same problem, each in a note of its own. */
+    @Test
+    void shouldKeepThePartsOfBothWhenAClaimMakesOneEntryOfTwo() {
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(ensureGitLabProvider().getId()),
+                UUID.randomUUID().toString(),
+                null);
+        long unclaimed = people.ensureHuman(identity, "Not signed in yet").requireAccountId();
+        String before = People.toolAccount(unclaimed);
+        review(
+                new Result(P1, List.of(before, People.person(maya)), true, false, false, null, null),
+                found(P2, People.person(jonas)));
+        assertThat(sendNotes(
+                        "w1",
+                        new EntryKey(P1, before, Place.WORK),
+                        key(P1, maya, Place.WORK),
+                        key(P2, jonas, Place.WORK)))
+                .isInstanceOf(Done.class);
+        sends.attempt(ws, item, "w1");
+
+        people.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
+
+        assertThat(sends.hold(ws, item, "w1").orElseThrow())
+                .extracting(Intent::covers, Intent::parts)
+                .containsExactly(
+                        List.of(key(P1, maya, Place.WORK), key(P2, jonas, Place.WORK)),
+                        List.of(List.of("n0", "n1"), List.of("n2")));
+        sends.receipt(ws, item, "w1", "comment-1", List.of("n0", "n2"));
+        assertThat(plans.picture(ws, item).entries())
+                .extracting(Entry::key, Entry::state)
+                .contains(
+                        tuple(key(P1, maya, Place.WORK), Entry.State.SAID),
+                        tuple(key(P2, jonas, Place.WORK), Entry.State.PLANNED));
+    }
+
+    /** An administrator looked at the work and said that the comment is there. The comment is about somebody else. */
+    @Test
+    void shouldTakeOnlyTheNameOfAPersonWhoConfirmedACommentAboutSomebodyElse() {
+        review(found(P1, People.person(maya)));
+        assertThat(send("w1", key(P1, maya, Place.WORK))).isInstanceOf(Done.class);
+        proposeOnTheTool("w1");
+        sends.attempt(ws, item, "w1");
+        sends.uncertain(ws, item, "w1");
+        sends.settle(ws, item, "w1", jonas, true);
+        assertThat(removalsOutside(maya)).as("the comment is about them").hasSize(1);
+
+        assertThat(removalsOutside(jonas)).isEmpty();
+        assertThat(eraseFromSends(jonas)).as("their export has the row").isEqualTo(1);
+        assertThat(eraseFromSends(jonas)).isZero();
+
+        assertThat(removalsOutside(maya)).hasSize(1);
+        assertThat(sends.hold(ws, item, "w1").orElseThrow())
+                .extracting(Intent::state, Intent::receipt, Intent::covers)
+                .containsExactly(Intent.State.CONFIRMED, "seen by a person", List.of(key(P1, maya, Place.WORK)));
+        assertThat(plans.picture(ws, item).entries())
+                .filteredOn(entry -> entry.key().equals(key(P1, maya, Place.WORK)))
+                .extracting(Entry::state, Entry::receipt)
+                .containsExactly(tuple(Entry.State.SAID, "seen by a person"));
+        assertThat(sends.settled(ws, item).get(key(P1, maya, Place.WORK)))
+                .satisfies(settled -> assertThat(settled.by()).isNull());
+    }
+
     @Test
     void shouldGiveTheEntriesOfAnAccountToItsPersonAtTheFirstSignIn() {
         var identity = new PersonIdentity(
@@ -349,6 +471,89 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         String.join(". ", words.values()),
                         List.of(),
                         words));
+    }
+
+    /** Sends one comment with a note for jonas, one for maya and one for a third person, and nobody can prove it. */
+    private long sendToThree() {
+        long lena = accountId(persistUser("people-lena"));
+        jdbc.update("UPDATE account SET status='ACTIVE' WHERE id = ?", lena);
+        review(found(P1, People.person(jonas)), found(P2, People.person(maya)), found(P3, People.person(lena)));
+        assertThat(sendNotes("w1", key(P1, jonas, Place.WORK), key(P2, maya, Place.WORK), key(P3, lena, Place.WORK)))
+                .isInstanceOf(Done.class);
+        sends.attempt(ws, item, "w1");
+        sends.uncertain(ws, item, "w1");
+        return lena;
+    }
+
+    /** As {@link #send}, with one note for each entry: the first is told by the part n0. */
+    private Answer<Intent> sendNotes(String key, EntryKey... covers) {
+        Map<EntryKey, String> words = new LinkedHashMap<>();
+        for (EntryKey cover : covers) {
+            words.put(cover, "words of " + cover.text());
+        }
+        return sends.send(
+                ws,
+                item,
+                new Send(
+                        key,
+                        work,
+                        Intent.Kind.TELL,
+                        List.of(covers),
+                        List.of(),
+                        plans.picture(ws, item).n(),
+                        "Some notes.",
+                        words.values().stream()
+                                .map(text -> new ItemSends.Note(text, new Where("src/a.ts", 1, null)))
+                                .toList(),
+                        words));
+    }
+
+    /** The outbox has an action for the send, so the send has a place outside Hephaestus. */
+    private void proposeOnTheTool(String key) {
+        SilentModeRows.turnOff(jdbc);
+        long connection = Objects.requireNonNull(
+                connections.saveAndFlush(StampIntegration.connection(ws)).getId());
+        assertThat(declared.propose(new Proposal(
+                        new Target(ws, connection, StampIntegration.WIDGET, "widget-1"),
+                        StampIntegration.TOOL,
+                        StampIntegration.STAMP,
+                        Account.APP,
+                        null,
+                        Map.of("text", "Seen"),
+                        List.of(),
+                        text -> "record of " + text,
+                        key,
+                        Instant.now())))
+                .isInstanceOf(Proposed.Accepted.class);
+    }
+
+    private List<ExternalDelivery> removalsOutside(long account) {
+        return Objects.requireNonNull(transactions.execute(_ -> {
+            owners.ofJob(account);
+            var store = sendStore();
+            return store.externalDeliveries(store.select(new PersonScope(account, List.of(), List.of())));
+        }));
+    }
+
+    /** Erases the person from the sends, and returns how many rows their export had. */
+    private int eraseFromSends(long account) {
+        var person = new PersonScope(account, List.of(), List.of());
+        return Objects.requireNonNull(transactions.execute(_ -> {
+            owners.ofJob(account);
+            var store = sendStore();
+            var selected = store.select(person);
+            int exported = store.export(selected, person).size();
+            store.erase(selected, person);
+            return exported;
+        }));
+    }
+
+    private PersonDataCatalog.Store sendStore() {
+        return catalog.contributors().stream()
+                .filter(one -> one.store().equals("send_intent"))
+                .map(PersonDataCatalog.Store.class::cast)
+                .findFirst()
+                .orElseThrow();
     }
 
     private static EntryKey key(UUID problem, long person, Place place) {

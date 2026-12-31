@@ -7,13 +7,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.google.errorprone.annotations.FormatMethod;
 import com.google.errorprone.annotations.FormatString;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Result;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +40,12 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private SharedEventRecorder recorder;
+
+    @Autowired
+    private ItemSends sends;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Autowired
     private ObjectMapper json;
@@ -170,6 +180,38 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .path("ok")
                         .asBoolean())
                 .isTrue();
+    }
+
+    /** The Mentor saw a free point, and then the work session decided to tell it. One of the two tells it. */
+    @Test
+    void shouldRefuseAMentorThePointThatTheWorkSessionTookMeanwhile() {
+        var telling = new Send(
+                "w1",
+                work,
+                Intent.Kind.TELL,
+                List.of(EntryKey.parse(onWork)),
+                List.of(),
+                plans.picture(ws, item).n(),
+                "The nightly job has no error path.",
+                List.of(),
+                Map.of());
+
+        var met = meetings.meet(
+                Tx.stopping(
+                        () -> call(
+                                mentor,
+                                "take",
+                                "{'item':'%d','mentor':'%s','token':'m1','entries':['%s']}",
+                                item,
+                                mentor,
+                                inPrivate),
+                        "feedback_plan_advice"),
+                Tx.running(() -> sends.send(ws, item, telling)));
+
+        assertThat(met.second()).isInstanceOf(Answer.Done.class);
+        assertThat(met.first().path("reason").asString("")).isEqualTo("told");
+        assertThat(entry(inPrivate).path("state").asString()).isEqualTo("closed");
+        assertThat(entry(onWork).path("state").asString()).isEqualTo("saying");
     }
 
     @Test

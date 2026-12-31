@@ -73,6 +73,47 @@ it("shows only operational facts for Mentor activity, even when a response conta
 	expect(table.queryByText(/Personal words|Private workflow|Private conversation/u)).toBeNull();
 	expect(table.getByRole("link", { name: "Open Run" }).getAttribute("href")).toBe(route);
 });
+it("names each kind of run, and shows no end, no price and no link that a run does not have", async () => {
+	const rows = [
+		{ ...summary, run: "test", kind: "test" },
+		{ ...summary, run: "calibration", kind: "calibration" },
+		{ ...summary, run: "open", state: "running", endedAt: undefined, costUsd: undefined },
+	];
+	server.use(
+		http.get("*/workspaces/acme/runs", () =>
+			HttpResponse.json({ page: 0, totalPages: 1, totalElements: rows.length, content: rows }),
+		),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(root);
+	const table = within(
+		await screen.findByRole("table", { name: "Latest runs" }, ROUTE_RENDER_WAIT),
+	);
+	const test = within(table.getByRole("row", { name: /^Test/u }));
+	expect(test.getByRole("link", { name: "Open Run" }).getAttribute("href")).toBe(
+		`${root}/${review.id}/test`,
+	);
+	expect(within(table.getByRole("row", { name: /^Calibration/u })).queryByRole("link")).toBeNull();
+	const open = within(table.getByRole("row", { name: /^Review/u }));
+	expect(open.getAllByRole("cell").map((cell) => cell.textContent)).toContain("—");
+	open.getByText("Running");
+});
+it("says that the runs did not load, and loads them on request", async () => {
+	server.use(
+		http.get("*/workspaces/acme/runs", () => HttpResponse.json({ status: 500 }, { status: 500 }), {
+			once: true,
+		}),
+		http.get("*/workspaces/acme/runs", () =>
+			HttpResponse.json({ page: 0, totalPages: 1, totalElements: 1, content: [summary] }),
+		),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(root);
+	await screen.findByText("We could not load runs", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByText("No runs yet.")).toBeNull();
+	await userEvent.click(screen.getByRole("button", { name: /^Retry/u }));
+	await screen.findByRole("table", { name: "Latest runs" });
+});
 it("offers no other page before the first run", async () => {
 	server.use(
 		http.get("*/workspaces/acme/runs", () =>
@@ -447,6 +488,43 @@ it("sends the question of Run again with the request for a new review", async ()
 	await waitFor(() => expect(asked).toStrictEqual({ itemId: review.item.id }));
 });
 
+/** The operational page of a review with one run, of which nothing else is read. */
+function operationalPage(over: object) {
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/:id", () =>
+			HttpResponse.json({ ...review, runs: [summary], outcomes: [], ...over }),
+		),
+		http.post("*/workspaces/acme/calibration/workflow", () =>
+			HttpResponse.json({ ...view, graph, version: "420" }),
+		),
+		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(route);
+}
+
+it("keeps Cancel review for an admin whose request to cancel failed", async () => {
+	operationalPage({
+		live: { ...review.live, status: "RUNNING", stopping: false },
+		runs: [{ ...summary, state: "running", endedAt: undefined }],
+	});
+	let asked = 0;
+	server.use(
+		http.post("*/workspaces/acme/practices/reviews/:id/cancel", () => {
+			asked += 1;
+			return HttpResponse.json({ status: 500 }, { status: 500 });
+		}),
+	);
+	await userEvent.click(
+		await screen.findByRole("button", { name: "Cancel review" }, ROUTE_RENDER_WAIT),
+	);
+	const confirm = within(await screen.findByRole("alertdialog", { name: "Cancel review?" }));
+	await userEvent.click(confirm.getByRole("button", { name: "Cancel review" }));
+	await screen.findByText("Couldn’t cancel the review.");
+	screen.getByRole("button", { name: "Cancel review" });
+	expect(asked).toBe(1);
+});
+
 const view = {
 	workflow: "default",
 	state: "ready",
@@ -548,7 +626,7 @@ it("shows the tests of the version beside the version in use and runs them for t
 	expect(requests).toMatchObject([{ workflow: "default", version: "429", cases: [caseId] }]);
 });
 
-it("keeps the draft beside the answer of another admin and saves over it with their revision", async () => {
+it("keeps the draft beside an answer that was saved elsewhere and saves over it with its revision", async () => {
 	const requests: { revision: number; why: string }[] = [];
 	const theirs = { ...expectation, expected: "NOT_MET", why: "Theirs.", revision: 3 };
 	server.use(

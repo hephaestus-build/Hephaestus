@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.calibration.review;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -13,15 +14,19 @@ import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.C
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.TrialViewDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.WorkflowViewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
+import de.tum.cit.aet.hephaestus.reviews.review.OpenCases;
 import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import jakarta.validation.Validator;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -38,6 +43,7 @@ public class CalibrationOperations {
     private final CalibrationTrials trials;
     private final TrialHistory history;
     private final CalibrationSessions sessions;
+    private final OpenCases openCases;
     private final StandingWorkspaceAccess access;
     private final WorkspaceAdminAssurance assurance;
     private final Validator validator;
@@ -53,6 +59,16 @@ public class CalibrationOperations {
     void authorize(long ws, long account) {
         if (PersonAct.fromPrincipal().requireSelf() != account || !access.mayAdminister(ws, account))
             throw new IllegalArgumentException("denied");
+    }
+
+    /** The cases of these whose work the person behind the request can open now. Never call it inside a transaction. */
+    Set<UUID> openable(long ws, Collection<UUID> cases) {
+        return openCases.among(PersonAct.fromPrincipal(), ws, cases);
+    }
+
+    void requireOpen(long ws, UUID saved) {
+        if (!openable(ws, List.of(saved)).contains(saved))
+            throw new EntityNotFoundException("We could not find this test case.");
     }
 
     public List<CalibrationDTO.WorkflowSummaryDTO> listWorkflows(long ws, long account) {
@@ -155,6 +171,7 @@ public class CalibrationOperations {
 
     public TrialViewDTO tryVersion(long ws, long account, CalibrationDTO.TryVersionDTO body) {
         authorize(ws, account, body, true);
+        requireOpen(ws, body.caseId());
         return experiment(ws, account, body);
     }
 
@@ -233,29 +250,45 @@ public class CalibrationOperations {
         authorize(ws, account);
         if (!practiceVersion.matches("[1-9][0-9]{0,17}")) throw invalid();
         trials.pin(ws, account, caseId);
-        return history.recent(ws, account, caseId, practiceVersion).stream()
-                .map(run -> inspect(ws, account, run, null, true))
+        var runs = history.recent(ws, account, caseId, practiceVersion);
+        if (runs.isEmpty()) return List.of();
+        boolean opens = openable(ws, List.of(caseId)).contains(caseId);
+        return runs.stream()
+                .map(run -> inspect(ws, account, run, null, _ -> opens))
                 .toList();
     }
 
     public TrialViewDTO report(long ws, long account, CalibrationDTO.ReportDTO body) {
         authorize(ws, account, body, false);
-        return inspect(ws, account, body.run(), body.path(), true);
+        return inspect(
+                ws,
+                account,
+                body.run(),
+                body.path(),
+                saved -> openable(ws, List.of(saved)).contains(saved));
     }
 
+    /** A test for a session or for a person whose access to the work was just checked. */
     TrialViewDTO inspect(long ws, long account, UUID run, @Nullable String path) {
-        return inspect(ws, account, run, path, false);
+        return inspect(ws, account, run, path, null);
     }
 
-    private TrialViewDTO inspect(long ws, long account, UUID run, @Nullable String path, boolean adminReport) {
+    /**
+     * @param reader whether the admin who reads this report can open the work of the case now. Who cannot reads the
+     *     outcomes without the summaries and the steps. A session has no reader.
+     */
+    private TrialViewDTO inspect(
+            long ws, long account, UUID run, @Nullable String path, @Nullable Predicate<UUID> reader) {
+        boolean adminReport = reader != null;
         var r = history.read(ws, account, run);
+        boolean opens = reader == null || reader.test(r.caseId());
         var spec = r.experiment();
         var source = spec.hasNonNull("sourceRun")
                 ? UUID.fromString(spec.path("sourceRun").asString())
                 : null;
         var steps = new ArrayList<CalibrationDTO.StepDTO>();
-        var ref = path == null ? null : reference(r, path);
-        for (var step : r.steps()) {
+        var ref = path == null || !opens ? null : reference(r, path);
+        for (var step : opens ? r.steps() : List.<JsonNode>of()) {
             String detail = ref != null && ref.equals(step.path("detail"))
                     ? history.detail(ws, account, adminReport ? PersonAct.fromPrincipal() : null, run, ref)
                     : null;
@@ -292,8 +325,8 @@ public class CalibrationOperations {
                     key,
                     prior,
                     current,
-                    before == null ? null : before.summaries().get(key),
-                    r.summaries().get(key)));
+                    before == null || !opens ? null : before.summaries().get(key),
+                    opens ? r.summaries().get(key) : null));
             if (before == null || expected == null) continue;
             if ((prior != null && current == null) || (expected.equals(prior) && !expected.equals(current)))
                 regressions.add(key);
@@ -324,26 +357,43 @@ public class CalibrationOperations {
 
     public CalibrationSessionViewDTO open(long ws, long account, CalibrationDTO.OpenDTO body) {
         authorize(ws, account, body, true);
+        if (body.caseId() != null) requireOpen(ws, body.caseId());
+        if (body.sourceRun() != null)
+            requireOpen(ws, history.read(ws, account, body.sourceRun()).caseId());
         return sessions.open(ws, account, body);
     }
 
     public CalibrationSessionViewDTO session(long ws, long account, CalibrationDTO.SessionDTO body) {
         authorize(ws, account, body, false);
-        return sessions.view(ws, account, body.sessionId());
+        return shown(ws, sessions.view(ws, account, body.sessionId()));
     }
 
     public CalibrationSessionViewDTO steer(long ws, long account, CalibrationDTO.SteerDTO body) {
         authorize(ws, account, body, true);
+        requireOpenSession(ws, account, body.sessionId());
         return sessions.event(ws, account, body.sessionId(), "say", body.text(), body.requestKey());
     }
 
     public CalibrationSessionViewDTO stop(long ws, long account, CalibrationDTO.SessionDTO body) {
         authorize(ws, account, body, false);
-        return sessions.event(ws, account, body.sessionId(), "stop", null, UUID.randomUUID());
+        return shown(ws, sessions.event(ws, account, body.sessionId(), "stop", null, UUID.randomUUID()));
     }
 
     public CalibrationSessionViewDTO resume(long ws, long account, CalibrationDTO.SessionDTO body) {
         authorize(ws, account, body, true);
+        requireOpenSession(ws, account, body.sessionId());
         return sessions.event(ws, account, body.sessionId(), "resume", null, UUID.randomUUID());
+    }
+
+    private void requireOpenSession(long ws, long account, UUID session) {
+        sessions.savedCase(ws, account, session).ifPresent(saved -> requireOpen(ws, saved));
+    }
+
+    /** The messages can quote the work. Who cannot open it now can still stop the session. */
+    private CalibrationSessionViewDTO shown(long ws, CalibrationSessionViewDTO view) {
+        var saved = view.caseId();
+        if (saved == null || openable(ws, List.of(saved)).contains(saved)) return view;
+        return new CalibrationSessionViewDTO(
+                view.sessionId(), view.workflow(), saved, view.sourceRun(), view.state(), view.position(), List.of());
     }
 }

@@ -274,12 +274,47 @@ Use the previous release's namespace and resource names.
 Check that the namespace belongs to this installation before you remove a resource.
 
 1. Let active turns finish. Stop all previous servers and wait for terminating Pods to disappear.
-2. Stop the previous warm pools. Remove the release's claims and wait for the controller to finish cleanup.
-3. Check that the release has no remaining sandbox Pod, Job or claim.
-   Verify removal of the writable copies, including any volume that held a checkout.
+2. Keep the sandbox controller running until these steps are complete.
+   Set `sandbox_namespace` to `sandbox.namespace` of the previous release.
+   Set `release` to the Helm release name, and `namespace` to the release namespace.
+3. Check that no server is left, remove the sandbox claims, and check that nothing of them is left:
+
+   ```bash
+   (
+     set -euo pipefail
+     servers=$(kubectl -n "$namespace" get pods -o name \
+       -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component=server")
+     if [[ -n "$servers" ]]; then
+       printf 'Still in %s:\n%s\n' "$namespace" "$servers" >&2
+       exit 1
+     fi
+     claims=sandboxclaims.extensions.agents.x-k8s.io
+     kinds=pods,jobs,persistentvolumeclaims
+     api=$(kubectl get crd "$claims" --ignore-not-found -o name)
+     if [[ -n "$api" ]]; then
+       kinds="$claims,$kinds"
+       kubectl -n "$sandbox_namespace" delete "$claims" --selector hephaestus.build/sandbox-id \
+         --cascade=foreground --wait=true --timeout=100s
+     fi
+     kubectl -n "$sandbox_namespace" wait --for=delete pods --all --timeout=100s
+     left=$(kubectl -n "$sandbox_namespace" get "$kinds" -o name)
+     if [[ -n "$left" ]]; then
+       printf 'Still in %s:\n%s\n' "$sandbox_namespace" "$left" >&2
+       exit 1
+     fi
+   )
+   ```
+
+4. Require the block to exit successfully.
+   If it fails, find why the object stays, correct the cause, and run the block again.
+   A sandbox and a server each hold copies of the reviewed work in their Pod.
    A deleted database row does not establish that the copy is gone.
-4. Do not start migration or the new runtime while an old copy remains.
-   Keep the controller available until it has completed cleanup.
+   Do not force the deletion of a Pod.
+   Its files can then stay on the node.
+5. Do not start the migration or the new runtime while an old copy remains.
+   The migration removes the records that name the old sandboxes.
+
+If you restore the previous release and upgrade again, do these steps again.
 
 ## Stopped schema upgrades
 

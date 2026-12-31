@@ -535,19 +535,16 @@ public class ItemPlans {
         return locks.unread(workspaceId, itemId, by, seen);
     }
 
+    /** The plan as it is now. It takes no lock: a step that decides reads the plan again under {@link PlanLock}. */
     @Transactional(readOnly = true)
     public Picture picture(long workspaceId, long itemId) {
         locks.bind(workspaceId);
-        ItemNumber head = numbers.find(workspaceId, itemId).orElse(null);
+        var head = numbers.read(workspaceId, itemId).orElse(null);
         return new Picture(
-                head == null ? 0 : head.getN(),
-                head == null ? "" : head.getRevision(),
-                problemRows.of(workspaceId, itemId).stream()
-                        .map(PlanProblem::problem)
-                        .toList(),
-                entryRows.of(workspaceId, itemId).stream().map(PlanEntry::entry).toList(),
-                adviceRows.of(workspaceId, itemId).stream()
-                        .map(PlanAdvice::advice)
-                        .toList());
+                head == null ? 0 : head.n(),
+                head == null ? "" : head.revision(),
+                problemRows.read(workspaceId, itemId),
+                entryRows.read(workspaceId, itemId),
+                adviceRows.read(workspaceId, itemId));
     }
 }
