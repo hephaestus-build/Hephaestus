@@ -10,8 +10,8 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /** The rows of the lists at the addresses of GitHub: what every tool says of its work, and what only GitHub says. */
-final class GitHubWorkRowsDTO {
-    private GitHubWorkRowsDTO() {}
+final class GitHubWorkAnswers {
+    private GitHubWorkAnswers() {}
 
     @Schema(name = "GitHubWorkLabel")
     record GitHubWorkLabelDTO(

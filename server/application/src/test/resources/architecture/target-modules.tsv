@@ -46,6 +46,7 @@ connections.integrations.WorkspaceConnectionRef	Connections	published
 connections.integrations.github.AppInstallations	Connections	published
 connections.integrations.github.GitHubCalls	Connections	published
 connections.integrations.github.GitHubGraphQlModel	Connections	published
+connections.integrations.github.InstallationHistory	Connections	published
 connections.integrations.gitlab.GitLabCalls	Connections	published
 connections.integrations.gitlab.GitLabGraphQlModel	Connections	published
 connections.integrations.gitlab.GitLabGroupProjects	Connections	published

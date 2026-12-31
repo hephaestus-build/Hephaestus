@@ -578,7 +578,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .containsExactlyInAnyOrder((Object[]) titles);
             assertThat(find(workspace, reader, "/github/insights?" + PERIOD, "$.pullRequests.count"))
                     .isEqualTo(titles.length);
-            var other = workspace == workspaceA ? workspaceB : workspaceA;
+            var other = workspace.equals(workspaceA) ? workspaceB : workspaceA;
             var id = find(workspace, reader, "/github/pull-requests", "$.content[0].work.id");
             var repository = find(workspace, reader, "/github/pull-requests", "$.content[0].repositoryId");
             for (var path : List.of("/github/pull-requests/" + id, "/github/repositories/" + repository + "/access")) {

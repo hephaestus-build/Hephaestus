@@ -3,22 +3,15 @@ package de.tum.cit.aet.hephaestus.connections.integrations.github.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
-import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
-import org.springframework.stereotype.Component;
 
 public record GitHubAppConfig(
         @Nullable Long installationId,
@@ -111,36 +104,5 @@ public record GitHubAppConfig(
 
     public GitHubAppConfig {
         serverUrl = Objects.requireNonNullElse(serverUrl, PersonSourceNamespace.GITHUB_DEFAULT_URL);
-    }
-
-    /** Reads the installations of a closed workspace, including connections that have ended. */
-    @Component
-    @ConditionalOnServerRole
-    @SourceControlContract
-    @NamedInterface(name = "github", propagate = false)
-    public static class InstallationHistory {
-        private final StoredConnectionQuery connections;
-
-        InstallationHistory(StoredConnectionQuery connections) {
-            this.connections = connections;
-        }
-
-        /** Empty if even one installation cannot be verified with the configured App on github.com. */
-        public Optional<List<Long>> ofApp(long workspaceId, long appId) {
-            List<Long> ids = new ArrayList<>();
-            for (var row : connections.findAll(workspaceId, IntegrationKind.GITHUB)) {
-                if (!(row.config() instanceof GitHubAppConfig installation)) continue;
-                Long id = installation.installationId();
-                if (id == null
-                        || id <= 0
-                        || appId <= 0
-                        || !Objects.equals(installation.appId(), appId)
-                        || !ScmOrigin.same(installation.serverUrl(), PersonSourceNamespace.GITHUB_DEFAULT_URL)) {
-                    return Optional.empty();
-                }
-                ids.add(id);
-            }
-            return Optional.of(List.copyOf(ids));
-        }
     }
 }

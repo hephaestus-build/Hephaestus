@@ -620,7 +620,10 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         accept(channelDelivery("EvNewInChannel", "CKEPT", message(later)));
         accept(delivery("EvDmDeleted", deletion(ts)));
         accept(channelDelivery("EvMessageDeleted", "CKEPT", deletion(ts)));
-        accept(channelDelivery("EvRootDeleted", "CKEPT", deletionOfARootWithReplies(root)));
+        // Slack sends this deletion as a change. The signed route makes a deletion of it.
+        send(channelDelivery("EvRootDeleted", "CKEPT", deletionOfARootWithReplies(root)), signingSecret)
+                .expectStatus()
+                .isAccepted();
         accept(channelEvent("EvChannelDeleted", "channel_deleted", "CGONE"));
         assertThat(deliveries("EvNewWhileSuspended")).isZero();
         assertThat(deliveries("EvNewInChannel")).isZero();

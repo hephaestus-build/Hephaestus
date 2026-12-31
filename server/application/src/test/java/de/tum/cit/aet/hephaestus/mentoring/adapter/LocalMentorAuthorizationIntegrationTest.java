@@ -383,7 +383,9 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldHoldAMembershipWhileTheMemberHidesGetStarted(@Autowired MembershipRepository rows) throws Exception {
         var hiding = HeldTransaction.holdIn(
-                transactions, jdbc, () -> assertThat(rows.hideGetStarted(workspaceId(), account, true))
+                transactions,
+                jdbc,
+                () -> assertThat(rows.hideGetStarted(workspaceId(), account, true))
                         .isOne());
         try {
             assertThat(holdMember()).isEqualTo(Recheck.CURRENT);

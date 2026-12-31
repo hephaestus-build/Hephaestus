@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.github.AppInstallations;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubApp;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig.InstallationHistory;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationHistory;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationService;

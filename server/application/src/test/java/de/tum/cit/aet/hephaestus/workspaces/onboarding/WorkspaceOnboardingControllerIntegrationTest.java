@@ -481,9 +481,8 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 memberships,
                 links,
                 id -> {
-                    seen.add(CompletableFuture.supplyAsync(() ->
-                                    transactions.execute(
-                                            status -> members.lockForShareOrSkip(workspaceId, Set.of(accountId))))
+                    seen.add(CompletableFuture.supplyAsync(() -> transactions.execute(
+                                    status -> members.lockForShareOrSkip(workspaceId, Set.of(accountId))))
                             .join());
                     return availability.options(id);
                 },

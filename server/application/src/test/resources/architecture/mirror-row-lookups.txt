@@ -149,6 +149,14 @@ work.integrations.gitlab.GitLabOwnWorkDetails#reviews -> GitLabOwnWorkDetailRepo
 work.integrations.gitlab.GitLabOwnWorkDetails#threadComments -> GitLabOwnWorkDetailRepository#findThreadNotes | HELD the query over the workspace and the developer's own work returned the merge request
 work.integrations.gitlab.GitLabOwnWorkDetails#detail -> GitLabOwnWorkDetailRepository#findAssignees | HELD the query over the workspace and the projects of the reader returned the issue
 work.integrations.gitlab.GitLabOwnWorkDetails#detail -> GitLabOwnWorkDetailRepository#findIssueNotes | HELD the query over the workspace and the projects of the reader returned the issue
+work.integrations.gitlab.GitLabWorkHistory#history -> GitLabWorkRowsRepository#history | HELD the reader has the right to the item of its workspace that names the row
+work.integrations.gitlab.GitLabWorkHistory#replies -> GitLabWorkRowsRepository#replies | HELD the reader has the right to the item of its workspace that names the row
+work.integrations.gitlab.GitLabWorkRows#commitAuthors -> GitLabWorkRowsRepository#commitAuthors | HELD the reader has the right to the item of its workspace that names the row
+work.integrations.gitlab.GitLabWorkRows#labels -> GitLabWorkRowsRepository#labels | HELD the reader has the right to the item of its workspace that names the row
+work.integrations.gitlab.GitLabWorkRows#people -> GitLabWorkRowsRepository#people | HELD the reader has the right to the item of its workspace that names the row
+work.integrations.gitlab.GitLabWorkRows#reviewers -> GitLabWorkRowsRepository#reviewers | HELD the reader has the right to the item of its workspace that names the row
+work.integrations.gitlab.GitLabWorkRows#work -> GitLabWorkRowsRepository#findChange | HELD the reader has the right to the item of its workspace that names the row
+work.integrations.gitlab.GitLabWorkRows#work -> GitLabWorkRowsRepository#findIssue | HELD the reader has the right to the item of its workspace that names the row
 work.integrations.gitlab.monitoring.AvailableProjects#groupPath -> GroupRepository#findById | CHECKED the group is on the server of the group that the connection of the workspace links, and inside that group
 work.integrations.gitlab.monitoring.ConnectionProjectService#rows -> ProjectRepository#findAllByProviderIdAndNativeIdIn | HELD the projects that the connection of the workspace includes name the ids
 work.integrations.gitlab.monitoring.GitLabPendingItemVersion#complete -> MergeRequestRepository#findWithProjectById | HELD the source id comes from an item of the workspace, and the read goes on only if that connection still admits the project

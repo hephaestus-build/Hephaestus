@@ -9,8 +9,8 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /** The rows of the lists at the addresses of GitLab: what every tool says of its work, and what only GitLab says. */
-final class GitLabWorkRowsDTO {
-    private GitLabWorkRowsDTO() {}
+final class GitLabWorkAnswers {
+    private GitLabWorkAnswers() {}
 
     @Schema(name = "GitLabWorkLabel")
     record GitLabWorkLabelDTO(
