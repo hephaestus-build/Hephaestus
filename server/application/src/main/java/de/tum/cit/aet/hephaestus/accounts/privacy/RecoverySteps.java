@@ -91,12 +91,18 @@ class RecoverySteps {
                         RecoveryOrder.instant(fact, "through"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_MESSAGE_CHANGED)) {
             long workspaceId = RecoveryOrder.id(fact, "workspaceId");
-            if (fact.refs().containsKey("messageId"))
+            if (fact.refs().containsKey("messageId")) {
                 slackMessages.eraseAgain(
                         workspaceId,
                         RecoveryOrder.id(fact, "messageId"),
                         "DELETED".equals(fact.refs().get("change")));
-            else
+                if (fact.refs().containsKey("itemId"))
+                    slackMessages.forgetThreadAgain(
+                            workspaceId,
+                            RecoveryOrder.id(fact, "itemId"),
+                            RecoveryOrder.instant(fact, "postedAt"),
+                            RecoveryOrder.instant(fact, "copiesErasedThrough"));
+            } else
                 slackMessages.forgetAgain(
                         workspaceId,
                         RecoveryOrder.text(fact, "slackTeamId"),

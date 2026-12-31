@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -24,6 +25,10 @@ public class SlackChannelContent {
     private final List<ItemErasure> modules;
     private final SlackMessageRepository messages;
     private final SlackChannelMembers members;
+
+    public Optional<Long> itemOf(long workspaceId, long threadId) {
+        return threadRemoval.itemOf(workspaceId, threadId);
+    }
 
     /** The caller holds the channel and revoked its consent, so nothing stores more of it. */
     public void erase(long workspaceId, String channelId) {

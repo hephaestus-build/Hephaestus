@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChanne
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -20,6 +21,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -138,6 +141,20 @@ public class SlackChannelErasure {
     /** Retire any pinned excerpt while the edit or deletion still holds its message row. */
     void invalidateMessage(long workspaceId, String team, String channel, String ts) {
         events.publishEvent(new SourceErased(workspaceId, SlackDependencies.message(workspaceId, team, channel, ts)));
+    }
+
+    /**
+     * Ends what a session wrote after a look at the thread of a deleted message. A session can look at a thread only
+     * through its item.
+     *
+     * @return what a restore needs to end the same again, or nothing for a thread without an item
+     */
+    Map<String, Object> forgetMessage(long workspaceId, long threadId, String ts) {
+        Long item = content.itemOf(workspaceId, threadId).orElse(null);
+        if (item == null) return Map.of();
+        Instant postedAt = Objects.requireNonNullElse(SlackTs.toInstant(ts), Instant.EPOCH);
+        Instant through = mentors.forgetItems(workspaceId, Set.of(item), postedAt);
+        return Map.of("itemId", item, "postedAt", postedAt, "copiesErasedThrough", through);
     }
 
     /** Ends the stored events of one deleted message that no server handled yet, so none of them stores it later. */

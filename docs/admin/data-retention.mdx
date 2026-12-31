@@ -247,7 +247,14 @@ Thus, a person erasure also erases the answers and notes that can repeat a Slack
 A channel removal does this for the reads after the channel was activated.
 A Slack disconnect does it for the reads after the first channel of the workspace was activated.
 
-These erasures cannot tell whether an answer used the erased source.
+A person can also delete one message in a Slack channel.
+Then the answers and notes that can repeat its thread go, in every session of the workspace.
+Those after a read that does not name its work go too. Answers and notes about other work stay.
+
+If the retention already removed the thread, the deletion erases no answer and no note.
+An edit of a channel message erases no answer and no note. Thus, they can still repeat the words from before the edit.
+
+The other erasures of Slack messages cannot tell whether an answer used the erased source.
 Thus, they erase every such answer in the workspace, also an answer about other work.
 
 An erased entry keeps its place in the conversation, as a deleted message does.
