@@ -137,8 +137,8 @@ class CascadeTableTest extends BaseUnitTest {
             OUTLINE_SOURCE + "shouldStoreNoWordsOfAnAttemptWhoseDocumentIsTombstonedBeforeItEnds");
 
     /** Every server drops the partial answers of a workspace whose context changed. */
-    private static final List<String> PARTIAL_DROPPED =
-            List.of("mentoring.conversation.ConversationTurnProgressTest#shouldDropThePartialAnswersOfAChangedWorkspace");
+    private static final List<String> PARTIAL_DROPPED = List.of(
+            "mentoring.conversation.ConversationTurnProgressTest#shouldDropThePartialAnswersOfAChangedWorkspace");
 
     /** The turns run in the runtime, which holds no right to read: the server decides at each call. */
     private static final String READS_AT_THE_CALL = "A turn that runs goes on. Each call that reads work or results"

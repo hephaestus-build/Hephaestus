@@ -148,7 +148,8 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldNameThePlaceOfANewUseAndRefuseALineWithoutAUse() {
-        var listed = Borders.parse(List.of("# debt: shrink-only", "Mentoring Gone", "Mentoring More", "Mentoring Fewer"));
+        var listed =
+                Borders.parse(List.of("# debt: shrink-only", "Mentoring Gone", "Mentoring More", "Mentoring Fewer"));
         var found = refusedUses(
                 use("practices.A", "mentoring.More"),
                 use("practices.B", "mentoring.More"),

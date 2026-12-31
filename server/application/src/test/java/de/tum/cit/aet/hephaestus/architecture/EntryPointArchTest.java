@@ -44,13 +44,8 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
     private static final Pattern ADAPTER = Pattern.compile(
             Pattern.quote(BASE_PACKAGE) + "\\.[a-z]+\\.(?:integrations\\.[a-z]+|scm|chat|docs|submission)(?:\\..*)?");
 
-    private static final List<String> DOMAIN_MODULES = List.of(
-            "practices",
-            "ai.job",
-            "mentoring",
-            "reviews",
-            "operations.productfeedback",
-            "operations.usage");
+    private static final List<String> DOMAIN_MODULES =
+            List.of("practices", "ai.job", "mentoring", "reviews", "operations.productfeedback", "operations.usage");
 
     /** The conversation runtime and the Slack adapter live with the Mentor. Their jobs serve a run or a provider. */
     private static final Pattern NOT_DOMAIN =
