@@ -128,14 +128,7 @@ final class EarlierEdits {
                                     mapper.writeValueAsString(trace),
                                     workspaceId,
                                     reviewId);
-                    context.getBean(FeedbackLedgerRecorder.class)
-                            .record(
-                                    row,
-                                    sources,
-                                    planned,
-                                    null,
-                                    new FeedbackCopiedIdentities.CopiedPeople(false, List.of()),
-                                    now);
+                    EarlierFeedback.store(context, row, sources, planned);
                     root.ifPresent(first -> {
                         var state = (ObjectNode) first.getComposition().deepCopy();
                         state.put("edits", edits).put("latest", id.toString());

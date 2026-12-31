@@ -155,7 +155,6 @@ ResultRepository#withoutFeedbackBasis ALL_ROWS NEVER_SERVED the retention job fi
 ReviewFeedbackCountQuery#ofResults CHECKED_IN_JAVA ReviewResultQueryService passes, through ReviewFeedbackCounts.byResult, results it read with ResultQueryFilter.forStaff or that the guard admitted; the text_source trigger keeps their feedback on their side
 ReviewFeedbackCountQuery#ofReviews CHECKED_IN_JAVA ReviewSummaryQueryService emits feedback counts, through ReviewFeedbackCounts.byReview, only for a review with SHOWN content
 ReviewItemCopiedIdentityRepository#findCustody ALL_ROWS NEVER_SERVED source authorization reads the copy custody of review items to decide whether their sources may still be read; never shown
-ReviewItemCopiedIdentityRepository#findPeopleOfResults ALL_ROWS NEVER_SERVED feedback preparation names everyone whom a result of the workspace copied when the records of its results are not complete; identities only, never shown
 ReviewItemRepository#candidateRefusals ONE_REVIEW the refusal reason of each done practice of the reviews that the summary page or trace history already selected for the reader; reason codes only
 ReviewItemRepository#endStates ALL_ROWS AGGREGATE_NO_TEXT review outcome meters: counts by state for metrics, no text and no outcome per review
 ReviewItemRepository#executablePracticeIds ALL_ROWS NEVER_SERVED the planner reads which practices of the review it runs can execute; ids only
@@ -165,7 +164,6 @@ ReviewItemRepository#findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId ALL_ROWS
 ReviewItemRepository#findByWorkspaceIdAndReviewIdIn CHECKED_IN_JAVA source authorization passes the reviews of results it already holds for a writer check; pair facts, no text
 ReviewItemRepository#findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc ONE_REVIEW the pairs of one review that the caller writes or already let the reader read: closure, recorder, termination, trials (never BOARD), reused results, the agent's attempt
 ReviewItemRepository#findByWorkspaceIdAndReviewedItems ALL_ROWS AGGREGATE_NO_TEXT ReviewAssignmentQueryService.recorded returns a review's status, stop reason and the developer's own assignment counts by process state (judged, reused, withheld, pending), no text and no outcome; retained reads only runs that BoardAudience.shown admits
-ReviewItemRepository#itemsOfResults ALL_ROWS NEVER_SERVED a feedback writer finds the review items that record whose words its results copied; ids only
 ReviewItemRepository#lastWithheld ALL_ROWS NEVER_SERVED the planner reads which practices were withheld last; ids only
 ReviewItemRepository#listedPractices ALL_ROWS NEVER_SERVED the readiness edge reads which practices a review listed; ids only
 ReviewItemRepository#lockAssignment ALL_ROWS NEVER_SERVED writers lock a pair before they change it

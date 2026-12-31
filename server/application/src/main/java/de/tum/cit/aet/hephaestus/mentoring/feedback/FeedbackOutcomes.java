@@ -81,16 +81,6 @@ public class FeedbackOutcomes {
         }
     }
 
-    /** Counts the state that new feedback starts in. Call after its row is written. */
-    public void created(Feedback row) {
-        if (!SETTLED.contains(row.getState())) return;
-        Counter counter = settled(row.getDestination(), row.getState(), row.getStopReason());
-        afterCommit(() -> {
-            counter.increment();
-            logSettled(row, row.getState(), row.getStopReason());
-        });
-    }
-
     /**
      * Counts feedback that could not be written, so it has no row. It writes no log line: a failed text for one person
      * says that there was something private to say.

@@ -392,24 +392,6 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         """, nativeQuery = true)
     List<ReviewItem> findByWorkspaceIdAndReviewedItems(long workspaceId, UUID[] reviewIds, Long[] itemIds);
 
-    /** The review item of each result of the review and of each named result, also when that item is gone. */
-    @Query(value = """
-        SELECT r.id AS "resultId",r.review_id AS "reviewId",r.practice_id AS "practiceId",r.item_id AS "itemId"
-        FROM result r WHERE r.workspace_id=:workspaceId
-          AND (r.review_id=:reviewId OR r.id=ANY(CAST(:resultIds AS uuid[])))
-        """, nativeQuery = true)
-    List<ProducedResult> itemsOfResults(long workspaceId, UUID reviewId, UUID[] resultIds);
-
-    interface ProducedResult {
-        UUID getResultId();
-
-        UUID getReviewId();
-
-        long getPracticeId();
-
-        long getItemId();
-    }
-
     List<ReviewItem> findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(long workspaceId, UUID reviewId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

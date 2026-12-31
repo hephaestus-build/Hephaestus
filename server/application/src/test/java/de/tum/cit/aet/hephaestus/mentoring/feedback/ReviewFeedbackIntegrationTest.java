@@ -13,10 +13,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.metrics.FeedbackMetrics;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckFacts;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
@@ -681,7 +679,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 List.of(new FeedbackBasisInput(result, null, 0)),
                 List.of(),
                 Map.of(),
-                null,
                 null);
     }
 

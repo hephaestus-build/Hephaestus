@@ -24,11 +24,9 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.CopyCorrectionTrans
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCardCopyState;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCopySummaryDTO;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackResponseRequestDTO;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCompositionTrace;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
@@ -241,7 +239,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                         List.of(draft.basis().getFirst(), new FeedbackBasisInput(other.getId(), null, 1)),
                         draft.copies(),
                         draft.checks(),
-                        null,
                         null)));
         UUID first = mark(supportingResult.getId()), second = mark(other.getId());
         assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);

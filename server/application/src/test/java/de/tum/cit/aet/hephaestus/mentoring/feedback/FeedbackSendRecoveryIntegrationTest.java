@@ -32,8 +32,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.LookupPresence;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCopyInput;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
@@ -708,8 +706,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 base.basis(),
                 planned,
                 base.checks(),
-                base.composition(),
-                base.page());
+                base.composition());
     }
 
     @Test

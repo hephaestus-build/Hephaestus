@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentoring.spi;
+package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import java.util.UUID;

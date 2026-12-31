@@ -17,8 +17,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A person whose words the composition of one feedback read, or whom it only names: an exact provider instance and
- * native subject.
- * {@link FeedbackCopiedIdentities} writes them.
+ * native subject. An earlier release wrote them, and {@link FeedbackCopiedIdentities} reads them.
  */
 @Entity
 @Table(
@@ -59,18 +58,6 @@ public class FeedbackCopiedIdentity {
     @Column(name = "only_named", nullable = false)
     @ColumnDefault("false")
     private boolean onlyNamed;
-
-    static FeedbackCopiedIdentity of(Feedback feedback, PersonCopyIdentity identity) {
-        var copy = new FeedbackCopiedIdentity();
-        copy.workspaceId = feedback.getWorkspaceId();
-        copy.feedbackId = feedback.getId();
-        copy.providerType = identity.providerType();
-        copy.providerOrigin = identity.providerOrigin();
-        copy.subject = identity.subject();
-        copy.teamId = identity.teamId();
-        copy.onlyNamed = identity.onlyNamed();
-        return copy;
-    }
 
     PersonCopyIdentity identity() {
         return new PersonCopyIdentity(providerType, providerOrigin, subject, teamId, onlyNamed);

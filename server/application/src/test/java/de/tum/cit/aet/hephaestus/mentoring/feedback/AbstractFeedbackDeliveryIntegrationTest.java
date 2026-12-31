@@ -55,12 +55,9 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.FeedbackTargetResol
 import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.LookupPresence;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.PostedCopyCorrector;
 import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCompositionTrace;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCopyInput;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
@@ -370,7 +367,6 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 List.of(new FeedbackBasisInput(supportingResult.getId(), null, 0)),
                 planned,
                 Map.of(),
-                null,
                 null);
     }
 
@@ -538,8 +534,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                                 new FeedbackBasisInput(other.getId(), null, 1)),
                         copies,
                         base.checks(),
-                        trace,
-                        null)));
+                        trace)));
     }
 
     protected Feedback current() {

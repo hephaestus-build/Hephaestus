@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItemCopiedIdentity;
 import java.util.List;
 import java.util.UUID;
@@ -74,17 +73,4 @@ public interface ReviewItemCopiedIdentityRepository extends JpaRepository<Review
                       c.team_id NULLS FIRST, c.only_named
                     """, nativeQuery = true)
     List<CustodyRow> findCustody(@Param("workspaceId") long workspaceId, @Param("members") String members);
-
-    /**
-     * Everyone whom a stored result of the workspace copied: the people of the review items that hold a result. The
-     * upgrade that makes copy records name their people gives feedback the same people.
-     */
-    @Query("""
-            SELECT DISTINCT new de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity(
-                c.providerType, c.providerOrigin, c.subject, c.teamId, c.onlyNamed)
-            FROM ReviewItemCopiedIdentity c JOIN ReviewItem m ON m.workspaceId = c.workspaceId
-              AND m.reviewId = c.reviewId AND m.practiceId = c.practiceId AND m.itemId = c.itemId
-            WHERE c.workspaceId = :workspaceId AND m.state = de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState.JUDGED
-            """)
-    List<PersonCopyIdentity> findPeopleOfResults(@Param("workspaceId") long workspaceId);
 }
