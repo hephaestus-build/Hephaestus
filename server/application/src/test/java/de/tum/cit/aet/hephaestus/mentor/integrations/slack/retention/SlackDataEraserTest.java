@@ -69,9 +69,6 @@ class SlackDataEraserTest extends BaseUnitTest {
     @Mock
     private SlackPersonalContextGrantRepository personalContext;
 
-    @Mock
-    private EndedSources ended;
-
     @InjectMocks
     private SlackDataEraser eraser;
 
@@ -133,8 +130,6 @@ class SlackDataEraserTest extends BaseUnitTest {
     @Test
     void shouldEraseTheRowsUnderTheFenceThatConnectionsHolds() {
         when(contextFence.heldExclusively(42L)).thenReturn(true);
-        Instant firstRead = Instant.parse("2026-01-01T00:00:00Z");
-        when(consentEvents.findFirstActiveTime(42L)).thenReturn(Optional.of(firstRead));
 
         eraser.erase(REF);
 
@@ -143,8 +138,6 @@ class SlackDataEraserTest extends BaseUnitTest {
         verify(slackMonitoredChannelRepository).deleteByWorkspaceId(42L);
         verify(contextFence, never()).exclude(any());
         verify(actions).eraseKinds(eq(42L), anyList());
-        verify(ended).forgetTool(42L, "T1");
-        verify(ended).forgetLooks(42L, firstRead);
     }
 
     @Test

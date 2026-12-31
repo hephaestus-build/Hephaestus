@@ -41,6 +41,7 @@ public final class SlackPostTestSupport {
                         new SlackReplyRemoval(
                                 beans.getBeanProvider(SlackReplyDeletion.class),
                                 client,
+                                beans.getBeanProvider(SlackNoticeActions.class),
                                 context.getBean(MessageTeams.class),
                                 context.getBean(ErasureReplyRecord.class),
                                 context.getBean(MeterRegistry.class)),
