@@ -83,6 +83,7 @@ export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = {
 	LOGIN_PROVIDER_UPDATED: "Sign-in provider updated",
 	LOGIN_PROVIDER_DELETED: "Sign-in provider deleted",
 	SILENT_MODE_CHANGED: "Silent mode changed",
+	EMERGENCY_STOP_CHANGED: "Emergency stop changed",
 	RESTORE_CHECKS_STOPPED: "Restore checks stopped",
 	RESTORE_HOLD_RAISED: "Sends held again",
 	PUBLIC_ADDRESS_CONFIRMED: "New public address confirmed",

@@ -1254,7 +1254,7 @@ export const AiModelBrandSchema = {
 
 export const AiRefusalReasonSchema = {
 	type: "string",
-	enum: ["PERSON_ERASED", "NO_AI", "CHOICE_REQUIRED", "UNAVAILABLE"],
+	enum: ["PERSON_ERASED", "NO_AI", "CHOICE_REQUIRED", "PAUSED", "UNAVAILABLE"],
 } as const;
 
 export const AllowPublicSchema = {
@@ -1471,6 +1471,7 @@ export const AuthEventEventTypeSchema = {
 		"LOGIN_PROVIDER_UPDATED",
 		"LOGIN_PROVIDER_DELETED",
 		"SILENT_MODE_CHANGED",
+		"EMERGENCY_STOP_CHANGED",
 		"RESTORE_CHECKS_STOPPED",
 		"RESTORE_HOLD_RAISED",
 		"PUBLIC_ADDRESS_CONFIRMED",
@@ -4309,6 +4310,10 @@ export const ConversationLinkSchema = {
 			description:
 				"The item (pull request, issue, conversation or document) it is about: a problem's through its result; only when available and while the developer can open it",
 		},
+		itemReference: {
+			$ref: "#/components/schemas/VisibleReference",
+			description: "The name of that item in its tool; absent when itemId is absent",
+		},
 		itemUnavailable: {
 			type: "boolean",
 			description:
@@ -6128,6 +6133,25 @@ export const EmailTestResponseSchema = {
 		},
 	},
 	required: ["outcome"],
+} as const;
+
+export const EmergencyStopSchema = {
+	type: "object",
+	properties: {
+		engaged: {
+			type: "boolean",
+		},
+		etag: {
+			type: "string",
+			description: "The value that a release names in If-Match",
+		},
+		stoppedAt: {
+			type: "string",
+			format: "date-time",
+			description: "When an admin stopped the instance last, also after the release",
+		},
+	},
+	required: ["engaged", "etag"],
 } as const;
 
 export const ErasedNamespaceSchema = {
@@ -14572,26 +14596,6 @@ export const PersonalAiStateSchema = {
 	enum: ["CHOOSE_AI", "AI_OFF", "CONFIRM_SCOPE", "NOT_SET_UP", "READY"],
 } as const;
 
-export const PersonalGoalSchema = {
-	type: "object",
-	description: "The goal in the signed-in account's own words, with the revision of the goal slot.",
-	properties: {
-		revision: {
-			type: "integer",
-			format: "int64",
-		},
-		usedIn: {
-			$ref: "#/components/schemas/UsedIn",
-			description:
-				"The workspace whose private answers use the goal. Without one, no answer uses it: it was saved outside a workspace or before answers used goals, or the person left the workspace.",
-		},
-		words: {
-			type: "string",
-		},
-	},
-	required: ["revision"],
-} as const;
-
 export const PersonalModelProblemSchema = {
 	type: "string",
 	enum: ["DISABLED", "PRICE_INCOMPLETE", "LIMITS_UNKNOWN"],
@@ -15257,7 +15261,7 @@ export const PracticeFileCheckRequestSchema = {
 				type: "string",
 			},
 			description:
-				"File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow.ts and its TypeScript imports",
+				"File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow.ts",
 		},
 	},
 	required: ["files"],
@@ -21077,11 +21081,6 @@ export const ReviewFeedbackSortSchema = {
 	enum: ["NEWEST", "OLDEST"],
 } as const;
 
-export const ReviewFeedbackWritingSchema = {
-	type: "string",
-	enum: ["WRITTEN", "NOTHING_TO_SAY", "FAILED"],
-} as const;
-
 export const ReviewHealthSchema = {
 	type: "object",
 	description: "Current problems with review operation or workspace configuration",
@@ -21315,11 +21314,8 @@ export const ReviewListSortSchema = {
 export const ReviewLiveSchema = {
 	type: "object",
 	description:
-		"What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review and its feedback outcome.",
+		"What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review.",
 	properties: {
-		feedbackWriting: {
-			$ref: "#/components/schemas/ReviewFeedbackWriting",
-		},
 		practices: {
 			type: "array",
 			description:
@@ -22732,6 +22728,7 @@ export const ReviewStopReasonSchema = {
 		"BUDGET",
 		"DEADLINE",
 		"CANCELLED",
+		"EMERGENCY_STOP",
 		"ENGINE_CHANGED",
 		"MODEL_UNAVAILABLE",
 		"LEGACY_SCOPE_UNKNOWN",
@@ -23749,6 +23746,14 @@ export const RunDetailSchema = {
 		state: {
 			type: "string",
 		},
+		unread: {
+			type: "array",
+			description:
+				"Linked work that the read of this step could not open, for staff only. Absent if it opened everything, or if the step reads no linked work.",
+			items: {
+				$ref: "#/components/schemas/RunUnread",
+			},
+		},
 		value: {
 			type: "string",
 		},
@@ -24005,6 +24010,21 @@ export const RunTestsSchema = {
 	required: ["cases", "requestKey", "version", "workflow"],
 } as const;
 
+export const RunUnreadSchema = {
+	type: "object",
+	description:
+		"Linked work that a read could not open, such as <code>owner/repo#1</code>, and the reason.",
+	properties: {
+		reason: {
+			$ref: "#/components/schemas/SourceOperationsUnreadReason",
+		},
+		reference: {
+			type: "string",
+		},
+	},
+	required: ["reason", "reference"],
+} as const;
+
 export const RunningReleaseSchema = {
 	type: "object",
 	description:
@@ -24132,30 +24152,6 @@ export const SaveOwnNoteSchema = {
 	required: ["revision", "text"],
 } as const;
 
-export const SavePersonalGoalSchema = {
-	type: "object",
-	properties: {
-		revision: {
-			type: "integer",
-			format: "int64",
-			minimum: 0,
-		},
-		words: {
-			type: "string",
-			maxLength: 500,
-			minLength: 0,
-		},
-		workspaceSlug: {
-			type: "string",
-			description:
-				"The workspace whose private answers may use the goal, which the person must be a member of. Without one, no answer uses the goal.",
-			maxLength: 64,
-			minLength: 0,
-		},
-	},
-	required: ["revision", "words"],
-} as const;
-
 export const SavePracticeDraftRequestSchema = {
 	type: "object",
 	description:
@@ -24183,7 +24179,7 @@ export const SavePracticeDraftRequestSchema = {
 				type: "string",
 			},
 			description:
-				"File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow.ts and its TypeScript imports. Without a workflow package, Hephaestus follows the instructions in practice.md",
+				"File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow.ts. Without workflow.ts, Hephaestus follows the instructions in practice.md",
 		},
 		instructions: {
 			type: "string",
@@ -25213,6 +25209,11 @@ export const SourceOccurrenceSchema = {
 		},
 	},
 	required: ["kind", "occurredAt"],
+} as const;
+
+export const SourceOperationsUnreadReasonSchema = {
+	type: "string",
+	enum: ["NO_ACCESS", "NOT_FOUND", "PROVIDER_ERROR", "REPOSITORIES_NOT_STORED"],
 } as const;
 
 export const StagedCardSchema = {
@@ -27285,20 +27286,6 @@ export const UsePracticeVersionsRequestSchema = {
 		},
 	},
 	required: ["targets"],
-} as const;
-
-export const UsedInSchema = {
-	type: "object",
-	description: "One workspace of the account, by its address and its name.",
-	properties: {
-		workspaceName: {
-			type: "string",
-		},
-		workspaceSlug: {
-			type: "string",
-		},
-	},
-	required: ["workspaceName", "workspaceSlug"],
 } as const;
 
 export const UserInfoSchema = {

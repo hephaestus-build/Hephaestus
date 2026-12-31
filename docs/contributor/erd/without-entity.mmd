@@ -51,6 +51,73 @@ erDiagram
         TIMESTAMPTZ settled_at
     }
 
+    Conversation {
+        UUID id PK,UK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ last_activity_at "NOT NULL"
+        UUID parent_conversation_id FK
+        UUID parent_entry_id FK,UK
+        VARCHAR(32) slack_channel_id
+        VARCHAR(32) slack_team_id
+        VARCHAR(32) slack_user_id
+        BIGINT account_id FK,UK "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+        TIMESTAMPTZ last_read_at
+        BIGINT scope_epoch "NOT NULL"
+        TIMESTAMPTZ cleared_through
+    }
+
+    ConversationEntry {
+        UUID id PK,UK
+        UUID conversation_id FK,UK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ edited_at
+        VARCHAR(16) kind "NOT NULL"
+        JSONB payload
+        TIMESTAMPTZ redacted_at
+        VARCHAR(200) request_id
+        TEXT search_text "NOT NULL"
+        BIGINT seq UK "NOT NULL"
+        VARCHAR(32) slack_ts UK
+        VARCHAR(8) surface "NOT NULL"
+        TEXT text "NOT NULL"
+        UUID turn_id FK
+        VARCHAR(16) vote
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT account_id FK "NOT NULL"
+        UUID basis_id
+        INTEGER revision "NOT NULL"
+        VARCHAR(32) slack_post_channel_id
+        VARCHAR(32) slack_post_team_id
+    }
+
+    ConversationTurn {
+        UUID id PK,UK
+        JSONB admission
+        INTEGER attempt "NOT NULL"
+        UUID conversation_id FK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TEXT error
+        TIMESTAMPTZ finished_at
+        VARCHAR(200) request_id UK "NOT NULL"
+        TIMESTAMPTZ started_at
+        VARCHAR(16) status "NOT NULL"
+        VARCHAR(8) surface "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(500) page_context
+        VARCHAR(64) failed_call
+        INTEGER failed_call_status
+        VARCHAR(200) failure_cause
+        TIMESTAMPTZ queued_at "NOT NULL"
+        INTEGER tools_loads "NOT NULL"
+        UUID run_id FK,UK "NOT NULL"
+        BIGINT account_id FK "NOT NULL"
+        JSONB outline_context
+        UUID basis_id
+        UUID recorded_basis_id
+        BOOLEAN with_file "NOT NULL"
+    }
+
     EventPublication {
         UUID id PK
         TEXT listener_id "NOT NULL"
@@ -124,6 +191,20 @@ erDiagram
         BIGINT board_id PK,FK
     }
 
+    MentorCheckIn {
+        UUID id PK,UK
+        BIGINT account_id FK,UK "NOT NULL"
+        UUID request_id UK "NOT NULL"
+        UUID goal_id
+        VARCHAR(9) weekday "NOT NULL"
+        TIME local_time "NOT NULL"
+        VARCHAR(64) time_zone "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        BIGINT revision "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
     MentorEvent {
         UUID id PK
         VARCHAR(32) kind "NOT NULL"
@@ -168,6 +249,15 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
     }
 
+    PersonalGoal {
+        BIGINT account_id PK,FK
+        UUID goal_id UK
+        VARCHAR(500) words
+        BIGINT revision "NOT NULL"
+        BIGINT workspace_id
+        BIGINT workspace_revision
+    }
+
     RestoreBarrier {
         SMALLINT id PK
         TIMESTAMPTZ held_since
@@ -193,11 +283,64 @@ erDiagram
         TIMESTAMPTZ since "NOT NULL"
     }
 
+    ReviewJob {
+        UUID id PK,UK
+        UUID review_id FK "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+        TIMESTAMPTZ submitted_at "NOT NULL"
+        VARCHAR(20) status "NOT NULL"
+        VARCHAR(16) processing_status "NOT NULL"
+        VARCHAR(32) trace_id "NOT NULL"
+        JSONB input "NOT NULL"
+        JSONB config_snapshot "NOT NULL"
+        JSONB capture
+        JSONB output
+        TEXT error_message
+        VARCHAR(32) cancellation_reason
+        INTEGER admission_attempt
+        VARCHAR(64) admission_digest
+        TIMESTAMPTZ started_at
+        TIMESTAMPTZ execution_started_at
+        TIMESTAMPTZ completed_at
+        UUID run_id FK,UK "NOT NULL"
+        UUID handed_off_run_id FK,UK
+        TIMESTAMPTZ admitted_at
+        BIGINT call_pool_id
+        VARCHAR(32) outcome
+        INTEGER attempt "NOT NULL"
+        UUID evidence_copy_id
+    }
+
     ReviewPerson {
         BIGINT workspace_id PK,FK
         UUID review_id PK,FK
         BIGINT account_id PK,FK
         VARCHAR(16) role PK
+    }
+
+    ReviewStep {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID job_id FK,UK "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        UUID evidence_copy_id FK,UK "NOT NULL"
+        INTEGER job_attempt "NOT NULL"
+        UUID run_id "NOT NULL"
+        INTEGER lease_epoch "NOT NULL"
+        VARCHAR(16) status "NOT NULL"
+        VARCHAR(32) reason
+        TIMESTAMPTZ started_at
+        TIMESTAMPTZ ended_at
+        JSONB content
+        INTEGER content_bytes "NOT NULL"
+        VARCHAR(64) call_key UK "NOT NULL"
+        UUID parent_id FK
+        VARCHAR(128) phase
+        VARCHAR(6) model
+        VARCHAR(6) effort
+        TIMESTAMPTZ asked_at "NOT NULL"
+        BIGINT reader_id FK
+        UUID reader_key
     }
 
     Shedlock {
@@ -216,31 +359,45 @@ erDiagram
     }
 
     Account["Account · Accounts"]
+    AgentRun["AgentRun · AI"]
     CapturedWork["CapturedWork · Work"]
     Connection["Connection · Connections"]
     Feedback["Feedback · Mentoring"]
     Item["Item · Work"]
     Review["Review · Reviews"]
-    ReviewJob["ReviewJob · Reviews"]
     SlackMonitoredChannel["SlackMonitoredChannel · Mentoring"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-One relationships
     Account ||--|| AccountPublicActivityHiddenByDefault : has
+    ConversationEntry ||--|| Conversation : references
+    AgentRun ||--|| ConversationTurn : has
     MentorAttempt ||--|| MentorAttemptBasi : references
     Review ||--|| MentorEvent : has
+    Account ||--|| PersonalGoal : has
+    AgentRun ||--|| ReviewJob : handed_off_run_id
+    AgentRun ||--|| ReviewJob : run_id
 
     %% One-to-Many relationships
     Workspace ||--o{ AgentSandbox : has
     Feedback ||--o{ CardCommand : copy_feedback_id
     Feedback ||--o{ CardCommand : feedback_id
     Workspace ||--o{ CardCommand : has
+    Account ||--o{ Conversation : has
+    Conversation ||--o{ Conversation : has
+    Workspace ||--o{ Conversation : has
+    Conversation ||--o{ ConversationEntry : has
+    ConversationTurn ||--o{ ConversationEntry : has
+    Workspace ||--o{ ConversationEntry : has
+    Conversation ||--o{ ConversationTurn : has
+    Workspace ||--o{ ConversationTurn : has
     Connection ||--o{ ItemConnection : has
     Item ||--o{ ItemConnection : has
     CapturedWork ||--o{ MentorAttempt : references
     MentorRequest ||--o{ MentorAttempt : references
     MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : references
+    Account ||--o{ MentorCheckIn : has
     CapturedWork ||--o{ MentorEvent : references
     MentorRequest ||--o{ MentorEvent : references
     CapturedWork ||--o{ MentorRequest : references
@@ -248,6 +405,11 @@ erDiagram
     PersonEvidenceCopy ||--o{ ReviewAttemptInput : reviewed
     ReviewJob ||--o{ ReviewAttemptInput : reviewed
     Workspace ||--o{ ReviewAttemptInput : reviewed
+    Review ||--o{ ReviewJob : reviewed
+    Workspace ||--o{ ReviewJob : reviewed
+    ReviewJob ||--o{ ReviewStep : reviewed
+    ReviewStep ||--o{ ReviewStep : reviewed
+    Account ||--o{ ReviewStep : reviewed
     SlackMonitoredChannel ||--o{ SlackChannelMember : belongs_to
 
     %% Many-to-Many relationships
@@ -263,11 +425,11 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class AgentRun referenceEntity
     class CapturedWork referenceEntity
     class Connection referenceEntity
     class Feedback referenceEntity
     class Item referenceEntity
     class Review referenceEntity
-    class ReviewJob referenceEntity
     class SlackMonitoredChannel referenceEntity
     class Workspace referenceEntity
