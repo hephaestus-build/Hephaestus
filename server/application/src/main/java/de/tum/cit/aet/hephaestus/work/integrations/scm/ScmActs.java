@@ -115,7 +115,6 @@ public class ScmActs {
                             new ItemKind(act.kind()),
                             act.source(),
                             act.parent(),
-                            null,
                             act.connection(),
                             tool.name()),
                     Objects.requireNonNull(origins.get(act.connection())),
