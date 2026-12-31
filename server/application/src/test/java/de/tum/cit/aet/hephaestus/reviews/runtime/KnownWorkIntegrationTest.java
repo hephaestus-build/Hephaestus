@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.adapter.ArtifactErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -51,7 +51,7 @@ class KnownWorkIntegrationTest extends AbstractResultAdmissionIntegrationTest {
     private RunSections sections;
 
     @Autowired
-    private PinnedEvidence evidence;
+    private EvidenceWriters writers;
 
     @Autowired
     private ReviewAssignmentQuery assignments;
@@ -141,7 +141,7 @@ class KnownWorkIntegrationTest extends AbstractResultAdmissionIntegrationTest {
         var published = new RuntimePackages.Published(
                 1, "default", json.readTree("{\"source\":\"\",\"roles\":{},\"dependencies\":[]}"));
         when(packages.published(anyLong(), anyLong())).thenReturn(Optional.of(published));
-        var bodies = new RuntimeStartBody(packages, sections, known, evidence, json);
+        var bodies = new RuntimeStartBody(packages, sections, known, writers, json);
         return transactions.writeOfWorkspace(workspace, () -> {
             var stored = runs.findByWorkspaceIdAndRunId(workspace, run(review.getId()))
                     .orElseThrow();
