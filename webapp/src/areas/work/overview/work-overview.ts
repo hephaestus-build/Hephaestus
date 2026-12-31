@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import type { ProviderReference, TimeBucketSize, UserInfo, WorkItem } from "@/api/types.gen";
 import type { CalendarDay, CalendarMark } from "@/components/patterns/metrics/ActivityCalendar";
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
-import type { WaitingItem, WaitingLane } from "@/components/patterns/metrics/WaitingLanes";
+import type { WaitingLane } from "@/components/patterns/metrics/WaitingLanes";
 
 import type { OverviewBlock } from "./overview-order";
 
@@ -36,31 +36,26 @@ export interface OverviewItem {
 	work?: WorkItem;
 }
 
-/** One open piece of work in a lane, with what its tool needs to draw it. */
-export interface OverviewLaneItem extends WaitingItem {
-	reference: ProviderReference;
-	work?: WorkItem;
-}
-
-export interface OverviewLane extends Omit<WaitingLane, "items"> {
-	items: readonly OverviewLaneItem[];
+export interface OverviewLane extends WaitingLane {
+	/** The filter of the list of the lane, as the server gives it. */
 	query: string;
 }
 
-/** The open work of one kind of one tool, by its state there and by how long it is open. */
+/** The open work of one type of one tool, by its status there, with the oldest of each status. */
 export interface OverviewOpenWork {
 	key: string;
 	/** The type as its tool names it: "Pull requests", "Merge requests". */
 	title: string;
 	provider: string;
 	/**
-	 * One lane per state, in the tool's words: Review requested, No review requested, Changes
-	 * requested, Approved, Checks failing (GitLab: Pipeline failed), Draft. Every open request is
-	 * in exactly one lane, so the lanes add up to what is open.
+	 * One lane per status that has open work: Review requested, No review requested, Changes
+	 * requested, Approved, Checks failing, Draft. The server puts every open request in exactly one.
 	 */
 	lanes: readonly OverviewLane[];
 	/** What the axis measures: "Open for". */
 	axis: string;
+	/** How many are open, as the server counts them. The page never adds the lanes up. */
+	total: number;
 	/** The filter of the list of all of them, behind "Show all". */
 	query?: string;
 }

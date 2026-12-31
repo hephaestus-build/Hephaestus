@@ -254,7 +254,7 @@ export const OneType = meta.story({
 	},
 });
 
-/** The card "Open work": the lanes with the oldest item of each. A lane opens the body for that lane. */
+/** The card "Open work": the lanes with the age of the oldest request of each. A lane opens the body for that lane. */
 export const OpenWork = meta.story({
 	render: (args) => <WorldDetail {...args} chart="openRequests" />,
 	play: async ({ canvas, userEvent }) => {
@@ -263,8 +263,28 @@ export const OpenWork = meta.story({
 		if (lane === undefined) {
 			throw new Error("No lane to open");
 		}
+		await expect(lane.closest("li")).toHaveTextContent(/Review requested\s*\d+\s*Oldest \d/u);
 		await userEvent.click(lane);
-		await expect(opened).toHaveBeenCalledWith(expect.stringContaining("waits=review"));
+		await expect(opened).toHaveBeenCalledWith("mark:type=github.pull_request&status=review");
+	},
+});
+
+/** The detail of one lane: the query of the level holds the lane, so the body draws only that lane of its type. */
+export const OneLane = meta.story({
+	render: (args) => (
+		<WorldDetail
+			{...args}
+			chart="openRequests"
+			query={{ type: ["github.pull_request"], status: ["review"] }}
+		/>
+	),
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getAllByRole("heading", { level: 4 }).map((heading) => heading.textContent),
+		).toStrictEqual(["Pull requests"]);
+		await expect(
+			within(canvas.getByRole("list", { name: "Open pull requests" })).getAllByRole("listitem"),
+		).toHaveLength(1);
 	},
 });
 

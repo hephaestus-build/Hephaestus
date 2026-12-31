@@ -56,6 +56,7 @@ import {
 	useActivityWork,
 	useWorkspaceSyncing,
 } from "@/areas/work/hooks/use-activity";
+import { openWorkTypes, useOpenWorkCounts } from "@/areas/work/hooks/use-overview-counts";
 import type { OverviewBlock } from "@/areas/work/overview/overview-order";
 import {
 	countsOfSources,
@@ -164,6 +165,10 @@ export function WorkspaceActivity() {
 	const scope = { workspaceSlug, period, team: search.team, repo: selection.repo };
 	const { people, facets, ready, syncing, groups, timeline, overviewReads } =
 		useWorkspaceActivityReads(scope, selection, search, peopleEnabled, workspace?.displayName);
+	const openWork = useOpenWorkCounts(
+		workspaceSlug,
+		pageView(search.list) === "overview" ? openWorkTypes({ selection, search }) : [],
+	);
 	// Each tool names its own counts, so the overview takes the words from the tools.
 	const artwork = useArtworks(selection.choices.map((source) => source.provider));
 	const workOverview = overviewFromReads({
@@ -177,6 +182,7 @@ export function WorkspaceActivity() {
 		},
 		sources: cardSources(groups, ready, provider),
 		workType,
+		openWork: openWork.openWork,
 	});
 	const stackControls = useDetailStack();
 	const candidates = ready ? [...ready.people, ...ready.automation] : [];
@@ -356,7 +362,11 @@ export function WorkspaceActivity() {
 				toolFilter={toolFilter}
 				groups={groups}
 				overview={workOverview}
-				overviewError={combineReadFailures([overviewReads?.summary, overviewReads?.year])}
+				overviewError={combineReadFailures([
+					overviewReads?.summary,
+					overviewReads?.year,
+					...openWork.reads,
+				])}
 				{...OVERVIEW_LINKS}
 				itemsOnly={!selection.readCode}
 				headingId={HEADING_ID}

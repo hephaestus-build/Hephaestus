@@ -25,6 +25,7 @@ import type {
 	ReviewContext,
 	ReviewRequestOutcome,
 	SetMemberHiddenRequest,
+	WorkCounts,
 	WorkItem,
 	WorkspaceMembership,
 } from "@/api/types.gen";
@@ -2149,6 +2150,19 @@ function listSources(keys: string[]) {
 	);
 }
 
+const NO_COUNT = {
+	asOf: "2026-12-30T10:00:00Z",
+	groups: [],
+	incomplete: [],
+	moreGroups: false,
+} satisfies Wire<WorkCounts>;
+
+/** The query of the list that a link of the overview opens over the page. */
+function listTargetOf(link: HTMLElement) {
+	const target = new URL(String(link.getAttribute("href")), "http://localhost");
+	return target.searchParams.get("detail")?.replace(/^list:/u, "");
+}
+
 /** The counts of the page's period, while the read of the last year fails. */
 const serveCountsWithoutYear = (summary: object) =>
 	http.get("*/workspaces/acme/work/activity/summary", ({ request }) =>
@@ -2212,6 +2226,11 @@ describe("Workspace activity", () => {
 			http.get("*/workspaces/:workspaceSlug/work/activity/summary", ({ request }) => {
 				record(request);
 				return HttpResponse.json({ current: { counts: [], from: people.from, to: people.to } });
+			}),
+			// A count without a total: the reader can read this type of work nowhere.
+			http.get("*/workspaces/:workspaceSlug/work/counts", ({ request }) => {
+				record(request);
+				return HttpResponse.json(NO_COUNT);
 			}),
 			http.patch(
 				"*/workspaces/:workspaceSlug/activity/people/:userId/public-visibility",
@@ -2944,6 +2963,76 @@ describe("Workspace activity", () => {
 		);
 		expect(screen.getByRole("button", { name: "Name" }).getAttribute("aria-pressed")).toBe("true");
 	});
+
+	it("draws the open work of a type from its count by status, with the total and the queries of the server", async () => {
+		server.use(
+			http.get("*/workspaces/acme/work/counts", ({ request }) => {
+				record(request);
+				return HttpResponse.json({
+					...NO_COUNT,
+					// More than the lanes below hold: the page must show this number and add nothing up.
+					total: { count: 12, query: "status=draft&status=review&type=github.pull_request" },
+					groups: [
+						{
+							by: { status: "draft" },
+							count: 5,
+							oldest: "2026-11-01T08:00:00Z",
+							latest: [],
+							query: "status=draft&type=github.pull_request",
+						},
+						{
+							by: { status: "review" },
+							count: 3,
+							oldest: "2026-12-20T08:00:00Z",
+							latest: [],
+							query: "status=review&type=github.pull_request",
+						},
+					],
+				});
+			}),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		await user.click(
+			await screen.findByRole("button", { name: "Show all charts" }, ROUTE_RENDER_WAIT),
+		);
+		const lanes = await screen.findByRole("list", { name: "Open pull requests" });
+
+		expect(screen.getByRole("heading", { name: /^Pull requests/u, level: 4 }).textContent).toMatch(
+			/12\s*open/u,
+		);
+		// The order of the lanes is fixed. The server gave the larger count first.
+		expect(
+			within(lanes)
+				.getAllByRole("listitem")
+				.map((lane) => lane.textContent),
+		).toStrictEqual(["Review requested3", "Draft5"]);
+		expect(listTargetOf(within(lanes).getByRole("link", { name: "Review requested" }))).toBe(
+			"status=review&type=github.pull_request",
+		);
+		expect(listTargetOf(screen.getByRole("link", { name: "Show all pull requests" }))).toBe(
+			"status=draft&status=review&type=github.pull_request",
+		);
+		const [count, ...more] = readsOf("/work/counts");
+		expect(more).toStrictEqual([]);
+		expect(count?.search).toBe(
+			"?type=github.pull_request&status=review&status=open&status=changes&status=merge&status=failed&status=draft&by=status",
+		);
+	});
+
+	it.each(["team=core", "repo=acme%2Fapi"])(
+		"counts no open work under a filter that the count cannot take (%s)",
+		async (filter) => {
+			const user = userEvent.setup();
+			const { queryClient } = renderRouteAtWithRouter(`/w/acme/work?view=workspace&${filter}`);
+			await user.click(
+				await screen.findByRole("button", { name: "Show all charts" }, ROUTE_RENDER_WAIT),
+			);
+			await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+			expect(readsOf("/work/counts")).toStrictEqual([]);
+			expect(screen.queryByRole("list", { name: "Open pull requests" })).toBeNull();
+		},
+	);
 
 	it("reads nobody's open work and nothing outside code for one tool with code", async () => {
 		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace");

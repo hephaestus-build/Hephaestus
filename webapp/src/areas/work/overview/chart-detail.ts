@@ -214,9 +214,10 @@ function chartOf(
 			};
 		}
 		case "openRequests": {
-			const types = narrowedTo(overview.openWork ?? [], query, (type) =>
-				filtersOf(type.query ?? ""),
-			).map((type) => ({
+			// A type is its key in the query. Its own query also names every status that is open.
+			const types = narrowedTo(overview.openWork ?? [], query, (type) => ({
+				type: filtersOf(type.query ?? "").type,
+			})).map((type) => ({
 				...type,
 				lanes: narrowedTo(type.lanes, query, (lane) => filtersOf(lane.query)),
 			}));

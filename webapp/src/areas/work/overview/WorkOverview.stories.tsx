@@ -91,11 +91,15 @@ export const Workspace = meta.story({
 		// The name of a lane opens its requests, and "Show all" every open request of the type.
 		const lanes = canvas.getByRole("list", { name: "Open pull requests" });
 		await userEvent.click(within(lanes).getByRole("button", { name: "Review requested" }));
-		await expect(opened).toHaveBeenLastCalledWith(
-			"list:kind=github.pull_request&state=open&waits=review",
-		);
+		await expect(opened).toHaveBeenLastCalledWith("list:status=review&type=github.pull_request");
 		await userEvent.click(canvas.getByRole("button", { name: "Show all pull requests" }));
-		await expect(opened).toHaveBeenLastCalledWith("list:kind=github.pull_request&state=open");
+		await expect(opened).toHaveBeenLastCalledWith(
+			"list:status=review&status=open&status=changes&status=merge&status=failed&status=draft&type=github.pull_request",
+		);
+		// A lane has its count and one mark, at the age of its oldest request.
+		await expect(lanes.querySelectorAll("[title^='Oldest: ']")).toHaveLength(
+			within(lanes).getAllByRole("button").length,
+		);
 		// The heading of a chart opens its detail.
 		await userEvent.click(canvas.getByRole("button", { name: "Activity" }));
 		await expect(opened).toHaveBeenLastCalledWith("chart:measures");
@@ -310,7 +314,7 @@ export const Channel = meta.story({
 	},
 });
 
-/** Eight times the work and eighty people: the lanes change from dots to columns, and the counts reach four digits. */
+/** Eight times the work and eighty people: the counts reach four digits. */
 export const LargeWorkspace = meta.story({
 	// The large world takes most of a second to build, so only this story builds it.
 	render: (args) => (
