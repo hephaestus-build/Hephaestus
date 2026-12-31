@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.ai.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import de.tum.cit.aet.hephaestus.testconfig.ReportFilings;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -313,7 +312,6 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 INSERT INTO product_feedback(id,account_id,kind,message,submission_minute,created_at)
                 VALUES (?,?,'BUG','Synthetic report',clock_timestamp(),clock_timestamp())
                 """, report, account);
-        ReportFilings.in(jdbc, "DRAFTING", report);
         UUID draft = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO llm_usage_event(id,job_type,source_type,source_id,source_attempt,model_kind,funding_source,

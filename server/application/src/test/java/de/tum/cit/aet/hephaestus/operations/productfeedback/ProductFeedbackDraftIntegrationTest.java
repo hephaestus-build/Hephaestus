@@ -50,6 +50,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -215,6 +216,21 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         assertThatThrownBy(() -> draft.complete(foreign)).hasMessage("denied");
         assertThat(draft.send(call).path("state").asString()).isEqualTo("send");
         assertThat(filings.findById(report).orElseThrow().getState()).isEqualTo(FilingState.DRAFTING);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = FilingState.class,
+            mode = EnumSource.Mode.EXCLUDE,
+            names = {"DRAFT_QUEUED", "DRAFTING", "DRAFT_WAITING"})
+    void shouldOpenNoCallForAReportThatNoLongerWaitsForItsDraft(FilingState state) {
+        UUID report = report();
+        jdbc.update("UPDATE product_feedback_filing SET state=? WHERE feedback_id=?", state.name(), report);
+
+        assertThatThrownBy(() -> call(report).open()).hasMessage("denied");
+
+        assertThat(calls(report)).isZero();
+        assertThat(filings.findById(report).orElseThrow().getState()).isEqualTo(state);
     }
 
     @Test
