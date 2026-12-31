@@ -684,17 +684,6 @@ export type AvailableProject = {
 };
 
 /**
- * One page of the projects that the connection can read and does not include
- */
-export type AvailableProjects = {
-	/**
-	 * Send it back for the next page; absent on the last one. A page can be empty before it
-	 */
-	cursor?: string;
-	projects: Array<AvailableProject>;
-};
-
-/**
  * The repository with the full name of the search, if the connection can read it and does not include it
  */
 export type AvailableRepositories = {
@@ -2781,6 +2770,17 @@ export type Currentness = string;
  */
 export type CursorPageDtoAuthEventView = {
 	content: Array<AuthEventView>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoAvailableProject = {
+	content: Array<AvailableProject>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -24966,9 +24966,9 @@ export type ListAvailableConnectionProjectsError =
 
 export type ListAvailableConnectionProjectsResponses = {
 	/**
-	 * One page of GitLab without the included and paused projects. The answer is not cached
+	 * One page of GitLab without the included and paused projects. A page can be empty before the last one. The answer is not cached
 	 */
-	200: AvailableProjects;
+	200: CursorPageDtoAvailableProject;
 };
 
 export type ListAvailableConnectionProjectsResponse =

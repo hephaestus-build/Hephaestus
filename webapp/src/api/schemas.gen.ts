@@ -1235,25 +1235,6 @@ export const AvailableProjectSchema = {
 	required: ["group", "nativeId", "path"],
 } as const;
 
-export const AvailableProjectsSchema = {
-	type: "object",
-	description: "One page of the projects that the connection can read and does not include",
-	properties: {
-		cursor: {
-			type: "string",
-			description:
-				"Send it back for the next page; absent on the last one. A page can be empty before it",
-		},
-		projects: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/AvailableProject",
-			},
-		},
-	},
-	required: ["projects"],
-} as const;
-
 export const AvailableRepositoriesSchema = {
 	type: "object",
 	description:
@@ -5023,6 +5004,24 @@ export const CursorPageDTOAuthEventViewSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/AuthEventView",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOAvailableProjectSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AvailableProject",
 			},
 		},
 		nextCursor: {

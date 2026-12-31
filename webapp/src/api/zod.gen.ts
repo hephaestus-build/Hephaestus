@@ -309,14 +309,6 @@ export const zAvailableProject = z.object({
 });
 
 /**
- * One page of the projects that the connection can read and does not include
- */
-export const zAvailableProjects = z.object({
-	cursor: z.string().optional(),
-	projects: z.array(zAvailableProject),
-});
-
-/**
  * A repository that an admin can include
  */
 export const zAvailableRepository = z.object({
@@ -1058,6 +1050,14 @@ export const zCurrentness = z.string();
  */
 export const zCursorPageDtoAuthEventView = z.object({
 	content: z.array(zAuthEventView),
+	nextCursor: z.string().optional(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoAvailableProject = z.object({
+	content: z.array(zAvailableProject),
 	nextCursor: z.string().optional(),
 });
 

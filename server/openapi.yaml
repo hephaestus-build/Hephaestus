@@ -11951,9 +11951,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AvailableProjects"
+                $ref: "#/components/schemas/CursorPageDTOAvailableProject"
           description: One page of GitLab without the included and paused projects.
-            The answer is not cached
+            A page can be empty before the last one. The answer is not cached
         "400":
           content:
             application/problem+json:
@@ -28087,21 +28087,6 @@ components:
       - group
       - nativeId
       - path
-    AvailableProjects:
-      type: object
-      description: One page of the projects that the connection can read and does
-        not include
-      properties:
-        cursor:
-          type: string
-          description: Send it back for the next page; absent on the last one. A page
-            can be empty before it
-        projects:
-          type: array
-          items:
-            $ref: "#/components/schemas/AvailableProject"
-      required:
-      - projects
     AvailableRepositories:
       type: object
       description: "The repository with the full name of the search, if the connection\
@@ -31311,6 +31296,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AuthEventView"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOAvailableProject:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/AvailableProject"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
