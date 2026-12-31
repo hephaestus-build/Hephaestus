@@ -86,6 +86,17 @@ public class EmergencyStopService implements EmergencyStop {
         return changed(true, actor);
     }
 
+    /**
+     * Turns the stop on in the transaction of a new restore hold, without an admin. The backup does not know a stop from
+     * after it, so each restore stops the work until an admin releases it. The hold turns silent mode on too.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void turnOnAfterRestore() {
+        var _ = repository.lock();
+        repository.turnOn();
+        var _ = changed(true, null);
+    }
+
     /** Ends only the stop: silent mode stays on until an admin allows the sends again. */
     @Transactional
     public State turnOff(long actor, @Nullable EntityTagPrecondition precondition) {
@@ -97,7 +108,7 @@ public class EmergencyStopService implements EmergencyStop {
         return changed(false, actor);
     }
 
-    private State changed(boolean on, long actor) {
+    private State changed(boolean on, @Nullable Long actor) {
         log.warn("Emergency stop {}: actor={}", on ? "ON — reviews, model calls and sends stop" : "OFF", actor);
         audit.adminAction(new AdminAction.EmergencyStopChanged(on));
         return read();
