@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
-import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -61,13 +60,7 @@ class RunOutcomes {
     private final RuntimeControls controls;
     private final RuntimePayments payments;
     private final RunAdmission results;
-    private final RunSections sections;
     private final EmergencyStop stop;
-
-    /** The sections that a run has to read whole before {@link #close} accepts what it says about the practice. */
-    List<String> required(PinnedPractice practice) {
-        return sections.required(practice);
-    }
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;

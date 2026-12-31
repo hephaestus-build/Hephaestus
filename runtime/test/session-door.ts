@@ -80,6 +80,18 @@ const timeline = async (section: string, options: object = {}) =>
 		await world.post(maya, "control", "erase", { owner, generation: 1, op: "erase" }, "7"),
 		denied,
 	);
+	// Nobody else reads it, whether they ask once or follow the answer.
+	const reads = {
+		inspect: { owner, query: { op: "timeline", section: "page", conversation: "main" } },
+		stream: { owner, conversation: "main", after: 0 },
+	};
+	for (const [op, body] of Object.entries(reads)) {
+		for (const headers of wrong) {
+			assert.deepEqual(await world.post(maya, op, op, body, "7", headers), denied);
+		}
+		assert.deepEqual(await world.post(maya, op, op, body, "8"), denied);
+		assert.notDeepEqual(await world.post(maya, op, op, body, "7"), denied, op);
+	}
 	const work = "work:pr1" as const;
 	const words = { ...event, to: work };
 	assert.deepEqual(await world.post(work, "event", "door", words, "7"), denied);

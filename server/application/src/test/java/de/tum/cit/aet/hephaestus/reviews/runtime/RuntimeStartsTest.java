@@ -13,18 +13,20 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
-import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -49,15 +51,13 @@ class RuntimeStartsTest {
                 mock(ReviewRepository.class),
                 authority,
                 tx,
-                mock(RuntimePackages.class),
                 mock(ReviewStart.class),
                 evidence,
                 client,
                 outcomes,
                 EmergencyStops.off(),
-                mock(KnownWork.class),
-                Clock.systemUTC(),
-                json);
+                mock(RuntimeStartBody.class),
+                Clock.systemUTC());
         var review = Review.builder().workspaceId(7).id(UUID.randomUUID()).build();
         var version = json.createObjectNode().put("blocked", "NO_EQUIVALENT");
         var run = new ReviewRun(7, review.getId(), version, json.createArrayNode(), null, Instant.EPOCH);
@@ -93,15 +93,13 @@ class RuntimeStartsTest {
                 mock(ReviewRepository.class),
                 authority,
                 tx,
-                mock(RuntimePackages.class),
                 mock(ReviewStart.class),
                 mock(PinnedEvidence.class),
                 client,
                 outcomes,
                 EmergencyStops.off(),
-                mock(KnownWork.class),
-                Clock.systemUTC(),
-                json);
+                mock(RuntimeStartBody.class),
+                Clock.systemUTC());
         var review = Review.builder()
                 .workspaceId(7)
                 .id(UUID.randomUUID())
@@ -138,6 +136,69 @@ class RuntimeStartsTest {
         verify(client, never()).start(anyLong(), any(), any(), anyLong(), any(), any());
     }
 
+    /** The stop has its time from the database, so a server with another clock must not give the start. */
+    @Test
+    void shouldStartTheReviewAtTheTimeThatTheEmergencyStopGives() {
+        var startsAt = Instant.parse("2026-12-31T10:00:00Z");
+        var runs = mock(ReviewRunRepository.class);
+        var authority = mock(RunAuthority.class);
+        var tx = mock(ReviewRequestTransactions.class);
+        var evidence = mock(PinnedEvidence.class);
+        var client = mock(RuntimeClient.class);
+        var outcomes = mock(RunOutcomes.class);
+        var stop = mock(EmergencyStop.class);
+        var bodies = mock(RuntimeStartBody.class);
+        var json = JsonMapper.builder().build();
+        var starts = new RuntimeStarts(
+                runs,
+                mock(ReviewRepository.class),
+                authority,
+                tx,
+                mock(ReviewStart.class),
+                evidence,
+                client,
+                outcomes,
+                stop,
+                bodies,
+                Clock.fixed(startsAt.plusSeconds(3600), ZoneOffset.UTC));
+        var pin = json.readTree("""
+                {"revision":"abc","work":"22","manifest":{"digest":"d","id":"00000000-0000-4000-8000-000000000001"}}
+                """);
+        var review = Review.builder()
+                .workspaceId(7)
+                .id(UUID.randomUUID())
+                .itemId(22)
+                .itemVersion("abc")
+                .audience(ReviewAudience.OPERATIONAL)
+                .status(ReviewStatus.QUEUED)
+                .build();
+        review.setRuntimePin(pin);
+        var run =
+                new ReviewRun(7, review.getId(), json.createObjectNode(), json.createArrayNode(), null, Instant.EPOCH);
+        var held = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of(), Set.of());
+        var reply = json.readTree("{\"ok\":true,\"value\":{\"state\":\"running\"}}");
+        when(tx.maintenanceBarrierLifted()).thenReturn(true);
+        when(tx.writeOfWorkspace(eq(7L), any()))
+                .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+        when(runs.rotate(eq(7L), eq(run.getRunId()), any())).thenReturn(1);
+        when(authority.held(eq(7L), eq(run.getRunId()), any()))
+                .thenAnswer(
+                        i -> i.<Function<RunAuthority.Locked, ?>>getArgument(2).apply(held));
+        when(client.status(eq(7L), eq(run.getRunId()), any(), anyLong(), any())).thenReturn(reply);
+        when(client.start(eq(7L), any(), any(), anyLong(), any(), any())).thenReturn(reply);
+        when(outcomes.reconcile(held, "running")).thenReturn(false, true);
+        when(evidence.permits(any(), any(), any(), any())).thenReturn(true);
+        when(bodies.of(held, pin)).thenReturn(json.createObjectNode());
+        when(stop.holdOff()).thenReturn(Optional.empty()).thenReturn(Optional.of(startsAt));
+
+        starts.start(7, run.getRunId());
+        assertThat(review.firstStartedAt()).as("the stop is on").isNull();
+        when(outcomes.reconcile(held, "running")).thenReturn(false, true);
+        starts.start(7, run.getRunId());
+
+        assertThat(review.firstStartedAt()).isEqualTo(startsAt);
+    }
+
     @Test
     void shouldLogTheReasonWhenARunEndsBeforeTheEngineStartsIt() {
         var run = UUID.randomUUID();
@@ -150,15 +211,13 @@ class RuntimeStartsTest {
                 mock(ReviewRepository.class),
                 authority,
                 tx,
-                mock(RuntimePackages.class),
                 mock(ReviewStart.class),
                 mock(PinnedEvidence.class),
                 mock(RuntimeClient.class),
                 outcomes,
-                mock(EmergencyStop.class),
-                mock(KnownWork.class),
-                Clock.systemUTC(),
-                JsonMapper.builder().build());
+                EmergencyStops.off(),
+                mock(RuntimeStartBody.class),
+                Clock.systemUTC());
         when(tx.maintenanceBarrierLifted()).thenReturn(true);
         when(tx.writeOfWorkspace(eq(7L), any()))
                 .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());

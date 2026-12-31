@@ -25,11 +25,14 @@ interface EmergencyStopRepository extends Repository<EmergencyStopRow, Long> {
 
     @Modifying(clearAutomatically = true)
     @Query(value = """
-            INSERT INTO emergency_stop (id, engaged, stopped_at) VALUES (1, TRUE, :at)
-            ON CONFLICT (id) DO UPDATE SET engaged = TRUE, stopped_at = EXCLUDED.stopped_at,
+            INSERT INTO emergency_stop (id, engaged, stopped_at) VALUES (1, TRUE, clock_timestamp())
+            ON CONFLICT (id) DO UPDATE SET engaged = TRUE, stopped_at = clock_timestamp(),
                 revision = gen_random_uuid()
             """, nativeQuery = true)
-    void turnOn(@Param("at") Instant at);
+    void turnOn();
+
+    @Query(value = "SELECT clock_timestamp()", nativeQuery = true)
+    Instant now();
 
     /** Returns 0 when another change came first, or when the stop is off. */
     @Modifying(clearAutomatically = true)

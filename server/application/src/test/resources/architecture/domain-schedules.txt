@@ -17,4 +17,3 @@ de.tum.cit.aet.hephaestus.operations.productfeedback.RoutingService.routeAnswere
 de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass.tick | A waiting occasion needs a start when its quiet window ends or a publication was lost.
 de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeStarts.dispatch | A stored run needs a start after a refusal or an outage of the runtime.
 de.tum.cit.aet.hephaestus.reviews.runtime.EmergencyStopReviews.endRunning | The emergency stop must end running reviews in seconds, also after a restart.
-de.tum.cit.aet.hephaestus.mentoring.runtime.BoardFeedbackDesk.endOverdue | Feedback on a board must end when no session ended it, for example while the runtime was away.

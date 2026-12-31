@@ -21,7 +21,7 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
 
-    private Map<String, Object> parsed(String json) {
+    private Map<String, Object> parse(String json) {
         var refs = PrivacyJournalReferences.parse(mapper.readTree(json), mapper.reader());
         PrivacyJournalReferences.validate(KIND, refs);
         return refs;
@@ -81,7 +81,7 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
     /** A journal of an earlier release holds such facts, and a restore must still read them. */
     @Test
     void shouldReadTheErasedEntriesThatAFactOfAnEarlierReleaseNames() {
-        assertThat(parsed("""
+        assertThat(parse("""
                 {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05.000006Z",
                  "entryIds":["00000000-0000-4000-8000-000000000001"]}
                 """)).containsEntry("through", THROUGH).containsEntry("entryIds", List.of(ENTRY));
@@ -89,17 +89,17 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
 
     @Test
     void shouldReadAFactFromTheLogsThatNamesNoEntries() {
-        assertThat(parsed("""
+        assertThat(parse("""
                 {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05.000006Z"}
                 """)).doesNotContainKey("entryIds");
     }
 
     @Test
     void shouldNameTheConversationOfASessionAndItsMessageByIdOnly() {
-        assertThat(parsed("""
+        assertThat(parse("""
                 {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05Z","conversation":"main","message":"m-1"}
                 """)).containsEntry("conversation", "main").containsEntry("message", "m-1");
-        assertThatThrownBy(() -> parsed("""
+        assertThatThrownBy(() -> parse("""
                 {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05Z","conversation":"two words"}
                 """)).isInstanceOf(IllegalArgumentException.class);
     }
@@ -107,7 +107,7 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
     @Test
     void shouldRefuseEntryIdsThatAreNotAListOfIds() {
         for (String ids : List.of("\"00000000-0000-4000-8000-000000000001\"", "[7]", "[\"seven\"]")) {
-            assertThatThrownBy(() -> parsed(
+            assertThatThrownBy(() -> parse(
                             "{\"workspaceId\":3,\"accountId\":4,\"through\":\"2026-01-02T03:04:05Z\",\"entryIds\":"
                                     + ids + "}"))
                     .as(ids)

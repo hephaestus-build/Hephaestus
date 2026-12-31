@@ -113,7 +113,6 @@ class RunOutcomesTest {
             controls,
             payments,
             new RunAdmission(reviews, practices, items, modes, admission, json, Clock.systemUTC()),
-            sections,
             stop);
     private final AccountIdentityQuery accounts = mock(AccountIdentityQuery.class);
     private final RunJudgment evidence = new RunJudgment(

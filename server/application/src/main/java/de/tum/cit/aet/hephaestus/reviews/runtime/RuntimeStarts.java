@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
-import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.object;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
@@ -9,15 +8,12 @@ import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import java.time.Clock;
-import java.util.HashMap;
-import java.util.List;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,8 +26,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 @Component
 @ConditionalOnServerRole
@@ -43,15 +37,13 @@ class RuntimeStarts {
     private final ReviewRepository reviews;
     private final RunAuthority authority;
     private final ReviewRequestTransactions transactions;
-    private final RuntimePackages packages;
     private final ReviewStart starts;
     private final PinnedEvidence evidence;
     private final RuntimeClient client;
     private final RunOutcomes outcomes;
     private final EmergencyStop stop;
-    private final KnownWork known;
+    private final RuntimeStartBody bodies;
     private final Clock clock;
-    private final JsonMapper json;
 
     @Scheduled(fixedDelay = 2000)
     @SchedulerLock(name = "runtime-review-starts", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
@@ -146,7 +138,8 @@ class RuntimeStarts {
         Optional<JsonNode> body;
         try {
             body = authority.held(workspace, run, held -> {
-                if (!transactions.maintenanceBarrierLifted() || !stop.holdOff()) return Optional.empty();
+                var startsAt = transactions.maintenanceBarrierLifted() ? stop.holdOff() : Optional.<Instant>empty();
+                if (startsAt.isEmpty()) return Optional.empty();
                 held.active();
                 var review = held.review();
                 require(
@@ -166,8 +159,8 @@ class RuntimeStarts {
                         evidence.permits(
                                 held.access(), review.getId(), run, Objects.requireNonNull(review.getRuntimePin())),
                         "denied");
-                require(review.start(clock.instant()), "stale");
-                return Optional.of(body(held, Objects.requireNonNull(review.getRuntimePin())));
+                require(review.start(startsAt.get()), "stale");
+                return Optional.of(bodies.of(held, Objects.requireNonNull(review.getRuntimePin())));
             });
         } catch (IllegalArgumentException refused) {
             fail(workspace, run, "WITHHELD", "start");
@@ -208,81 +201,5 @@ class RuntimeStarts {
             outcomes.fail(workspace, run, reason);
             return true;
         });
-    }
-
-    JsonNode body(RunAuthority.Locked held, JsonNode pin) {
-        var review = held.review();
-        var run = held.run();
-        var version = run.getVersion();
-        var published = packages.published(review.getWorkspaceId(), Long.parseLong(text(version, "id")))
-                .orElseThrow();
-        require(published.version().equals(version), "stale");
-        var body = object().put("review", review.getId().toString())
-                .put("run", run.getRunId().toString());
-        var cause = review.cause();
-        // The time of the cause is the one that orders the reviews: when the event occurred, or when somebody asked.
-        body.putObject("cause")
-                .put("source", cause.source().wire())
-                .put("id", cause.id())
-                .put("at", review.getOrderedAt().toString())
-                .put("root", cause.first());
-        if (review.getQuestion() != null) {
-            var question = body.putObject("question").put("words", review.getQuestion());
-            var sources = review.getQuestionSources();
-            question.set("sources", sources == null ? json.createArrayNode() : sources);
-        }
-        body.set("version", version);
-        body.set("dependencies", run.getDependencies());
-        body.set("pin", pin);
-        body.putObject("roles")
-                .put("id", run.getRunId().toString())
-                .put("digest", RuntimeProtocol.digest(published.content().required("roles")));
-        if (review.getKind() == ReviewKind.TRIAL) {
-            body.put("mode", "trial");
-            var spec = review.getChecks().path("experiment");
-            var mode = spec.path("mode").asString("full");
-            var trial = body.putObject("trial").put("mode", mode);
-            trial.set("version", version);
-            if (spec.hasNonNull("sessionId")) body.set("session", spec.path("sessionId"));
-            if (mode.equals("full") || mode.equals("probe")) {
-                trial.set("pin", pin);
-                if (mode.equals("probe")) {
-                    var probe = spec.required("probe");
-                    for (var field : List.of("source", "roles", "nodes")) trial.set(field, probe.required(field));
-                } else if (review.getSavedCaseId() != null)
-                    trial.put("caseId", String.valueOf(review.getSavedCaseId()));
-            } else {
-                for (var field : List.of("sourceRun", "path", "originalOutput")) trial.set(field, spec.required(field));
-            }
-        } else body.put("mode", "official");
-        var list = body.putArray("targets");
-        var wires = new HashMap<UUID, ObjectNode>();
-        for (var target : held.targets()) {
-            var assignment = held.assignment(target);
-            var practice = assignment.practice();
-            var wire = list.addObject().put("id", target.getId().toString());
-            wires.put(target.getId(), wire);
-            var about = wire.putObject("about");
-            if (target.getPerson() == null) about.put("kind", "work");
-            else
-                about.put("kind", "account")
-                        .put("id", String.valueOf(target.getPerson()))
-                        .put("role", Objects.requireNonNull(practice.about()).name());
-            var definition = wire.putObject("practice");
-            var extensions = practice.definition().reads().extensions();
-            if (extensions != null) definition.set("extensions", json.valueToTree(extensions));
-            definition
-                    .put("key", assignment.practiceSlug())
-                    .put("version", Long.toString(target.getPracticeVersionId()))
-                    .put("name", practice.name())
-                    .put("text", practice.criteria())
-                    .put("whatCountsHere", String.join("\n", practice.limits()))
-                    .set("required", json.valueToTree(outcomes.required(practice)));
-            // A test compares versions on one pin, so nothing from before may change its answer.
-            if (review.getKind() == ReviewKind.TRIAL) wire.putArray("problems");
-        }
-        if (review.getKind() != ReviewKind.TRIAL)
-            known.tell(run, held.targets(), target -> Objects.requireNonNull(wires.get(target.getId())));
-        return body;
     }
 }
