@@ -288,11 +288,13 @@ void test("an AI client stays in its workspace", async (t) => {
 		admin: await Person.signIn("admin"),
 		member: await Person.signIn("admin"),
 		theirs: other.people.admin,
+		watcher: await Person.signIn("admin"),
 	};
 	await join(own.workspace, helpers.admin, "ADMIN");
 	await join(own.workspace, helpers.member, "ADMIN");
 	await join(other.workspace, helpers.admin, "ADMIN");
 	await join(other.workspace, helpers.member, "MEMBER");
+	await join(other.workspace, helpers.watcher, "ADMIN");
 
 	const theirs = other.client;
 	const testCases = { theirs: await testCaseIn(other), own: await testCaseIn(own) };
@@ -382,11 +384,13 @@ void test("an AI client stays in its workspace", async (t) => {
 		review: JSON.stringify(other.values.review),
 		person: JSON.stringify(other.people.colleague.name),
 	};
-	// The server ends the trial on its own, and the comparison below allows no change. The pause saves calls of the owner.
+	// The server ends the trial on its own, and the comparison below allows no change. Its own person asks, so that
+	// the owner has calls left for the last part.
+	const watcher = await AiClient.of(helpers.watcher, other.workspace);
 	await eventually(
 		"the end of all reviews of the other workspace",
 		async () => {
-			const { running, waiting } = await theirs.read("get_review_queue");
+			const { running, waiting } = await watcher.read("get_review_queue");
 			return running === 0 && waiting === 0 ? true : undefined;
 		},
 		{ pause: 1000 },
