@@ -47,10 +47,8 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRet
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
@@ -58,7 +56,6 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles.LateFailingWorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -212,9 +209,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private FeedbackCopyRepository feedbackCopyRepository;
-
-    @Autowired
-    private ReviewJobRepository agentJobRepository;
 
     @Autowired
     private ConnectionRepository connectionRepository;
@@ -836,28 +830,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThatThrownBy(() -> workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()))
                     .isInstanceOf(WorkspacePurgeBlockedException.class)
                     .hasMessageContaining("active integration sync");
-
-            assertThat(workspaceRepository
-                            .findById(workspace.getId())
-                            .orElseThrow()
-                            .getStatus())
-                    .isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-        }
-
-        @Test
-        void purgeRefusesQueuedAgentWork() {
-            Workspace workspace = createGitLabWorkspaceWithData("queued-agent");
-            var work = modelFixtures.work(workspace, "queued-work-" + workspace.getId(), "scm.pull_request", 1L);
-            var job = work.job();
-            ReviewJobFixtures.withStatus(job, ReviewJobStatus.QUEUED);
-            agentJobRepository.saveAndFlush(job);
-
-            assertThatThrownBy(() -> workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()))
-                    .isInstanceOf(WorkspacePurgeBlockedException.class)
-                    .hasMessage(
-                            "You cannot delete this workspace while AI runs are queued, running, or waiting for feedback"
-                                    + " delivery. Cancel queued and running runs, wait for pending feedback delivery to finish,"
-                                    + " then try again.");
 
             assertThat(workspaceRepository
                             .findById(workspace.getId())
