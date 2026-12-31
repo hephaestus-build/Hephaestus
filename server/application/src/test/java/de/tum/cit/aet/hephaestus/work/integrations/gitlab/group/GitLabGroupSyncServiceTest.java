@@ -14,6 +14,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore.Result;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Projects;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -24,13 +27,9 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlRe
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.RepositoryReads;
 import java.time.Duration;
@@ -69,10 +68,10 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
     private GitLabGraphQlResponseHandler responseHandler;
 
     @Mock
-    private GitLabGroupProcessor groupProcessor;
+    private Groups groups;
 
     @Mock
-    private GitLabProjectProcessor projectProcessor;
+    private Projects projects;
 
     @Mock
     private IdentityProviderLookup identityProviders;
@@ -102,8 +101,8 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
         service = new GitLabGroupSyncService(
                 graphQlClientProvider,
                 responseHandler,
-                groupProcessor,
-                projectProcessor,
+                groups,
+                projects,
                 gitLabProperties,
                 identityProviders,
                 projectAdmission,
@@ -113,12 +112,11 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
     @Nested
     class SyncGroupProjects {
 
-        private Organization org;
+        private final Group root = new Group();
 
         @BeforeEach
-        void setUpOrg() {
-            org = new Organization();
-            org.setId(1L);
+        void setUpRoot() {
+            root.setId(1L);
         }
 
         @Test
@@ -136,12 +134,14 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
         }
 
         @Test
-        void nullGroupOnFirstPage_abortsSyncWithEmptyList() {
+        void unreadableGroupOnFirstPage_abortsSyncWithEmptyList() {
             ClientGraphQlResponse resp = mock(ClientGraphQlResponse.class);
             when(resp.isValid()).thenReturn(true);
 
             ClientResponseField groupField = mock(ClientResponseField.class);
-            when(groupField.toEntity(GitLabGroupResponse.class)).thenReturn(DEFAULT_GROUP);
+            when(groupField.toEntity(GitLabGroupResponse.class))
+                    .thenReturn(new GitLabGroupResponse(
+                            "gid://gitlab/Group/1", null, null, null, null, null, null, null));
             when(resp.field("group")).thenReturn(groupField);
             answerFor(resp, "gid://gitlab/Group/1");
 
@@ -151,14 +151,13 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
             when(requestSpec.execute()).thenReturn(Mono.just(resp));
 
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(null);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);
             assertThat(result.synced()).isEmpty();
-            verify(projectProcessor, never()).processGraphQlResponse(any(), any(), anyLong(), any());
+            verify(projects, never()).storeListed(any(), anyLong(), any(), any());
         }
 
         @ParameterizedTest
@@ -175,7 +174,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);
             assertThat(result.synced()).isEmpty();
-            verifyNoInteractions(groupProcessor, projectProcessor);
+            verifyNoInteractions(groups, projects);
         }
 
         @ParameterizedTest
@@ -188,10 +187,10 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             var later = mockProjectsPage(List.of(foreign), LAST_PAGE);
             answerFor(later, "gid://gitlab/Group/2");
             mockSequentialExecute(mockClient(), page, later);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
-            when(projectProcessor.processGraphQlResponse(eq(first), any(), anyLong(), any()))
-                    .thenReturn(new Result(true, createTestRepository(10L)));
+            when(projects.storeListed(eq(first), anyLong(), any(), any()))
+                    .thenReturn(new Result(true, createTestProject(10L)));
 
             var result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
@@ -200,8 +199,8 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
                             directListing
                                     ? GitLabSyncResult.Status.COMPLETED_WITH_ERRORS
                                     : GitLabSyncResult.Status.ABORTED_ERROR);
-            assertThat(result.synced()).extracting(Repository::getId).containsExactly(10L);
-            verify(projectProcessor, never()).processGraphQlResponse(eq(foreign), any(), anyLong(), any());
+            assertThat(result.synced()).extracting(Project::getId).containsExactly(10L);
+            verify(projects, never()).storeListed(eq(foreign), anyLong(), any(), any());
         }
 
         @Test
@@ -210,7 +209,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, projectsResp);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
@@ -234,15 +233,15 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
                     mockProjectsPageWithGroup(List.of(nested), LAST_PAGE),
                     mockProjectsPage(List.of(direct), LAST_PAGE));
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
-            when(groupProcessor.processId(any(), eq(providerId))).thenReturn(org.getId());
-            when(projectProcessor.processGraphQlResponse(eq(nested), any(), eq(providerId), any()))
-                    .thenReturn(new Result(true, createTestRepository(10L)));
-            when(projectProcessor.processGraphQlResponse(eq(direct), any(), eq(providerId), any()))
-                    .thenReturn(new Result(true, createTestRepository(20L)));
+            when(groups.store(eq(providerId), any())).thenReturn(root);
+            when(projects.storeListed(eq(nested), eq(providerId), any(), any()))
+                    .thenReturn(new Result(true, createTestProject(10L)));
+            when(projects.storeListed(eq(direct), eq(providerId), any(), any()))
+                    .thenReturn(new Result(true, createTestProject(20L)));
 
             var result = service.syncGroupProjects(1L, "my-org", url);
 
-            assertThat(result.synced()).extracting(Repository::getId).containsExactly(10L, 20L);
+            assertThat(result.synced()).extracting(Project::getId).containsExactly(10L, 20L);
         }
 
         @Test
@@ -254,21 +253,21 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, projectsResp);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
-            Repository repo1 = createTestRepository(10L);
-            Repository repo2 = createTestRepository(20L);
-            when(projectProcessor.processGraphQlResponse(eq(proj1), any(), anyLong(), any()))
+            Project repo1 = createTestProject(10L);
+            Project repo2 = createTestProject(20L);
+            when(projects.storeListed(eq(proj1), anyLong(), any(), any()))
                     .thenReturn(new Result(true, repo1));
-            when(projectProcessor.processGraphQlResponse(eq(proj2), any(), anyLong(), any()))
+            when(projects.storeListed(eq(proj2), anyLong(), any(), any()))
                     .thenReturn(new Result(true, repo2));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
             assertThat(result.synced()).hasSize(2);
-            assertThat(result.synced()).extracting(Repository::getId).containsExactly(10L, 20L);
+            assertThat(result.synced()).extracting(Project::getId).containsExactly(10L, 20L);
             assertThat(result.projectsSkipped()).isZero();
             assertThat(result.projectsRedacted()).isZero();
             assertThat(result.projectsReconciled()).isZero();
@@ -288,12 +287,12 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             var direct = mockProjectsPage(
                     foundInRecursiveListing ? List.of(discovered) : List.of(stale, discovered), LAST_PAGE);
             mockSequentialExecute(mockClient(), recursive, direct);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
-            when(projectProcessor.processGraphQlResponse(eq(stale), any(), anyLong(), any()))
+            when(projects.storeListed(eq(stale), anyLong(), any(), any()))
                     .thenReturn(new Result(false, null));
-            var stored = createTestRepository(20L);
-            when(projectProcessor.processGraphQlResponse(eq(discovered), any(), anyLong(), any()))
+            var stored = createTestProject(20L);
+            when(projects.storeListed(eq(discovered), anyLong(), any(), any()))
                     .thenReturn(new Result(true, stored));
 
             var result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
@@ -301,7 +300,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
             assertThat(result.synced()).containsExactly(stored);
             assertThat(result.projectsSkipped()).isZero();
-            verify(projectProcessor).processGraphQlResponse(eq(stale), any(), anyLong(), any());
+            verify(projects).storeListed(eq(stale), anyLong(), any(), any());
         }
 
         @Test
@@ -315,14 +314,14 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, page1, page2);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
-            Repository repo1 = createTestRepository(10L);
-            Repository repo2 = createTestRepository(20L);
-            when(projectProcessor.processGraphQlResponse(eq(proj1), any(), anyLong(), any()))
+            Project repo1 = createTestProject(10L);
+            Project repo2 = createTestProject(20L);
+            when(projects.storeListed(eq(proj1), anyLong(), any(), any()))
                     .thenReturn(new Result(true, repo1));
-            when(projectProcessor.processGraphQlResponse(eq(proj2), any(), anyLong(), any()))
+            when(projects.storeListed(eq(proj2), anyLong(), any(), any()))
                     .thenReturn(new Result(true, repo2));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
@@ -333,7 +332,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
         }
 
         @Test
-        void nullProcessorResult_countedAsSkipped() {
+        void projectThatCannotBeStored_countedAsSkipped() {
             var proj1 = createMinimalProject("gid://gitlab/Project/10", "my-org/proj-a", "proj-a");
             var proj2 = createMinimalProject("gid://gitlab/Project/20", "my-org/proj-b", "proj-b");
 
@@ -341,13 +340,13 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, projectsResp);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
-            Repository repo1 = createTestRepository(10L);
-            when(projectProcessor.processGraphQlResponse(eq(proj1), any(), anyLong(), any()))
+            Project repo1 = createTestProject(10L);
+            when(projects.storeListed(eq(proj1), anyLong(), any(), any()))
                     .thenReturn(new Result(true, repo1));
-            when(projectProcessor.processGraphQlResponse(eq(proj2), any(), anyLong(), any()))
+            when(projects.storeListed(eq(proj2), anyLong(), any(), any()))
                     .thenReturn(null);
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
@@ -366,13 +365,13 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, projectsResp);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
-            Repository repo2 = createTestRepository(20L);
-            when(projectProcessor.processGraphQlResponse(eq(proj1), any(), anyLong(), any()))
+            Project repo2 = createTestProject(20L);
+            when(projects.storeListed(eq(proj1), anyLong(), any(), any()))
                     .thenThrow(new RuntimeException("DB error"));
-            when(projectProcessor.processGraphQlResponse(eq(proj2), any(), anyLong(), any()))
+            when(projects.storeListed(eq(proj2), anyLong(), any(), any()))
                     .thenReturn(new Result(true, repo2));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
@@ -397,11 +396,11 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, projectsResp);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
-            Repository repo1 = createTestRepository(10L);
-            when(projectProcessor.processGraphQlResponse(eq(proj1), any(), anyLong(), any()))
+            Project repo1 = createTestProject(10L);
+            when(projects.storeListed(eq(proj1), anyLong(), any(), any()))
                     .thenReturn(new Result(true, repo1));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
@@ -411,58 +410,6 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             assertThat(result.synced()).hasSize(1);
             assertThat(result.projectsSkipped()).isZero();
             assertThat(result.projectsRedacted()).isEqualTo(2);
-        }
-
-        @Test
-        void subgroupProject_usesOwnGroup() {
-            var subGroupResponse = new GitLabGroupResponse(
-                    "gid://gitlab/Group/99",
-                    "my-org/sub-team",
-                    "Sub Team",
-                    null,
-                    "https://gitlab.com/my-org/sub-team",
-                    null,
-                    "public",
-                    null);
-
-            // Project has its own group (from subgroup)
-            var proj1 = new GitLabProjectResponse(
-                    "gid://gitlab/Project/10",
-                    "my-org/sub-team/proj-a",
-                    "proj-a",
-                    "https://gitlab.com/my-org/sub-team/proj-a",
-                    null,
-                    "public",
-                    false,
-                    null,
-                    null,
-                    subGroupResponse, // subgroup
-                    null);
-
-            ClientGraphQlResponse projectsResp = mockProjectsPageWithGroup(List.of(proj1), LAST_PAGE);
-
-            HttpGraphQlClient client = mockClient();
-            mockSequentialExecute(client, projectsResp, mockProjectsPage(List.of(), LAST_PAGE));
-
-            Organization subOrg = new Organization();
-            subOrg.setId(99L);
-            subOrg.setLogin("my-org/sub-team");
-
-            // First call: top-level group; subsequent calls: subgroup
-            when(groupProcessor.processId(eq(DEFAULT_GROUP), anyLong())).thenReturn(org.getId());
-            when(groupProcessor.processId(eq(subGroupResponse), anyLong())).thenReturn(subOrg.getId());
-            when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
-
-            Repository repo1 = createTestRepository(10L);
-            when(projectProcessor.processGraphQlResponse(eq(proj1), eq(subOrg.getId()), anyLong(), any()))
-                    .thenReturn(new Result(true, repo1));
-
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
-
-            assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
-            assertThat(result.synced()).hasSize(1);
-            // Verify processor was called with the subgroup org, not the top-level org
-            verify(projectProcessor).processGraphQlResponse(eq(proj1), eq(subOrg.getId()), anyLong(), any());
         }
 
         @Test
@@ -501,11 +448,11 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, mainPage, reconPage);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
-            Repository repoA = createTestRepository(10L);
-            Repository repoB = createTestRepository(20L);
+            Project repoA = createTestProject(10L);
+            Project repoB = createTestProject(20L);
             var firstRead = new ReadersRead(1L, 31L, 10L, TEST_PROVIDER_ID, 3L, Instant.EPOCH);
             var secondRead = new ReadersRead(1L, 32L, 20L, TEST_PROVIDER_ID, 4L, Instant.EPOCH.plusSeconds(1));
             when(projectAdmission.beginRepositoryReads(originalConnection))
@@ -513,24 +460,24 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
                             new RepositoryReads(1L, TEST_PROVIDER_ID, firstRead.requestedAt(), Map.of(10L, firstRead)),
                             new RepositoryReads(
                                     1L, TEST_PROVIDER_ID, secondRead.requestedAt(), Map.of(20L, secondRead)));
-            when(projectProcessor.processGraphQlResponse(eq(projA), any(), anyLong(), any()))
+            when(projects.storeListed(eq(projA), anyLong(), any(), any()))
                     .thenReturn(new Result(true, repoA));
-            when(projectProcessor.processGraphQlResponse(eq(projB), any(), anyLong(), any()))
+            when(projects.storeListed(eq(projB), anyLong(), any(), any()))
                     .thenReturn(new Result(true, repoB));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
             assertThat(result.synced()).hasSize(2);
-            assertThat(result.synced()).extracting(Repository::getNativeId).containsExactlyInAnyOrder(10L, 20L);
+            assertThat(result.synced()).extracting(Project::getNativeId).containsExactlyInAnyOrder(10L, 20L);
             assertThat(result.projectsReconciled()).isEqualTo(1);
-            var order = inOrder(projectAdmission, client, projectProcessor);
+            var order = inOrder(projectAdmission, client, projects);
             order.verify(projectAdmission).beginRepositoryReads(originalConnection);
             order.verify(client).documentName("GetGroupProjects");
-            order.verify(projectProcessor).processGraphQlResponse(eq(projA), any(), anyLong(), eq(firstRead));
+            order.verify(projects).storeListed(eq(projA), anyLong(), any(), eq(firstRead));
             order.verify(projectAdmission).beginRepositoryReads(originalConnection);
             order.verify(client).documentName("GetGroupProjects");
-            order.verify(projectProcessor).processGraphQlResponse(eq(projB), any(), anyLong(), eq(secondRead));
+            order.verify(projects).storeListed(eq(projB), anyLong(), any(), eq(secondRead));
         }
 
         @Test
@@ -545,14 +492,14 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, mainPage, reconPage);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
-            Repository repoA = createTestRepository(10L);
-            Repository repoB = createTestRepository(20L);
-            when(projectProcessor.processGraphQlResponse(eq(projA), any(), anyLong(), any()))
+            Project repoA = createTestProject(10L);
+            Project repoB = createTestProject(20L);
+            when(projects.storeListed(eq(projA), anyLong(), any(), any()))
                     .thenReturn(new Result(true, repoA));
-            when(projectProcessor.processGraphQlResponse(eq(projB), any(), anyLong(), any()))
+            when(projects.storeListed(eq(projB), anyLong(), any(), any()))
                     .thenReturn(new Result(true, repoB));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
@@ -579,11 +526,11 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, mainPage, reconPage);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
-            Repository repoA = createTestRepository(10L);
-            when(projectProcessor.processGraphQlResponse(eq(projA), any(), anyLong(), any()))
+            Project repoA = createTestProject(10L);
+            when(projects.storeListed(eq(projA), anyLong(), any(), any()))
                     .thenReturn(new Result(true, repoA));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
@@ -606,14 +553,14 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, mainPage, reconPage);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
-            Repository repoA = createTestRepository(10L);
-            Repository repoB = createTestRepository(20L);
-            when(projectProcessor.processGraphQlResponse(eq(projA), any(), anyLong(), any()))
+            Project repoA = createTestProject(10L);
+            Project repoB = createTestProject(20L);
+            when(projects.storeListed(eq(projA), anyLong(), any(), any()))
                     .thenReturn(new Result(true, repoA));
-            when(projectProcessor.processGraphQlResponse(eq(projB), any(), anyLong(), any()))
+            when(projects.storeListed(eq(projB), anyLong(), any(), any()))
                     .thenReturn(new Result(true, repoB));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
@@ -637,14 +584,14 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, mainPage, reconPage);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
-            Repository repoA = createTestRepository(10L);
-            Repository repoB = createTestRepository(20L);
-            when(projectProcessor.processGraphQlResponse(eq(projA), any(), anyLong(), any()))
+            Project repoA = createTestProject(10L);
+            Project repoB = createTestProject(20L);
+            when(projects.storeListed(eq(projA), anyLong(), any(), any()))
                     .thenReturn(new Result(true, repoA));
-            when(projectProcessor.processGraphQlResponse(eq(projB), any(), anyLong(), any()))
+            when(projects.storeListed(eq(projB), anyLong(), any(), any()))
                     .thenReturn(new Result(true, repoB));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
@@ -662,15 +609,15 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, page);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
-            when(projectProcessor.processGraphQlResponse(eq(projA), any(), anyLong(), any()))
-                    .thenReturn(new Result(true, createTestRepository(10L)));
+            when(projects.storeListed(eq(projA), anyLong(), any(), any()))
+                    .thenReturn(new Result(true, createTestProject(10L)));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED_WITH_ERRORS);
-            assertThat(result.synced()).extracting(Repository::getNativeId).containsExactly(10L);
+            assertThat(result.synced()).extracting(Project::getNativeId).containsExactly(10L);
         }
 
         @Test
@@ -680,15 +627,15 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, page);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
-            when(projectProcessor.processGraphQlResponse(eq(projA), any(), anyLong(), any()))
-                    .thenReturn(new Result(true, createTestRepository(10L)));
+            when(projects.storeListed(eq(projA), anyLong(), any(), any()))
+                    .thenReturn(new Result(true, createTestProject(10L)));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);
-            assertThat(result.synced()).extracting(Repository::getNativeId).containsExactly(10L);
+            assertThat(result.synced()).extracting(Project::getNativeId).containsExactly(10L);
         }
 
         @Test
@@ -698,15 +645,15 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, page);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
-            when(projectProcessor.processGraphQlResponse(eq(projA), any(), anyLong(), any()))
-                    .thenReturn(new Result(true, createTestRepository(10L)));
+            when(projects.storeListed(eq(projA), anyLong(), any(), any()))
+                    .thenReturn(new Result(true, createTestProject(10L)));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);
-            assertThat(result.synced()).extracting(Repository::getNativeId).containsExactly(10L);
+            assertThat(result.synced()).extracting(Project::getNativeId).containsExactly(10L);
         }
 
         @Test
@@ -719,17 +666,17 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, mainPage, reconPage);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
-            when(projectProcessor.processGraphQlResponse(eq(projA), any(), anyLong(), any()))
-                    .thenReturn(new Result(true, createTestRepository(10L)));
-            when(projectProcessor.processGraphQlResponse(eq(projB), any(), anyLong(), any()))
-                    .thenReturn(new Result(true, createTestRepository(20L)));
+            when(projects.storeListed(eq(projA), anyLong(), any(), any()))
+                    .thenReturn(new Result(true, createTestProject(10L)));
+            when(projects.storeListed(eq(projB), anyLong(), any(), any()))
+                    .thenReturn(new Result(true, createTestProject(20L)));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
-            assertThat(result.synced()).extracting(Repository::getNativeId).containsExactly(10L, 20L);
+            assertThat(result.synced()).extracting(Project::getNativeId).containsExactly(10L, 20L);
         }
 
         @Test
@@ -751,15 +698,15 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, mainPage, reconPage);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
-            when(projectProcessor.processGraphQlResponse(eq(projA), any(), anyLong(), any()))
-                    .thenReturn(new Result(true, createTestRepository(10L)));
+            when(projects.storeListed(eq(projA), anyLong(), any(), any()))
+                    .thenReturn(new Result(true, createTestProject(10L)));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED_WITH_ERRORS);
-            assertThat(result.synced()).extracting(Repository::getNativeId).containsExactly(10L);
+            assertThat(result.synced()).extracting(Project::getNativeId).containsExactly(10L);
         }
 
         @Test
@@ -788,8 +735,8 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             assertThat(result.projectsReconciled()).isZero();
         }
 
-        private static Repository createTestRepository(long nativeId) {
-            Repository repo = new Repository();
+        private static Project createTestProject(long nativeId) {
+            Project repo = new Project();
             repo.setId(nativeId);
             repo.setNativeId(nativeId);
             return repo;

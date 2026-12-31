@@ -19,6 +19,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabTestEntities;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -28,7 +31,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabCommitMergeRequestLinker;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabRepositoryFetch;
@@ -43,12 +45,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import java.io.IOException;
 import java.time.Instant;
@@ -80,7 +79,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
             new GitLabEventPreparation.AdmittedRoute(1L, 7L, PROVIDER_ID, 42L, "org", new Event.Connection() {});
 
     @Mock
-    private RepositoryRepository repositoryRepository;
+    private ProjectRepository projects;
 
     @Mock
     private CommitRepository commitRepository;
@@ -129,7 +128,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
                 transactions,
                 projectAdmission);
         handler = new GitLabPushEventHandler(
-                repositoryRepository,
+                projects,
                 gitRepositoryManager,
                 syncTargetProvider,
                 commitMergeRequestLinker,
@@ -147,11 +146,11 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     @Test
     void shouldWriteNothingWithoutAnAdmittedRoute() {
         var projectInfo = createProjectInfo(42L, "org/proj");
-        Repository repo = activeLocalGitRepository(projectInfo);
+        Project repo = activeLocalGitProject(projectInfo);
 
         handle(handler, createPushEvent(projectInfo));
 
-        verify(repositoryRepository, never()).findByNameWithOwnerAndProviderId(anyString(), any());
+        verify(projects, never()).findByProviderIdAndPathWithNamespace(anyLong(), anyString());
         verify(commitMergeRequestLinker, never()).linkCommits(any(), eq(repo), any(), any());
     }
 
@@ -161,13 +160,13 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
 
         onRoute(createPushEvent(projectInfo));
 
-        verify(repositoryRepository, never()).findByNameWithOwnerAndProviderId(anyString(), any());
+        verify(projects, never()).findByProviderIdAndPathWithNamespace(anyLong(), anyString());
     }
 
     @Test
     void shouldSkipAProjectAdmissionDoesNotAdmit() {
         var projectInfo = createProjectInfo(42L, "org/proj");
-        Repository repo = activeLocalGitRepository(projectInfo);
+        Project repo = activeLocalGitProject(projectInfo);
         when(routeWrites.admitRepository(ROUTE, repo)).thenReturn(false);
 
         onRoute(createPushEvent(projectInfo));
@@ -210,15 +209,15 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
 
         onRoute(pushEvent);
 
-        verify(repositoryRepository, never()).findByNameWithOwnerAndProviderId(anyString(), any());
+        verify(projects, never()).findByProviderIdAndPathWithNamespace(anyLong(), anyString());
     }
 
     @Test
     void batchedLinker_runsOncePerPush() {
         var projectInfo = createProjectInfo(42L, "org/proj");
-        Repository repo = new Repository();
+        Project repo = new Project();
         repo.setId(42L);
-        repo.setNameWithOwner("org/proj");
+        repo.setPathWithNamespace("org/proj");
         var originalRead = permitPush(projectInfo, repo);
 
         var pushEvent = new GitLabPushEventDTO(
@@ -241,7 +240,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     @Test
     void shouldFallBackToWebhookWithNullStatsWhenOneCommitCaptureFails() {
         var projectInfo = createProjectInfo(42L, "org/proj");
-        Repository repo = activeLocalGitRepository(projectInfo);
+        Project repo = activeLocalGitProject(projectInfo);
         when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj", 1L)).thenReturn(DEFAULT_SERVER_URL);
         doAnswer(invocation -> {
                     Consumer<CommitDetails> consumer = invocation.getArgument(4);
@@ -251,7 +250,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
                 })
                 .when(gitRepositoryManager)
                 .forEachCommitInRange(eq(new RepositoryKey(7L, 42L)), eq("before"), eq("after"), any(), any());
-        when(persister.persist(any(), eq(RepositoryRef.of(repo)), any(), any()))
+        when(persister.persist(any(), eq(repo.ref()), any(), any()))
                 .thenAnswer(invocation ->
                         "broken".equals(invocation.<CommitDetails>getArgument(0).sha())
                                 ? Outcome.FAILED
@@ -281,7 +280,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     @ValueSource(strings = {"main", "feature"})
     void shouldFetchTheProjectWhenABranchIsPushed(String branch) {
         var projectInfo = createProjectInfo(42L, "org/proj");
-        activeLocalGitRepository(projectInfo);
+        activeLocalGitProject(projectInfo);
         when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj", 1L)).thenReturn(DEFAULT_SERVER_URL);
 
         onRoute(new GitLabPushEventDTO(
@@ -301,10 +300,10 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     @Test
     void shouldHandOnTheNeighboursWhenOneCommitRollsBackTheTransactionItJoined() {
         var projectInfo = createProjectInfo(42L, "org/proj");
-        Repository repo = activeLocalGitRepository(projectInfo);
+        Project repo = activeLocalGitProject(projectInfo);
         when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj", 1L)).thenReturn(DEFAULT_SERVER_URL);
         walkHandsOn("rolled back", "refused at the flush", "fine");
-        when(persister.persist(any(), eq(RepositoryRef.of(repo)), any(), any()))
+        when(persister.persist(any(), eq(repo.ref()), any(), any()))
                 .thenAnswer(call -> switch (call.<CommitDetails>getArgument(0).sha()) {
                     case "rolled back" -> throw new UnexpectedRollbackException("fixture commit failed");
                     case "refused at the flush" -> throw new DataIntegrityViolationException("fixture row refused");
@@ -314,7 +313,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
 
         onRoute(pushEvent);
 
-        verify(persister).persist(eq(capturedCommit("fine")), eq(RepositoryRef.of(repo)), any(), any());
+        verify(persister).persist(eq(capturedCommit("fine")), eq(repo.ref()), any(), any());
         verify(commitRepository)
                 .upsertPushedCommit(argThat(pushed -> Objects.equals(pushed.sha(), "rolled back")), eq(0), any());
         verify(commitMergeRequestLinker).linkCommits(eq(7L), eq(repo), any(), any());
@@ -324,7 +323,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     @ValueSource(booleans = {true, false})
     void shouldPersistWebhookCommitsWhenGitCannotBeRead(boolean fetchFails) {
         var projectInfo = createProjectInfo(42L, "org/proj");
-        activeLocalGitRepository(projectInfo);
+        activeLocalGitProject(projectInfo);
         var failure = new GitOperationException("fixture git failure", new IOException());
         if (fetchFails) {
             when(repositoryFetch.fetch(any(), any(), anyLong())).thenThrow(failure);
@@ -343,7 +342,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     @Test
     void shouldPersistWebhookCommitsWhenLocalGitHasNoAfterSha() {
         var projectInfo = createProjectInfo(42L, "org/proj");
-        activeLocalGitRepository(projectInfo);
+        activeLocalGitProject(projectInfo);
         var pushEvent = new GitLabPushEventDTO(
                 "push", "refs/heads/main", "before", null, null, 42L, projectInfo, 1, List.of(webhookCommit("sha1")));
 
@@ -362,10 +361,10 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     @MethodSource(RejectedInboxWrite.REFUSALS)
     void shouldPropagateARejectedLocalCaptureWithoutLoggingOrFallingBack(RuntimeException rejected) {
         var project = createProjectInfo(42L, "org/proj");
-        Repository repo = activeLocalGitRepository(project);
+        Project repo = activeLocalGitProject(project);
         when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj", 1L)).thenReturn(DEFAULT_SERVER_URL);
         walkHandsOn("blocked", "next");
-        when(persister.persist(any(), eq(RepositoryRef.of(repo)), any(), any())).thenAnswer(call -> {
+        when(persister.persist(any(), eq(repo.ref()), any(), any())).thenAnswer(call -> {
             call.<EventSteps>getArgument(3).claim("capture");
             return Outcome.CAPTURED;
         });
@@ -386,7 +385,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     @MethodSource(RejectedInboxWrite.REFUSALS)
     void shouldPropagateARejectedWebhookWriteWithoutAnAdapterWarning(RuntimeException rejected) {
         var project = createProjectInfo(42L, "org/proj");
-        activeLocalGitRepository(project);
+        activeLocalGitProject(project);
         var event = new GitLabPushEventDTO(
                 "push", "refs/heads/main", "before", null, null, 42L, project, 1, List.of(webhookCommit("blocked")));
         var message = event;
@@ -433,16 +432,16 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     }
 
     private GitLabProjectAdmission.ProjectRead permitPush(
-            GitLabPushEventDTO.ProjectInfo projectInfo, Repository repository) {
+            GitLabPushEventDTO.ProjectInfo projectInfo, Project repository) {
         String path = Objects.requireNonNull(projectInfo.pathWithNamespace());
-        repository.setNameWithOwner(path);
+        repository.setPathWithNamespace(path);
         repository.setNativeId(Objects.requireNonNull(projectInfo.id()));
         repository.setProviderId(Objects.requireNonNull(gitLabProvider.getId()));
         lenient()
-                .when(repositoryRepository.findByNameWithOwnerAndProviderId(path, PROVIDER_ID))
+                .when(projects.findByProviderIdAndPathWithNamespace(PROVIDER_ID, path))
                 .thenReturn(Optional.of(repository));
         lenient()
-                .when(repositoryRepository.findByIdWithOrganization(repository.getId()))
+                .when(projects.findById(repository.getId()))
                 .thenReturn(Optional.of(repository));
         lenient().when(routeWrites.admitRepository(ROUTE, repository)).thenReturn(true);
         lenient().when(routeWrites.holdActive(ROUTE)).thenReturn(true);
@@ -450,8 +449,8 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     }
 
     /** A repository in an active scope with local git enabled: the handler walks default-branch pushes. */
-    private Repository activeLocalGitRepository(GitLabPushEventDTO.ProjectInfo projectInfo) {
-        Repository repo = TestEntities.repository(42L, "org/proj", "main");
+    private Project activeLocalGitProject(GitLabPushEventDTO.ProjectInfo projectInfo) {
+        Project repo = GitLabTestEntities.project(42L, "org/proj", "main");
         permitPush(projectInfo, repo);
         lenient()
                 .when(syncTargetProvider.isScopeActiveForSync(7L, IntegrationKind.GITLAB))

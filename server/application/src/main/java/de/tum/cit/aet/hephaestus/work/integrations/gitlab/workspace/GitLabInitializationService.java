@@ -215,7 +215,7 @@ public class GitLabInitializationService {
         }
     }
 
-    public void linkWorkspaceToOrganization(Workspace workspace) {
+    private void linkWorkspaceToOrganization(Workspace workspace) {
         organizationLinkService.link(workspace);
     }
 

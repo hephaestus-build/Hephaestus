@@ -30,9 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Handles GitLab push webhook events.
  * <p>
- * On each push event, upserts the project as a {@link Project}
- * using the embedded project metadata from the webhook payload. This ensures the repository
- * entity exists before any commit processing.
+ * Stores the pushed commits of a project that admission stored before.
  * <p>
  * When local git checkout is enabled ({@code hephaestus.git.enabled=true}), pushes to the
  * default branch trigger a local clone/fetch and JGit commit walk, providing line-level
