@@ -8,10 +8,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops.StoppedProjects;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import java.util.List;
@@ -44,7 +43,7 @@ public class GitLabStoppedProjectService {
     private final ConnectionLocks locks;
     private final ActiveGitLabStops stops;
     private final AuditLog audit;
-    private final ScmItemQueryRepository items;
+    private final ConnectedProjectRepository connected;
     private final UnusedRepositories unusedRepositories;
     private final ApplicationEventPublisher eventPublisher;
     private final PrivacyJournal journal;
@@ -144,21 +143,11 @@ public class GitLabStoppedProjectService {
     private List<KeptProject> stoppedProjects(long workspaceId, StoppedProjects stopped) {
         Optional<String> origin = ScmOrigin.of(stopped.serverUrl());
         if (origin.isEmpty()) return List.of();
-        return items
-                .unmonitored(
-                        workspaceId,
-                        stopped.connectionId(),
-                        ScmItemEvents.REPOSITORY.value(),
-                        IntegrationKind.GITLAB.name())
-                .stream()
+        return connected.findKept(workspaceId, stopped.connectionId()).stream()
                 .filter(row -> origin.equals(ScmOrigin.of(row.getServerUrl())))
                 .flatMap(row -> stopped.receipt(row.getNativeId()).stream()
                         .map(receipt -> new KeptProject(
-                                row.getNativeId(),
-                                row.getRepositoryId(),
-                                row.getItemId(),
-                                row.getNameWithOwner(),
-                                receipt)))
+                                row.getNativeId(), row.getProjectId(), row.getItemId(), row.getPath(), receipt)))
                 .toList();
     }
 }
