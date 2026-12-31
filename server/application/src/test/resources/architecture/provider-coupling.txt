@@ -85,3 +85,5 @@ de/tum/cit/aet/hephaestus/work/spi/ItemKind.java scm.repository | The kind says 
 de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceDTO.java GITHUB
 de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceDTO.java GITLAB
 de/tum/cit/aet/hephaestus/reviews/adapter/SuppressedPeople.java OUTLINE | Renamed from EvidenceReceipts. A copied identity names its Outline user by the provider.
+de/tum/cit/aet/hephaestus/practices/version/RepositoryPracticeRemovalCounts.java scm.file | The change set names the kinds whose practices it deletes.
+de/tum/cit/aet/hephaestus/practices/version/RepositoryPracticeRemovalCounts.java scm.repository | The change set names the kinds whose practices it deletes.

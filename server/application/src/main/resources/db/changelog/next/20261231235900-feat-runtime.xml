@@ -125,9 +125,7 @@ BEGIN
     END IF;
 END $$;
 ]]></sql>
-        <customChange class="de.tum.cit.aet.hephaestus.practices.version.RepositoryPracticeRemovalCounts">
-            <param name="kinds" value="scm.repository,scm.file"/>
-        </customChange>
+        <customChange class="de.tum.cit.aet.hephaestus.practices.version.RepositoryPracticeRemovalCounts"/>
         <rollback>SELECT 1;</rollback>
     </changeSet>
     <changeSet id="1798604671463-1" author="hephaestus">
