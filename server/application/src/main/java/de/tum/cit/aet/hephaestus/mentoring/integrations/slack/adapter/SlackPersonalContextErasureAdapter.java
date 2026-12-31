@@ -21,7 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@ErasesColumns({"slack_personal_context_grant.account_id", "slack_personal_context_grant.slack_user_id"})
+@ErasesColumns({"slack.personal_context_grant.account_id", "slack.personal_context_grant.slack_user_id"})
 public class SlackPersonalContextErasureAdapter implements MentorContent, MentorAccountErasure {
     private final SlackPersonalContextGrantRepository grants;
     private final Workspaces workspaces;

@@ -63,6 +63,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -478,9 +479,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The sync reads that the repository is monitored. Then the stop removes the monitor, ends the item and commits, and
-     * only then the sync writes. Its old answer must not bring the import back: it asks again under the lock of the
-     * repository, which the stop holds here until it commits.
+     * The sync still reads that the repository is monitored, while a stop removes the monitor and has not committed. The
+     * sync does not wait for it, so it cannot write with its old answer: it is refused, and the next one finds no monitor.
      */
     @Test
     void shouldNotBringBackARepositoryThatStoppedAfterTheSyncFoundItMonitored() throws Exception {
@@ -491,13 +491,15 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         long holder = repositoryItemId(fixture);
 
         var stop = HeldTransaction.holdIn(transactions, jdbc, () -> {
-            jdbc.queryForObject("SELECT id FROM repository WHERE id=? FOR UPDATE", Long.class, repository.getId());
             stop(monitor, repository);
         });
         var sync = CompletableFuture.runAsync(() -> confirm(monitor, repository));
         stop.commitAfter(sync);
-        sync.get(20, TimeUnit.SECONDS);
 
+        assertThatThrownBy(() -> sync.get(20, TimeUnit.SECONDS))
+                .hasCauseInstanceOf(PessimisticLockingFailureException.class);
+        assertActive(fixture.workspace(), holder, false);
+        confirm(monitor, repository);
         assertActive(fixture.workspace(), holder, false);
     }
 

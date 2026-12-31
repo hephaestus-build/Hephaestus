@@ -34,7 +34,7 @@ public record ConversationContextRequest(
         Sources NONE = new Sources() {};
 
         /**
-         * A mirrored Outline document ({@code outline_document.id}) whose words the document at {@code file} holds.
+         * A mirrored Outline document ({@code outline.document.id}) whose words the document at {@code file} holds.
          */
         default void outlineDocument(long documentId, String file) {}
 
@@ -49,7 +49,7 @@ public record ConversationContextRequest(
          */
         default void scmItem(long itemId, String file) {}
 
-        /** A chat thread ({@code slack_thread.id}) whose messages the document at {@code file} holds. */
+        /** A chat thread ({@code slack.thread.id}) whose messages the document at {@code file} holds. */
         default void chatThread(long threadId, String file) {}
 
         /** A result ({@code result.id}) whose words the document at {@code file} holds. */

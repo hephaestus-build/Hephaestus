@@ -408,7 +408,7 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         previewed.countDown();
         late.get(30, TimeUnit.SECONDS);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM slack_message WHERE slack_ts=? AND workspace_id=?",
+                        "SELECT count(*) FROM slack.message WHERE slack_ts=? AND workspace_id=?",
                         Long.class,
                         "1795680000.000004",
                         workspace.getId()))
@@ -693,7 +693,7 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private void slackMessage(String ts, String text) {
         jdbc.update("""
-                INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts,
+                INSERT INTO slack.message (workspace_id, slack_team_id, slack_channel_id, slack_ts,
                                            author_account_id, text, ingested_at)
                 VALUES (?, ?, ?, ?, ?, ?, now())
                 """, workspace.getId(), TEAM, CHANNEL, ts, person, text);

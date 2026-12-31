@@ -49,7 +49,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
 /**
- * Reconciles a workspace's ENABLED {@code outline_collection} rows into the {@code outline_document} mirror.
+ * Reconciles a workspace's ENABLED {@code outline.collection} rows into the {@code outline.document} mirror.
  * Three entry paths share one upsert core: {@link #syncWorkspace} (authoritative full reconcile),
  * {@link #syncPendingCollections} (only the collections that wait), and {@link #refreshDocument} / {@link #refreshCollectionCatalog} (webhook).
  *
@@ -92,7 +92,7 @@ public class OutlineDocumentSyncService {
 
     private static final int MAX_ERROR_LENGTH = 2048;
 
-    /** Matches {@code outline_collection.description}'s column width. */
+    /** Matches {@code outline.collection.description}'s column width. */
     private static final int MAX_DESCRIPTION_LENGTH = 2048;
 
     private final Outline access;

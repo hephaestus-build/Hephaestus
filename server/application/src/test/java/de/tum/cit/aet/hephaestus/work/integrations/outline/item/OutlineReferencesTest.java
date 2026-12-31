@@ -68,6 +68,22 @@ class OutlineReferencesTest {
     }
 
     @Test
+    void shouldShowNoDocumentThroughAConnectionThatDoesNotImportItOrDoesNotAdmitTheReader() {
+        var url = "https://wiki.example.com";
+        var importing = new Outline.Server(new Connection(7, 21, "outline", "team"), true, url, url, null);
+        var other = new Outline.Server(new Connection(7, 22, "outline", "other"), true, url, url, null);
+        var now = Instant.parse("2026-12-29T05:00:00Z");
+        var admitted = new OutlineReaders.Reader(List.of("reader"), now.minus(OutlineReaders.MAX_AGE), now, 3, 4);
+        when(sources.active(7)).thenReturn(List.of(other, importing));
+        when(viewers.viewer(7, 5, other)).thenReturn(Optional.of(admitted));
+        when(viewers.viewer(7, 5, importing)).thenReturn(Optional.empty());
+
+        assertThat(references.preview(7, 5, List.of(item))).isEmpty();
+        verify(viewers).viewer(7, 5, importing);
+        verifyNoInteractions(documents, activities);
+    }
+
+    @Test
     void shouldExcludeStaleForeignAndWithheldEventsAndBatchThePeople() {
         var url = "https://wiki.example.com";
         var source = new Outline.Server(new Connection(7, 21, "outline", "team"), true, url, url, null);

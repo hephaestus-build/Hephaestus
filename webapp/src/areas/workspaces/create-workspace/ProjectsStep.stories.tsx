@@ -4,9 +4,9 @@ import preview from "#.storybook/preview";
 import type { GitLabGroup } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
+import { makeGroup, withWizardState } from "@/stories/workspace-wizard";
 import { ProjectScopeField } from "./ProjectScopeField";
 import { ProjectsStep } from "./ProjectsStep";
-import { makeGroup, withWizardState } from "./stories-utils";
 
 const defaultGroup: GitLabGroup = makeGroup(1, "Hephaestus", "ls1intum/hephaestus", {
 	visibility: "public",

@@ -193,6 +193,18 @@ void test("the exception of a table follows only a real rename of that table", (
 	const base = withList("notes\nreplies\n");
 	const rename = "ALTER TABLE public.replies RENAME TO answers;";
 	assert.deepEqual(violations(base, withList("notes\nanswers\n", forward(rename))), []);
+	const move = "ALTER TABLE public.replies SET SCHEMA chat;";
+	assert.deepEqual(violations(base, withList("notes\nchat.replies\n", forward(move))), []);
+	assert.deepEqual(
+		violations(
+			base,
+			withList(
+				"notes\nchat.answers\n",
+				forward(`${move}\nALTER TABLE chat.replies RENAME TO answers;`),
+			),
+		),
+		[],
+	);
 	for (const [name, tables, sql] of [
 		["no rename", "notes\nanswers\n", forward("SELECT 1;")],
 		["the old name stays", "notes\nreplies\nanswers\n", forward(rename)],
@@ -214,6 +226,12 @@ void test("the exception of a table follows only a real rename of that table", (
 			forward("ALTER TABLE public.replies RENAME COLUMN a TO b;"),
 		],
 		["a comment", "notes\nanswers\n", forward(`-- ${rename}\n/*\n${rename}\n*/`)],
+		["a move without its schema in the list", "notes\nanswers\n", forward(move)],
+		[
+			"a move that keeps the name of public",
+			"notes\nchat.answers\n",
+			forward(`${move}\nALTER TABLE public.replies RENAME TO answers;`),
+		],
 		[
 			"only the rollback",
 			"notes\nanswers\n",

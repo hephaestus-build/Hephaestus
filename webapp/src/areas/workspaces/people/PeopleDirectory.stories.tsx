@@ -3,10 +3,16 @@ import { fn, expect, within, screen, waitFor, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectSettledVisible } from "@/stories/overlay";
+import {
+	atlas,
+	DirectoryExample,
+	longDirectory,
+	pageSize,
+	rosterFor,
+} from "@/stories/people-examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { findPerson, storyWorld } from "@/stories/world/world-api";
 import { selectPeople } from "@/stories/world/world-people-api";
-import { atlas, DirectoryExample, longDirectory, pageSize, rosterFor } from "./people-examples";
 import { directoryOf } from "./people-fixtures";
 import { PeopleDirectory } from "./PeopleDirectory";
 

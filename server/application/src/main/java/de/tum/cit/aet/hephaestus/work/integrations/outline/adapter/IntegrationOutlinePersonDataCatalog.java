@@ -48,19 +48,19 @@ public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog.Wo
                 new OutlineActivityPersonData(OutlineActivityPersonData.Part.REVISION, jdbc, mapper, subjects),
                 personStore(
                         "outline_document",
-                        "outline_document",
+                        "outline.document",
                         DOCUMENT_OF_PERSON + "t.created_by_subject=i.subject)",
                         "id,workspace_id,connection_id,document_id,collection_id,collection_slug,parent_document_id,title,slug,body_markdown,content_hash,outline_revision,published_at,outline_updated_at,deleted_at,last_materialized_at,created_at,updated_at,created_by_subject,created_by_name,outline_created_at,body_evicted_at,archived_at,version",
                         "created_by_subject=NULL,created_by_name=NULL,version=version+1"),
                 personStore(
                         "outline_collection",
-                        "outline_collection",
+                        "outline.collection",
                         DOCUMENT_OF_PERSON + "t.reader_subject=i.subject)",
                         "id,workspace_id,connection_id,collection_id,reader_subject,readers_synced_at",
                         "reader_subject=NULL,version=version+1"),
                 personStore(
                         "outline_document_editor",
-                        "outline_document",
+                        "outline.document",
                         DOCUMENT_OF_PERSON + "t.updated_by_subject=i.subject)",
                         "id,workspace_id,connection_id,document_id,updated_by_subject,updated_by_name,outline_updated_at",
                         "updated_by_subject=NULL,updated_by_name=NULL,version=version+1"),

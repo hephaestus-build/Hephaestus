@@ -23,25 +23,40 @@ enum JournalIdSequence {
     REPOSITORY("repository", "repositoryId"),
     REPOSITORY_MONITOR("repository_to_monitor", "monitorId"),
     ITEM("item", "itemId"),
-    SLACK_MESSAGE("slack_message", "messageId"),
+    SLACK_MESSAGE("slack_message", "slack.message", "messageId"),
     CONSENT_DECISION("consent_decision", "consentId"),
     LOGIN_PROVIDER("login_provider", "loginProviderId");
 
     private final String table;
+    private final String relation;
     private final String reference;
 
     JournalIdSequence(String table, String reference) {
+        this(table, "public." + table, reference);
+    }
+
+    /** A table that moved to the schema of its tool keeps the name that stored facts give its sequence. */
+    JournalIdSequence(String table, String relation, String reference) {
         this.table = table;
+        this.relation = relation;
         this.reference = reference;
     }
 
-    /** The name of the sequence in the journal event and in a manifest fact's {@code idMarks}: its table. */
+    /**
+     * The name of the sequence in the journal event and in a manifest fact's {@code idMarks}: the name that its table
+     * had when the journal first named it.
+     */
     String table() {
         return table;
     }
 
+    /** The table of the sequence, with its schema. */
+    String relation() {
+        return relation;
+    }
+
     String sequence() {
-        return "public." + table + "_id_seq";
+        return relation + "_id_seq";
     }
 
     /**

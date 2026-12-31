@@ -44,8 +44,9 @@ public class JdbcPersonDataStore implements PersonDataCatalog.Store {
         return store;
     }
 
+    /** Each part in quotes: a table of a tool has its schema before a point. */
     private String quotedTable() {
-        return "\"" + table + "\"";
+        return "\"" + table.replace(".", "\".\"") + "\"";
     }
 
     private String keyExpression() {

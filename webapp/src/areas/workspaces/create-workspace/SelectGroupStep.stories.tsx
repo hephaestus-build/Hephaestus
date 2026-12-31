@@ -4,9 +4,9 @@ import preview from "#.storybook/preview";
 import type { GitLabGroup } from "@/api/types.gen";
 import { AlertRegion } from "@/components/ui/alert";
 
+import { makeGroup, withWizardReducer, withWizardState } from "@/stories/workspace-wizard";
 import type { PagedChoices } from "./PagedChoiceList";
 import { NoGroupsFound, SelectGroupStep } from "./SelectGroupStep";
-import { makeGroup, withWizardReducer, withWizardState } from "./stories-utils";
 
 const hephaestusGroup = makeGroup(1, "Hephaestus", "ls1intum/hephaestus", {
 	visibility: "public",

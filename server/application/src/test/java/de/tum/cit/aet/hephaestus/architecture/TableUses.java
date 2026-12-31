@@ -181,9 +181,24 @@ final class TableUses {
     }
 
     /**
+     * The table of each store whose table moved to the schema of its tool. A store keeps its id, because erasures that
+     * are frozen and receipts name it.
+     */
+    static final Map<String, String> MOVED_STORE_TABLES = Map.of(
+            "slack_monitored_channel", "slack.channel",
+            "slack_thread", "slack.thread",
+            "slack_message", "slack.message",
+            "slack_channel_consent_event", "slack.channel_consent_event",
+            "slack_participant_consent", "slack.participant_consent",
+            "slack_channel_member", "slack.channel_member",
+            "slack_personal_context_grant", "slack.personal_context_grant",
+            "outline_collection", "outline.collection",
+            "outline_document", "outline.document");
+
+    /**
      * The SQL and JPQL of each top-level production class: its string literals, and the compiled value of each query
      * annotation, because a constant in an annotation is whole only there. Each store of {@link PersonDataStores} that
-     * has the name of a table counts as a write to it, because its contributor builds the SQL from an argument.
+     * names a table counts as a write to it, because its contributor builds the SQL from an argument.
      */
     static Map<String, List<String>> statements(Iterable<JavaClass> classes) throws IOException {
         var statements = new TreeMap<String, List<String>>();
@@ -209,7 +224,8 @@ final class TableUses {
             type.getMethods().forEach(method -> sql.addAll(SourceSql.annotationSql(method, false)));
             if (type.isAnnotatedWith(PersonDataStores.class))
                 for (String store :
-                        type.getAnnotationOfType(PersonDataStores.class).value()) sql.add("DELETE FROM " + store);
+                        type.getAnnotationOfType(PersonDataStores.class).value())
+                    sql.add("DELETE FROM " + MOVED_STORE_TABLES.getOrDefault(store, store));
         }
         return statements;
     }

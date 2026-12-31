@@ -590,7 +590,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         ConnectionFixtures.reachState(current, ConnectionState.ACTIVE);
         connections.saveAndFlush(current);
         jdbc.update("""
-                INSERT INTO slack_participant_consent(workspace_id,slack_team_id,slack_user_id,ingestion_opted_out,decided_at)
+                INSERT INTO slack.participant_consent(workspace_id,slack_team_id,slack_user_id,ingestion_opted_out,decided_at)
                 VALUES (?,'TA','U1',true,'2026-01-01T00:00:00Z'), (?,'TB','U1',true,'2026-02-01T00:00:00Z')
                 """, workspace, workspace);
 
@@ -637,7 +637,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         personData.run(id);
         assertThat(personData.get(id).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForMap("""
-                SELECT slack_team_id, ingestion_opted_out FROM slack_participant_consent
+                SELECT slack_team_id, ingestion_opted_out FROM slack.participant_consent
                 WHERE workspace_id=? AND slack_user_id='U1'
                 """, workspace))
                 .containsEntry("slack_team_id", "TB")
@@ -663,11 +663,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 workspace,
                 person);
         long message = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO slack_message (workspace_id,slack_team_id,slack_channel_id,slack_ts,author_account_id,text)
+                INSERT INTO slack.message (workspace_id,slack_team_id,slack_channel_id,slack_ts,author_account_id,text)
                 VALUES (?,'T1','C1','1795680000.000001',?,'Own message') RETURNING id
                 """, Long.class, workspace, person));
         long grant = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO slack_personal_context_grant
+                INSERT INTO slack.personal_context_grant
                     (workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at)
                 VALUES (?,?,?,'T1','UTARGET',1,1,now()) RETURNING id
                 """, Long.class, workspace, person, connection));
@@ -715,9 +715,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         .count())
                 .isOne();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM slack_personal_context_grant WHERE id=?", Long.class, grant))
+                        "SELECT count(*) FROM slack.personal_context_grant WHERE id=?", Long.class, grant))
                 .isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM slack_message WHERE id=?", Long.class, message))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM slack.message WHERE id=?", Long.class, message))
                 .isZero();
     }
 
@@ -2878,7 +2878,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         }
         for (long threadId : sharedThreads) {
             long workspaceId = Objects.requireNonNull(
-                    jdbc.queryForObject("SELECT workspace_id FROM slack_thread WHERE id=?", Long.class, threadId));
+                    jdbc.queryForObject("SELECT workspace_id FROM slack.thread WHERE id=?", Long.class, threadId));
             assertThat(sources.isSuppressed(workspaceId, "chat.thread", threadId))
                     .isTrue();
             assertThat(sources.isSuppressed(-1L, "chat.thread", threadId)).isFalse();
@@ -3052,10 +3052,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .isEqualTo(2L);
         for (long threadId : sharedThreads) {
             assertThat(jdbc.queryForObject(
-                            "SELECT message_count FROM slack_thread WHERE id=?", Integer.class, threadId))
+                            "SELECT message_count FROM slack.thread WHERE id=?", Integer.class, threadId))
                     .isEqualTo(1);
             assertThat(jdbc.queryForObject(
-                            "SELECT cardinality(participant_account_ids) FROM slack_thread" + " WHERE id=?",
+                            "SELECT cardinality(participant_account_ids) FROM slack.thread" + " WHERE id=?",
                             Integer.class,
                             threadId))
                     .isEqualTo(1);

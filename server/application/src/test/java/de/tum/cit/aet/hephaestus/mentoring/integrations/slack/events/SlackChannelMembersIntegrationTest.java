@@ -208,8 +208,8 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(stored(CHANNEL)).isEmpty();
         // The restored list is erased again.
         owner.update(
-                "INSERT INTO slack_channel_member SELECT workspace_id, connection_id, slack_team_id, slack_channel_id,"
-                        + " 'UADA' FROM slack_monitored_channel WHERE workspace_id=? AND slack_channel_id=?",
+                "INSERT INTO slack.channel_member SELECT workspace_id, connection_id, slack_team_id, slack_channel_id,"
+                        + " 'UADA' FROM slack.channel WHERE workspace_id=? AND slack_channel_id=?",
                 workspace,
                 CHANNEL);
         erasure.replay(workspace, CHANNEL, erased, erased, false);
@@ -235,7 +235,7 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
     /** Read as the owner of the table, so a policy cannot make a kept row look deleted. */
     private List<@Nullable String> stored(String channelId) {
         return owner.queryForList(
-                "SELECT slack_user_id FROM slack_channel_member WHERE workspace_id=? AND slack_channel_id=? ORDER BY 1",
+                "SELECT slack_user_id FROM slack.channel_member WHERE workspace_id=? AND slack_channel_id=? ORDER BY 1",
                 String.class,
                 workspace,
                 channelId);

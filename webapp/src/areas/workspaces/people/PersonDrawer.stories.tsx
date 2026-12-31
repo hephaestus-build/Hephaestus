@@ -9,7 +9,7 @@ import { WorkspaceMemberAccess } from "@/areas/workspaces/admin/members/Workspac
 import { personLevel } from "@/integrations/levels/level-kinds";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
-import { atlas, emptyPerson, longDirectory, withDirectory } from "./people-examples";
+import { atlas, emptyPerson, longDirectory, withDirectory } from "@/stories/people-examples";
 
 import { PersonDrawer } from "./PersonDrawer";
 

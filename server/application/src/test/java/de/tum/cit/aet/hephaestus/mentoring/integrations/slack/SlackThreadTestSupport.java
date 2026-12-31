@@ -96,7 +96,7 @@ public final class SlackThreadTestSupport {
     /** Seed one monitored channel with an explicit consent state. */
     public void seedChannel(long workspaceId, String teamId, String channelId, String consentState) {
         jdbc.update("""
-            INSERT INTO slack_monitored_channel (workspace_id,connection_id,slack_team_id,slack_channel_id,channel_name,consent_state,created_at)
+            INSERT INTO slack.channel (workspace_id,connection_id,slack_team_id,slack_channel_id,channel_name,consent_state,created_at)
             VALUES (?, ?, ?, ?, 'engineering', ?, now())
             """, workspaceId, connectionId, teamId, channelId, consentState);
     }
@@ -114,10 +114,10 @@ public final class SlackThreadTestSupport {
             int messageCount,
             String participantArrayLiteral) {
         jdbc.update(
-                "INSERT INTO slack_thread (workspace_id, connection_id, slack_team_id, slack_channel_id,"
+                "INSERT INTO slack.thread (workspace_id, connection_id, slack_team_id, slack_channel_id,"
                         + " slack_thread_ts, first_ts, last_ts, message_count, participant_account_ids, created_at) VALUES"
-                        + " (?, (SELECT connection_id FROM slack_monitored_channel WHERE workspace_id=? AND"
-                        + " slack_channel_id=?), (SELECT slack_team_id FROM slack_monitored_channel WHERE workspace_id=?"
+                        + " (?, (SELECT connection_id FROM slack.channel WHERE workspace_id=? AND"
+                        + " slack_channel_id=?), (SELECT slack_team_id FROM slack.channel WHERE workspace_id=?"
                         + " AND slack_channel_id=?), ?, ?, ?, ?, ?, CAST(? AS bigint[]), now())",
                 workspaceId,
                 workspaceId,
@@ -136,9 +136,9 @@ public final class SlackThreadTestSupport {
     public void seedMessage(
             long workspaceId, String teamId, String channelId, String ts, @Nullable String threadTs, String text) {
         jdbc.update(
-                "INSERT INTO slack_message (workspace_id,connection_id, slack_team_id, slack_channel_id, slack_ts,"
+                "INSERT INTO slack.message (workspace_id,connection_id, slack_team_id, slack_channel_id, slack_ts,"
                         + " slack_thread_ts, author_slack_user_id, text, ingested_at) VALUES (?, (SELECT connection_id"
-                        + " FROM slack_monitored_channel WHERE workspace_id=? AND slack_channel_id=? AND slack_team_id=?),"
+                        + " FROM slack.channel WHERE workspace_id=? AND slack_channel_id=? AND slack_team_id=?),"
                         + " ?, ?, ?, ?, 'U1', ?, now())",
                 workspaceId,
                 workspaceId,
@@ -161,7 +161,7 @@ public final class SlackThreadTestSupport {
         seedThread(workspaceId, channel, threadTs, threadTs, 1, "{" + account + "}");
         seedMessage(workspaceId, team, channel, threadTs, null, "The review explains a tradeoff.");
         long threadId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM slack_thread WHERE workspace_id=? AND slack_channel_id=? AND slack_thread_ts=?",
+                "SELECT id FROM slack.thread WHERE workspace_id=? AND slack_channel_id=? AND slack_thread_ts=?",
                 Long.class,
                 workspaceId,
                 channel,
