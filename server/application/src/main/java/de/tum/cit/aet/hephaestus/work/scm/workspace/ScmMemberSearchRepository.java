@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ToolPlaces;
-import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipSearch;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import jakarta.persistence.EntityManager;
@@ -53,12 +51,12 @@ class ScmMemberSearchRepository implements MembershipSearch {
         if (filter.teamId() == null) {
             providerId = providers.findIdentityProviderId(filter.workspaceId()).orElse(null);
         } else {
-            var key = PlaceReader.key(IntegrationKind.GITHUB, "team", filter.teamId());
-            var team = team(filter.workspaceId(), key).orElse(null);
+            var team =
+                    team(filter.workspaceId(), Long.toString(filter.teamId())).orElse(null);
             if (team == null) return Page.empty(page);
             providerId = team.providerId();
             teamMembers = tools.stream()
-                    .flatMap(tool -> tool.members(filter.workspaceId(), Set.of(key)).stream())
+                    .flatMap(tool -> tool.members(filter.workspaceId(), Set.of(team.key())).stream())
                     .map(member -> member.account().getUserId())
                     .toArray(Long[]::new);
         }
@@ -74,13 +72,13 @@ class ScmMemberSearchRepository implements MembershipSearch {
                         .getSingleResult());
     }
 
-    /** Empty for a team that GitHub keeps secret from the reader, like for an unknown one. */
-    private Optional<ToolPlaces.Group> team(long workspaceId, String key) {
+    /** Empty for a team that its tool keeps secret from the reader, like for an unknown one. */
+    private Optional<ToolPlaces.Group> team(long workspaceId, String number) {
         var reader = CurrentAccount.idOrNull();
         if (reader == null) return Optional.empty();
         return tools.stream()
                 .flatMap(tool -> tool.groups(workspaceId, reader, true).stream())
-                .filter(group -> group.key().equals(key))
+                .filter(group -> group.named("team", number))
                 .findFirst();
     }
 

@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemRowRepository.Admitted;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ToolPlaces;
-import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -45,21 +44,21 @@ class WorkTeams {
         // know.
         var withPeople =
                 visible.stream().filter(ScmPlaces.Selectable::peopleReadable).toList();
-        var ofTeams = places.within(workspace, named(withPeople, query.teams("team")));
+        var ofTeams = places.within(workspace, named(withPeople, "team", query));
         // A member whom the reader cannot see is not told as somebody of the team either.
         var keys = people.keysOf(reader, people.of(reader, ofTeams.users()));
         return new Chosen(
                 ofTeams.repositories(),
-                places.repositories(workspace, named(visible, query.teams("group"))),
+                places.repositories(workspace, named(visible, "group", query)),
                 Set.copyOf(keys.keySet()),
                 Set.copyOf(keys.values()));
     }
 
-    private static Set<String> named(List<ScmPlaces.Selectable> visible, Collection<String> asked) {
+    private static Set<String> named(List<ScmPlaces.Selectable> visible, String word, WorkItemQuery query) {
         var groups = visible.stream().map(ScmPlaces.Selectable::group).toList();
         var keys = groups.stream()
+                .filter(group -> query.all(word).stream().anyMatch(number -> group.named(word, number)))
                 .map(ToolPlaces.Group::key)
-                .filter(asked::contains)
                 .collect(Collectors.toSet());
         return ToolPlaces.Group.withDescendants(groups, keys);
     }

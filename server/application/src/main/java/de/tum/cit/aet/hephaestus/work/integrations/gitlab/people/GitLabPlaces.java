@@ -19,7 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class GitLabPlaces implements ToolPlaces {
-    private static final String PREFIX = PlaceReader.key(IntegrationKind.GITLAB, "group", "");
+    private static final String GROUP = "group";
+    private static final String PREFIX = PlaceReader.key(IntegrationKind.GITLAB, GROUP, "");
 
     private final GitLabPlaceRepository stored;
 
@@ -44,7 +45,7 @@ class GitLabPlaces implements ToolPlaces {
                         group.getParentId() == null ? null : PREFIX + group.getParentId(),
                         group.getProviderId(),
                         group.getConnectionId(),
-                        true,
+                        GROUP,
                         group.getMine()))
                 .toList();
     }

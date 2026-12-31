@@ -183,7 +183,7 @@ public class ScmPlaces implements PlaceReader {
         var groups = groups(workspaceId, accountId, false, page);
         var nodes = nodes(workspaceId, accountId, page, groups);
         return groups.stream()
-                .filter(group -> group.holdsWork() && Objects.requireNonNull(nodes.get(group.key())).shown)
+                .filter(group -> group.filter() != null && Objects.requireNonNull(nodes.get(group.key())).shown)
                 .map(group ->
                         new Selectable(group, peopleReadable(Objects.requireNonNull(nodes.get(group.key())), admin)))
                 .toList();
@@ -195,7 +195,7 @@ public class ScmPlaces implements PlaceReader {
      */
     public Set<Long> namedOnWork(long workspaceId, long accountId, long connectionId) {
         return groups(workspaceId, accountId, false, references.page(workspaceId)).stream()
-                .filter(group -> group.holdsWork() && group.connectionId() == connectionId)
+                .filter(group -> group.filter() != null && group.connectionId() == connectionId)
                 .map(ToolPlaces.Group::id)
                 .collect(Collectors.toSet());
     }
@@ -206,7 +206,7 @@ public class ScmPlaces implements PlaceReader {
      */
     public Set<Long> ownTeams(long workspaceId, long accountId, long connectionId) {
         return groups(workspaceId, accountId, true, references.page(workspaceId)).stream()
-                .filter(group -> group.holdsWork() && group.mine() && group.connectionId() == connectionId)
+                .filter(group -> group.filter() != null && group.mine() && group.connectionId() == connectionId)
                 .map(ToolPlaces.Group::id)
                 .collect(Collectors.toSet());
     }

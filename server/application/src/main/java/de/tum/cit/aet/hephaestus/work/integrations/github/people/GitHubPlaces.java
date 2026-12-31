@@ -50,7 +50,7 @@ class GitHubPlaces implements ToolPlaces {
                     null,
                     organization.getProviderId(),
                     organization.getConnectionId(),
-                    false,
+                    null,
                     organization.getMine()));
         }
         if (organizations.isEmpty()) return groups;
@@ -72,7 +72,7 @@ class GitHubPlaces implements ToolPlaces {
                     parent == null ? key(ORGANIZATION, organization.getId()) : key(TEAM, parent),
                     organization.getProviderId(),
                     organization.getConnectionId(),
-                    true,
+                    TEAM,
                     team.getMine()));
         }
         return groups;

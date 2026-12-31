@@ -48,7 +48,7 @@ public interface ToolPlaces {
      * @param path the path that a repository in it starts with, if the tool has such paths
      * @param address the page of it on the server
      * @param parentKey what contains it directly, also if the reader may not see that
-     * @param holdsWork whether work can be narrowed to it: a group or a team, not an organization of teams
+     * @param filter the word of the tool that narrows work to it, such as {@code team}; null for an organization of teams
      * @param mine whether an account of the reader is in it
      */
     record Group(
@@ -64,8 +64,13 @@ public interface ToolPlaces {
             @Nullable String parentKey,
             long providerId,
             long connectionId,
-            boolean holdsWork,
+            @Nullable String filter,
             boolean mine) {
+        /** Whether a filter of this word names it by this number. */
+        public boolean named(String word, String number) {
+            return word.equals(filter) && number.equals(Long.toString(id));
+        }
+
         /** These keys, and the key of every group inside one of them. */
         public static Set<String> withDescendants(Collection<Group> groups, Set<String> keys) {
             var found = new HashSet<String>();
