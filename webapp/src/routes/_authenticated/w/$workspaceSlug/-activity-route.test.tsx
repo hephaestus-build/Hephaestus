@@ -9,8 +9,6 @@ import { exampleReference, exampleWireReference } from "@/stories/integrations/t
 
 import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
-	ActivityPeople,
-	ActivityWork,
 	SetMemberHiddenRequest,
 	Tool,
 	WorkCounts,
@@ -85,7 +83,7 @@ const people = {
 	highlights: { firstContributors: [] },
 	repositories: [],
 	teams: [],
-} satisfies Wire<ActivityPeople>;
+};
 
 const personDetail = {
 	actionSeries: { days: [], weeks: [] },
@@ -121,30 +119,17 @@ const personDetail = {
 	repositories: [],
 };
 
-function workItem(id: number): Wire<ActivityWork> {
-	return {
-		id: `work:${id}`,
-		work: {
-			id,
-			type: "PULL_REQUEST",
-			reference: exampleWireReference({
-				provider: "GITHUB",
-				kind: "scm.pull_request",
-				id: String(id),
-				title: `Pull request ${id}`,
-				nativeLabel: `#${id}`,
-				url: `https://github.com/acme/app/pull/${id}`,
-				state: { code: "MERGED", name: "Merged" },
-			}),
-			state: "MERGED",
-			isDraft: false,
-		},
-		actions: [{ kind: "PULL_REQUEST_MERGED", count: 1 }],
-		lastOccurredAt: "2026-09-27T09:00:00Z",
-		occurrences: [],
-		hasLinkedWork: false,
-		people: [],
-	};
+/** The reference of a merged pull request, as a row of the table has it. */
+function pullRequest(id: number) {
+	return exampleWireReference({
+		provider: "GITHUB",
+		kind: "scm.pull_request",
+		id: String(id),
+		title: `Pull request ${id}`,
+		nativeLabel: `#${id}`,
+		url: `https://github.com/acme/app/pull/${id}`,
+		state: { code: "MERGED", name: "Merged" },
+	});
 }
 
 function adaMembership(
@@ -283,18 +268,14 @@ function threeConnectionsOfWhichOneLeaves() {
 			],
 		},
 	}));
-	const rows = sites.map((source, index) => {
-		const { id, work } = workItem(70 + index);
-		assert(work);
-		return {
-			id,
-			type: "github.pull_request",
-			reference: { ...work.reference, origin: source.origin },
-			status: "merged",
-			people: [],
-			lastEventAt: "2026-09-27T09:00:00Z",
-		};
-	});
+	const rows = sites.map(({ origin }, index) => ({
+		id: `work:${70 + index}`,
+		type: "github.pull_request",
+		reference: { ...pullRequest(70 + index), origin },
+		status: "merged",
+		people: [],
+		lastEventAt: "2026-09-27T09:00:00Z",
+	}));
 	return {
 		keys,
 		groups,
@@ -1184,7 +1165,7 @@ describe("Workspace activity", () => {
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
 		await screen.findByText("No activity in this period", undefined, ROUTE_RENDER_WAIT);
-		await user.click(screen.getByRole("combobox", { name: "Tool" }));
+		await user.click(await screen.findByRole("combobox", { name: "Tool" }));
 		await user.click(await screen.findByRole("option", { name: "Outline" }));
 
 		await screen.findByRole("combobox", { name: "Collection" }, ROUTE_RENDER_WAIT);

@@ -84,6 +84,7 @@ beforeEach(() => {
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("ADMIN")),
 		),
+		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug", () => HttpResponse.json(workspaceListItem("acme"))),
 	);
