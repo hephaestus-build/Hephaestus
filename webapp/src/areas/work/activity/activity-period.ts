@@ -116,7 +116,7 @@ export function periodLabel(period: ActivityPeriod): string {
 }
 
 /** The period of the same length just before a period, by its name after "than": "the previous 30 days". */
-export function previousPeriodName(period: ActivityPeriod): string | undefined {
+function previousPeriodName(period: ActivityPeriod): string | undefined {
 	return period.kind === "preset"
 		? PRESET_LABELS[period.preset].previous
 		: daysBefore(differenceInCalendarDays(period.to, period.from) + 1);
