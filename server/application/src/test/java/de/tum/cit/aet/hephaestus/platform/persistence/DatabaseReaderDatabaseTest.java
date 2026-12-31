@@ -396,6 +396,29 @@ class DatabaseReaderDatabaseTest {
         }
     }
 
+    @Test
+    void shouldRemoveTheFunctionsOfAnEarlierReleaseWhenTheScriptRunsAgain() throws SQLException {
+        try (Connection connection = connect(INSTALLED)) {
+            var asSuperuser = jdbc(connection);
+            asSuperuser.execute("""
+                    CREATE FUNCTION diagnosis.numbers(value jsonb) RETURNS jsonb LANGUAGE sql AS 'SELECT value';
+                    CREATE FUNCTION diagnosis.review_job_runner_timing(since timestamptz DEFAULT now())
+                        RETURNS TABLE (job_id uuid) LANGUAGE sql SECURITY DEFINER AS 'SELECT NULL::uuid';
+                    CREATE FUNCTION diagnosis.review_job_limits(since timestamptz DEFAULT now())
+                        RETURNS TABLE (job_id uuid) LANGUAGE sql SECURITY DEFINER AS 'SELECT NULL::uuid';
+                    """);
+
+            ExecResult again = runReader(lastDay(daysOfAccess), password);
+            assertThat(again.getExitCode()).as(again.getStderr()).isZero();
+
+            assertThat(asSuperuser.queryForList("""
+                            SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                            WHERE n.nspname = 'diagnosis'
+                              AND p.proname IN ('numbers', 'review_job_runner_timing', 'review_job_limits')
+                            """, String.class)).isEmpty();
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"missing", "yesterday", "in-40-days", "not-a-date"})
     void shouldRefuseALastDayThatIsMissingPastOrTooFarAhead(String day) {
