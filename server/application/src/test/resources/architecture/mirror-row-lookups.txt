@@ -145,6 +145,7 @@ work.integrations.gitlab.GitLabOwnWorkDetails#reviews -> GitLabOwnWorkDetailRepo
 work.integrations.gitlab.GitLabOwnWorkDetails#threadComments -> GitLabOwnWorkDetailRepository#findThreadNotes | HELD the query over the workspace and the developer's own work returned the merge request
 work.integrations.gitlab.GitLabOwnWorkDetails#detail -> GitLabOwnWorkDetailRepository#findAssignees | HELD the query over the workspace and the projects of the reader returned the issue
 work.integrations.gitlab.GitLabOwnWorkDetails#detail -> GitLabOwnWorkDetailRepository#findIssueNotes | HELD the query over the workspace and the projects of the reader returned the issue
+work.integrations.gitlab.monitoring.AvailableProjects#groupPath -> GroupRepository#findById | CHECKED the group is on the server of the group that the connection of the workspace links, and inside that group
 work.integrations.gitlab.monitoring.ConnectionProjectService#rows -> ProjectRepository#findAllByProviderIdAndNativeIdIn | HELD the projects that the connection of the workspace includes name the ids
 work.integrations.gitlab.monitoring.GitLabPendingItemVersion#complete -> MergeRequestRepository#findWithProjectById | HELD the source id comes from an item of the workspace, and the read goes on only if that connection still admits the project
 work.scm.domain.item.ScmItemSourceAccess$Read#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
