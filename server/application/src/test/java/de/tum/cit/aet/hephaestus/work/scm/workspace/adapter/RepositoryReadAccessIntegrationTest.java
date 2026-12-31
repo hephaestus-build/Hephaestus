@@ -327,8 +327,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .isEqualTo(merger.getId().toString());
         });
 
-        jdbc.update(
-                """
+        jdbc.update("""
             INSERT INTO issue_comment(native_id,provider_id,author_id,issue_id,body,created_at)
             SELECT 900000+n,?,?,?,'Note '||n, CAST(? AS timestamptz) - n*interval '1 minute'
             FROM generate_series(1,101) n

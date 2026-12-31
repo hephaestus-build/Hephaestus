@@ -14,7 +14,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /** The queries of {@link StoredWorkRows}. */
-@WorkspaceAgnostic("Mirror rows are shared across workspaces; ToolWorkRows is asked only for work that the reader may open")
+@WorkspaceAgnostic(
+        "Mirror rows are shared across workspaces; ToolWorkRows is asked only for work that the reader may open")
 public interface StoredWorkRowsRepository extends Repository<Issue, Long> {
     // Until a merge request was read whole, its zeros are not known.
     @Query("""
@@ -91,7 +92,8 @@ public interface StoredWorkRowsRepository extends Repository<Issue, Long> {
             @Nullable String byAvatar,
             @Nullable String byUrl) {}
 
-    // A verdict counts over a comment, and the latest over an earlier one. GitHub lists only the reviewers that it waits for.
+    // A verdict counts over a comment, and the latest over an earlier one. GitHub lists only the reviewers that it
+    // waits for.
     // GitLab keeps each one listed and says where the review stands; where it said nothing, the stored review counts.
     @NativeQuery("""
         WITH review AS (
@@ -182,7 +184,8 @@ public interface StoredWorkRowsRepository extends Repository<Issue, Long> {
             @Nullable String decision,
             @Nullable String url) {}
 
-    // A close and a merge are the ones that the work has now, so reopened work has none. Text of an erased person is not here.
+    // A close and a merge are the ones that the work has now, so reopened work has none. Text of an erased person is
+    // not here.
     @NativeQuery("""
         WITH work AS (
           SELECT w.*, CASE w.issue_type WHEN 'ISSUE' THEN 'issue' ELSE 'pull_request' END AS target,

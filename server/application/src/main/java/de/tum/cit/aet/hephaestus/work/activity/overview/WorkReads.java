@@ -64,8 +64,8 @@ public class WorkReads {
     private static final Set<String> ACTIVITY_BY = Set.of("type", "person", "day", "week");
     private static final Set<String> MEASURED_BY = Set.of("type");
     /** One of these must narrow a list: work of all tools and people is no list that anybody reads. */
-    private static final Set<String> NARROWING =
-            Set.of("tool", "type", "person", "status", "stage", "measure", "q", "repository", "project", "team", "group");
+    private static final Set<String> NARROWING = Set.of(
+            "tool", "type", "person", "status", "stage", "measure", "q", "repository", "project", "team", "group");
 
     private final WorkItemRowRepository rows;
     private final WorkActivity activity;
@@ -248,9 +248,7 @@ public class WorkReads {
         Predicate<String> knows = key -> known.computeIfAbsent(key, ignored -> {
             var type = types.require(key);
             return answered.contains(type.tool())
-                    && (type.stored()
-                            ? rows.offered(workspaceId, accountId, type.code(), query)
-                            : !query.placed());
+                    && (type.stored() ? rows.offered(workspaceId, accountId, type.code(), query) : !query.placed());
         });
         var shown = admitted.shown(
                 workspaceId,

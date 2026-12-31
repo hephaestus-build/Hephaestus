@@ -44,11 +44,14 @@ public record WorkItemRowDTO(
         Instant waitingSince,
 
         @Nullable
-        @Schema(description = "With `role=team-reviewer`, the names of your teams that are asked for a review; absent otherwise")
+        @Schema(
+                description =
+                        "With `role=team-reviewer`, the names of your teams that are asked for a review; absent otherwise")
         List<String> requestedTeams) {
     /** The same row in a list of activity, with the latest event that the question selects. */
     public WorkItemRowDTO withLast(Instant at, String event) {
-        return new WorkItemRowDTO(id, type, reference, status, people, openedAt, at, event, waitingSince, requestedTeams);
+        return new WorkItemRowDTO(
+                id, type, reference, status, people, openedAt, at, event, waitingSince, requestedTeams);
     }
 
     public WorkItemRowDTO withRequestedTeams(List<String> teams) {

@@ -29,10 +29,12 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
     static final String ACTIVITY = "activity";
     /** Asked through a team of the reader, and not by name. */
     static final String TEAM_REVIEWER = "team-reviewer";
+
     private static final int MAX_CHOICES = 50;
     private static final int MAX_DAYS = 400;
 
-    private static final Set<String> SEVERAL = Set.of("tool", "type", "status", "person", "repository", "project", "team", "group");
+    private static final Set<String> SEVERAL =
+            Set.of("tool", "type", "status", "person", "repository", "project", "team", "group");
     private static final Set<String> ONE = Set.of("of", "role", "stage", "from", "to", "measure", "q");
     /** The keys that name a place, with the tool that has such places. */
     private static final Map<String, IntegrationKind> PLACES = Map.of(

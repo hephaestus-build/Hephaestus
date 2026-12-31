@@ -18,14 +18,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows.Account;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows.Account;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceOrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkCheckRunsDTO;
@@ -33,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestReportDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestSuiteDTO;
+import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceOrganizationRepository;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -154,11 +154,10 @@ public class ScmWorkDetail {
                                 item.itemId(),
                                 new Summary(
                                         pull
-                                                ? Math.toIntExact(
-                                                        reviewers.getOrDefault(work.id(), List.of()).stream()
-                                                                .filter(reviewer -> reviewer.standing()
-                                                                        == ToolWorkRows.Standing.APPROVED)
-                                                                .count())
+                                                ? Math.toIntExact(reviewers.getOrDefault(work.id(), List.of()).stream()
+                                                        .filter(reviewer ->
+                                                                reviewer.standing() == ToolWorkRows.Standing.APPROVED)
+                                                        .count())
                                                 : null,
                                         labels.getOrDefault(work.id(), List.of()).stream()
                                                 .map(tag -> LabelInfoDTO.of(
@@ -296,12 +295,7 @@ public class ScmWorkDetail {
                 pipelineUrl != null && revision != null && revision.equals(row.sha()) ? report(row) : null,
                 pull && files
                         ? ReviewDiscussions.read(
-                                rows.replies(source, LIMIT + 1),
-                                page,
-                                row.providerId(),
-                                links,
-                                reference,
-                                LIMIT)
+                                rows.replies(source, LIMIT + 1), page, row.providerId(), links, reference, LIMIT)
                         : new WorkDiscussionsDTO(false, List.of()),
                 mirror == null ? null : mirror.changes(),
                 pull && files ? commits(rows, source, row, page, reference, mirror) : null,
@@ -345,14 +339,15 @@ public class ScmWorkDetail {
                     mirror == null
                             ? !Integer.valueOf(0).equals(row.commits())
                             : !Integer.valueOf(0).equals(mirror.totalCommits()));
-        var authors = rows
-                .commitAuthors(
-                        source,
-                        mirror.commits().stream()
-                                .map(ReviewedDiff.CommitLine::sha)
-                                .toList())
-                .stream()
-                .collect(Collectors.toMap(ToolWorkRows.CommitAuthor::sha, author -> author));
+        var authors =
+                rows
+                        .commitAuthors(
+                                source,
+                                mirror.commits().stream()
+                                        .map(ReviewedDiff.CommitLine::sha)
+                                        .toList())
+                        .stream()
+                        .collect(Collectors.toMap(ToolWorkRows.CommitAuthor::sha, author -> author));
         if (authors.values().stream().anyMatch(ToolWorkRows.CommitAuthor::erased))
             return new WorkCommitsDTO(mirror.totalCommits(), List.of(), true);
         var commits = mirror.commits().stream()

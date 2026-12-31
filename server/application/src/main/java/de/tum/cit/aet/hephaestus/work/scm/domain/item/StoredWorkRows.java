@@ -46,8 +46,7 @@ public abstract class StoredWorkRows implements ToolWorkRows {
         return rows.labels(type(kind), sourceIds).stream()
                 .collect(Collectors.groupingBy(
                         StoredWorkRowsRepository.LabelRow::sourceId,
-                        Collectors.mapping(
-                                row -> new Label(row.id(), row.name(), row.color()), Collectors.toList())));
+                        Collectors.mapping(row -> new Label(row.id(), row.name(), row.color()), Collectors.toList())));
     }
 
     @Override
@@ -82,7 +81,8 @@ public abstract class StoredWorkRows implements ToolWorkRows {
     public List<CommitAuthor> commitAuthors(long sourceId, Collection<String> shas) {
         if (shas.isEmpty()) return List.of();
         return rows.commitAuthors(sourceId, shas).stream()
-                .map(row -> new CommitAuthor(row.sha(), row.erased(), account(row.id(), row.login(), row.name(), row.avatar(), row.url())))
+                .map(row -> new CommitAuthor(
+                        row.sha(), row.erased(), account(row.id(), row.login(), row.name(), row.avatar(), row.url())))
                 .toList();
     }
 

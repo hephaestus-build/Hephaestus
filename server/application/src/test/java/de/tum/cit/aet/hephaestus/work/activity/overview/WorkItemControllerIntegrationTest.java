@@ -768,8 +768,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         User reader = persistUser("team-reader");
         User peer = persistUser("team-peer");
         User outsider = persistUser("team-outsider");
-        Workspace workspace = createWorkspace(
-                "work-teams", "Work teams", "work-teams", AccountType.ORG, persistUser("team-owner"));
+        Workspace workspace =
+                createWorkspace("work-teams", "Work teams", "work-teams", AccountType.ORG, persistUser("team-owner"));
         connectActivitySource(workspace, provider);
         Workspace other = createWorkspace(
                 "work-teams-b", "Other teams", "work-teams-b", AccountType.ORG, persistUser("team-owner-b"));
@@ -817,8 +817,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(titlesOf(workspace, account, base + "team=" + course))
                     .as(base)
                     .containsExactly("Member");
-            var counts = as(
-                    workspace, account, "/counts?" + base + "type=github.pull_request&by=type&team=" + course);
+            var counts = as(workspace, account, "/counts?" + base + "type=github.pull_request&by=type&team=" + course);
             assertThat(count(counts.get("total"))).as(base).isOne();
             assertThat(titlesOf(
                             workspace,
@@ -843,7 +842,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         joins(secret, reader);
         for (String base : BOTH)
-            assertThat(titlesOf(workspace, account, base + "team=" + secret)).as(base).containsExactly("Member");
+            assertThat(titlesOf(workspace, account, base + "team=" + secret))
+                    .as(base)
+                    .containsExactly("Member");
 
         // Requests to a team of the reader. The team is hidden in the workspace, and still asks its own members.
         String ofTeams = "role=team-reviewer&person=me";
@@ -930,7 +931,14 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             access(repository, "PRIVATE", "PRIVATE", "PRIVATE");
             opened(
                     workspace,
-                    pull(workspace, repository, reader, 1, repository == project ? "Inside" : "Outside", day, work -> {}),
+                    pull(
+                            workspace,
+                            repository,
+                            reader,
+                            1,
+                            repository == project ? "Inside" : "Outside",
+                            day,
+                            work -> {}),
                     day);
         }
         long organization = organization(workspace);
@@ -982,9 +990,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 WorkspaceTestFixtures.sourceId(space));
         long work = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM issue WHERE repository_id=? AND number=?", Long.class, repository.getId(), number));
-        return Long.toString(index.upsert(
-                        new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work, root.itemId(), null))
-                .itemId());
+        return Long.toString(
+                index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work, root.itemId(), null))
+                        .itemId());
     }
 
     private long organization(Workspace workspace) {

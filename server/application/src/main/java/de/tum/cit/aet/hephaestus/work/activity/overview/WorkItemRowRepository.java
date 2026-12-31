@@ -83,14 +83,15 @@ class WorkItemRowRepository {
             + " JOIN team_membership held ON held.team_id=t.id AND held.user_id=ANY(CAST(:persons AS bigint[]))"
             + " AND (held.expires_at IS NULL OR held.expires_at>now())";
     /** Open work that asks a team of these people, and that is not theirs, does not ask them by name and has no verdict of them. */
-    private static final String TEAM_REQUESTS = " AND i.kind=" + PULL + " AND i.status NOT IN ('draft','merged','closed')"
-            + " AND EXISTS (SELECT 1 FROM pull_request_requested_team q" + OWN_TEAM
-            + " WHERE q.pull_request_id=i.source_id)"
-            + " AND NOT EXISTS (SELECT 1" + PEOPLE + " AND p.role IN ('AUTHOR','REQUESTED','REVIEWER')"
-            + " AND p.user_id=ANY(CAST(:persons AS bigint[])))"
-            + " AND NOT EXISTS (SELECT 1 FROM pull_request_review v WHERE v.pull_request_id=i.source_id"
-            + " AND v.author_id=ANY(CAST(:persons AS bigint[])) AND NOT v.is_dismissed"
-            + " AND v.state IN ('APPROVED','CHANGES_REQUESTED'))";
+    private static final String TEAM_REQUESTS =
+            " AND i.kind=" + PULL + " AND i.status NOT IN ('draft','merged','closed')"
+                    + " AND EXISTS (SELECT 1 FROM pull_request_requested_team q" + OWN_TEAM
+                    + " WHERE q.pull_request_id=i.source_id)"
+                    + " AND NOT EXISTS (SELECT 1" + PEOPLE + " AND p.role IN ('AUTHOR','REQUESTED','REVIEWER')"
+                    + " AND p.user_id=ANY(CAST(:persons AS bigint[])))"
+                    + " AND NOT EXISTS (SELECT 1 FROM pull_request_review v WHERE v.pull_request_id=i.source_id"
+                    + " AND v.author_id=ANY(CAST(:persons AS bigint[])) AND NOT v.is_dismissed"
+                    + " AND v.state IN ('APPROVED','CHANGES_REQUESTED'))";
 
     /** The submitted reviews by somebody else than the author. If the author is not known, nobody can say that. */
     private static final String REVIEWS = " FROM item_person v JOIN item_person author ON author.item_id=v.item_id"
@@ -150,7 +151,17 @@ class WorkItemRowRepository {
 
         /** The same people as in a question whose accounts are resolved. */
         Filter withPeopleOf(Filter resolved) {
-            return new Filter(query, types, persons, resolved.users(), resolved.found(), resolved.teams(), from, to, personal, changes);
+            return new Filter(
+                    query,
+                    types,
+                    persons,
+                    resolved.users(),
+                    resolved.found(),
+                    resolved.teams(),
+                    from,
+                    to,
+                    personal,
+                    changes);
         }
     }
 
@@ -258,7 +269,8 @@ class WorkItemRowRepository {
                 .getResultList()
                 .stream()
                 .collect(Collectors.groupingBy(
-                        row -> String.valueOf(row[0]), Collectors.mapping(row -> (String) row[1], Collectors.toList())));
+                        row -> String.valueOf(row[0]),
+                        Collectors.mapping(row -> (String) row[1], Collectors.toList())));
         return content.stream()
                 .map(row -> row.withRequestedTeams(names.getOrDefault(row.id(), List.of())))
                 .toList();
@@ -709,7 +721,9 @@ class WorkItemRowRepository {
                         .append(" OR (")
                         .append(OF_TEAMS.formatted("teams"));
                 if (chosen.members() != null) {
-                    text.append(" AND EXISTS (SELECT 1").append(PEOPLE).append(" AND p.user_id=ANY(CAST(:members AS bigint[])))");
+                    text.append(" AND EXISTS (SELECT 1")
+                            .append(PEOPLE)
+                            .append(" AND p.user_id=ANY(CAST(:members AS bigint[])))");
                     numbers.put("members", chosen.members().toArray(Long[]::new));
                 }
                 text.append("))");

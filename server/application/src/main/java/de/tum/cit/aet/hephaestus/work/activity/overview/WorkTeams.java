@@ -29,7 +29,8 @@ class WorkTeams {
      * @param members the stored accounts of the members of {@code teams}; null if the work need not be of a member
      * @param keys the members as the reader sees them
      */
-    record Chosen(Set<Long> teams, Set<Long> groups, @Nullable Set<Long> members, Set<String> keys) {
+    record Chosen(
+            Set<Long> teams, Set<Long> groups, @Nullable Set<Long> members, Set<String> keys) {
         Chosen onlyGroups() {
             return new Chosen(Set.of(), groups, null, keys);
         }
@@ -45,7 +46,8 @@ class WorkTeams {
         var ofTeams = within(visible, query.places("team"));
         var users = ofTeams.isEmpty()
                 ? Set.<Long>of()
-                : ActivityTeamAccess.members(queries, reader.workspaceId(), ofTeams).actorIds();
+                : ActivityTeamAccess.members(queries, reader.workspaceId(), ofTeams)
+                        .actorIds();
         // A member whom the reader cannot see is not told as somebody of the team either.
         var keys = people.keysOf(reader, people.of(reader, users));
         return new Chosen(

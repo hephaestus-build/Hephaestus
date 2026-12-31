@@ -142,7 +142,8 @@ public interface ToolWorkRows {
             @Nullable Instant requestedAt,
             @Nullable Account requestedBy) {}
 
-    record CommitAuthor(String sha, boolean erased, @Nullable Account account) {}
+    record CommitAuthor(
+            String sha, boolean erased, @Nullable Account account) {}
 
     /**
      * @param id names the row, such as {@code review:12}
