@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
@@ -11,6 +14,8 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +46,7 @@ public class MentorSlack implements SessionReplies {
     private final SlackNoticeActions delivery;
     private final MentorOperations operations;
     private final ToolDisconnects sources;
+    private final PrivacyJournal journal;
     private final TransactionTemplate transactions;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -145,8 +151,10 @@ public class MentorSlack implements SessionReplies {
                     delivery.takeBackMentor(workspace, said.team(), said.channel(), said.ts(), linked, clock.instant());
             if (account == null) {
                 // Nobody knows whose message it was, so each Mentor of the workspace hears of it.
-                transactions.executeWithoutResult(status ->
-                        sources.forgetMessage(workspace, said.team(), said.channel(), said.ts(), clock.instant()));
+                transactions.executeWithoutResult(status -> {
+                    var now = record(workspace, said, Change.DELETED);
+                    sources.forgetMessage(workspace, said.team(), said.channel(), said.ts(), now);
+                });
                 return;
             }
         } else {
@@ -161,10 +169,40 @@ public class MentorSlack implements SessionReplies {
         var input = operations.input("edited").put("nativeId", said.ts()).put("revision", revision);
         input.set("surface", place(said));
         input.put("text", deleted ? null : text);
+        transactions.executeWithoutResult(status -> record(workspace, said, deleted ? Change.DELETED : Change.EDITED));
         operations.submit(workspace, account, said.key() + "/" + revision, at, input);
         // The session can have answered between the first look and the deletion that it holds now.
         if (deleted)
             delivery.takeBackMentor(workspace, said.team(), said.channel(), said.ts(), linked, clock.instant());
+    }
+
+    private enum Change {
+        EDITED,
+        DELETED
+    }
+
+    /**
+     * The words are outside the database, so the fact is stored before they go. A fact without its change does no
+     * harm: the author asked for it.
+     */
+    private Instant record(long workspace, Message said, Change change) {
+        var now = clock.instant();
+        journal.record(
+                PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
+                Map.of(
+                        "workspaceId",
+                        workspace,
+                        "slackTeamId",
+                        new NativeId(said.team()),
+                        "channelId",
+                        new NativeId(said.channel()),
+                        "message",
+                        new NativeId(said.ts()),
+                        "through",
+                        now,
+                        "change",
+                        change));
+        return now;
     }
 
     /**
