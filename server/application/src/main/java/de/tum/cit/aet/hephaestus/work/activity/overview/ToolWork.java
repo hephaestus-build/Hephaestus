@@ -1,6 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO;
+import de.tum.cit.aet.hephaestus.work.api.WorkCountDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO.WorkLatestDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkDurationsDTO;
+import org.jspecify.annotations.NonNull;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,6 +33,12 @@ public record ToolWork(String type, Set<String> shared, Map<String, String> plac
     public record Row(WorkItemRowDTO work, long sourceId, boolean files) {}
 
     public record Page(List<Row> rows, @Nullable String next) {}
+
+    public record Summary(@Nullable WorkCountDTO total, Map<String, WorkPlaceCountsDTO> places, List<WorkDurationsDTO> durations) {}
+
+    public record WorkPlaceCountsDTO(@NonNull WorkCountDTO total, @Nullable WorkCountDTO open, @NonNull List<WorkWeekDTO> weeks, @NonNull List<WorkLatestDTO> latest) {}
+
+    public record WorkWeekDTO(@NonNull LocalDate from, @NonNull WorkCountDTO opened) {}
 
     boolean takes(String key) {
         return shared.contains(key) || own(key);

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -106,6 +107,15 @@ class GitLabWorkLists {
                         .filter(Objects::nonNull)
                         .toList(),
                 page.next());
+    }
+
+    public GitLabInsightsDTO insights(long workspaceId, PersonAct act, Map<String,List<String>> parameters) {
+        var changes = reads.insights(workspaceId,act,CHANGES,"project",parameters);
+        var issues = reads.insights(workspaceId,act,ISSUES,"project",parameters);
+        var ids = new TreeSet<>(changes.places().keySet());
+        ids.addAll(issues.places().keySet());
+        return new GitLabInsightsDTO(changes.total(),issues.total(),changes.durations(),ids.stream()
+            .map(id -> new GitLabInsightsDTO.GitLabPlaceDTO(id,changes.places().get(id),issues.places().get(id))).toList());
     }
 
     private static List<Long> ids(ToolWork.Page page) {

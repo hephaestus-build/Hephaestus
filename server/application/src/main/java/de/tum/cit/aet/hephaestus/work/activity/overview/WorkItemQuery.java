@@ -109,6 +109,7 @@ record WorkItemQuery(
         if (has("from") != has("to")) throw new InvalidInputException("Give from and to together.");
         if (has("from") && !day("to").isAfter(day("from"))) throw new InvalidInputException("Choose a to after from.");
         if (has("event") && !ofActivity()) throw new InvalidInputException("Give event only with of=activity.");
+        if (tool != null && has("from") && days() > MAX_DAYS) throw new InvalidInputException("Choose a period of at most " + MAX_DAYS + " days.");
         if (ofActivity()) {
             if (!OF_ACTIVITY.containsAll(values.keySet()))
                 throw new InvalidInputException("Activity takes only the filters "
@@ -153,7 +154,7 @@ record WorkItemQuery(
 
     /** Whether every answer is a pull request or a merge request. */
     boolean changesOnly() {
-        return has("stage")
+        return (has("stage") && !(tool != null && "opened".equals(get("stage"))))
                 || has("measure")
                 || Set.of("reviewer", TEAM_REVIEWER, "reviewed").contains(String.valueOf(get("role")))
                 || (has("status") && OF_CHANGES.containsAll(all("status")));
@@ -194,6 +195,15 @@ record WorkItemQuery(
         var places = new TreeMap<>(onlyPlaces().values());
         places.keySet().removeAll(Set.of("team", "group"));
         return new WorkItemQuery(places, tool);
+    }
+
+    @Nullable WorkItemQuery open(boolean issues) {
+        var statuses = (has("status") ? all("status") : issues ? List.of("open") : List.of("changes","draft","failed","merge","open","review"))
+            .stream().filter(status -> !status.equals("closed") && !status.equals("merged")).toList();
+        if (statuses.isEmpty() || (issues && !statuses.contains("open"))) return null;
+        var changed = new TreeMap<>(values);
+        changed.put("status",statuses);
+        return new WorkItemQuery(changed,tool);
     }
 
     WorkItemQuery with(String key, String value) {

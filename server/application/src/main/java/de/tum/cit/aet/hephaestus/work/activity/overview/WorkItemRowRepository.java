@@ -392,6 +392,7 @@ class WorkItemRowRepository {
                 // A week begins on Monday.
                 case "week" -> "to_char(date_trunc('week'," + statement.moment() + " AT TIME ZONE 'UTC'),'YYYY-MM-DD')";
                 case "person" -> "acting.person";
+                case "repository", "project" -> "CAST(root.source_id AS text)";
                 default -> Objects.requireNonNull(GROUP.get(key));
             };
             expressions.add(expression);
@@ -403,11 +404,11 @@ class WorkItemRowRepository {
                 + " GROUP BY " + positions + " ORDER BY "
                 // The reader, then everybody by their latest work: a number never orders people (ADR 0202 rule 3).
                 + (person >= 0 ? "acting.person=ANY(CAST(:self AS text[])) DESC,max(" + LAST + ")" : "count(*)")
-                + " DESC," + positions + " LIMIT " + (GROUPS + 1);
-        var latest = latest(statement, expressions, join);
+                + " DESC," + positions + (asked.query().tool() == null ? " LIMIT " + (GROUPS + 1) : "");
+        Map<List<Object>, List<Latest>> latest = asked.query().tool() != null && by.size() > 1 ? Map.of() : latest(statement, expressions, join);
         if (person >= 0) statement.words.put("self", new String[] {PersonKeys.ofMember(reader.accountId())});
         var rows = statement.query(session(), sql).getResultList();
-        boolean more = rows.size() > GROUPS;
+        boolean more = asked.query().tool() == null && rows.size() > GROUPS;
         if (more) rows = rows.subList(0, GROUPS);
         var groups = new ArrayList<Group>();
         for (var row : rows) {

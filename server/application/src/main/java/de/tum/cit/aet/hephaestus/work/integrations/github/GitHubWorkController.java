@@ -98,7 +98,7 @@ public class GitHubWorkController {
             @Schema(
                     allowableValues = {"opened", "review", "merged"},
                     description =
-                            "What the period is about; without it, the latest change. An issue has no stage")
+                            "What the period is about; without it, the latest change. For issues, choose opened")
             String stage,
 
             @Nullable
@@ -136,6 +136,14 @@ public class GitHubWorkController {
     public ResponseEntity<GitHubWorkPageDTO> getGitHubPullRequest(
             WorkspaceContext workspace, @PathVariable String itemId) {
         return page(workspace, itemId, ScmItemEvents.PULL_REQUEST);
+    }
+
+    @GetMapping("/insights")
+    @RateLimited(RateLimit.WORK_READ)
+    @Operation(operationId="getGitHubInsights",summary="Count work that you can open in GitHub",description="A period selects openings unless you choose another stage. Without a period, weeks show openings in the last 12 calendar weeks.")
+    public GitHubInsightsDTO getGitHubInsights(WorkspaceContext workspace,@ParameterObject GitHubWorkQueryParams keys,
+        @Parameter(hidden=true) @RequestParam MultiValueMap<String,String> parameters) {
+        return lists.insights(workspace.id(),PersonAct.fromPrincipal(),parameters);
     }
 
     @GetMapping("/issues")
