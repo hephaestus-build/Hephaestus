@@ -1477,6 +1477,51 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         "answering COMMENTED");
     }
 
+    /** The number is of work. Each comment only says on which UTC days the work had one. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldCountWorkWithManyCommentsOnceAndShowItOnEachUtcDayOfAComment(IdentityProviderType type) {
+        boolean gitHub = type == IdentityProviderType.GITHUB;
+        provider = gitHub ? ensureGitHubProvider() : ensureGitLabProvider();
+        var people = Stream.of("comments-reader", "comments-peer")
+                .map(login ->
+                        userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), login, provider)))
+                .toList();
+        User reader = people.getFirst();
+        User peer = people.getLast();
+        Workspace workspace = createWorkspace("work-comments", "Comments", "work-comments", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        Place place = repository();
+        connect(workspace, place);
+        if (!gitHub) access(place, "PRIVATE", "PRIVATE", "PRIVATE");
+        listed(workspace, place, reader);
+        String item = pull(workspace, place, reader, 1, "Discussed", "2026-12-14T09:00:00Z", Map.of());
+        for (String at : List.of(
+                "2026-12-20T23:59:59Z",
+                "2026-12-21T00:00:00Z",
+                "2026-12-21T23:59:59Z",
+                "2026-12-22T00:00:00Z",
+                "2026-12-22T09:00:00Z",
+                "2026-12-24T00:00:00Z")) {
+            if (gitHub) codeComment(item, review(item, peer, "COMMENTED", null, at), null, peer, at);
+            else note(item, peer, at);
+        }
+
+        var overview = as(workspace, signedIn(reader), "/overview?from=2026-12-21&to=2026-12-24");
+        var comments = asList(asMap(asList(overview.get("tools")).getFirst()).get("counts")).stream()
+                .map(WorkItemControllerIntegrationTest::asMap)
+                .filter(count -> "CODE_COMMENTED".equals(count.get("activity")))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(comments).containsEntry("total", 1);
+        assertThat(asList(comments.get("buckets")))
+                .extracting(day -> asMap(day).get("start") + " " + asMap(day).get("count"))
+                .containsExactly("2026-12-21 1", "2026-12-22 1", "2026-12-23 0");
+    }
+
     @Test
     void shouldPutReviewsAndCommentsOnTheirUtcDayAndLeaveOutTheEndOfThePeriod() {
         provider = ensureGitHubProvider();
