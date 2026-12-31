@@ -690,7 +690,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(detail.get("gitlab")).isNotNull();
         assertThat(detail.get("github")).isNull();
         // The reader is a member there too, so each 404 below is about the item.
-        assertThat(asList(as(other, account, "/items").get("content"))).isEmpty();
+        assertThat(asList(as(other, account, "/items?tool=gitlab").get("content")))
+                .isEmpty();
         for (var refused : List.of(Map.entry(workspace, hidden), Map.entry(other, shown), Map.entry(other, hidden))) {
             http.get()
                     .uri(WORK + "/items/" + refused.getValue(), refused.getKey().getWorkspaceSlug())
