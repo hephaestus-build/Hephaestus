@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentoring.spi.MentorAuthorization.OnBusy;
 import de.tum.cit.aet.hephaestus.mentoring.spi.MentorAuthorization.Recheck;
 import java.time.Clock;
 import java.time.Instant;
@@ -67,7 +68,7 @@ class MentorOperationsTest {
     @BeforeEach
     void thePersonLeft() {
         when(removals.holdForAccount(7, Removals.AccountWrite.CONTENT)).thenReturn(true);
-        when(authorization.holdMember(7, 11)).thenReturn(Recheck.STALE);
+        when(authorization.holdMember(eq(7L), eq(11L), any())).thenReturn(Recheck.STALE);
         when(runtime.post(any(), anyLong(), any(), any(), any(), any()))
                 .thenReturn(json.readTree("{\"ok\":true,\"value\":{\"position\":4}}"));
     }
@@ -95,7 +96,7 @@ class MentorOperationsTest {
 
     @Test
     void shouldStoreTheFactOfADeletionBeforeTheWordsGoAndEndTheReadyExportAfter() {
-        when(authorization.holdMember(7, 11)).thenReturn(Recheck.CURRENT);
+        when(authorization.holdMember(eq(7L), eq(11L), any())).thenReturn(Recheck.CURRENT);
         operations.submit(
                 11,
                 7,
@@ -148,7 +149,7 @@ class MentorOperationsTest {
 
     @Test
     void shouldEndTheReadyExportWhenTheAnswerOfADeletionIsLost() {
-        when(authorization.holdMember(7, 11)).thenReturn(Recheck.CURRENT);
+        when(authorization.holdMember(eq(7L), eq(11L), any())).thenReturn(Recheck.CURRENT);
         when(runtime.post(any(), anyLong(), any(), any(), any(), any()))
                 .thenReturn(json.readTree("{\"ok\":false,\"reason\":\"unavailable\"}"));
 
@@ -159,7 +160,7 @@ class MentorOperationsTest {
 
     @Test
     void shouldStoreNoFactOfAVoteAndEndTheExportAfterAnEdit() {
-        when(authorization.holdMember(7, 11)).thenReturn(Recheck.CURRENT);
+        when(authorization.holdMember(eq(7L), eq(11L), any())).thenReturn(Recheck.CURRENT);
         operations.submit(
                 11,
                 7,
@@ -179,21 +180,30 @@ class MentorOperationsTest {
     @Test
     void shouldReadNothingWithoutACurrentMembership() {
         refused(HttpStatus.FORBIDDEN, () -> operations.inspect(11, 7, json.createObjectNode()));
-        when(authorization.holdMember(7, 11)).thenReturn(Recheck.BUSY);
+        when(authorization.holdMember(eq(7L), eq(11L), any())).thenReturn(Recheck.BUSY);
         refused(HttpStatus.SERVICE_UNAVAILABLE, () -> operations.inspect(11, 7, json.createObjectNode()));
         verify(runtime, never()).post(any(), anyLong(), any(), any(), any(), any());
     }
 
     @Test
     void shouldShowNothingWhenTheMembershipEndsDuringTheRead() {
-        when(authorization.holdMember(7, 11)).thenReturn(Recheck.CURRENT, Recheck.STALE);
+        when(authorization.holdMember(eq(7L), eq(11L), any())).thenReturn(Recheck.CURRENT, Recheck.STALE);
         refused(HttpStatus.FORBIDDEN, () -> operations.inspect(11, 7, json.createObjectNode()));
+    }
+
+    /** The person saves a setting in another tab, which holds their membership for a moment. */
+    @Test
+    void shouldCheckAgainWhileAnotherRequestHoldsTheMembership() {
+        when(authorization.holdMember(7, 11, OnBusy.RETRY)).thenReturn(Recheck.BUSY, Recheck.BUSY, Recheck.CURRENT);
+        assertThat(edit("New words").position()).isEqualTo(4);
+        verify(sessions).record(any(), eq(11L), any(), any());
+        verify(authorization, never()).holdMember(7, 11, OnBusy.FAIL_WORK);
     }
 
     /** A refusal before the send leaves no trace, so the same request can come again. */
     @Test
     void shouldRecordAndSendNothingWhileTheMembershipIsHeld() {
-        when(authorization.holdMember(7, 11)).thenReturn(Recheck.BUSY);
+        when(authorization.holdMember(eq(7L), eq(11L), any())).thenReturn(Recheck.BUSY);
         refused(HttpStatus.SERVICE_UNAVAILABLE, () -> edit("New words"));
         verify(sessions, never()).record(any(), anyLong(), any(), any());
         verify(runtime, never()).post(any(), anyLong(), any(), any(), any(), any());
@@ -202,7 +212,7 @@ class MentorOperationsTest {
     /** The session has the message, so a row that is held afterwards does not make it a failure. */
     @Test
     void shouldAnswerWithThePositionOfAMessageThatTheSessionTook() {
-        when(authorization.holdMember(7, 11)).thenReturn(Recheck.CURRENT, Recheck.BUSY);
+        when(authorization.holdMember(eq(7L), eq(11L), any())).thenReturn(Recheck.CURRENT, Recheck.BUSY);
         assertThat(edit("New words").position()).isEqualTo(4);
         verify(runtime).post(eq("event"), eq(11L), any(), any(), eq("key"), any());
     }
