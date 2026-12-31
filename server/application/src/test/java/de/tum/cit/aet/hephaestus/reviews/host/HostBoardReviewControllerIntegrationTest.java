@@ -4,10 +4,14 @@ import static de.tum.cit.aet.hephaestus.workspaces.host.HostSessionClient.proble
 import static de.tum.cit.aet.hephaestus.workspaces.host.HostSessionClient.stable;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmDataOperator;
@@ -37,6 +41,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.host.dto.HostCapturedVersionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.BoardCaptures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -48,6 +53,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,6 +62,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -129,6 +136,15 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
     @Autowired
     private MeetingTransactions meetings;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private PersonDataService personData;
+
+    @Autowired
+    private CapturedVersionRepository versions;
 
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
@@ -875,6 +891,49 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                 .isZero();
     }
 
+    /** One board has a version of each of two members, the other only of the member who is erased. */
+    @Test
+    void shouldLeaveNoTextOfAnErasedPersonInAnyBoardAndKeepTheOtherMembersVersion() {
+        String erased = "Words of the erased person";
+        String kept = "Words of the other member";
+        var other = person("board-other", WorkspaceRole.MEMBER);
+        choose(other, "CLOUD");
+        UUID shared = UUID.randomUUID();
+        var mine = submitted(asker, titled(shared, erased), UUID.randomUUID(), HttpStatus.CREATED);
+        var theirs = submitted(other, titled(shared, kept), UUID.randomUUID(), HttpStatus.CREATED);
+        var alone = submitted(asker, titled(UUID.randomUUID(), erased), UUID.randomUUID(), HttpStatus.CREATED);
+        observed(mine, erased);
+        observed(alone, erased);
+        long sharedBoard = boardOf(mine);
+        long ownBoard = boardOf(alone);
+        assertThat(tablesWith(erased)).contains("public.captured_version", "public.result", "public.evidence");
+
+        eraseAccount(asker.account());
+
+        assertThat(tablesWith(erased)).isEmpty();
+        assertThat(tablesWith(kept)).contains("public.captured_version");
+        assertThat(rows.versions(workspace())).isEqualTo(1);
+        assertThat(boardOf(theirs)).isEqualTo(sharedBoard);
+
+        versions.deleteDue();
+
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        assertThat(owner.queryForList("SELECT id FROM captured_work WHERE workspace_id = ?", Long.class, workspace()))
+                .as("a board without a version goes, a board of another member stays")
+                .containsExactly(sharedBoard);
+        // The item stays as the number that a review names. It says nothing about the board or a person.
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM item i WHERE i.workspace_id = ? AND i.kind = 'design.board'"
+                                + " AND i.source_id IN (?, ?) AND (i.listed"
+                                + " OR num_nonnulls(i.title, i.reference, i.url, i.status) > 0"
+                                + " OR EXISTS (SELECT FROM item_person p WHERE p.item_id = i.id))",
+                        Long.class,
+                        workspace(),
+                        sharedBoard,
+                        ownBoard))
+                .isZero();
+    }
+
     @Test
     void shouldAnswerAPreflightFromThePluginsOriginForEachRoute() {
         for (var route : Map.of(
@@ -1090,15 +1149,58 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
     /** The asker's closed review of the version, with one observation. */
     private UUID observed(HostCapturedVersionDTO version) {
-        long item = rows.item(
-                course,
-                Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
-                        .queryForObject(
-                                "SELECT work_id FROM captured_version WHERE id = ?", Long.class, version.versionId())));
+        return observed(version, "Name who returns the cups");
+    }
+
+    /** The same, with {@code words} as its quote and its feedback. */
+    private UUID observed(HostCapturedVersionDTO version, String words) {
         UUID result = rows.observation(
-                scenario, asker.account(), item, version.versionId(), "Name who returns the cups", Instant.now());
+                scenario,
+                asker.account(),
+                rows.item(course, boardOf(version)),
+                version.versionId(),
+                words,
+                Instant.now());
         return Objects.requireNonNull(
                 jdbc.queryForObject("SELECT review_id FROM result WHERE id = ?", UUID.class, result));
+    }
+
+    private static long boardOf(HostCapturedVersionDTO version) {
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject("SELECT work_id FROM captured_version WHERE id = ?", Long.class, version.versionId()));
+    }
+
+    /** A draft with {@code words} as its title and its one element. */
+    private static Map<String, Object> titled(UUID source, String words) {
+        var draft = new HashMap<>(draft(source, words));
+        draft.put("title", words);
+        return draft;
+    }
+
+    private void eraseAccount(long account) {
+        var administrator = new Account("Erasure administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long admin = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        UUID request = personData.preview(admin, account, List.of()).request().getId();
+        personData.requestErasure(request, admin, true, false);
+        personData.run(request);
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    /** Every table of the database with a row that holds {@code words}, as text or as the bytes of a document. */
+    private static List<@Nullable String> tablesWith(String words) {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        String bytes = HexFormat.of().formatHex(words.getBytes(StandardCharsets.UTF_8));
+        String search = owner
+                .queryForList(
+                        "SELECT format('SELECT %L WHERE EXISTS (SELECT FROM %I.%I t WHERE strpos(t::text, ''%s'') > 0"
+                                + " OR strpos(t::text, ''%s'') > 0)', n.nspname || '.' || c.relname, n.nspname, c.relname,"
+                                + " ?, ?) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
+                                + " WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema')",
+                        String.class, words, bytes)
+                .stream()
+                .collect(Collectors.joining(" UNION ALL "));
+        return owner.queryForList(search, String.class);
     }
 
     /** The label code of a refused review request. */
