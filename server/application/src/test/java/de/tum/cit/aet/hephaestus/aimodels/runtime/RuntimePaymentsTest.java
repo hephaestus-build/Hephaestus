@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
@@ -341,6 +342,30 @@ class RuntimePaymentsTest {
         verifyNoMoreInteractions(usage);
         assertThat(ended("no_longer_configured", "failed")).isOne();
         assertThat(meters.getMeters()).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = UsageCallState.class,
+            names = {"OPEN", "ENDED"})
+    void shouldAuthorizeTheNextAttemptWithoutAChargeWhenNothingWasDispatched(UsageCallState state) {
+        var row = grant();
+        // An expired reservation that nobody used is released before the runtime reports it.
+        row.setCallState(state);
+        when(usage.complete(row.getId(), 4L, LlmUsageRecorder.CallUsage.NONE)).thenReturn(true);
+        var body = mapper.createObjectNode()
+                .put("lease", row.getId().toString())
+                .put("end", "uncertain")
+                .put("reason", "UNCERTAIN");
+        payments.settle(attempt, body, "unsent");
+        verify(usage, times(state == UsageCallState.OPEN ? 1 : 0))
+                .complete(row.getId(), 4L, LlmUsageRecorder.CallUsage.NONE);
+        row.setCallState(UsageCallState.ENDED);
+        var next = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "digest");
+        // The order check passed. This test binds no model.
+        assertThatThrownBy(() ->
+                        payments.reserve(next, route, new RuntimePayments.Question("1", "judge", 50, true, true, null)))
+                .hasMessage("unbound");
     }
 
     @Test

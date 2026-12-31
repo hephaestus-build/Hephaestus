@@ -43,8 +43,8 @@ export const workflows = [
 				"Investigate a failed review",
 				[
 					["Reviews", "reviews-admin-practice-reviews-reviewspage--status-filter"],
-					["Failure details", "reviews-admin-practice-reviews-reviewlevel--processing-failed"],
-					["Retry history", "reviews-admin-practice-reviews-tracelevel--jobs-with-a-retry"],
+					["Failure details", "reviews-admin-practice-reviews-reviewlevel--failed-in-preparation"],
+					["Run history", "reviews-admin-practice-reviews-reviewlevel--many-runs"],
 				],
 			],
 			[
@@ -191,7 +191,7 @@ export const recipes = [
 			{ label: "Query error", href: patternDocs("status", "QueryErrorAlert") },
 			{
 				label: "Work",
-				href: "./?path=/docs/product-work-overview-workspaceactivitypage--docs",
+				href: "./?path=/docs/product-work-workpage--docs",
 			},
 		],
 	},

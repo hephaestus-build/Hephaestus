@@ -48,10 +48,10 @@ A concrete, quotable acceptance-criteria, Definition-of-Done or Given-When-Then 
 This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when there is no work-kind to judge: a pure question or open discussion that asserts no defect and requests no capability. Do not demand reproduction steps of a discussion. A title that names a task or a capability ("Add a dark-mode toggle", "Update the setup guide") is engineering work even when the body is empty: the gate passes and the empty body is the lapse, never DOES_NOT_APPLY.
 
 ## Sources
-1. The title and the WHOLE body (`context/description.md`): every section, template field, step list and criteria block. It establishes the kind of work and the substance stated inline. An image: read its caption and the sentence around it. An external link: nothing.
-2. The title and labels (`context/metadata.json`): a deliverable-type label names the kind of work. It never establishes substance by itself; an empty template echoing the title under such a label is still empty.
-3. The comments (`context/comments.json`): evidence from the captured issue; substance stated there counts. They never establish substance you cannot quote from them.
-4. Linked design, decision or spec documents (`context/docs/`): when the issue delegates its substance to a document materialized here, read it. A concrete capability or interface the document actually specifies is substance an implementer can start from; count it as observed rather than demanding the issue restate it inline. A generic document or a placeholder marker that does not concretely pin THIS work supplies nothing.
+1. The title and the WHOLE body: every section, template field, step list and criteria block. It establishes the kind of work and the substance stated inline. An image: read its caption and the sentence around it. An external link: nothing.
+2. The title and labels: a deliverable-type label names the kind of work. It never establishes substance by itself; an empty template echoing the title under such a label is still empty.
+3. The comments: evidence from the captured issue; substance stated there counts. They never establish substance you cannot quote from them.
+4. Linked design, decision or spec documents: when the issue delegates its substance to a document materialized here, read it. A concrete capability or interface the document actually specifies is substance an implementer can start from; count it as observed rather than demanding the issue restate it inline. A generic document or a placeholder marker that does not concretely pin THIS work supplies nothing.
 When the issue delegates its substance to a specific named document that was NOT materialized, you cannot tell whether that substance exists: report a collection gap and record no result, never a claim against prose you were never shown. If the issue text was not captured completely, the same.
 
 ## Judge

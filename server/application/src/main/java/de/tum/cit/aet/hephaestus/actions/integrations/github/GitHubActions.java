@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Proof;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Whose;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionName;
 import de.tum.cit.aet.hephaestus.actions.declared.ToolActions;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -26,8 +25,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class GitHubActions implements ToolActions {
-    private static final ItemKind PULL_REQUEST = new ItemKind("scm.pull_request");
-    private static final ItemKind PULL_REQUEST_REVIEW = new ItemKind("scm.pull_request_review");
+    private static final String PULL_REQUEST = "scm.pull_request";
+    private static final String PULL_REQUEST_REVIEW = "scm.pull_request_review";
     private static final String WRITE = "Pull requests: write";
     private static final Set<String> COMMENT_EVENT = Set.of("repository.pull_request_review_comment");
     private static final Set<String> THREAD_EVENT = Set.of("repository.pull_request_review_thread");

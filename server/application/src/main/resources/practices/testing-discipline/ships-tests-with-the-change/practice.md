@@ -47,7 +47,7 @@ This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when there is no 
 ## Sources
 This is decided from the diff alone.
 1. The diff and its list of changed files: classify each changed file as production or test by its path and name, using judgment about test conventions across languages. The production hunks establish the behaviour added or changed; the test hunks establish whether a test names the same symbol, endpoint or path, or asserts the corrected result. Neither establishes that any test ran.
-2. The commits (`context/commits.json`): subjects that say what the change does, such as naming a fix. They establish the shape of the change; they never establish a per-commit mapping, since per-commit patches are not in your context.
+2. The commits: subjects that say what the change does, such as naming a fix. They establish the shape of the change; they never establish a per-commit mapping, since per-commit patches are not in your context.
 3. The checkout: existing tests near the changed code, for context on where a covering test would live. The absence of a repository-wide test inventory is never a reason to abstain: load-bearing, testable logic shipped into a repository with no test target at all is the lesson, and is judged, not abstained from.
 If a required portion of the production or test diff is truncated or unavailable, report a collection gap and record no result.
 

@@ -1,83 +1,74 @@
 import { linkOptions } from "@tanstack/react-router";
 
-import type { ProviderOrigin } from "@/api/types.gen";
-
 import type { WorkGroup, WorkSearch } from "./activity/activity-search";
 import { NO_OUTLINE_FILTER } from "./outline/outline-filter";
 import { parseWorkQuery, toolKey, type WorkQuery } from "./work-address";
 
-/**
- * The links of the Work page: the group of its table and its filters.
- * Every one keeps the rest of the address, so a filter or a group never closes what the reader
- * set.
- */
+/** What the controls of the Work page change in its address. The rest of the address stays. */
+
+type GroupFilters = Pick<WorkSearch, "type" | "status" | "role">;
 
 /**
  * The groups that the filters of an address offer, the first as their own. Only the activity of one
- * type counts by week, and a status is no fact of activity.
+ * type counts by week, and only stored work has a status or a role. The statuses of two types are
+ * not one list, so they need one type.
  */
 export function groupsOf({
 	type,
 	status,
-}: Pick<WorkSearch, "type" | "status">): readonly [WorkGroup, ...WorkGroup[]] {
-	return type?.length === 1 && status === undefined ? ["week", "type"] : ["type"];
+	role,
+}: GroupFilters): readonly [WorkGroup, ...WorkGroup[]] {
+	if (type?.length !== 1 || status?.length === 1) {
+		return ["type"];
+	}
+	return status === undefined && role === undefined
+		? ["week", "type", "status"]
+		: ["type", "status"];
 }
 
 /** The group of an address: the one it names when its filters offer that group, else their first. */
-export function groupOf(search: Pick<WorkSearch, "by" | "type" | "status">): WorkGroup {
+export function groupOf(search: GroupFilters & Pick<WorkSearch, "by">): WorkGroup {
 	const offered = groupsOf(search);
 	return search.by !== undefined && offered.includes(search.by) ? search.by : offered[0];
 }
 
 /**
- * The query of an address: the filters that its keys name. The page still names one connection
- * as `source`. An address without `tool` then asks for the tool of that connection, which the
- * connections that the reader sees name.
+ * The query of an address: the filters that its keys name. The reader's own view is about nobody
+ * else, and a role is always that of a person.
  */
-export function queryOf(
-	search: WorkSearch,
-	connections: readonly ProviderOrigin[] = [],
-): WorkQuery {
-	const ofSource = connections.find((origin) => origin.sourceKey === search.source);
+export function queryOf(search: WorkSearch): WorkQuery {
+	const own = search.view !== "workspace";
 	return parseWorkQuery({
 		...search,
-		tool: search.tool ?? (ofSource && [toolKey(ofSource.provider)]),
+		person: own ? undefined : search.person,
+		role: own || search.person !== undefined ? search.role : undefined,
 	});
 }
 
-/** The filters that a number or a group sets in the address of the page. `undefined` removes one. */
-export type WorkFilterPatch = Pick<
-	WorkQuery,
-	"tool" | "type" | "status" | "place" | "person" | "team"
->;
+/** What the choice of a type changes in the address. The statuses and the groups are those of a type. */
+export function typeSearch(type?: string): Partial<WorkSearch> {
+	return { type: type === undefined ? undefined : [type], status: undefined, by: undefined };
+}
 
 /**
- * The link of a number or a group: the same page with the filters of `patch` set. Only the
- * workspace's view narrows to a person, so your own view never takes one.
+ * What the choice of a tool changes in the address, `undefined` for every tool. The filters of one
+ * tool mean nothing under another, and a type belongs to its tool.
  */
-export function filterLink(workspaceSlug: string, search: WorkSearch, patch: WorkFilterPatch) {
-	const { team, ...filters } = patch;
-	const next = { ...search, ...filters };
-	return linkOptions({
-		to: "/w/$workspaceSlug/work",
-		params: { workspaceSlug },
-		search: {
-			...next,
-			person: next.view === "workspace" ? next.person : undefined,
-			// The page has one team.
-			team: "team" in patch ? team?.[0] : search.team,
-			// A tool replaces the page's own key of a connection, with its repositories. A link
-			// that names no tool leaves the connection of the page.
-			...(patch.tool !== undefined && { source: undefined, repo: undefined }),
-			// The filters of one tool mean nothing under another.
-			...("tool" in patch && NO_OUTLINE_FILTER),
-		},
-	});
-}
-
-/** The link of "Show all" in the group of one type: the table lists that type alone. */
-export function typeLink(workspaceSlug: string, search: WorkSearch, type: string) {
-	return filterLink(workspaceSlug, search, { type: [type] });
+export function toolSearch(
+	{ type, status, role }: GroupFilters,
+	tool?: string,
+): Partial<WorkSearch> {
+	const kept =
+		tool === undefined || type?.every((key) => toolKey(key.split(".")[0] ?? "") === tool) === true;
+	return {
+		...NO_OUTLINE_FILTER,
+		tool: tool === undefined ? undefined : [tool],
+		type: kept ? type : undefined,
+		status: kept ? status : undefined,
+		role: kept ? role : undefined,
+		place: undefined,
+		detail: undefined,
+	};
 }
 
 /** The link of a group in "Group by". The first group of the filters leaves the address. */

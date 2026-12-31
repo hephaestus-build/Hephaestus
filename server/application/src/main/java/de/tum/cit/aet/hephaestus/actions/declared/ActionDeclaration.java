@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.actions.declared;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -148,15 +147,15 @@ public record ActionDeclaration(
     /**
      * The work or place of an action.
      *
-     * @param kinds the kinds of work or place
+     * @param kinds the kinds of work or place, as the item kinds of Hephaestus name them
      * @param part the native part that the action addresses, in the tool's words, such as "review thread"
      * @param whose whether the action addresses only what the acting account wrote
      */
-    public record On(Set<ItemKind> kinds, String part, Whose whose) {
+    public record On(Set<String> kinds, String part, Whose whose) {
         public On {
             kinds = Set.copyOf(kinds);
             Objects.requireNonNull(whose);
-            if (kinds.isEmpty() || part.isBlank())
+            if (kinds.isEmpty() || kinds.stream().anyMatch(String::isBlank) || part.isBlank())
                 throw new IllegalArgumentException("An action names its kinds of work and its native part");
         }
     }

@@ -382,6 +382,12 @@ The application's own client, senders, schedulers and listeners run unchanged, a
 A test reads what the application posted from `ScriptedGitHub.threads()`, keyed by repository and number.
 A GitHub document that the script does not answer fails as a GraphQL error.
 
+The test server has an agent runtime, as the server that ships: `application-test.yml` sets its address.
+Contexts built on `BaseIntegrationTest` or `RealAuthIntegrationTest` replace `RuntimeClient` with the fake in `SharedTestDoubles.AgentRuntime`.
+A test tells the fake what the runtime answers, and the fake forgets it after the test.
+Without that, the fake takes a text run, and a stop or an erase of a run finds no run.
+Each other call fails as a call to a runtime that does not answer.
+
 No JVM client in a test resolves a real host.
 `OfflineNetwork` replaces `InetAddress` host-name resolution in every test JVM.
 A child process such as `git`, a native DNS client or a container uses its own resolver, so the guard does not cover it.

@@ -5,7 +5,6 @@ import type { Reason } from "#src/contract/kit.ts";
 import type { Calibration } from "./calibration/index.ts";
 import { WorkflowError } from "./channel.ts";
 import type { Run } from "./engine.ts";
-import { InterruptedError } from "./interrupted.ts";
 import { id, type Start } from "./schema.ts";
 import type { Session } from "./session/session.ts";
 
@@ -152,17 +151,15 @@ export class Host {
 		}
 	}
 	/**
-	 * The run object can be out of reach while this engine stops or another engine takes the object over.
-	 * An error thrown from here would end the workflow for good, so wait longer than a stop or a takeover lasts.
+	 * The run object is out of reach while this engine stops, or while another engine takes the object over.
+	 * An error or an answer from here would end the workflow for good, and the next engine could not continue it.
+	 * So this waits without a limit: it ends with the process at the latest.
 	 */
 	private async stopped() {
-		for (let n = 1; ; n += 1) {
+		for (;;) {
 			try {
 				return await this.env.RUN.getByName(this.#instance).stopped();
-			} catch (error) {
-				if (n === 120) {
-					throw new InterruptedError("No answer from the run", { cause: error });
-				}
+			} catch {
 				await scheduler.wait(1000);
 			}
 		}

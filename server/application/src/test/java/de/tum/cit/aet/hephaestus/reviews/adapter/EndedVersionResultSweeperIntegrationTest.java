@@ -185,7 +185,7 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldWaitForAReviewJobToSettleBeforeItDeletes() {
+    void shouldClearTheOutputOfAnEarlierJobThatNothingSettlesAnyMore() {
         BoardWork board = boardWork(scm);
         UUID version = version(board);
         Result result = boardResult(board, version.toString());
@@ -194,16 +194,28 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
         sweeper.sweepNow();
 
-        assertThat(rows("result", "id", result.getId())).isOne();
-        assertThat(rows("review_job", "output IS NOT NULL AND id", job)).isOne();
+        assertThat(rows("result", "id", result.getId())).isZero();
+        assertThat(rows("review_job", "output IS NULL AND id", job)).isOne();
+    }
 
-        jdbc.sql("UPDATE review_job SET processing_status = 'DONE' WHERE id = :id")
-                .param("id", job)
+    @Test
+    void shouldWaitForAnOpenRunToEndBeforeItDeletes() {
+        BoardWork board = boardWork(scm);
+        UUID version = version(board);
+        Result result = boardResult(board, version.toString());
+        UUID run = data.run(result.getWorkspaceId(), result.getReviewId(), hourAgo(), hourAgo(), null);
+        end(version);
+
+        sweeper.sweepNow();
+
+        assertThat(rows("result", "id", result.getId())).isOne();
+
+        jdbc.sql("UPDATE review_assignment SET ended_at = now() WHERE run_id = :id")
+                .param("id", run)
                 .update();
         sweeper.sweepNow();
 
         assertThat(rows("result", "id", result.getId())).isZero();
-        assertThat(rows("review_job", "output IS NULL AND id", job)).isOne();
     }
 
     private record BoardWork(Scenario scenario, long boardId) {}

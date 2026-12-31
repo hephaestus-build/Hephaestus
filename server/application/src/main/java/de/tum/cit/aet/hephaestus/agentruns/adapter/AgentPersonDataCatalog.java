@@ -84,6 +84,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         t.source_type <> 'PERSONAL_CONVERSATION' AND (
                             t.source_id IN (SELECT id FROM jobs)
                             OR t.review_id IN (SELECT review_id FROM jobs)
+                            OR t.review_id = ANY(:reviews)
                             OR (t.source_type='CONVERSATION_TURN' AND t.source_id IN
                                 (SELECT source_id FROM sources WHERE workspace_id IS NOT NULL))
                             OR (t.source_type='PRODUCT_FEEDBACK_DRAFT' AND t.workspace_id IS NULL
@@ -233,6 +234,12 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
     private final class LedgerStore extends JdbcPersonDataStore {
         /** The key of a selected personal call: the row's id, because its source names the person's attempt. */
         private static final String PERSONAL_CALL = "personal_call_id";
+        /**
+         * The open calls that settle at their bound with the detach. The call of a review's run may not stay open
+         * without its review, and its run finds it no more. A turn's call ends on its own.
+         */
+        private static final String SETTLES =
+                "e.call_state='OPEN'" + " AND (e.source_type='PRODUCT_FEEDBACK_DRAFT' OR e.job_type='RUNTIME_REVIEW')";
 
         private final String predicate;
         /**
@@ -383,20 +390,20 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                             SELECT s.workspace_id, s.source_id, gen_random_uuid() AS detached
                             FROM jsonb_to_recordset(CAST(:keys AS jsonb)) AS s(source_id uuid, workspace_id bigint))
                         UPDATE llm_usage_event e SET source_id = d.detached, review_id = NULL, review_step_id = NULL,
-                            call_state = CASE WHEN e.source_type='PRODUCT_FEEDBACK_DRAFT' AND e.call_state='OPEN'
+                            call_state = CASE WHEN %1$s
                                               THEN 'SETTLED' ELSE e.call_state END,
-                            measurement_verification = CASE WHEN e.source_type='PRODUCT_FEEDBACK_DRAFT' AND e.call_state='OPEN'
+                            measurement_verification = CASE WHEN %1$s
                                                             THEN 'UNVERIFIABLE' ELSE e.measurement_verification END,
-                            pricing_state = CASE WHEN e.source_type='PRODUCT_FEEDBACK_DRAFT' AND e.call_state='OPEN'
+                            pricing_state = CASE WHEN %1$s
                                                  THEN 'UNPRICED' ELSE e.pricing_state END,
-                            cost_usd = CASE WHEN e.source_type='PRODUCT_FEEDBACK_DRAFT' AND e.call_state='OPEN'
+                            cost_usd = CASE WHEN %1$s
                                             THEN NULL ELSE e.cost_usd END,
-                            unreported_calls = CASE WHEN e.source_type='PRODUCT_FEEDBACK_DRAFT' AND e.call_state='OPEN'
+                            unreported_calls = CASE WHEN %1$s
                                                     THEN 1 ELSE e.unreported_calls END
                         FROM detached d
                         WHERE e.workspace_id IS NOT DISTINCT FROM d.workspace_id AND e.source_id = d.source_id
                             AND e.source_type <> 'PERSONAL_CONVERSATION'
-                        """, Map.of("keys", keys(selection)));
+                        """.formatted(SETTLES), Map.of("keys", keys(selection)));
             }
             if (!calls.isEmpty()) {
                 jdbc.update("""

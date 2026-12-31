@@ -44,8 +44,8 @@ This is a gate. Record DOES_NOT_APPLY when a captured project policy establishes
 
 ## Sources
 1. The documented project classification policy supplied to the manual review: applicable label kinds, native issue types, ownership and milestone requirements. It establishes what this issue is required to carry, not how often metadata happens to occur elsewhere.
-2. The issue metadata (`context/metadata.json`): native type, labels, assignees and milestone. It establishes what this issue carries.
-3. The title and body (`context/description.md`): the issue kind and any explicit routing request. A request alone does not establish a project-wide rule.
+2. The issue metadata: native type, labels, assignees and milestone. It establishes what this issue carries.
+3. The title and body: the issue kind and any explicit routing request. A request alone does not establish a project-wide rule.
 
 ## Judge
 Assess conformance to the standard in this context.

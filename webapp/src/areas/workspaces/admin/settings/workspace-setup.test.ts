@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import type { ConnectionSyncStatus, IntegrationCatalogEntry, SyncJob } from "@/api/types.gen";
+import type { ActiveSync, ConnectionProgress } from "@/api/types.gen";
 
 import {
 	syncFact,
 	setupSources,
-	progressConnection,
 	setupUnreadable,
 	type WorkspaceSetupFacts,
 	workspaceSetupRows,
@@ -251,28 +250,18 @@ describe("workspace setup summary", () => {
 	});
 });
 
-const job = (status: SyncJob["status"]): SyncJob => ({
+const job = (status: ActiveSync["status"]): ActiveSync => ({
 	id: 1,
 	status,
-	type: "INITIAL",
-	trigger: "LIFECYCLE",
-	cancelRequested: false,
-	createdAt: new Date("2026-10-01T00:00:00Z"),
+	type: "RECONCILIATION",
 });
-const sync = (overrides: Partial<ConnectionSyncStatus>): ConnectionSyncStatus => ({
-	connectionId: 3,
-	reference: source.reference,
-	kind: "GITHUB",
-	connectionState: "ACTIVE",
-	health: "HEALTHY",
-	backfillSupported: true,
-	freshness: "NEVER",
-	resourceCounts: { total: 4, pending: 0, errored: 0, stale: 0 },
+const sync = (overrides: Partial<ConnectionProgress>): ConnectionProgress => ({
+	included: { total: 4, pending: 0, errored: 0, stale: 0 },
 	...overrides,
 });
 const synced = new Date("2026-10-01T00:00:00Z");
 
-describe("the repositories fact from the server's sync status", () => {
+describe("the repositories fact from the progress of a connection", () => {
 	it("says synced only when every repository has synced and none fails", () => {
 		expect(syncFact(sync({ lastSuccessfulSyncAt: synced }))).toStrictEqual({
 			status: "synced",
@@ -286,25 +275,24 @@ describe("the repositories fact from the server's sync status", () => {
 
 	it("says waiting for a queued job, and for a connection that never synced", () => {
 		const neverSynced = { total: 4, pending: 4, errored: 0, stale: 0 };
-		expect(
-			syncFact(sync({ resourceCounts: neverSynced, activeJob: job("PENDING") })),
-		).toStrictEqual({ status: "waiting" });
-		expect(syncFact(sync({ resourceCounts: neverSynced }))).toStrictEqual({
+		expect(syncFact(sync({ included: neverSynced, activeJob: job("PENDING") }))).toStrictEqual({
+			status: "waiting",
+		});
+		expect(syncFact(sync({ included: neverSynced }))).toStrictEqual({
 			status: "waiting",
 		});
 		// No repository discovered before the first sync is not "none added".
 		expect(
-			syncFact(sync({ resourceCounts: { total: 0, pending: 0, errored: 0, stale: 0 } })),
+			syncFact(sync({ included: { total: 0, pending: 0, errored: 0, stale: 0 } })),
 		).toStrictEqual({ status: "waiting" });
 	});
 
-	it("says syncing only while a job runs, with the backfill percent the server gives", () => {
+	it("says syncing only while a job runs, with the share of items that the job has read", () => {
 		expect(
 			syncFact(
 				sync({
-					resourceCounts: { total: 4, pending: 3, errored: 0, stale: 0 },
-					activeJob: job("RUNNING"),
-					backfill: { state: "RUNNING", percent: 40 },
+					included: { total: 4, pending: 3, errored: 0, stale: 0 },
+					activeJob: { ...job("RUNNING"), itemsProcessed: 2, itemsTotal: 5 },
 				}),
 			),
 		).toStrictEqual({ status: "syncing", percent: 40 });
@@ -315,7 +303,7 @@ describe("the repositories fact from the server's sync status", () => {
 			syncFact(
 				sync({
 					lastSuccessfulSyncAt: synced,
-					resourceCounts: { total: 0, pending: 0, errored: 0, stale: 0 },
+					included: { total: 0, pending: 0, errored: 0, stale: 0 },
 				}),
 			),
 		).toStrictEqual({ status: "empty" });
@@ -327,19 +315,18 @@ describe("the repositories fact from the server's sync status", () => {
 			"a repository whose sync failed, after a job with warnings",
 			{ total: 4, pending: 0, errored: 1, stale: 1 },
 		],
-	])("cannot establish completion with %s", (_, resourceCounts) => {
+	])("cannot establish completion with %s", (_, included) => {
 		expect(
 			syncFact(
 				sync({
 					lastSuccessfulSyncAt: synced,
-					lastJob: job("SUCCEEDED_WITH_WARNINGS"),
-					resourceCounts,
+					included,
 				}),
 			),
 		).toStrictEqual({ status: "unknown" });
 	});
 
-	it("keeps the repository status unknown without a sync read", () => {
+	it("keeps the repository status unknown without progress", () => {
 		expect(syncFact(undefined)).toStrictEqual({ status: "unknown" });
 	});
 });
@@ -362,7 +349,7 @@ it("shows ready channels and collections without asking for a repository", () =>
 	expect(rows.some((row) => row.title === "repositories")).toBe(false);
 });
 
-it("keeps progress on its own connection and never selects a server by order", () => {
+it("gives each source the progress of its own connection", () => {
 	const second = {
 		...source,
 		reference: exampleReference({
@@ -374,32 +361,16 @@ it("keeps progress on its own connection and never selects a server by order", (
 			title: "GitLab",
 		}),
 	};
-	const catalog = [source, second].map(
-		({ reference }) =>
-			({
-				reference,
-				connectionId: Number(reference.id),
-				connectionState: "ACTIVE",
-				credentialsStored: true,
-				displayName: reference.origin.name,
-				severalConnections: true,
-				kind: reference.origin.provider,
-				managedAtProvider: false,
-				nextAction: "SYNC",
-			}) satisfies IntegrationCatalogEntry,
-	);
-	expect(progressConnection([source, second], catalog)).toBeUndefined();
-	expect(progressConnection([second], catalog)).toBe(8);
-	const sources = setupSources([second, source], catalog, sync({}));
-	expect(sources?.map((each) => each.progress)).toStrictEqual([
-		undefined,
-		{ status: "synced", total: 4 },
+	const connections = [source, second].map(({ reference }, index) => ({
+		reference,
+		state: "ACTIVE" as const,
+		progress: sync({ included: { total: index + 1, pending: 0, errored: 0, stale: 0 } }),
+	}));
+	expect(
+		setupSources([second, source], [], connections)?.map((each) => each.progress),
+	).toStrictEqual([
+		{ status: "synced", total: 2 },
+		{ status: "synced", total: 1 },
 	]);
-	expect(
-		setupSources([source], catalog, sync({ reference: second.reference }))?.[0]?.progress,
-	).toBeUndefined();
-	expect(
-		setupSources([source], catalog, sync({ reference: { availability: "UNAVAILABLE" } }))?.[0]
-			?.progress,
-	).toBeUndefined();
+	expect(setupSources([source], [], connections.slice(1))?.[0]?.progress).toBeUndefined();
 });

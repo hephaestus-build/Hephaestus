@@ -21,9 +21,9 @@ export interface WorkFrameProps {
 
 /**
  * The head of every work page and the room for its sections: the title with what the route
- * sets beside it (whose work it is), then one bar with the filters and the period. The sections take the full width of the page. The bar
- * stays in reach while they scroll. A level opens over the page, so nothing in the page moves or
- * changes its width.
+ * sets beside it (whose work it is), then one bar with the filters and the period. The sections
+ * take the full width of the page. On a wide page the bar stays in reach while they scroll. A level
+ * opens over the page, so nothing in the page moves or changes its width.
  */
 export function WorkFrame({
 	title,
@@ -40,14 +40,16 @@ export function WorkFrame({
 				{[filters, period].some(rendersContent) && (
 					// The ground of the bar fades out over 28 px below it. The margin and the gap put
 					// the first section under that, so the fade never lies on its title.
-					<StickyBar className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 pb-2">
+					// On a phone the bar takes several lines, so it scrolls away with the page. It then needs
+					// no room for the navigation button and starts at the edge of the page.
+					<StickyBar className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 pb-2 max-md:relative max-md:ps-0">
 						{rendersContent(filters) && (
 							<div data-slot="work-filters" className="flex min-w-0 flex-wrap items-center gap-2">
 								{filters}
 							</div>
 						)}
 						{rendersContent(period) && (
-							<div className="ms-auto flex min-w-0 flex-wrap items-center gap-2">{period}</div>
+							<div className="flex min-w-0 flex-wrap items-center gap-2 md:ms-auto">{period}</div>
 						)}
 					</StickyBar>
 				)}

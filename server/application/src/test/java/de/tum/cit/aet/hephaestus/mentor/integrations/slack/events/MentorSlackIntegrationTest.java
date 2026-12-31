@@ -78,7 +78,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -90,12 +89,6 @@ import tools.jackson.databind.node.ObjectNode;
  * A person writes to Hephaestus in a Slack direct message and their Mentor answers there: from the signed event to the
  * answer that Slack holds. Slack and the runtime are stubs, and {@link Session} stands in for the Mentor's session.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.runtime.url=http://runtime.invalid",
-            "hephaestus.runtime.token=test-runtime-credential-that-is-not-real",
-            "hephaestus.runtime.port=0"
-        })
 class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String TEAM = "TDIRECT";
     private static final String USER = "UASKS";
@@ -115,7 +108,7 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ANSWER_SENT
     }
 
-    @MockitoBean
+    @Autowired
     private RuntimeClient runtime;
 
     // Which model answers a person has its own tests.
@@ -209,9 +202,10 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
             posts.add(post);
             return new SlackMessageService.Posted(post.channelId(), SlackTs.ofInstant(Instant.now()));
         }));
-        when(runtime.post(anyString(), anyLong(), anyString(), anyString(), anyString(), any()))
-                .thenAnswer(call -> session.take(
-                        call.getArgument(0), call.getArgument(2), call.getArgument(4), call.getArgument(5)));
+        doAnswer(call -> session.take(
+                        call.getArgument(0), call.getArgument(2), call.getArgument(4), call.getArgument(5)))
+                .when(runtime)
+                .post(anyString(), anyLong(), anyString(), anyString(), anyString(), any());
         logged.start();
         rootLogger().addAppender(logged);
     }
@@ -332,14 +326,16 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(session.unreadFiles).containsExactly(ts);
     }
 
+    /** The inbox keeps no message that arrives in the pause. One that waited when the pause began goes on after it. */
     @Test
     void shouldHoldAMessageAndWithholdAnAnswerWhileTheWorkspaceIsPausedButTakeADeletionAtOnce() throws Exception {
         String answered = ask(QUESTION);
         answer(answered);
+        String waiting = nextTs();
+        send("EvBeforeThePause", message(USER, waiting, EDITED));
         jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
 
-        String later = nextTs();
-        send("EvPaused", message(USER, later, EDITED));
+        send("EvInThePause", message(USER, nextTs(), QUESTION));
         send("EvDeletedInPause", deletion(null, answered));
         handle();
         deliver();
@@ -350,7 +346,7 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         jdbc.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", workspace);
         handle();
-        assertThat(session.messages(owner(account))).containsExactly(Map.entry(later, EDITED));
+        assertThat(session.messages(owner(account))).containsExactly(Map.entry(waiting, EDITED));
     }
 
     /** The post can have reached Slack. Only its history can tell, and nothing is posted again. */
@@ -408,6 +404,7 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldKeepNoTextOfAnErasedPerson() throws Exception {
         String sent = ask(QUESTION);
         reach(Stage.ANSWER_SENT, sent);
+        String answerTs = answerTs();
         String waiting = ask(EDITED);
         answer(waiting);
         long administrator = Objects.requireNonNull(
@@ -417,12 +414,17 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 personData.preview(administrator, account, List.of()).request().getId();
         personData.requestErasure(request, administrator, true, false);
         personData.run(request);
+        // The erasure waits until the sent answer is out of Slack and the waiting one can no longer go there.
+        assertThat(personData.get(request).request().getWaitingFor())
+                .isEqualTo(PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION);
         deliver();
+        personData.run(request);
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(posts).hasSize(1);
         assertThat(session.messages(owner(account))).isEmpty();
         assertThat(session.erased).contains(owner(account));
+        verify(slack).deleteOwnMessage(eq(workspace), eq(TEAM), eq(DM), eq(answerTs), any(), any());
         assertNoWordsLeft();
     }
 

@@ -5,11 +5,7 @@ import type { OutlineInsights, WorkCount } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
 import { STAT_TILE_GRID, StatTile, StatTileSkeleton } from "@/components/patterns/metrics/StatTile";
-import {
-	type DateSpan,
-	deltaPhrase,
-	utcStartLabel,
-} from "@/components/patterns/metrics/time-buckets";
+import { type DateSpan, utcStartLabel } from "@/components/patterns/metrics/time-buckets";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -40,14 +36,12 @@ export interface DocumentNumbersProps {
 	}>;
 	/** The days of the period. Absent for all of the history. */
 	span?: DateSpan;
-	/** The period before, as a sentence names it: "the previous 30 days". */
-	previous?: string;
 	/** The list of the documents that a number counts, by the query of that number. */
 	listLink: (query: string) => ReactElement;
 }
 
 /** Outline in numbers: what changed in the period, what waits for an answer, and what went quiet. */
-export function DocumentNumbers({ state, span, previous, listLink }: DocumentNumbersProps) {
+export function DocumentNumbers({ state, span, listLink }: DocumentNumbersProps) {
 	const now = useNow();
 	const DocumentGlyph = useWorkGlyph("docs.document", "OUTLINE");
 	const CommentGlyph = useWorkGlyph("docs.comment", "OUTLINE");
@@ -70,7 +64,6 @@ export function DocumentNumbers({ state, span, previous, listLink }: DocumentNum
 	}
 	const { documents, days } = state.period;
 	const { unresolved, quiet, quietSince, collections } = state.now;
-	const before = documents.before?.count;
 	const quietLabel = `Not edited since ${utcStartLabel(quietSince, "DAY", now)}`;
 	const bars = span && barsOf(days, span);
 	const count = (value: WorkCount): ReactNode => (
@@ -87,14 +80,6 @@ export function DocumentNumbers({ state, span, previous, listLink }: DocumentNum
 						title="Published or revised"
 						value={formatNumber(documents.count)}
 						qualifier={documentsWord(documents)}
-						detail={
-							before !== undefined &&
-							previous !== undefined && (
-								<p className="text-xs text-muted-foreground">
-									{deltaPhrase(documents.count, before, previous)}
-								</p>
-							)
-						}
 					>
 						{bars && (
 							<BucketBars

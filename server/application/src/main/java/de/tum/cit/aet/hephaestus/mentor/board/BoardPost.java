@@ -9,7 +9,7 @@ import java.util.UUID;
  * The feedback of one board review, as its commit writes it. Feedback that rests on nothing cannot be built, because the
  * database deletes it through its sources.
  *
- * @param requestId the mentor request that it answers
+ * @param requestId names the run that wrote it
  * @param body untrusted Markdown
  * @param reviews the reviews that the call read: this one and, where it read one, the previous
  * @param sources what the feedback rests on, cited or not, in the order that the call read it
