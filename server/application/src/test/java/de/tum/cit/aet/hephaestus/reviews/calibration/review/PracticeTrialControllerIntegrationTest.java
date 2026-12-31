@@ -2,23 +2,31 @@ package de.tum.cit.aet.hephaestus.reviews.calibration.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials.Tried;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialDTO;
+import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileOverviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
+import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -26,6 +34,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import java.sql.Timestamp;
@@ -45,12 +56,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -341,6 +354,79 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 report.apply(trial),
                 id);
         return id;
+    }
+
+    private UUID trialWithAnAnswer() {
+        return endedTrial(
+                Instant.now(),
+                trial -> mapper.writeValueAsString(
+                        TrialReport.empty().with(admissions.candidate(trial, ResultOutcome.NOT_MET))));
+    }
+
+    private static void assertOnlyTheOutcome(TrialDTO trial) {
+        assertThat(trial.outcomeRemoved()).isFalse();
+        assertThat(trial.outcome())
+                .isEqualTo(new TrialOutcomeDTO(ResultOutcome.NOT_MET, "", "", List.of(), List.of(), null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"scm.pull_request", "chat.thread", "docs.document"})
+    void shouldShowOnlyTheOutcomeToAnAdminWhoCannotOpenTheWorkAnyMore(String kind, @Autowired OpenWork openWork) {
+        if (!kind.equals("scm.pull_request"))
+            scenario = data.onOtherWork(
+                    scenario, new ItemKind(kind), scenario.item().getId() + 1_000_000_000_000L);
+        var opening = AopTestUtils.<OpenWork>getUltimateTargetObject(openWork);
+        long workspace = scenario.workspace().getId();
+        long item = scenario.item().getId();
+        doReturn(true).when(opening).opens(eq(workspace), any(), eq(item));
+        var trial = trialWithAnAnswer();
+        var open = Objects.requireNonNull(getTrial(trial).outcome());
+        assertThat(open.summary()).isNotEmpty();
+        assertThat(open.problems()).isNotEmpty();
+        assertThat(open.citations()).isNotEmpty();
+
+        doReturn(false).when(opening).opens(eq(workspace), any(), eq(item));
+
+        assertOnlyTheOutcome(getTrial(trial));
+        start(ReviewIntegrationData.memberToken(scenario), trialOfScenario())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    /** Here the access check of the repository answers itself. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldQuoteATrialOnlyWhileItsRequesterCanOpenTheRepository(
+            IdentityProviderType type, @Autowired MonitoredPullRequestData monitored) {
+        scenario = type == IdentityProviderType.GITHUB ? monitored.of(scenario) : monitored.ofGitLab(scenario);
+        long workspace = scenario.workspace().getId();
+        if (type == IdentityProviderType.GITLAB)
+            WorkspaceTestFixtures.enabledGitLabFeatures(
+                    jdbc,
+                    Objects.requireNonNull(jdbc.queryForObject(
+                            "SELECT repository_id FROM issue WHERE id=?",
+                            Long.class,
+                            scenario.item().getSourceId())));
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
+                workspace);
+        var trial = trialWithAnAnswer();
+        assertThat(Objects.requireNonNull(getTrial(trial).outcome()).summary()).isNotEmpty();
+
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=NULL, public_observation_at=NULL"
+                        + " WHERE workspace_id=?",
+                workspace);
+
+        assertOnlyTheOutcome(getTrial(trial));
+        start(ReviewIntegrationData.memberToken(scenario), trialOfScenario())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
     }
 
     private TrialDTO getTrial(UUID id) {
