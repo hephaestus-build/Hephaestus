@@ -85,6 +85,14 @@ public interface PullRequestReviewThreadRepository extends JpaRepository<PullReq
             nativeQuery = true)
     Optional<Long> lockByNativeIdAndProviderId(@Param("nativeId") long nativeId, @Param("providerId") long providerId);
 
+    /** The threads with who resolved them and their comments, by id. */
+    @Query("""
+            SELECT DISTINCT t FROM PullRequestReviewThread t
+            LEFT JOIN FETCH t.resolvedBy LEFT JOIN FETCH t.comments c LEFT JOIN FETCH c.review
+            WHERE t.pullRequest.id = :pullRequestId ORDER BY t.id
+            """)
+    List<PullRequestReviewThread> findAllWithComments(@Param("pullRequestId") long pullRequestId);
+
     @Query("SELECT t.id FROM PullRequestReviewThread t WHERE t.pullRequest.id = :pullRequestId ORDER BY t.id DESC")
     List<Long> findRecentIdsByPullRequestId(@Param("pullRequestId") Long pullRequestId, Pageable pageable);
 }

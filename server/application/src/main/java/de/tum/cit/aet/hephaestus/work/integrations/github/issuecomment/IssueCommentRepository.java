@@ -1,12 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -52,10 +54,61 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
     Optional<IssueComment> findForUpdateByNativeIdAndProviderId(
             @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
 
-    /** The comments on the pull request itself with their author, oldest first. */
+    /**
+     * The comments on the issue or the pull request itself, newest first, as stored. A projection rather than entities:
+     * in the transaction that wrote a comment, an entity has the times that Java set, while the column has them as
+     * PostgreSQL rounded them, so a digest of entities would differ from the same digest taken after the commit.
+     */
     @Query("""
-        SELECT c FROM IssueComment c LEFT JOIN FETCH c.author
-        WHERE c.pullRequest.id = :pullRequestId ORDER BY c.createdAt, c.id
+        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage(
+            c.nativeId, a, c.body, c.authoredTextErased, c.createdAt, c.updatedAt)
+        FROM IssueComment c LEFT JOIN c.author a
+        WHERE c.issue.id = :workId OR c.pullRequest.id = :workId
+        ORDER BY c.createdAt DESC NULLS FIRST, c.id DESC
         """)
-    List<IssueComment> findByPullRequestIdWithAuthor(@Param("pullRequestId") long pullRequestId);
+    List<StoredMessage> findMessages(@Param("workId") long workId);
+
+    long countByIssue_Id(long issueId);
+
+    /** The kind is the name of a {@code DiscussionEntries.Kind}. */
+    record Present(String kind, long id) {}
+
+    /**
+     * Those of the named entries that this issue or pull request still has. A comment without words counts as removed,
+     * and so does one of a review that is not submitted.
+     */
+    @NativeQuery("""
+        WITH target AS (
+            SELECT id, provider_id FROM github.issue WHERE id = :workId AND deleted_at IS NULL
+            UNION ALL
+            SELECT id, provider_id FROM github.pull_request WHERE id = :workId AND deleted_at IS NULL
+        )
+        SELECT 'ISSUE_COMMENT' AS kind, c.native_id AS id
+        FROM target t JOIN github.comment c ON t.id IN (c.issue_id, c.pull_request_id) AND c.provider_id = t.provider_id
+        WHERE c.native_id = ANY(CAST(:messages AS bigint[])) AND c.body ~ '[^[:space:]]'
+        UNION ALL
+        SELECT 'INLINE_COMMENT', c.native_id
+        FROM target t JOIN github.review_comment c ON c.pull_request_id = t.id AND c.provider_id = t.provider_id
+        WHERE c.native_id = ANY(CAST(:lineComments AS bigint[])) AND c.body ~ '[^[:space:]]' AND EXISTS (
+            SELECT FROM github.review r
+            WHERE r.id = c.review_id AND r.provider_id = c.provider_id AND r.pull_request_id = c.pull_request_id
+              AND r.state NOT IN ('PENDING', 'UNKNOWN'))
+        UNION ALL
+        SELECT 'REVIEW_DECISION', r.native_id
+        FROM target t JOIN github.review r ON r.pull_request_id = t.id AND r.provider_id = t.provider_id
+        WHERE r.native_id = ANY(CAST(:decisions AS bigint[]))
+        UNION ALL
+        SELECT 'LINKED_ISSUE', i.id
+        FROM target t JOIN github.issue i ON i.provider_id = t.provider_id
+        JOIN item repository ON repository.workspace_id = :workspaceId AND repository.kind = 'scm.repository'
+            AND repository.source_id = i.repository_id AND repository.removed_at IS NULL
+        WHERE i.id = ANY(CAST(:issues AS bigint[])) AND i.deleted_at IS NULL
+        """)
+    List<Present> findPresent(
+            @Param("workspaceId") long workspaceId,
+            @Param("workId") long workId,
+            @Param("messages") Long[] messages,
+            @Param("lineComments") Long[] lineComments,
+            @Param("decisions") Long[] decisions,
+            @Param("issues") Long[] issues);
 }

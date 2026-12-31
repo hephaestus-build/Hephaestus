@@ -78,9 +78,6 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     private ScmWorkspaceContentEraser eraser;
 
     @Autowired
-    private WorkspaceMirrorSources sources;
-
-    @Autowired
     private ConversationContextLocks context;
 
     @Autowired
@@ -199,9 +196,9 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
                 (NULL,NULL,'unknown')) a(c,r,k)
             """, workspaceId, ended, retired, ended, active, stopped.id(), active);
 
-        assertThat(sources.repositoryIds(workspaceId, ended)).containsExactly(retired);
-        assertThat(sources.repositoryIds(workspaceId, active)).containsExactlyInAnyOrder(current.id(), stopped.id());
-        assertThat(sources.repositoryIds(workspaceId, null))
+        assertThat(eraser.repositoryIds(workspaceId, ended)).containsExactly(retired);
+        assertThat(eraser.repositoryIds(workspaceId, active)).containsExactlyInAnyOrder(current.id(), stopped.id());
+        assertThat(eraser.repositoryIds(workspaceId, null))
                 .containsExactlyInAnyOrder(current.id(), stopped.id(), retired);
 
         var ref = new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspaceId, null, ended);
@@ -213,7 +210,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
                 eraser.erase(ref);
             });
             assertThat(repositories.existsById(retired)).isFalse();
-            assertThat(sources.repositoryIds(workspaceId, null)).containsExactlyInAnyOrder(current.id(), stopped.id());
+            assertThat(eraser.repositoryIds(workspaceId, null)).containsExactlyInAnyOrder(current.id(), stopped.id());
             assertThat(activity(workspaceId)).containsExactlyInAnyOrder("kept", "kept-gone", "unknown");
             assertThat(evidence(workspaceId, oldItem)).isEqualTo("ERASED");
             assertThat(evidence(workspaceId, keptItem)).isEqualTo("true");

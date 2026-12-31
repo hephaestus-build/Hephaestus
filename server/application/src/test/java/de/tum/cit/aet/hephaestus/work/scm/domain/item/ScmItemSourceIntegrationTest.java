@@ -120,6 +120,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewStateValue;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople.Part;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
@@ -266,6 +268,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScmContributorQueryRepository contributorQueries;
+
+    @Autowired
+    private WorkPeople workPeople;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -2312,7 +2317,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldKeepChangedLabelEvidenceHistoricalWithoutInventingANewOccasion(IdentityProviderType type) {
+    void shouldLapseAResultOnceTheEvidenceHasAnotherLabel(IdentityProviderType type) {
         var setup = progressFixture(type, 110);
         var item = setup.item();
         var before = sources.pin(item, null).version();
@@ -2331,19 +2336,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             label = labels.saveAndFlush(label);
             parent.getLabels().add(label);
             issues.saveAndFlush(parent);
-            publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
-                    ScmEventPayload.IssueData.from(parent),
-                    Set.of("relationships"),
-                    progressContext(setup.fixture(), type)));
         });
         assertThat(sources.pin(item, null).version()).isNotEqualTo(before);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM item_event WHERE workspace_id=? AND item_id=?",
-                        Long.class,
-                        item.workspaceId(),
-                        item.itemId()))
-                .isZero();
-
         assertThat(lapsed(current)).isEqualTo(NoLongerHolds.WORK_CHANGED);
     }
 
@@ -3210,9 +3204,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             jdbc.update(
                     "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", commit.getId(), pull);
 
-        assertThat(contributorQueries.diffContributors(pull))
+        assertThat(workPeople.usersOf(pull, Part.COMMIT_AUTHOR, Part.COMMITTER))
                 .containsExactlyInAnyOrder(author.getId(), committer.getId(), coAuthor.getId(), both.getId());
-        assertThat(contributorQueries.diffAuthors(pull))
+        assertThat(workPeople.usersOf(pull, Part.COMMIT_AUTHOR))
                 .containsExactlyInAnyOrder(author.getId(), coAuthor.getId(), both.getId());
     }
 

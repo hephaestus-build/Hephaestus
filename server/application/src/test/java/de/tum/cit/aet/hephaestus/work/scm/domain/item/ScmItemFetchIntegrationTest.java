@@ -93,6 +93,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.ErasedGitLabReviews;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -107,16 +108,19 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
+import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncSession;
@@ -192,6 +196,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private RepositoryToMonitorRepository monitors;
 
     @Autowired
+    private RepositoryMonitors workspaceMonitors;
+
+    @Autowired
     private RepositoryRepository repositories;
 
     @Autowired
@@ -230,6 +237,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private ScmContributorQueryRepository contributorQueries;
 
     @Autowired
+    private WorkPeople workPeople;
+
+    @Autowired
     private CommitAuthorResolver authorResolver;
 
     @Autowired
@@ -242,7 +252,10 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private IdentityRepository identities;
 
     @Autowired
-    private PullRequestContentSource pullContent;
+    private PullRequestReviewCommentRepository reviewComments;
+
+    @Autowired
+    private DeliveredPullRequestCommentLookup postedComments;
 
     @Autowired
     private IssueContentSource issueContent;
@@ -326,9 +339,10 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     private Pipeline pipeline(GitRepositoryManager git, @Nullable GitTreeSnapshots snapshots) {
         var access = new ScmRepositoryAccess(sourceConnections, repositories, providerLookup);
-        var preparer =
-                new ReviewRepositoryPreparer(git, pulls, sourceConnections, credentials, repositories, providerLookup);
-        // Built on the provider double, so that linked work reads this test's mirror rather than a disabled one.
+        var preparer = new ReviewRepositoryPreparer(
+                git, pulls, sourceConnections, credentials, repositories, workspaceMonitors, providerLookup);
+        // Built on the provider double, so that both read this test's mirror rather than a disabled one.
+        var pullContent = new PullRequestContentSource(mapper, git, pulls, reviewComments, preparer, postedComments);
         var linked = new LinkedWorkItemContentSource(mapper, pulls, issues, git, preparer, consent);
         var workLookup = new ScmWorkLookup(
                 issues,
@@ -348,7 +362,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         ? repositoryTree
                         : new RepositoryTreeContentSource(
                                 git, snapshots, preparer, context.getBean(PersonDataCopyRecorder.class)),
-                new ScmCaptureContributors(users, consent, contributorQueries, rangeAuthors),
+                new ScmCaptureContributors(users, consent, workPeople, rangeAuthors),
                 preparer,
                 workLookup,
                 occasionEvidence,

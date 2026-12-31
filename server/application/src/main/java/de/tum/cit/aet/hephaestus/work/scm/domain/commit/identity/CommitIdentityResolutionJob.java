@@ -86,7 +86,7 @@ public class CommitIdentityResolutionJob {
     private final IdentityProviderLookup origins;
     private final CommitIdentityResolutionProperties properties;
     private final List<CommitIdentityProvider> providers;
-    private final RepositoryScopeProvider scopes;
+    private final List<RepositoryScopeProvider> scopes;
     private final ActiveConnections connections;
     private final ConnectionStatus connectionStatus;
     private final MeterRegistry meterRegistry;
@@ -101,7 +101,7 @@ public class CommitIdentityResolutionJob {
             IdentityProviderLookup origins,
             CommitIdentityResolutionProperties properties,
             List<CommitIdentityProvider> providers,
-            RepositoryScopeProvider scopes,
+            List<RepositoryScopeProvider> scopes,
             ActiveConnections connections,
             ConnectionStatus connectionStatus,
             MeterRegistry meterRegistry) {
@@ -175,11 +175,13 @@ public class CommitIdentityResolutionJob {
         queue.stream()
                 .collect(Collectors.groupingBy(CommitRepositoryRow::getProviderId))
                 .forEach((providerId, repositories) -> {
-                    var ofProvider = scopes.getActiveScopesForRepositories(
-                            providerId,
-                            repositories.stream()
-                                    .map(CommitRepositoryRow::getNativeId)
-                                    .toList());
+                    var nativeIds = repositories.stream()
+                            .map(CommitRepositoryRow::getNativeId)
+                            .toList();
+                    // A server belongs to one tool, so no two answers name the same repository.
+                    var ofProvider = new HashMap<Long, List<Scope>>();
+                    scopes.forEach(
+                            tool -> ofProvider.putAll(tool.getActiveScopesForRepositories(providerId, nativeIds)));
                     repositories.forEach(repository -> monitoring.put(
                             repository.getRepositoryId(),
                             ofProvider.getOrDefault(repository.getNativeId(), List.of())));

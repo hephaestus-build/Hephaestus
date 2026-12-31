@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
@@ -287,4 +288,20 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         """)
     List<Repository> findAllByWorkspaceMonitorsOnProvider(
             @Param("workspaceId") Long workspaceId, @Param("providerId") Long providerId);
+
+    /**
+     * Whether the workspace connects the repository through this connection.
+     *
+     * @param available whether the repository must also be available now, with a current proof of its readers
+     */
+    @NativeQuery("""
+        SELECT EXISTS (
+            SELECT FROM github.repository r JOIN github.connected_repository rtm ON rtm.name_with_owner = r.name_with_owner
+            WHERE r.id = :repositoryId AND rtm.workspace_id = :workspaceId AND rtm.connection_id = :connectionId
+              AND (NOT :available OR (rtm.unavailable_since IS NULL AND EXISTS (
+                  SELECT FROM github.repository_proof proof
+                  WHERE proof.monitor_id = rtm.id AND proof.workspace_id = rtm.workspace_id AND proof.is_current)))
+              AND
+        """ + MonitoredRepositoryScope.NATIVE_RTM_R + ")")
+    boolean isConnected(long workspaceId, long connectionId, long repositoryId, boolean available);
 }

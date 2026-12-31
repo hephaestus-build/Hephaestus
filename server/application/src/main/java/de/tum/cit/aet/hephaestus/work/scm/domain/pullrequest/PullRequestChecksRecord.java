@@ -65,6 +65,20 @@ public final class PullRequestChecksRecord {
         return core;
     }
 
+    /**
+     * The record of the present head from a tool's own row.
+     *
+     * @param stateHead the commit that {@code state} is about
+     */
+    public static ObjectNode current(
+            String head,
+            @Nullable CheckState state,
+            @Nullable String stateHead,
+            @Nullable String merge,
+            @Nullable HeadCheckRuns runs) {
+        return render(head, state, stateHead, merge, runs);
+    }
+
     /** The workspace projection receives stored column names rather than an entity. */
     public static Optional<ObjectNode> mirrored(ObjectNode row, ObjectMapper mapper) {
         String head = row.path("head_ref_oid").asString("");

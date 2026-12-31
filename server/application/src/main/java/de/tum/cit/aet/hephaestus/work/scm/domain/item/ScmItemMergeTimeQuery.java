@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemMergeTimeQuery;
@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ScmItemMergeTimeQuery implements ItemMergeTimeQuery {
     private final ScmItemAccess items;
     private final ScmItemQueryRepository queries;
-    private final RepositoryRepository repositories;
+    private final StoredWorkReader stored;
     private final ScmRepositoryAccess access;
 
     @Override
@@ -56,14 +56,14 @@ public class ScmItemMergeTimeQuery implements ItemMergeTimeQuery {
                         && row.getRepositoryId() != null
                         && "PULL_REQUEST".equals(row.getIssueType()))
                 .toList();
-        var repositoryRows = repositories
-                .findAllById(complete.stream()
+        var repositoryRows = stored
+                .repositories(complete.stream()
                         .map(ScmItemQueryRepository.MergeRow::getRepositoryId)
                         .filter(Objects::nonNull)
                         .distinct()
                         .toList())
                 .stream()
-                .collect(Collectors.toMap(Repository::getId, Function.identity()));
+                .collect(Collectors.toMap(StoredRepository::id, Function.identity()));
         var providers = access.providersFor(repositoryRows.values());
         var byId = supported.stream().collect(Collectors.toMap(ItemRef::itemId, Function.identity()));
         var checked = new HashSet<Long>();
@@ -75,7 +75,7 @@ public class ScmItemMergeTimeQuery implements ItemMergeTimeQuery {
                     workspaceId,
                     ScmItemAccess.connectionId(ref),
                     repository,
-                    Objects.requireNonNull(providers.get(repository.getProviderId())));
+                    Objects.requireNonNull(providers.get(repository.providerId())));
         }
         Map<Long, Instant> result = new HashMap<>();
         for (var row : complete) {

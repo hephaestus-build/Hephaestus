@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -43,18 +44,20 @@ public interface PullRequestReviewCommentRepository extends JpaRepository<PullRe
     int withhold(@Param("id") long id);
 
     /**
-     * The comments of submitted reviews with their author, thread and parent, oldest first. The caller leaves out what
+     * The comments of submitted reviews with their author, thread and parent, newest first. The caller leaves out what
      * Hephaestus posted.
      */
     @Query("""
         SELECT c FROM PullRequestReviewComment c
-        LEFT JOIN FETCH c.author LEFT JOIN FETCH c.thread LEFT JOIN FETCH c.inReplyTo
+        LEFT JOIN FETCH c.author LEFT JOIN FETCH c.thread LEFT JOIN FETCH c.inReplyTo parent
+        LEFT JOIN FETCH parent.author
         WHERE c.pullRequest.id = :pullRequestId AND EXISTS (
             SELECT 1 FROM PullRequestReview r
             WHERE r.id = c.review.id AND r.providerId = c.providerId AND r.pullRequest.id = c.pullRequest.id
                 AND r.state NOT IN ('PENDING', 'UNKNOWN'))
-        ORDER BY c.createdAt, c.id
+        ORDER BY c.createdAt DESC NULLS FIRST, c.id DESC
         """)
     @WorkspaceAgnostic("Reads the shared mirror rows of one pull request that the caller resolved in its workspace")
-    List<PullRequestReviewComment> findSubmittedByPullRequestId(@Param("pullRequestId") long pullRequestId);
+    List<PullRequestReviewComment> findSubmittedByPullRequestId(
+            @Param("pullRequestId") long pullRequestId, Limit limit);
 }

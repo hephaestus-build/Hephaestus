@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -96,7 +97,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
             rows,
             Clock.fixed(NOW, ZoneOffset.UTC),
             new GitLabChanges(
-                    pulls, mock(GitLabStoredChange.class), discussions, linked, items, permissions, catalog, mapper));
+                    pulls, mock(StoredWorkReader.class), discussions, linked, items, permissions, catalog, mapper));
     private final GitLabSourceReader reader =
             new GitLabSourceReader(activity, items, new ChangeSections(items, mapper), mapper);
 

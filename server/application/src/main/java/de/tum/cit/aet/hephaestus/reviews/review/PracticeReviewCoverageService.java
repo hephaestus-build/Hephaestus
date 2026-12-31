@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.util.ArrayList;
@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -31,8 +30,7 @@ public class PracticeReviewCoverageService {
     static final int ESTIMATE_WINDOW_DAYS = 30;
     private final ReviewSettingsRepository settings;
     private final ReviewRepositorySelection targets;
-    private final RepositoryMonitorQuery monitorQuery;
-    private final RepositoryMonitorCommands monitorCommands;
+    private final RepositoryMonitors monitors;
     private final WorkItems items;
     private final MonitoredRepositoryQuery monitored;
     private final MembershipReviewSelection selections;
@@ -55,27 +53,28 @@ public class PracticeReviewCoverageService {
 
     public Map<String, List<String>> generatedPaths(ReviewWorkspace workspace) {
         var indexed = indexedByMonitor(workspace.id());
-        return monitorQuery.repositorySettings(workspace.id()).stream()
+        return monitors.ofWorkspace(workspace.id()).stream()
                 .filter(m -> indexed.containsKey(m.id()) && !m.generatedPaths().isEmpty())
                 .collect(Collectors.toUnmodifiableMap(
                         m -> Long.toString(Objects.requireNonNull(indexed.get(m.id()))),
-                        m -> List.copyOf(m.generatedPaths())));
+                        RepositoryMonitor::generatedPaths));
     }
 
     @Transactional
     public void patchGeneratedPaths(ReviewWorkspace workspace, Map<String, List<String>> requested) {
         var indexed = monitored.repositories(workspace.id());
-        var monitors = monitorQuery.repositorySettings(workspace.id()).stream()
-                .collect(Collectors.toMap(RepositoryMonitorQuery.RepositorySettings::id, Function.identity()));
+        var stored = monitors.ofWorkspace(workspace.id()).stream()
+                .map(RepositoryMonitor::id)
+                .collect(Collectors.toSet());
         var validated = new HashMap<Long, List<String>>();
         requested.forEach((key, patterns) -> {
             long itemId = positiveId(key);
             var repository = indexed.get(itemId);
-            if (repository == null || !monitors.containsKey(repository.monitorId()))
+            if (repository == null || !stored.contains(repository.monitorId()))
                 throw new InvalidReviewScopeException("Select a repository this workspace monitors.");
             validated.put(repository.monitorId(), GeneratedPaths.normalize(patterns));
         });
-        monitorCommands.patchGeneratedPaths(workspace.id(), validated);
+        monitors.patchGeneratedPaths(workspace.id(), validated);
     }
 
     public static long positiveId(String value) {
@@ -151,7 +150,7 @@ public class PracticeReviewCoverageService {
     }
 
     private PracticeReviewScopeSummaryDTO summary(ReviewWorkspace workspace, WorkspaceReviewScope scope, int volume) {
-        int monitored = monitorQuery.repositorySettings(workspace.id()).size();
+        int monitored = monitors.ofWorkspace(workspace.id()).size();
         // Every person the scope can hold, as the members list marks them. Their own settings are private.
         var selectable = selections.selectableAccountIds(workspace.id());
         return new PracticeReviewScopeSummaryDTO(

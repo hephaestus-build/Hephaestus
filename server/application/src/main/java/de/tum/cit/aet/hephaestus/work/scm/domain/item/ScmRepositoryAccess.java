@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.util.Collection;
@@ -20,38 +20,44 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ScmRepositoryAccess {
     private final ActiveConnections connections;
-    private final RepositoryRepository repositories;
+    private final StoredWorkReader stored;
     private final IdentityProviderLookup providers;
 
-    public WorkspaceConnectionRef authorize(long workspaceId, long connectionId, Repository repository) {
+    public WorkspaceConnectionRef authorize(long workspaceId, long connectionId, StoredRepository repository) {
         return authorize(workspaceId, connectionId, repository, provider(repository));
     }
 
-    Map<Long, IdentityProviderLookup.Provider> providersFor(Collection<Repository> rows) {
+    Map<Long, IdentityProviderLookup.Provider> providersFor(Collection<StoredRepository> rows) {
         return providers.requireByIds(
-                rows.stream().map(Repository::getProviderId).collect(Collectors.toSet()));
+                rows.stream().map(StoredRepository::providerId).collect(Collectors.toSet()));
     }
 
-    IdentityProviderLookup.Provider provider(Repository repository) {
+    IdentityProviderLookup.Provider provider(StoredRepository repository) {
         return providers
-                .findById(repository.getProviderId())
+                .findById(repository.providerId())
                 .orElseThrow(() -> unavailable("Repository provider is unavailable"));
     }
 
     WorkspaceConnectionRef authorize(
-            long workspaceId, long connectionId, Repository repository, IdentityProviderLookup.Provider provider) {
+            long workspaceId,
+            long connectionId,
+            StoredRepository repository,
+            IdentityProviderLookup.Provider provider) {
         var connection = connection(workspaceId, connectionId, repository, provider);
         return new WorkspaceConnectionRef(
                 connection.kind(), workspaceId, connection.providerAccountId(), connection.connectionId());
     }
 
     private ActiveConnection connection(
-            long workspaceId, long connectionId, Repository repository, IdentityProviderLookup.Provider provider) {
-        if (provider.id() != repository.getProviderId()) throw unavailable("Repository provider changed");
+            long workspaceId,
+            long connectionId,
+            StoredRepository repository,
+            IdentityProviderLookup.Provider provider) {
+        if (provider.id() != repository.providerId()) throw unavailable("Repository provider changed");
         var kind = IntegrationKind.of(provider.type());
         if (kind == null || kind.family() != IntegrationFamily.SCM)
             throw unavailable("Repository does not belong to an SCM provider");
-        if (!repositories.monitors(workspaceId, connectionId, repository.getId()))
+        if (!stored.monitors(workspaceId, connectionId, repository.id(), false))
             throw unavailable("Workspace does not monitor this repository identity");
         var connection = connections
                 .findActive(workspaceId, connectionId)
@@ -62,8 +68,8 @@ public class ScmRepositoryAccess {
         return connection;
     }
 
-    Repository require(long repositoryId) {
-        return repositories.findById(repositoryId).orElseThrow(ScmItemService::gone);
+    StoredRepository require(long repositoryId) {
+        return stored.repository(repositoryId).orElseThrow(ScmItemService::gone);
     }
 
     private static ItemCaptureException unavailable(String reason) {

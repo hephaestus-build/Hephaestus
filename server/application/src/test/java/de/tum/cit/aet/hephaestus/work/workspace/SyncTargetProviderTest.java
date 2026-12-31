@@ -99,7 +99,7 @@ class SyncTargetProviderTest extends BaseUnitTest {
         provider = provider(workspaceScopeFilter);
         ReflectionTestUtils.setField(provider, "entityManager", lockingMonitors());
         lenient()
-                .when(workspaceScopeFilter.mayMonitor(anyString(), any(), any(RepositoryToMonitor.class)))
+                .when(workspaceScopeFilter.mayMonitor(anyString(), any(), anyString(), anyLong()))
                 .thenReturn(true);
         lenient()
                 .when(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionId(anyLong(), anyLong()))

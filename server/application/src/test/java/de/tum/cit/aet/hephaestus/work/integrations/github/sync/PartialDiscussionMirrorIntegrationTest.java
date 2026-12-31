@@ -795,7 +795,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         message.put("createdAt", AT.toString());
         message.put("updatedAt", AT.toString());
         message.put("author", author);
-        message.put("authorAssociation", "CONTRIBUTOR");
         return message;
     }
 
@@ -824,7 +823,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
 
     private static Map<String, @Nullable Object> review(String body) {
         var review = message(base + 2, body, person());
-        review.remove("authorAssociation");
         review.put("state", "APPROVED");
         review.put("submittedAt", AT.toString());
         review.put("commit", Map.of("oid", "a".repeat(40)));

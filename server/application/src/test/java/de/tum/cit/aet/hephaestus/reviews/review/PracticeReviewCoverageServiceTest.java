@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.SharedToolRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -17,13 +18,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryRef;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositoryMonitorQueryAdapter;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceRepositoryMonitorsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
-import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,14 +36,12 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
     final MonitoredRepositoryQuery indexed = mock(MonitoredRepositoryQuery.class);
     final WorkItems items = mock(WorkItems.class);
     final ProductItemQuery productItems = mock(ProductItemQuery.class);
-    final RepositoryMonitorQueryAdapter monitorQuery = new RepositoryMonitorQueryAdapter(monitors);
     final ReviewSettingsRepository scope = mock(ReviewSettingsRepository.class);
     final ActingItems acting = mock(ActingItems.class);
     final PracticeReviewCoverageService service = new PracticeReviewCoverageService(
             scope,
             new ReviewRepositorySelection(targets),
-            monitorQuery,
-            new WorkspaceRepositoryMonitorsAdapter(monitors, mock(SyncedWorkspaces.class), mock()),
+            new RepositoryMonitors(List.of(new SharedToolRepositories(monitors, mock(), mock()))),
             items,
             indexed,
             mock(MembershipReviewSelection.class),
@@ -64,10 +61,8 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
     void shouldCountOnlyIndexedSelectionsWhenReviewScopeChangesFromAllToSelected() {
         when(scope.modes(1L))
                 .thenReturn(Optional.of(new ReviewSettingsRepository.Modes(ReviewScopeMode.ALL, ReviewScopeMode.ALL)));
-        var first = new RepositoryToMonitor();
-        first.setId(8L);
-        var second = new RepositoryToMonitor();
-        second.setId(9L);
+        var first = monitor(8L);
+        var second = monitor(9L);
         when(monitors.findByWorkspaceId(1L)).thenReturn(List.of(first, second));
         when(targets.findByWorkspaceId(1L))
                 .thenReturn(List.of(
@@ -161,9 +156,7 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
 
     @Test
     void generatedPathsHaveAReset() {
-        var monitor = new RepositoryToMonitor();
-        monitor.setId(8L);
-        monitor.setNameWithOwner("owner/repo");
+        var monitor = monitor(8L);
         when(indexed.repositories(1)).thenReturn(Map.of(2L, new MonitoredRepositoryRef(2, 8, "owner/repo")));
         monitor.setGeneratedPaths(List.of("dist/**"));
         when(monitors.findByWorkspaceId(1L)).thenReturn(List.of(monitor));
@@ -174,10 +167,7 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
 
     @Test
     void wildcardPatternsAreNormalizedBeforePersistence() {
-        var monitor = new RepositoryToMonitor();
-        monitor.setNativeId(1L);
-        monitor.setId(8L);
-        monitor.setNameWithOwner("owner/repo");
+        var monitor = monitor(8L);
         when(indexed.repositories(1)).thenReturn(Map.of(2L, new MonitoredRepositoryRef(2, 8, "owner/repo")));
         when(monitors.findByWorkspaceId(1L)).thenReturn(List.of(monitor));
         when(monitors.lockForGeneratedPaths(1L, Set.of(8L))).thenReturn(List.of(monitor));
@@ -244,5 +234,14 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
                                 List.of(new ReviewScopeRepositoryDTO("999999999999999999999999", List.of())),
                                 List.of())))
                 .isInstanceOf(InvalidReviewScopeException.class);
+    }
+
+    private RepositoryToMonitor monitor(long id) {
+        var monitor = new RepositoryToMonitor();
+        monitor.setId(id);
+        monitor.setWorkspaceId(1L);
+        monitor.setNativeId(id);
+        monitor.setNameWithOwner("owner/repo");
+        return monitor;
     }
 }

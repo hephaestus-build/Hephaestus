@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEntity;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
@@ -148,12 +147,9 @@ public class PullRequestReviewComment extends GitHubEntity {
         this.body = authoredTextErased ? null : body;
     }
 
-    /**
-     * The revision the comment was written against, or null when none is recorded. GitHub's original commit is the
-     * revision originally reviewed; GitLab's is the comparison base, so its current commit is the reviewed head.
-     */
-    public @Nullable String reviewedRevision(IntegrationKind kind) {
-        if (originalCommitId != null && !originalCommitId.isBlank() && IntegrationKind.GITHUB.equals(kind)) {
+    /** The revision that the comment was written on, or null when none is recorded. */
+    public @Nullable String reviewedRevision() {
+        if (originalCommitId != null && !originalCommitId.isBlank()) {
             return originalCommitId;
         }
         return commitId == null || commitId.isBlank() ? null : commitId;

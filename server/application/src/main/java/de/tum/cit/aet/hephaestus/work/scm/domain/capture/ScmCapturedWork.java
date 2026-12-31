@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -49,25 +48,23 @@ public record ScmCapturedWork(
                 reviewerUserId);
     }
 
-    /** The work, and the submitted review when the item is one, as the mirror stores them now. */
-    public static ScmCapturedWork of(Issue work, @Nullable PullRequestReview review) {
-        Repository repository = Objects.requireNonNull(work.getRepository());
-        PullRequest pull = work instanceof PullRequest p ? p : null;
+    /** The work as stored now, with the submitted review when the item is one. */
+    public static ScmCapturedWork of(StoredWork work, @Nullable StoredChange change, @Nullable StoredReview review) {
         return new ScmCapturedWork(
-                work.getId(),
-                repository.getId(),
-                work.getNumber(),
-                work.getHtmlUrl(),
-                repository.getNameWithOwner(),
-                work.getTitle(),
-                work.getBody(),
-                pull == null ? null : pull.getHeadRefOid(),
-                pull == null ? null : pull.getBaseRefOid(),
-                pull == null ? null : pull.getHeadRefName(),
-                pull == null ? null : pull.getBaseRefName(),
-                review == null ? null : review.getId(),
-                review == null || review.getAuthor() == null
+                work.id(),
+                work.repository().id(),
+                work.number(),
+                work.url(),
+                work.repository().path(),
+                Objects.requireNonNull(work.title(), "Stored SCM work has no title"),
+                work.body(),
+                change == null ? null : change.head(),
+                change == null ? null : change.base(),
+                change == null ? null : change.sourceBranch(),
+                change == null ? null : change.targetBranch(),
+                review == null ? null : review.id(),
+                review == null || review.author() == null
                         ? null
-                        : review.getAuthor().getId());
+                        : review.author().getId());
     }
 }

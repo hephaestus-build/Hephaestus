@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -116,15 +117,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     void preservesTheSubmittedRevisionWithoutDatingTheDismissal() {
         var submitted = Instant.parse("2026-01-02T03:04:05Z");
         var review = new GitHubActivity.Submitted(new ChangeDiscussion.Decision(
-                11,
-                "alice",
-                22,
-                submitted,
-                "b".repeat(40),
-                ChangeDiscussion.ReviewState.APPROVED,
-                true,
-                "Reviewed",
-                ALICE));
+                11, "alice", 22, submitted, "b".repeat(40), StoredReview.State.APPROVED, true, "Reviewed", ALICE));
         var snapshot = new GitHubActivity.Snapshot(
                 new GitHubActivity.Origin(1, 2, 3, "example/repo", "main"),
                 new ItemVersion("revision", null),
@@ -162,7 +155,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 null,
                 "This can return null.",
                 "thread-a",
-                ChangeDiscussion.ThreadState.RESOLVED,
+                ChangeDiscussion.Resolution.RESOLVED,
                 false,
                 new ChangeDiscussion.Position("src/A.java", head, null, 7, null, null),
                 null,

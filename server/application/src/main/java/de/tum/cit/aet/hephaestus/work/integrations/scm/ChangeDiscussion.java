@@ -13,6 +13,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredLineComment;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -38,71 +43,12 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ChangeDiscussion {
+    private final StoredWorkReader stored;
     private final DeliveredPullRequestCommentLookup deliveries;
     private final ItemIndexService index;
     private final ScmItemSourceAccess access;
     private final ScmCaptureConsent consent;
     private final ClasspathSourceCatalogRegistry catalog;
-
-    /**
-     * What a tool stores of the discussion of one change. Each list is oldest first. This class asks only for a list
-     * that the purpose permits, and applies every rule on what may be read.
-     */
-    public interface Stored {
-        long changeId();
-
-        /** Why the tool's copy of the discussion is not whole, or null if it is. */
-        @Nullable
-        String limitation();
-
-        List<StoredReview> reviews();
-
-        List<StoredLineComment> lineComments();
-
-        List<Words> comments();
-    }
-
-    /** @param erased whether an erasure removed the text */
-    public record Words(
-            long nativeId,
-            @Nullable User author,
-            @Nullable Instant at,
-            @Nullable Instant updatedAt,
-            @Nullable String body,
-            boolean erased) {}
-
-    /** @param id the source id of its item */
-    public record StoredReview(
-            long id, Words words, @Nullable String commit, ReviewState state, boolean dismissed) {}
-
-    /** @param answers the comment on the same change that it answers */
-    public record StoredLineComment(
-            Words words,
-            @Nullable String thread,
-            @Nullable ThreadState resolution,
-            @Nullable Boolean outdated,
-            @Nullable Position position,
-            @Nullable Long answers) {}
-
-    public enum ReviewState {
-        COMMENTED,
-        APPROVED,
-        CHANGES_REQUESTED,
-        PENDING,
-        DISMISSED,
-        UNKNOWN,
-    }
-
-    public enum ThreadState {
-        RESOLVED,
-        UNRESOLVED,
-    }
-
-    public enum Side {
-        LEFT,
-        RIGHT,
-        UNKNOWN,
-    }
 
     /**
      * The order of each list is the same in every server, because a reader hashes this record.
@@ -169,7 +115,7 @@ public class ChangeDiscussion {
             long authorId,
             Instant submittedAt,
             @Nullable String commitId,
-            ReviewState state,
+            StoredReview.State state,
             boolean dismissed,
             @Nullable String body,
             @JsonIgnore PersonIdentity writer) {}
@@ -179,20 +125,13 @@ public class ChangeDiscussion {
             String commit,
             @Nullable Integer startLine,
             @Nullable Integer line,
-            @Nullable Side startSide,
-            @Nullable Side side) {
-        /** Null for a comment that names no commit or no possible range of lines. */
-        public static @Nullable Position of(
-                String path,
-                @Nullable String commit,
-                @Nullable Integer start,
-                int line,
-                @Nullable Side startSide,
-                @Nullable Side side) {
-            if (commit == null || commit.isBlank()) return null;
-            if (line <= 0 || (start != null && (start <= 0 || start > line))) return null;
-            return new Position(path, commit, start, line, start == null ? null : startSide, side);
-        }
+            StoredLineComment.@Nullable Side startSide,
+            StoredLineComment.@Nullable Side side) {}
+
+    /** Whether the people of a thread closed it. */
+    public enum Resolution {
+        RESOLVED,
+        UNRESOLVED
     }
 
     public record Inline(
@@ -202,7 +141,7 @@ public class ChangeDiscussion {
             @Nullable Instant updatedAt,
             String body,
             @Nullable String thread,
-            @Nullable ThreadState resolution,
+            @Nullable Resolution resolution,
             @Nullable Boolean outdated,
             @Nullable Position position,
             @Nullable Long replyToFeedback,
@@ -210,20 +149,23 @@ public class ChangeDiscussion {
             implements Entry {}
 
     /** The caller has admitted {@code item} and its connection for this purpose. */
-    public Said read(ItemRef item, Stored stored, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
-        var posted = deliveries.findForPullRequest(item.workspaceId(), stored.changeId(), ScmItemEvents.PULL_REQUEST);
+    public Said read(
+            ItemRef item, StoredChange change, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
+        long changeId = change.work().id();
+        var posted = deliveries.findForPullRequest(item.workspaceId(), changeId, ScmItemEvents.PULL_REQUEST);
         Set<Long> related = new LinkedHashSet<>();
         List<Decision> decisions = new ArrayList<>();
         List<String> decisionGaps = new ArrayList<>();
         List<String> discussionGaps = new ArrayList<>();
         // The provider's own paging set this mark. Without it the mirror can hold a part and look whole.
-        var limitation = stored.limitation();
+        var limitation =
+                stored.discussion(changeId).map(StoredDiscussion::limitation).orElse(null);
         if (limitation != null) {
             decisionGaps.add(unread(provider, limitation));
             discussionGaps.add(unread(provider, limitation));
         }
         if (catalog.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) {
-            var recent = stored.reviews();
+            var recent = stored.reviewsOf(changeId);
             var admitted = admitted(
                     item,
                     ScmItemEvents.PULL_REQUEST_REVIEW,
@@ -232,9 +174,8 @@ public class ChangeDiscussion {
                     purpose);
             int leftOut = 0;
             int unchecked = 0;
-            for (var review : recent) {
-                if (posted.reviews().contains(review.words().nativeId())
-                        || ReviewCommand.matches(review.words().body())) continue;
+            for (var review : recent.reversed()) {
+                if (posted.reviews().contains(review.nativeId()) || ReviewCommand.matches(review.body())) continue;
                 var target = admitted.get(review.id());
                 Decision value = target == null ? null : decision(review, provider);
                 if (target != null && value != null) {
@@ -253,48 +194,51 @@ public class ChangeDiscussion {
         List<Comment> general = List.of();
         if (catalog.isSourceUsePermitted(PullRequestContentSource.COMMENTS, purpose)) {
             int leftOut = 0;
-            for (var comment : stored.lineComments()) {
-                var words = comment.words();
-                if (posted.inline().contains(words.nativeId()) || ReviewCommand.matches(words.body())) continue;
-                var at = words.at();
-                var body = words.body();
-                var author = words.author();
+            for (var comment : stored.lineComments(changeId, Integer.MAX_VALUE).reversed()) {
+                if (posted.inline().contains(comment.nativeId()) || ReviewCommand.matches(comment.body())) continue;
+                var at = comment.createdAt();
+                var body = comment.body();
+                var author = comment.author();
                 var writer = admit(author, provider);
-                if (at == null || body == null || words.erased() || author == null || writer == null) {
+                if (at == null || body == null || comment.authoredTextErased() || writer == null) {
                     leftOut++;
                     continue;
                 }
-                var answers = comment.answers();
+                var thread = comment.thread();
+                var parent = comment.parent();
+                Long reply = parent != null && posted.inlineFeedback().contains(parent.nativeId())
+                        ? parent.nativeId()
+                        : null;
                 discussion.add(new Inline(
-                        words.nativeId(),
+                        comment.nativeId(),
                         author.getLogin(),
                         at,
-                        words.updatedAt(),
+                        comment.updatedAt(),
                         body,
-                        comment.thread(),
-                        comment.resolution(),
+                        thread == null ? null : thread.key(),
+                        thread == null ? null : thread.resolved() ? Resolution.RESOLVED : Resolution.UNRESOLVED,
                         comment.outdated(),
-                        comment.position(),
-                        answers != null && posted.inlineFeedback().contains(answers) ? answers : null,
+                        position(comment),
+                        reply,
                         writer));
             }
             if (leftOut > 0) discussionGaps.add(withheld(leftOut, "line comment"));
             leftOut = 0;
-            List<Comment> readable = new ArrayList<>();
-            for (var words : stored.comments()) {
-                if (posted.general().contains(words.nativeId()) || ReviewCommand.matches(words.body())) continue;
-                var at = words.at();
-                var body = words.body();
-                var author = words.author();
+            List<Comment> messages = new ArrayList<>();
+            for (var comment : stored.messages(changeId).reversed()) {
+                if (posted.general().contains(comment.nativeId()) || ReviewCommand.matches(comment.body())) continue;
+                var at = comment.createdAt();
+                var body = comment.body();
+                var author = comment.author();
                 var writer = admit(author, provider);
-                if (at == null || body == null || words.erased() || author == null || writer == null) {
+                if (at == null || body == null || comment.authoredTextErased() || writer == null) {
                     leftOut++;
                     continue;
                 }
-                readable.add(new Comment(words.nativeId(), author.getLogin(), at, words.updatedAt(), body, writer));
+                messages.add(new Comment(comment.nativeId(), author.getLogin(), at, comment.updatedAt(), body, writer));
             }
             if (leftOut > 0) discussionGaps.add(withheld(leftOut, "comment"));
-            general = List.copyOf(readable);
+            general = List.copyOf(messages);
         }
         return new Said(decisions, discussion, general, new Gaps(decisionGaps, discussionGaps), List.copyOf(related));
     }
@@ -320,8 +264,8 @@ public class ChangeDiscussion {
 
     /** A review without words can be only the holder of line comments. Leaving it out loses no decision. */
     private static boolean decides(StoredReview review) {
-        var body = review.words().body();
-        return review.state() != ReviewState.COMMENTED || (body != null && !body.isBlank());
+        var body = review.body();
+        return review.state() != StoredReview.State.COMMENTED || (body != null && !body.isBlank());
     }
 
     /** The items of {@code sources} under {@code parent} that this purpose may read, on the owner's connection. */
@@ -352,33 +296,38 @@ public class ChangeDiscussion {
     /** Null for a review that may not be read. */
     public @Nullable Decision decision(StoredReview review, IdentityProviderLookup.Provider provider) {
         boolean keepsCommit = provider.type().submitsReviews();
-        var words = review.words();
-        var submitted = words.at();
+        var submitted = review.submittedAt();
         var commit = review.commit();
-        var author = words.author();
+        var author = review.author();
         var writer = admit(author, provider);
         if (submitted == null
                 || (keepsCommit && (commit == null || commit.isBlank()))
                 || author == null
-                || words.erased()
-                || review.state() == ReviewState.PENDING
-                || ReviewCommand.matches(words.body())
+                || review.authoredTextErased()
+                || review.state() == StoredReview.State.PENDING
+                || ReviewCommand.matches(review.body())
                 || writer == null) return null;
         return new Decision(
-                words.nativeId(),
+                review.nativeId(),
                 author.getLogin(),
                 author.getNativeId(),
                 submitted,
                 commit,
-                // An approval that changes in place is withdrawn there.
-                !keepsCommit && review.state() == ReviewState.DISMISSED ? ReviewState.APPROVED : review.state(),
-                review.dismissed() || review.state() == ReviewState.DISMISSED,
-                words.body(),
+                review.decision(),
+                review.dismissed() || review.state() == StoredReview.State.DISMISSED,
+                review.body(),
                 writer);
     }
 
     private @Nullable PersonIdentity admit(@Nullable User author, IdentityProviderLookup.Provider provider) {
         if (author == null || !consent.mayRead(author, provider)) return null;
         return new PersonIdentity(provider.id(), Long.toString(author.getNativeId()), null);
+    }
+
+    private static @Nullable Position position(StoredLineComment comment) {
+        var at = comment.position();
+        return at == null || comment.commit() == null
+                ? null
+                : new Position(comment.path(), comment.commit(), at.startLine(), at.line(), at.startSide(), at.side());
     }
 }

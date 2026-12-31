@@ -2,17 +2,14 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.mentor.together.Place;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.Objects;
@@ -28,22 +25,19 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 class EvidenceAdapter implements Evidence {
     private final ScmItemAccess items;
-    private final IssueRepository issues;
-    private final PullRequestRepository pullRequests;
-    private final PullRequestReviewRepository reviews;
-    private final RepositoryRepository repositories;
+    private final StoredWorkReader stored;
     private final IdentityProviderLookup providers;
     private final IntegrationManifestRegistry manifests;
 
     /** Work in a source-control repository that the workspace monitors now. */
-    private record Monitored(ItemRef item, Issue work, Repository repository, ScmManifest manifest, String serverUrl) {
+    private record Monitored(ItemRef item, StoredWork work, ScmManifest manifest, String serverUrl) {
         String subject() {
-            return manifest.subject(repository.getNameWithOwner(), item.kind(), work.getNumber());
+            return manifest.subject(work.repository().path(), item.kind(), work.number());
         }
 
         String target() {
-            return manifest.kind().path() + ":" + repository.getNativeId()
-                    + manifest.nativeNumber(item.kind(), work.getNumber());
+            return manifest.kind().path() + ":" + work.repository().nativeId()
+                    + manifest.nativeNumber(item.kind(), work.number());
         }
     }
 
@@ -67,7 +61,7 @@ class EvidenceAdapter implements Evidence {
                         found.manifest().kind().name(),
                         found.serverUrl(),
                         found.subject(),
-                        found.work().getNativeId(),
+                        Objects.requireNonNull(found.work().nativeId()),
                         baseVersion,
                         ScmVersion.parse(new ItemVersion(version, baseVersion))
                                 .map(ScmVersion.Parsed::head)
@@ -78,17 +72,17 @@ class EvidenceAdapter implements Evidence {
     public Optional<Work> work(long workspaceId, long itemId) {
         return monitored(workspaceId, itemId).map(found -> {
             var item = found.item();
-            var author = found.work().getAuthor();
+            var author = found.work().author();
             return new Work(
                     Objects.requireNonNull(item.connectionId()),
                     found.target(),
                     found.serverUrl(),
-                    found.repository().getNameWithOwner(),
+                    found.work().repository().path(),
                     item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
                             ? Objects.requireNonNull(item.parentId())
                             : item.itemId(),
                     author == null ? null : author.getId(),
-                    found.work().getCreatedAt());
+                    found.work().createdAt());
         });
     }
 
@@ -97,35 +91,34 @@ class EvidenceAdapter implements Evidence {
     }
 
     private Optional<Monitored> monitored(ItemRef item) {
-        var work = stored(item).filter(found -> found.getDeletedAt() == null).orElse(null);
-        var repository = work == null ? null : work.getRepository();
+        var work = stored(item).filter(found -> found.deletedAt() == null).orElse(null);
         Long connection = item.connectionId();
         if (work == null
-                || repository == null
                 || connection == null
-                || !repositories.isMonitoredOnConnection(item.workspaceId(), connection, repository.getId()))
-            return Optional.empty();
-        return providers.findById(repository.getProviderId()).flatMap(instance -> {
+                || !stored.monitors(
+                        item.workspaceId(), connection, work.repository().id(), true)) return Optional.empty();
+        return providers.findById(work.repository().providerId()).flatMap(instance -> {
             var provider = IntegrationKind.of(instance.type());
             if (provider == null || !provider.name().equals(item.sourceTool())) return Optional.empty();
             return ScmManifest.find(manifests, provider)
-                    .map(manifest -> new Monitored(item, work, repository, manifest, instance.serverUrl()));
+                    .map(manifest -> new Monitored(item, work, manifest, instance.serverUrl()));
         });
     }
 
-    private Optional<? extends Issue> stored(ItemRef item) {
+    private Optional<StoredWork> stored(ItemRef item) {
         Long sourceId = item.sourceId();
         if (sourceId == null) return Optional.empty();
         if (item.kind().equals(ScmItemEvents.ISSUE))
-            return issues.findByIdWithAuthorAndRepository(sourceId).filter(work -> !(work instanceof PullRequest));
+            return stored.issue(sourceId).map(StoredIssue::work);
         if (item.kind().equals(ScmItemEvents.PULL_REQUEST))
-            return pullRequests.findByIdWithAuthorAndRepository(sourceId);
+            return stored.change(sourceId).map(StoredChange::work);
         if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
             var parent = items.findParent(item, ScmItemEvents.PULL_REQUEST).orElse(null);
             if (parent == null) return Optional.empty();
-            return reviews.findById(sourceId)
-                    .map(PullRequestReview::getPullRequest)
-                    .filter(work -> Objects.equals(parent.sourceId(), work.getId()));
+            return stored.review(sourceId)
+                    .filter(review -> Objects.equals(parent.sourceId(), review.changeId()))
+                    .flatMap(review -> stored.change(review.changeId()))
+                    .map(StoredChange::work);
         }
         return Optional.empty();
     }

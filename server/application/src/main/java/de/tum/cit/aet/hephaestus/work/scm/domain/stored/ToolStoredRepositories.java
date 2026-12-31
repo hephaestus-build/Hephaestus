@@ -1,0 +1,16 @@
+package de.tum.cit.aet.hephaestus.work.scm.domain.stored;
+
+import java.util.Collection;
+import java.util.List;
+
+/** The repositories that one source-control tool stores, under the rules of {@link ToolStoredWork}. */
+public interface ToolStoredRepositories {
+    List<StoredRepository> repositories(Collection<Long> ids);
+
+    /**
+     * Whether the workspace monitors the repository through this connection.
+     *
+     * @param available whether the repository must also be available now, with a current proof of its readers
+     */
+    boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available);
+}

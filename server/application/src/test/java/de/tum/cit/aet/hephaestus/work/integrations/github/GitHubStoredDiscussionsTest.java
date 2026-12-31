@@ -4,13 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredLineComment;
 import org.junit.jupiter.api.Test;
 
-class GitHubStoredChangeTest extends BaseUnitTest {
+class GitHubStoredDiscussionsTest extends BaseUnitTest {
     @Test
     void keepsTheRangeAtTheReviewedRevisionAfterALineMoves() {
         var comment = new PullRequestReviewComment();
+        comment.setId(1L);
         comment.setNativeId(1L);
         comment.setPath("src/Example.java");
         comment.setCommitId("a".repeat(40));
@@ -22,17 +23,14 @@ class GitHubStoredChangeTest extends BaseUnitTest {
         comment.setStartSide(PullRequestReviewComment.Side.LEFT);
         comment.setSide(PullRequestReviewComment.Side.RIGHT);
         comment.setOutdated(true);
-        assertThat(GitHubStoredChange.lineComment(comment).position())
-                .isEqualTo(new ChangeDiscussion.Position(
-                        "src/Example.java",
-                        "b".repeat(40),
-                        9,
-                        12,
-                        ChangeDiscussion.Side.LEFT,
-                        ChangeDiscussion.Side.RIGHT));
+        var stored = GitHubStoredDiscussions.stored(comment);
+        assertThat(stored.commit()).isEqualTo("b".repeat(40));
+        assertThat(stored.position())
+                .isEqualTo(new StoredLineComment.Position(
+                        9, 12, StoredLineComment.Side.LEFT, StoredLineComment.Side.RIGHT));
         comment.setOriginalLine(0);
-        assertThat(GitHubStoredChange.lineComment(comment).position()).isNull();
+        assertThat(GitHubStoredDiscussions.stored(comment).position()).isNull();
         comment.setOriginalLine(8);
-        assertThat(GitHubStoredChange.lineComment(comment).position()).isNull();
+        assertThat(GitHubStoredDiscussions.stored(comment).position()).isNull();
     }
 }
