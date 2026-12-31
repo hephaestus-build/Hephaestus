@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleAns
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleAnswers.WorkspaceGitLabProjectDTO;
 import de.tum.cit.aet.hephaestus.work.people.ToolGroups.MemberQuery;
 import de.tum.cit.aet.hephaestus.work.people.VisibilityDTO;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -59,7 +59,7 @@ public class GitLabPeopleController {
     }
 
     @PatchMapping("/groups/{id}")
-    @RequireAtLeastWorkspaceAdmin
+    @RequireWorkspaceAdminMembership
     @AuditExempt(reason = "whether a group shows is a reporting view; the tool owns the group")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(

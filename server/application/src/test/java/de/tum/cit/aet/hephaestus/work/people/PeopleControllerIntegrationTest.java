@@ -771,6 +771,13 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(ids(read(TEAMS, as(reader)))).isEmpty();
         refused(members(team), as(reader), 404);
         assertThat(keys(read(TEAMS, admin), "$[?(@.hidden==true)].id")).containsExactly(id(team));
+        long account = accountId(reader);
+        Consumer<HttpHeaders> instanceAdmin = headers -> headers.setBearerAuth("mock-jwt-admin-" + account);
+        assertThat(ids(read(TEAMS, instanceAdmin)))
+                .as("an instance admin who is only a member here reads what a member reads")
+                .isEmpty();
+        refused(members(team), instanceAdmin, 404);
+        change(HttpMethod.PATCH, path, "{\"hidden\":false}", instanceAdmin, 403);
 
         for (int repeat = 0; repeat < 2; repeat++) change(HttpMethod.PATCH, path, "{\"hidden\":false}", admin, 204);
         assertThat(ids(read(TEAMS, as(reader)))).containsExactly(id(team));

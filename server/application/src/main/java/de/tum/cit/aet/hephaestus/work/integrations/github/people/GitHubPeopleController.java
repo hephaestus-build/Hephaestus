@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAns
 import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubTeamDTO;
 import de.tum.cit.aet.hephaestus.work.people.ToolGroups.MemberQuery;
 import de.tum.cit.aet.hephaestus.work.people.VisibilityDTO;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -81,7 +81,7 @@ public class GitHubPeopleController {
     }
 
     @PatchMapping("/teams/{id}")
-    @RequireAtLeastWorkspaceAdmin
+    @RequireWorkspaceAdminMembership
     @AuditExempt(reason = "whether a team shows is a reporting view; the tool owns the team")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(

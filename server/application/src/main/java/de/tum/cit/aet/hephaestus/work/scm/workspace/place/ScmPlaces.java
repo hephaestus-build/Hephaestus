@@ -154,11 +154,11 @@ public class ScmPlaces implements PlaceReader {
     }
 
     /**
-     * The groups of every tool as this reader may know them. An admin can show a hidden group again, so they also get
-     * the hidden ones.
+     * The groups of every tool as this reader may know them. An admin of the workspace can show a hidden group again, so
+     * they also get the hidden ones. An instance admin who is only a member here reads what a member reads.
      */
     private List<ToolPlaces.Group> groups(long workspaceId, long accountId, ScmReferences.Page page) {
-        return groups(workspaceId, accountId, authorization.isAdmin(), page);
+        return groups(workspaceId, accountId, authorization.isAdminWithoutElevation(), page);
     }
 
     private List<ToolPlaces.Group> groups(
