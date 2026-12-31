@@ -32,7 +32,7 @@ export interface Project {
 	mergeRequest: { id: string; number: number; head: string };
 	/** The people of the group, each with an ID and a user name. */
 	people: { id: string; username: string }[];
-	/** A group below it. GitLab says that everybody in `people` is a member. */
+	/** A group below it, which then holds the project. GitLab says that everybody in `people` is a member. */
 	team?: { id: string; path: string };
 }
 
@@ -280,13 +280,13 @@ class GitLab {
 		}
 	}
 
-	/** Those of `userIds` who are in the team at `path`. */
+	/** Those of `userIds` who are in the team at `path`: each is a direct member, and the group gets nobody from another one. */
 	#membersOf(path: unknown, userIds: readonly unknown[]): unknown {
 		const project = [...this.#projects.values()].find(({ team }) => team?.path === path);
 		return (
 			project?.team && {
 				id: `gid://gitlab/Group/${project.team.id}`,
-				groupMembers: {
+				direct: {
 					nodes: project.people
 						.map((person) => ({
 							user: graphQlUser(person),
@@ -294,6 +294,8 @@ class GitLab {
 						}))
 						.filter(({ user }) => userIds.includes(user.id)),
 				},
+				inherited: { nodes: [] },
+				invited: { nodes: [] },
 			}
 		);
 	}
@@ -311,20 +313,16 @@ class GitLab {
 						webUrl: `${STAND_IN}/${project.path}`,
 						visibility: "private",
 						archived: false,
-						group: { id: `gid://gitlab/Group/${project.id}`, fullPath: project.path.split("/")[0] },
+						group: graphQlGroup(
+							project.team ?? { id: project.id, path: project.path.split("/")[0] ?? "" },
+						),
 					}))
 					.filter(({ id }) => ids.includes(id)),
 			},
 			groups: {
 				nodes: projects
 					.flatMap(({ team }) => (team === undefined ? [] : [team]))
-					.map(({ id, path }) => ({
-						id: `gid://gitlab/Group/${id}`,
-						fullPath: path,
-						name: path.split("/")[1],
-						webUrl: `${STAND_IN}/${path}`,
-						visibility: "private",
-					}))
+					.map(graphQlGroup)
 					.filter(({ id }) => ids.includes(id)),
 			},
 			users: {
@@ -393,6 +391,14 @@ const graphQlNote = ({ id, body }: Note) => ({
 	discussion: { id: `gid://gitlab/Discussion/${id}` },
 	author: { id: `gid://gitlab/User/${ACCOUNT.id}` },
 	position: null,
+});
+
+const graphQlGroup = ({ id, path }: { id: string; path: string }) => ({
+	id: `gid://gitlab/Group/${id}`,
+	fullPath: path,
+	name: path.split("/").at(-1),
+	webUrl: `${STAND_IN}/${path}`,
+	visibility: "private",
 });
 
 const graphQlUser = ({ id, username }: Project["people"][number]) => ({
