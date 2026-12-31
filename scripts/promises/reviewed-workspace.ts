@@ -117,7 +117,12 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 			authMode: "BEARER",
 		},
 	);
-	await instanceAdmin.json("PATCH", `/admin/llm/models/${model}`, { operatedBy: "PROVIDER" });
+	// The server asks no model whose sizes it does not know.
+	await instanceAdmin.json("PATCH", `/admin/llm/models/${model}`, {
+		operatedBy: "PROVIDER",
+		contextWindow: 128_000,
+		maxOutputTokens: 8192,
+	});
 	for (const purpose of ["CONVERSATION", "PRACTICE_REVIEW"]) {
 		await owner.json("PUT", `${place}/model-assignments/${purpose}?dataHandlingTier=CLOUD`, {
 			instanceModelId: model,

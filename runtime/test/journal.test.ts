@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import type { Note } from "#src/contract/session.ts";
-import { Journal, type Turn } from "#src/session/journal.ts";
+import test, { mock } from "node:test";
+import type { Envelope, Note } from "#src/contract/session.ts";
+import { Journal, longest, steps, type Turn } from "#src/session/journal.ts";
 import { Memory } from "#src/session/memory.ts";
 import { opens } from "#src/session/readers.ts";
 import type { Readers } from "#src/together/forms.ts";
@@ -67,6 +67,47 @@ const fail = (journal: Journal, turn: Turn) => {
 	assert.ok(now);
 	journal.again(now, "No decision");
 };
+await test("the limits of a turn hold over its tries and over a stop of the process", () => {
+	mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T00:00:00Z") });
+	try {
+		const ended = (kv: SyncKvStorage) => {
+			const journal = new Journal(kv, "work:pr1", standing);
+			const { position = 0 } = journal.pending()[0] ?? {};
+			const goesOn = journal.step(position);
+			const acts = journal.rows<{ body: { reason?: string } }>("entry:");
+			return goesOn ? undefined : acts.at(-1)?.body.reason;
+		};
+		for (const { every, reason, count } of [
+			{ every: 1, reason: "The turn used too many steps.", count: steps },
+			{ every: longest / 10, reason: "The turn took too long.", count: 10 },
+		]) {
+			const kv = store();
+			const journal = new Journal(kv, "work:pr1", standing);
+			wake(journal);
+			const turn = journal.wake();
+			assert.ok(turn);
+			journal.begin(turn, { messages: [], items: [] });
+			for (let n = 1; n <= count; n += 1) {
+				// Each request sees a new journal over the same store, as after a stop of the process.
+				assert.equal(ended(kv), undefined, `step ${String(n)}`);
+				if (n === 3 || n === 7) {
+					fail(new Journal(kv, "work:pr1", standing), turn);
+				}
+				mock.timers.tick(every);
+			}
+			assert.equal(ended(kv), reason);
+			assert.equal(journal.pending().length, 0);
+			assert.deepEqual(
+				journal.owed().map(({ body }) => body),
+				[{ end: "limited" }],
+			);
+			// A model that was slow is asked again later. One that never decides waits for something new.
+			assert.equal(journal.unread, reason === "The turn took too long.");
+		}
+	} finally {
+		mock.timers.reset();
+	}
+});
 await test("a claimed account is the person, and an erasure that arrived first wins", () => {
 	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
 	const note = (id: string, about: string[], by = "session", readers: Readers = item) =>
@@ -112,13 +153,89 @@ await test("a turn that never decides ends after three tries and gives back what
 	journal.again({ ...turn, epoch: 2 }, "No decision");
 	assert.equal(journal.pending().length, 0);
 	assert.deepEqual(
-		journal.owed().map((debt) => [debt.op, debt.key]),
-		[["spoken", "token/free"]],
+		journal.owed().map(({ op, body }) => [op, "end" in body ? body.end : undefined]),
+		[
+			["spoken", undefined],
+			["ended", "failed"],
+		],
 		"what it read is not marked as read",
 	);
 	assert.equal(journal.unread, true, "the wake is not lost");
 	assert.equal(journal.wake(), undefined, "the next turn waits");
 	assert.ok(journal.wake(journal.retryAt), "and starts when its time comes");
+});
+await test("an answer that ends by its age loses the sentence of its link", () => {
+	const journal = new Journal(store(), "mentor:17/7", standing);
+	journal.post({
+		conversation: "main",
+		surface: { kind: "app" },
+		sender: "hephaestus",
+		nativeId: "reply:1",
+		revision: "1",
+		at: "2020-01-01T00:00:00Z",
+		text: "It hides an error.",
+		attachments: [],
+		links: [{ kind: "RESULT", id: "r1", text: "The retry" }],
+	});
+	assert.equal(journal.messages("main")[0]?.links?.length, 1);
+	journal.expire({ messages: "2021-01-01T00:00:00Z", copies: "2021-01-01T00:00:00Z" });
+	const [row] = journal.messages("main");
+	assert.equal(row?.deleted, true);
+	assert.equal(row.links, undefined);
+});
+await test("what rests on a message that ended by its age still goes when the message is erased", () => {
+	const surface = { kind: "tool", connection: "T", channel: "D7" } as const;
+	const now = "2026-01-02T00:00:00Z";
+	const owner = { source: "person", id: "7", at: now } as const;
+	const system = { source: "event", id: "e", at: now } as const;
+	const place = { surface, nativeId: "ts-1" };
+	const erasures: Pick<Envelope, "cause" | "body">[] = [
+		{ cause: owner, body: { kind: "edited", ...place, revision: "deleted", text: null } },
+		{ cause: owner, body: { kind: "mark", conversation: "main", message: "ts-1", op: "erase" } },
+		{ cause: system, body: { kind: "unsaid", ...place } },
+		{ cause: system, body: { kind: "forget", connection: "T" } },
+	];
+	for (const { cause, body } of erasures) {
+		const journal = new Journal(store(), "mentor:17/7", standing);
+		const said = (nativeId: string, sender: string, at: string, uses?: number[]) => {
+			const words = { nativeId, sender, at, text: `Words of ${nativeId}` };
+			journal.post(
+				{ conversation: "main", surface, revision: "1", attachments: [], ...words },
+				uses,
+			);
+			return journal.position;
+		};
+		const question = said("ts-1", "7", "2020-01-01T00:00:00Z");
+		// The next answer read only the first one, and that one goes by its age too.
+		const first = said("reply:1", "hephaestus", "2020-01-01T00:00:01Z", [question]);
+		said("reply:2", "hephaestus", "2022-01-01T00:00:00Z", [first]);
+		said("ts-9", "7", "2027-01-01T00:00:00Z");
+		journal.expire({ messages: "2021-01-01T00:00:00Z", copies: "2021-01-01T00:00:00Z" });
+		const words = () => journal.messages("main").flatMap(({ text }) => (text === "" ? [] : [text]));
+		assert.deepEqual(words(), ["Words of reply:2", "Words of ts-9"]);
+		journal.apply({ at: now, cause, body }, "erase");
+		assert.deepEqual(words(), ["Words of ts-9"], body.kind);
+	}
+});
+await test("a converted question that ended by its age is still found by its place in Slack", () => {
+	const kv = store();
+	const journal = new Journal(kv, "mentor:17/7", standing);
+	const row = (position: number, id: string, sender: string, at: string) => {
+		const name = `message:${String(position).padStart(16, "0")}`;
+		const words = { id, nativeId: id, sender, at, text: `Words of ${id}`, turnId: "turn" };
+		const place = { conversation: "main", surface: { kind: "app" }, revision: "1" };
+		kv.put(name, { ...words, ...place, position, imported: true, attachments: [] });
+	};
+	row(1, "question", "7", "2020-01-01T00:00:00Z");
+	row(2, "answer", "hephaestus", "2022-01-01T00:00:00Z");
+	kv.put("slack:question", "dm:T:D7:ts-1");
+	journal.expire({ messages: "2021-01-01T00:00:00Z", copies: "2021-01-01T00:00:00Z" });
+	assert.equal(journal.messages("main").at(-1)?.text, "Words of answer");
+	const at = "2026-01-02T00:00:00Z";
+	const body = { kind: "forget", connection: "T" } as const;
+	journal.apply({ at, cause: { source: "event", id: "e", at }, body }, "forget");
+	assert.deepEqual(journal.messages("main"), []);
+	assert.equal(kv.get("slack:question"), undefined);
 });
 await test("each failure in a row doubles the wait, and a decision ends it", () => {
 	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });

@@ -112,6 +112,26 @@ export const ChosenInTheTool = meta.story({
 	},
 });
 
+/** Two connections read one repository. Only one of them writes its reviews, and an admin can move that. */
+export const ReviewedElsewhere = meta.story({
+	args: {
+		noun: { one: "repository", many: "repositories" },
+		entries: [
+			entry("acme/api", {
+				reason: "Another connection reviews the work in this repository.",
+				can: ["act", "end"],
+			}),
+		],
+		onAct: fn(),
+	},
+	play: async ({ canvas, args }) => {
+		await userEvent.click(
+			canvas.getByRole("button", { name: "Review from this connection acme/api" }),
+		);
+		await expect(args.onAct).toHaveBeenCalled();
+	},
+});
+
 /** From eight entries on, a search narrows the list. */
 export const ManyEntries = meta.story({
 	args: {

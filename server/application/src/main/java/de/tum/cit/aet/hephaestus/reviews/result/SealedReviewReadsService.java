@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -53,13 +54,24 @@ public class SealedReviewReadsService implements SealedReviewReads {
         return item == null ? List.of() : readForBoard(workspaceId, boardId, item, reviewId);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<PreviousBoardReview> previousForBoard(long workspaceId, long boardId, UUID reviewId) {
+        var item = item(workspaceId, boardId);
+        if (item == null) return Optional.empty();
+        return results.findPreviousBoardReview(workspaceId, item, reviewId).flatMap(previous -> {
+            var rows = readForBoard(workspaceId, boardId, item, previous);
+            return rows.isEmpty() ? Optional.empty() : Optional.of(new PreviousBoardReview(previous, rows));
+        });
+    }
+
     private @Nullable Long item(long workspaceId, long boardId) {
         return items.findSource(workspaceId, ItemKind.CAPTURED_BOARD, boardId)
                 .map(ItemRef::itemId)
                 .orElse(null);
     }
 
-    /** The read of {@link #forBoard}. */
+    /** The read of {@link #forBoard} and of {@link #previousForBoard}. */
     private List<SealedBoardResult> readForBoard(long workspaceId, long boardId, long itemId, UUID reviewId) {
         var rows = results.findOfBoardReview(workspaceId, itemId, reviewId).stream()
                 .filter(Result::isAdmissibleProof)

@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.actions.action.InactiveWorkspace;
@@ -32,13 +31,11 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies.Removal;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.History;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.Matches;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackSendException;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
@@ -92,8 +89,7 @@ class SlackReplyRemovalTest extends BaseUnitTest {
                 .thenAnswer(invocation -> mapper.treeToValue(
                         invocation.<JsonNode>getArgument(0), ConversationSlackReplies.Payload.class));
         return new SlackMessageContent(
-                        mock(AgentActions.class),
-                        mock(FeedbackCopyLocations.class),
+                        mock(SlackNoticeContent.class),
                         beans.getBeanProvider(SlackMessageService.class),
                         replies,
                         mock(ConversationSlackMessages.class),
@@ -109,8 +105,6 @@ class SlackReplyRemovalTest extends BaseUnitTest {
                                 teams,
                                 erasures,
                                 meters),
-                        beans.getBeanProvider(SlackOnboardingService.class),
-                        mock(MessageTeams.class),
                         mock(SlackChannelActivation.class))
                 .adapter(SlackMessageAdapter.POST);
     }

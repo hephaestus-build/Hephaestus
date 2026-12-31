@@ -45,7 +45,8 @@ const GITHUB_JAVA = "server/application/src/main/java/**/github/**/*.java";
  */
 const USES = new Map<string, { field: RegExp; path?: RegExp; event?: RegExp }>([
 	["metadata", { field: /\brepository\(owner:/u }],
-	// Only the commit sync asks for this. The check runs are also read through a commit, without this permission.
+	// The commit sync asks for this field. A review needs the permission too: `GitRepositoryManager` fetches the
+	// repository with the token of the App, and a fetch is no API call that this test can see.
 	["contents", { field: /\bassociatedPullRequests\b/u }],
 	["pull_requests", { field: /\baddPullRequestReview\(/u }],
 	["issues", { field: /\baddComment\(/u }],

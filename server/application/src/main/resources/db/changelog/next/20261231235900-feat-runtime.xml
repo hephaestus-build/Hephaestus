@@ -7,9 +7,6 @@ SET LOCAL row_security = off;
 DO $$
 DECLARE
     blocked text;
-    written bigint;
-    changed bigint;
-    unchanged bigint;
 BEGIN
     WITH gone_review AS (
         SELECT id FROM public.review WHERE kind = 'SCAN' OR item_kind IN ('scm.repository', 'scm.file')
@@ -45,19 +42,9 @@ BEGIN
     IF blocked IS NOT NULL THEN
         RAISE EXCEPTION 'The upgrade cannot remove the repository reviews, because other data needs them (%). It deleted nothing. Restore the verified database backup from before the upgrade, start the previous release and report these counts.', blocked;
     END IF;
-
-    SELECT count(*) FILTER (WHERE p.catalog_slug IS NULL),
-           count(*) FILTER (WHERE p.catalog_slug IS NOT NULL AND p.catalog_base -> 'definition' IS DISTINCT FROM v.definition),
-           count(*) FILTER (WHERE p.catalog_slug IS NOT NULL AND p.catalog_base -> 'definition' IS NOT DISTINCT FROM v.definition)
-      INTO written, changed, unchanged
-    FROM public.practice p LEFT JOIN public.practice_version v ON v.id = p.current_version_id
-    WHERE p.kind IN ('scm.repository', 'scm.file');
-    IF written + changed + unchanged > 0 THEN
-        RAISE WARNING 'The upgrade deletes the practices that review only repositories or files: %. Written by an admin: %. From the catalog and changed later: %. From the catalog and unchanged: %.',
-            written + changed + unchanged, written, changed, unchanged;
-    END IF;
 END $$;
 ]]></sql>
+        <customChange class="de.tum.cit.aet.hephaestus.platform.persistence.RepositoryPracticeRemovalCounts"/>
         <rollback>SELECT 1;</rollback>
     </changeSet>
     <changeSet id="1798604671463-1" author="hephaestus">
@@ -2825,6 +2812,253 @@ CREATE TABLE public.session_person (
     PRIMARY KEY (workspace_id, session, subject)
 );
 CREATE INDEX idx_session_person_subject ON public.session_person(workspace_id, subject);
+
+-- The work of a workspace binds it. Without the binding nobody sees a row or writes one.
+DO $$
+DECLARE owned text;
+BEGIN
+    FOREACH owned IN ARRAY ARRAY['item_news_head', 'item_news', 'feedback_plan_problem', 'feedback_plan', 'send_intent',
+        'feedback_plan_advice', 'send_pass', 'feedback_plan_ended_session', 'person_quiet', 'session_item_read',
+        'session_person'] LOOP
+        EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', owned);
+        EXECUTE format('CREATE POLICY %I ON public.%I TO hephaestus_app'
+            ' USING (workspace_id = public.current_owner_workspace())'
+            ' WITH CHECK (workspace_id = public.current_owner_workspace())', owned || '_owner', owned);
+    END LOOP;
+END $$;
+
+-- Whether the plan key, the news or the ground x names one of these people.
+CREATE FUNCTION public.plan_text_names(x text, people text[]) RETURNS boolean
+    LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+    SELECT split_part(x, '|', 2) = ANY(people)
+        OR split_part(x, ':', 1) IN ('briefing', 'advice') AND substr(x, strpos(x, ':') + 1) = ANY(people)
+$$;
+REVOKE ALL ON FUNCTION public.plan_text_names(text, text[]) FROM PUBLIC;
+
+-- The rows of one table that name the bound account, in every workspace. A plan names a person by the account ID, or by
+-- tool: and that ID while they cannot sign in. It names their Mentor by its address.
+CREATE FUNCTION public.person_plan_rows(p_table text) RETURNS SETOF jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    account bigint := public.current_owner_account();
+    people text[] := ARRAY[account::text, 'tool:' || account];
+BEGIN
+    IF account IS NULL THEN
+        RAISE EXCEPTION 'person_plan_rows: no account is bound' USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+    CASE p_table
+    WHEN 'feedback_plan' THEN
+        RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan t WHERE t.person = ANY(people);
+    WHEN 'send_intent' THEN
+        RETURN QUERY SELECT to_jsonb(t) FROM public.send_intent t
+            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || account
+                OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people));
+    WHEN 'item_news' THEN
+        RETURN QUERY SELECT to_jsonb(t) FROM public.item_news t
+            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || account
+                OR t.news_id = 'ended:mentor:' || t.workspace_id || '/' || account
+                OR starts_with(t.what, account || ' wants quiet ')
+                OR split_part(t.news_id, '|', 2) = ANY(people)
+                OR EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people));
+    WHEN 'feedback_plan_advice' THEN
+        RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan_advice t WHERE t.account_id = account;
+    WHEN 'person_quiet' THEN
+        RETURN QUERY SELECT to_jsonb(t) FROM public.person_quiet t WHERE t.account_id = account;
+    WHEN 'send_pass' THEN
+        RETURN QUERY SELECT to_jsonb(t) FROM public.send_pass t
+            WHERE t.sender = 'mentor:' || t.workspace_id || '/' || account;
+    WHEN 'session_item_read' THEN
+        RETURN QUERY SELECT to_jsonb(t) FROM public.session_item_read t
+            WHERE t.session = 'mentor:' || t.workspace_id || '/' || account;
+    WHEN 'feedback_plan_ended_session' THEN
+        RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan_ended_session t
+            WHERE t.session = 'mentor:' || t.workspace_id || '/' || account;
+    WHEN 'session_person' THEN
+        RETURN QUERY SELECT to_jsonb(t) FROM public.session_person t
+            WHERE t.subject = ANY(people) OR t.session = 'mentor:' || t.workspace_id || '/' || account;
+    ELSE
+        RAISE EXCEPTION 'person_plan_rows: unknown table' USING ERRCODE = 'invalid_parameter_value';
+    END CASE;
+END $$;
+REVOKE ALL ON FUNCTION public.person_plan_rows(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.person_plan_rows(text) TO hephaestus_app;
+
+-- Takes the bound account out of one table and returns the rows as they were. A row that also names others stays
+-- without the person.
+CREATE FUNCTION public.erase_person_plan_rows(p_table text) RETURNS SETOF jsonb
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    account bigint := public.current_owner_account();
+    people text[] := ARRAY[account::text, 'tool:' || account];
+BEGIN
+    IF account IS NULL THEN
+        RAISE EXCEPTION 'erase_person_plan_rows: no account is bound' USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+    -- A step of a plan reads these rows and writes them back whole, so its lock comes first, in the order of the items.
+    IF p_table IN ('feedback_plan', 'send_intent', 'item_news') THEN
+        PERFORM FROM public.item_news_head h
+            WHERE h.item_id IN (SELECT (r ->> 'item_id')::bigint FROM public.person_plan_rows(p_table) r)
+            ORDER BY h.item_id FOR UPDATE;
+    END IF;
+    CASE p_table
+    WHEN 'feedback_plan' THEN
+        RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
+        -- A problem that only the person was to be told goes with its entries.
+        DELETE FROM public.feedback_plan_problem p
+            WHERE EXISTS (SELECT FROM public.feedback_plan t
+                    WHERE t.item_id = p.item_id AND t.problem_id = p.problem_id AND t.person = ANY(people))
+                AND NOT EXISTS (SELECT FROM public.feedback_plan t
+                    WHERE t.item_id = p.item_id AND t.problem_id = p.problem_id AND t.person <> ALL(people));
+        DELETE FROM public.feedback_plan t WHERE t.person = ANY(people);
+    WHEN 'send_intent' THEN
+        RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
+        -- A send that only told the person goes. One that also told others keeps them.
+        DELETE FROM public.send_intent t
+            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || account
+                OR (cardinality(t.covers) > 0
+                    AND NOT EXISTS (SELECT FROM unnest(t.covers) x WHERE NOT public.plan_text_names(x, people)));
+        UPDATE public.send_intent t SET
+                covers = ARRAY(SELECT x FROM unnest(t.covers) WITH ORDINALITY one(x, place)
+                    WHERE NOT public.plan_text_names(x, people) ORDER BY place),
+                depends_on = ARRAY(SELECT x FROM unnest(t.depends_on) WITH ORDINALITY one(x, place)
+                    WHERE NOT public.plan_text_names(x, people) ORDER BY place)
+            WHERE EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people));
+    WHEN 'item_news' THEN
+        RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
+        -- News that is only about the person. Other news can name somebody else too, and keeps that.
+        DELETE FROM public.item_news t
+            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || account
+                OR t.news_id = 'ended:mentor:' || t.workspace_id || '/' || account
+                OR starts_with(t.what, account || ' wants quiet ')
+                OR split_part(t.news_id, '|', 2) = ANY(people);
+        UPDATE public.item_news t SET touches = ARRAY(SELECT x FROM unnest(t.touches) WITH ORDINALITY one(x, place)
+                    WHERE NOT public.plan_text_names(x, people) ORDER BY place)
+            WHERE EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people));
+    WHEN 'feedback_plan_advice' THEN
+        RETURN QUERY DELETE FROM public.feedback_plan_advice t WHERE t.account_id = account RETURNING to_jsonb(t);
+    WHEN 'person_quiet' THEN
+        RETURN QUERY DELETE FROM public.person_quiet t WHERE t.account_id = account RETURNING to_jsonb(t);
+    WHEN 'send_pass' THEN
+        RETURN QUERY DELETE FROM public.send_pass t
+            WHERE t.sender = 'mentor:' || t.workspace_id || '/' || account RETURNING to_jsonb(t);
+    WHEN 'session_item_read' THEN
+        RETURN QUERY DELETE FROM public.session_item_read t
+            WHERE t.session = 'mentor:' || t.workspace_id || '/' || account RETURNING to_jsonb(t);
+    WHEN 'feedback_plan_ended_session' THEN
+        RETURN QUERY DELETE FROM public.feedback_plan_ended_session t
+            WHERE t.session = 'mentor:' || t.workspace_id || '/' || account RETURNING to_jsonb(t);
+    WHEN 'session_person' THEN
+        RETURN QUERY DELETE FROM public.session_person t
+            WHERE t.subject = ANY(people) OR t.session = 'mentor:' || t.workspace_id || '/' || account
+            RETURNING to_jsonb(t);
+    ELSE
+        RAISE EXCEPTION 'erase_person_plan_rows: unknown table' USING ERRCODE = 'invalid_parameter_value';
+    END CASE;
+END $$;
+REVOKE ALL ON FUNCTION public.erase_person_plan_rows(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.erase_person_plan_rows(text) TO hephaestus_app;
+
+-- Gives the rows of an account that nobody could sign in to, to the person who claims it, in every workspace. The two
+-- accounts are the same when the person takes over the account itself. Each text that has the name changes with it. It
+-- returns the former rows of session_person: the caller tells each of these sessions who the person is now.
+CREATE FUNCTION public.claim_person_plan_rows(p_unclaimed bigint, p_claimed bigint) RETURNS SETOF public.session_person
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    before text := 'tool:' || p_unclaimed;
+    now_named text := p_claimed::text;
+    items bigint[];
+BEGIN
+    IF p_unclaimed IS NULL OR p_claimed IS NULL THEN
+        RAISE EXCEPTION 'claim_person_plan_rows: unknown request' USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    IF p_unclaimed = p_claimed THEN
+        IF NOT EXISTS (SELECT FROM public.account a WHERE a.id = p_claimed AND a.status = 'ACTIVE') THEN
+            RAISE EXCEPTION 'claim_person_plan_rows: the account is not claimed'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+    ELSIF NOT EXISTS (SELECT FROM lifecycle_private.sweep_key k
+        WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
+            concat_ws(':', 'person_row_sweep', 'ACCOUNT_ABSORB', p_unclaimed, p_claimed,
+                      pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
+            'UTF8'))), 'hex'), 'UTF8'))
+            = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))) THEN
+        RAISE EXCEPTION 'claim_person_plan_rows: lifecycle admission required'
+            USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+
+    RETURN QUERY WITH taken AS (
+        DELETE FROM public.session_person s WHERE s.subject = before RETURNING s.*
+    ), given AS (
+        INSERT INTO public.session_person(workspace_id, session, subject)
+        SELECT t.workspace_id, t.session, now_named FROM taken t
+        ON CONFLICT DO NOTHING
+    ) SELECT t.* FROM taken t;
+
+    -- Every step of a plan takes this lock first, and writes back what it read under it. A send and a piece of news can
+    -- name the account after its entry is gone.
+    items := ARRAY(
+        SELECT e.item_id FROM public.feedback_plan e WHERE e.person = before
+        UNION SELECT i.item_id FROM public.send_intent i
+            WHERE EXISTS (SELECT FROM unnest(i.covers || i.depends_on) x WHERE public.plan_text_names(x, ARRAY[before]))
+        UNION SELECT n.item_id FROM public.item_news n
+            WHERE split_part(n.news_id, '|', 2) = before
+                OR EXISTS (SELECT FROM unnest(n.touches) x WHERE public.plan_text_names(x, ARRAY[before])));
+    PERFORM FROM public.item_news_head h WHERE h.item_id = ANY(items) ORDER BY h.item_id FOR UPDATE;
+    UPDATE public.send_intent i SET
+            covers = ARRAY(SELECT replace(x, '|' || before || '|', '|' || now_named || '|')
+                FROM unnest(i.covers) WITH ORDINALITY one(x, place) GROUP BY 1 ORDER BY min(place)),
+            depends_on = ARRAY(SELECT CASE WHEN x IN ('briefing:' || before, 'advice:' || before)
+                    THEN split_part(x, ':', 1) || ':' || now_named
+                    ELSE replace(x, '|' || before || '|', '|' || now_named || '|') END
+                FROM unnest(i.depends_on) WITH ORDINALITY one(x, place) GROUP BY 1 ORDER BY min(place))
+        WHERE i.item_id = ANY(items);
+    UPDATE public.item_news n SET
+            news_id = replace(n.news_id, '|' || before || '|', '|' || now_named || '|'),
+            touches = ARRAY(SELECT CASE WHEN x IN ('briefing:' || before, 'advice:' || before)
+                    THEN split_part(x, ':', 1) || ':' || now_named
+                    ELSE replace(x, '|' || before || '|', '|' || now_named || '|') END
+                FROM unnest(n.touches) WITH ORDINALITY one(x, place) GROUP BY 1 ORDER BY min(place))
+        WHERE n.item_id = ANY(items);
+    -- The person can have an entry for the same problem and place already. The one that is told further stays, so nothing
+    -- is told twice, and the person's own one stays when both are equal. Each send keeps its own receipt.
+    UPDATE public.feedback_plan own SET owes = own.owes OR e.owes, took_back = own.took_back AND e.took_back
+        FROM public.feedback_plan e
+        WHERE e.person = before AND own.person = now_named AND e.state = 'SAID' AND own.state = 'SAID'
+            AND (own.item_id, own.problem_id, own.place) = (e.item_id, e.problem_id, e.place);
+    WITH pair AS (
+        SELECT e.item_id, e.problem_id, e.place, told.person AS further
+        FROM public.feedback_plan e
+        JOIN public.feedback_plan own ON own.person = now_named
+            AND (own.item_id, own.problem_id, own.place) = (e.item_id, e.problem_id, e.place)
+        CROSS JOIN LATERAL (
+            SELECT one.person FROM (VALUES (own.person, own.state, own.unsure, 0), (e.person, e.state, e.unsure, 1))
+                one(person, state, unsure, place)
+            ORDER BY CASE one.state WHEN 'SAID' THEN 3 WHEN 'SAYING' THEN 1 + one.unsure::int ELSE 0 END DESC, one.place
+            LIMIT 1) told
+        WHERE e.person = before
+    )
+    DELETE FROM public.feedback_plan gone USING pair p
+        WHERE (gone.item_id, gone.problem_id, gone.place) = (p.item_id, p.problem_id, p.place)
+            AND gone.person IN (before, now_named) AND gone.person <> p.further;
+    UPDATE public.feedback_plan e SET person = now_named, account_id = p_claimed WHERE e.person = before;
+    -- One voice for one point: what is told on the work now is not told in private too.
+    UPDATE public.feedback_plan own SET state = 'CLOSED', elsewhere = true, reason = 'told on the work'
+        WHERE own.item_id = ANY(items) AND own.person = now_named AND own.place = 'PRIVATE' AND own.state = 'PLANNED'
+            AND EXISTS (SELECT FROM public.feedback_plan work
+                WHERE (work.item_id, work.problem_id, work.person, work.place)
+                        = (own.item_id, own.problem_id, own.person, 'WORK')
+                    AND work.state IN ('SAYING', 'SAID'));
+END $$;
+REVOKE ALL ON FUNCTION public.claim_person_plan_rows(bigint, bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.claim_person_plan_rows(bigint, bigint) TO hephaestus_app;
+
+-- The clock needs only the workspaces where a quiet time is over. It then ends each as that workspace.
+CREATE FUNCTION public.workspaces_with_quiet_over(p_now timestamp with time zone) RETURNS SETOF bigint
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT DISTINCT q.workspace_id FROM public.person_quiet q WHERE q.quiet_until <= p_now
+$$;
+REVOKE ALL ON FUNCTION public.workspaces_with_quiet_over(timestamp with time zone) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.workspaces_with_quiet_over(timestamp with time zone) TO hephaestus_app;
 ]]></sql>
         <rollback>
             <stop>These tables hold which feedback was already sent. Without them, Hephaestus can send it again. Restore the verified database backup from before the upgrade.</stop>

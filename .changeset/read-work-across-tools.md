@@ -2,7 +2,7 @@
 "hephaestus": minor
 ---
 
-Open **Work** to see activity from the tools you use together. You can filter by tool, GitHub team or GitLab group.
+Open **Work** to see the work of all your tools together.
 Open an item to see its source, its revision when available, and related work you can read.
 On a pull request or merge request, you can read review discussions with the changes they refer to.
 On a GitLab merge request, you can open the pipeline and see the jobs, stages and test results that GitLab shared.

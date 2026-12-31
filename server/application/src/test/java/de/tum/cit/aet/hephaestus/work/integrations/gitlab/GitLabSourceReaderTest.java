@@ -158,6 +158,16 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var proof = reader.authorize(ACCESS, ITEM, version.value()).orElseThrow();
         assertThat(proof.accounts()).containsExactly(10L);
         assertThat(proof.expiresAt()).isEqualTo(NOW.plusSeconds(5));
+        // In-house limits the model, and no choice limits nothing. Neither withholds the evidence.
+        var inHouse = new People.AccountView(10, Account.Status.ACTIVE, "Sam", AiChoice.IN_HOUSE_ONLY, NOW, true);
+        var undecided = new People.AccountView(10, Account.Status.ACTIVE, "Sam", null, null, true);
+        for (var author : List.of(inHouse, undecided)) {
+            when(people.find(10)).thenReturn(Optional.of(author));
+            when(people.findAll(Set.of(10L))).thenReturn(Map.of(10L, author));
+            assertThat(reader.authorize(ACCESS, ITEM, version.value())).isPresent();
+        }
+        when(people.find(10)).thenReturn(Optional.of(sam));
+        when(people.findAll(Set.of(10L))).thenReturn(Map.of(10L, sam));
         var pinned = new ItemSnapshot(
                 ITEM,
                 version,
@@ -185,7 +195,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         when(facts.getHeadRefOid()).thenReturn("c".repeat(40));
         assertThat(reader.read(ACCESS, pinned)).isEmpty();
         var calibration = new Access(1, 6, "calibration", "case", 1, "OPERATIONAL");
-        when(permissions.permits(ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+        when(permissions.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(true);
         var original = reader.authorize(calibration, ITEM, version.value()).orElseThrow();
         connect(HOST, 5, 2);
@@ -207,7 +217,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var grant = Optional.of(new RepositoryReadAccess.Grant(NOW.plusSeconds(5), "grant"));
         when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES))).thenReturn(grant);
         when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES, Feature.FILES))).thenReturn(grant);
-        when(permissions.permits(ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+        when(permissions.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(true);
         when(catalog.isSourceUsePermitted(any(), eq(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)))
                 .thenReturn(true);

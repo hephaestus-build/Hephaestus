@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects.ForgetLooks;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects.ForgetMessage;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects.ForgetTool;
 import java.time.Clock;
 import java.time.Instant;
@@ -92,6 +93,35 @@ class ToolDisconnectsTest {
         events.forEach(event -> disconnects.forget((ForgetLooks) event));
         String body = " {\"kind\":\"uncopy\",\"from\":\"" + from + "\",\"to\":\"" + to + "\"}";
         assertThat(told).hasSize(4).containsOnly("session:mentor:11/7" + body, "session:work:4" + body);
+    }
+
+    @Test
+    void shouldTellEachMentorOfADeletedMessageAndTheRecordedEndOfAConnection() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        when(sessions.findMentors(11)).thenReturn(List.of("mentor:11/7", "mentor:11/8"));
+        var told = new ArrayList<String>();
+        when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
+                .thenAnswer(call -> {
+                    JsonNode envelope = call.getArgument(5);
+                    told.add(call.getArgument(2) + " " + envelope.required("at").asString() + " "
+                            + envelope.required("body"));
+                    return json.readTree("{\"ok\":true,\"value\":{\"position\":1}}");
+                });
+        var recorded = Instant.parse("2026-01-01T00:00:00Z");
+        disconnects.forgetMessage(11, "T", "D7", "1767225600.000001", recorded);
+        disconnects.forgetTool(11, "T", recorded);
+        disconnects.forget((ForgetMessage) events.getFirst());
+        disconnects.forget((ForgetTool) events.getLast());
+        String message = " 2026-01-01T00:00:00Z {\"kind\":\"unsaid\",\"nativeId\":\"1767225600.000001\",\"surface\":"
+                + "{\"kind\":\"tool\",\"connection\":\"T\",\"channel\":\"D7\"}}";
+        String tool = " 2026-01-01T00:00:00Z {\"kind\":\"forget\",\"connection\":\"T\"}";
+        assertThat(told)
+                .containsExactly(
+                        "session:mentor:11/7" + message,
+                        "session:mentor:11/8" + message,
+                        "session:mentor:11/7" + tool,
+                        "session:mentor:11/8" + tool);
     }
 
     @Test

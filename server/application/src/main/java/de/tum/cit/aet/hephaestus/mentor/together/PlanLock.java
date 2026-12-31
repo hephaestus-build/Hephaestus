@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.together;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.together.Answer.Reason;
 import de.tum.cit.aet.hephaestus.mentor.together.Answer.Refused;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import java.time.Clock;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -29,6 +31,8 @@ class PlanLock {
     static final String MENTOR_ENDED = "the Mentor ended";
     static final String COMPLETED_REVIEW = "completed review";
 
+    private final OwnerScope owners;
+    private final WorkItems items;
     private final ItemNumberRepository numbers;
     private final ItemNewsRepository newsRows;
     private final PlanProblemRepository problemRows;
@@ -39,12 +43,24 @@ class PlanLock {
     private final Clock clock;
     private final ApplicationEventPublisher events;
 
+    /** The rows of a plan open only to a transaction of their workspace. Without it a read finds nothing. */
+    void bind(long workspaceId) {
+        owners.keepWorkspaceJob(workspaceId);
+    }
+
     /** Take the lock and read the plan. The caller holds the transaction, and the lock ends with it. */
     Step lock(long workspaceId, long itemId) {
+        bind(workspaceId);
+        return new Step(numbers.lock(workspaceId, itemId).orElseGet(() -> start(workspaceId, itemId)));
+    }
+
+    /** The first step on an item. Two first steps at the same time make one number, and the second waits for the first. */
+    private ItemNumber start(long workspaceId, long itemId) {
+        if (items.kinds(workspaceId, Set.of(itemId)).isEmpty()) {
+            throw new IllegalArgumentException("The workspace has no such item.");
+        }
         numbers.start(workspaceId, itemId);
-        ItemNumber head = numbers.lock(workspaceId, itemId)
-                .orElseThrow(() -> new IllegalArgumentException("The workspace has no such item."));
-        return new Step(head);
+        return numbers.lock(workspaceId, itemId).orElseThrow();
     }
 
     /** The news that a session has not read. Its own news is not news to it. */

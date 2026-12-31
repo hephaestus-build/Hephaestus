@@ -65,15 +65,19 @@ function authenticate(
 	}
 	return auth.data;
 }
-/** Only a text run has the scope of the instance. A control can name a run whose start is still in transit. */
+/**
+ * The system asks for a text run. Only such a run has the scope of the instance. A control can name a run whose start is
+ * still in transit.
+ */
 function scoped(
 	data: z.infer<typeof runEvent | typeof control | typeof start>,
-	{ workspace, principal }: z.infer<typeof identity>,
+	{ workspace, principal, audience }: z.infer<typeof identity>,
 ) {
+	const text = "mode" in data && data.mode === "text";
 	if (workspace !== "instance") {
-		return !("mode" in data) || data.mode !== "text";
+		return !text || (principal === "system" && audience === "OPERATIONAL");
 	}
-	return principal === "system" && ("op" in data || ("mode" in data && data.mode === "text"));
+	return principal === "system" && ("op" in data || text);
 }
 async function authorized(r: Request, env: Env) {
 	if (!env.TOKEN || env.TOKEN.length < 32) {

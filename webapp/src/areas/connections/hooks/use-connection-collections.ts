@@ -9,11 +9,12 @@ import {
 	listConnectionCollectionsOptions,
 	updateConnectionCollectionMutation,
 } from "@/api/@tanstack/react-query.gen";
+import { removedWork } from "@/areas/connections/lib/removed-work";
 import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
-import { useWorkspaceTools, workTypeOf } from "@/lib/workspace-tools";
+import { useWorkspaceTools } from "@/lib/workspace-tools";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -155,10 +156,7 @@ export function useConnectionCollections({
 			: panelState(detail, ({ ending: { keeps, removes } }) => ({
 					status: "ready" as const,
 					keeps,
-					// A type without a word says nothing to the reader, so then the list is left out.
-					removes: removes.every((key) => workTypeOf(tools, key) !== undefined)
-						? removes.flatMap((key) => workTypeOf(tools, key)?.type.name.many ?? [])
-						: [],
+					removes: removedWork(tools, removes),
 				})),
 		onEndingChange: (collection: { nativeId: string } | undefined) => {
 			setEndingId(collection?.nativeId);

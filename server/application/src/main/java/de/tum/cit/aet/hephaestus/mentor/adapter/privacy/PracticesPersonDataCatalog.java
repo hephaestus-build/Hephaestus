@@ -33,6 +33,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -118,10 +119,21 @@ public class PracticesPersonDataCatalog
                 + result + ".id AND " + condition + ")";
     }
 
-    /** Whether the key of the problem of the sighting {@code s} repeats a name of the person. */
-    private static final String KEY_NAMES_THE_PERSON =
-            "EXISTS(SELECT 1 FROM problem p WHERE p.workspace_id=s.workspace_id AND p.id=s.problem_id AND "
-                    + SearchedText.PROBLEM.namesThePerson("p") + ")";
+    /**
+     * Whether the result {@code result} repeats one of {@code names}: in its own text, in a sighting, in the key of a
+     * problem that it says something about, or in a quote. OFFSET 0 keeps PostgreSQL from reading the text of every
+     * sighting or quote once instead.
+     */
+    private static String resultHolds(String names) {
+        return "(" + SearchedText.RESULT.holds("result", names) + " OR "
+                + aSightingOf(
+                        "result",
+                        "(" + SearchedText.SIGHTING.holds("s", names)
+                                + " OR EXISTS(SELECT 1 FROM problem p WHERE p.workspace_id=s.workspace_id"
+                                + " AND p.id=s.problem_id AND " + SearchedText.PROBLEM.holds("p", names)
+                                + ")) OFFSET 0")
+                + " OR " + aQuoteOf("result", SearchedText.EVIDENCE.holds("e", names) + " OFFSET 0") + ")";
+    }
 
     /** Whether the capture of the review item {@code m} has a copied identity {@code copy} of the person. */
     private static String hasCopiedIdentity(String condition) {
@@ -134,13 +146,27 @@ public class PracticesPersonDataCatalog
     private static final String NAMED_THE_PERSON = hasCopiedIdentity("");
 
     /**
-     * Whether the review item {@code m} copied the person's words: its own copied identities decide. They are recorded
-     * when the result is admitted, and an admitted result always has a complete record. A record of an earlier release
-     * also names the people of each earlier result that its capture copied. The job's receipt gains more people
-     * afterwards, when the feedback's composition reads the developer's earlier results, so it would name people whom
-     * this result never read. A record that is not complete names everyone whose words the item may hold.
+     * Whether the review item {@code m} copied the person's words: its own copied identities decide. A record of an
+     * earlier release also names the people of each earlier result that its capture copied. The job's receipt gains more
+     * people afterwards, when the feedback's composition reads the developer's earlier results, so it would name people
+     * whom this result never read. A record that is not complete names everyone whose words the item may hold. An item
+     * can also have no record: see {@link #heldWithoutRecord}.
      */
     private static final String COPIED_THE_PERSON = hasCopiedIdentity(" WHERE NOT copy.only_named");
+
+    /** Whether the review item {@code m} has a complete record of the people whose words its capture copied. */
+    private static final String RECORDED = "COALESCE(m.detail->'custody'->>'complete','false')='true'";
+
+    /**
+     * Whether the text of {@code row}, a result or feedback without a complete record, names the person. The evidence of
+     * a run names only who wrote a text, and no record names a person whom a quote mentions, so the text itself decides.
+     * On work where the person had a part, each of their names counts. On other work of a workspace where they were
+     * active, a single word can be somebody else's or an ordinary word, so only {@code :mentions} count.
+     */
+    private static String heldWithoutRecord(String row, UnaryOperator<String> holds) {
+        return "(" + row + ".item_id=ANY(:personItems) AND " + holds.apply(":names") + " OR "
+                + activeWorkspace(row + ".workspace_id") + " AND " + holds.apply(":mentions") + ")";
+    }
 
     private static String resultsOfItems(String condition) {
         return "id IN(SELECT r.id FROM review_item m JOIN result r ON r.workspace_id=m.workspace_id AND r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id WHERE "
@@ -154,40 +180,43 @@ public class PracticesPersonDataCatalog
     private static final String OF_BOARD_REVIEW = "review_id=ANY(:boardReviews)";
 
     // Migrated review IDs preserve producer job IDs after runtime retention removes the job pointer.
-    // A result whose capture only named the person goes when it repeats their name: in its own text, in a sighting,
-    // in the key of a problem that it says something about, or in a quote. Its text is read last, so only for these
-    // results. OFFSET 0 keeps PostgreSQL from reading the text of every sighting or quote once instead.
+    // A result whose capture only named the person goes when it repeats their name. Its text is read last, so only for
+    // these results. The text of a result of the current model without a complete record is read too.
     private static final String RESULT_IDS =
             "SELECT id FROM result WHERE about_account_id=:account OR id=ANY(:derivedResults) OR " + OF_BOARD_REVIEW
                     + " OR (evidence_version="
                     + EvidenceVersion.MIGRATED
                     + " AND review_id=ANY(:derivedJobs)) OR " + resultsOfItems(COPIED_THE_PERSON) + " OR ("
-                    + resultsOfItems(NAMED_THE_PERSON) + " AND ("
-                    + SearchedText.RESULT.namesThePerson("result") + " OR "
-                    + aSightingOf(
-                            "result",
-                            "(" + SearchedText.SIGHTING.namesThePerson("s") + " OR " + KEY_NAMES_THE_PERSON
-                                    + ") OFFSET 0")
-                    + " OR " + aQuoteOf("result", SearchedText.EVIDENCE.namesThePerson("e") + " OFFSET 0") + "))";
+                    + resultsOfItems(NAMED_THE_PERSON) + " AND " + resultHolds(":names") + ") OR (evidence_version<>"
+                    + EvidenceVersion.MIGRATED + " AND NOT " + resultsOfItems(RECORDED) + " AND "
+                    + heldWithoutRecord("result", PracticesPersonDataCatalog::resultHolds) + ")";
+
+    /** As {@link #resultHolds}, for one feedback, its notes and the answers that show it. */
+    private static String feedbackHolds(String workspace, String id, String names) {
+        return "(EXISTS(SELECT 1 FROM feedback held WHERE held.workspace_id=" + workspace + " AND held.id=" + id
+                + " AND " + SearchedText.FEEDBACK.holds("held", names)
+                + " OFFSET 0) OR EXISTS(SELECT 1 FROM feedback_copy c LEFT JOIN conversation_entry e"
+                + " ON e.workspace_id=c.workspace_id AND (e.id=c.conversation_entry_id"
+                + " OR (e.turn_id=c.conversation_turn_id AND e.kind='ANSWER'))"
+                + " WHERE c.workspace_id=" + workspace + " AND c.feedback_id=" + id + " AND ("
+                + SearchedText.FEEDBACK_COPY.holds("c", names) + " OR "
+                + SearchedText.CONVERSATION_ENTRY.holds("e", names) + ") OFFSET 0))";
+    }
 
     /**
      * The feedback whose composition read the person's words: its own record decides. A record that is not complete
      * names everyone whose words the piece may contain. Feedback whose record only names the person goes when it repeats
      * their name. Its words are also in its copies: a note keeps them there alone, and a copy in a conversation keeps
      * them in the answer, which it names only by its turn while the receipt is not confirmed. OFFSET 0 keeps PostgreSQL
-     * from reading the text of every feedback once instead.
+     * from reading the text of every feedback once instead. Feedback without a complete record goes by its text too,
+     * because the people of its record need not include one whom a quote mentions.
      */
     private static final String FEEDBACK_IDS_OF_COPIES = "SELECT copy.feedback_id FROM"
             + " jsonb_array_elements(CAST(:copies AS jsonb)) person JOIN feedback_copied_identity copy ON "
-            + CopiedIdentityMatch.PERSON + " WHERE NOT copy.only_named OR EXISTS(SELECT 1 FROM feedback held"
-            + " WHERE held.workspace_id=copy.workspace_id AND held.id=copy.feedback_id AND "
-            + SearchedText.FEEDBACK.namesThePerson("held")
-            + " OFFSET 0) OR EXISTS(SELECT 1 FROM feedback_copy c LEFT JOIN conversation_entry e"
-            + " ON e.workspace_id=c.workspace_id AND (e.id=c.conversation_entry_id"
-            + " OR (e.turn_id=c.conversation_turn_id AND e.kind='ANSWER'))"
-            + " WHERE c.workspace_id=copy.workspace_id AND c.feedback_id=copy.feedback_id AND ("
-            + SearchedText.FEEDBACK_COPY.namesThePerson("c") + " OR "
-            + SearchedText.CONVERSATION_ENTRY.namesThePerson("e") + ") OFFSET 0)";
+            + CopiedIdentityMatch.PERSON + " WHERE NOT copy.only_named OR "
+            + feedbackHolds("copy.workspace_id", "copy.feedback_id", ":names")
+            + " UNION SELECT f.id FROM feedback f WHERE NOT f.copied_identities_recorded AND "
+            + heldWithoutRecord("f", names -> feedbackHolds("f.workspace_id", "f.id", names));
 
     /** Replaces an erased administrator's words where a constraint needs text; guard_feedback_history admits it. */
     private static final String REDACTED = "'Erased administrator text'";
@@ -742,7 +771,8 @@ public class PracticesPersonDataCatalog
 
     private JdbcPersonDataStore trials() {
         // A trial that read the person's work, or evidence derived from their copies, loses its
-        // report: the report cites that work (ADR 0118), so a person whom a copy only names counts too.
+        // report: the report cites that work (ADR 0118), so a person whom a copy only names counts too. Without a
+        // complete record, the work itself tells whether the person had a part in it.
         // Its memberships go with the review_item store.
         // The report holds every developer's outcome, so a person export names the trial without it.
         return new JdbcPersonDataStore(
@@ -753,7 +783,8 @@ public class PracticesPersonDataCatalog
                 "t.origin='TRIAL' AND t.report IS NOT NULL AND EXISTS(SELECT 1 FROM review_item m WHERE"
                         + " m.workspace_id=t.workspace_id AND m.review_id=t.id"
                         + " AND (EXISTS(SELECT 1 FROM review_person rp WHERE rp.workspace_id=m.workspace_id AND rp.review_id=m.review_id AND rp.account_id=:account) OR "
-                        + NAMED_THE_PERSON + " OR EXISTS(SELECT 1 FROM jsonb_array_elements_text("
+                        + NAMED_THE_PERSON + " OR (NOT " + RECORDED + " AND m.item_id=ANY(:personItems))"
+                        + " OR EXISTS(SELECT 1 FROM jsonb_array_elements_text("
                         + "m.detail->'custody'->'repositoryIds') repo WHERE repo.value::bigint=ANY(:repositories))))",
                 "id,workspace_id,status,created_at,completed_at",
                 "id,workspace_id",

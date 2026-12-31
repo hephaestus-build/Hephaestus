@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
@@ -38,6 +40,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackConnectionStrategy;
@@ -80,7 +83,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -92,12 +94,6 @@ import tools.jackson.databind.node.ObjectNode;
  * A person writes to Hephaestus in a Slack direct message and their Mentor answers there: from the signed event to the
  * answer that Slack holds. Slack and the runtime are stubs, and {@link Session} stands in for the Mentor's session.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.runtime.url=http://runtime.invalid",
-            "hephaestus.runtime.token=test-runtime-credential-that-is-not-real",
-            "hephaestus.runtime.port=0"
-        })
 class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String TEAM = "TDIRECT";
     private static final String USER = "UASKS";
@@ -117,7 +113,7 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ANSWER_SENT
     }
 
-    @MockitoBean
+    @Autowired
     private RuntimeClient runtime;
 
     // Which model answers a person has its own tests.
@@ -132,6 +128,9 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private MentorSlack mentor;
+
+    @Autowired
+    private SlackConversationService conversations;
 
     @Autowired
     private ProviderEventConsumer events;
@@ -159,6 +158,9 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private SlackConnectionStrategy strategy;
+
+    @Autowired
+    private RestoredDisconnects restored;
 
     @Autowired
     private PersonDataService personData;
@@ -214,9 +216,10 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
             posts.add(post);
             return new SlackMessageService.Posted(post.channelId(), SlackTs.ofInstant(Instant.now()));
         }));
-        when(runtime.post(anyString(), anyLong(), anyString(), anyString(), anyString(), any()))
-                .thenAnswer(call -> session.take(
-                        call.getArgument(0), call.getArgument(2), call.getArgument(4), call.getArgument(5)));
+        doAnswer(call -> session.take(
+                        call.getArgument(0), call.getArgument(2), call.getArgument(4), call.getArgument(5)))
+                .when(runtime)
+                .post(anyString(), anyLong(), anyString(), anyString(), anyString(), any());
         logged.start();
         rootLogger().addAppender(logged);
     }
@@ -250,6 +253,21 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(session.receipts).containsExactly("confirmed");
     }
 
+    /** Such as an event that an earlier release took. The session has never heard of it and would answer it again. */
+    @Test
+    void shouldNotAskAgainWhatAnEventAskedAlready() {
+        String ts = nextTs();
+        var message = new SlackConversationService.DirectMessage(QUESTION, ts, ts);
+        var taken = mock(EventSteps.class);
+        when(taken.completed("slack.conversation.submit")).thenReturn(true);
+
+        conversations.handleDm(TEAM, DM, USER, message, taken);
+        assertThat(session.said).isZero();
+
+        conversations.handleDm(TEAM, DM, USER, message, EventSteps.untracked());
+        assertThat(session.said).isOne();
+    }
+
     @ParameterizedTest
     @EnumSource(Stage.class)
     void shouldBringAnEditToTheSessionAndLetTheAnswerStand(Stage stage) throws Exception {
@@ -276,8 +294,9 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String ts = ask(QUESTION);
         reach(stage, ts);
 
-        // Slack often leaves the author out of a deletion. The answer then says whose message it was.
-        send("EvDeleted", deletion(stage == Stage.NOT_ANSWERED ? USER : null, ts));
+        // Slack often leaves the author out of a deletion. The answer then says whose message it was, and without an
+        // answer each Mentor hears of the deletion.
+        send("EvDeleted", deletion(null, ts));
         handle();
         deliver();
 
@@ -438,6 +457,29 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("a message after the end reaches no session")
                 .isEqualTo(2);
         assertNoWordsLeft();
+    }
+
+    /** The sessions have their own backup. An older one holds the messages that the disconnect erased. */
+    @Test
+    void shouldEraseTheMessagesAgainThatAnOlderBackupOfTheSessionBringsBack() throws Exception {
+        String ts = ask(QUESTION);
+        var connection =
+                connections.findActive(workspace, IntegrationKind.SLACK).orElseThrow();
+        ConnectionFixtures.disconnect(
+                lifecycle,
+                erasures,
+                connection,
+                Cause.byAccount("DISCONNECT", "ADMIN", owner, UUID.randomUUID().toString(), null),
+                strategy);
+        assertThat(session.messages(owner(account))).isEmpty();
+        session.held.get(owner(account)).put(ts, QUESTION);
+
+        transactions.executeWithoutResult(
+                status -> assertThat(restored.disconnectAgain(workspace, connection.getId(), Instant.now()))
+                        .as("the database has nothing left to erase")
+                        .isFalse());
+
+        assertThat(session.messages(owner(account))).isEmpty();
     }
 
     @Test
@@ -690,6 +732,11 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         String id = input.required("nativeId").asString();
                         if (input.required("text").isNull()) messages.remove(id);
                         else messages.replace(id, input.required("text").asString());
+                    }
+                    case "unsaid" -> {
+                        assertThat(input.at("/surface/connection").asString()).isEqualTo(TEAM);
+                        assertThat(input.at("/surface/channel").asString()).isEqualTo(DM);
+                        messages.remove(input.required("nativeId").asString());
                     }
                     case "forget" -> {
                         assertThat(input.required("connection").asString()).isEqualTo(TEAM);

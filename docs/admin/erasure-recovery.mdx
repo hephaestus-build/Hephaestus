@@ -104,7 +104,7 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `COLLECTION_ERASED` | `workspaceId`, `connectionId`, `collectionId` | `outline.collection_erased` |
 | `ENTRY_DELETED` | `workspaceId`, `entryId` for a conversation message. An edit in a Slack direct message has both `accountId` and `beforeRevision` | `conversation.message_deleted` for a deletion, `privacy.journal.recorded` for an edit |
 | `CONVERSATION_DELETED` | `workspaceId`, `accountId`, `through`, and `entryIds` when you have the fact's object: a developer's whole conversation in a workspace. With `entryIds`, recovery erases those entries. Without them, it erases every entry of the conversation created at or before `through` | the fact's object in the journal bucket, or `conversation.deleted`: it gives `through` as `conversation.deleted_through`, and does not carry `entryIds` |
-| `RECORD_DELETED` | `recordId` | the fact's object in the journal bucket |
+| `RECORD_DELETED` | `recordId`, and `joinedIds` when the record took in others: recovery deletes each of them | the fact's object in the journal bucket, or the journal event |
 | `MEMBERSHIP_ENDED` | `workspaceId`, `accountId`, and optionally `endedBy`, `identities` | the journal event: it does not carry `identities` |
 | `SLACK_CHANNEL_ERASED` | `workspaceId`, `channelId`, and optionally `erasedAt`, `copiesErasedThrough`, `collected` | `slack.channel_erased` |
 | `SLACK_MESSAGE_CHANGED` | `workspaceId`, `messageId`, `change` | `slack.message_changed` |
@@ -157,7 +157,8 @@ Rules for these kinds:
 
   Each ID in `entryIds` takes about 39 bytes, and recovery reads a manifest of 16 MiB at most.
   If your manifest is larger, remove `entryIds` from the largest of these facts.
-- `RECORD_DELETED`: each personal goal that its owner forgot. Cross-check the `recordId` with `privacy.journal.target.ids`.
+- `RECORD_DELETED`: each goal, feedback preference or note that a person removed from their profile.
+  When two accounts became one, a record can name others in `joinedIds`. Copy both fields from `privacy.journal.target.ids`.
 - `SLACK_CHANNEL_ERASED`: a channel that an admin revoked, or that Slack deleted.
   `erasedAt` is the original erasure time, and `copiesErasedThrough` is the copy cutoff.
   `collected` says whether the erasure also erased the answers that used the channel's messages.
@@ -646,7 +647,7 @@ Silence it in your Alertmanager for the time of the recovery.
    An older fact and the backup together can lack the project ID or identify several possible connections.
    If a skipped stop could expose restored work, recovery blocks startup with `ERASURE_INCOMPLETE` instead.
    A group sync can add such a project again. Find it in the incident record.
-   If a sync added it, select **Stop monitoring** on it again under **Manage repositories**.
+   If a sync added it, select **Stop monitoring** on it again under **Manage projects**.
    Then select **Remove synced work** under **Stopped projects**.
 6. Read `person_data.recovery.identities.not_reached` in the same record.
    A value above `0` counts the identities that a fact did not reach.

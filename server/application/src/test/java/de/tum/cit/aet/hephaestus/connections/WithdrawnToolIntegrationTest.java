@@ -135,7 +135,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         long workspaceId = stored.getWorkspaceId();
         long id = Objects.requireNonNull(stored.getId());
 
-        assertThatThrownBy(() -> restored.disconnectAgain(workspaceId, id))
+        assertThatThrownBy(() -> restored.disconnectAgain(workspaceId, id, Instant.now()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("owner of its DERIVED rows");
         assertThat(state(stored)).isEqualTo(ConnectionState.ACTIVE);
@@ -210,13 +210,15 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         documents.attest(item, authors);
         assertThat(documents.read(item)).isPresent();
 
-        assertThat(restored.disconnectAgain(stored.getWorkspaceId(), id)).isTrue();
+        assertThat(restored.disconnectAgain(stored.getWorkspaceId(), id, Instant.now()))
+                .isTrue();
         assertThat(state(stored)).isEqualTo(ConnectionState.DISCONNECTED);
         documents.select(item);
         documents.attest(item, authors);
         assertThat(documents.read(item)).isEmpty();
         documents.deselect(item);
-        assertThat(restored.disconnectAgain(stored.getWorkspaceId(), id)).isFalse();
+        assertThat(restored.disconnectAgain(stored.getWorkspaceId(), id, Instant.now()))
+                .isFalse();
         assertThat(results.findByIdAndWorkspaceId(removed, ws)).isEmpty();
         assertThat(results.findByIdAndWorkspaceId(retained, ws)).isPresent();
         assertThat(results.findByIdAndWorkspaceId(isolated, other.workspace().getId()))

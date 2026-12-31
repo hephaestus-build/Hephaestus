@@ -15,8 +15,9 @@ import { internalIds, unsaidText } from "#src/together/render.ts";
 import { togetherTools, type Seat } from "#src/together/tools.ts";
 import { sha } from "#src/transport.ts";
 
-import { parts, type Java } from "./java.ts";
+import { parts, recorded, type Java } from "./java.ts";
 import { learn, toolOf, type Journal, type Turn } from "./journal.ts";
+import { RefusedError } from "./refused.ts";
 import { history } from "./wire.ts";
 
 export const character = `You are Hephaestus. People learn through their real work, and you help them with it.
@@ -49,6 +50,8 @@ export const source = (room: Conversation): Source => ({
 	id: room.id,
 	readers: room.readers,
 });
+// The texts for the model name a subject as item:<id>, so a model names the item of a call that way too.
+export const itemId = (text: string) => text.trim().replace(/^item:/u, "");
 // The key is in the store before the call leaves. See `Journal.call`.
 export async function keyed(desk: Desk, turn: Turn, op: string, request: object, item?: string) {
 	const key = await sha(JSON.stringify([desk.java.address, turn.id, op, request]));
@@ -87,7 +90,8 @@ export async function repeat(desk: Desk, turn: Turn) {
 	)) {
 		const result = await desk.java.again(op, key, request);
 		desk.storage.transactionSync(() => desk.journal.answer(turn, key, result, true));
-		if (op === "say") {
+		// Java can also refuse the call as such. That is no answer of the plan.
+		if (op === "say" && !z.object({ refused: z.string() }).safeParse(result).success) {
 			decided(
 				desk,
 				turn,
@@ -99,6 +103,46 @@ export async function repeat(desk: Desk, turn: Turn) {
 		}
 	}
 }
+// A refusal of Java ends the call. Otherwise the session sends it again, and the model tries it
+// in other words.
+export async function refusable<T>(desk: Desk, api: ToolExecutionApi, execute: () => Promise<T>) {
+	try {
+		return await execute();
+	} catch (error) {
+		if (!(error instanceof RefusedError)) {
+			throw error;
+		}
+		const { turn } = placed(desk, api);
+		for (const call of turn.calls.filter((one) => one.sent === true && one.result === undefined)) {
+			answered(desk, turn, call.key, { refused: error.reason });
+		}
+		return report(
+			`${error.message}. Nothing was done. Other words do not change that. Check the ids once, or go on without it.`,
+		);
+	}
+}
+// The tools that need an operation which not every Java has. A session offers only what works.
+const needs = new Map<string, keyof Together>([
+	["act", "say"],
+	// It is advice for the session that writes on the work.
+	["advise", "say"],
+	["send", "send"],
+	["brief", "brief"],
+	["start_task", "start"],
+	["steer", "task"],
+	["hand_over", "task"],
+	["answer_offer", "task"],
+	["give_back", "task"],
+	["finish_task", "task"],
+	["follow", "follow"],
+	["who_knows", "whoKnows"],
+	["open_conversation", "open"],
+	["close_conversation", "close"],
+]);
+export const works = (tool: string, operations: readonly string[]) => {
+	const operation = needs.get(tool);
+	return operation === undefined || operations.includes(operation);
+};
 // A text for a person names no part of Hephaestus and no internal id. The check knows the
 // ids that this turn read or used. A text that fails goes back to its writer once.
 export function returned(desk: Desk, turn: Turn, text: string) {
@@ -195,7 +239,6 @@ const catalog = z.strictObject({
 		}),
 	),
 });
-const recorded = z.strictObject({ recorded: z.literal(true) });
 
 // The tools that every kind of session has.
 export function shared(desk: Desk) {
@@ -334,7 +377,7 @@ export function shared(desk: Desk) {
 				const { turn } = placed(desk, api);
 				journal.timeline.progress(turn, journal.next(), "TOOL", "read");
 				const data = await java
-					.read(a.work, a.revision ?? null, JSON.parse(a.request))
+					.read(itemId(a.work), a.revision ?? null, JSON.parse(a.request))
 					.catch(() => undefined);
 				journal.timeline.used(turn, "FILES", data !== undefined && data.pages.length > 0);
 				return report(data ? JSON.stringify(numbered(data)) : "This cannot be read now.");

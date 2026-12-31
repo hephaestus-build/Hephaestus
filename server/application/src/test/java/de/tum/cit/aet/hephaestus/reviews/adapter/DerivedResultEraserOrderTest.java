@@ -42,10 +42,10 @@ class DerivedResultEraserOrderTest {
     private final ResultRepository results = mock(ResultRepository.class);
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
     private final ReviewTermination termination = mock(ReviewTermination.class);
-    private final EndedVersionRepository reviews = mock(EndedVersionRepository.class);
+    private final ReviewCopies copies = mock(ReviewCopies.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final DerivedResultEraser eraser = new DerivedResultEraser(
-            rows, Optional.empty(), calls, termination, reviews, erasure, results, context, items);
+            rows, Optional.empty(), calls, termination, copies, erasure, results, context, items);
 
     @Test
     void shouldNeverExpandAnEmptyImportToAllSavedTrialsOrReviews() {
@@ -98,12 +98,12 @@ class DerivedResultEraserOrderTest {
 
         eraser.erase(WORKSPACE, work);
 
-        var order = inOrder(context, rows, termination, reviews);
+        var order = inOrder(context, rows, termination, copies);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(rows).lockReviews(WORKSPACE, "docs.%", true, new Long[0], null, null);
         order.verify(termination).cancel(WORKSPACE, open.getId());
         order.verify(rows).resultIds(WORKSPACE, "docs.%", true, new Long[0], null);
-        order.verify(reviews).clearTrialReports(WORKSPACE, new UUID[] {open.getId(), ended.getId()});
+        order.verify(copies).clear(WORKSPACE, List.of(open.getId(), ended.getId()));
         verifyNoMoreInteractions(termination, items);
     }
 

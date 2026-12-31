@@ -49,10 +49,8 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackRetent
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
@@ -60,7 +58,6 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles.LateFailingWorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -218,9 +215,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private FeedbackCopyRepository feedbackCopyRepository;
-
-    @Autowired
-    private ReviewJobRepository agentJobRepository;
 
     @Autowired
     private ConnectionRepository connectionRepository;
@@ -917,25 +911,39 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         @Test
-        void purgeRefusesQueuedAgentWork() {
-            Workspace workspace = createGitLabWorkspaceWithData("queued-agent");
-            var work = modelFixtures.work(workspace, "queued-work-" + workspace.getId(), "scm.pull_request", 1L);
-            var job = work.job();
-            ReviewJobFixtures.withStatus(job, ReviewJobStatus.QUEUED);
-            agentJobRepository.saveAndFlush(job);
+        void shouldRefuseThePurgeWhileACommentOnTheWorkMayStillBeWritten() {
+            Workspace workspace = createGitLabWorkspaceWithData("comment-under-way");
+            long ws = workspace.getId();
+            var work = modelFixtures.work(workspace, "comment-" + ws, "scm.pull_request", 1L);
+            long developer = accountId(persistUser("comment-author-" + ws));
+            var feedback = modelFixtures.feedback(
+                    modelFixtures.result(work, developer, "Result"),
+                    FeedbackDestination.ON_WORK,
+                    FeedbackState.READY,
+                    "Guidance");
+            startWritingAComment(ws, feedback.getId());
 
             assertThatThrownBy(() -> workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()))
                     .isInstanceOf(WorkspacePurgeBlockedException.class)
-                    .hasMessage(
-                            "You cannot delete this workspace while AI runs are queued, running, or waiting for feedback"
-                                    + " delivery. Cancel queued and running runs, wait for pending feedback delivery to finish,"
-                                    + " then try again.");
+                    .hasMessageContaining("has an unresolved provider write");
 
-            assertThat(workspaceRepository
-                            .findById(workspace.getId())
-                            .orElseThrow()
-                            .getStatus())
+            assertThat(workspaceRepository.findById(ws).orElseThrow().getStatus())
                     .isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+            assertThat(feedbackRepository.findById(feedback.getId())).isPresent();
+        }
+
+        private void startWritingAComment(long ws, UUID feedback) {
+            UUID copy = UUID.randomUUID();
+            var owner = PostgreSQLTestContainer.ownerJdbc();
+            owner.update(
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position) VALUES (?,?,?,'SUMMARY',0)",
+                    copy,
+                    ws,
+                    feedback);
+            owner.update("""
+                    INSERT INTO comment_placement(copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at)
+                    VALUES (?,?,?,'PRESENT','UNKNOWN','WRITE_STARTED',now())
+                    """, copy, ws, feedback);
         }
     }
 

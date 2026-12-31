@@ -128,8 +128,10 @@ export interface WorkspaceConnectionEntriesProps {
 	add?: ReactElement;
 	/** The entry whose pause, resume or removal is in flight. */
 	pendingId?: string;
-	onPause: (entry: ConnectionEntry) => void;
-	onResume: (entry: ConnectionEntry) => void;
+	onPause?: (entry: ConnectionEntry) => void;
+	onResume?: (entry: ConnectionEntry) => void;
+	/** Lets this connection, and no other that reads the entry, write the reviews of its work. */
+	onAct?: (entry: ConnectionEntry) => void;
 	/** The entry that the removal dialog is open for, and what the server says about its removal. */
 	ending?: { nativeId: string; state: EndingState };
 	onEndingChange: (entry: ConnectionEntry | undefined) => void;
@@ -141,12 +143,14 @@ function EntryRow({
 	pending,
 	onPause,
 	onResume,
+	onAct,
 	onRemove,
 }: {
 	entry: ConnectionEntry;
 	pending: boolean;
 	onPause: () => void;
 	onResume: () => void;
+	onAct: () => void;
 	onRemove: () => void;
 }) {
 	const { name, path, url, state, reason, updatedAt, progress, can } = entry;
@@ -181,6 +185,11 @@ function EntryRow({
 				{can.includes("resume") && (
 					<Button variant="outline" size="sm" pending={pending} onClick={onResume}>
 						Resume {of}
+					</Button>
+				)}
+				{can.includes("act") && (
+					<Button variant="outline" size="sm" pending={pending} onClick={onAct}>
+						Review from this connection {of}
 					</Button>
 				)}
 				{can.includes("end") && (
@@ -234,6 +243,7 @@ export function WorkspaceConnectionEntries({
 	pendingId,
 	onPause,
 	onResume,
+	onAct,
 	ending,
 	onEndingChange,
 	onEnd,
@@ -289,8 +299,9 @@ export function WorkspaceConnectionEntries({
 									key={entry.nativeId}
 									entry={entry}
 									pending={pendingId === entry.nativeId}
-									onPause={() => onPause(entry)}
-									onResume={() => onResume(entry)}
+									onPause={() => onPause?.(entry)}
+									onResume={() => onResume?.(entry)}
+									onAct={() => onAct?.(entry)}
 									onRemove={() => onEndingChange(entry)}
 								/>
 							))}

@@ -158,10 +158,12 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                 """, ws, ws, scenario.item().getId(), other.item().getId());
 
         if (restore) {
-            transactions.executeWithoutResult(status ->
-                    assertThat(restored.disconnectAgain(ws, first.getId())).isTrue());
-            transactions.executeWithoutResult(status ->
-                    assertThat(restored.disconnectAgain(ws, first.getId())).isFalse());
+            transactions.executeWithoutResult(
+                    status -> assertThat(restored.disconnectAgain(ws, first.getId(), Instant.now()))
+                            .isTrue());
+            transactions.executeWithoutResult(
+                    status -> assertThat(restored.disconnectAgain(ws, first.getId(), Instant.now()))
+                            .isFalse());
         } else {
             disconnect(first);
             sweeper.sweepNow();

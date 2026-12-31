@@ -57,7 +57,11 @@ await test("the release refuses an incomplete or active conversation source befo
 	await assert.rejects(run(["--transfer-conversations"]), /source changed/u);
 	assert.ok(!sql.some((statement) => statement.startsWith("INSERT")));
 	different = [];
-	assert.deepEqual(await run(["--transfer-conversations"]), { owners: 0, records: 0 });
+	assert.deepEqual(await run(["--transfer-conversations"]), {
+		owners: 0,
+		records: 0,
+		slackQuestionsWithoutPlace: 0,
+	});
 	assert.equal(sql.at(-1), "COMMIT");
 	assert.deepEqual(
 		receipts.map((receipt) => receipt.kind),
@@ -120,7 +124,11 @@ await test("the engine accepts what the converter sends, and only the history of
 	});
 	process.env.HEPHAESTUS_RUNTIME_URL = "http://127.0.0.1:8787";
 	process.env.HEPHAESTUS_RUNTIME_TOKEN = "x".repeat(32);
-	assert.deepEqual(await transferConversations(new Client()), { owners: 2, records: 2 });
+	assert.deepEqual(await transferConversations(new Client()), {
+		owners: 2,
+		records: 2,
+		slackQuestionsWithoutPlace: 0,
+	});
 	assert.deepEqual(sent, [
 		"mentor:3/7 import",
 		"mentor:3/7 import",

@@ -1,10 +1,12 @@
 import { defineTool } from "@earendil-works/pi-durable";
-import { arr, obj, str } from "@earendil-works/pi-schema";
+import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Delivery } from "#src/contract/session.ts";
 import { profile } from "#src/session/java.ts";
+import type { Link } from "#src/session/timeline.ts";
 import {
 	answered,
+	itemId,
 	keyed,
 	placed,
 	report,
@@ -18,8 +20,13 @@ import { quote } from "#src/together/render.ts";
 export const place = `You are this person's Mentor. This conversation is private: only this person reads it.
 Their profile holds their learning goals and how they want feedback. A preference changes how you say a thing, never whether a serious problem is told.
 Before you talk about a problem of an item, take its plan entry with take. If it is refused, do not talk about that problem now.
-To let something from here reach the work, use brief or send: show the person the exact words first.
+results shows what Hephaestus observed in their work. When your answer is about an observation, name it in links of reply with one sentence about it, and never write its id in the text.
 Call reply once for a useful answer. Otherwise call end.`;
+
+export const passOn =
+	"To let something from here reach the work, use brief or send: show the person the exact words first.";
+export const keep =
+	"You cannot pass anything from here on to the work yet. Never promise it. If the person asks for it, say so.";
 
 // In a direct message of another tool the Mentor knows less: that tool keeps every message, and its
 // admins can read them. The person's profile, work and feedback stay in the app.
@@ -30,6 +37,14 @@ Call reply once for a useful answer. Otherwise call end.`;
 // The tools of a direct message.
 export const allowed = new Set(["reply", "end", "history", "practices"]);
 
+const observations = z.discriminatedUnion("op", [
+	z.strictObject({
+		op: z.literal("list"),
+		since: z.iso.datetime().optional(),
+		limit: z.int().positive().optional(),
+	}),
+	z.strictObject({ op: z.literal("one"), id: z.string().min(1) }),
+]);
 const change = z.discriminatedUnion("op", [
 	z.strictObject({
 		op: z.literal("goal"),
@@ -45,13 +60,35 @@ const change = z.discriminatedUnion("op", [
 	}),
 ]);
 
+/** What a Mentor reads after it took entries. An entry without evidence has words that cannot be read now. */
+export function holds(
+	entries: readonly string[],
+	evidence: readonly { entry: string; text: string }[],
+	takeBack: readonly string[],
+): string {
+	const named = new Set([...evidence.map((one) => one.entry), ...takeBack]);
+	return [
+		evidence.length === 0
+			? "Taken, but you can tell none of these now."
+			: "Taken. Only you tell these now, in this turn.",
+		...evidence.map((one) => `- ${one.entry}: ${quote(one.text)}`),
+		...entries
+			.filter((entry) => !named.has(entry))
+			.map((entry) => `- ${entry}: its words cannot be read now. Do not tell it.`),
+		...takeBack.map(
+			(entry) => `- ${entry}: the result changed after you said it. Correct it in words.`,
+		),
+	].join("\n");
+}
+
 export function tools(desk: Desk) {
 	const { storage, journal, java } = desk;
 	return [
 		defineTool({
 			name: "reply",
-			description: "Answer the person in this conversation.",
-			parameters: obj({ text: str() }),
+			description:
+				"Answer the person in this conversation. links names the observations that the answer is about: the id from results, and one sentence about it.",
+			parameters: obj({ text: str(), links: opt(arr(obj({ id: str(), text: str() }))) }),
 			replay: "safe",
 			execute: async (a, api) => {
 				const { turn } = placed(desk, api);
@@ -61,6 +98,26 @@ export function tools(desk: Desk) {
 					return back;
 				}
 				const to = turn.asked?.surface ?? { kind: "app" };
+				// A direct message of a tool shows nothing of the app. One observation has one link.
+				const links = new Map<string, Link>();
+				for (const link of to.kind === "app" ? (a.links ?? []) : []) {
+					const id = link.id.trim();
+					const sentence = link.text.trim();
+					if (id === "" || sentence === "") {
+						return report(
+							"Not sent. A link needs the id of its observation and one sentence about it.",
+						);
+					}
+					if (!links.has(id)) {
+						const { found } = await java.results({ op: "one", id });
+						if (!found) {
+							return report(
+								`Not sent. No observation has the id ${id}. Use an id from results, or leave the link out.`,
+							);
+						}
+					}
+					links.set(id, { kind: "RESULT", id, text: sentence });
+				}
 				storage.transactionSync(() =>
 					journal.timeline.progress(
 						turn,
@@ -90,12 +147,23 @@ export function tools(desk: Desk) {
 						.catch(() => ({ state: "uncertain", reason: "No delivery receipt" }));
 				}
 				if (journal.current(turn)) {
-					storage.transactionSync(() => journal.finish(turn, status, text));
+					storage.transactionSync(() => journal.finish(turn, status, text, [...links.values()]));
 				}
 				return report(
 					status.state === "confirmed" ? "Sent." : `Not confirmed: ${status.reason}`,
 					true,
 				);
+			},
+		}),
+		defineTool({
+			name: "results",
+			description:
+				'What Hephaestus observed in this person\'s work. {"op":"list"} lists the observations, newest first; add "since" (a time) or "limit". {"op":"one","id":"..."} shows one in full, with its evidence.',
+			parameters: obj({ request: str() }),
+			replay: "safe",
+			execute: async (a) => {
+				const { text } = await java.results(observations.parse(JSON.parse(a.request)));
+				return report(text);
 			},
 		}),
 		defineTool({
@@ -107,12 +175,13 @@ export function tools(desk: Desk) {
 			execute: async (a, api) => {
 				const { turn } = placed(desk, api);
 				// The token is the key. The end of the turn frees or settles what it holds.
-				const token = await keyed(desk, turn, "take", a, a.item);
+				const item = itemId(a.item);
+				const token = await keyed(desk, turn, "take", a, item);
 				const taken = await java.together(
 					"take",
 					token,
 					sending(desk, turn, token, {
-						item: a.item,
+						item,
 						mentor: java.address,
 						token,
 						entries: a.entries,
@@ -130,15 +199,7 @@ export function tools(desk: Desk) {
 								}`,
 					);
 				}
-				return report(
-					[
-						"Taken. Only you tell these now, in this turn.",
-						...taken.evidence.map((one) => `- ${one.entry}: ${quote(one.text)}`),
-						...taken.takeBack.map(
-							(entry) => `- ${entry}: the result changed after you said it. Correct it in words.`,
-						),
-					].join("\n"),
-				);
+				return report(holds(a.entries, taken.evidence, taken.takeBack));
 			},
 		}),
 		defineTool({

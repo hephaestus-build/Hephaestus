@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations;
 import de.tum.cit.aet.hephaestus.mentor.runtime.SessionReplies.Reply;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -44,6 +45,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -66,6 +69,7 @@ class MentorSlackTest {
     private final SlackConversationIdentityResolver identities = mock(SlackConversationIdentityResolver.class);
     private final ConversationSlackReplies replies = mock(ConversationSlackReplies.class);
     private final MentorOperations operations = mock(MentorOperations.class);
+    private final ToolDisconnects sources = mock(ToolDisconnects.class);
     private final ConnectionFencingToken token = new ConnectionFencingToken(5, IntegrationKind.SLACK, 1, 1);
     private final List<Object> published = new ArrayList<>();
     private final MentorSlack slack = new MentorSlack(
@@ -74,6 +78,8 @@ class MentorSlackTest {
             identities,
             new SlackNoticeActions(actions, mock(ActionRevisions.class), json, providers, replies, published::add),
             operations,
+            sources,
+            new TransactionTemplate(mock(PlatformTransactionManager.class)),
             mock(ApplicationEventPublisher.class),
             Clock.fixed(DELETED_AT, ZoneOffset.UTC));
 
@@ -182,13 +188,15 @@ class MentorSlackTest {
     }
 
     @Test
-    void shouldFindTheMentorOfAnUnansweredMessageByTheDirectMessageWhenADeletionNamesNoSender() {
+    void shouldTellEachMentorOfADeletionOnlyWhenNothingNamesTheSender() {
         slack.revise(11, SAID, "", null, null);
+        verify(sources).forgetMessage(11, "T", "D", TS, DELETED_AT);
         verify(operations, never()).submit(anyLong(), anyLong(), any(), any(), any());
 
         when(actions.newestSubjectInLane(11, "slack_dm:11:D")).thenReturn(Optional.of(7L));
         slack.revise(11, SAID, "", null, null);
         verify(operations).submit(eq(11L), eq(7L), any(), any(), any());
+        verifyNoMoreInteractions(sources);
     }
 
     /** The first delivery reached the session, and the repeated one carries the words of a later edit. */

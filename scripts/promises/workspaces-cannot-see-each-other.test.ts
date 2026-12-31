@@ -92,6 +92,19 @@ const ask = async (pairs: readonly Pair[], who: ReturnType<typeof actorOf>) => {
 
 type Workspace = Awaited<ReturnType<typeof everyRecordWithClient>>;
 
+/** What a read finds where the thing that the isolation probes name has nothing to show. */
+function controlFor({ route }: Operation, kind: string): Values {
+	// The developer submitted a board. The probes use the connection of the workspace.
+	if (kind === "source" && route.startsWith(`${HERE}/work/activity`)) {
+		return { source: "submission:FIGMA" };
+	}
+	// The developer asked in the main conversation. The probes use their second one, which is empty.
+	if (kind === "conversation" && route === `${HERE}/conversation/entries`) {
+		return { conversation: "main" };
+	}
+	return {};
+}
+
 const deletions = [
 	`DELETE ${HERE}/llm/models/{id} path id`,
 	`DELETE ${HERE}/mcp-grants/{grantId} path grantId`,
@@ -194,12 +207,7 @@ void test("workspaces cannot see each other", async (t) => {
 			const pairs = reads.map(([, { operation, input, kind }]) => ({
 				operation,
 				input,
-				// The developer submitted a board. This gives both the page and its native summary a positive
-				// control. The isolation probes above use the other workspace's actual connection id.
-				first:
-					kind === "source" && operation.route.startsWith(`${HERE}/work/activity`)
-						? { ...theirs, source: "submission:FIGMA" }
-						: theirs,
+				first: { ...theirs, ...controlFor(operation, kind) },
 				second: { ...theirs, [kind]: unknown[kind] ?? "" },
 				valueOf,
 			}));

@@ -40,6 +40,8 @@ export async function conversation(
 	systemPrompt: string,
 	modelId: string,
 	tools?: ToolRegistration[],
+	// How often the model may use tools before one input ends without an answer. Unset, nothing ends it.
+	maxTurns?: number,
 ) {
 	if (id !== undefined) {
 		const room = await session.conversation(id, cx);
@@ -51,7 +53,7 @@ export async function conversation(
 	return session.createConversation(
 		{
 			ownership: { kind: "ownerless" },
-			agent: { model: { provider: "gw", modelId }, instructions: systemPrompt, tools },
+			agent: { model: { provider: "gw", modelId }, instructions: systemPrompt, tools, maxTurns },
 		},
 		cx,
 	);

@@ -2,7 +2,7 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { groupOptions, typeGroups, weekGroups } from "@/stories/work-groups";
+import { groupOptions, issueGroups, typeGroups, weekGroups } from "@/stories/work-groups";
 
 import { WorkTable } from "./WorkTable";
 
@@ -33,13 +33,34 @@ export const ByType = meta.story({
 			"href",
 			"#list:of=activity&type=github.pull_request",
 		);
-		await userEvent.click(table.getByRole("button", { name: "Pull requests" }));
-		await expect(table.getByRole("link", { name: "Show all Pull requests" })).toHaveAttribute(
-			"href",
-			"#list:of=activity&type=github.pull_request",
-		);
+		await userEvent.click(table.getByRole("button", { name: "Pull requests, GitHub" }));
+		await expect(
+			table.getByRole("link", { name: "Show all Pull requests, GitHub" }),
+		).toHaveAttribute("href", "#list:of=activity&type=github.pull_request");
 		const rows = within(table.getByRole("list"));
 		await expect(rows.getAllByRole("listitem")).toHaveLength(2);
+	},
+});
+
+/** Two tools with the same word for a type: each row names its tool, for the eye and for a screen reader. */
+export const SameWordInTwoTools = meta.story({
+	args: { state: { status: "ready", groups: issueGroups } },
+	play: async ({ canvas }) => {
+		const table = within(canvas.getByRole("table", { name: "Work" }));
+		await expect(
+			table.getAllByRole("button").map((group) => group.getAttribute("aria-label")),
+		).toStrictEqual(["Issues, GitHub", "Issues, GitLab"]);
+		await expect(table.getByText("GitHub")).toBeVisible();
+		await expect(table.getByText("GitLab")).toBeVisible();
+	},
+});
+
+/** The groups of one tool need no name of the tool. */
+export const OneTool = meta.story({
+	args: { state: { status: "ready", groups: issueGroups.slice(0, 1) }, toolName: "GitHub" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Issues" })).toBeVisible();
+		await expect(canvas.queryByText("GitHub")).toBeNull();
 	},
 });
 

@@ -622,7 +622,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         review("review-1", "A", open(P1, maya));
         String mentor = Sessions.mentor(ws, maya);
         plans.quiet(ws, "quiet-1", mentor, maya, Instant.now().minus(1, ChronoUnit.MINUTES));
-        List<ItemPlans.Over> read = plans.quietTimesOver(Instant.now());
+        List<ItemPlans.Over> read = plans.quietTimesOver(ws, Instant.now());
         plans.quiet(ws, "quiet-2", mentor, maya, Instant.now().plus(3, ChronoUnit.DAYS));
 
         assertThat(read)

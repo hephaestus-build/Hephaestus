@@ -8,13 +8,8 @@ import type { Arrival } from "@/integrations/items/ArrivalTarget";
 import { itemOfLevel, parseWorkLevels, type WorkLevel } from "@/integrations/levels/level-kinds";
 import { pageViewSchema } from "@/lib/commands/page-view";
 import { toDayParam } from "@/lib/date-range-search";
-import { multiValue } from "@/lib/search-params";
 
 import { ACTIVITY_PRESETS, DEFAULT_ACTIVITY_PRESET, EARLIEST_CUSTOM_DAY } from "./activity-period";
-
-export const ACTIVITY_CATEGORIES = ["pull-requests", "reviews", "comments", "issues"] as const;
-
-export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];
 
 /** Both tabs open the work of a query (`list:type=github.pull_request`), an item and a part of it. */
 export const WORK_STACK_KINDS = ["list", "item", "part"] as const;
@@ -56,17 +51,7 @@ const periodSearchSchema = z.object({
 /** The keys that follow the reader to the other activity page, and to another workspace. */
 export const PERIOD_SEARCH_KEYS = ["range", "from", "to"] as const;
 
-/**
- * The filters of the page: its period, the repositories by the full path that a reader can read,
- * `?repo=acme/api`, and the team by its slug, `?team=core`.
- */
-const pageFilterSchema = periodSearchSchema.extend({
-	repo: multiValue,
-	// The default parser reads `team=2024` as a number; a slug is text either way.
-	team: z.coerce.string().min(1).optional().catch(undefined),
-});
-
-export const WORK_SEARCH_DEFAULTS = pageFilterSchema.parse({});
+export const WORK_SEARCH_DEFAULTS = periodSearchSchema.parse({});
 
 /** What the table of Work groups its rows by, as the address and the counts read name it. */
 export const WORK_GROUPS = ["type", "week"] as const;
@@ -74,7 +59,7 @@ export const WORK_GROUPS = ["type", "week"] as const;
 export type WorkGroup = (typeof WORK_GROUPS)[number];
 
 /** Work reads its two tabs from one address: `?view=yours` is the reader's own. */
-export const workSearchSchema = pageFilterSchema.extend({
+export const workSearchSchema = periodSearchSchema.extend({
 	view: pageViewSchema,
 	// Absent is the first group of the view: `groupOf` in `work-pages.ts`.
 	by: z.enum(WORK_GROUPS).optional().catch(undefined),
@@ -86,10 +71,8 @@ export const workSearchSchema = pageFilterSchema.extend({
 	place: choices,
 	// Only the workspace's view narrows to a person.
 	person: choices,
-	// The filters of one tool. They leave the address with the tool: `filterLink`.
+	// The filters of one tool. They leave the address with the tool: `toolSearch`.
 	...outlineFilterSchema.shape,
-	// An invalid source must fail the route's connection lookup. Absence would widen the read.
-	source: z.coerce.string().min(1).max(128).optional().catch(""),
 	...detailStackSchema(WORK_STACK_KINDS).shape,
 	// What a link to work points at inside it, as `PART:id`, for the item level in front.
 	at: z.coerce.string().optional().catch(undefined),

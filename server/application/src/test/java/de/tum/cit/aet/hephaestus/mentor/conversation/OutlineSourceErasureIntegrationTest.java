@@ -489,13 +489,14 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         OutlineDocument document = document("held-disconnect");
         Answered read = answerReadingArchive(List.of(document), readCall(FILE), "From the held document.");
 
-        refusedWhileTheConversationIsHeld(() -> disconnects.disconnectAgain(ws, connection.getId()));
+        refusedWhileTheConversationIsHeld(() -> disconnects.disconnectAgain(ws, connection.getId(), Instant.now()));
 
         assertThat(state()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(documents.existsById(document.getId())).isTrue();
         assertThat(redacted(read.answer())).containsExactly(false);
 
-        assertThat(disconnects.disconnectAgain(ws, connection.getId())).isTrue();
+        assertThat(disconnects.disconnectAgain(ws, connection.getId(), Instant.now()))
+                .isTrue();
 
         assertThat(state()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(documents.existsById(document.getId())).isFalse();
