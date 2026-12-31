@@ -21,11 +21,11 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringEventMetrics;
-import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLog;
-import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogEvent;
-import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogField;
-import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringTrace;
+import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringEventMetrics;
+import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLog;
+import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLogEvent;
+import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLogField;
+import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringTrace;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -67,13 +67,13 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     "org.springframework.modulith",
                     // Published ports. Modulith checks callers and AssessmentBoundaryArchitectureTest
                     // separately restricts raw observations, including records in practices.spi.
-                    BASE_PACKAGE + ".agentruns.run.personal",
-                    BASE_PACKAGE + ".mentor.conversation.spi",
+                    BASE_PACKAGE + ".ai.run.personal",
+                    BASE_PACKAGE + ".mentoring.conversation.spi",
                     BASE_PACKAGE + ".accounts.auth.spi",
                     BASE_PACKAGE + ".accounts.authority.spi",
                     BASE_PACKAGE + ".accounts.privacy.spi",
-                    BASE_PACKAGE + ".agentruns.contract",
-                    BASE_PACKAGE + ".agentruns.spi",
+                    BASE_PACKAGE + ".ai.contract",
+                    BASE_PACKAGE + ".ai.spi",
                     BASE_PACKAGE + ".actions.spi",
                     BASE_PACKAGE + ".practices.spi",
                     BASE_PACKAGE + ".reviews.spi",
@@ -137,14 +137,14 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "tools.jackson.databind.JsonNode",
             "tools.jackson.databind.ObjectMapper",
             // Shared contracts outside SPI packages. MentorCoreArchTest still checks who may dispatch.
-            "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage",
-            "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls",
-            "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Answer",
-            "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Answer$Called",
-            "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Answer$Cut",
-            "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Answer$NoCall",
-            "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Answer$Refused",
-            "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Prompt",
+            "de.tum.cit.aet.hephaestus.ai.run.model.RunModelUsage",
+            "de.tum.cit.aet.hephaestus.ai.run.model.RunModelCalls",
+            "de.tum.cit.aet.hephaestus.ai.run.model.RunModelCalls$Answer",
+            "de.tum.cit.aet.hephaestus.ai.run.model.RunModelCalls$Answer$Called",
+            "de.tum.cit.aet.hephaestus.ai.run.model.RunModelCalls$Answer$Cut",
+            "de.tum.cit.aet.hephaestus.ai.run.model.RunModelCalls$Answer$NoCall",
+            "de.tum.cit.aet.hephaestus.ai.run.model.RunModelCalls$Answer$Refused",
+            "de.tum.cit.aet.hephaestus.ai.run.model.RunModelCalls$Prompt",
             "de.tum.cit.aet.hephaestus.platform.runtime.ContinuingLifecycle",
             "de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle",
             "de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery",
@@ -161,10 +161,10 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Answer$Refused",
             "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Look",
             // What the attempt that wrote an answer read. It writes to no log, meter or span.
-            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis",
-            "de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime",
-            "de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace",
-            "de.tum.cit.aet.hephaestus.mentor.spi.PracticePageSupport",
+            "de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationBasis",
+            "de.tum.cit.aet.hephaestus.mentoring.conversation.SlackMessageTime",
+            "de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCompositionTrace",
+            "de.tum.cit.aet.hephaestus.mentoring.spi.PracticePageSupport",
             "de.tum.cit.aet.hephaestus.platform.persistence.StorableText",
             "de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic",
             "de.tum.cit.aet.hephaestus.actions.action.ActionKind",
@@ -224,34 +224,34 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "org.springframework.transaction.event.TransactionPhase",
             "org.springframework.transaction.event.TransactionalEventListener",
             // The sessions of the runtime. None of these types writes a call to a log, meter or span.
-            "de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute",
-            "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission",
-            "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes",
-            "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse",
-            "de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient",
-            "de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks",
-            "de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks$Binding",
+            "de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute",
+            "de.tum.cit.aet.hephaestus.ai.run.model.RunModelAdmission",
+            "de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes",
+            "de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse",
+            "de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient",
+            "de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks",
+            "de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks$Binding",
             "de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections$ConnectionStatus",
             "de.tum.cit.aet.hephaestus.connections.integrations.ConnectableTool",
-            "de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission",
+            "de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission",
             "de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore",
             "de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO",
             "de.tum.cit.aet.hephaestus.platform.web.Storable",
             "de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence",
             "de.tum.cit.aet.hephaestus.work.evidence.PinnedSources$Access",
             "de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind",
-            "de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin",
-            "de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget",
-            "de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource",
-            "de.tum.cit.aet.hephaestus.aimodels.catalog.ModelLimits",
-            "de.tum.cit.aet.hephaestus.mentor.conversation.turn.exception.ConversationRefusedException",
+            "de.tum.cit.aet.hephaestus.ai.run.model.ModelPin",
+            "de.tum.cit.aet.hephaestus.ai.run.model.ModelTarget",
+            "de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource",
+            "de.tum.cit.aet.hephaestus.ai.catalog.ModelLimits",
+            "de.tum.cit.aet.hephaestus.mentoring.conversation.turn.exception.ConversationRefusedException",
             "de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest",
             "org.springframework.http.HttpStatusCode",
             "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty",
             "org.springframework.context.ApplicationEventPublisher",
             "org.springframework.modulith.events.ApplicationModuleListener",
             // Which board reviews still wait for feedback, by id, and the kind of a refused write.
-            "de.tum.cit.aet.hephaestus.mentor.feedback.OpenBoardFeedback",
+            "de.tum.cit.aet.hephaestus.mentoring.feedback.OpenBoardFeedback",
             "org.hibernate.exception.ConstraintViolationException",
             "org.hibernate.exception.ConstraintViolationException$ConstraintKind",
             "de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole",
@@ -336,8 +336,8 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
      */
     private static final DescribedPredicate<JavaClass> PERSON_DATA_STORE_TYPES = resideInAnyPackage(
                     "org.springframework.jdbc..",
-                    BASE_PACKAGE + ".mentor.adapter.privacy",
-                    BASE_PACKAGE + ".mentor.feedback",
+                    BASE_PACKAGE + ".mentoring.adapter.privacy",
+                    BASE_PACKAGE + ".mentoring.feedback",
                     BASE_PACKAGE + ".platform.runtime",
                     BASE_PACKAGE + ".reviews.model",
                     BASE_PACKAGE + ".reviews.review.report",
@@ -446,10 +446,12 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
     /** The rule finds each write that the fixture makes: a library log call, a span, a meter and the JDK accesses. */
     @Test
     void shouldReportEveryTelemetryWriteInAMentoringPackage() {
-        JavaClasses fixture = classesWithTests.that(DescribedPredicate.describe(
-                "the violation fixture",
-                type -> type.getName()
-                        .equals("de.tum.cit.aet.hephaestus.mentor.relationship.MentoringTelemetryViolationFixture")));
+        JavaClasses fixture = classesWithTests.that(
+                DescribedPredicate.describe(
+                        "the violation fixture",
+                        type -> type.getName()
+                                .equals(
+                                        "de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringTelemetryViolationFixture")));
         assertThat(fixture).isNotEmpty();
 
         assertThatThrownBy(() -> TYPED_TELEMETRY_ONLY.check(fixture))

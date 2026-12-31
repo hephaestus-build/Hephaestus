@@ -398,8 +398,9 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             var issue = issueRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 42)
                     .orElseThrow();
-            var holder = items.upsert(new ItemRegistration(
-                    testWorkspace.getId(), ScmItemEvents.REPOSITORY, testRepository.getId(), null));
+            var holder = items.importRoot(
+                    new ItemRegistration(testWorkspace.getId(), ScmItemEvents.REPOSITORY, testRepository.getId(), null),
+                    WorkspaceTestFixtures.sourceId(testWorkspace.getId()));
             var item = items.upsert(
                     new ItemRegistration(testWorkspace.getId(), ScmItemEvents.ISSUE, issue.getId(), holder.itemId()));
             jdbc.update("""

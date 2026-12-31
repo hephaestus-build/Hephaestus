@@ -9,6 +9,7 @@ import {
 	TimelineConnector,
 	TimelineMarker,
 } from "@/components/ui/timeline";
+import { refKey } from "@/lib/item-reference";
 import {
 	rows,
 	merge,
@@ -21,8 +22,9 @@ import {
 } from "@/stories/integrations/examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { ItemReference, ItemScope } from "./ItemReference";
-import { refKey, type VisibleRef } from "./ladder";
-import { activity, Sentence } from "./sentence";
+import type { VisibleRef } from "./ladder";
+import { activity } from "./phrasing";
+import { Sentence } from "./sentence";
 import { sam } from "./token-examples";
 
 function List({ items }: { items: readonly VisibleRef[] }) {

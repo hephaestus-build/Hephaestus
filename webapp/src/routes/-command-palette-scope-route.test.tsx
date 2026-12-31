@@ -489,3 +489,69 @@ it("opens a matching personal review over the current workspace page", async () 
 	);
 	expect(router.state.location.pathname).toBe("/w/acme/people");
 });
+
+const tool = (key: string) => ({ key, name: key, activities: [], placeKinds: [], types: [] });
+
+describe("places by name", () => {
+	const acme = "*/workspaces/acme";
+	const place = { id: "19", name: "web", complete: true, teamIds: [] };
+
+	it("finds a repository and a project by their paths, and opens Work narrowed to the chosen one", async () => {
+		mockWorkspace();
+		server.use(
+			http.get(`${acme}/tools`, () => HttpResponse.json([tool("GITHUB"), tool("GITLAB")])),
+			http.get(`${acme}/work/github/repositories`, () =>
+				HttpResponse.json([
+					{ ...place, server: "github.com", url: "https://github.com/atlas/web" },
+				]),
+			),
+			http.get(`${acme}/work/gitlab/projects`, () =>
+				HttpResponse.json([{ ...place, id: "7", server: "gitlab.com", path: "harbor/web" }]),
+			),
+		);
+		const user = userEvent.setup();
+		const { router } = renderRouteAtWithRouter("/product-feedback");
+		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
+
+		await user.type(await openPalette(), "web");
+		const projects = await screen.findByRole("group", { name: "Projects" }, ROUTE_RENDER_WAIT);
+		expect(optionNames(projects)).toStrictEqual(["harbor/web"]);
+		const repositories = screen.getByRole("group", { name: "Repositories" });
+		expect(optionNames(repositories)).toStrictEqual(["atlas/web"]);
+
+		// The Work page loads data this test does not serve, so it stops at the address.
+		server.use(http.get("*/workspaces/acme/*", () => HttpResponse.json(null, { status: 503 })));
+		await user.click(within(repositories).getByRole("option", { name: "atlas/web" }));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/work"));
+		expect(router.state.location.search).toMatchObject({
+			view: "workspace",
+			tool: "github",
+			repository: "19",
+		});
+	});
+
+	it("reads no list of a tool that the reader cannot see, and names the list that failed", async () => {
+		// Without the question row, a search that nothing matches says what it could not load.
+		mockWorkspace({ onboarding: NO_AI });
+		const projectReads: string[] = [];
+		server.use(
+			http.get(`${acme}/tools`, () => HttpResponse.json([tool("GITHUB")])),
+			http.get(`${acme}/work/github/repositories`, () => HttpResponse.json(null, { status: 500 })),
+			http.get(`${acme}/work/gitlab/projects`, ({ request }) => {
+				projectReads.push(request.url);
+				return HttpResponse.json([]);
+			}),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/product-feedback");
+		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
+
+		await user.type(await openPalette(), "nothing has this name");
+		await screen.findByText(
+			"Hephaestus could not load repositories. Try again.",
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
+		expect(projectReads).toStrictEqual([]);
+	});
+});

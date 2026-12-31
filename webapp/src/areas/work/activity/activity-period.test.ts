@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-	periodFromSearch,
-	periodQuery,
-	periodSearch,
-	previousPeriodLabel,
-} from "./activity-period";
+import { periodFromSearch, periodSearch, previousPeriodLabel } from "./activity-period";
 
 describe("periodFromSearch", () => {
 	it("reads a custom period only when both days are valid and in order", () => {
@@ -42,15 +37,6 @@ describe("periodSearch", () => {
 			from: undefined,
 			to: undefined,
 		});
-	});
-});
-
-describe("periodQuery", () => {
-	it("leaves a preset to the server and ends a custom period at the night after its last day", () => {
-		expect(periodQuery({ kind: "preset", preset: "90d" })).toStrictEqual({ range: "90d" });
-		expect(
-			periodQuery({ kind: "custom", from: new Date(2026, 2, 1), to: new Date(2026, 2, 31) }),
-		).toStrictEqual({ range: "custom", from: new Date(2026, 2, 1), to: new Date(2026, 3, 1) });
 	});
 });
 

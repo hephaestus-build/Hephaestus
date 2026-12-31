@@ -8,7 +8,8 @@ import { exampleReference as ref } from "@/stories/integrations/test-data";
 import { ReviewFrame } from "@/stories/ReviewFrame";
 import { inStoryYear } from "@/stories/story-clock";
 import { ItemReference, ItemScope } from "./ItemReference";
-import { mention, sentence, Sentence, writeSentence } from "./sentence";
+import { mention, sentence, writeSentence } from "./phrasing";
+import { Sentence } from "./sentence";
 
 const gitlab = { provider: "GITLAB", host: "code.example.org" };
 const github = { provider: "GITHUB" };

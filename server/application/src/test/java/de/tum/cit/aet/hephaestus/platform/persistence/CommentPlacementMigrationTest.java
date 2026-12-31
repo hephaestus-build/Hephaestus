@@ -5,7 +5,7 @@ import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFi
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackQueryRepository;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.nio.charset.StandardCharsets;

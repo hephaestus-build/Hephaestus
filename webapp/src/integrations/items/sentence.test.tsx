@@ -1,20 +1,19 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { article, count } from "@/lib/work-nouns";
 
 import { notes } from "@/stories/integrations/examples";
 import { ItemReference, ItemScope } from "./ItemReference";
 import {
 	activity,
-	article,
-	count,
 	group,
 	mention,
 	sentence,
-	Sentence,
 	waitingFor,
 	writeSentence,
 	type SentencePart,
-} from "./sentence";
+} from "./phrasing";
+import { Sentence } from "./sentence";
 import {
 	articleRef,
 	pendingCheck,

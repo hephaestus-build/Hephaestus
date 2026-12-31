@@ -1,19 +1,19 @@
 # debt: shrink-only
 Connections RecordedConnections
-Mentor FeedbackErasure
-Mentor FeedbackState
-Mentor OwnFeedbackRefDTO
-Mentor ResultCommunicationRepository
-Mentor ResultFeedback
-Mentor ReviewBoundFeedbackDTO
-Mentor ReviewCommand
-Mentor ReviewFeedbackCountsDTO
-Mentor ReviewFeedbackTabCount
-Mentor SealedFeedbackMode
-Mentor conversation_turn database-reads
-Mentor feedback reads
-Mentor text_source reads
-Mentor feedback_decision reads
+Mentoring FeedbackErasure
+Mentoring FeedbackState
+Mentoring OwnFeedbackRefDTO
+Mentoring ResultCommunicationRepository
+Mentoring ResultFeedback
+Mentoring ReviewBoundFeedbackDTO
+Mentoring ReviewCommand
+Mentoring ReviewFeedbackCountsDTO
+Mentoring ReviewFeedbackTabCount
+Mentoring SealedFeedbackMode
+Mentoring conversation_turn database-reads
+Mentoring feedback reads
+Mentoring text_source reads
+Mentoring feedback_decision reads
 Practices AppliesWhen
 Practices AppliesWhenClause
 Practices GroupRefDTO

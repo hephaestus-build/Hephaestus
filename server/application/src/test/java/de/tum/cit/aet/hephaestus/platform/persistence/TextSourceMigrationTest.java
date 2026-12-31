@@ -23,7 +23,7 @@ class TextSourceMigrationTest {
         var database = PostgreSQLTestContainer.createDatabase(
                 "sources_" + UUID.randomUUID().toString().replace("-", ""));
         PracticeMigrationFixture.upgradeBefore(database, "prod", MIGRATION);
-        PracticeMigrationFixture.execute(database, sql("seed"));
+        PracticeMigrationFixture.execute(database, PracticeMigrationFixture.withTheToolOfItems(database, sql("seed")));
         String readers = """
             SELECT e.text FROM conversation_entry e JOIN %s b ON b.workspace_id=e.workspace_id AND b.basis_id=e.basis_id
             WHERE e.workspace_id=976801 AND b.source_kind='ENTRY' AND b.%s='00000000-0000-0000-0000-000000976852'
@@ -50,7 +50,7 @@ class TextSourceMigrationTest {
                 "sources_" + UUID.randomUUID().toString().replace("-", ""));
         if (current) PostgreSQLTestContainer.migrateDatabase(database, "prod");
         else PracticeMigrationFixture.upgradeBefore(database, "prod", MIGRATION);
-        PracticeMigrationFixture.execute(database, sql("seed"));
+        PracticeMigrationFixture.execute(database, PracticeMigrationFixture.withTheToolOfItems(database, sql("seed")));
         var digest = PracticeMigrationFixture.column(database, DIGEST);
         assertThat(digest).singleElement().isNotNull();
         if (!current) PracticeMigrationFixture.execute(database, """

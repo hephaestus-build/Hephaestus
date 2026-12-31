@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationTurnRunRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.security.SecureRandom;
 import java.util.Objects;

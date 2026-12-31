@@ -7,6 +7,7 @@ import type { TimeBucketSize } from "@/api/types.gen";
 import type { OverviewBlock } from "./overview-order";
 import type {
 	OverviewFlow,
+	OverviewMeasure,
 	OverviewOpenWork,
 	OverviewReviewing,
 	OverviewYear,
@@ -30,8 +31,7 @@ export type ChartPeriod = (typeof CHART_PERIODS)[number]["value"];
 export interface ChartBucket {
 	/** Its start, in milliseconds. */
 	start: number;
-	/** `null` is a count that the server withholds. */
-	count: number | null;
+	count: number;
 	/** What narrows the detail to this bar. */
 	patch: WorkQuery;
 }
@@ -84,7 +84,6 @@ export interface ChartDetailTarget {
 }
 
 const DAY_MS = 24 * 3_600_000;
-const MOST_DAY_BARS = 31;
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /** True where the query already holds the filters of the patch: the detail is narrowed to that mark. */
@@ -104,63 +103,58 @@ function narrowedTo<Mark>(
 	return held.length > 0 ? held : marks;
 }
 
-/** At most a month of days. A longer period counts in runs of seven days from its first day. */
+/** The buckets as the server counts them, each with its own days inside the period. */
 function bucketsOf(
-	days: readonly { start: number; count: number | null }[],
-	bucket: TimeBucketSize,
+	{ buckets }: Pick<OverviewMeasure, "buckets">,
 	span: DateSpan | undefined,
-): Pick<ChartSeries, "bucket" | "buckets"> {
-	const step = bucket === "DAY" && days.length > MOST_DAY_BARS ? 7 : 1;
-	const size = step === 7 ? "WEEK" : bucket;
-	const buckets: ChartBucket[] = [];
-	for (let index = 0; index < days.length; index += step) {
-		const run = days.slice(index, index + step);
-		const start = run[0]?.start ?? 0;
-		const next = days[index + step]?.start ?? span?.to.getTime() ?? 0;
-		buckets.push({
+): ChartBucket[] {
+	return buckets.map(({ start, count }, index) => {
+		const next = buckets[index + 1]?.start ?? span?.to.getTime() ?? 0;
+		// The first week can start before the period. `to` is the first day after the bar.
+		const from = Math.max(start, span?.from.getTime() ?? start);
+		return {
 			start,
-			count: run.some(({ count }) => count === null)
-				? null
-				: run.reduce((sum, { count }) => sum + (count ?? 0), 0),
-			// `to` is the first day after the bar, as the link of a week of the calendar has it.
-			patch: { from: utcDay(start), to: utcDay(Math.max(next, start + DAY_MS)) },
-		});
-	}
-	return { bucket: size, buckets };
+			count,
+			patch: { from: utcDay(from), to: utcDay(Math.max(next, start + DAY_MS)) },
+		};
+	});
 }
 
-function seriesOf(
-	overview: WorkOverviewData,
-	query: WorkQuery,
-	typeKey: (provider: string, kind: string) => string | undefined,
-): ChartSeries[] {
-	const all = (overview.measures ?? []).map((measure) => ({
-		measure,
-		type: typeKey(measure.provider, measure.kind),
-	}));
-	const shown = all.filter(
-		({ type }) => query.type === undefined || (type !== undefined && query.type.includes(type)),
-	);
-	return shown.map(({ measure, type }) => ({
+/** What a count counts, without its days: a bar and the period of the switch bring their own. */
+function countedBy({ query }: Pick<OverviewMeasure, "query">): WorkQuery {
+	const { type, rest } = filtersOf(query);
+	return { type, rest };
+}
+
+function seriesOf(overview: WorkOverviewData, query: WorkQuery): ChartSeries[] {
+	const types = query.type;
+	const shown = (overview.measures ?? [])
+		.map((measure) => ({ measure, patch: countedBy(measure) }))
+		.filter(
+			({ patch }) =>
+				(types === undefined || (patch.type ?? []).some((type) => types.includes(type))) &&
+				(query.rest === undefined || query.rest === patch.rest),
+		);
+	return shown.map(({ measure, patch }) => ({
 		key: measure.key,
 		provider: measure.provider,
 		kind: measure.kind,
 		label: measure.label,
 		total: measure.total,
 		previous: measure.previous,
-		...bucketsOf(measure.buckets, measure.bucket, overview.period.span),
-		patch: type === undefined || shown.length === 1 ? undefined : { type: [type] },
+		bucket: measure.bucket,
+		buckets: bucketsOf(measure, overview.period.span),
+		patch: shown.length === 1 ? undefined : patch,
 	}));
 }
 
 function chartOf(
 	{ chart, query }: ChartDetailTarget,
 	overview: WorkOverviewData,
-	typeKey: (provider: string, kind: string) => string | undefined,
 ): Pick<ChartDetailData, "chart"> & { providers: readonly string[] } {
 	switch (chart) {
 		case "measures": {
-			const series = seriesOf(overview, query, typeKey);
+			const series = seriesOf(overview, query);
 			return {
 				chart: series.length > 0 ? { form: "bars", series } : undefined,
 				providers: series.map(({ provider }) => provider),
@@ -211,22 +205,17 @@ function chartOf(
 export function chartDetailOf(
 	overview: WorkOverviewData,
 	target: ChartDetailTarget,
-	typeKey: (provider: string, kind: string) => string | undefined,
 ): ChartDetailData | undefined {
 	const ofTool = <Row extends { provider: string }>(rows: readonly Row[] | undefined) =>
 		rows?.filter((row) => target.provider === undefined || row.provider === target.provider);
-	const { providers, chart } = chartOf(
-		target,
-		{
-			...overview,
-			measures: ofTool(overview.measures),
-			openWork: ofTool(overview.openWork),
-			flows: ofTool(overview.flows),
-			reviewing: ofTool(overview.reviewing),
-			years: ofTool(overview.years),
-		},
-		typeKey,
-	);
+	const { providers, chart } = chartOf(target, {
+		...overview,
+		measures: ofTool(overview.measures),
+		openWork: ofTool(overview.openWork),
+		flows: ofTool(overview.flows),
+		reviewing: ofTool(overview.reviewing),
+		years: ofTool(overview.years),
+	});
 	if (chart === undefined) {
 		return undefined;
 	}

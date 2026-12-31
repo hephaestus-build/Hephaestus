@@ -11,7 +11,7 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.lang.reflect.Method;
 import java.util.Map;
@@ -20,7 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Structural invariants of the {@code mentor.integrations.slack} module that a careless commit would otherwise break
+ * Structural invariants of the {@code mentoring.integrations.slack} module that a careless commit would otherwise break
  * silently:
  *
  * <ul>
@@ -35,7 +35,7 @@ import org.junit.jupiter.api.Test;
  * </ul>
  *
  * <p>The manifest ↔ handler parity check lives with the manifest test
- * ({@code mentor.integrations.slack.webhook.SlackManifestTemplateTest}) because it reads the YAML template, not classes.
+ * ({@code mentoring.integrations.slack.webhook.SlackManifestTemplateTest}) because it reads the YAML template, not classes.
  */
 class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
 
@@ -142,7 +142,7 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
     void slackRepositoryFindersAreWorkspaceScopedAtCompileTime() {
         classes()
                 .that()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain..")
+                .resideInAPackage("de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain..")
                 .and()
                 .areInterfaces()
                 .and()

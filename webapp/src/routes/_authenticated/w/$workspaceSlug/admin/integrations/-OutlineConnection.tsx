@@ -33,8 +33,9 @@ export function OutlineConnection({
 	name,
 	header,
 	draft: stored,
+	onConnected,
 }: ConnectionLevelProps) {
-	const outline = useOutlineIntegration(slug, { connectionId: selectedId });
+	const outline = useOutlineIntegration(slug, { connectionId: selectedId, onConnected });
 	const draft = useCredentialDraft(stored);
 	const [address, setAddress] = useState(draft && "address" in draft ? draft.address : undefined);
 	const { error, reset, serverUrl } = outline.credentialWrite;

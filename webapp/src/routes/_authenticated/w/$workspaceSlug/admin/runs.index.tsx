@@ -55,7 +55,7 @@ function Runs() {
 		<PageLayout>
 			<PageHeader title={entryLabel("runs")} />
 			{data.content.length === 0 ? (
-				<p>No runs on this page.</p>
+				<p>{data.totalElements === 0 ? "No runs yet." : "No runs on this page."}</p>
 			) : (
 				<Table bordered stacked aria-label="Latest runs">
 					<TableHeader>
@@ -122,18 +122,20 @@ function Runs() {
 					</TableBody>
 				</Table>
 			)}
-			<div className="flex gap-2">
-				<Button variant="outline" disabled={page === 0} onClick={() => go(page - 1)}>
-					Previous
-				</Button>
-				<Button
-					variant="outline"
-					disabled={page + 1 >= data.totalPages}
-					onClick={() => go(page + 1)}
-				>
-					Next
-				</Button>
-			</div>
+			{data.totalElements > 0 && (
+				<div className="flex gap-2">
+					<Button variant="outline" disabled={page === 0} onClick={() => go(page - 1)}>
+						Previous
+					</Button>
+					<Button
+						variant="outline"
+						disabled={page + 1 >= data.totalPages}
+						onClick={() => go(page + 1)}
+					>
+						Next
+					</Button>
+				</div>
+			)}
 		</PageLayout>
 	);
 }

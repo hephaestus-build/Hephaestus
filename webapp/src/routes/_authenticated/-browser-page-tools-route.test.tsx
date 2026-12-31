@@ -71,10 +71,6 @@ beforeEach(() => {
 		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 			HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 		),
-		// A switch of the workspace lands on its Activity page, which this test does not read.
-		http.get("*/workspaces/:workspaceSlug/activity/*", () =>
-			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
-		),
 		// No conversation yet: the header's conversation entry reads it on a workspace page.
 		http.get("*/workspaces/:workspaceSlug/conversation", () =>
 			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),

@@ -2,7 +2,6 @@ import type { ReactElement, ReactNode } from "react";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Section } from "@/components/patterns/page/Section";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
-import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
@@ -23,6 +22,8 @@ import { WorkRow } from "@/integrations/items/WorkRow";
 import { workType } from "@/integrations/registry";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
+import { andList } from "@/lib/text";
+import { NoWork, StillImporting } from "./NoWork";
 import type { WorkItem, WorkCount, WorkItemPage } from "./work-reads";
 
 export interface WorkListProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
@@ -33,6 +34,8 @@ export interface WorkListProps extends Pick<ItemLinks, "personLink" | "placeLink
 	hideTime?: boolean;
 	/** The list has the work as it is now, not the work of a period. */
 	current?: boolean;
+	/** The names of the tools of the list whose first import still runs. The list says so, also when it is empty. */
+	importing?: readonly string[];
 	typeFilter?: { tool: string; kind: string };
 	section?: { showAllLink: ReactElement; limit?: number; waiting?: ReactNode };
 	onMore?: (cursor: string) => void;
@@ -83,6 +86,7 @@ function ListRows({
 	itemLink,
 	hideTime = false,
 	current = false,
+	importing,
 	...links
 }: Omit<WorkListProps, "section">) {
 	const mobile = useIsMobile();
@@ -109,11 +113,12 @@ function ListRows({
 	const more = nextCursor !== undefined && onMore !== undefined;
 	if (content.length === 0 && !more) {
 		return (
-			<EmptyState variant="plain" title={current ? "No work here" : "No work in this period"} />
+			<NoWork title={current ? "No work here" : "No work in this period"} importing={importing} />
 		);
 	}
 	return (
 		<div data-agent-hidden className="min-w-0 space-y-2">
+			<StillImporting importing={importing} />
 			{total && (
 				<p role="status" className="text-sm text-muted-foreground">
 					{formatNumber(total.count)} {total.count === 1 ? "result" : "results"}
@@ -156,7 +161,18 @@ function ListRows({
 								key={rowKey(item)}
 								className="col-span-full grid grid-cols-subgrid items-start gap-x-2"
 							>
-								<WorkRow item={item} itemLink={link} hideTime reason={item.reason} {...links} />
+								<WorkRow
+									item={item}
+									itemLink={link}
+									hideTime
+									reason={item.reason}
+									aside={
+										item.requestedTeams &&
+										item.requestedTeams.length > 0 &&
+										`Requested from ${andList.format(item.requestedTeams)}`
+									}
+									{...links}
+								/>
 								{!hideTime && item.lastEventAt && (
 									<time
 										className="pe-2 pt-3 text-end text-xs whitespace-nowrap text-muted-foreground"

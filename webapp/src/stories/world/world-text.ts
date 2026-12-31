@@ -478,21 +478,6 @@ export const BOARD_TITLES = [
 	"Kickoff",
 ] as const;
 
-export const STICKY_TEXTS = [
-	"Reviews wait too long",
-	"Smaller pull requests",
-	"Flaky tests cost us a day",
-	"Docs were ready on time",
-	"Who owns the importer?",
-	"Release checklist worked",
-	"Pair on the first issue",
-	"Alert when ingest is behind",
-	"Too many meetings",
-	"Good: demo every sprint",
-	"Unclear acceptance criteria",
-	"Thanks for the fast hotfix",
-] as const;
-
 export const LABELS = [
 	{ name: "bug", color: "d73a4a" },
 	{ name: "enhancement", color: "a2eeef" },

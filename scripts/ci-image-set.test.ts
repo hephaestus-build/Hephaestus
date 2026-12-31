@@ -113,7 +113,7 @@ const PATHS = [
 	".github/workflows/ci-kubernetes.yml",
 	".github/actions/setup-kubernetes-tools/action.yml",
 	"scripts/kubernetes-cluster.ts",
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/runtime/MentorRuntime.java",
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentoring/runtime/MentorRuntime.java",
 	"server/application/src/main/resources/application.yml",
 	"server/application/src/test/java/de/tum/cit/aet/hephaestus/ExampleTest.java",
 	"runtime/Dockerfile",

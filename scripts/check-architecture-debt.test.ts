@@ -32,8 +32,8 @@ function gateOn(cwd: string) {
 	}
 }
 
-void test("entries of moved-mentor-packages.txt can disappear but cannot be replaced even with a reason", () => {
-	const name = "moved-mentor-packages.txt";
+void test("entries of moved-mentoring-packages.txt can disappear but cannot be replaced even with a reason", () => {
+	const name = "moved-mentoring-packages.txt";
 	const before = `${DEBT_MARKER}\nmentor.a | old`;
 	const after = `${DEBT_MARKER}\nmentor.b | replacement`;
 	assert.match(baselineCount(name, after, before)[0]?.problems.join(",") ?? "", /can only shrink/u);

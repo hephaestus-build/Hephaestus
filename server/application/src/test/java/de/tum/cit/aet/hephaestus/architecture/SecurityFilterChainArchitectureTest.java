@@ -28,7 +28,7 @@ class SecurityFilterChainArchitectureTest extends HephaestusArchitectureTest {
                 // The runtime calls back on a port of its own, with the token of the installation.
                 .orShould()
                 .beDeclaredInClassesThat()
-                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeConnectorConfiguration");
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.ai.runtime.RuntimeConnectorConfiguration");
         rule.check(classes);
     }
 }

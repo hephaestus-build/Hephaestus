@@ -1,8 +1,9 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { expectNoPageOverflow } from "@/stories/reflow";
 import { ShellExample, ORBIT } from "@/stories/shell-pages";
-import { atlas, emptyPerson } from "./people-examples";
+import { atlas, emptyPerson, longDirectory } from "./people-examples";
 
 import { PersonPage } from "./PersonPage";
 
@@ -75,3 +76,11 @@ export const ErrorState = meta.story({
 });
 export const Unavailable = meta.story({ args: { person: undefined } });
 export const Phone = meta.story({ globals: { viewport: { value: "reflow" } } });
+const long = longDirectory();
+export const LongNamesPhone = meta.story({
+	args: { person: long.people[0], structures: long.structures },
+	globals: { viewport: { value: "reflow" } },
+	play: async () => {
+		await expectNoPageOverflow();
+	},
+});

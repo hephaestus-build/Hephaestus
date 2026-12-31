@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import javax.xml.parsers.DocumentBuilderFactory;
 import liquibase.Contexts;
@@ -30,6 +31,9 @@ public final class PracticeMigrationFixture {
     private PracticeMigrationFixture() {}
 
     private static final Map<String, TestDatabase> NATIVE_TEMPLATES = new HashMap<>();
+    private static final Pattern PULL_REQUEST_ITEM =
+            Pattern.compile("INSERT INTO item\\s*\\(id,\\s*workspace_id,\\s*kind,\\s*source_id\\)\\s*"
+                    + "VALUES\\s*\\((\\d+,\\s*\\d+,\\s*'scm\\.pull_request',\\s*\\d+)\\)");
 
     /**
      * A current schema that holds practice history: the rows are loaded on the 1.0 baseline, whose schema they were
@@ -157,6 +161,19 @@ public final class PracticeMigrationFixture {
 
     public static void execute(TestDatabase database, String sql) {
         new JdbcTemplate(dataSource(database)).execute(sql);
+    }
+
+    /**
+     * A seed for schemas on both sides of the change that gives each piece of work one item. Before it an item could be
+     * without its tool. After it, live work of a tool names the tool, so here the pull requests of the seed are of GitHub.
+     */
+    public static String withTheToolOfItems(TestDatabase database, String seed) {
+        if (column(database, "SELECT to_regclass('public.item_connection') IS NULL")
+                .contains("t")) return seed;
+        var item = PULL_REQUEST_ITEM.matcher(seed);
+        if (!item.find()) throw new IllegalStateException("The seed holds no pull request in the expected form");
+        return item.replaceAll(
+                "INSERT INTO item (id, workspace_id, kind, source_id, source_tool) VALUES ($1, 'GITHUB')");
     }
 
     public static List<@Nullable String> column(TestDatabase database, String sql) {

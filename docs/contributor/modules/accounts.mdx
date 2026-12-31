@@ -22,13 +22,13 @@ Export and removal are at the right border. Sign-in and the questions about a pe
 | --- | --- | --- |
 | Accounts API | Sign-In, People, Consent, Audit Log, Data Requests | The web app |
 | App Access | Sign-In | Apps and AI clients |
-| Account Events | Sign-In, Data Requests | Delivery |
+| Account Events | Sign-In, Data Requests | Actions |
 | Workspace Grants | Workspaces | Sign-In |
 | Provider Sign-In | The sign-in provider | Sign-In |
-| People | People | Workspaces, Connections, Delivery, AI, Work, Practices, Reviews, Mentor, Instance, Audit Log |
-| Removals | Data Requests | Workspaces, Connections, Delivery, AI, Work, Practices, Reviews, Mentor, Instance, Sign-In, People, Consent |
-| Audit Log | Audit Log | Workspaces, Connections, AI, Work, Practices, Reviews, Mentor, Instance |
-| Data Owner | Workspaces, Connections, Delivery, AI, Work, Practices, Reviews, Mentor, Instance | Data Requests |
+| People | People | Workspaces, Connections, Actions, AI, Work, Practices, Reviews, Mentoring, Operations, Audit Log |
+| Removals | Data Requests | Workspaces, Connections, Actions, AI, Work, Practices, Reviews, Mentoring, Operations, Sign-In, People, Consent |
+| Audit Log | Audit Log | Workspaces, Connections, AI, Work, Practices, Reviews, Mentoring, Operations |
+| Data Owner | Workspaces, Connections, Actions, AI, Work, Practices, Reviews, Mentoring, Operations | Data Requests |
 | Journal Storage | Storage outside the database | Data Requests |
 | Account Lookup | People | Sign-In |
 | Current Answers | Consent | People |
@@ -83,9 +83,9 @@ These steps describe the target.
 
 1. Ada deletes the account (*Accounts API*). Data Requests stores the request and closes the account in one transaction. It erases nothing before the fact is also outside the database (*Journal Storage*).
 2. Each module that wants to store something about Ada asks *Removals*, and the answer is no.
-3. Data Requests asks each module what it has, and then to erase it (*Data Owner*). Delivery says that one comment waits for GitHub. The others go on.
-4. The server stops here. After the start, Data Requests reads which modules are done, and goes on with Delivery.
-5. It asks all modules once more. Nothing is left, so the removal is complete. *Account Events* tells Delivery, which sends the last email.
+3. Data Requests asks each module what it has, and then to erase it (*Data Owner*). Actions says that one comment waits for GitHub. The others go on.
+4. The server stops here. After the start, Data Requests reads which modules are done, and goes on with Actions.
+5. It asks all modules once more. Nothing is left, so the removal is complete. *Account Events* tells Actions, which sends the last email.
 
 ## What still changes
 

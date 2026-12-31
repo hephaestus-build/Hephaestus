@@ -29,15 +29,20 @@ final class TableOwners {
             Map.entry("restore_barrier", "actions"),
             Map.entry("review_history", "reviews"),
             Map.entry("review_person", "reviews"),
-            Map.entry("card_command", "mentor"),
+            Map.entry("review_attempt_input", "reviews"),
+            Map.entry("person_evidence_copy", "reviews"),
+            Map.entry("item_connection", "work"),
+            Map.entry("item_stale", "work"),
+            Map.entry("slack_channel_member", "mentoring"),
+            Map.entry("card_command", "mentoring"),
             // The change to the runtime copies these rows and then drops the tables.
-            Map.entry("attempt_public_key", "mentor"),
-            Map.entry("mentor_attempt", "mentor"),
-            Map.entry("mentor_attempt_basis", "mentor"),
-            Map.entry("mentor_attempt_basis_edge", "mentor"),
-            Map.entry("mentor_board_owner", "mentor"),
-            Map.entry("mentor_event", "mentor"),
-            Map.entry("mentor_request", "mentor"));
+            Map.entry("attempt_public_key", "mentoring"),
+            Map.entry("mentor_attempt", "mentoring"),
+            Map.entry("mentor_attempt_basis", "mentoring"),
+            Map.entry("mentor_attempt_basis_edge", "mentoring"),
+            Map.entry("mentor_board_owner", "mentoring"),
+            Map.entry("mentor_event", "mentoring"),
+            Map.entry("mentor_request", "mentoring"));
 
     /** Each mapped table and its owner module. */
     static Map<String, String> byTable(ApplicationModules modules) {

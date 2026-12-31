@@ -21,7 +21,21 @@ import { ReviewGlance } from "./ReviewGlance";
 import { ReviewResults } from "./ReviewResults";
 import { WorkflowRuns } from "./WorkflowRuns";
 
-export type LiveReviewState = PanelState<{ review: LiveReviewData }>;
+/** The review was read, and the history of one of its runs was not. */
+export interface RunsFailure {
+	/** Every run was read before, so the page shows the last state of each one. */
+	read: boolean;
+	error: unknown;
+	pending: boolean;
+	onRetry: () => void;
+}
+
+export type LiveReviewState = PanelState<{
+	review: LiveReviewData;
+	runsFailure?: RunsFailure;
+	/** How many runs have a history that the reader cannot open: it expired, was deleted, or is refused. */
+	unavailableRuns?: number;
+}>;
 
 export interface LiveReviewProps {
 	state: LiveReviewState;
@@ -80,7 +94,7 @@ export function LiveReview({
 			</LoadingRegion>
 		);
 	}
-	const { review } = state;
+	const { review, runsFailure, unavailableRuns = 0 } = state;
 	const axis = axisOf(review, now);
 	const open = selected !== undefined;
 	return (
@@ -111,6 +125,25 @@ export function LiveReview({
 					)}
 					{review.runs.length > 0 && (
 						<Section title="Workflow runs" level={2}>
+							{runsFailure && (
+								<QueryErrorAlert
+									title={
+										runsFailure.read
+											? "We could not refresh the workflow runs. They show the last known state."
+											: "Couldn’t load the workflow runs"
+									}
+									error={runsFailure.error}
+									pending={runsFailure.pending}
+									onRetry={runsFailure.onRetry}
+								/>
+							)}
+							{unavailableRuns > 0 && (
+								<p className="text-muted-foreground">
+									{unavailableRuns === 1
+										? "The steps of one run are not available."
+										: `The steps of ${unavailableRuns} runs are not available.`}
+								</p>
+							)}
 							<WorkflowRuns
 								review={review}
 								now={now}

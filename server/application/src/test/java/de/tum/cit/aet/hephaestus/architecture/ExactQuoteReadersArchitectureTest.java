@@ -65,7 +65,7 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
                             base + "reviews/runtime/KnownWork.java",
                             // The column, and the erasure and the export of what it holds.
                             base + "reviews/model/Evidence.java",
-                            base + "mentor/adapter/privacy/PracticesPersonDataCatalog.java");
+                            base + "mentoring/adapter/privacy/PracticesPersonDataCatalog.java");
         }
     }
 

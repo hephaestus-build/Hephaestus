@@ -4,12 +4,12 @@
 		"accounts",
 		"workspaces",
 		"connections",
-		"delivery",
+		"actions",
 		"ai",
 		"work",
 		"practices",
 		"reviews",
-		"mentor",
-		"instance"
+		"mentoring",
+		"operations"
 	]
 }

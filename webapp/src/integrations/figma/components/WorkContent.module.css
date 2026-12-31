@@ -63,3 +63,25 @@
 .facts dd {
 	margin: var(--gap-xxs) 0 0;
 }
+.table {
+	border-collapse: collapse;
+	background: var(--paper);
+	font-size: var(--label);
+}
+.table :is(td, th) {
+	min-inline-size: 8rem;
+	max-inline-size: 18rem;
+	padding: var(--gap);
+	border: var(--hairline) solid var(--line);
+	font-weight: 400;
+	text-align: start;
+	vertical-align: top;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+.table th {
+	font-weight: 600;
+}
+.table :is(td, th) > :not(:first-child) {
+	margin-block-start: var(--gap);
+}

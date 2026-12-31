@@ -1,11 +1,10 @@
-import { createElement, lazy } from "react";
+import { lazy } from "react";
 import type { ProviderPlace } from "@/api/types.gen";
 import {
 	nativeViews,
 	type Glyph,
 	type NativeActivity,
 	type Artwork,
-	type ItemParts,
 } from "@/integrations/define-integration";
 import { channelState, messageState } from "@/integrations/slack/components/states";
 import {
@@ -85,57 +84,12 @@ export function channelOf(place?: ProviderPlace): ChannelInfo | undefined {
 				archived: place.state?.code === "ARCHIVED" ? true : undefined,
 			};
 }
-const ThreadMessages = lazy(async () => {
-	const messages = await import("./items/thread/ThreadMessages");
-	return { default: messages.ThreadMessages };
-});
-
-const ThreadPage = lazy(async () => {
-	const page = await import("./items/thread/ThreadPage");
-	return { default: page.ThreadPage };
-});
-
 export const adapter = {
 	sourceSummary: lazy(async () => {
 		const { SourceSummary } = await import("./components/SourceSummary");
 		return { default: SourceSummary };
 	}),
-	workDetail({ discussion, item, history }) {
-		const { reference } = item;
-		if (!discussion || discussion.messages.length === 0 || !isAvailableReference(reference)) {
-			return;
-		}
-		const { place, origin } = reference;
-		const channel = channelOf(place);
-		const actors = history.flatMap(({ actor }) =>
-			isAvailableReference(actor) &&
-			actor.kind === "person" &&
-			actor.origin.provider === origin.provider &&
-			actor.origin.sourceKey === origin.sourceKey
-				? [actor]
-				: [],
-		);
-		return {
-			renderItem: (parts: ItemParts) =>
-				createElement(ThreadPage, { ...parts, thread: discussion, actors, channel }),
-			// `message:<ts>` is one message of the thread.
-			renderPart(anchor: string, { review }: ItemParts) {
-				const message = anchor.startsWith("message:")
-					? discussion.messages.find(({ ts }) => ts === anchor.slice("message:".length))
-					: undefined;
-				return (
-					message &&
-					createElement(ThreadMessages, {
-						discussion: { ...discussion, partial: false, messages: [message] },
-						actors,
-						review,
-					})
-				);
-			},
-		};
-	},
 	...tool,
-	discussion: ThreadMessages,
 	activity: (kind: string) => activities.get(kind),
 	...nativeViews(async () => import("@/integrations/slack/items/thread/Preview")),
 
