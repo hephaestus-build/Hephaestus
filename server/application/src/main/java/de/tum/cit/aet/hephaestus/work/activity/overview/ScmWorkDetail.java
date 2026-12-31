@@ -202,7 +202,7 @@ public class ScmWorkDetail {
         var labels = rows.labels(item.kind(), List.of(source)).getOrDefault(source, List.of()).stream()
                 .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), repository))
                 .toList();
-        var events = rows.history(item.kind(), source, LIMIT + 1);
+        var events = rows.happened().history(item.kind(), source, LIMIT + 1);
         var history = events.stream()
                 .limit(LIMIT)
                 .map(event -> {
@@ -242,7 +242,12 @@ public class ScmWorkDetail {
                 pipelineUrl != null && revision != null && revision.equals(row.sha()) ? report(row) : null,
                 pull && files
                         ? ReviewDiscussions.read(
-                                rows.replies(source, LIMIT + 1), page, row.providerId(), links, reference, LIMIT)
+                                rows.happened().replies(source, LIMIT + 1),
+                                page,
+                                row.providerId(),
+                                links,
+                                reference,
+                                LIMIT)
                         : new WorkDiscussionsDTO(false, List.of()),
                 mirror == null ? null : mirror.changes(),
                 pull && files ? commits(rows, source, row, page, reference, mirror) : null,

@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods = false)
 class SlackConnectConfiguration {
 
+    /** One Slack workspace for each workspace is a decision about the product, not a missing part. */
     @Bean
     ConnectableTool slackTool(@Value("${hephaestus.integration.slack.enabled:false}") boolean turnedOn) {
         return new ConnectableTool(

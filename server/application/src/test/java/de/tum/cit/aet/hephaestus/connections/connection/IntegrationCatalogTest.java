@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionSettingsType
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class IntegrationCatalogTest extends BaseUnitTest {
@@ -22,16 +23,15 @@ class IntegrationCatalogTest extends BaseUnitTest {
                         .toList());
     }
 
-    /** One Slack workspace for each workspace is a decision about the product, not a missing part. */
     @Test
-    void shouldLetAWorkspaceHaveSeveralConnectionsOfOutlineAndOfSourceControlButOneOfSlack() {
-        var catalog = catalog(
-                new ConnectableTool(IntegrationKind.GITLAB, true),
-                new ConnectableTool(IntegrationKind.OUTLINE, true),
-                new ConnectableTool(IntegrationKind.SLACK, true));
+    void shouldAllowSeveralConnectionsOnlyOfAToolThatDeclaresThem() {
+        var several = new ConnectableTool(IntegrationKind.OUTLINE, true, Set.of(), null, false, true, true);
+        var one = new ConnectableTool(IntegrationKind.GITLAB, true, Set.of(), null, false, true, false);
+        var catalog = catalog(several, one);
 
-        assertThat(catalog.connectableKinds().stream().filter(catalog::severalConnections))
-                .containsExactlyInAnyOrder(IntegrationKind.GITLAB, IntegrationKind.OUTLINE);
+        assertThat(catalog.severalConnections(IntegrationKind.OUTLINE)).isTrue();
+        assertThat(catalog.severalConnections(IntegrationKind.GITLAB)).isFalse();
+        assertThat(catalog.severalConnections(IntegrationKind.SLACK)).isFalse();
     }
 
     @Test

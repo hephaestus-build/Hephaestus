@@ -28,6 +28,7 @@ import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import type { ToolWorkProps } from "./-ToolWork";
+import { useImportingTools } from "./-use-importing-tools";
 import { useWorkConnections } from "./-use-work-connections";
 
 const SIZE = 20;
@@ -51,6 +52,7 @@ function filterLink(next: SlackFilter) {
 export default function ThreadsWork({ workspaceSlug, search, frame }: ToolWorkProps) {
 	const setSearch = useSearchPatch<WorkSearch>();
 	const today = new Date(useNow());
+	const importing = useImportingTools();
 	const connections = useWorkConnections(workspaceSlug) ?? [];
 	const queryKeyHashFn = readPerConnection(connections.map(({ sourceKey }) => sourceKey));
 	const path = { workspaceSlug };
@@ -101,6 +103,7 @@ export default function ThreadsWork({ workspaceSlug, search, frame }: ToolWorkPr
 					}),
 					paused,
 				)}
+				importing={importing}
 				itemLink={(id, type) => <WorkLevelLink level={itemLevel(id, type)} />}
 				channelLink={(id) => filterLink({ ...filter, channel: [id] })}
 			/>

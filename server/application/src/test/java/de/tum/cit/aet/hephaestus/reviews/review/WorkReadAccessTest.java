@@ -78,7 +78,7 @@ class WorkReadAccessTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAcceptTheGrantOfAnyConnectionThatReadsTheRepository() {
+    void shouldAskForAGrantOnTheSameRepositoryFromAnyConnectionThatReadsIt() {
         var request = new ItemRef(
                 WORKSPACE, PULL_REQUEST, new ItemKind("scm.pull_request"), 9L, REPOSITORY_ITEM, 23L, "github");
         var repository = new ItemRef(
@@ -88,20 +88,11 @@ class WorkReadAccessTest extends BaseUnitTest {
         var ids = Set.of(PULL_REQUEST, REPOSITORY_ITEM);
         var reviews = Set.of(new Reviewed(null, PULL_REQUEST), new Reviewed(null, REPOSITORY_ITEM));
         when(items.findAll(WORKSPACE, ids)).thenReturn(Map.of(PULL_REQUEST, request, REPOSITORY_ITEM, repository));
-        for (var refused : List.of(
-                Map.of(new Source(23, REPOSITORY + 1), Feature.ALL),
-                // Two connections that each give a part do not add up.
-                Map.of(
-                        new Source(22, REPOSITORY),
-                        Set.of(Feature.ISSUES),
-                        new Source(23, REPOSITORY),
-                        Set.of(Feature.FILES)))) {
-            when(repositories.features(WORKSPACE, READER)).thenReturn(refused);
-            assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
-                    .isFalse();
-            assertThat(access.readable(WORKSPACE, Set.of(new Reviewed(null, PULL_REQUEST)), READER))
-                    .isEmpty();
-        }
+        when(repositories.features(WORKSPACE, READER)).thenReturn(Map.of(new Source(23, REPOSITORY + 1), Feature.ALL));
+        assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
+                .as("the same connection, another repository")
+                .isFalse();
+        assertThat(access.readable(WORKSPACE, reviews, READER)).isEmpty();
 
         for (long connection : List.of(22L, 23L)) {
             when(repositories.features(WORKSPACE, READER))
@@ -110,6 +101,16 @@ class WorkReadAccessTest extends BaseUnitTest {
                     .isTrue();
             assertThat(access.readable(WORKSPACE, reviews, READER)).isEqualTo(reviews);
         }
+
+        when(repositories.features(WORKSPACE, READER))
+                .thenReturn(Map.of(
+                        new Source(22, REPOSITORY),
+                        Set.of(Feature.ISSUES),
+                        new Source(23, REPOSITORY),
+                        Set.of(Feature.CHANGES, Feature.FILES)));
+        assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
+                .as("no single connection gives the change and its linked issues")
+                .isFalse();
     }
 
     @Test
@@ -145,7 +146,7 @@ class WorkReadAccessTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldUseTheSameRepositoryAndKindForCasesAndResults() {
+    void shouldUseTheSameImportAndKindForCasesAndResults() {
         var root =
                 new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, 7L, "gitlab");
         var issue = new ItemRef(WORKSPACE, 52, new ItemKind("scm.issue"), 11L, REPOSITORY_ITEM, 7L, "gitlab");
