@@ -1,4 +1,5 @@
-import { byProvider, useArtwork } from "@/integrations/registry";
+import { useArtwork } from "@/integrations/artwork";
+import { byProvider } from "@/integrations/registry";
 import type { ActivityGrammar } from "./activity-kind-defs";
 
 export function useActivityGrammar(provider?: string): ActivityGrammar {

@@ -23,6 +23,15 @@ function groupsOf(by: "type" | "week", ...groups: WorkCountGroup[]) {
 	return { asked, table };
 }
 
+const person = (key: string, name: string, count: number): WorkCountGroup => ({
+	by: { person: key },
+	person: { key, name, account: openPull },
+	query: `of=activity&person=${key}&type=github.pull_request`,
+	count,
+	weeks: [count],
+	latest: [latest],
+});
+
 describe("groupsOfCounts", () => {
 	it("keeps the order of the server, the words of the tool and the query of each group", () => {
 		const { asked, table } = groupsOf(
@@ -68,6 +77,23 @@ describe("groupsOfCounts", () => {
 			},
 		);
 		expect(table.map(({ name }) => name)).toStrictEqual(["Draft", "Unknown status"]);
+	});
+
+	it("keeps people in the order of the server, with their page and without a number", () => {
+		const table = groupsOfCounts(
+			{ groups: [person("member.7", "Ada Lovelace", 2), person("member.8", "Grace Hopper", 9)] },
+			{
+				by: "person",
+				listLink: () => ({ type: "a", key: null, props: {} }),
+				personLink: (key) => ({ type: "a", key, props: {} }),
+			},
+		);
+		expect(
+			table.map(({ name, nameLink, count, weeks }) => [name, nameLink?.key, count?.count, weeks]),
+		).toStrictEqual([
+			["Ada Lovelace", "member.7", undefined, undefined],
+			["Grace Hopper", "member.8", undefined, undefined],
+		]);
 	});
 
 	it("names a type that the web does not know by the noun of its work", () => {
