@@ -34,7 +34,7 @@ interface WorkDirectoryRepository extends Repository<Item, Long> {
     String CANDIDATES = """
         SELECT i.workspace_id,i.id,i.kind,i.source_id,i.parent_id,i.path,own.connection_id,i.source_tool,
                sent.id AS version,sent.captured_at,sent.title
-        FROM item i LEFT JOIN item_source own ON own.item_id=i.id
+        FROM item i LEFT JOIN LATERAL (SELECT s.connection_id FROM item_source s WHERE s.item_id=i.id LIMIT 1) own ON true
         LEFT JOIN LATERAL (
             SELECT v.id,v.captured_at,v.title
             FROM captured_work w JOIN captured_version v ON v.workspace_id=w.workspace_id AND v.work_id=w.id

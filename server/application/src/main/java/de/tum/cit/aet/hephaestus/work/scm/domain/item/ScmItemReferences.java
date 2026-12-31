@@ -116,7 +116,9 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
                         ProviderReference.UNAVAILABLE);
             }
             var at = row.getActivityAt();
-            var revision = grants.contains(Feature.FILES) ? row.getRevision() : null;
+            var revision = RepositoryReadAccess.permits(allowed, row.getRepositoryId(), Set.of(Feature.FILES))
+                    ? row.getRevision()
+                    : null;
             if (revision != null && !revision.matches("[0-9a-f]{40}|[0-9a-f]{64}")) revision = null;
             result.put(row.getId(), new Preview(reference, at, revision, at == null ? null : row.getActivityKind()));
         }

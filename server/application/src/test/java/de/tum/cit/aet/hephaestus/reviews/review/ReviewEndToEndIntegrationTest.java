@@ -1393,8 +1393,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // Only a person who has signed in can ask by a comment.
         jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(work.developer()));
         var ended = mock(ReviewEnded.class);
-        var commands = new ReviewCommandListener(
-                requests, ended, mock(ReviewRepository.class), transactions);
+        var commands = new ReviewCommandListener(requests, ended, mock(ReviewRepository.class), transactions);
 
         commands.on(new BotCommandReceivedEvent(
                 IntegrationKind.GITHUB,

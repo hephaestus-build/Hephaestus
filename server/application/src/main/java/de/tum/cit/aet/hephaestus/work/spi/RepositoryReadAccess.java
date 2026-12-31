@@ -37,8 +37,8 @@ public interface RepositoryReadAccess {
      */
     static boolean permits(Map<Source, Set<Feature>> features, long repositoryId, Set<Feature> required) {
         return features.entrySet().stream()
-                .anyMatch(row ->
-                        row.getKey().repositoryId() == repositoryId && row.getValue().containsAll(required));
+                .anyMatch(row -> row.getKey().repositoryId() == repositoryId
+                        && row.getValue().containsAll(required));
     }
 
     Optional<Grant> proof(

@@ -51,6 +51,8 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.item_refresh(items bigint[])",
             "public.item_end(workspace bigint, item bigint, at timestamp with time zone)",
             "public.item_restore(workspace bigint, item bigint)",
+            "public.item_connect(workspace bigint, item bigint, connection bigint)",
+            "public.item_disconnect(workspace bigint, item bigint, connection bigint, at timestamp with time zone)",
             "public.reassign_review_people(claimed bigint, unclaimed bigint)",
             "public.review_steps_of_jobs(p_jobs uuid[])",
             "public.erase_review_steps(p_workspace bigint, p_jobs uuid[])",

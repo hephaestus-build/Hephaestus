@@ -122,8 +122,7 @@ public class PracticeReviewCoverageService {
 
     public boolean admitsRepositoryItem(ReviewWorkspace workspace, long itemId) {
         var repository = monitored.repositories(workspace.id()).get(itemId);
-        return repository != null
-                && scope(workspace).admitsRepository(itemId, null, false);
+        return repository != null && scope(workspace).admitsRepository(itemId, null, false);
     }
 
     public PracticeReviewScopeSummaryDTO summary(ReviewWorkspace workspace, int volume) {

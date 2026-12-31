@@ -153,7 +153,6 @@ class WorkItemRowRepository {
 
     record Latest(long itemId, Instant at) {}
 
-
     record Located(ItemRef ref, ProviderReference.Origin origin) {}
 
     /** @param total null if the reader may read no repository with the asked kind of work: that is not zero */
@@ -200,11 +199,12 @@ class WorkItemRowRepository {
                         session(),
                         "SELECT i.id,i.kind,i.source_id,i.parent_id,own.connection_id,i.source_tool,"
                                 + "provider.server_url "
-                                + statement.text(" JOIN item_source own ON own.item_id=i.id"
-                                        + " JOIN workspace_source_provider source"
-                                        + " ON source.workspace_id=i.workspace_id"
-                                        + " AND source.connection_id=own.connection_id"
-                                        + " JOIN identity_provider_view provider ON provider.id=source.provider_id")
+                                + statement.text(
+                                        " JOIN LATERAL (SELECT s.connection_id FROM item_source s WHERE s.item_id=i.id LIMIT 1) own ON true"
+                                                + " JOIN workspace_source_provider source"
+                                                + " ON source.workspace_id=i.workspace_id"
+                                                + " AND source.connection_id=own.connection_id"
+                                                + " JOIN identity_provider_view provider ON provider.id=source.provider_id")
                                 + " AND i.source_id=ANY(CAST(:works AS bigint[]))")
                 .getResultList()
                 .stream()

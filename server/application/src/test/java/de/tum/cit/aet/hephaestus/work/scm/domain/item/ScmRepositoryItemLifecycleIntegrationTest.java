@@ -496,7 +496,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 fixture.workspace().getId(), IntegrationKind.GITHUB, new GitHubAppConfig(randomId(), null));
         ConnectionFixtures.confirmRoot(second, new Connection.Root(randomId(), AccountType.ORG, "second", null));
         ConnectionFixtures.reachState(second, ConnectionState.ACTIVE);
-        long connection = Objects.requireNonNull(connections.saveAndFlush(second).getId());
+        long connection =
+                Objects.requireNonNull(connections.saveAndFlush(second).getId());
         var repository = fixture.repository();
         return monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 fixture.workspace(), connection, repository.getNameWithOwner(), repository.getNativeId()));

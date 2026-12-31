@@ -19,7 +19,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         SELECT i.id, work.provider_id AS providerId, p.type AS tool
         FROM item i JOIN issue work ON work.id=i.source_id AND work.issue_type='PULL_REQUEST'
         JOIN identity_provider_view p ON p.id=work.provider_id
-        JOIN item_source own ON own.item_id=i.id
+        JOIN LATERAL (SELECT s.connection_id FROM item_source s WHERE s.item_id=i.id LIMIT 1) own ON true
         JOIN workspace_source_provider s ON s.workspace_id=i.workspace_id AND s.connection_id=own.connection_id AND s.provider_id=work.provider_id
         WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:pullRequestId AND p.type=i.source_tool
         """, nativeQuery = true)
@@ -74,7 +74,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
     @Query(value = """
         SELECT i.id, i.source_id AS sourceId, i.parent_id AS parentId, own.connection_id AS connectionId
-        FROM item i JOIN item_source own ON own.item_id=i.id
+        FROM item i JOIN LATERAL (SELECT s.connection_id FROM item_source s WHERE s.item_id=i.id LIMIT 1) own ON true
         JOIN issue work ON work.id=i.source_id AND work.issue_type=CASE :#{#address.kind().value()} WHEN 'scm.pull_request' THEN 'PULL_REQUEST' ELSE 'ISSUE' END
           AND work.deleted_at IS NULL
         JOIN repository r ON r.id=work.repository_id AND r.provider_id=work.provider_id
@@ -131,7 +131,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
               WHEN :#{#kinds.review()} THEN holder.parent_id ELSE idx.parent_id END
         JOIN repository ON repository.id=root.source_id
         JOIN identity_provider_view provider ON provider.id=repository.provider_id
-        JOIN item_source own ON own.item_id=idx.id
+        JOIN LATERAL (SELECT s.connection_id FROM item_source s WHERE s.item_id=idx.id LIMIT 1) own ON true
         JOIN workspace_source_provider source ON source.workspace_id=idx.workspace_id
             AND source.connection_id=own.connection_id AND source.provider_id=repository.provider_id
         WHERE provider.type IN (:providers) AND provider.type=idx.source_tool
@@ -200,7 +200,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             AND root.id=CASE i.kind WHEN :#{#kinds.repository()} THEN i.id
                 WHEN :#{#kinds.review()} THEN parent.parent_id ELSE i.parent_id END
             AND root.source_tool=i.source_tool
-        JOIN item_source own ON own.item_id=root.id
+        JOIN LATERAL (SELECT s.connection_id FROM item_source s WHERE s.item_id=root.id LIMIT 1) own ON true
         JOIN repository r ON r.id=root.source_id
         JOIN identity_provider_view provider ON provider.id=r.provider_id AND provider.type=i.source_tool
         JOIN
@@ -285,7 +285,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
     @Query(value = """
                 SELECT i.id AS item_id, m.id AS monitor_id, r.name_with_owner, p.server_url
-                FROM item i JOIN item_source own ON own.item_id=i.id JOIN repository r ON r.id=i.source_id
+                FROM item i JOIN LATERAL (SELECT s.connection_id FROM item_source s WHERE s.item_id=i.id LIMIT 1) own ON true JOIN repository r ON r.id=i.source_id
                 JOIN identity_provider_view p ON p.id=r.provider_id
                 JOIN
         """ + ACTIVE_MONITORS + """

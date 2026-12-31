@@ -66,7 +66,9 @@ public final class ReadableItems {
                                             .map(Readable::repository)
                                             .toArray(Long[]::new),
                             "files", readable.values().toArray(Long[]::new)),
-                    Map.of("kinds", readable.keySet().stream().map(Readable::kind).toArray(String[]::new)));
+                    Map.of(
+                            "kinds",
+                            readable.keySet().stream().map(Readable::kind).toArray(String[]::new)));
         }
 
         /** Sets {@code workspaceId}, {@code repositories}, {@code kinds} and {@code files}. */
