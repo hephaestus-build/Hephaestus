@@ -2490,7 +2490,9 @@ async function turnRoll({ base, token, slackSigningSecret }: TurnDrill): Promise
 			current.question?.id !== turn.questionId ||
 			current.answers !== 0
 		) {
-			throw new Error(`Turn did not stay active ${stage} the server rollout`);
+			throw new Error(
+				`Turn did not stay active ${stage} the server rollout: status ${current.status}, answers ${current.answers}`,
+			);
 		}
 	}
 	const replacement = await runtimePod(RELEASE);
