@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
+import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -35,7 +36,12 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
-record RunJudgment(Map<String, PinnedSources.Entry> sources, AccountIdentityQuery accounts, RunSections sections) {
+/** @param captured whether a text that an earlier review quoted is still in the work that the run could read */
+record RunJudgment(
+        Map<String, PinnedSources.Entry> sources,
+        AccountIdentityQuery accounts,
+        RunSections sections,
+        CapturedTextProbe captured) {
     boolean covered(ReviewAssignmentSnapshot assignment, JsonNode body) {
         var complete = body.path("coverage")
                 .valueStream()

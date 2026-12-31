@@ -49,7 +49,7 @@ record QuotedLines(int from, int to) {
     }
 
     /** A file of the repository can hold a patch too, but not one of itself. */
-    private static boolean isPatch(PinnedSources.Entry entry) {
+    static boolean isPatch(PinnedSources.Entry entry) {
         if (entry.side() == null || !entry.text().startsWith("diff --git ")) return false;
         var bytes = entry.text().getBytes(StandardCharsets.UTF_8);
         var patch = new Patch();

@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CU
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -271,7 +272,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     private UUID recordedJob(Result finding) {
         long ws = finding.getWorkspaceId();
         var job = data.job(finding);
-        ReviewStepFixtures.copied(ws, job, "[]", "[]");
+        data.recordCustody(finding, new HistoryCustody(true, false, List.of(), List.of(), List.of()));
         jdbc.sql("""
             UPDATE review_item SET job_id=:job
             WHERE workspace_id=:ws AND review_id=:review AND practice_id=:practice AND item_id=:item

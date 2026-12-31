@@ -175,9 +175,8 @@ ResultRepository#withoutFeedbackBasis ALL_ROWS NEVER_SERVED the retention job fi
 ReviewFeedbackCountQuery#ofResults CHECKED_IN_JAVA ReviewResultQueryService passes, through ReviewFeedbackCounts.byResult, results it read with ResultQueryFilter.forStaff or that the guard admitted; the text_source trigger keeps their feedback on their side
 ReviewFeedbackCountQuery#ofReviews CHECKED_IN_JAVA ReviewSummaryQueryService emits feedback counts, through ReviewFeedbackCounts.byReview, only for a review with SHOWN content
 ReviewItemCopiedIdentityRepository#findCustody ALL_ROWS NEVER_SERVED source authorization reads the copy custody of review items to decide whether their sources may still be read; never shown
-ReviewItemCopiedIdentityRepository#findPeopleOfResults ALL_ROWS NEVER_SERVED feedback preparation names everyone whom a result of the workspace copied when no receipt vouches for a piece; identities only, never shown
+ReviewItemCopiedIdentityRepository#findPeopleOfResults ALL_ROWS NEVER_SERVED feedback preparation names everyone whom a result of the workspace copied when the records of its results are not complete; identities only, never shown
 ReviewItemRepository#candidateRefusals ONE_REVIEW the refusal reason of each done practice of the reviews that the summary page or trace history already selected for the reader; reason codes only
-ReviewItemRepository#citedCopies ALL_ROWS NEVER_SERVED a feedback writer finds the jobs and results that its cited results come from; ids only
 ReviewItemRepository#endStates ALL_ROWS AGGREGATE_NO_TEXT review outcome meters: counts by state for metrics, no text and no outcome per review
 ReviewItemRepository#executablePracticeIds ALL_ROWS NEVER_SERVED the planner reads which practices of the review it runs can execute; ids only
 ReviewItemRepository#existsByWorkspaceIdAndReviewIdAndStateIn ALL_ROWS NEVER_SERVED termination checks whether the review it closes has open pairs
@@ -187,12 +186,12 @@ ReviewItemRepository#findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId ALL_ROWS
 ReviewItemRepository#findByWorkspaceIdAndReviewIdIn CHECKED_IN_JAVA source authorization passes the reviews of results it already holds for a writer check; pair facts, no text
 ReviewItemRepository#findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc ONE_REVIEW the pairs of one review that the caller writes or already let the reader read: closure, recorder, termination, trials (never BOARD), reused results, the agent's attempt
 ReviewItemRepository#findByWorkspaceIdAndReviewedItems ALL_ROWS AGGREGATE_NO_TEXT ReviewAssignmentQueryService.recorded returns a review's status, stop reason and the developer's own assignment counts by process state (judged, reused, withheld, pending), no text and no outcome; retained reads only runs that BoardAudience.shown admits
+ReviewItemRepository#itemsOfResults ALL_ROWS NEVER_SERVED a feedback writer finds the review items that record whose words its results copied; ids only
 ReviewItemRepository#lastWithheld ALL_ROWS NEVER_SERVED the planner reads which practices were withheld last; ids only
 ReviewItemRepository#listedPractices ALL_ROWS NEVER_SERVED the readiness edge reads which practices a review listed; ids only
 ReviewItemRepository#lockAssignment ALL_ROWS NEVER_SERVED writers lock a pair before they change it
 ReviewItemRepository#multiplePeople ONE_REVIEW the page of one person asks whether the review that it opened is also about others; a boolean
 ReviewItemRepository#owedAtVersion ALL_ROWS NEVER_SERVED closure and readiness read which pairs a version still owes; ids only
-ReviewItemRepository#ownCopies ONE_REVIEW a feedback writer finds the jobs and results of the review that it writes for; ids only
 ReviewItemRepository#people ALL_ROWS NEVER_SERVED the mentor's authority check reads whose No AI choice stops a call about the review; account ids only
 ReviewItemRepository#practiceCounts ONE_REVIEW per-practice counts of reviews whose summary the caller shows; R3-1b-i withholds per-practice counts of a BOARD review the reader may not read
 ReviewItemRepository#ownItems CHECKED_IN_JAVA its SQL applies BoardAudience.REVIEW_Q on the review of the member's work before the limit
@@ -211,7 +210,7 @@ ReviewResultListRepository#problemCounts CHECKED_IN_JAVA ReviewResultQueryServic
 ReviewResultListRepository#problemSummaries CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.forStaff or that the guard admitted, and whose sources are permitted
 ReviewTargetRepository#answered ONE_REVIEW a run reads what the run that it continues said about its own targets; the outcome stays with the run
 ReviewTargetRepository#receipts ALL_ROWS NEVER_SERVED source authorization reads the custody of the results it holds; never shown
-RunHistoryRepository#outcomes CHECKED_IN_JAVA RunHistory.summary answers only an admin for a review with SHOWN content, and ownSummary only the person of a personal review
+RunHistoryRepository#outcomes CHECKED_IN_JAVA RunSummaries.summary answers only an admin for a review with SHOWN content, and ownSummary only the person of a personal review
 SightingRepository#findByWorkspaceIdAndProblemIdIn CHECKED_IN_JAVA the result route and review lineage show only the sightings of results that findIdsForStaff returned
 SightingRepository#findByWorkspaceIdAndResultIdIn ALL_ROWS NEVER_SERVED no production caller; ResultAdmissionIntegrationTest reads the sightings that the admission wrote
 SightingRepository#findPlaced ONE_REVIEW the review being written computes where each problem of its own item stands. A board has its own item, so no board sighting reaches another review

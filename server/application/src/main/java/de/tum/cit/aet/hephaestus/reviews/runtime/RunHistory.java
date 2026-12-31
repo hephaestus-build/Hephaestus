@@ -7,24 +7,16 @@ import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
-import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
-import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
-import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess.Reviewed;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
-import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
@@ -38,12 +30,8 @@ import tools.jackson.databind.JsonNode;
 public class RunHistory {
     private final ReviewRequestTransactions transactions;
     private final ReviewRunRepository runs;
-    private final ReviewTargetRepository targets;
     private final RunHistoryRepository history;
-    private final StandingWorkspaceAccess access;
     private final McpWorkspaceDirectory memberships;
-    private final SavedTrialInputs trials;
-    private final WorkReadAccess work;
     private final StepDetails details;
     private final ResultRepository results;
     private final EvidenceAuthorization authorization;
@@ -52,8 +40,6 @@ public class RunHistory {
     public record Reader(
             long workspace, long account, @Nullable UUID ownReview, BooleanSupplier trialAccess) {}
 
-    public record Summary(List<RunOutcomeDTO> outcomes, List<RunSummaryDTO> runs) {}
-
     public OffsetPageDTO<RunSummaryDTO> list(long workspace, long account, @Nullable UUID review, int page, int size) {
         if (page < 0 || size < 1 || size > 100) throw new InvalidInputException("Choose a page of 1 to 100 runs.");
         return transactions.readOfWorkspace(workspace, () -> {
@@ -61,48 +47,6 @@ public class RunHistory {
             long count = history.countVisible(workspace, account, review);
             var rows = history.page(workspace, account, review, size, (long) page * size, new UUID[0]);
             return new OffsetPageDTO<>(rows, page, size, count, Math.toIntExact(Math.ceilDiv(count, size)));
-        });
-    }
-
-    /** The review already passed the page's audience check. Never expose a person's observations here. */
-    public Summary summary(Review review, long account) {
-        long workspace = review.getWorkspaceId();
-        if (review.getAudience() != ReviewAudience.OPERATIONAL
-                || !memberships.hasAdminMembership(account, workspace)
-                || (review.getKind() == ReviewKind.TRIAL
-                        && (!Objects.equals(review.getRequestedById(), account) || !trials.available(review))))
-            return new Summary(List.of(), List.of());
-        return transactions.readOfWorkspace(workspace, () -> {
-            var id = review.getId();
-            var rows = history.page(workspace, account, id, 100, 0, new UUID[0]);
-            if (rows.isEmpty() || !reads(review, account)) return new Summary(List.of(), List.of());
-            return new Summary(history.outcomes(workspace, id, null), rows);
-        });
-    }
-
-    private boolean reads(Review review, long account) {
-        var asked = Set.of(Reviewed.of(review));
-        return work.readable(review.getWorkspaceId(), asked, account).containsAll(asked);
-    }
-
-    /** The owner trace supplies only the practices and results visible to this reader. A shared run stays closed. */
-    public Summary ownSummary(Review review, long account, Set<Long> named, Set<UUID> visibleResults) {
-        long ws = review.getWorkspaceId();
-        if (review.getAudience() != ReviewAudience.PERSONAL || named.isEmpty() || !access.isMember(ws, account))
-            return new Summary(List.of(), List.of());
-        return transactions.readOfWorkspace(ws, () -> {
-            var id = review.getId();
-            var selected = targets.findByWorkspaceIdAndReviewIdOrderById(ws, id);
-            if (selected.isEmpty() || !reads(review, account)) return new Summary(List.of(), List.of());
-            var owned = RunReaders.ownedRuns(selected, account, named);
-            var outcomes = history.outcomes(ws, id, account).stream()
-                    .filter(row -> named.contains(row.practiceId()))
-                    .filter(row -> row.resultId() == null || visibleResults.contains(row.resultId()))
-                    .toList();
-            var rows = history.page(ws, account, id, Integer.MAX_VALUE, 0, owned.toArray(UUID[]::new)).stream()
-                    .filter(row -> owned.contains(row.run()))
-                    .toList();
-            return new Summary(outcomes, rows);
         });
     }
 

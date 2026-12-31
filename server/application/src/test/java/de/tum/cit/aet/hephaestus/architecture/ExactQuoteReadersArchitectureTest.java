@@ -38,7 +38,9 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
                         BASE + "reviews.result.OpenEvidence",
                         // Writes the row of each quote, and makes the citation of a stored result again.
                         BASE + "reviews.result.ResultProofMapper",
-                        BASE + "reviews.review.report.ProblemComparison");
+                        BASE + "reviews.review.report.ProblemComparison",
+                        // Looks for the quote of an earlier problem in the newer version of the work.
+                        BASE + "reviews.runtime.PinnedTextProbe");
     }
 
     @Test

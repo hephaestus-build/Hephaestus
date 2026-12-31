@@ -153,7 +153,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     }
 
     /**
-     * Rows that share a work item, a source, a person, an account or a capture job look each up once, and the rows'
+     * Rows that share a work item, a source, a person or an account look each up once, and the rows'
      * assignments and the quotes of their problems load in a bounded number of queries rather than one per row.
      *
      * @param history whether a row recorded before the current result model is read as history
@@ -220,7 +220,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         lookups.readRunCustody(workspaceId, owned);
         Map<UUID, HistoryCustody> custody = new HashMap<>();
         for (var result : owned) custody.put(result.id(), custody(result, lookups));
-        lookups.prefetchChecks(workspaceId, owned, custody.values());
+        lookups.prefetchChecks(workspaceId, owned);
         return custody;
     }
 
@@ -231,7 +231,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
 
     /**
      * Runs {@code read} as one read of the workspace: every check inside it shares its lookups, so a work item,
-     * source, person, account or capture job that several checks reach is looked up once. A read this instance already
+     * source, person or account that several checks reach is looked up once. A read this instance already
      * opened for the workspace on this thread is joined. The lookups are dropped when the outermost read returns, so no
      * later read sees an answer of this one.
      */
@@ -276,7 +276,6 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         private final Map<Long, Boolean> partlyErased = new HashMap<>();
         private final Map<Long, Optional<People.AccountView>> accounts = new HashMap<>();
         private final Map<Long, Boolean> suppressedAccounts = new HashMap<>();
-        private final Map<UUID, Boolean> suppressedJobs = new HashMap<>();
         private final Map<UUID, Boolean> erasedHistory = new HashMap<>();
         private final Map<PersonKey, Boolean> suppressedPeople = new HashMap<>();
         private final Map<PersonKey, Optional<Optional<Long>>> owners = new HashMap<>();
@@ -294,9 +293,8 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         private final Map<ReviewItem.Id, Optional<HistoryCustody>> storedCustody = new HashMap<>();
         private final Map<UUID, List<EvidenceRepository.ProblemQuote>> problemQuotes = new HashMap<>();
         // Registered by prefetchChecks and read in one batch at the first check that asks for one of them, so a read
-        // whose checks never reach an item or a job reads none.
+        // whose checks never reach an item reads none.
         private final Set<Long> pendingItems = new LinkedHashSet<>();
-        private final Set<UUID> pendingJobs = new LinkedHashSet<>();
         private long pendingWorkspace;
 
         /**
@@ -335,12 +333,11 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         }
 
         /**
-         * Registers what the checks of {@code owned} and their {@code custody} may ask and this read has not seen: the
-         * rows' work items, those items' parents, and whether each capture job is suppressed. The first check that asks
-         * for one reads all of its kind in chunked collection queries. An item that a read does not return is kept as
-         * absent, as its single lookup finds it.
+         * Registers what the checks of {@code owned} may ask and this read has not seen: the rows' practice versions, their
+         * work items and those items' parents. The first check that asks for one reads all of its kind in chunked
+         * collection queries. An item that a read does not return is kept as absent, as its single lookup finds it.
          */
-        void prefetchChecks(long workspaceId, List<ResultFacts> owned, Collection<HistoryCustody> custody) {
+        void prefetchChecks(long workspaceId, List<ResultFacts> owned) {
             pendingWorkspace = workspaceId;
             owned.stream()
                     .map(ResultFacts::practiceVersionId)
@@ -351,15 +348,6 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     .map(ResultFacts::itemId)
                     .filter(id -> !items.containsKey(id))
                     .forEach(pendingItems::add);
-            custody.forEach(facts -> facts.sourceJobIds().stream()
-                    .filter(job -> !suppressedJobs.containsKey(job))
-                    .forEach(pendingJobs::add));
-            // A row recorded before the current result model is checked by its review as a job.
-            owned.stream()
-                    .filter(ResultFacts::migratedHistory)
-                    .map(ResultFacts::reviewId)
-                    .filter(job -> !suppressedJobs.containsKey(job))
-                    .forEach(pendingJobs::add);
         }
 
         /** Reads the practice versions that prefetchChecks registered in the same batch as this one. */
@@ -393,16 +381,6 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                 }
             }
             parents.stream().filter(id -> !items.containsKey(id)).forEach(pendingItems::add);
-        }
-
-        private void readPendingJobs() {
-            if (pendingJobs.isEmpty()) return;
-            var unread = List.copyOf(pendingJobs);
-            pendingJobs.clear();
-            for (var chunk : chunks(unread)) {
-                var suppressed = removals.held(Removals.Held.REVIEW_JOB, chunk);
-                chunk.forEach(job -> suppressedJobs.put(job, suppressed.contains(job)));
-            }
         }
 
         // A runtime capture records accounts and source dependencies instead of a sandbox job and provider copies.
@@ -608,13 +586,6 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             return Boolean.TRUE.equals(erasedHistory.get(result.id()));
         }
 
-        boolean jobSuppressed(UUID job) {
-            if (!suppressedJobs.containsKey(job) && pendingJobs.contains(job)) readPendingJobs();
-            return suppressedJobs.computeIfAbsent(
-                    job,
-                    id -> removals.held(Removals.Held.REVIEW_JOB, Set.of(id)).contains(id));
-        }
-
         boolean personSuppressed(PersonKey person) {
             return suppressedPeople.computeIfAbsent(
                     person, key -> removals.isRemoved(key.providerId(), key.subject(), key.teamId()));
@@ -698,7 +669,6 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             SourceReadAudience audience,
             Lookups lookups) {
         if (facts.refused()) return false;
-        if (facts.sourceJobIds().stream().anyMatch(lookups::jobSuppressed)) return false;
         for (var copy : facts.copiedIdentities()) {
             var found = lookups.person(copy);
             if (found.isEmpty()) return false;
@@ -757,7 +727,6 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             SourceUsePurpose purpose,
             SourceReadAudience audience,
             Lookups lookups) {
-        if (lookups.jobSuppressed(result.reviewId())) return false;
         // A partial erasure deletes the review items that name copied people before their results (#5223): a result it
         // froze stays closed until the erasure completes, and one it deleted since the rows were read is not served.
         if (lookups.erasedHistory(result)) return false;
