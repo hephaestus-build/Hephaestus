@@ -2682,9 +2682,24 @@ ALTER TABLE public.llm_usage_event
             AND source_id IS NOT NULL AND settle_after IS NOT NULL));
 CREATE UNIQUE INDEX uq_llm_usage_event_instance_runtime_call ON public.llm_usage_event (source_id, runtime_call, source_attempt)
     WHERE workspace_id IS NULL AND runtime_call IS NOT NULL;
+-- This checks the state of the report. Only the server checks the generation, which the row has inside the name of its call.
+CREATE FUNCTION public.guard_report_draft_call() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
+    AS $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM public.product_feedback_filing f
+            WHERE f.feedback_id = NEW.source_id AND f.state IN ('DRAFT_QUEUED', 'DRAFTING', 'DRAFT_WAITING')) THEN
+        RAISE EXCEPTION 'An open report call needs a report that waits for its draft' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER llm_usage_report_draft_call BEFORE INSERT ON public.llm_usage_event FOR EACH ROW
+    WHEN (NEW.source_type = 'PRODUCT_FEEDBACK_DRAFT' AND NEW.call_state = 'OPEN') EXECUTE FUNCTION public.guard_report_draft_call();
 ]]></sql>
         <rollback>
             <sql splitStatements="false"><![CDATA[
+DROP TRIGGER llm_usage_report_draft_call ON public.llm_usage_event;
+DROP FUNCTION public.guard_report_draft_call();
 DROP INDEX public.uq_llm_usage_event_instance_runtime_call;
 ALTER TABLE public.llm_usage_event
     DROP CONSTRAINT ck_llm_usage_event_open_call,
