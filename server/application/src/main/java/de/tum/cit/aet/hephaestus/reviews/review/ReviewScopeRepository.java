@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         name = "review_scope_repository",
-        indexes = @Index(name = "idx_review_scope_repository_item", columnList = "item_id,workspace_id"))
+        indexes = @Index(name = "idx_review_scope_repository_workspace", columnList = "workspace_id,item_id"))
 @IdClass(ReviewScopeRepository.Key.class)
 @Getter
 @Setter

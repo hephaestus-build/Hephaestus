@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
@@ -66,6 +68,10 @@ public final class GitHubStoredWorkFixtures {
     public static StoredIssue stored(Issue issue) {
         var issues = mock(IssueRepository.class, withSettings().strictness(Strictness.LENIENT));
         holds(issues, complete(issue).getId(), issue);
+        // A count over no rows is still a row, and an unstubbed double counts zero.
+        lenient()
+                .when(issues.countChildrenByParentIssueId(anyLong(), any()))
+                .thenReturn(mock(IssueRepository.ChildRollup.class));
         return over(issues).issue(issue.getId()).orElseThrow();
     }
 

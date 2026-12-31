@@ -1156,9 +1156,9 @@ END $$;
 ALTER TABLE review_scope_repository DROP CONSTRAINT sfk_review_scope_repository_monitor, DROP CONSTRAINT review_scope_repository_pkey;
 DROP INDEX idx_review_scope_repository_workspace;
 ALTER TABLE review_scope_repository DROP COLUMN repository_monitor_id, ALTER COLUMN item_id SET NOT NULL,
-    ADD CONSTRAINT review_scope_repository_pkey PRIMARY KEY (workspace_id, item_id),
+    ADD CONSTRAINT review_scope_repository_pkey PRIMARY KEY (item_id, workspace_id),
     ADD CONSTRAINT sfk_review_scope_repository_item FOREIGN KEY (item_id, workspace_id) REFERENCES public.item (id, workspace_id) ON DELETE CASCADE;
-CREATE INDEX idx_review_scope_repository_item ON review_scope_repository (item_id, workspace_id);
+CREATE INDEX idx_review_scope_repository_workspace ON review_scope_repository (workspace_id, item_id);
 -- As before: a repository that ends loses its choice, so one that comes back is not reviewed until an admin chooses it again.
 -- The end of the item takes the choice with it. So no order of the deletions in a tool's tables can leave a choice behind.
 CREATE OR REPLACE FUNCTION public.item_end(workspace bigint, item bigint, at timestamp with time zone) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
