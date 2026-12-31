@@ -345,3 +345,82 @@ it("puts the problems of one unconfirmed comment together, and leaves out a stat
 		{ id: "p1/8", state: "waiting", problems: ["First."], answered: undefined },
 	]);
 });
+
+it.each([
+	{ now: "waits in an open run", state: "running", expected: "queued" },
+	{ now: "was skipped by an ended run", state: "canceled", expected: "skipped" },
+])("shows the checks once, before the journal names them: a check $now", ({ state, expected }) => {
+	const open = review.outcomes.map(({ run, target: id, practiceId, practiceVersionId }) => ({
+		run,
+		target: id,
+		practiceId,
+		practiceVersionId,
+		practiceName: `Practice ${practiceId}`,
+		state: "open",
+	}));
+	const [run] = liveReview({
+		review: { ...review, outcomes: open },
+		feeds: [{ summary: { ...summary, state }, events: events.slice(0, 2), graph }],
+		results,
+		costs: true,
+	}).data.runs;
+	expect(run?.steps.map((step) => [step.id, step.state])).toStrictEqual([
+		["source", "finished"],
+		["targets", expected],
+		["feedback", expected],
+	]);
+	const checks = stepOf(run, "targets");
+	expect(checks).toMatchObject({ name: "Check practices", note: "0 of 2", span: undefined });
+	expect(checks?.steps?.map((step) => [step.id, step.state])).toStrictEqual([
+		["mine", expected],
+		["other", expected],
+	]);
+});
+
+it.each([
+	[{ failed: 2 }, "3 parts · 2 without an answer"],
+	[{ failed: 0 }, "3 parts"],
+	[{}, "3 parts"],
+])("counts the parts of a check, and the parts that gave no answer: %o", (counts, note) => {
+	const parts = [...mine, "parts", "1"];
+	const list = [
+		...events,
+		event({ kind: "expected", path: parts, ids: ["1", "2", "3"] }),
+		event({ path: parts, counts }),
+	];
+	const [run] = build(true, { ...whole, events: list }).data.runs;
+	expect(stepOf(run, "mine")?.note).toBe(note);
+});
+
+it("says that a step was tried again, and why it failed", () => {
+	const failed = event({
+		node: "source",
+		operation: "read",
+		path: ["source", "2"],
+		state: "failed",
+		at: at(12),
+		attempt: 2,
+		reason: "A later code",
+	});
+	const [run] = build(true, { ...whole, events: [...events, failed] }).data.runs;
+	expect(stepOf(run, "source")).toMatchObject({
+		state: "failed",
+		note: "Attempt 2",
+		reason: "The reason is unavailable.",
+	});
+});
+
+it.each([
+	{ named: "only the file without a line", patch: { startLine: null }, place: "src/overnight.ts" },
+	{ named: "no place without a file", patch: { path: null }, place: undefined },
+])("names $named for a problem", ({ patch, place }) => {
+	const citations = problem.citations.map((citation) => ({ ...citation, ...patch }));
+	const { data } = liveReview({
+		review,
+		feeds: [whole],
+		results: new Map([["result", { summary: null, problems: [{ ...problem, citations }] }]]),
+		costs: true,
+	});
+	expect(data.checks[0]?.problems).toHaveLength(1);
+	expect(data.checks[0]?.problems[0]?.place).toBe(place);
+});

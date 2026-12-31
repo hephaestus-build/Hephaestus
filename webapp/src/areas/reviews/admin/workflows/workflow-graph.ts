@@ -73,8 +73,11 @@ export function findStep<T extends RunNode & { body: T[]; otherwise?: T[] }>(
 	}
 	return undefined;
 }
+/** The step in which a workflow checks its practices. */
+export const CHECKS_STEP = "targets";
+
 export function stepName(step: RunNode) {
-	if (step.id === "targets" && step.kind === "each") {
+	if (step.id === CHECKS_STEP && step.kind === "each") {
 		return "Check practices";
 	}
 	if (step.id === "source" && step.kind === "read") {

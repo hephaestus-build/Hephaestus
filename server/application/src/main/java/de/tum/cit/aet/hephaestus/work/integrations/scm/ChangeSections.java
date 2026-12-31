@@ -234,12 +234,17 @@ public class ChangeSections {
     }
 
     public SourceOperations.Section discussion(Place place, ChangeDiscussion.Said said) {
+        return discussion(place, PullRequestContentSource.COMMENTS, said);
+    }
+
+    /** @param kind the source that allows the comments of this kind of work */
+    public SourceOperations.Section discussion(Place place, SourceKind kind, ChangeDiscussion.Said said) {
         var entries = new Bounded(said.gaps().discussion(), "newest comments");
         Stream.concat(said.general().stream(), said.inline().stream())
                 .sorted(Comparator.comparing(ChangeDiscussion.Entry::createdAt)
                         .thenComparingLong(ChangeDiscussion.Entry::nativeId))
                 .forEach(comment -> entries.add(place.entry(
-                        PullRequestContentSource.COMMENTS,
+                        kind,
                         (comment instanceof ChangeDiscussion.Inline ? "item/comments/" : "item/general-comments/")
                                 + comment.nativeId() + ".json",
                         mapper.writeValueAsString(comment),

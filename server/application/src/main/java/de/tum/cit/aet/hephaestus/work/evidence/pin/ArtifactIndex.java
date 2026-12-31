@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,6 +35,12 @@ interface ArtifactIndex {
     boolean hold(long workspaceId, UUID id);
 
     boolean begin(long workspaceId, String request, UUID id, Instant expires, Metadata metadata);
+
+    /** People whose words a run got beside its copy. An erasure finds the copy by them too. */
+    void addPeople(long workspaceId, UUID id, Collection<String> writers, Collection<Long> accounts);
+
+    /** Adds to {@code id} the people that were added to each of {@code others}. */
+    void addPeopleOf(long workspaceId, UUID id, Collection<UUID> others);
 
     boolean publish(long workspaceId, UUID id, String version);
 

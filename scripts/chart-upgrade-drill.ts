@@ -3,19 +3,19 @@
  * scripts, then upgrade to the candidate with the candidate's chart. An upgrade from a release before 1.0.0, or to one
  * whose migration guide says "Stop every role", takes the three phases of docs/admin/upgrade.mdx § Stopped schema
  * upgrades; any other takes one rolling upgrade. Both end with the candidate's readiness and authenticated-read checks.
- * Entry-specific steps of a migration note, are not part
- * of the drill.
+ * Entry-specific steps of a migration note are not part of the drill.
  *
- * After a rolling upgrade, the drill returns every role to the previous release on the migrated schema, as an operator
- * does when the new release fails after its migration (docs/admin/runtime-roles.mdx § Rollouts and rollback). It
- * queues a review and fails unless the previous release claims it. Then it rolls forward to the candidate.
+ * Then a release must take a queued review on the migrated schema. After a stopped upgrade, that is the candidate. After
+ * a rolling upgrade, it is the previous release: the drill returns every role to it, as an operator does when the new
+ * release fails after its migration (docs/admin/runtime-roles.mdx § Rollouts and rollback), and then rolls forward to
+ * the candidate.
  */
 import { randomUUID } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { parseArgs } from "node:util";
+import { isDeepStrictEqual, parseArgs } from "node:util";
 
 import {
 	NAMESPACE,
@@ -39,10 +39,25 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 /** The candidate's review fixture, and the review it seeds with its practice and item. */
 const FIXTURE = "server/application/src/test/resources/db/practice-native/result-parent.sql";
 const REVIEW = "00000000-0000-0000-0000-000000978011";
-/** The review model's endpoint, which nothing answers: the attempt ends before it calls a model. */
+/** The fixture's pull request. The fixture also fits releases whose items have no tool, and the migrated schema requires one. */
+const FIXTURE_ITEM = `INSERT INTO item(id,workspace_id,kind,source_id)
+VALUES(978006,978001,'scm.pull_request',42);`;
+const ITEM_WITH_TOOL = `INSERT INTO item(id,workspace_id,kind,source_id,source_tool)
+VALUES(978006,978001,'scm.pull_request',42,'GITHUB');`;
+/** A goal of a person in the previous release. The migration compares each goal with its copy before it drops the table. */
+const GOAL = {
+	account: 978_010,
+	id: "00000000-0000-4000-8000-000000978010",
+	words: "Explain the purpose of each change.",
+};
+/** The review model's endpoint, which nothing answers: the review ends before it calls a model. */
 const MODEL_URL = "http://127.0.0.1:9/v1";
 const PROTOCOL = "openai-completions";
-const SIGN_IN = `${RELEASE}-claim-sign-in`;
+/** The sandbox namespace of a previous release's test install (its scripts/kubernetes-cluster.ts). */
+const SANDBOXES = "hephaestus-sandboxes";
+/** Keeps the drill's sandbox claim until the drill removes it. */
+const FINALIZER = "hephaestus.build/upgrade-drill";
+const SIGN_IN = `${RELEASE}-upgrade-sign-in`;
 
 const { values } = parseArgs({
 	options: {
@@ -120,6 +135,7 @@ try {
 	await cluster(checkout, "install", "--work", work, "--profile", profile);
 	await cluster(checkout, "verify");
 	const previousRevision = await revision();
+	const storesGoal = await savePersonalGoal();
 
 	// The candidate prepares a copy of the work directory: phase 1 still applies the previous release's values.
 	const candidateWork = `${work}-candidate`;
@@ -179,6 +195,7 @@ try {
 		]);
 	}
 	if (stops.length > 0) {
+		await removesLeftSandbox();
 		console.log("Phase 2: the new chart migrates with every role stopped.");
 		// Phase 2: the new chart migrates with every role stopped; Helm waits for the migration Job.
 		await cluster(
@@ -205,11 +222,17 @@ try {
 	);
 	await cluster(ROOT, "verify");
 	console.log(`The chart of ${previous} upgraded to ${commit}.`);
+	if (storesGoal) {
+		await keepsPersonalGoal();
+	}
 
 	if (stops.length > 0) {
-		console.log(`${previous} does not run on the new schema, so the drill checks no claim of it.`);
+		console.log(
+			`${previous} does not run on the new schema, so ${commit} takes the queued review.`,
+		);
+		await takesQueuedReview(commit, await serverDeployment());
 	} else {
-		await previousReleaseClaims(previous, previousRevision);
+		await previousReleaseTakesReview(previous, previousRevision);
 		console.log(`Rolling forward to ${commit}.`);
 		// If the new chart changed PostgreSQL, the rollback changed it back, and the new chart changes it again.
 		await cluster(ROOT, firstApplyCommand, "--work", candidateWork, "--profile", profile);
@@ -235,13 +258,145 @@ async function keepsRenamedKeys() {
 }
 
 /**
- * Returns the release to the Helm revision of the previous release, queues a review, and waits until the previous
- * release claims it. The claim starts the job (docs/contributor/database-migration.mdx § Claim of a
- * queued review). Hibernate does not validate the claim's native queries, so only a claim proves them. The rollback
+ * A stopped server can leave a sandbox behind. The commands of docs/admin/upgrade.mdx § Remove previous sandbox
+ * workloads must refuse to go on while it cannot be deleted, and must remove it on the next run.
+ */
+async function removesLeftSandbox() {
+	const api = "sandboxclaims.extensions.agents.x-k8s.io";
+	const installed = await output("kubectl", [
+		"get",
+		"crd",
+		api,
+		"--ignore-not-found",
+		"-o",
+		"name",
+	]);
+	if (installed.trim() === "") {
+		return;
+	}
+	const guide = await readFile(path.join(ROOT, "docs/admin/upgrade.mdx"), "utf8");
+	const commands =
+		/### Remove previous sandbox workloads\n[\s\S]*?\n {3}```bash\n(?<block>[\s\S]*?)\n {3}```/u.exec(
+			guide,
+		)?.groups?.block;
+	if (commands === undefined) {
+		throw new Error("docs/admin/upgrade.mdx has no commands that remove the previous sandboxes");
+	}
+	const remove = async () =>
+		output("bash", ["-c", commands], {
+			env: { ...process.env, sandbox_namespace: SANDBOXES },
+		});
+	const name = "upgrade-drill-left";
+	const claim = {
+		apiVersion: "extensions.agents.x-k8s.io/v1beta1",
+		kind: "SandboxClaim",
+		metadata: {
+			name,
+			namespace: SANDBOXES,
+			labels: { "hephaestus.build/sandbox-id": randomUUID() },
+			finalizers: [FINALIZER],
+		},
+		spec: { warmPoolRef: { name: `${RELEASE}-sandbox-review` } },
+	};
+	await output("kubectl", ["apply", "--filename", "-"], { input: JSON.stringify(claim) });
+	await run("kubectl", [
+		"--namespace",
+		SANDBOXES,
+		"wait",
+		"--for=create",
+		`pod/${name}`,
+		"--timeout=5m",
+	]);
+	let refusal: unknown;
+	try {
+		await remove();
+	} catch (error) {
+		refusal = error;
+	}
+	if (refusal === undefined) {
+		throw new Error(
+			"The commands that remove the previous sandboxes passed while a claim remained",
+		);
+	}
+	// Only the drill's own finalizer goes. The one of the foreground deletion still waits for the Pod.
+	const left = asRecord(
+		parseJson(
+			await output("kubectl", ["--namespace", SANDBOXES, "get", api, name, "--output", "json"]),
+		),
+		"sandbox claim",
+	);
+	const finalizers = asArray(
+		asRecord(left.metadata, "claim metadata").finalizers,
+		"claim finalizers",
+	).filter((finalizer) => finalizer !== FINALIZER);
+	await run("kubectl", [
+		"--namespace",
+		SANDBOXES,
+		"patch",
+		api,
+		name,
+		"--type=merge",
+		"--patch",
+		JSON.stringify({ metadata: { finalizers } }),
+	]);
+	await remove();
+	console.log(
+		"The commands of the upgrade guide removed the sandbox that the stopped server left.",
+	);
+}
+
+/** Saves a goal in the previous release, and answers false if that release has no table of personal goals. */
+async function savePersonalGoal(): Promise<boolean> {
+	const table = await psql("SELECT to_regclass('public.personal_goal') IS NOT NULL");
+	if (table.trim() !== "t") {
+		console.log("The previous release has no table of personal goals, so the drill checks none.");
+		return false;
+	}
+	await psql(`BEGIN;
+		INSERT INTO account (id, display_name, status) VALUES (${GOAL.account}, 'Goal owner', 'ACTIVE');
+		INSERT INTO personal_goal (account_id, goal_id, words, revision)
+		VALUES (${GOAL.account}, '${GOAL.id}', '${GOAL.words}', 1);
+		COMMIT;`);
+	return true;
+}
+
+/** Fails unless the goal is in the person's profile. It chose no workspace, so it arrives ended. */
+async function keepsPersonalGoal() {
+	const row =
+		await psql(`SELECT json_build_object('account', account_id, 'words', words, 'startedBy', started_by,
+		'state', state) FROM learning_goal WHERE id = '${GOAL.id}'`);
+	const expected = {
+		account: GOAL.account,
+		words: GOAL.words,
+		startedBy: "PERSON",
+		state: "ENDED",
+	};
+	if (row === "" || !isDeepStrictEqual(parseJson(row), expected)) {
+		throw new Error(`The upgrade did not keep the personal goal: ${row === "" ? "no row" : row}`);
+	}
+	console.log("The upgrade kept the personal goal.");
+}
+
+async function serverDeployment(): Promise<unknown> {
+	return parseJson(
+		await output("kubectl", [
+			"--namespace",
+			NAMESPACE,
+			"get",
+			"deployment",
+			`${RELEASE}-server`,
+			"--output",
+			"json",
+		]),
+	);
+}
+
+/**
+ * Returns the release to the Helm revision of the previous release, which must then take a queued review. The rollback
  * applies the whole previous revision: its migration Job runs again and applies nothing, and a changed PostgreSQL
  * template restarts PostgreSQL.
  */
-async function previousReleaseClaims(release: string, previousRevision: number) {
+async function previousReleaseTakesReview(release: string, previousRevision: number) {
 	console.log(
 		`Returning the release to ${release}, revision ${previousRevision}, on the migrated schema.`,
 	);
@@ -256,19 +411,9 @@ async function previousReleaseClaims(release: string, previousRevision: number) 
 		"--timeout",
 		"20m",
 	]);
-	const deployment = parseJson(
-		await output("kubectl", [
-			"--namespace",
-			NAMESPACE,
-			"get",
-			"deployment",
-			`${RELEASE}-server`,
-			"--output",
-			"json",
-		]),
-	);
-	// A server that does not run the restored image is the candidate's, and it drains: a draining server claims no run.
-	// Once those servers are gone, only the previous release can claim.
+	const deployment = await serverDeployment();
+	// A server that does not run the restored image is the candidate's. Once those servers are gone, only the previous
+	// release can take the review.
 	const image = serverImage(deployment);
 	const servers = asArray(
 		asRecord(
@@ -304,89 +449,82 @@ async function previousReleaseClaims(release: string, previousRevision: number) 
 			"--timeout=10m",
 		]);
 	}
+	await takesQueuedReview(release, deployment);
+}
 
+/**
+ * Queues a review with its run and target as RunSelection stores them, and waits until the release ends the run.
+ * The fixture is also read by migration tests, so the drill adds what only a start needs: practices switched on, review
+ * settings, and the review method that the server stores with each planned practice.
+ * Hibernate does not validate the native queries of the start, so only a start proves them: a query that fails leaves
+ * the run queued. The reviewed work has no provider, so the run must end at its evidence. The server reads the evidence
+ * only after the checks of the workspace, the people and their AI choice (docs/contributor/database-migration.mdx
+ * § Start of a queued review).
+ */
+async function takesQueuedReview(release: string, deployment: unknown) {
+	const fixture = await readFile(path.join(ROOT, FIXTURE), "utf8");
+	if (!fixture.includes(FIXTURE_ITEM)) {
+		throw new Error(`${FIXTURE} does not hold its pull request in the expected form.`);
+	}
 	try {
-		await psql(await readFile(path.join(ROOT, FIXTURE), "utf8"));
-		// The developer whose work the review is about, as the candidate's request path records it.
-		await psql(`BEGIN;
-			UPDATE review_practice SET about = 'AUTHOR' WHERE workspace_id = 978001 AND review_id = '${REVIEW}';
-			INSERT INTO review_person (workspace_id, review_id, account_id, role)
-			VALUES (978001, '${REVIEW}', 978003, 'AUTHOR');
-			COMMIT;`);
+		await psql(fixture.replace(FIXTURE_ITEM, ITEM_WITH_TOOL));
 	} catch (error) {
 		throw new Error(
 			`The candidate's fixture ${FIXTURE} does not fit the migrated schema: ${error instanceof Error ? error.message : String(error)}`,
 			{ cause: error },
 		);
 	}
-	const modelId = await bindReviewModel(deployment);
-
-	// The method, the job and its run as the candidate's enqueue path writes them (ReviewServiceImpl pins the method,
-	// ReviewJobService.enqueue freezes the snapshot): the one review slot holds the bound model with the default judgment
-	// options, and the job freezes the model with its NO_CHARGE price.
-	const job = randomUUID();
+	await bindReviewModel(deployment);
 	const runId = randomUUID();
-	const bound = `FROM llm_model m
-		JOIN llm_model_price p ON p.model_id = m.id AND p.effective_to IS NULL
-		JOIN workspace_model_assignment b ON b.instance_model_id = m.id AND b.workspace_id = 978001
-			AND b.purpose = 'PRACTICE_REVIEW'
-		WHERE m.id = ${modelId}`;
 	await psql(`BEGIN;
-		WITH slots AS (SELECT jsonb_build_array(jsonb_build_object('slot', 'review', 'kind', 'CHAT', 'model',
-				jsonb_build_object('modelId', 'instance:' || m.id, 'providerProtocol', '${PROTOCOL}',
-					'providerModelId', m.upstream_model_id, 'reasoningEffort', lower(m.reasoning_effort),
-					'options', jsonb_build_object('practiceOutputTokens', 48000)))) AS models
-			${bound})
-		UPDATE review_practice SET method = jsonb_build_object('epoch', 1, 'modelDigest', review_model_digest(slots.models),
-			'models', slots.models)
-		FROM (SELECT jsonb_strip_nulls(models) AS models FROM slots) slots WHERE review_id = '${REVIEW}';
-		INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key)
-		VALUES ('${runId}', 978001, 'REVIEW', 'BATCH', 'review:${REVIEW}');
-		INSERT INTO review_job (id, review_id, workspace_id, run_id, submitted_at, trace_id, input, config_snapshot)
-		SELECT '${job}', '${REVIEW}', 978001, '${runId}', now(), '${job.replaceAll("-", "")}',
-			'{"itemId":978006,"assignments":[{"reviewId":"${REVIEW}","practiceId":978004,"itemId":978006}]}',
-			jsonb_build_object('schemaVersion', 10, 'contextWindow', null, 'maxOutputTokens', null,
-				'timeoutSeconds', b.timeout_seconds, 'model', jsonb_build_object('apiProtocol', '${PROTOCOL}',
-					'baseUrl', '${MODEL_URL}', 'upstreamModelId', m.upstream_model_id, 'connectionScope', 'INSTANCE',
-					'connectionId', m.connection_id, 'modelId', m.id, 'workspaceId', 978001,
-					'dataHandlingTier', b.data_handling_tier, 'reasoningEffort', m.reasoning_effort,
-					'forcedToolChoice', COALESCE(m.forced_tool_choice, false),
-					'priceSnapshot', jsonb_build_object('fundingSource', 'INSTANCE', 'pricingState', 'NO_CHARGE',
-						'appliedPriceId', p.id, 'appliedWorkspaceModelId', null,
-						'per1mInputUsd', p.per_1m_input_usd, 'per1mOutputUsd', p.per_1m_output_usd,
-						'per1mCacheReadUsd', p.per_1m_cache_read_usd, 'per1mCacheWriteUsd', p.per_1m_cache_write_usd)))
-		${bound};
-		UPDATE review_item SET job_id = '${job}' WHERE review_id = '${REVIEW}';
+		UPDATE workspace SET practices_enabled = true WHERE id = 978001;
+		INSERT INTO review_settings (workspace_id, version) VALUES (978001, 0) ON CONFLICT DO NOTHING;
+		UPDATE review_practice SET about = 'AUTHOR', method = jsonb_build_object('epoch', 1, 'models', '[]'::jsonb,
+			'modelDigest', public.review_model_digest('[]'::jsonb))
+		WHERE workspace_id = 978001 AND review_id = '${REVIEW}';
+		INSERT INTO review_person (workspace_id, review_id, account_id, role)
+		VALUES (978001, '${REVIEW}', 978003, 'AUTHOR');
+		INSERT INTO review_assignment (run_id, workspace_id, review_id, workflow_version, dependencies, queued_at, last_position)
+		VALUES ('${runId}', 978001, '${REVIEW}', '{"workflow":"upgrade-drill","version":"1"}', '[]', now(), 0);
+		INSERT INTO review_target (id, workspace_id, review_id, run_id, practice_version_id, practice_id, item_id,
+			person_account_id, role)
+		VALUES ('${randomUUID()}', 978001, '${REVIEW}', '${runId}', 978005, 978004, 978006, 978003, 'AUTHOR');
 		COMMIT;`);
 
-	// The job's start is the claim's last write: the lease, the job locks, the member and model checks, the budget,
-	// the admission and the review's start all ran before it, in one transaction.
-	const read = async () => {
-		const row = await psql(
-			`SELECT json_build_object('job', j.status, 'started', j.started_at, 'epoch', r.lease_epoch, 'run', r.state,
-				'stop', r.stop_reason, 'reason', j.cancellation_reason, 'error', j.error_message,
-				'preparation', j.capture -> 'preparationFailure')
-			FROM review_job j LEFT JOIN agent_run r ON r.id = j.run_id WHERE j.id = '${job}'`,
-		);
-		return asRecord(parseJson(row === "" ? "null" : row), `review job ${job}`);
-	};
 	const deadline = Date.now() + 10 * 60_000;
 	for (;;) {
-		const state = await read();
-		if (state.started !== null) {
+		const row =
+			await psql(`SELECT json_build_object('attempted', a.last_start_attempt_at, 'ended', a.ended_at,
+				'reason', t.reason, 'review', r.status)
+			FROM review_assignment a JOIN review r ON r.id = a.review_id JOIN review_target t ON t.run_id = a.run_id
+			WHERE a.run_id = '${runId}'`);
+		const state = asRecord(parseJson(row === "" ? "null" : row), `run ${runId}`);
+		if (state.ended !== null) {
+			// The run stores WITHHELD for refused access and for missing evidence. Only the log names the step.
+			const log = await output("kubectl", [
+				"--namespace",
+				NAMESPACE,
+				"logs",
+				"--selector",
+				"app.kubernetes.io/component=server",
+				"--tail=-1",
+			]);
+			const refusal = log
+				.split("\n")
+				.find((line) => line.includes("runtime.start.refused") && line.includes(runId));
+			if (refusal === undefined || !/"step":"evidence"/u.test(refusal)) {
+				throw new Error(
+					`${release} ended the queued review before it read the evidence: ${JSON.stringify(state)} ${refusal ?? "No server logged the refusal."}`,
+				);
+			}
 			console.log(
-				`${release} claimed the queued review on the migrated schema: ${JSON.stringify(state)}.`,
+				`${release} took the queued review on the migrated schema: ${JSON.stringify(state)}.`,
 			);
 			return;
 		}
-		if (state.job !== "QUEUED") {
-			throw new Error(
-				`${release} ended the queued review without starting it: ${JSON.stringify(state)}`,
-			);
-		}
 		if (Date.now() > deadline) {
 			throw new Error(
-				`${release} did not claim the queued review on the migrated schema in 10 minutes: ${JSON.stringify(state)}`,
+				`${release} did not take the queued review on the migrated schema in 10 minutes: ${JSON.stringify(state)}`,
 			);
 		}
 		await sleep(5000);
@@ -409,11 +547,11 @@ function serverImage(workload: unknown): string {
 }
 
 /**
- * Binds a review model to the fixture's workspace through the previous release's own API, as the seeded upgrade does:
+ * Binds a review model to the fixture's workspace through the running release's own API, as the seeded upgrade does:
  * an instance connection on an endpoint that nothing answers, with a NO_CHARGE price. The release's servers refuse the
- * e2e sign-in, so a one-shot Pod of the previous release's server template signs the instance administrator in.
+ * e2e sign-in, so a one-shot Pod of that release's server template signs the instance administrator in.
  */
-async function bindReviewModel(deployment: unknown): Promise<number> {
+async function bindReviewModel(deployment: unknown): Promise<void> {
 	await run("kubectl", [
 		"--namespace",
 		NAMESPACE,
@@ -444,18 +582,18 @@ async function bindReviewModel(deployment: unknown): Promise<number> {
 		const api = syntheticApi(base, token);
 		const connection = asRecord(
 			await api("POST", "/admin/llm/connections", {
-				displayName: "Claim drill",
+				displayName: "Upgrade drill",
 				baseUrl: MODEL_URL,
 				apiProtocol: PROTOCOL,
-				apiKey: "claim-drill-key",
+				apiKey: "upgrade-drill-key",
 				enabled: true,
 			}),
 			"connection",
 		);
 		const model = asRecord(
 			await api("POST", `/admin/llm/connections/${String(connection.id)}/models`, {
-				displayName: "Claim drill model",
-				upstreamModelId: "claim-drill-model",
+				displayName: "Upgrade drill model",
+				upstreamModelId: "upgrade-drill-model",
 			}),
 			"model",
 		);
@@ -470,7 +608,6 @@ async function bindReviewModel(deployment: unknown): Promise<number> {
 			instanceModelId: modelId,
 			enabled: true,
 		});
-		return modelId;
 	} catch (error) {
 		const logs = await output("kubectl", [
 			"--namespace",

@@ -9,11 +9,14 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -63,6 +66,12 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private PullRequestRepository pulls;
+
+    @Autowired
+    private IssueRepository issues;
+
+    @Autowired
+    private ScmItemSourceQuery itemSources;
 
     @Autowired
     private SyncTargetProvider sync;
@@ -200,6 +209,113 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         list(monitor, Set.of());
         assertThat(operations.permitsCase(admin, work, saved.accounts(), saved.dependencies()))
                 .isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldGiveAReviewOfAnIssueItsCommentsAlsoWhenItHasNone(IdentityProviderType type) {
+        boolean gitlab = type == IdentityProviderType.GITLAB;
+        var provider = gitlab ? ensureGitLabProvider() : ensureGitHubProvider();
+        var author = person(provider, 872001, "author");
+        var other = person(provider, 872002, "member");
+        var workspace = createWorkspace("atlas", "Atlas", "atlas", AccountType.ORG, author);
+        workspace.getFeatures().setPracticesEnabled(true);
+        workspaces.saveAndFlush(workspace);
+        connectActivitySource(workspace, provider);
+        long space = workspace.getId();
+        var repository = repository(provider);
+        if (gitlab) WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, repository.getId());
+        list(
+                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                        workspace, repository.getNameWithOwner(), repository.getNativeId())),
+                Set.of(author.getNativeId()));
+        var root = index.importRoot(
+                new ItemRegistration(space, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.getId()), null),
+                WorkspaceTestFixtures.sourceId(space));
+        var issue = issue(author, repository);
+        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, issue.getId(), root.itemId()));
+        String work = Long.toString(item.itemId());
+        var access = new SourceOperations.Access(space, accountId(author), "review", "fixture", 1, "PERSONAL");
+
+        var silent = operations
+                .capture(access, work, items.currentVersion(item).orElseThrow().value())
+                .orElseThrow();
+        assertThat(discussion(silent).status()).isEqualTo("complete");
+        assertThat(discussion(silent).entries()).isEmpty();
+
+        var reply = new IssueComment();
+        reply.setNativeId(872009L);
+        reply.setProviderId(issue.getProviderId());
+        reply.setIssue(issue);
+        reply.setAuthor(other);
+        reply.setBody("The export holds every route now.");
+        reply.setHtmlUrl(issue.getHtmlUrl() + "#note_872009");
+        reply.setCreatedAt(Instant.parse("2026-06-08T11:20:00Z"));
+        generalComments.saveAndFlush(reply);
+        issue.setCommentsCount(1);
+        issues.saveAndFlush(issue);
+        String revision = items.currentVersion(item).orElseThrow().value();
+        var answered = operations.capture(access, work, revision).orElseThrow();
+        assertThat(discussion(answered).status()).isEqualTo("complete");
+        assertThat(discussion(answered).entries())
+                .singleElement()
+                .satisfies(entry -> assertThat(entry.text()).contains("The export holds every route now."));
+        assertThat(answered.dependencies()).contains(CommentErasure.generalKey(space, item.itemId(), 872009L));
+        assertThat(operations.permits(access, work, revision, answered.dependencies()))
+                .isTrue();
+
+        assertThat(answered.accounts()).contains(accountId(other));
+        // A deleted comment names its copies through this lookup and the key above.
+        assertThat(itemSources.commentItems(repository.getId(), type.name(), issue.getId(), false))
+                .singleElement()
+                .satisfies(copy -> assertThat(copy.getItemId()).isEqualTo(item.itemId()));
+
+        // Another workspace of the same person does not see the issue.
+        var neighbour = createWorkspace("borealis", "Borealis", "borealis", AccountType.ORG, author);
+        neighbour.getFeatures().setPracticesEnabled(true);
+        workspaces.saveAndFlush(neighbour);
+        var elsewhere =
+                new SourceOperations.Access(neighbour.getId(), accountId(author), "review", "fixture", 1, "PERSONAL");
+        assertThat(operations.capture(elsewhere, work, revision)).isEmpty();
+        assertThat(operations.permits(elsewhere, work, revision, answered.dependencies()))
+                .isFalse();
+
+        // A person who declined takes the words away. The review must not take the rest for the whole discussion.
+        jdbc.update("UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?", accountId(other));
+        var partial = operations
+                .capture(access, work, items.currentVersion(item).orElseThrow().value())
+                .orElseThrow();
+        assertThat(discussion(partial).status()).isEqualTo("partial");
+        assertThat(discussion(partial).entries()).isEmpty();
+    }
+
+    private static SourceOperations.Section discussion(SourceOperations.Snapshot snapshot) {
+        return snapshot.sections().stream()
+                .filter(section -> section.scope().equals("discussion"))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private Issue issue(User author, Repository repository) {
+        var issue = new Issue();
+        issue.setNativeId(872008L);
+        issue.setProviderId(repository.getProviderId());
+        issue.setNumber(43);
+        issue.setTitle("Export every route");
+        issue.setBody("The export must hold every saved route.");
+        issue.setState(Issue.State.OPEN);
+        issue.setHtmlUrl(repository.getHtmlUrl() + "/issues/43");
+        issue.setRepository(repository);
+        issue.setAuthor(author);
+        issue.setCreatedAt(Instant.parse("2026-06-08T11:00:00Z"));
+        issue.setUpdatedAt(issue.getCreatedAt());
+        issue.setCommentsCount(0);
+        issues.saveAndFlush(issue);
+        // Only the read of the discussion writes this column, so the entity cannot store it.
+        jdbc.update("UPDATE issue SET discussion_unstored_notes='NONE' WHERE id=?", issue.getId());
+        return issue;
     }
 
     private User person(IdentityProvider provider, long id, String login) {

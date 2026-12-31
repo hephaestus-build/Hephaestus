@@ -55,8 +55,8 @@ public class ItemSends {
 
     public record Note(String text, Where anchor) {}
 
-    /** A saved send with its item. */
-    public record Saved(long itemId, Intent intent) {}
+    /** What {@link #find} reads of a saved send without a lock. */
+    public record Saved(long itemId, Intent.Kind kind, List<EntryKey> covers) {}
 
     /** @param by the person who looked; null when their account is gone */
     public record Settled(@Nullable Long by, Instant at) {}
@@ -182,7 +182,16 @@ public class ItemSends {
     @Transactional
     public Optional<Answer<Intent>> repeated(long workspaceId, long itemId, String key) {
         locks.bind(workspaceId);
-        return intentRows.find(workspaceId, itemId, key).map(known -> again(locks.lock(workspaceId, itemId), known));
+        if (intentRows
+                .values(workspaceId, key)
+                .filter(row -> row.getItemId() == itemId)
+                .isEmpty()) return Optional.empty();
+        PlanLock.Step step = locks.lock(workspaceId, itemId);
+        // An erasure deleted the send before the lock. This call starts no new one: the sender reads the plan again.
+        return Optional.of(intentRows
+                .find(workspaceId, itemId, key)
+                .map(known -> again(step, known))
+                .orElseGet(() -> step.refuse(Reason.STALE)));
     }
 
     /** Whether a text of the item waits for its end, or nobody knows yet whether it was sent. */
@@ -193,11 +202,33 @@ public class ItemSends {
                 .anyMatch(intent -> intent.open() || intent.getState() == Intent.State.UNCERTAIN);
     }
 
-    /** The saved send of a key, which is unique in the workspace. */
+    /** Whether nobody knows yet of some text in the workspace whether it is on the work. */
+    @Transactional(readOnly = true)
+    public boolean anyUncertain(long workspaceId) {
+        locks.bind(workspaceId);
+        return intentRows.existsIn(workspaceId, Intent.State.UNCERTAIN);
+    }
+
+    /**
+     * The saved send of a key, which is unique in the workspace. It takes no lock, so another step can change the send
+     * right after. Use it to learn the item, and {@link #hold} to decide.
+     */
     @Transactional(readOnly = true)
     public Optional<Saved> find(long workspaceId, String key) {
         locks.bind(workspaceId);
-        return intentRows.findByKey(workspaceId, key).map(intent -> new Saved(intent.itemId(), intent.intent()));
+        return intentRows
+                .values(workspaceId, key)
+                .map(row -> new Saved(
+                        row.getItemId(),
+                        row.getKind(),
+                        List.of(row.getCovers()).stream().map(EntryKey::parse).toList()));
+    }
+
+    /** The send as no other step changes it until the caller's transaction ends. Empty when an erasure deleted it. */
+    @Transactional
+    public Optional<Intent> hold(long workspaceId, long itemId, String key) {
+        locks.lock(workspaceId, itemId);
+        return intentRows.find(workspaceId, itemId, key).map(SendIntent::intent);
     }
 
     /** The answer to a sender whose text may not be sent now, with the news that it has not read. */

@@ -2556,23 +2556,23 @@ export function removedTurn(text: string): RemovedTurn {
 	return { status, entries, answers };
 }
 
-/** The checks that a removal fenced the reply it overtook: stopped at once, and nothing stored after it. */
+/** The checks that a removal fenced the reply it overtook: the turn is gone at once, and nothing stored after it. */
 export function fencedChecks(atRemoval: RemovedTurn, later: RemovedTurn): RollCheck[] {
 	return [
 		{
-			claim: "deleting the running turn's question stopped the turn in the same request",
-			failure: atRemoval.status === "STOPPED" ? undefined : `the turn was ${atRemoval.status}`,
+			claim: "deleting the running turn's question removed the turn in the same request",
+			failure: atRemoval.status === "REMOVED" ? undefined : `the turn was ${atRemoval.status}`,
 		},
 		{
-			claim: "the stopped turn stays STOPPED after the fake model would have answered",
-			failure: later.status === "STOPPED" ? undefined : `it is ${later.status}`,
+			claim: "the turn stays removed after the fake model would have answered",
+			failure: later.status === "REMOVED" ? undefined : `it is ${later.status}`,
 		},
 		{
-			claim: "the stopped turn stored no answer",
+			claim: "the removed turn stored no answer",
 			failure: later.answers === 0 ? undefined : `it stored ${later.answers}`,
 		},
 		{
-			claim: "the stopped turn stored nothing after the removal",
+			claim: "the removed turn stored nothing after the removal",
 			failure:
 				later.entries === atRemoval.entries
 					? undefined

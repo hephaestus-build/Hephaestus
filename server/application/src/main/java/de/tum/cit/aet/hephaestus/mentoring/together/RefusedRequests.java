@@ -92,7 +92,7 @@ public class RefusedRequests {
     public Optional<Long> readWith(long workspaceId, long itemId) {
         locks.bind(workspaceId);
         // Read first: news that arrives meanwhile has a higher number, so it stays unread.
-        Optional<Long> head = numbers.find(workspaceId, itemId).map(ItemNumber::getN);
+        Optional<Long> head = numbers.read(workspaceId, itemId).map(ItemNumberRepository.Head::n);
         String session = Sessions.work(itemId);
         List<News> unread = reads.unreadOfItem(workspaceId, session, itemId).stream()
                 .flatMap(followed -> locks.unread(workspaceId, itemId, session, followed.read()).stream())

@@ -4550,7 +4550,7 @@ export const ConversationTurnSchema = {
 			$ref: "#/components/schemas/ConversationTurnStatus",
 		},
 		surface: {
-			$ref: "#/components/schemas/ConversationTurnSurface",
+			$ref: "#/components/schemas/ConversationEntrySurface",
 		},
 		waitingFor: {
 			$ref: "#/components/schemas/ConversationTurnWaitingFor",
@@ -4671,12 +4671,6 @@ export const ConversationTurnStatusRequestSchema = {
 		},
 	},
 	required: ["status"],
-} as const;
-
-export const ConversationTurnSurfaceSchema = {
-	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["APP", "SLACK", "SYSTEM"],
 } as const;
 
 export const ConversationTurnWaitingForSchema = {

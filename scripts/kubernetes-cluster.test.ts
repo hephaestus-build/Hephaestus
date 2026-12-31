@@ -1132,6 +1132,9 @@ await test("the owner sees only the requested turn and its answer", () => {
 	];
 	assert.equal(history(rows, "ours").answer?.text, "a");
 	assert.equal(history(rows, "other").status, "MISSING");
+	const removed = { turnId: "gone", kind: "USER", deleted: true };
+	assert.equal(history([removed], "gone").status, "REMOVED");
+	assert.throws(() => history([{ ...removed, deleted: false }], "gone"), /turn status/u);
 });
 
 function fakeKubectl(
@@ -1217,8 +1220,8 @@ await test("the removal drill reads the fake's two counts and refuses anything e
 	);
 });
 
-await test("a removal fenced its reply only when the turn stopped at once and stored nothing after it", () => {
-	const atRemoval = { status: "STOPPED", entries: 3, answers: 0 };
+await test("a removal fenced its reply only when the turn is gone at once and stored nothing after it", () => {
+	const atRemoval = { status: "REMOVED", entries: 3, answers: 0 };
 	const failures = (removed: Partial<typeof atRemoval>, later: Partial<typeof atRemoval>) =>
 		fencedChecks({ ...atRemoval, ...removed }, { ...atRemoval, ...later }).flatMap((check) =>
 			check.failure === undefined ? [] : [check.failure],

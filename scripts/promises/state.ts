@@ -530,10 +530,14 @@ async function endReview(
 		await ask("UPDATE review_practice SET status = 'DONE', reason = NULL WHERE review_id = $1", [
 			reviewId,
 		]);
+		// The server can have ended the review already, without a result, because the stand-in for the model answers no
+		// review. A trigger keeps the status of an ended review, so only this statement runs without the triggers.
+		await ask("SET LOCAL session_replication_role = replica");
 		await ask(
 			"UPDATE review SET status = 'COMPLETE', stop_reason = NULL, completed_at = now() WHERE id = $1",
 			[reviewId],
 		);
+		await ask("SET LOCAL session_replication_role = origin");
 		// One statement, because a result that is not met needs its problem when the transaction ends.
 		await ask(
 			`WITH found AS (

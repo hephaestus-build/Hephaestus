@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
-import de.tum.cit.aet.hephaestus.work.evidence.UnreadWork;
+import de.tum.cit.aet.hephaestus.work.evidence.UnreadEvidence;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -34,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @ConditionalOnServerRole
-class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadWork {
+class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
     static final JsonMapper JSON = StrictJson.configure(JsonMapper.builder()).build();
     private final @Nullable SourceOperations sources;
     private final ArtifactIndex index;
@@ -312,6 +312,15 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadWork {
     public boolean permits(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin) {
         if (!access.ownerKind().equals("run") || !access.ownerId().equals(runId.toString())) return false;
         return heldPin(access, access.evidenceOwner(reviewId), pin).isPresent();
+    }
+
+    @Override
+    public void addWriters(long workspaceId, JsonNode pin, Writers writers) {
+        index.addPeople(
+                workspaceId,
+                UUID.fromString(EvidenceQuery.text(pin.path("manifest"), "id")),
+                writers.keys(),
+                writers.accounts());
     }
 
     private Optional<ArtifactIndex.Metadata> heldPin(PinnedSources.Access access, UUID reviewId, JsonNode pin) {

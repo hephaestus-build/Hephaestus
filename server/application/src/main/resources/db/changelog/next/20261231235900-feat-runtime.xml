@@ -2963,9 +2963,13 @@ BEGIN
     WHEN 'feedback_plan' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan t WHERE t.person = ANY(people);
     WHEN 'send_intent' THEN
-        RETURN QUERY SELECT to_jsonb(t) FROM public.send_intent t
-            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader OR t.settled_by = reader
-                OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people));
+        -- Who only said whether a text was sent is not a person whom the text is about.
+        RETURN QUERY SELECT to_jsonb(t) || jsonb_build_object('only_settled', NOT about.person)
+            FROM public.send_intent t CROSS JOIN LATERAL (
+                SELECT t.by_session = 'mentor:' || t.workspace_id || '/' || reader
+                    OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people))
+            ) about(person)
+            WHERE about.person OR t.settled_by = reader;
     WHEN 'item_news' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.item_news t
             WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader
@@ -3032,6 +3036,9 @@ BEGIN
                     AND NOT EXISTS (SELECT FROM unnest(t.covers) x WHERE NOT public.plan_text_names(x, people)));
         UPDATE public.send_intent t SET
                 covers = ARRAY(SELECT x FROM unnest(t.covers) WITH ORDINALITY one(x, place)
+                    WHERE NOT public.plan_text_names(x, people) ORDER BY place),
+                -- The parts stand in the order of the covers, so those of the person go too.
+                parts = ARRAY(SELECT part FROM unnest(t.covers, t.parts) WITH ORDINALITY pair(x, part, place)
                     WHERE NOT public.plan_text_names(x, people) ORDER BY place),
                 depends_on = ARRAY(SELECT x FROM unnest(t.depends_on) WITH ORDINALITY one(x, place)
                     WHERE NOT public.plan_text_names(x, people) ORDER BY place),
@@ -3122,6 +3129,10 @@ BEGIN
     UPDATE public.send_intent i SET
             covers = ARRAY(SELECT replace(x, '|' || before || '|', '|' || now_named || '|')
                 FROM unnest(i.covers) WITH ORDINALITY one(x, place) GROUP BY 1 ORDER BY min(place)),
+            -- Two covers that become one are told by the parts of both. An empty text says that the parts are not known.
+            parts = ARRAY(SELECT CASE WHEN bool_or(part = '') THEN '' ELSE string_agg(DISTINCT part, ',') END
+                FROM unnest(i.covers, i.parts) WITH ORDINALITY pair(x, part, place)
+                GROUP BY replace(x, '|' || before || '|', '|' || now_named || '|') ORDER BY min(place)),
             depends_on = ARRAY(SELECT CASE WHEN x IN ('briefing:' || before, 'advice:' || before)
                     THEN split_part(x, ':', 1) || ':' || now_named
                     ELSE replace(x, '|' || before || '|', '|' || now_named || '|') END
