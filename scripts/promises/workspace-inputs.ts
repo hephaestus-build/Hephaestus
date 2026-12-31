@@ -62,7 +62,15 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
 	[/^\/work\/gitlab\/groups\//u, { id: "groupAtProvider" }],
 	[/^\/work\/github\//u, { id: "teamAtProvider" }],
-	[/^\/work\/(?:items|counts)$/u, { group: "groupAtProvider", project: "projectRow", repository: "projectRow", team: "teamAtProvider" }],
+	[
+		/^\/work\/(?:items|counts)$/u,
+		{
+			group: "groupAtProvider",
+			project: "projectRow",
+			repository: "projectRow",
+			team: "teamAtProvider",
+		},
+	],
 	[/^\/connections$/u, { connectionId: "reconnect" }],
 	[/^\/connections\//u, { id: "connection" }],
 	[/^\/conversations\//u, { id: "conversation" }],
