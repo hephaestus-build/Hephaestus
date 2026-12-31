@@ -94,7 +94,9 @@ function available(field: string): Availability {
 function needed(field: string): Availability {
 	return { status: "needed", field };
 }
-const channelFields = available("SlackChannelCandidate.channelName, privateChannel, archived");
+const channelFields = available(
+	"AvailableChannel.name, privateChannel; ConnectionChannel.archived",
+);
 const messageFields = needed("Channel message text, author and timestamp");
 const threadFields = needed("Channel thread, reply count, latest reply and participants");
 const reactionFields = needed("Reaction names, totals and your reactions");

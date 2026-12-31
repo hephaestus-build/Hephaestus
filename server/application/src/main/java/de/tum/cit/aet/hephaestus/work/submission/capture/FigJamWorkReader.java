@@ -18,8 +18,11 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedWorkRepository.Submission;
+import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDocuments;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkSources;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,6 +49,7 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
     private final CapturedWorkRepository captures;
     private final FigmaSelectionIndexer indexer;
     private final ItemOrigins.References references;
+    private final Clock clock;
 
     @Override
     public List<ProviderReference.Origin> forMember(long workspaceId, long accountId) {
@@ -134,6 +138,13 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
         return IntegrationKind.FIGMA.equals(tool);
     }
 
+    /** A submission is deleted when its time to be kept ends. */
+    @Override
+    public History historySince(long workspaceId, long accountId, Instant from) {
+        var kept = clock.instant().minus(SubmittedDocuments.CAPTURE_RETENTION_DAYS, ChronoUnit.DAYS);
+        return from.isBefore(kept) ? History.PARTIAL : History.COMPLETE;
+    }
+
     /** A board shows a member only what they sent themselves, so nobody else acts in the answer. */
     @Override
     public Found activity(long workspaceId, long accountId, Instant from, Instant to) {
@@ -184,7 +195,7 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
                     var events = history.stream()
                             .map(row -> submitted(row.capturedAt(), actor.get()))
                             .toList();
-                    return new Detail(events, 0, null, null, detail);
+                    return new Detail(events, false, null, null, detail);
                 });
     }
 

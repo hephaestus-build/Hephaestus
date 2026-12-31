@@ -122,17 +122,20 @@ See [how the server retries](./ingest-durability.mdx).
 
 ## How a workspace starts
 
-For `POST /workspaces`, Workspaces checks who may create a workspace.
-Connections checks the account link and asks the tool about the token before it opens the write transaction.
-A tool that can start a workspace supplies `FirstSourceRules` and a `TokenCheck`.
-The same `TokenCheck` answers when an admin replaces a token.
-
+`POST /workspaces` takes a name and an address, and starts the workspace without a connection.
 Connections takes the [copy fence](./transactions.mdx#people-and-workspaces) first.
-Workspaces checks the account and any required instance admin role again.
-Workspaces creates the workspace and its owner membership through `NewWorkspaces`.
-Work records the first choice of repositories through Connected Repositories (`ConnectedRepositories.followFirst`).
-Connections then connects the tool.
-The workspace, the owner, the practices, the choice of repositories and the connection commit together.
+Workspaces checks the account and any required instance admin role.
+Workspaces then creates the workspace and its owner membership through `NewWorkspaces`.
+The workspace, the owner and the practices commit together.
+
+An admin adds each account afterwards. For an account that a token names, `POST /workspaces/{workspaceSlug}/connections` checks the account link of the admin.
+It asks the tool about the token before it opens the write transaction.
+Such a tool supplies `FirstSourceRules` and a `TokenCheck`.
+The same `TokenCheck` answers when an admin replaces a token.
+Connections holds the workspace and the role of the admin, and connects the tool.
+Work records the choice of repositories through Connected Repositories (`ConnectedRepositories.followFirst`).
+The connection and the choice of repositories commit together.
+A new connection lets nobody join until an admin chooses that.
 
 ## When a workspace leaves the active state
 

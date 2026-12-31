@@ -10,24 +10,24 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityTargetType;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -58,73 +58,16 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private ActivityEventRepository activityEvents;
+    private IssueRepository issues;
+
+    @Autowired
+    private ItemIndexService index;
 
     @Autowired
     private RepositoryRepository repositories;
 
     @Autowired
     private RepositoryToMonitorRepository monitoredRepositories;
-
-    @Test
-    void shouldRejectAnUnlinkedCreatorInsteadOfUsingTheirNamesake() {
-        var account = accounts.saveAndFlush(new Account("Unlinked creator"));
-        var accountId = Objects.requireNonNull(account.getId());
-        persistUser("account-" + accountId);
-        var request = new CreateWorkspaceRequestDTO(
-                "unlinked-creation",
-                "Unlinked",
-                "unlinked",
-                null,
-                IntegrationKind.GITHUB,
-                "test-token",
-                null,
-                null,
-                null);
-
-        client.post()
-                .uri("/workspaces")
-                .headers(headers -> headers.setBearerAuth("mock-jwt-sub-" + accountId))
-                .bodyValue(request)
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
-
-        assertThat(workspaces.findByWorkspaceSlug("unlinked-creation")).isEmpty();
-    }
-
-    @Test
-    void shouldOwnAGitHubWorkspaceThroughTheGitHubActorWhenTheAccountLinkedGitLabFirst() {
-        var account = accounts.saveAndFlush(new Account("Linked twice"));
-        var gitLabActor =
-                userRepository.saveAndFlush(TestUserFactory.createUser(990L, "linked-twice", ensureGitLabProvider()));
-        var gitHubActor = persistUser("linked-twice");
-        for (var actor : List.of(gitLabActor, gitHubActor)) {
-            var link = new Identity();
-            link.setAccount(account);
-            link.setProviderId(actor.getProviderId());
-            link.setProviderUserKey(actor.getNativeId().toString());
-            identities.saveAndFlush(link);
-        }
-        var request = new CreateWorkspaceRequestDTO(
-                "github-owner", "GitHub owner", "github-owner", null, IntegrationKind.GITHUB, "t", null, null, null);
-
-        client.post()
-                .uri("/workspaces")
-                .headers(headers -> headers.setBearerAuth("mock-jwt-sub-" + account.getId()))
-                .bodyValue(request)
-                .exchange()
-                .expectStatus()
-                .isCreated()
-                .expectBody(Void.class);
-
-        var workspace = workspaces.findByWorkspaceSlug("github-owner").orElseThrow();
-        assertThat(workspaceMembershipRepository.findByWorkspace_Id(workspace.getId()))
-                .singleElement()
-                .satisfies(membership ->
-                        assertThat(membership.getId().getAccountId()).isEqualTo(accountId(gitHubActor)));
-    }
 
     @Test
     void shouldHideAnActiveLinkedProfileInAWorkspaceWithoutItsSource() {
@@ -241,11 +184,21 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 Objects.requireNonNull(provider.getId()), actor.getNativeId().toString(), null));
         var account = accounts.findById(accountId(actor)).orElseThrow();
         connectActivitySource(workspace, provider);
-        recordIssueOpened(workspace, namesake);
-        recordIssueOpened(workspace, actor);
+        openIssue(workspace, provider, namesake, 1, "Issue of the namesake");
+        openIssue(workspace, provider, actor, 2, "My issue");
 
+        String week = "/workspaces/identity-profile/work/items?of=activity&tool=gitlab&from=2026-03-01&to=2026-03-08";
         client.get()
-                .uri("/workspaces/identity-profile/activity/work?login=shared-profile")
+                .uri(week)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + account.getId()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content.length()")
+                .isEqualTo(2);
+        client.get()
+                .uri(week + "&person=me")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + account.getId()))
                 .exchange()
                 .expectStatus()
@@ -253,8 +206,8 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 .expectBody()
                 .jsonPath("$.content.length()")
                 .isEqualTo(1)
-                .jsonPath("$.content[0].people[0].id")
-                .isEqualTo(actor.getId());
+                .jsonPath("$.content[0].title")
+                .isEqualTo("My issue");
     }
 
     @Test
@@ -313,40 +266,45 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 .isEqualTo(status == Account.Status.ACTIVE);
     }
 
-    private void recordIssueOpened(Workspace workspace, User actor) {
-        UUID id = UUID.randomUUID();
-        long nativeId = Integer.toUnsignedLong(id.hashCode()) + 1;
+    private void openIssue(Workspace workspace, IdentityProvider provider, User author, int number, String title) {
+        long nativeId = 77_000L + number;
         Repository repository = new Repository();
-        repository.setProviderId(actor.getProviderId());
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(nativeId);
-        repository.setName("issues-" + id);
+        repository.setName("issues-" + number);
         repository.setNameWithOwner("profile/" + repository.getName());
         repository.setHtmlUrl("https://example.com/" + repository.getNameWithOwner());
         repository.setDefaultBranch("main");
         repository = repositories.save(repository);
+        long repositoryId = Objects.requireNonNull(repository.getId());
+        long workspaceId = Objects.requireNonNull(workspace.getId());
+        long connectionId = WorkspaceTestFixtures.sourceId(workspaceId);
         RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
+        monitor.setWorkspaceId(workspaceId);
+        WorkspaceTestFixtures.bindMonitor(monitor, connectionId);
         monitor.setNameWithOwner(repository.getNameWithOwner());
-        monitor.setNativeId(repository.getNativeId());
+        monitor.setNativeId(nativeId);
         monitor = monitoredRepositories.save(monitor);
         // The provider confirmed the repository public, so every member may read it in Activity.
-        jdbc.update("UPDATE repository SET visibility = 'PUBLIC', is_private = false WHERE id = ?", repository.getId());
-        if (Objects.equals(actor.getProviderId(), ensureGitLabProvider().getId()))
-            WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, repository.getId());
+        jdbc.update("UPDATE repository SET visibility = 'PUBLIC', is_private = false WHERE id = ?", repositoryId);
+        WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, repositoryId);
         jdbc.update(
                 "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = now(), public_observation_at = now(), "
                         + WITH_CURRENT_ACCESS + " WHERE id = ?",
                 monitor.getId());
-        activityEvents.insertIfAbsent(
-                id,
-                "issue-" + id,
-                ActivityEventType.ISSUE_CREATED.name(),
-                Instant.now().minusSeconds(60),
-                actor.getId(),
-                workspace.getId(),
-                repository.getId(),
-                ActivityTargetType.ISSUE.getValue(),
-                nativeId);
+        var root = index.importRoot(
+                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repositoryId, null), connectionId);
+        Issue issue = new Issue();
+        issue.setNativeId(nativeId);
+        issue.setProviderId(repository.getProviderId());
+        issue.setRepository(repository);
+        issue.setAuthor(author);
+        issue.setNumber(number);
+        issue.setTitle(title);
+        issue.setState(Issue.State.OPEN);
+        issue.setCreatedAt(Instant.parse("2026-03-04T12:00:00Z"));
+        issue.setUpdatedAt(Instant.parse("2026-03-04T12:00:00Z"));
+        long issueId = Objects.requireNonNull(issues.saveAndFlush(issue).getId());
+        index.upsert(new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issueId, root.itemId()));
     }
 }

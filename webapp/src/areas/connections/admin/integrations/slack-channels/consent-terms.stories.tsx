@@ -3,10 +3,8 @@ import preview from "#.storybook/preview";
 import { ConsentStateBadge } from "./consent-terms";
 
 /**
- * The one rendering of a Slack channel's consent lifecycle. Word + icon for every state (never
- * colour alone, so it survives WCAG 1.4.1), drawn from the single term map shared by the channel
- * row and the history sheet — a state can never be spelled "Monitoring" in one place and "ACTIVE"
- * in another. The wire enum is never shown; only the humanised label.
+ * One state of a channel's consent, as its history shows it. Word and icon for every state, never
+ * colour alone (WCAG 1.4.1).
  */
 const meta = preview.meta({
 	component: ConsentStateBadge,

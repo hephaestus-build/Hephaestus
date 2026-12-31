@@ -15,7 +15,9 @@ public record WorkCountDTO(
         String query,
 
         @Nullable
-        @Schema(description = "The same question for the period of equal length before; absent without a period")
+        @Schema(
+                description =
+                        "The same question for the period of equal length before. Absent without a period, and for activity if the history of that period is not known, which is not zero")
         WorkCountBeforeDTO before) {
 
     @Schema(name = "WorkCountBefore")

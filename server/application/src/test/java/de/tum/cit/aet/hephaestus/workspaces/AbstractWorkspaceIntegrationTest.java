@@ -4,10 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -17,8 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
-import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceCreationService;
+import de.tum.cit.aet.hephaestus.connections.connection.TokenConnections;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubAccountType;
@@ -41,12 +38,11 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTest {
 
@@ -96,7 +92,10 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
-    private WorkspaceCreationService workspaceCreation;
+    private BeanFactory fixtureBeans;
+
+    @Autowired
+    private TransactionTemplate fixtureTransactions;
 
     @Autowired
     private GitLabServers gitLabWorkspaces;
@@ -195,46 +194,22 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         return workspace;
     }
 
-    /**
-     * Creates a workspace with its personal access token connection the way a person does: signed in as the owner's
-     * account, which holds one link on the request's provider. A GitLab request links the account on the instance it
-     * names, or on the default instance.
-     */
-    protected Workspace createPatWorkspace(CreateWorkspaceRequestDTO request, User owner) {
-        long account = accountId(owner);
-        IdentityProvider provider = IntegrationKind.GITLAB.equals(request.kind())
-                ? gitLabInstance(gitLabWorkspaces.require(request.serverUrl()))
-                : ensureGitHubProvider();
-        boolean linked = fixtureIdentities.findActiveByAccountId(account).stream()
-                .anyMatch(link -> Objects.equals(link.getProviderId(), provider.getId()));
-        if (!linked) {
-            Identity link = new Identity();
-            link.setAccount(accountRepository.findById(account).orElseThrow());
-            link.setProviderId(Objects.requireNonNull(provider.getId()));
-            link.setProviderUserKey("pat-owner-" + account);
-            fixtureIdentities.save(link);
-        }
-        SecurityContext previous = SecurityContextHolder.getContext();
-        SecurityContext signedIn = SecurityContextHolder.createEmptyContext();
-        AccountPrincipal principal = () -> account;
-        signedIn.setAuthentication(new PreAuthenticatedAuthenticationToken(principal, null));
-        SecurityContextHolder.setContext(signedIn);
-        try {
-            var workspace = fixtureWorkspaces
-                    .findById(workspaceCreation.create(request))
-                    .orElseThrow();
-            WorkspaceTestFixtures.chooseTestBudgets(fixtureJdbc, workspace.getId());
-            return workspace;
-        } finally {
-            SecurityContextHolder.setContext(previous);
-        }
+    /** A workspace that started with a token of {@code account}, as installations still have them. */
+    protected Workspace createTokenWorkspace(
+            String slug, String displayName, String account, ConnectionConfig config, String token, User owner) {
+        var workspace = Objects.requireNonNull(fixtureTransactions.execute(status ->
+                workspaceService.createForAccount(slug, displayName, account, AccountType.ORG, accountId(owner))));
+        TokenConnections.connect(fixtureBeans, workspace.getId(), config, account, token);
+        WorkspaceTestFixtures.chooseTestBudgets(fixtureJdbc, workspace.getId());
+        // The connection became the member source after the workspace was read.
+        return fixtureWorkspaces.findById(workspace.getId()).orElseThrow();
     }
 
-    private IdentityProvider gitLabInstance(String serverUrl) {
-        return gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, serverUrl)
-                .orElseGet(
-                        () -> gitProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, serverUrl)));
+    /** {@link #createTokenWorkspace} with a group on the usual GitLab server. */
+    protected Workspace createGitLabTokenWorkspace(
+            String slug, String displayName, String group, String token, User owner) {
+        return createTokenWorkspace(
+                slug, displayName, group, new GitLabConfig(gitLabWorkspaces.require(null), 42L, null), token, owner);
     }
 
     protected long accountId(User user) {

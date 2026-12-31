@@ -580,13 +580,14 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotLetANewWorkspaceStartWithATokenThatIsAboutToEnd() {
+    void shouldNotLetAnotherWorkspaceAddATokenThatIsAboutToEnd() {
         Connection owner = connect(true);
         disconnect(owner);
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("token-end-" + UUID.randomUUID()));
         var config = new GitLabConfig(ORIGIN, id(), null);
 
-        assertThatThrownBy(() -> provisioning.withToken(workspace.getId(), config, "Group", token, "new-workspace"))
+        assertThatThrownBy(() -> transactions.executeWithoutResult(
+                        status -> provisioning.addSource(workspace.getId(), config, "Group", token, "new-workspace")))
                 .isInstanceOf(ResponseStatusException.class);
 
         assertThat(jdbc.queryForObject(

@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -42,6 +41,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixture
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.connection.TokenConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
@@ -63,6 +63,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.ReconnectGitLabRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabProofFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabSubjectKeyDeriver;
@@ -144,7 +145,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -296,9 +296,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate eventJdbc;
-
-    @Autowired
-    private ConnectionProvisioning connect;
 
     @Autowired
     private ReplaceToken tokenReplacement;
@@ -1790,28 +1787,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             return GitLabSyncResult.completed(List.of(discoveredRepository(), sibling), 1, 0, 0);
         });
 
-        WorkspaceDTO created = Objects.requireNonNull(webTestClient
-                .post()
-                .uri("/workspaces")
-                .headers(caller)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new CreateWorkspaceRequestDTO(
-                        "selected-at-creation",
-                        "Selected at creation",
-                        GROUP,
-                        null,
-                        IntegrationKind.GITLAB,
-                        "glpat-test",
-                        SERVER_URL,
-                        RepositorySelection.SELECTED,
-                        List.of(NESTED_PROJECT_ID, REPOSITORY_NATIVE_ID, NESTED_PROJECT_ID)))
-                .exchange()
+        workspace = startWorkspace(caller, "selected-at-creation");
+        addGroup(caller, workspace, List.of(NESTED_PROJECT_ID, REPOSITORY_NATIVE_ID, NESTED_PROJECT_ID))
                 .expectStatus()
                 .isCreated()
-                .expectBody(WorkspaceDTO.class)
-                .returnResult()
-                .getResponseBody());
-        workspace = workspaceRepository.findById(created.id()).orElseThrow();
+                .expectBody(Void.class);
         awaitMonitoringIdle();
 
         ArgumentCaptor<Question> asked = ArgumentCaptor.captor();
@@ -1827,13 +1807,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .extracting(RepositoryToMonitor::getNativeId, RepositoryToMonitor::getNameWithOwner)
                 .containsExactlyInAnyOrder(
                         tuple(NESTED_PROJECT_ID, NESTED_PROJECT), tuple(REPOSITORY_NATIVE_ID, REPOSITORY));
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(created.id()))
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(RepositoryToMonitor::getNativeId)
                 .containsExactlyInAnyOrder(NESTED_PROJECT_ID, REPOSITORY_NATIVE_ID);
     }
 
     @Test
-    void shouldCreateNothingWhenGitLabDoesNotConfirmASelectedProject() throws Exception {
+    void shouldConnectNothingWhenGitLabDoesNotConfirmASelectedProject() throws Exception {
         Consumer<HttpHeaders> caller = gitLabCaller("refused-owner");
         for (var refusal : Map.of(
                         HttpStatus.UNPROCESSABLE_CONTENT, new Answer.Refused("Project 2216007 is not in group team."),
@@ -1842,27 +1822,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             String slug = "refused-" + refusal.getKey().value();
             doReturn(refusal.getValue()).when(tokenCheck).check(any());
 
-            webTestClient
-                    .post()
-                    .uri("/workspaces")
-                    .headers(caller)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(new CreateWorkspaceRequestDTO(
-                            slug,
-                            slug,
-                            GROUP,
-                            null,
-                            IntegrationKind.GITLAB,
-                            "glpat-test",
-                            SERVER_URL,
-                            RepositorySelection.SELECTED,
-                            List.of(2_216_007L)))
-                    .exchange()
+            Workspace started = startWorkspace(caller, slug);
+            addGroup(caller, started, List.of(2_216_007L))
                     .expectStatus()
                     .isEqualTo(refusal.getKey().value())
                     .expectBody(Void.class);
 
-            assertThat(workspaceRepository.findByWorkspaceSlug(slug)).isEmpty();
+            assertThat(connectionRepository.findByWorkspaceId(started.getId())).isEmpty();
         }
         awaitMonitoringIdle();
         assertThat(repositoryToMonitorRepository.findAll())
@@ -2848,17 +2814,45 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .getId());
     }
 
-    /** Connects a GitLab group the way workspace creation does, which starts its initialization. */
+    private Workspace startWorkspace(Consumer<HttpHeaders> caller, String slug) {
+        webTestClient
+                .post()
+                .uri("/workspaces")
+                .headers(caller)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new CreateWorkspaceRequestDTO(slug, slug))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(Void.class);
+        return workspaceRepository.findByWorkspaceSlug(slug).orElseThrow();
+    }
+
+    private WebTestClient.ResponseSpec addGroup(Consumer<HttpHeaders> caller, Workspace target, List<Long> projectIds) {
+        return webTestClient
+                .post()
+                .uri("/workspaces/{slug}/connections", target.getWorkspaceSlug())
+                .headers(caller)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new ReconnectGitLabRequestDTO(
+                        ReconnectGitLabRequestDTO.KIND,
+                        "glpat-test",
+                        null,
+                        GROUP,
+                        null,
+                        SERVER_URL,
+                        RepositorySelection.SELECTED,
+                        projectIds))
+                .exchange();
+    }
+
+    /** Connects a GitLab group, which starts its initialization. */
     private Workspace connectGroup() {
         Workspace saved = workspaceRepository.save(
                 WorkspaceTestFixtures.gitLabPatWorkspace(GROUP).build());
         workspace = saved;
-        connect.withToken(
-                saved.getId(),
-                new GitLabConfig(SERVER_URL, GROUP_ID, null),
-                GROUP,
-                tokenOf(saved),
-                "event-routing-" + saved.getId());
+        TokenConnections.connect(
+                beans, saved.getId(), new GitLabConfig(SERVER_URL, GROUP_ID, null), GROUP, tokenOf(saved));
         return saved;
     }
 

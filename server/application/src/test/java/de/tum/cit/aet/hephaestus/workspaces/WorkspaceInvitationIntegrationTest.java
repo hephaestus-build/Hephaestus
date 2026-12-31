@@ -57,7 +57,7 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
         owner = Objects.requireNonNull(persistAccount("Ada").getId());
         student = Objects.requireNonNull(persistAccount("Alex").getId());
         client.post()
-                .uri("/workspaces/providers/without-source")
+                .uri("/workspaces")
                 .headers(h -> h.setBearerAuth(auth(owner)))
                 .bodyValue(Map.of("workspaceSlug", slug, "displayName", "Design"))
                 .exchange()
@@ -119,7 +119,7 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isNoContent();
         open(slug, token, student, false).expectStatus().isOk();
         client.delete()
-                .uri("/workspaces/{slug}/members/{id}", slug, student)
+                .uri("/workspaces/{slug}/people/member.{id}/membership", slug, student)
                 .headers(h -> h.setBearerAuth(auth(owner)))
                 .exchange()
                 .expectStatus()

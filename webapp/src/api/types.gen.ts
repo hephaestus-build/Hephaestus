@@ -239,20 +239,6 @@ export type ActivityLastWork = {
 	work?: ActivityWorkReference;
 };
 
-export type ActivityOccurrence = {
-	/**
-	 * Who merged or closed it; null when the provider did not say, or for another kind
-	 */
-	actedBy?: UserInfo;
-	/**
-	 * The person credited in this activity, who can differ from the operator
-	 */
-	actorId: number;
-	kind: ActivityKind;
-	occurredAt: Date;
-	url?: string;
-};
-
 /**
  * Counts by outcome code in this review, at the time of its last result. It counts only results that this reader may
  * read, so it can count fewer than the review recorded.
@@ -347,9 +333,12 @@ export type ActivityWeek = {
 };
 
 export type ActivityWord = {
+	/**
+	 * Occurs again for a second kind of work, with the same verb and another count
+	 */
 	code: string;
 	/**
-	 * What a count is called for the person that it is credited to
+	 * What a count is called. It names the items, such as pull requests with comments
 	 */
 	counted: Words;
 	/**
@@ -364,74 +353,6 @@ export type ActivityWord = {
 	 * Activities with the same measure are counted together, and each item once
 	 */
 	measure: string;
-};
-
-/**
- * The activity on one pull request or issue in a time range
- */
-export type ActivityWork = {
-	/**
-	 * Each kind of activity that happened on it, in a fixed order of kinds
-	 */
-	actions: Array<ActivityAction>;
-	/**
-	 * Whether the reader can open a related item
-	 */
-	hasLinkedWork: boolean;
-	/**
-	 * Identifier of the group: work:<id of the pull request or issue>, or event:<id of the activity> for activity whose pull request or issue is not known
-	 */
-	id: string;
-	/**
-	 * The work item the reader may open
-	 */
-	itemId?: string;
-	/**
-	 * When the latest of this activity happened
-	 */
-	lastOccurredAt: Date;
-	/**
-	 * The latest 20 occurrences, newest first. The action counts include older occurrences.
-	 */
-	occurrences: Array<ActivityOccurrence>;
-	/**
-	 * The reader's latest visible review of this item
-	 */
-	outcome?: ActivityOutcome;
-	/**
-	 * Everyone this activity counts for, by name
-	 */
-	people: Array<UserInfo>;
-	/**
-	 * The pull request or issue; null when it, or the review or comment the activity was, is no longer known or was deleted upstream
-	 */
-	work?: WorkItem;
-};
-
-/**
- * All activity in a time range, or none of it when the range holds too much to list at once
- */
-export type ActivityWorkList = {
-	/**
-	 * Each pull request or issue once, by its latest activity in the range, newest first
-	 */
-	content: Array<ActivityWork>;
-	/**
-	 * How complete the history of the listed repositories is
-	 */
-	coverage: ActivityCoverage;
-	/**
-	 * First instant of the range
-	 */
-	from: Date;
-	/**
-	 * End of the range, not included
-	 */
-	to: Date;
-	/**
-	 * True when the range holds more than 1000 pull requests and issues; the content is then empty
-	 */
-	tooLong: boolean;
 };
 
 export type ActivityWorkReference = {
@@ -581,12 +502,15 @@ export type AdmittedWorkDetail = {
 	actions?: Array<WorkAction>;
 	asOf: Date;
 	discussion?: WorkDiscussion;
+	/**
+	 * True if older events than the listed ones are stored; absent otherwise
+	 */
+	earlier?: boolean;
 	figma?: FigJamDetail;
 	github?: GitHubDetail;
 	gitlab?: GitLabDetail;
 	history: Array<SourceOccurrence>;
 	item: AdmittedWorkItem;
-	omitted?: number;
 	outcome?: ActivityOutcome;
 	relations: Array<WorkRelation>;
 	results?: Array<WorkResult>;
@@ -724,11 +648,6 @@ export type Asked = {
 	prompt: string | null;
 	truncated: boolean;
 	workflow: string | null;
-};
-
-export type AssignRoleRequest = {
-	accountId: string;
-	role: MembershipWorkspaceRole;
 };
 
 /**
@@ -948,17 +867,6 @@ export type AvailableRepository = {
 	 * ID of the repository in GitHub
 	 */
 	nativeId: string;
-};
-
-/**
- * A provider that a new workspace can start with
- */
-export type AvailableWorkspaceProvider = {
-	kind: IntegrationKind;
-	/**
-	 * Where the setup goes: the installation page of the instance's app, or the origin of the server that the access token is for
-	 */
-	setupUrl: string;
 };
 
 /**
@@ -1881,6 +1789,10 @@ export type ConnectionRepository = {
 	 * What an admin can do with the repository now
 	 */
 	can: Array<GitHubRepositoryAction>;
+	/**
+	 * When the oldest issue or pull request was created that Hephaestus stores for it. Absent until the older issues and pull requests are imported, and if it has none
+	 */
+	historySince?: Date;
 	/**
 	 * Full name, with the owner
 	 */
@@ -2916,49 +2828,7 @@ export type CreateWorkspaceLlmModelRequest = {
 	upstreamModelId: string;
 };
 
-/**
- * Request to create a new workspace
- */
 export type CreateWorkspaceRequest = {
-	/**
-	 * An access token for this account. The server encrypts the token before it stores it.
-	 */
-	accessToken: string;
-	/**
-	 * For a tool that supports group IDs. The ID of the group. If it is given, it decides which group the workspace follows, and the workspace takes the present path of that group. Without it, accountLogin decides.
-	 */
-	accountId?: number;
-	/**
-	 * Organization or user login, or full group path
-	 */
-	accountLogin: string;
-	/**
-	 * Human-readable name of the workspace
-	 */
-	displayName: string;
-	/**
-	 * The source control provider that the workspace reads its work from. The server refuses any other kind.
-	 */
-	kind: IntegrationKind;
-	/**
-	 * For tools that allow a choice of projects. ALL monitors every project of the group, including ones created later; SELECTED monitors only selectedProjectIds. Omitted means ALL.
-	 */
-	repositorySelection?: RepositorySelection;
-	/**
-	 * Project IDs to monitor. Required, and only allowed, when repositorySelection is SELECTED. The server checks each with the token.
-	 */
-	selectedProjectIds?: Array<number>;
-	/**
-	 * The configured server for this tool. Omit this field to use that server. Hephaestus refuses any other server.
-	 */
-	serverUrl?: string;
-	/**
-	 * Non-reserved lowercase ASCII DNS label. Consecutive hyphens are prohibited.
-	 */
-	workspaceSlug: string;
-};
-
-export type CreateWorkspaceWithoutSourceRequest = {
 	/**
 	 * Human-readable name of the workspace
 	 */
@@ -2993,17 +2863,6 @@ export type CurrentUserView = {
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type Currentness = string;
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export type CursorPageDtoActivityWork = {
-	content: Array<ActivityWork>;
-	/**
-	 * Pass as cursor to read the next page; absent on the last page
-	 */
-	nextCursor?: string;
-};
 
 /**
  * One page of a list that a client reads forward with a cursor
@@ -3208,17 +3067,6 @@ export type CursorPageDtoSlackMessage = {
  */
 export type CursorPageDtoSlackThreadRow = {
 	content: Array<SlackThreadRow>;
-	/**
-	 * Pass as cursor to read the next page; absent on the last page
-	 */
-	nextCursor?: string;
-};
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export type CursorPageDtoSourceActivity = {
-	content: Array<SourceActivity>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -4984,25 +4832,6 @@ export type GroupRef = {
 export type GuidanceSource = "RULE_BASED";
 
 /**
- * A contributor hidden from workspace activity
- */
-export type HiddenContributor = {
-	/**
-	 * Always empty
-	 */
-	email?: string;
-	/**
-	 * Unique identifier of the user
-	 */
-	id: number;
-	/**
-	 * Login/username of the user
-	 */
-	login: string;
-	reference: ProviderReference;
-};
-
-/**
  * Why a quote has no words here: the reader cannot open the quoted work in its tool now.
  */
 export type HiddenQuote = {
@@ -5543,6 +5372,31 @@ export type InstanceLlmSettings = {
 	 * Comma/newline-delimited egress host allowlist; blank = allow any public host
 	 */
 	allowedEgressHosts?: string;
+};
+
+/**
+ * A code host that a workspace can connect
+ */
+export type InstanceTool = {
+	kind: IntegrationKind;
+	/**
+	 * Where the setup goes: the installation page of the instance's app, or the origin of the server that the access token is for
+	 */
+	setupUrl: string;
+};
+
+/**
+ * The code hosts that a workspace of this instance can connect, and who may create a workspace
+ */
+export type InstanceTools = {
+	/**
+	 * The code hosts that can be connected now, one entry for each server
+	 */
+	available: Array<InstanceTool>;
+	/**
+	 * Who may create workspaces — ADMIN_ONLY restricts creation to instance admins
+	 */
+	creationPolicy?: WorkspacePropertiesCreationPolicy;
 };
 
 /**
@@ -11314,10 +11168,6 @@ export type SetFeedbackModeRequest = {
 	workCopyEnabled?: boolean | null;
 };
 
-export type SetMemberHiddenRequest = {
-	hidden: boolean;
-};
-
 export type SetMentoringPlanAudienceRequest = {
 	/**
 	 * Everybody whom the plan is for. Leave it empty for the whole workspace
@@ -11789,30 +11639,6 @@ export type SlackUserPreferences = {
 
 export type SnapshotBoardEndKind = "ELEMENT" | "FREE" | "OUTSIDE";
 
-export type SourceAction = {
-	count: number;
-	kind: string;
-};
-
-export type SourceActivity = {
-	actions: Array<SourceAction>;
-	approvalCount?: number;
-	author?: VisibleReference;
-	hasLinkedWork: boolean;
-	itemId: string;
-	labels?: Array<LabelInfo>;
-	lastEditor?: VisibleReference;
-	occurrences: Array<SourceOccurrence>;
-	omitted: number;
-	outcome?: ActivityOutcome;
-	participants?: Array<VisibleReference>;
-	pipelineStatus?: CheckState;
-	reference: VisibleReference;
-	replyCount?: number;
-	scm?: ActivityWork;
-	stickyCount?: number;
-};
-
 export type SourceActivityCount = {
 	count: number;
 	day: Date;
@@ -12255,10 +12081,22 @@ export type Tool = {
 	 * Whether your access covers a connection of this tool, or you see a place of it. You may still see no work there. False if the tool only takes work that members submit; absent for an instance admin who is not a member
 	 */
 	connected?: boolean;
+	/**
+	 * Whether an update of this tool runs or waits to run; absent for an instance admin who is not a member
+	 */
+	importing?: boolean;
 	key: IntegrationKind;
+	/**
+	 * Whether this tool missed an update by its own schedule; absent for an instance admin who is not a member
+	 */
+	late?: boolean;
 	name: string;
 	placeKinds: Array<PlaceKind>;
 	types: Array<WorkType>;
+	/**
+	 * When the last update of this tool reached its end. If you can read several connections of it, this is the oldest of their last updates. Absent before the first update, and for a tool without a connection that you can read
+	 */
+	updatedAt?: Date;
 };
 
 export type ToolCall = {
@@ -13313,7 +13151,7 @@ export type WorkCommits = {
  */
 export type WorkCount = {
 	/**
-	 * The same question for the period of equal length before; absent without a period
+	 * The same question for the period of equal length before. Absent without a period, and for activity if the history of that period is not known, which is not zero
 	 */
 	before?: WorkCountBefore;
 	count: number;
@@ -13338,7 +13176,7 @@ export type WorkCountGroup = {
 	 */
 	automated?: boolean;
 	/**
-	 * The same group in the period of equal length before
+	 * The same group in the period of equal length before. For activity it is absent if the history of that period is not known, which is not zero
 	 */
 	before?: WorkCountBefore;
 	/**
@@ -13351,6 +13189,10 @@ export type WorkCountGroup = {
 	 * Absent if the group can hold more than one type, as types are never added up, or if its tool did not answer in full
 	 */
 	count?: number;
+	/**
+	 * For activity: the items of each UTC day of the period, the first day first. Absent where `weeks` is absent
+	 */
+	days?: Array<number>;
 	/**
 	 * At most three items, latest first
 	 */
@@ -13633,6 +13475,10 @@ export type WorkItemRow = {
 	people: Array<WorkPerson>;
 	reference: VisibleReference;
 	/**
+	 * With `role=team-reviewer`, the names of your teams that are asked for a review; absent otherwise
+	 */
+	requestedTeams?: Array<string>;
+	/**
 	 * The one status of the item, as its tool lists it; absent if its type has none
 	 */
 	status?: string;
@@ -13701,6 +13547,132 @@ export type WorkMilestone = {
 export type WorkNoun = {
 	many: string;
 	one: string;
+};
+
+/**
+ * The work of a period in each tool that you can read here
+ */
+export type WorkOverview = {
+	asOf: Date;
+	/**
+	 * First UTC day of the period
+	 */
+	from: Date;
+	/**
+	 * The work with activity in the period, latest first
+	 */
+	items: CursorPageDtoWorkItemRow;
+	/**
+	 * Pass unchanged to the list of work items to read on after `items`
+	 */
+	query: string;
+	/**
+	 * The UTC day after the last day of the period
+	 */
+	to: Date;
+	/**
+	 * In the order of the list of tools. A tool in which you can read nothing is absent
+	 */
+	tools: Array<WorkOverviewTool>;
+};
+
+export type WorkOverviewBucket = {
+	count: number;
+	/**
+	 * The UTC day, or the Monday of the week. The first week can begin before the period
+	 */
+	start: Date;
+};
+
+export type WorkOverviewBucketSize = "DAY" | "WEEK";
+
+/**
+ * The items of one type on which one activity happened in the period. An item counts once, also if it happened twice
+ */
+export type WorkOverviewCount = {
+	/**
+	 * The measure of the activity, as the list of tools gives it
+	 */
+	activity: string;
+	/**
+	 * The same for the period of equal length before. Absent means not known, never zero: `total` is absent, or older work of a place that you can read is not imported yet, or the tool cannot say how far back its history goes
+	 */
+	before?: number;
+	/**
+	 * A day for a period of at most 92 days, otherwise a week from Monday
+	 */
+	bucket: WorkOverviewBucketSize;
+	/**
+	 * Every bucket of the period, the first one first, also one without work. An item counts in each bucket in which the activity happened. Absent where `total` is absent
+	 */
+	buckets?: Array<WorkOverviewBucket>;
+	/**
+	 * The type and the activity in lower case; it does not change
+	 */
+	key: string;
+	/**
+	 * Why `total` is absent, and absent with a total. `UNAVAILABLE`: the activity of this tool cannot be read. `INCOMPLETE`: a connection did not answer in full. `NO_ACCESS`: such work is nowhere that you can read
+	 */
+	missing?: WorkOverviewMissing;
+	/**
+	 * Pass unchanged to the list of work items to get exactly the counted items
+	 */
+	query: string;
+	/**
+	 * Absent if this work can be nowhere that you can read, or if the tool did not answer in full. That is not zero
+	 */
+	total?: number;
+	/**
+	 * The type of the work, such as `github.pull_request`
+	 */
+	type: string;
+};
+
+export type WorkOverviewMissing = "UNAVAILABLE" | "INCOMPLETE" | "NO_ACCESS";
+
+export type WorkOverviewOpen = {
+	/**
+	 * Each status that has open work
+	 */
+	statuses: Array<WorkOverviewStatus>;
+	/**
+	 * Absent if this work can be nowhere that you can read. That is not zero
+	 */
+	total?: number;
+	type: string;
+};
+
+export type WorkOverviewStatus = {
+	count: number;
+	/**
+	 * When the oldest item of the status was opened; absent for a person
+	 */
+	oldest?: Date;
+	/**
+	 * Pass unchanged to the list of work items to get the items of this status
+	 */
+	query: string;
+	status: string;
+};
+
+export type WorkOverviewTool = {
+	/**
+	 * False if the activity of the tool could not be read in full. Its counts then have no number
+	 */
+	complete: boolean;
+	/**
+	 * One for each activity and type, in the order in which the tool declares its activities
+	 */
+	counts: Array<WorkOverviewCount>;
+	/**
+	 * False if older work of a place that you can read is not stored for the whole period, so a count can be too low. Absent if the tool cannot say it
+	 */
+	historyComplete?: boolean;
+	/**
+	 * Work that is open now, whatever the period, for each type that has a status
+	 */
+	open: Array<WorkOverviewOpen>;
+	tool: IntegrationKind;
 };
 
 export type WorkPerson = {
@@ -14586,20 +14558,6 @@ export type WorkspacePracticeSplit = {
 export type WorkspacePropertiesCreationPolicy = "ADMIN_ONLY" | "SELF_SERVICE";
 
 /**
- * The providers that a new workspace can start with, and who may create one
- */
-export type WorkspaceProviders = {
-	/**
-	 * The providers that are available now
-	 */
-	available: Array<AvailableWorkspaceProvider>;
-	/**
-	 * Who may create workspaces — ADMIN_ONLY restricts creation to instance admins
-	 */
-	creationPolicy?: WorkspacePropertiesCreationPolicy;
-};
-
-/**
  * The middle half of the developers counted: the 25th to the 75th percentile
  */
 export type WorkspaceRange = {
@@ -14701,16 +14659,6 @@ export type WorkspaceSplitsVerdict = "DEVELOPING" | "MIXED" | "STRENGTH";
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type WorkspaceStatus = string;
-
-/**
- * What a workspace member may know about syncing
- */
-export type WorkspaceSyncProgress = {
-	/**
-	 * A sync job is pending or running, so more work may still arrive
-	 */
-	syncing: boolean;
-};
 
 /**
  * One figure: the reader's own value, then the middle half of the developers counted
@@ -20090,6 +20038,35 @@ export type GetPublicUsageResponses = {
 
 export type GetPublicUsageResponse = GetPublicUsageResponses[keyof GetPublicUsageResponses];
 
+export type GetInstanceToolsData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/tools";
+};
+
+export type GetInstanceToolsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetInstanceToolsError = GetInstanceToolsErrors[keyof GetInstanceToolsErrors];
+
+export type GetInstanceToolsResponses = {
+	/**
+	 * OK
+	 */
+	200: InstanceTools;
+};
+
+export type GetInstanceToolsResponse = GetInstanceToolsResponses[keyof GetInstanceToolsResponses];
+
 export type DeleteCurrentUserData = {
 	body?: never;
 	headers?: {
@@ -21961,25 +21938,13 @@ export type CreateWorkspaceErrors = {
 	 */
 	400: ProblemDetail;
 	/**
-	 * Only an instance admin may create a workspace here, the account has no link to the provider, or the provider is not enabled, or the account needs a recent sign-in
+	 * Only an instance admin may create a workspace here, or the account needs a recent sign-in
 	 */
 	403: ProblemDetail;
 	/**
-	 * The slug is taken, or the account does not have exactly one link to the server of the provider
+	 * The slug is taken
 	 */
 	409: ProblemDetail;
-	/**
-	 * The provider refused the token, or did not find the account or a repository. Nothing was created.
-	 */
-	422: ProblemDetail;
-	/**
-	 * The provider gave no answer that confirms or refuses the token. Nothing was created.
-	 */
-	502: ProblemDetail;
-	/**
-	 * The provider limits requests; Retry-After says when to try again. Nothing was created.
-	 */
-	503: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -22155,66 +22120,6 @@ export type ValidateGitLabTokenResponses = {
 
 export type ValidateGitLabTokenResponse =
 	ValidateGitLabTokenResponses[keyof ValidateGitLabTokenResponses];
-
-export type GetProvidersData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/workspaces/providers";
-};
-
-export type GetProvidersErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetProvidersError = GetProvidersErrors[keyof GetProvidersErrors];
-
-export type GetProvidersResponses = {
-	/**
-	 * OK
-	 */
-	200: WorkspaceProviders;
-};
-
-export type GetProvidersResponse = GetProvidersResponses[keyof GetProvidersResponses];
-
-export type CreateWorkspaceWithoutSourceData = {
-	body: CreateWorkspaceWithoutSourceRequest;
-	path?: never;
-	query?: never;
-	url: "/workspaces/providers/without-source";
-};
-
-export type CreateWorkspaceWithoutSourceErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type CreateWorkspaceWithoutSourceError =
-	CreateWorkspaceWithoutSourceErrors[keyof CreateWorkspaceWithoutSourceErrors];
-
-export type CreateWorkspaceWithoutSourceResponses = {
-	/**
-	 * Workspace created
-	 */
-	201: Workspace;
-};
-
-export type CreateWorkspaceWithoutSourceResponse =
-	CreateWorkspaceWithoutSourceResponses[keyof CreateWorkspaceWithoutSourceResponses];
 
 export type PurgeWorkspaceData = {
 	body?: never;
@@ -22507,54 +22412,6 @@ export type GetActivityFacetsResponses = {
 export type GetActivityFacetsResponse =
 	GetActivityFacetsResponses[keyof GetActivityFacetsResponses];
 
-export type ListHiddenContributorsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/activity/hidden-contributors";
-};
-
-export type ListHiddenContributorsErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListHiddenContributorsError =
-	ListHiddenContributorsErrors[keyof ListHiddenContributorsErrors];
-
-export type ListHiddenContributorsResponses = {
-	/**
-	 * Hidden contributors listed
-	 */
-	200: Array<HiddenContributor>;
-};
-
-export type ListHiddenContributorsResponse =
-	ListHiddenContributorsResponses[keyof ListHiddenContributorsResponses];
-
 export type GetOwnActivityData = {
 	body?: never;
 	path: {
@@ -22666,186 +22523,6 @@ export type GetOwnActivityBySourceResponses = {
 export type GetOwnActivityBySourceResponse =
 	GetOwnActivityBySourceResponses[keyof GetOwnActivityBySourceResponses];
 
-export type GetOpenWorkData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		/**
-		 * Repository source key from this workspace
-		 */
-		source?: string;
-	};
-	url: "/workspaces/{workspaceSlug}/activity/me/open-work";
-};
-
-export type GetOpenWorkErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOpenWorkError = GetOpenWorkErrors[keyof GetOpenWorkErrors];
-
-export type GetOpenWorkResponses = {
-	/**
-	 * Open work listed
-	 */
-	200: OpenWork;
-};
-
-export type GetOpenWorkResponse = GetOpenWorkResponses[keyof GetOpenWorkResponses];
-
-export type GetOwnActivityWorkData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		/**
-		 * Activity range
-		 */
-		range?: "30d" | "90d" | "1y" | "all" | "custom";
-		from?: Date;
-		to?: Date;
-		team?: string;
-		repo?: Array<string>;
-		/**
-		 * Kinds of activity to list (repeatable); omit for every kind
-		 */
-		kinds?: Array<ActivityKind>;
-		/**
-		 * The previous page's nextCursor; omit for the first page
-		 */
-		cursor?: string;
-		/**
-		 * Page size from 1 to 100; defaults to 30
-		 */
-		size?: number;
-	};
-	url: "/workspaces/{workspaceSlug}/activity/me/work";
-};
-
-export type GetOwnActivityWorkErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOwnActivityWorkError = GetOwnActivityWorkErrors[keyof GetOwnActivityWorkErrors];
-
-export type GetOwnActivityWorkResponses = {
-	/**
-	 * Your work listed
-	 */
-	200: CursorPageDtoActivityWork;
-};
-
-export type GetOwnActivityWorkResponse =
-	GetOwnActivityWorkResponses[keyof GetOwnActivityWorkResponses];
-
-export type GetOwnActivityWorkListData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		/**
-		 * Activity range
-		 */
-		range?: "30d" | "90d" | "1y" | "all" | "custom";
-		from?: Date;
-		to?: Date;
-		team?: string;
-		repo?: Array<string>;
-		/**
-		 * Kinds of activity to list (repeatable); omit for every kind
-		 */
-		kinds?: Array<ActivityKind>;
-	};
-	url: "/workspaces/{workspaceSlug}/activity/me/work/list";
-};
-
-export type GetOwnActivityWorkListErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOwnActivityWorkListError =
-	GetOwnActivityWorkListErrors[keyof GetOwnActivityWorkListErrors];
-
-export type GetOwnActivityWorkListResponses = {
-	/**
-	 * The complete list, or none of it when it is too long
-	 */
-	200: ActivityWorkList;
-};
-
-export type GetOwnActivityWorkListResponse =
-	GetOwnActivityWorkListResponses[keyof GetOwnActivityWorkListResponses];
-
 export type GetActivityPeopleData = {
 	body?: never;
 	path: {
@@ -22901,425 +22578,6 @@ export type GetActivityPeopleResponses = {
 
 export type GetActivityPeopleResponse =
 	GetActivityPeopleResponses[keyof GetActivityPeopleResponses];
-
-export type GetActivityPersonData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		userId: number;
-	};
-	query?: {
-		/**
-		 * Activity range
-		 */
-		range?: "30d" | "90d" | "1y" | "all" | "custom";
-		from?: Date;
-		to?: Date;
-		team?: string;
-		repo?: Array<string>;
-	};
-	url: "/workspaces/{workspaceSlug}/activity/people/{userId}";
-};
-
-export type GetActivityPersonErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetActivityPersonError = GetActivityPersonErrors[keyof GetActivityPersonErrors];
-
-export type GetActivityPersonResponses = {
-	/**
-	 * Contributor activity counted
-	 */
-	200: ActivityPersonDetail;
-};
-
-export type GetActivityPersonResponse =
-	GetActivityPersonResponses[keyof GetActivityPersonResponses];
-
-export type UpdateActivityAutomationData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		userId: number;
-	};
-	query: {
-		treatAsAutomation: boolean;
-	};
-	url: "/workspaces/{workspaceSlug}/activity/people/{userId}/automation";
-};
-
-export type UpdateActivityAutomationErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdateActivityAutomationError =
-	UpdateActivityAutomationErrors[keyof UpdateActivityAutomationErrors];
-
-export type UpdateActivityAutomationResponses = {
-	/**
-	 * Automation classification updated
-	 */
-	204: void;
-};
-
-export type UpdateActivityAutomationResponse =
-	UpdateActivityAutomationResponses[keyof UpdateActivityAutomationResponses];
-
-export type UpdatePublicActivityObjectionData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		userId: number;
-	};
-	query: {
-		hidden: boolean;
-	};
-	url: "/workspaces/{workspaceSlug}/activity/people/{userId}/public-visibility";
-};
-
-export type UpdatePublicActivityObjectionErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdatePublicActivityObjectionError =
-	UpdatePublicActivityObjectionErrors[keyof UpdatePublicActivityObjectionErrors];
-
-export type UpdatePublicActivityObjectionResponses = {
-	/**
-	 * Contributor visibility updated
-	 */
-	204: void;
-};
-
-export type UpdatePublicActivityObjectionResponse =
-	UpdatePublicActivityObjectionResponses[keyof UpdatePublicActivityObjectionResponses];
-
-export type GetActivityPersonWorkData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		userId: number;
-	};
-	query?: {
-		/**
-		 * Activity range
-		 */
-		range?: "30d" | "90d" | "1y" | "all" | "custom";
-		from?: Date;
-		to?: Date;
-		team?: string;
-		repo?: Array<string>;
-		/**
-		 * Kinds of activity to list (repeatable); omit for every kind
-		 */
-		kinds?: Array<ActivityKind>;
-		/**
-		 * The previous page's nextCursor; omit for the first page
-		 */
-		cursor?: string;
-		/**
-		 * Page size from 1 to 100; defaults to 30
-		 */
-		size?: number;
-	};
-	url: "/workspaces/{workspaceSlug}/activity/people/{userId}/work";
-};
-
-export type GetActivityPersonWorkErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetActivityPersonWorkError =
-	GetActivityPersonWorkErrors[keyof GetActivityPersonWorkErrors];
-
-export type GetActivityPersonWorkResponses = {
-	/**
-	 * One page of contributor work
-	 */
-	200: CursorPageDtoActivityWork;
-};
-
-export type GetActivityPersonWorkResponse =
-	GetActivityPersonWorkResponses[keyof GetActivityPersonWorkResponses];
-
-export type GetActivityPersonWorkListData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		userId: number;
-	};
-	query?: {
-		/**
-		 * Activity range
-		 */
-		range?: "30d" | "90d" | "1y" | "all" | "custom";
-		from?: Date;
-		to?: Date;
-		team?: string;
-		repo?: Array<string>;
-		/**
-		 * Kinds of activity to list (repeatable); omit for every kind
-		 */
-		kinds?: Array<ActivityKind>;
-	};
-	url: "/workspaces/{workspaceSlug}/activity/people/{userId}/work/list";
-};
-
-export type GetActivityPersonWorkListErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetActivityPersonWorkListError =
-	GetActivityPersonWorkListErrors[keyof GetActivityPersonWorkListErrors];
-
-export type GetActivityPersonWorkListResponses = {
-	/**
-	 * The complete list, or none of it when it is too long
-	 */
-	200: ActivityWorkList;
-};
-
-export type GetActivityPersonWorkListResponse =
-	GetActivityPersonWorkListResponses[keyof GetActivityPersonWorkListResponses];
-
-export type GetActivityWorkData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		login?: string;
-		team?: string;
-		repo?: Array<string>;
-		/**
-		 * Activity range
-		 */
-		range?: "30d" | "90d" | "1y" | "all" | "custom";
-		from?: Date;
-		to?: Date;
-		/**
-		 * Kinds of activity to list (repeatable); omit for every kind
-		 */
-		kinds?: Array<ActivityKind>;
-		/**
-		 * The previous page's nextCursor; omit for the first page
-		 */
-		cursor?: string;
-		/**
-		 * Page size from 1 to 100; defaults to 30
-		 */
-		size?: number;
-	};
-	url: "/workspaces/{workspaceSlug}/activity/work";
-};
-
-export type GetActivityWorkErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetActivityWorkError = GetActivityWorkErrors[keyof GetActivityWorkErrors];
-
-export type GetActivityWorkResponses = {
-	/**
-	 * One page of work
-	 */
-	200: CursorPageDtoActivityWork;
-};
-
-export type GetActivityWorkResponse = GetActivityWorkResponses[keyof GetActivityWorkResponses];
-
-export type GetActivityWorkListData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		/**
-		 * Activity range
-		 */
-		range?: "30d" | "90d" | "1y" | "all" | "custom";
-		from?: Date;
-		to?: Date;
-		team?: string;
-		repo?: Array<string>;
-		/**
-		 * Kinds of activity to list (repeatable); omit for every kind
-		 */
-		kinds?: Array<ActivityKind>;
-	};
-	url: "/workspaces/{workspaceSlug}/activity/work/list";
-};
-
-export type GetActivityWorkListErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetActivityWorkListError = GetActivityWorkListErrors[keyof GetActivityWorkListErrors];
-
-export type GetActivityWorkListResponses = {
-	/**
-	 * The complete list, or none of it when it is too long
-	 */
-	200: ActivityWorkList;
-};
-
-export type GetActivityWorkListResponse =
-	GetActivityWorkListResponses[keyof GetActivityWorkListResponses];
 
 export type ListMentoringPlansData = {
 	body?: never;
@@ -28611,44 +27869,6 @@ export type ListMembershipsResponses = {
 
 export type ListMembershipsResponse = ListMembershipsResponses[keyof ListMembershipsResponses];
 
-export type AssignMemberRoleData = {
-	body: AssignRoleRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/members/assign";
-};
-
-export type AssignMemberRoleErrors = {
-	/**
-	 * The change grants, demotes or removes an owner and the caller has not signed in recently (problem type step-up-required), or the caller cannot manage the role
-	 */
-	403: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AssignMemberRoleError = AssignMemberRoleErrors[keyof AssignMemberRoleErrors];
-
-export type AssignMemberRoleResponses = {
-	/**
-	 * The member's role
-	 */
-	200: WorkspaceMembership;
-};
-
-export type AssignMemberRoleResponse = AssignMemberRoleResponses[keyof AssignMemberRoleResponses];
-
 export type RevokeWorkspaceJoinLinkData = {
 	body?: never;
 	path: {
@@ -28873,157 +28093,6 @@ export type AppointWorkspaceOwnerResponses = {
 
 export type AppointWorkspaceOwnerResponse =
 	AppointWorkspaceOwnerResponses[keyof AppointWorkspaceOwnerResponses];
-
-export type RemoveMemberData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		accountId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/members/{accountId}";
-};
-
-export type RemoveMemberErrors = {
-	/**
-	 * The change grants, demotes or removes an owner and the caller has not signed in recently (problem type step-up-required), or the caller cannot manage the role
-	 */
-	403: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RemoveMemberError = RemoveMemberErrors[keyof RemoveMemberErrors];
-
-export type RemoveMemberResponses = {
-	/**
-	 * Membership removed
-	 */
-	204: void;
-};
-
-export type RemoveMemberResponse = RemoveMemberResponses[keyof RemoveMemberResponses];
-
-export type GetWorkspaceMembershipData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		accountId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/members/{accountId}";
-};
-
-export type GetWorkspaceMembershipErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetWorkspaceMembershipError =
-	GetWorkspaceMembershipErrors[keyof GetWorkspaceMembershipErrors];
-
-export type GetWorkspaceMembershipResponses = {
-	/**
-	 * OK
-	 */
-	200: WorkspaceMembership;
-};
-
-export type GetWorkspaceMembershipResponse =
-	GetWorkspaceMembershipResponses[keyof GetWorkspaceMembershipResponses];
-
-export type SetMemberHiddenData = {
-	body: SetMemberHiddenRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		accountId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/members/{accountId}/hidden";
-};
-
-export type SetMemberHiddenErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SetMemberHiddenError = SetMemberHiddenErrors[keyof SetMemberHiddenErrors];
-
-export type SetMemberHiddenResponses = {
-	/**
-	 * OK
-	 */
-	200: WorkspaceMembership;
-};
-
-export type SetMemberHiddenResponse = SetMemberHiddenResponses[keyof SetMemberHiddenResponses];
-
-export type FollowProviderRoleData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		accountId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/members/{accountId}/role-override";
-};
-
-export type FollowProviderRoleErrors = {
-	/**
-	 * The member is an owner, whose role is always set by a person
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type FollowProviderRoleError = FollowProviderRoleErrors[keyof FollowProviderRoleErrors];
-
-export type FollowProviderRoleResponses = {
-	/**
-	 * The member, whose role the provider sets from the next sync
-	 */
-	200: WorkspaceMembership;
-};
-
-export type FollowProviderRoleResponse =
-	FollowProviderRoleResponses[keyof FollowProviderRoleResponses];
 
 export type GetMentorActivityData = {
 	body?: never;
@@ -36344,46 +35413,6 @@ export type UpdateWorkspaceSupportResourcesResponses = {
 export type UpdateWorkspaceSupportResourcesResponse =
 	UpdateWorkspaceSupportResourcesResponses[keyof UpdateWorkspaceSupportResourcesResponses];
 
-export type GetWorkspaceSyncProgressData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/sync/progress";
-};
-
-export type GetWorkspaceSyncProgressErrors = {
-	/**
-	 * The workspace does not exist, or the account cannot open it
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetWorkspaceSyncProgressError =
-	GetWorkspaceSyncProgressErrors[keyof GetWorkspaceSyncProgressErrors];
-
-export type GetWorkspaceSyncProgressResponses = {
-	/**
-	 * Whether a sync is running
-	 */
-	200: WorkspaceSyncProgress;
-};
-
-export type GetWorkspaceSyncProgressResponse =
-	GetWorkspaceSyncProgressResponses[keyof GetWorkspaceSyncProgressResponses];
-
 export type ListToolsData = {
 	body?: never;
 	path: {
@@ -36417,53 +35446,6 @@ export type ListToolsResponses = {
 };
 
 export type ListToolsResponse = ListToolsResponses[keyof ListToolsResponses];
-
-export type GetSourceActivityData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		/**
-		 * Activity range
-		 */
-		range?: "30d" | "90d" | "1y" | "all" | "custom";
-		from?: Date;
-		to?: Date;
-		own?: boolean;
-		source?: string;
-		team?: string;
-		cursor?: string;
-		size?: number;
-	};
-	url: "/workspaces/{workspaceSlug}/work/activity";
-};
-
-export type GetSourceActivityErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetSourceActivityError = GetSourceActivityErrors[keyof GetSourceActivityErrors];
-
-export type GetSourceActivityResponses = {
-	/**
-	 * OK
-	 */
-	200: CursorPageDtoSourceActivity;
-};
-
-export type GetSourceActivityResponse =
-	GetSourceActivityResponses[keyof GetSourceActivityResponses];
 
 export type GetSourceActivitySummaryData = {
 	body?: never;
@@ -36547,6 +35529,14 @@ export type GetWorkCountsData = {
 		 */
 		project?: Array<string>;
 		/**
+		 * Ids of GitHub teams, as the list of teams gives them: work of a member, in a repository that the team has access to. The teams inside a team count too. One that you cannot see has no work here, the same as one that does not exist
+		 */
+		team?: Array<string>;
+		/**
+		 * Ids of GitLab groups, as the list of teams gives them: the work in the projects of the group and of its subgroups. With `team` too, the work of both
+		 */
+		group?: Array<string>;
+		/**
 		 * Keys of people, or `me`
 		 */
 		person?: Array<string>;
@@ -36555,9 +35545,9 @@ export type GetWorkCountsData = {
 		 */
 		q?: string;
 		/**
-		 * What the person is to the work. With `status=review`, `reviewer` is somebody whose review is still requested
+		 * What the person is to the work. With `status=review`, `reviewer` is somebody whose review is still requested. `team-reviewer` takes only `person=me`: open GitHub pull requests that ask one of your teams for a review and not you by name, without your own, drafts, and those that you approved or requested changes on
 		 */
-		role?: "author" | "reviewer" | "reviewed" | "assignee";
+		role?: "author" | "reviewer" | "team-reviewer" | "reviewed" | "assignee";
 		/**
 		 * First UTC day of the period
 		 */
@@ -36572,7 +35562,11 @@ export type GetWorkCountsData = {
 		 */
 		measure?: "first-review" | "merge";
 		/**
-		 * One or two of type, status, person, stage, day, week. Activity has no status and no stage
+		 * With `of=activity`: only this activity, by the measure that the list of tools gives, such as `PULL_REQUEST_MERGED`
+		 */
+		event?: string;
+		/**
+		 * One or two of type, status, person, stage, event, day, week. Activity has no status and no stage, and only activity has an event
 		 */
 		by?: Array<string>;
 	};
@@ -37283,6 +36277,14 @@ export type ListWorkItemsData = {
 		 */
 		project?: Array<string>;
 		/**
+		 * Ids of GitHub teams, as the list of teams gives them: work of a member, in a repository that the team has access to. The teams inside a team count too. One that you cannot see has no work here, the same as one that does not exist
+		 */
+		team?: Array<string>;
+		/**
+		 * Ids of GitLab groups, as the list of teams gives them: the work in the projects of the group and of its subgroups. With `team` too, the work of both
+		 */
+		group?: Array<string>;
+		/**
 		 * Keys of people, or `me`
 		 */
 		person?: Array<string>;
@@ -37291,9 +36293,9 @@ export type ListWorkItemsData = {
 		 */
 		q?: string;
 		/**
-		 * What the person is to the work. With `status=review`, `reviewer` is somebody whose review is still requested
+		 * What the person is to the work. With `status=review`, `reviewer` is somebody whose review is still requested. `team-reviewer` takes only `person=me`: open GitHub pull requests that ask one of your teams for a review and not you by name, without your own, drafts, and those that you approved or requested changes on
 		 */
-		role?: "author" | "reviewer" | "reviewed" | "assignee";
+		role?: "author" | "reviewer" | "team-reviewer" | "reviewed" | "assignee";
 		/**
 		 * First UTC day of the period
 		 */
@@ -37307,6 +36309,10 @@ export type ListWorkItemsData = {
 		 * Only items that have this step
 		 */
 		measure?: "first-review" | "merge";
+		/**
+		 * With `of=activity`: only this activity, by the measure that the list of tools gives, such as `PULL_REQUEST_MERGED`
+		 */
+		event?: string;
 		/**
 		 * `-lastEventAt`, the default: latest change first. `openedAt`: oldest opening first
 		 */
@@ -37616,6 +36622,61 @@ export type GetOutlineInsightsResponses = {
 
 export type GetOutlineInsightsResponse =
 	GetOutlineInsightsResponses[keyof GetOutlineInsightsResponses];
+
+export type GetWorkOverviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Only these tools, such as `github`
+		 */
+		tool?: Array<string>;
+		/**
+		 * Keys of people, or `me`
+		 */
+		person?: Array<string>;
+		/**
+		 * First UTC day of the period
+		 */
+		from?: string;
+		/**
+		 * The UTC day after the last day of the period
+		 */
+		to?: string;
+		/**
+		 * Items in the one list of all tools, 1 to 50
+		 */
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/overview";
+};
+
+export type GetWorkOverviewErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkOverviewError = GetWorkOverviewErrors[keyof GetWorkOverviewErrors];
+
+export type GetWorkOverviewResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkOverview;
+};
+
+export type GetWorkOverviewResponse = GetWorkOverviewResponses[keyof GetWorkOverviewResponses];
 
 export type ListReadableSlackChannelsData = {
 	body?: never;

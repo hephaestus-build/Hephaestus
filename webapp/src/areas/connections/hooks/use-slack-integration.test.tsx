@@ -49,6 +49,9 @@ it("disconnects only the state of the connection that the page shows", async () 
 		http.get("*/workspaces/acme/connections/7/sync", missing),
 		http.get("*/workspaces/acme/connections/7/sync/*", missing),
 		http.get("*/workspaces/acme/slack/*", missing),
+		http.get("*/workspaces/acme/connections/7/channels", missing),
+		http.get("*/workspaces/acme/connections/7/opt-outs", missing),
+		http.get("*/workspaces/acme/tools", missing),
 		http.delete("*/workspaces/acme/connections/7", ({ request }) => {
 			sent.push(request.headers.get("If-Match"));
 			return new HttpResponse(null, { status: 204 });
@@ -74,37 +77,38 @@ it("offers to connect Slack when the active connection has no stored token", asy
 	);
 	const { result } = mountSlack();
 	await waitFor(() => expect(result.current.connectionSettingsProps.state).toBe("disconnected"));
-	expect(result.current.channelsSettingsProps.hasSlackConnection).toBe(false);
+	expect(result.current.channels.enabled).toBe(false);
 });
 
-it("sends the consent that the admin chose for the channel, with its reason", async () => {
+it("pauses and resumes the channel that the admin chose", async () => {
 	const sent: unknown[] = [];
 	server.use(
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([activeSlack])),
 		http.get("*/workspaces/acme/connections/7/sync", missing),
 		http.get("*/workspaces/acme/connections/7/sync/*", missing),
+		http.get("*/workspaces/acme/connections/7/channels", missing),
+		http.get("*/workspaces/acme/connections/7/opt-outs", missing),
+		http.get("*/workspaces/acme/tools", missing),
 		http.get("*/workspaces/acme/slack/*", missing),
-		http.patch("*/workspaces/acme/slack/channels/:channelId", async ({ params, request }) => {
-			const body = await request.json();
-			sent.push([params.channelId, body]);
-			return HttpResponse.json({
-				slackChannelId: params.channelId,
-				consentState: "PAUSED",
-				createdAt: "2026-12-01T10:00:00Z",
-			});
-		}),
+		http.patch(
+			"*/workspaces/acme/connections/7/channels/:nativeId",
+			async ({ params, request }) => {
+				sent.push([params.nativeId, await request.json()]);
+				return HttpResponse.json({ nativeId: params.nativeId, consent: "paused" });
+			},
+		),
 	);
 	const { result } = mountSlack();
-	await waitFor(() => expect(result.current.connectionSettingsProps.state).toBe("connected"));
-	const { onUpdateConsent } = result.current.channelsSettingsProps;
-	await act(async () =>
-		onUpdateConsent({ slackChannelId: "C1", consentState: "PAUSED", reason: "Exam week" }),
+	await waitFor(() => expect(result.current.channels.enabled).toBe(true));
+	act(() => result.current.channels.onPause({ nativeId: "C1" }));
+	await waitFor(() => expect(sent).toHaveLength(1));
+	act(() => result.current.channels.onResume({ nativeId: "C2" }));
+	await waitFor(() =>
+		expect(sent).toStrictEqual([
+			["C1", { consent: "paused" }],
+			["C2", { consent: "active" }],
+		]),
 	);
-	await act(async () => onUpdateConsent({ slackChannelId: "C2", consentState: "ACTIVE" }));
-	expect(sent).toStrictEqual([
-		["C1", { consentState: "PAUSED", reason: "Exam week" }],
-		["C2", { consentState: "ACTIVE" }],
-	]);
 });
 
 const shownSlack: () => Response | Promise<Response> = () =>
@@ -123,6 +127,9 @@ async function refuseOnce(readAfter: () => Response) {
 		http.get("*/workspaces/acme/connections/7/sync", missing),
 		http.get("*/workspaces/acme/connections/7/sync/*", missing),
 		http.get("*/workspaces/acme/slack/*", missing),
+		http.get("*/workspaces/acme/connections/7/channels", missing),
+		http.get("*/workspaces/acme/connections/7/opt-outs", missing),
+		http.get("*/workspaces/acme/tools", missing),
 		http.delete("*/workspaces/acme/connections/7", ({ request }) => {
 			sent.push(request.headers.get("If-Match"));
 			read = async () => {
@@ -215,5 +222,5 @@ it("keeps a removed Slack workspace separate from its replacement", async () => 
 	const settings = result.current.connectionSettingsProps;
 	assert(settings.state === "disconnected");
 	expect(settings.erasure?.target?.connectionId).toBe(9);
-	expect(result.current.channelsSettingsProps.channels).toStrictEqual([]);
+	expect(result.current.channels.channels).toStrictEqual([]);
 });

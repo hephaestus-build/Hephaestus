@@ -221,8 +221,8 @@ management:
                 "[hikaricp.connections.acquire]": 1ms,5ms,10ms,50ms,100ms,500ms,1s,5s,10s,30s
         web:
             server:
-                # Leave room for framework tags and new routes beyond the 376 registered URI templates.
-                max-uri-tags: 448
+                # More than the registered URI templates: room for framework tags and new routes.
+                max-uri-tags: 640
     tracing:
         # Raw prompts never enter span attributes.
         sampling:
