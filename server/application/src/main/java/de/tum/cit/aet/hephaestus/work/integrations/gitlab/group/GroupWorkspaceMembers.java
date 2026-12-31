@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectMemberRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.OtherLinks;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
@@ -36,6 +37,7 @@ public class GroupWorkspaceMembers {
 
     private final GroupRosterQueries rosters;
     private final WorkspaceGroupRepository workspaceGroups;
+    private final ProjectMemberRepository projectMembers;
     private final WorkspaceLookup workspaces;
     private final WorkspaceSyncStates states;
     private final ProviderSyncLocks syncLocks;
@@ -49,8 +51,9 @@ public class GroupWorkspaceMembers {
     /**
      * Applies the stored members after a sync of the groups.
      *
-     * @param whole whether GitLab listed the whole tree and every member of the connected group. Only then does a
-     *              person who is in no stored list any more leave the workspace.
+     * @param whole whether GitLab listed every member of the connected group. Only then do roles change and does a
+     *              person leave whom no stored list names any more. A group below that GitLab did not list keeps its
+     *              stored members.
      */
     @Transactional
     public void synced(ConnectionFencingToken grant, Group root, boolean whole) {
@@ -59,10 +62,7 @@ public class GroupWorkspaceMembers {
         fence.check();
         // Read again: the locks were taken for people who can have left since.
         List<GroupRosterQueries.Entry> roster = rosters.roster(root.getId());
-        boolean ends = whole
-                && roster.stream().noneMatch(GroupRosterQueries.Entry::levelUnknown)
-                && !rosters.anyProjectLevelUnknown(root.getId());
-        ProviderMembers.Update update = ends
+        ProviderMembers.Update update = whole
                 ? new ProviderMembers.Complete(roster.stream()
                         .collect(Collectors.toMap(GroupRosterQueries.Entry::userId, GroupWorkspaceMembers::roleOf)))
                 : new ProviderMembers.Incomplete(userIds(roster), Set.of());
@@ -72,14 +72,29 @@ public class GroupWorkspaceMembers {
                 held.get().workspaceId(),
                 root.getId(),
                 members,
-                ends);
+                whole);
     }
 
     /** Applies what one person has now, after GitLab reported a change of that person. It touches nobody else. */
     @Transactional
     public void changed(ConnectionFencingToken grant, Group root, long userId) {
-        Optional<ProviderSync> held = hold(grant, root, Set.of(userId));
-        if (held.isEmpty()) return;
+        hold(grant, root, Set.of(userId)).ifPresent(held -> apply(held, grant, root, userId));
+    }
+
+    /**
+     * Applies that GitLab no longer names one person in the connected group. A project row whose way into the project
+     * is not known can stand for the group that the person left, so it goes too. The next list of the project brings
+     * back a row that the project gives itself.
+     */
+    @Transactional
+    public void left(ConnectionFencingToken grant, Group root, long userId) {
+        hold(grant, root, Set.of(userId)).ifPresent(held -> {
+            projectMembers.deleteUnexplainedBelow(root.getId(), userId);
+            apply(held, grant, root, userId);
+        });
+    }
+
+    private void apply(ProviderSync held, ConnectionFencingToken grant, Group root, long userId) {
         Map<Long, GroupRosterQueries.Entry> roster = rosters.roster(root.getId()).stream()
                 .collect(Collectors.toMap(GroupRosterQueries.Entry::userId, entry -> entry));
         GroupRosterQueries.Entry entry = roster.get(userId);
@@ -93,9 +108,9 @@ public class GroupWorkspaceMembers {
             return;
         }
         Optional<ProviderMembers.Role> role = Optional.ofNullable(entry).map(GroupWorkspaceMembers::roleOf);
-        boolean onlyLowers = role.isPresent() && !held.get().active();
+        boolean onlyLowers = role.isPresent() && !held.active();
         sourceLocks.applyRoster(
-                held.get(),
+                held,
                 grant,
                 onlyLowers ? new ProviderMembers.AtMost(userId, role.get()) : new ProviderMembers.One(userId, role));
     }

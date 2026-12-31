@@ -22,21 +22,21 @@ interface GroupRosterQueries extends Repository<Group, Long> {
     /**
      * Everyone in the connected group, at any level and by any way; everyone whom a group below it holds itself or
      * through an invitation; and everyone whose highest level in a project of these groups is Reporter or Developer,
-     * such as a student. A project's invited groups do not count. A group below that a workspace holds for itself is
-     * left out with everything under it.
+     * such as a student. What a project takes from its groups or from invited groups does not count there: the rows of
+     * the groups name these people, and they go with an event while the project waits for its next list. A group below
+     * counts also when another workspace connects it.
      */
     @Query(value = """
             WITH RECURSIVE tree AS (
                 SELECT CAST(:rootId AS bigint) AS id
                 UNION
-                SELECT g.id FROM gitlab."group" g JOIN tree t ON g.parent_group_id = t.id
-                WHERE NOT EXISTS (SELECT FROM gitlab.workspace_group held WHERE held.group_id = g.id)),
+                SELECT g.id FROM gitlab."group" g JOIN tree t ON g.parent_group_id = t.id),
             in_project AS (
                 SELECT m.user_id, max(CASE m.access_level WHEN 'NO_ACCESS' THEN 0 WHEN 'MINIMAL_ACCESS' THEN 5
                     WHEN 'GUEST' THEN 10 WHEN 'PLANNER' THEN 15 WHEN 'REPORTER' THEN 20 WHEN 'DEVELOPER' THEN 30
                     WHEN 'MAINTAINER' THEN 40 WHEN 'OWNER' THEN 50 ELSE 100 END) AS highest
                 FROM tree t JOIN gitlab.project p ON p.group_id = t.id JOIN gitlab.project_member m ON m.project_id = p.id
-                WHERE m.origin <> 'INVITED' AND m.access_level IS NOT NULL
+                WHERE m.origin NOT IN ('INVITED', 'INHERITED') AND m.access_level IS NOT NULL
                 GROUP BY m.project_id, m.user_id),
             granted AS (
                 SELECT m.user_id, coalesce(m.access_level IN ('MAINTAINER', 'OWNER', 'ADMIN'), false) AS admin,
@@ -54,16 +54,4 @@ interface GroupRosterQueries extends Repository<Group, Long> {
             FROM granted GROUP BY user_id
             """, nativeQuery = true)
     List<Entry> roster(@Param("rootId") long rootId);
-
-    /** Whether a project below the root still holds a member whose level no read has stored. */
-    @Query(value = """
-            WITH RECURSIVE tree AS (
-                SELECT CAST(:rootId AS bigint) AS id
-                UNION
-                SELECT g.id FROM gitlab."group" g JOIN tree t ON g.parent_group_id = t.id
-                WHERE NOT EXISTS (SELECT FROM gitlab.workspace_group held WHERE held.group_id = g.id))
-            SELECT EXISTS (SELECT FROM tree t JOIN gitlab.project p ON p.group_id = t.id
-                JOIN gitlab.project_member m ON m.project_id = p.id WHERE m.access_level IS NULL)
-            """, nativeQuery = true)
-    boolean anyProjectLevelUnknown(@Param("rootId") long rootId);
 }
