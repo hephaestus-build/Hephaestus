@@ -268,8 +268,8 @@ public class FigJamBoards {
                         board.stream()
                                 .filter(row -> filter.from() == null
                                         || !row.submittedAt().isBefore(start(filter.from())))
-                                .filter(row -> filter.to() == null
-                                        || row.submittedAt().isBefore(start(filter.to())))
+                                .filter(row ->
+                                        filter.to() == null || row.submittedAt().isBefore(start(filter.to())))
                                 .toList()))
                 .filter(match -> !match.submissions().isEmpty())
                 .filter(match -> Objects.requireNonNullElse(match.newest().title(), "")

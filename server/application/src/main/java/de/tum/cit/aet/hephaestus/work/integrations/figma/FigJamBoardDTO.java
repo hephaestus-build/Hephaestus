@@ -33,7 +33,10 @@ public record FigJamBoardDTO(
 
     @Schema(name = "FigJamLeftOut")
     public record FigJamLeftOutDTO(
-            @NonNull String reason, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int count) {}
+            @NonNull String reason,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            int count) {}
 
     @Override
     public String toString() {

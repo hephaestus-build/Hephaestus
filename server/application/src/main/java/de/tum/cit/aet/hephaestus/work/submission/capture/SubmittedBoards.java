@@ -63,8 +63,8 @@ public class SubmittedBoards {
     public FigmaSelectionIndexer.@Nullable Layout layout(PersonAct act, long workspaceId, UUID version) {
         long sender = members.require(act, workspaceId);
         return captures.findDocument(workspaceId, sender, version)
-                .filter(document -> indexer.normalizer()
-                        .equals(document.getNormalizerId() + "/" + document.getNormalizerVersion()))
+                .filter(document ->
+                        indexer.normalizer().equals(document.getNormalizerId() + "/" + document.getNormalizerVersion()))
                 .map(document -> indexer.layout(document.getContent()))
                 .orElse(null);
     }
