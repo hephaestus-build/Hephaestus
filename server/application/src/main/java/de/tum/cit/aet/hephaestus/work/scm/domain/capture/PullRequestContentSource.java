@@ -488,17 +488,10 @@ public class PullRequestContentSource {
         ArrayNode assignees = result.putArray("assignees");
         stored.assignees().stream().map(User::getLogin).sorted().forEach(assignees::add);
         if (stored.milestone() != null) result.put("milestone", stored.milestone());
-        result.setAll(checks(change, reviewedHead));
+        result.setAll(change.checksOf(reviewedHead));
         if (change.reviewDecision() != null) result.put("review_decision", change.reviewDecision());
 
         return result;
-    }
-
-    /** The checks of the reviewed head: nothing is known about them when the change has another head now. */
-    private static ObjectNode checks(StoredChange change, String reviewedHead) {
-        return change.checks() != null && reviewedHead.equals(change.head())
-                ? change.checks()
-                : JsonNodeFactory.instance.objectNode().put("commit_sha", reviewedHead);
     }
 
     /**

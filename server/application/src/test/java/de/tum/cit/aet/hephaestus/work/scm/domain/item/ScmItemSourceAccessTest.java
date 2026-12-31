@@ -218,7 +218,8 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         when(fixture.stored().revision(11L)).thenReturn(Optional.of(stored));
         var review = new PullRequestReview();
         review.setPullRequest(pullRequest);
-        when(fixture.stored().review(13L)).thenReturn(Optional.of(SharedStoredWorkFixtures.stored(review)));
+        var submitted = SharedStoredWorkFixtures.stored(review);
+        when(fixture.stored().review(13L)).thenReturn(Optional.of(submitted));
         when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 11))
                 .thenReturn(List.of(new PersonIdentity(7, "author", null)));
         when(fixture.contributors().subjectsForSource(1, ScmItemEvents.PULL_REQUEST_REVIEW.value(), 13))

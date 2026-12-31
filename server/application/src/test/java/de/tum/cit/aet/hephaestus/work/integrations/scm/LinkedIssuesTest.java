@@ -67,15 +67,16 @@ class LinkedIssuesTest extends BaseUnitTest {
 
     @Test
     void readsWhatEachIssueSaysAndNamesWhatIsNotKnown() {
-        when(stored.closedBy(3)).thenReturn(List.of(issue(12, "Read a file twice", ada)));
+        var closed = issue(12, "Read a file twice", ada);
+        when(stored.closedBy(3)).thenReturn(List.of(closed));
         var branch = new Occurrence("source_branch", 0, 3, 12, true);
         names(new IssueMentions(
                 numbers(12, 20, 30, 40),
                 List.of(branch),
                 List.of(new IssueMentions.Elsewhere("acme/docs#4", false)),
                 true));
-        when(stored.issues(7, List.of(20, 30, 40)))
-                .thenReturn(List.of(issue(20, "Private words", declined), issue(30, "Confidential", ada)));
+        var mentioned = List.of(issue(20, "Private words", declined), issue(30, "Confidential", ada));
+        when(stored.issues(7, List.of(20, 30, 40))).thenReturn(mentioned);
         admits(ScmItemEvents.ISSUE, 12, 20);
 
         var read = read(IdentityProviderType.GITLAB, true, true);
