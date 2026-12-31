@@ -22,7 +22,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Objects;
 import java.util.concurrent.TimeoutException;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -40,8 +39,6 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @Slf4j
 @EgressExempt(EgressExemption.OAUTH_CONTROL_PLANE)
 public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
-
-    private static final int INSTALLATIONS_PAGE_SIZE = 100;
 
     /**
      * For one answer. An uninstall runs while a disconnect holds the connection's lifecycle lock, so no call may wait
@@ -283,37 +280,63 @@ public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
     }
 
     /**
-     * Whether this App has an installation on the GitHub account with this id, read with the App JWT. The account id
-     * stays when an organization or a person changes the login.
+     * Asks for this App's installation directly. A deletion can move an installation to an earlier page while the
+     * App lists its installations. Only a 404 for the current login can confirm absence.
      *
-     * @throws UncheckedIOException if GitHub gives no answer
+     * @throws UncheckedIOException if GitHub gives no answer or the account changes during the lookup
      */
     public boolean installedOnAccount(long accountId) {
         if (!isAppConfigured()) {
             throw new IllegalStateException("GitHub App credentials not configured.");
         }
         try {
-            for (int page = 1; ; page++) {
-                AppInstallation[] installations = Objects.requireNonNull(app.read(
-                                LONGEST,
-                                AppInstallation[].class,
-                                "/app/installations?per_page={size}&page={page}",
-                                INSTALLATIONS_PAGE_SIZE,
-                                page)
-                        .getBody());
-                for (AppInstallation installation : installations) {
-                    AppInstallation.Account account = installation.account();
-                    if (account != null && account.id() == accountId) return true;
-                }
-                if (installations.length < INSTALLATIONS_PAGE_SIZE) return false;
-            }
-        } catch (WebClientResponseException e) {
-            throw new UncheckedIOException(
-                    new IOException("GitHub API error listing the installations of this App: " + e.getStatusCode(), e));
+            return installedOn(readAccount(accountId));
         } catch (RuntimeException e) {
-            throw new UncheckedIOException(new IOException("GitHub error listing the installations of this App", e));
+            throw new UncheckedIOException(new IOException("Could not verify the GitHub account installation", e));
         }
     }
+
+    private boolean installedOn(AccountIdentity account) {
+        String route = switch (account.type()) {
+            case "Organization" -> "/orgs/{login}/installation";
+            case "User" -> "/users/{login}/installation";
+            case null, default -> throw new IllegalStateException("Unknown GitHub account type");
+        };
+        try {
+            var installation = app.read(LONGEST, AppInstallation.class, route, account.login())
+                    .getBody();
+            if (installation == null
+                    || installation.id() <= 0
+                    || installation.account() == null
+                    || installation.account().id() != account.id()) {
+                throw new IllegalStateException("GitHub did not identify the installation on this account");
+            }
+            return true;
+        } catch (WebClientResponseException.NotFound absent) {
+            // A rename between the two requests also gives a 404 for the old login.
+            if (!account.equals(readAccount(account.id()))) {
+                throw new IllegalStateException("GitHub account changed during installation lookup", absent);
+            }
+            return false;
+        }
+    }
+
+    private AccountIdentity readAccount(long accountId) {
+        var answer = app.read(LONGEST, AccountIdentity.class, "/user/{id}", accountId);
+        AccountIdentity account = answer.getBody();
+        if (answer.getStatusCode().value() != 200
+                || account == null
+                || account.id() != accountId
+                || accountId <= 0
+                || !account.login().matches("[A-Za-z0-9][A-Za-z0-9_-]*")) {
+            throw new IllegalStateException("GitHub did not identify the account");
+        }
+        return account;
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record AccountIdentity(
+            long id, String login, @Nullable String type) {}
 
     /** Deletes an installation with the App JWT. A missing installation is already deleted. */
     public void deleteInstallation(long installationId) {

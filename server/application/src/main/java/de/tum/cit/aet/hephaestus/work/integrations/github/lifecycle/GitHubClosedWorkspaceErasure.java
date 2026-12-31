@@ -1,19 +1,16 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
-import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.AppInstallations;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubApp;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig.InstallationHistory;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure.DueErasure;
+import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
@@ -35,19 +32,19 @@ public class GitHubClosedWorkspaceErasure {
     private static final Logger log = LoggerFactory.getLogger(GitHubClosedWorkspaceErasure.class);
 
     private final ClosedWorkspaceErasure erasure;
-    private final RecordedConnections connections;
+    private final InstallationHistory history;
     private final GitHubApp app;
     private final AppInstallations installations;
     private final OrganizationService organizations;
 
     public GitHubClosedWorkspaceErasure(
             ClosedWorkspaceErasure erasure,
-            RecordedConnections connections,
+            InstallationHistory history,
             GitHubApp app,
             AppInstallations installations,
             OrganizationService organizations) {
         this.erasure = erasure;
-        this.connections = connections;
+        this.history = history;
         this.app = app;
         this.installations = installations;
         this.organizations = organizations;
@@ -87,28 +84,23 @@ public class GitHubClosedWorkspaceErasure {
     private Optional<String> reasonToKeep(DueErasure due) {
         if (!app.isAppConfigured()) return Optional.of("appNotConfigured");
         long workspaceId = due.workspaceId();
-        // A malformed installation ID must stop erasure just as an unavailable provider does.
-        List<Long> used = connections.findAll(workspaceId).stream()
-                .filter(connection -> IntegrationKind.GITHUB.equals(connection.kind())
-                        && connection.authMode() == AuthMode.INSTALLATION_APP)
-                .map(RecordedConnection::providerAccountId)
-                .filter(Objects::nonNull)
-                .map(Long::valueOf)
-                .toList();
-        if (used.isEmpty()) return Optional.of("noInstallationRecorded");
-        for (long installationId : used) {
-            if (installations.exists(installationId)) return Optional.of("installationPresent");
+        Optional<List<Long>> used = history.ofApp(workspaceId, app.appId());
+        if (used.isEmpty()) return Optional.of("installationAppUnverified");
+        if (used.get().isEmpty()) return Optional.of("noInstallationRecorded");
+        try {
+            for (long installationId : used.get()) {
+                if (installations.exists(installationId)) return Optional.of("installationPresent");
+            }
+            Long organizationId = due.organizationId();
+            if (organizationId != null) {
+                var accountId = organizations.findNativeId(organizationId);
+                if (accountId.isEmpty()) return Optional.of("organizationUnknown");
+                if (installations.existsOnAccount(accountId.get())) return Optional.of("organizationInstalled");
+            }
+            if (installations.existsOnReopeningPerson(workspaceId)) return Optional.of("personalAccountInstalled");
+            return Optional.empty();
+        } catch (UncheckedIOException unavailable) {
+            return Optional.of("installationAbsenceUnconfirmed");
         }
-        // A login can change; the GitHub id that a new installation reopens the workspace by does not.
-        Long organizationId = due.organizationId();
-        if (organizationId != null
-                && organizations
-                        .findNativeId(organizationId)
-                        .filter(installations::existsOnAccount)
-                        .isPresent()) {
-            return Optional.of("organizationInstalled");
-        }
-        if (installations.existsOnReopeningPerson(workspaceId)) return Optional.of("personalAccountInstalled");
-        return Optional.empty();
     }
 }
