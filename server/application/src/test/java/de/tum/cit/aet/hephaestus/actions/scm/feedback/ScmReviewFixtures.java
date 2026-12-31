@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -54,7 +56,7 @@ public final class ScmReviewFixtures {
 
     public record Recorded(UUID reviewId, UUID resultId, UUID problemId, long itemId, long developerId) {}
 
-    public Recorded result(long workspaceId, @Nullable Long connectionId, Issue issue, String version, Instant at) {
+    public Recorded result(long workspaceId, long connectionId, Issue issue, String version, Instant at) {
         return Objects.requireNonNull(transactions.execute(status -> {
             User author = Objects.requireNonNull(issue.getAuthor());
             long developer = people.ensureHuman(
@@ -73,7 +75,7 @@ public final class ScmReviewFixtures {
                     ScmItemEvents.REPOSITORY,
                     Objects.requireNonNull(issue.getRepository()).getId(),
                     null);
-            var repository = connectionId == null ? items.upsert(root) : items.importRoot(root, connectionId);
+            var repository = items.importRoot(root, connectionId);
             var item = items.upsert(
                     new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), repository.itemId()));
             long practiceId = sequence("practice");
@@ -216,7 +218,7 @@ public final class ScmReviewFixtures {
     }
 
     private void delivered(
-            long workspaceId, @Nullable Long connectionId, Issue issue, String ref, @Nullable String url, Instant at) {
+            long workspaceId, long connectionId, Issue issue, String ref, @Nullable String url, Instant at) {
         var recorded = result(workspaceId, connectionId, issue, "fixture:" + UUID.randomUUID(), at);
         UUID feedback = FeedbackIds.onWork(workspaceId, recorded.reviewId(), recorded.developerId());
         UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.SUMMARY, 0);
@@ -289,6 +291,10 @@ public final class ScmReviewFixtures {
             ApplicationContext context, long workspace, Issue issue, IdentityProvider provider, String ref) {
         var other = context.getBean(WorkspaceRepository.class)
                 .save(WorkspaceTestFixtures.activeWorkspace("also-monitoring"));
+        var connections = context.getBean(ConnectionRepository.class);
+        if (provider.getType() == IdentityProviderType.GITHUB)
+            WorkspaceTestFixtures.connectGitHubApp(connections, other, 7312346L);
+        else WorkspaceTestFixtures.connectGitLab(connections, other, provider.getServerUrl());
         var fixtures = new ScmReviewFixtures(
                 context.getBean(JdbcTemplate.class),
                 context.getBean(ItemIndexService.class),
@@ -299,8 +305,9 @@ public final class ScmReviewFixtures {
                 TestUserFactory.ensureUser(context.getBean(UserRepository.class), "issue-author", 7312345L, provider));
         var comment = new SharedComment(workspace, Objects.requireNonNull(other.getId()), ref);
         fixtures.delivered(workspace, WorkspaceTestFixtures.sourceId(workspace), issue, ref, null, Instant.now());
-        // The second workspace has a receipt but no connection to the repository.
-        fixtures.delivered(comment.second(), null, issue, ref, null, Instant.now());
+        // The second workspace has the item and a receipt, but it does not monitor the repository.
+        fixtures.delivered(
+                comment.second(), WorkspaceTestFixtures.sourceId(comment.second()), issue, ref, null, Instant.now());
         comment.assertSeen("PRESENT");
         return comment;
     }

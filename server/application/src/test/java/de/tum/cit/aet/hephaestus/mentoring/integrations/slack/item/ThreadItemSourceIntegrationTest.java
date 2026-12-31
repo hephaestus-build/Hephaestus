@@ -196,7 +196,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     private SlackThreadRows rows;
 
     private @Nullable String details(long ws, long connection, String team, String ts) {
-        return rows.messages(ws, connection, team, new SlackThreadRows.Part("C1", ts, "9999999999.000000", 1))
+        return rows.messages(ws, connection, team, new SlackThreadRows.Part("C1", ts, ts + "1", 1))
                 .getFirst()
                 .getDetails();
     }

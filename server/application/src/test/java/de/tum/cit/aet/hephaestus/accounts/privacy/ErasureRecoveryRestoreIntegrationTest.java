@@ -1782,7 +1782,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
-    void shouldReplayAnOldRemovalOnlyOnTheImportThatItsItemNamesWhenTwoGroupsShareAServer() throws Exception {
+    void shouldReplayARemovalOnlyForItsConnectionWhenTwoGroupsShareAServer() throws Exception {
         var restored = gitLabWorkspace();
         long workspaceId = restored.getId();
         long owner = gitLabStops(restored).connectionId();
@@ -1794,26 +1794,34 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long item = items.findOnConnection(workspaceId, owner, ScmItemEvents.REPOSITORY.value(), project.getId())
                 .orElseThrow()
                 .itemId();
-        long kept = items.importRoot(
-                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null), peer)
-                .itemId();
+        assertThat(items.importRoot(
+                                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null),
+                                peer)
+                        .itemId())
+                .isEqualTo(item);
         UUID receipt = UUID.randomUUID();
 
-        // Without the item, a later reader listing could make the restored monitor usable again.
+        // Without the item and the connection, a later reader listing could make the restored monitor usable again.
         String ambiguous = stoppedProjectRemoved(
                 receipt, restored, project.getId(), project.getNativeId(), above(JournalIdSequence.ITEM));
         assertThatThrownBy(() -> recover(ambiguous)).hasStackTraceContaining("ERASURE_INCOMPLETE");
         assertThat(monitors.findById(monitor)).isPresent();
 
-        String manifest = stoppedProjectRemoved(receipt, restored, project.getId(), project.getNativeId(), item);
+        String manifest = stoppedProjectRemoved(receipt, restored, project.getId(), project.getNativeId(), item)
+                .replace("\"nativeId\"", "\"connectionId\":" + owner + ",\"nativeId\"");
         for (int attempt = 0; attempt < 2; attempt++) {
             var events = recovering(manifest);
             assertThat(completionValue(events, "person_data.recovery.repository_stops.skipped"))
                     .isEqualTo(0);
             assertThat(monitors.findById(monitor)).isEmpty();
-            assertThat(items.find(workspaceId, item).orElseThrow().removed()).isTrue();
             assertThat(gitLabStops(restored).excludes(project.getNativeId())).isTrue();
-            assertThat(items.find(workspaceId, kept).orElseThrow().removed()).isFalse();
+            assertThat(items.find(workspaceId, item).orElseThrow().removed()).isFalse();
+            assertThat(jdbc.queryForList(
+                            "SELECT connection_id FROM item_reader WHERE item_id = ? AND ended_at IS NULL",
+                            Long.class,
+                            item))
+                    .as("only the other group still reads the project")
+                    .containsExactly(peer);
             assertThat(beans.getBean(StoppedRepositories.class)
                             .stopped(workspaceId, peer, IdentityProviderType.GITLAB, GITLAB_URL))
                     .isEmpty();

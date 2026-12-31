@@ -1003,17 +1003,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 "GITHUB",
                                 "parent_id",
                                 item + 1));
-                rows.insert(
-                        "item_connection",
-                        Map.of(
-                                "workspace_id",
-                                item,
-                                "item_id",
-                                item + 1,
-                                "connection_id",
-                                item,
-                                "source_tool",
-                                "GITHUB"));
+                jdbc.queryForObject("SELECT item_connect(?,?,?)", Boolean.class, item, item + 1, item);
                 refreshItems(List.of(item + 1));
             }
         });

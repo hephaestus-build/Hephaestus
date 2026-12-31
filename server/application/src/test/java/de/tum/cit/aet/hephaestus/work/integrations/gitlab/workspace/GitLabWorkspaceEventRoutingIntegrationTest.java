@@ -1218,9 +1218,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 connectionRepository,
                 WorkspaceTestFixtures.gitLabPatWorkspace("elsewhere"),
                 SERVER_URL);
-        long peerItem = importedWithWords(connected, peer, project, issue);
-        long otherItem =
-                importedWithWords(elsewhere, WorkspaceTestFixtures.sourceId(elsewhere.getId()), project, issue);
+        assertThat(imported(connected, peer, project, issue)).isEqualTo(item);
+        long otherItem = imported(elsewhere, WorkspaceTestFixtures.sourceId(elsewhere.getId()), project, issue);
+        addWords(elsewhere, otherItem);
 
         boolean moved = gone.equals("moved");
         String path = moved ? "othergroup/demo-repository" : REPOSITORY;
@@ -1235,8 +1235,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(HttpStatus.ACCEPTED);
 
         awaitAcknowledged();
-        assertThat(retained(item)).as("own words").isZero();
-        assertThat(retained(peerItem)).as("words of the other connection").isOne();
+        assertThat(eventJdbc.queryForList(
+                        "SELECT connection_id FROM item_reader WHERE item_id=? AND ended_at IS NULL", Long.class, item))
+                .as("only the other connection still reads the issue")
+                .containsExactly(peer);
+        assertThat(retained(item)).as("words that the other connection reads").isOne();
         assertThat(retained(otherItem)).as("words of the other workspace").isOne();
         assertThat(repositoryRepository.findById(project.getId())).isPresent();
     }
@@ -1307,7 +1310,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The same issue as another connection imported it. */
-    private long importedWithWords(Workspace target, long connection, Repository project, long issue) {
+    private long imported(Workspace target, long connection, Repository project, long issue) {
         repositoryToMonitorRepository.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 target, connection, project.getNameWithOwner(), project.getNativeId()));
         long root = itemWriter
@@ -1315,11 +1318,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         new ItemRegistration(target.getId(), ScmItemEvents.REPOSITORY, project.getId(), null),
                         connection)
                 .itemId();
-        long item = itemWriter
+        return itemWriter
                 .upsert(new ItemRegistration(target.getId(), ScmItemEvents.ISSUE, issue, root))
                 .itemId();
-        addWords(target, item);
-        return item;
     }
 
     private void addWords(Workspace target, long item) {
