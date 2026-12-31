@@ -53,7 +53,7 @@ const rounds = new Map([
 // The step of the earlier run, as Java kept it. Only its first round exists.
 const earlierQuestions: unknown[] = [];
 let remembered = false;
-const waiting = fault === "wait" || fault === "timeout";
+const waiting = fault === "wait" || fault === "timeout" || fault === "expired";
 const nested = fault?.startsWith("child") ?? false;
 const childSource = `export default async ({agent,answer,read})=>{
  const page=await read("read",{op:"source",scope:"record"})
@@ -124,10 +124,14 @@ assert.ok(address !== null && typeof address === "object");
 const callback = address.port;
 const source = workflow();
 version.digest = digest(source);
+// The engine ends a run 30 days after the capture. One scenario is close to that time.
+const captured = Date.now() - (fault === "expired" ? 30 * 86_400_000 - 8000 : 60_000);
+const asOf = new Date(captured).toISOString();
+const later = new Date(captured + 30_000).toISOString();
 const pin = {
 	work: "work",
 	revision: "revision",
-	asOf: "2026-01-01T00:00:00Z",
+	asOf,
 	manifest: { id: "m", digest: "m" },
 };
 const ids = wide ? Array.from({ length: parts ? 1 : requested }, (_, n) => String(n)) : ["a", "b"];
@@ -155,7 +159,7 @@ const assignment = {
 	pin,
 	roles: { id: "roles", digest: "d" },
 	dependencies: nested && fault !== "child-missing" ? [dependency] : [],
-	cause: { source: "event", id: "e1", at: "2026-01-01T00:00:00.000Z" },
+	cause: { source: "event", id: "e1", at: asOf },
 	...(fault === "trial"
 		? { mode: "trial", trial: { mode: "full", version, pin } }
 		: { mode: "official" }),
@@ -637,9 +641,9 @@ async function signal(id: string, author: string, thread: string) {
 		workspace: "17",
 		key: id,
 		body: {
-			cause: { id, source: "work", at: "2026-02-01T00:00:00Z" },
+			cause: { id, source: "work", at: later },
 			to: { kind: "run", id: run },
-			event: { kind: "reply", pin: { ...pin, asOf: "2026-02-01T00:00:00Z" } },
+			event: { kind: "reply", pin: { ...pin, asOf: later } },
 		},
 	};
 	const response = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/event`, {
@@ -656,27 +660,29 @@ async function control(
 	principal = "system",
 	audience = "PERSONAL",
 ) {
-	const req = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/control`, {
-		method: "POST",
-		headers: {
-			...headers,
-			"x-runtime-principal": principal,
-			"x-runtime-owner": `run:${id}`,
-			"x-runtime-generation": String(generation),
-			"x-runtime-audience": audience,
-		},
-		body: JSON.stringify({
-			op: "control",
-			workspace: "17",
-			key: op,
-			body: { owner: { kind: "run", id }, op, generation },
+	const req = await answered(async () =>
+		fetch(`http://127.0.0.1:${host.port}/internal/runtime/control`, {
+			method: "POST",
+			headers: {
+				...headers,
+				"x-runtime-principal": principal,
+				"x-runtime-owner": `run:${id}`,
+				"x-runtime-generation": String(generation),
+				"x-runtime-audience": audience,
+			},
+			body: JSON.stringify({
+				op: "control",
+				workspace: "17",
+				key: op,
+				body: { owner: { kind: "run", id }, op, generation },
+			}),
 		}),
-	});
+	);
 	return req.json();
 }
 async function erasure() {
 	const personal = ["sample detail", "account:7"];
-	workers.holds(personal);
+	await workers.holds(personal);
 	const absent = { ok: true, value: { state: "absent" } };
 	const denied = { ok: false, reason: "denied" };
 	for (const op of ["status", "stop", "revoke"]) {
@@ -757,6 +763,24 @@ async function compileDraft() {
 	const result = await compile(draft);
 	assert.match(JSON.stringify(result), /"nodes":\["one"\]/u);
 }
+async function expiry() {
+	for (let n = 0; n < 100 && kept.size === 0; n += 1) {
+		await delay(50);
+	}
+	assert.deepEqual(await signal("e1", "late-author", "thread"), {
+		ok: true,
+		value: { position: 1 },
+	});
+	const copies = ["sample detail", "late-author"];
+	await workers.holds(copies);
+	// No request comes after the limit: the engine removes the text by itself.
+	await delay(captured + 30 * 86_400_000 + 1000 - Date.now());
+	await workers.forgets(copies);
+	const canceled = { ok: true, value: { state: "canceled" } };
+	assert.deepEqual(await control("status"), canceled);
+	assert.deepEqual(await post(assignment), canceled);
+	assert.deepEqual(await signal("e3", "author", "thread"), { ok: false, reason: "denied" });
+}
 async function exercise() {
 	if (fault === undefined) {
 		// The liveness probe of the chart sends no token.
@@ -780,6 +804,10 @@ async function exercise() {
 		}
 		assert.deepEqual(calls, ["a=WITHHELD"]);
 		executor.worker.kill("SIGKILL");
+	}
+	if (fault === "expired") {
+		await expiry();
+		return;
 	}
 	if (fault === "wait") {
 		await wake();

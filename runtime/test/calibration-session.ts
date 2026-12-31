@@ -280,7 +280,7 @@ assert.deepEqual(exported.value, {
 	],
 });
 const said = [say.text, start.text, "account:7"];
-workers.holds(said);
+await workers.holds(said);
 const refusedErase = await send("control", { owner, generation: 1, op: "erase" }, id, "account:8");
 assert.equal(refusedErase.ok, false);
 const erased = await send("control", { owner, generation: 1, op: "erase" }, id, "system");

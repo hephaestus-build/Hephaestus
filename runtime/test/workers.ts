@@ -124,10 +124,16 @@ export class Workers extends AsyncDisposableStack {
 			});
 	}
 
-	/** Guards `forgets`: it proves nothing about a text that the bucket never held. */
-	holds(texts: string[]) {
+	/**
+	 * Guards `forgets`: it proves nothing about a text that the bucket never held. A compaction can replace
+	 * the files between the list and the read.
+	 */
+	async holds(texts: string[]) {
 		for (const text of bucket === undefined ? [] : texts) {
-			assert.notEqual(this.holding(text).length, 0, `The bucket does not hold ${text}`);
+			for (let left = 5; this.holding(text).length === 0; left -= 1) {
+				assert.notEqual(left, 0, `The bucket does not hold ${text}`);
+				await delay(1000);
+			}
 		}
 	}
 
