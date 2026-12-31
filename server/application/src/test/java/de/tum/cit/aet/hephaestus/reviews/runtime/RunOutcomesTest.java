@@ -636,6 +636,7 @@ class RunOutcomesTest {
         verify(payments).stopWaiting(7, run.getRunId());
         verifyNoInteractions(admission);
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
+        verify(events).publishEvent(withoutResult(target, 5, 6, 13L, "WITHHELD"));
         verifyNoMoreInteractions(events);
     }
 
