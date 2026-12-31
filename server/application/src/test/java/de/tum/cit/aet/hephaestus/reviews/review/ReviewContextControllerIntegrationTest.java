@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -89,18 +91,22 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldResolveOnlyTheSelectedImportEvenWhenItsSiblingIsStillActive() {
+    void shouldResolveTheSameItemThroughEachConnectionThatReadsItsRepository() {
         var workspace = scenario.workspace();
         var mirrored = lookup.mirror(workspace, IdentityProviderType.GITHUB, true);
         var sibling = lookup.monitorToo(workspace, IdentityProviderType.GITHUB, mirrored);
         String path = "/practices/review-context?url=" + mirrored.url() + "&source=" + mirrored.connectionId();
 
-        assertLookup(mirrored.url(), sibling);
-        get(path).expectStatus().isNotFound();
-
-        var selected = lookup.register(workspace, mirrored);
-        context(mirrored.url()).expectStatus().isNotFound();
-        get(path).expectStatus().isOk().expectBody().jsonPath("$.item.id").isEqualTo(Long.toString(selected.itemId()));
+        for (int connections = 1; connections <= 2; connections++) {
+            assertLookup(mirrored.url(), sibling);
+            get(path)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.item.id")
+                    .isEqualTo(Long.toString(sibling.itemId()));
+            assertThat(lookup.register(workspace, mirrored).itemId()).isEqualTo(sibling.itemId());
+        }
     }
 
     @Test

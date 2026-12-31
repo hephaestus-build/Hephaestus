@@ -362,10 +362,10 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
         // Slack is erased by its own eraser on its own disconnect — an SCM disconnect must not
         // reach it.
-        // Counted through JDBC: slack_thread is workspace-scoped, so an unscoped JPA count() would
+        // Counted through JDBC: slack.thread is workspace-scoped, so an unscoped JPA count() would
         // be
         // rejected by the tenancy statement inspector.
-        assertThat(countRows("slack_thread")).isEqualTo(1);
+        assertThat(countRows("slack.thread")).isEqualTo(1);
         // sync_job is retained: operational audit carries no mirrored third-party content.
         assertThat(countRows("sync_job")).isEqualTo(1);
     }
@@ -403,14 +403,14 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         slackThread.setSlackThreadTs("1700000000.000900");
         slackThread.setCreatedAt(Instant.now());
         slackThreadRepository.save(slackThread);
-        long slackThreadsBefore = countRows("slack_thread");
+        long slackThreadsBefore = countRows("slack.thread");
 
         installations.end(5001L);
 
         Workspace closed = workspaceRepository.findById(tenantA.getId()).orElseThrow();
         assertThat(closed.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
         assertThat(closed.getClosingAt()).isNotNull();
-        assertThat(countRows("slack_thread")).isEqualTo(slackThreadsBefore);
+        assertThat(countRows("slack.thread")).isEqualTo(slackThreadsBefore);
         assertThat(connected.findByWorkspaceId(tenantA.getId())).isNotEmpty();
         assertThat(repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO)).isPresent();
         assertThat(teamsFor(organization)).isNotEmpty();

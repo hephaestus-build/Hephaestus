@@ -34,7 +34,8 @@ import org.jspecify.annotations.Nullable;
  */
 @Entity
 @Table(
-        name = "outline_document",
+        name = "document",
+        schema = "outline",
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uk_outline_document",

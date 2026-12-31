@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncMetadata;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -41,6 +42,7 @@ public class GitHubIssueTypeSyncService {
 
     private final IssueTypeRepository issueTypeRepository;
     private final OrganizationRepository organizationRepository;
+    private final WorkspaceRoots.Organizations links;
     private final SyncTargetProvider syncTargetProvider;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final SourceWrites sourceWrites;
@@ -49,12 +51,14 @@ public class GitHubIssueTypeSyncService {
     public GitHubIssueTypeSyncService(
             IssueTypeRepository issueTypeRepository,
             OrganizationRepository organizationRepository,
+            WorkspaceRoots.Organizations links,
             SyncTargetProvider syncTargetProvider,
             SyncSchedulerProperties syncSchedulerProperties,
             SourceWrites sourceWrites,
             GitHubReads reads) {
         this.issueTypeRepository = issueTypeRepository;
         this.organizationRepository = organizationRepository;
+        this.links = links;
         this.syncTargetProvider = syncTargetProvider;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.sourceWrites = sourceWrites;
@@ -89,10 +93,10 @@ public class GitHubIssueTypeSyncService {
             return -1;
         }
 
-        // Load organization from work.scm's repository
-        Long organizationId = metadata.organizationId();
+        Long organizationId =
+                links.organizationOf(scopeId, grant.connection().connectionId()).orElse(null);
         if (organizationId == null) {
-            log.warn("Organization metadata has no database ID: scopeId={}", logScopeId);
+            log.warn("The connection has no linked organization: scopeId={}", logScopeId);
             return 0;
         }
         Organization organization =

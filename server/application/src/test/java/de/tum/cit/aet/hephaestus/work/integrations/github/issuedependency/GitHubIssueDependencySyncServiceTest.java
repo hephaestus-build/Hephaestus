@@ -41,7 +41,7 @@ class GitHubIssueDependencySyncServiceTest {
         var targets = mock(SyncTargetProvider.class);
         var content = mock(GitHubContent.class);
         when(targets.getSyncMetadata(eq(1L), any()))
-                .thenReturn(Optional.of(new SyncMetadata(1L, "Workspace", "owner", null, null, null, null)));
+                .thenReturn(Optional.of(new SyncMetadata(1L, "Workspace", "owner", null, null, null)));
         when(targets.getSyncTargetsForScope(1L, IntegrationKind.GITHUB))
                 .thenReturn(List.of(mock(SyncTargetProvider.SyncTarget.class)));
         when(providers.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL))

@@ -1009,7 +1009,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                     "collaborator_subjects", n == 1 ? "[\"" + target + "\",\"" + other + "\"]" : "[\"" + other + "\"]");
             fields.put("title", n < 2 ? "Shared target work" : "Unrelated work");
             fields.put("body_markdown", n < 2 ? "Target copied body" : "Unrelated body canary");
-            rows.insert("outline_document", fields);
+            rows.insert("outline.document", fields);
         }
         var preview = service.preview(
                 adminId, null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), target, null)));
@@ -1034,17 +1034,17 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         assertThat(service.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM outline_document WHERE id IN (995703,995704) AND body_markdown='Target copied body' AND title='Shared target work' AND created_by_subject=?",
+                        "SELECT count(*) FROM outline.document WHERE id IN (995703,995704) AND body_markdown='Target copied body' AND title='Shared target work' AND created_by_subject=?",
                         Long.class,
                         other))
                 .isEqualTo(2L);
         assertThat(jdbc.queryForObject(
-                        "SELECT updated_by_subject IS NULL FROM outline_document WHERE id=995703", Boolean.class))
+                        "SELECT updated_by_subject IS NULL FROM outline.document WHERE id=995703", Boolean.class))
                 .isTrue();
         assertThat(jdbc.queryForObject(
-                        "SELECT collaborator_subjects::text FROM outline_document WHERE id=995704", String.class))
+                        "SELECT collaborator_subjects::text FROM outline.document WHERE id=995704", String.class))
                 .isEqualTo("[\"" + other + "\"]");
-        assertThat(jdbc.queryForObject("SELECT body_markdown FROM outline_document WHERE id=995705", String.class))
+        assertThat(jdbc.queryForObject("SELECT body_markdown FROM outline.document WHERE id=995705", String.class))
                 .isEqualTo("Unrelated body canary");
         // The documents are the team's: Hephaestus still reads all three, now without the person.
         var source = outlineSources.active(995701L).getFirst();

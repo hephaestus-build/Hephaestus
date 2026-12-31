@@ -378,8 +378,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID, IntegrationKind.GITHUB))
                 .thenReturn(List.of(recentlySynced().build()));
         when(syncTargetProvider.getSyncMetadata(eq(SCOPE_ID), any()))
-                .thenReturn(Optional.of(
-                        new SyncTargetProvider.SyncMetadata(SCOPE_ID, "Acme", "acme", null, null, null, null)));
+                .thenReturn(
+                        Optional.of(new SyncTargetProvider.SyncMetadata(SCOPE_ID, "Acme", "acme", null, null, null)));
         var organization = new Organization();
         organization.setId(3L);
         organization.setNativeId(accountId);
@@ -395,8 +395,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID, IntegrationKind.GITHUB))
                 .thenReturn(List.of(target));
         when(syncTargetProvider.getSyncMetadata(eq(SCOPE_ID), any()))
-                .thenReturn(Optional.of(
-                        new SyncTargetProvider.SyncMetadata(SCOPE_ID, "Acme", "acme", null, null, null, null)));
+                .thenReturn(
+                        Optional.of(new SyncTargetProvider.SyncMetadata(SCOPE_ID, "Acme", "acme", null, null, null)));
         when(organizationSyncService.syncOrganization(SCOPE_ID, "acme")).thenAnswer(endedOnce(null));
         when(issueTypeSyncService.syncIssueTypesForScope(SCOPE_ID)).thenAnswer(endedOnce(0));
         when(issueSyncService.syncForRepository(any(), any(), any(), any()))
@@ -875,7 +875,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID, IntegrationKind.GITHUB))
                 .thenReturn(List.of(syncTarget(null, null)));
         when(syncTargetProvider.getSyncMetadata(eq(SCOPE_ID), any()))
-                .thenReturn(Optional.of(new SyncMetadata(SCOPE_ID, "Workspace", "acme", null, null, null, null)));
+                .thenReturn(Optional.of(new SyncMetadata(SCOPE_ID, "Workspace", "acme", null, null, null)));
         when(teamSyncService.syncTeamsForOrganization(SCOPE_ID, "acme"))
                 .thenReturn(OptionalInt.empty(), OptionalInt.of(0));
 

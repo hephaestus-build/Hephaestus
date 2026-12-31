@@ -612,7 +612,7 @@ class CascadeTableTest extends BaseUnitTest {
 
     /**
      * The stores of the person-data map that hold no words of a conversation entry. A provider's own record of a Slack
-     * message ({@code slack_message}, {@code provider_event}) is a source, not a copy of an entry: the Slack erasures
+     * message ({@code slack.message}, {@code provider_event}) is a source, not a copy of an entry: the Slack erasures
      * and the retentions delete it.
      */
     static final Set<String> NO_DEPENDENT = Set.of(

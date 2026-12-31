@@ -291,9 +291,8 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(clock(otherId, other.source())).isEqualTo(otherBefore);
         assertThat(states.anyAwaitsTeamSync(List.of(id), provider, at.minusSeconds(1)))
                 .isTrue();
-        assertThat(states.times(id, peer.source())).isEqualTo(new WorkspaceSyncStates.Times(null, at, null, null));
-        assertThat(states.times(otherId, other.source()))
-                .isEqualTo(new WorkspaceSyncStates.Times(null, null, null, at));
+        assertThat(states.times(id, peer.source())).isEqualTo(new WorkspaceSyncStates.Times(at, null, null));
+        assertThat(states.times(otherId, other.source())).isEqualTo(new WorkspaceSyncStates.Times(null, null, at));
         assertThat(monitors.findById(oldTarget).orElseThrow().getIssueRecentCursor())
                 .isNull();
         assertThat(monitors.findById(peerTarget).orElseThrow().getIssueSyncCursor())

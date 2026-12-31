@@ -21,14 +21,6 @@ END $$;
 
 -- Nobody reads the record of activity any more: each tool tells it from its own tables. It goes first, because it names rows that get another id or go here.
 DROP TABLE public.activity_event;
--- An open request about a person must name no store that is gone. It selects no other person without it, so the finished data exports stay.
-ALTER TABLE public.person_data_request DISABLE TRIGGER trg_person_data_request_reselected_exports;
-DO $$ DECLARE gone CONSTANT text[] := '{activity_event,organization_membership,team_membership,team_inherited_member,repository_collaborator,issue_assignee,pull_request_requested_reviewers,organization,team,team_repository_permission,repository,milestone,issue_comment,pull_request_review,pull_request_review_comment,issue,pull_request_review_thread,issue_merger,issue_closer,requested_reviewer_requester,requested_team_requester,resource_reader}'; BEGIN
-    UPDATE public.person_data_request SET selections_json = (CAST(selections_json AS jsonb) - gone)::text WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND jsonb_exists_any(CAST(selections_json AS jsonb), gone);
-    UPDATE public.person_data_request SET counts_json = (CAST(counts_json AS jsonb) - gone)::text WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND jsonb_exists_any(CAST(counts_json AS jsonb), gone);
-    UPDATE public.person_data_request SET completed_json = (CAST(completed_json AS jsonb) - gone)::text WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND jsonb_exists_any(CAST(completed_json AS jsonb), gone);
-END $$;
-ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_reselected_exports;
 
 CREATE SCHEMA github;
 CREATE SCHEMA gitlab;
@@ -302,7 +294,6 @@ CREATE TABLE gitlab.deleted_item (project_id bigint NOT NULL REFERENCES gitlab.p
 
 -- What a workspace takes from GitLab.
 CREATE TABLE gitlab.connected_project (LIKE public.repository_to_monitor INCLUDING DEFAULTS INCLUDING CONSTRAINTS);
-ALTER TABLE gitlab.connected_project DROP COLUMN backfill_repair_provider_count;
 ALTER TABLE gitlab.connected_project RENAME COLUMN name_with_owner TO path_with_namespace;
 ALTER TABLE gitlab.connected_project ALTER COLUMN path_with_namespace TYPE varchar(512);  -- as long as in gitlab.project
 ALTER TABLE gitlab.connected_project RENAME COLUMN pull_request_sync_cursor TO merge_request_sync_cursor;
@@ -1097,10 +1088,10 @@ LEFT JOIN LATERAL (SELECT bool_or(o.authored_text_erased) AS erased,
 ORDER BY c.id;
 INSERT INTO gitlab.deleted_item SELECT d.repository_id, CASE WHEN d.kind IN ('COMMENT', 'REVIEW_COMMENT') THEN 'NOTE' ELSE d.kind END, d.native_id
 FROM deleted_item d JOIN gitlab.project g ON g.id = d.repository_id ON CONFLICT DO NOTHING;
--- By name, in the order of the old table: both have the same columns except the one that goes and the renamed ones.
+-- By name, in the order of the old table: both have the same columns, some with a new name.
 DO $$ DECLARE cols text; BEGIN
     SELECT string_agg(format('m.%I', attname), ', ' ORDER BY attnum) INTO cols FROM pg_attribute
-    WHERE attrelid = 'public.repository_to_monitor'::regclass AND attnum > 0 AND NOT attisdropped AND attname <> 'backfill_repair_provider_count';
+    WHERE attrelid = 'public.repository_to_monitor'::regclass AND attnum > 0 AND NOT attisdropped;
     EXECUTE 'INSERT INTO gitlab.connected_project SELECT ' || cols || ' FROM public.repository_to_monitor m JOIN public.identity_provider p ON p.id = m.provider_id AND p.type = ''GITLAB''';
 END $$;
 INSERT INTO gitlab.stopped_project SELECT s.* FROM stopped_repository s JOIN identity_provider p ON p.id = s.provider_id AND p.type = 'GITLAB';
@@ -1230,7 +1221,7 @@ CREATE FUNCTION public.item_unwatch() RETURNS void LANGUAGE plpgsql SET search_p
 DECLARE
     watch record;
 BEGIN
-    FOR watch IN SELECT g.tgrelid::regclass AS source, g.tgname FROM pg_trigger g WHERE g.tgname IN ('item_watch_row', 'item_watch_change') LOOP
+    FOR watch IN SELECT g.tgrelid::regclass AS source, g.tgname FROM pg_catalog.pg_trigger g WHERE g.tgname IN ('item_watch_row', 'item_watch_change') LOOP
         EXECUTE format('DROP TRIGGER %I ON %s', watch.tgname, watch.source);
     END LOOP;
 END $$;
@@ -1339,15 +1330,15 @@ CREATE VIEW github.item_people AS
         UNION ALL SELECT r.author_id, 'REVIEWED', r.submitted_at FROM public.pull_request_review r
             WHERE r.pull_request_id = w.id AND r.author_id IS DISTINCT FROM w.author_id AND r.author_id IS NOT NULL
               AND r.state IN ('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED')) who;
--- The connection that an admin chose to act on a repository, for the view item_source. With the rights of the reader, as that view.
+-- The connections that read a repository now, and the one that an admin chose to act on it, for the view item_source. With the rights of the reader, as that view.
 CREATE VIEW gitlab.item_actor WITH (security_invoker = true) AS
-    SELECT m.workspace_id, r.id AS source_id, m.connection_id FROM gitlab.connected_project m
+    SELECT m.workspace_id, r.id AS source_id, m.connection_id, m.chosen_to_act FROM gitlab.connected_project m
         JOIN gitlab.project r ON r.provider_id = m.provider_id AND r.native_id = m.native_id
-    WHERE m.chosen_to_act AND m.workspace_id = coalesce(public.current_owner_workspace(), m.workspace_id);
+    WHERE m.workspace_id = coalesce(public.current_owner_workspace(), m.workspace_id);
 CREATE VIEW github.item_actor WITH (security_invoker = true) AS
-    SELECT m.workspace_id, r.id AS source_id, m.connection_id FROM public.repository_to_monitor m
+    SELECT m.workspace_id, r.id AS source_id, m.connection_id, m.chosen_to_act FROM public.repository_to_monitor m
         JOIN public.repository r ON r.provider_id = m.provider_id AND r.native_id = m.native_id
-    WHERE m.chosen_to_act AND m.workspace_id = coalesce(public.current_owner_workspace(), m.workspace_id);
+    WHERE m.workspace_id = coalesce(public.current_owner_workspace(), m.workspace_id);
 CREATE OR REPLACE VIEW public.item_actor WITH (security_invoker = true) AS SELECT * FROM github.item_actor UNION ALL SELECT * FROM gitlab.item_actor;
 CREATE VIEW public.item_roots AS SELECT * FROM github.item_roots UNION ALL SELECT * FROM gitlab.item_roots;
 CREATE VIEW public.item_facts AS SELECT * FROM github.item_facts UNION ALL SELECT * FROM gitlab.item_facts;
@@ -1396,8 +1387,10 @@ BEGIN
     WHERE s.id = ANY (shown) AND i.id = s.id AND (i.title, i.reference, i.url, i.status, i.checks, i.opened_at, i.ended_at, i.last_event_at)
         IS DISTINCT FROM (f.title, f.reference::varchar, f.url, f.status::varchar, f.checks::varchar, f.opened_at, f.ended_at, f.last_event_at);
 
+    -- OFFSET 0 keeps PostgreSQL from turning this into a join that reads the people of all work at each commit.
     WITH people AS (
-        SELECT i.id AS item_id, i.workspace_id, who.user_id, who.role, who.since FROM public.item i JOIN public.item_people who ON who.source_id = i.source_id
+        SELECT i.id AS item_id, i.workspace_id, who.user_id, who.role, who.since FROM public.item i
+            CROSS JOIN LATERAL (SELECT * FROM public.item_people n WHERE n.source_id = i.source_id OFFSET 0) who
         WHERE i.id = ANY (shown)
     ), gone AS (
         DELETE FROM public.item_person p WHERE p.item_id = ANY (shown) AND NOT EXISTS (SELECT FROM people n
@@ -1463,18 +1456,18 @@ BEGIN
     FOR read IN
         WITH RECURSIVE reads AS (
             SELECT v.ev_class = 'public.item_roots'::regclass AS root, d.refobjid AS source, d.refobjsubid AS col
-            FROM pg_rewrite v JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = v.oid AND d.refclassid = 'pg_class'::regclass
+            FROM pg_catalog.pg_rewrite v JOIN pg_catalog.pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = v.oid AND d.refclassid = 'pg_class'::regclass
                 AND d.refobjsubid > 0 AND d.refobjid <> v.ev_class
             WHERE v.ev_class IN ('public.item_roots'::regclass, 'public.item_facts'::regclass, 'public.item_people'::regclass)
             UNION
             SELECT r.root, d.refobjid, d.refobjsubid
-            FROM reads r JOIN pg_rewrite v ON v.ev_class = r.source JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = v.oid
+            FROM reads r JOIN pg_catalog.pg_rewrite v ON v.ev_class = r.source JOIN pg_catalog.pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = v.oid
                 AND d.refclassid = 'pg_class'::regclass AND d.refobjsubid > 0 AND d.refobjid <> v.ev_class)
         SELECT r.source::regclass AS source, bool_or(r.root) AS root, bool_and(r.root) AS only_root, string_agg(DISTINCT quote_ident(a.attname), ', ') AS columns,
             string_agg(DISTINCT 'OLD.' || quote_ident(a.attname), ', ') AS was, string_agg(DISTINCT 'NEW.' || quote_ident(a.attname), ', ') AS now,
-            (SELECT string_agg(quote_literal(k.attname), ', ' ORDER BY k.attname) FROM pg_attribute k
+            (SELECT string_agg(quote_literal(k.attname), ', ' ORDER BY k.attname) FROM pg_catalog.pg_attribute k
                 WHERE k.attrelid = r.source AND NOT k.attisdropped AND k.attname IN ('issue_id', 'merge_request_id', 'pull_request_id')) AS work
-        FROM reads r JOIN pg_class c ON c.oid = r.source AND c.relkind = 'r' JOIN pg_attribute a ON a.attrelid = r.source AND a.attnum = r.col
+        FROM reads r JOIN pg_catalog.pg_class c ON c.oid = r.source AND c.relkind = 'r' JOIN pg_catalog.pg_attribute a ON a.attrelid = r.source AND a.attnum = r.col
         GROUP BY r.source
     LOOP
         IF read.root <> read.only_root THEN RAISE EXCEPTION '% holds repositories and work', read.source; END IF;

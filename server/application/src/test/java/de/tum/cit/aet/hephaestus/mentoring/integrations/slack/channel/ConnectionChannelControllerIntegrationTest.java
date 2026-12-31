@@ -211,7 +211,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
                     .isEqualTo(List.of("posting", "not_posted"));
         postReadersNotice(List.of("C2", "C-UNKNOWN")).expectStatus().isNotFound();
         seedChannel(workspace.getId(), "C4", ConsentState.ACTIVE, Instant.now());
-        jdbc.update("UPDATE slack_monitored_channel SET connection_id=NULL WHERE slack_channel_id='C4'");
+        jdbc.update("UPDATE slack.channel SET connection_id=NULL WHERE slack_channel_id='C4'");
         postReadersNotice(List.of("C2", "C4")).expectStatus().isNotFound();
         postReadersNotice(List.of()).expectStatus().isBadRequest();
 
@@ -355,7 +355,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
         messageRepository.insertIfAbsent(mine, "T1", "C2", "100.1", null, "U1", null, "hello");
         messageRepository.insertIfAbsent(mine, "T2", "C1", "100.4", null, "U1", null, "hello");
         messageRepository.insertIfAbsent(other, "T1", "C1", "100.5", null, "U1", null, "hello");
-        jdbc.update("UPDATE slack_message SET deleted_at=now() WHERE workspace_id=? AND slack_ts='100.3'", mine);
+        jdbc.update("UPDATE slack.message SET deleted_at=now() WHERE workspace_id=? AND slack_ts='100.3'", mine);
 
         assertThat(messageRepository.countByChannel(mine, "T1"))
                 .extracting(count -> count.getChannelId() + " " + count.getMessages())
@@ -375,7 +375,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     private void optOut(Workspace chosenIn, String slackUserId, boolean optedOut, long later) {
         jdbc.update(
-                "INSERT INTO slack_participant_consent (workspace_id, slack_team_id, slack_user_id,"
+                "INSERT INTO slack.participant_consent (workspace_id, slack_team_id, slack_user_id,"
                         + " ingestion_opted_out, decided_at) VALUES (?,'T1',?,?,?)",
                 chosenIn.getId(),
                 slackUserId,
@@ -740,7 +740,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(practiceResultRepository.findById(practiceResultId)).isEmpty();
 
         // … but the immutable accountability record of the erasure itself survives: the ACTIVE → REVOKED audit row is
-        // NOT swept with the content (a future broad-purge that added slack_channel_consent_event to the erase set
+        // NOT swept with the content (a future broad-purge that added slack.channel_consent_event to the erase set
         // would make this vanish).
         var events = consentEventRepository.findByWorkspaceIdAndSlackChannelIdOrderByCreatedAtAscIdAsc(
                 workspace.getId(), "C1");

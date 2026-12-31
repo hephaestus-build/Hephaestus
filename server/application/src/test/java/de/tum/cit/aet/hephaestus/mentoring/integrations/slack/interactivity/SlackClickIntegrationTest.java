@@ -119,7 +119,7 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
         send(withdrawal);
         // The person changes the choice again at the same second, so only the inbox can tell the repetition.
         jdbc.update(
-                "UPDATE slack_participant_consent SET ingestion_opted_out = false WHERE workspace_id = ?", workspaceId);
+                "UPDATE slack.participant_consent SET ingestion_opted_out = false WHERE workspace_id = ?", workspaceId);
 
         assertThat(send(withdrawal, Instant.now().minusSeconds(5), signingSecret))
                 .isEqualTo(HttpStatus.OK);
@@ -196,7 +196,7 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void storeAnotherChoice() {
         jdbc.update(
-                "INSERT INTO slack_participant_consent (workspace_id, slack_team_id, slack_user_id,"
+                "INSERT INTO slack.participant_consent (workspace_id, slack_team_id, slack_user_id,"
                         + " ingestion_opted_out, decided_at) VALUES (?, ?, ?, false, '2026-01-01T00:00:00Z')",
                 workspaceId,
                 TEAM,
@@ -210,7 +210,7 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private List<@Nullable Boolean> withdrawn() {
         return jdbc.queryForList(
-                "SELECT ingestion_opted_out FROM slack_participant_consent WHERE workspace_id = ? AND slack_user_id ="
+                "SELECT ingestion_opted_out FROM slack.participant_consent WHERE workspace_id = ? AND slack_user_id ="
                         + " ?",
                 Boolean.class,
                 workspaceId,
