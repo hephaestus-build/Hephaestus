@@ -4,9 +4,6 @@
 # HELD: the caller holds a row of the workspace, or a result of its own scope, that names the key.
 # CHECKED: the method checks the row against the workspace before it uses it.
 # NO_REQUEST: a provider event, a provider's answer, a sync, a job, an erasure or an instance admin names the key. No request of a workspace does.
-work.activity.overview.OpenWorkService#requestedTeams -> WorkItemQueryRepository#findRequestedTeams | HELD the pull requests come from a query over the workspace's readable repositories
-work.activity.overview.OpenWorkService#reviewers -> WorkItemQueryRepository#findRequestedReviewers | HELD the pull requests come from a query over the workspace's readable repositories
-work.activity.overview.OpenWorkService#reviewers -> WorkItemQueryRepository#findStandingReviews | HELD the pull requests come from a query over the workspace's readable repositories
 work.scm.context.SharedToolOwnWork#detail -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the conversation query over the workspace returned the work
 work.scm.context.SharedToolOwnWork#subIssuesCompleted -> IssueRepository#countChildrenByParentIssueId | HELD the conversation query over the workspace returned the work
 work.scm.context.SharedToolOwnWork#comments -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the conversation query over the workspace returned the work
