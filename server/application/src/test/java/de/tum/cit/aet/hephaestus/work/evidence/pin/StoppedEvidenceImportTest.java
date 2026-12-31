@@ -363,6 +363,7 @@ class StoppedEvidenceImportTest {
                 CREATE TEMP TABLE review_attempt_input(workspace_id bigint,job_id uuid,copy_id uuid,path text,sha256 text,permissions text,content bytea);
                 CREATE TEMP TABLE review_step(workspace_id bigint,id uuid,job_id uuid,evidence_copy_id uuid,content jsonb,content_bytes int,reader_id bigint,reader_key uuid);
                 CREATE TEMP TABLE item(workspace_id bigint,id bigint,source_id bigint,connection_id bigint,source_tool text,removed_at timestamptz);
+                CREATE TEMP VIEW item_source AS SELECT id AS item_id,workspace_id,connection_id FROM item WHERE connection_id IS NOT NULL;
                 CREATE TEMP TABLE connection(workspace_id bigint,id bigint,kind text,origin text);
                 CREATE TEMP TABLE repository(id bigint,native_id bigint,provider_id bigint);
                 CREATE TEMP TABLE repository_to_monitor(workspace_id bigint,native_id bigint,connection_id bigint);

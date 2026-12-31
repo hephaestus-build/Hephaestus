@@ -115,9 +115,15 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
         if (owner == null && item.removed()) return recordedConnectionId;
         if (owner == null
                 || !IntegrationKind.GITLAB.name().equals(ref.sourceTool())
-                || (recordedConnectionId != null && !recordedConnectionId.equals(owner)))
+                || (recordedConnectionId != null
+                        && items.findOnConnection(
+                                        workspaceId,
+                                        recordedConnectionId,
+                                        ref.kind().value(),
+                                        repositoryId)
+                                .isEmpty()))
             throw new IllegalStateException("The restored item does not match the GitLab connection");
-        return owner;
+        return recordedConnectionId == null ? owner : recordedConnectionId;
     }
 
     /** The live removal's own write, events and orphan sweep. */

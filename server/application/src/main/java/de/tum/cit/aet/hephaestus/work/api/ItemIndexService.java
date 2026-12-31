@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
@@ -35,6 +36,7 @@ public class ItemIndexService {
     private final ItemEventService events;
     private final Clock clock;
     private final SourceItems.DocumentImports documents;
+    private final EntityManager entities;
 
     @Transactional(readOnly = true)
     public Optional<ItemRef> findSource(long workspaceId, String kind, long sourceId) {
@@ -42,7 +44,7 @@ public class ItemIndexService {
         return matches.size() == 1 ? Optional.of(ref(matches.getFirst())) : Optional.empty();
     }
 
-    /** Resolves an import without guessing which adapter owns a local row number. */
+    /** The item of this source if the connection reads it, or read it before it ended. */
     @Transactional(readOnly = true)
     public Optional<ItemRef> findOnConnection(long workspaceId, long connectionId, String kind, long sourceId) {
         return repository
@@ -50,7 +52,10 @@ public class ItemIndexService {
                 .map(ItemIndexService::ref);
     }
 
-    /** Includes retired items. This lookup remains available after removal of the adapter or its mirror. */
+    /**
+     * The work that this connection brought and that no other connection reads now. It includes ended work, also after
+     * the adapter or its mirror is gone.
+     */
     @Transactional(readOnly = true)
     public List<Long> imports(WorkspaceConnectionRef source) {
         return repository.importedIds(
@@ -163,35 +168,73 @@ public class ItemIndexService {
         return repository.findWorkspaceIdsWithSources(kinds, sourceIds.toArray(Long[]::new), documentItems);
     }
 
-    /** Children inherit the connection from their parent, even if another connection now reads the same mirror. */
+    /** Work under an import is read through the connections of the import. */
     public ItemRef upsert(ItemRegistration registration) {
         Long parentId = registration.parentId();
-        if (parentId == null) return register(registration, null, null);
+        if (parentId == null) return register(registration, null);
         var parent = repository
                 .findByIdAndWorkspaceId(parentId, registration.workspaceId())
                 .orElseThrow(() -> new IllegalArgumentException("Parent item does not belong to the workspace"));
-        return register(registration, parent.getConnectionId(), parent.getSourceTool());
+        return register(registration, parent.getSourceTool());
     }
 
-    /** Register the root on its original connection. */
+    /**
+     * Registers an import, and that this connection reads it. An import that ended stays ended: {@link #reconnect}
+     * brings it back.
+     */
     public ItemRef importRoot(ItemRegistration registration, long connectionId) {
         if (registration.parentId() != null) throw new IllegalArgumentException("An imported root has no parent");
         // The caller checks the grant. An import can still name a closed connection during erasure.
         var source = connections
                 .findForSync(registration.workspaceId(), connectionId)
                 .orElseThrow(() -> new IllegalArgumentException("Connection does not belong to the workspace"));
-        return register(registration, connectionId, source.kind().name());
+        var item = register(registration, source.kind().name());
+        var stored = repository
+                .findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
+                .orElseThrow();
+        return stored.getRemovedAt() == null ? connected(stored, connectionId) : item;
     }
 
-    private ItemRef register(ItemRegistration registration, @Nullable Long connectionId, @Nullable String sourceTool) {
+    /** The connection reads this import again. If it had ended, it comes back with the work under it. */
+    public ItemRef reconnect(ItemRef root, long connectionId) {
+        return connected(
+                repository
+                        .findByIdAndWorkspaceId(root.itemId(), root.workspaceId())
+                        .orElseThrow(),
+                connectionId);
+    }
+
+    private ItemRef connected(Item item, long connectionId) {
+        if (repository.connect(item.getWorkspaceId(), item.getId(), connectionId)) {
+            repository.refresh(item.getWorkspaceId(), item.getId());
+            entities.refresh(item);
+        }
+        return ref(item);
+    }
+
+    /**
+     * The connection reads this import no more. If no other connection reads it, it ends as {@link #remove} ends it.
+     *
+     * @return whether the import has ended, now or before
+     */
+    public boolean disconnect(long workspaceId, long itemId, long connectionId, Instant at) {
+        boolean disconnected = repository.disconnect(workspaceId, itemId, connectionId, at);
+        var item = repository.findByIdAndWorkspaceId(itemId, workspaceId).orElse(null);
+        if (item == null) return false;
+        if (disconnected) entities.refresh(item);
+        boolean ended = item.getRemovedAt() != null;
+        if (disconnected && ended) events.forgetEvidence(workspaceId, itemId);
+        return ended;
+    }
+
+    private ItemRef register(ItemRegistration registration, @Nullable String sourceTool) {
         Long parentId = registration.parentId();
-        boolean added = repository.insertIfAbsent(registration, connectionId, sourceTool, clock.instant()) == 1;
+        boolean added = repository.insertIfAbsent(registration, sourceTool, clock.instant()) == 1;
         Item item = repository
-                .findOnConnection(
-                        registration.workspaceId(), registration.kind().value(), registration.sourceId(), connectionId)
+                .findBySource(
+                        registration.workspaceId(), registration.kind().value(), registration.sourceId(), sourceTool)
                 .orElseThrow();
-        if (!Objects.equals(item.getConnectionId(), connectionId)
-                || !Objects.equals(item.getSourceTool(), sourceTool)
+        if (!Objects.equals(item.getSourceTool(), sourceTool)
                 || !item.getKind().equals(registration.kind())
                 || !Objects.equals(item.getParentId(), parentId))
             throw new IllegalArgumentException("Item identity and parent are immutable");
