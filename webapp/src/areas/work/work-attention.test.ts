@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { WorkItemRow } from "@/api/types.gen";
-import { apiPull, openPull } from "@/integrations/items/token-examples";
+import { apiPull, openPull } from "@/integrations/items/token-fixtures";
 
 import { attentionOf } from "./work-attention";
 

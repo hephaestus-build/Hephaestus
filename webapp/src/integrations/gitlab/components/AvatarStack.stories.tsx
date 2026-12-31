@@ -1,10 +1,15 @@
 import preview from "#.storybook/preview";
-import { GuideSample } from "@/integrations/gitlab/foundations/Lifecycle/GuideSample";
+import { AvatarStack } from "@/integrations/gitlab/components/AvatarStack";
+import * as x from "@/integrations/gitlab/foundations/fixtures";
+
+const avatarStackExample = () => (
+	<AvatarStack actors={[x.nia, x.remy, x.sol, x.bot]} label="Participants" />
+);
 
 // Show participants when the full list takes too much space.
 const meta = preview.meta({ parameters: { layout: "padded" } });
-export const Default = meta.story({ render: () => <GuideSample id="GL-139" /> });
+export const Default = meta.story({ render: () => avatarStackExample() });
 export const Phone = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
-	render: () => <GuideSample id="GL-139" />,
+	render: () => avatarStackExample(),
 });

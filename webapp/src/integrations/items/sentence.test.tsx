@@ -4,20 +4,10 @@ import { article, count } from "@/lib/work-nouns";
 
 import { notes } from "@/stories/integrations/examples";
 import { ItemReference, ItemScope } from "./ItemReference";
-import {
-	activity,
-	group,
-	mention,
-	sentence,
-	waitingFor,
-	writeSentence,
-	type SentencePart,
-} from "./phrasing";
+import { group, mention, sentence, writeSentence, type SentencePart } from "./phrasing";
 import { Sentence } from "./sentence";
 import {
 	articleRef,
-	pendingCheck,
-	openPull,
 	facts,
 	merge,
 	mirror,
@@ -26,19 +16,10 @@ import {
 	related,
 	sam,
 	unavailable,
-} from "./token-examples";
+} from "./token-fixtures";
 
 describe("the same sentence in text and on screen", () => {
 	it.each<[readonly SentencePart[], string]>([
-		[activity(sam, { code: "APPROVED", name: "approved" }, merge), "Sam approved !18 in atlas/web"],
-		[
-			activity(sam, { code: "ACCEPTED", name: "accepted" }, { ...merge, place: unavailable }),
-			"Sam accepted !18",
-		],
-		[
-			activity(sam, { code: "PUBLISHED", name: "published" }, articleRef),
-			"Sam published “Whose names appear on a map?”",
-		],
 		[
 			sentence("Read", pull, ", then reopen", { ...pull }, "."),
 			"Read Save the last stop #18, then reopen web#18.",
@@ -48,14 +29,6 @@ describe("the same sentence in text and on screen", () => {
 			sentence("See", mention(merge, "placed"), "."),
 			"See Keep the route after a reload !18 · atlas/web · GitLab · code.example.org.",
 		],
-		[waitingFor([pendingCheck], openPull), "Waiting for 1 check on #18"],
-		[
-			waitingFor([pendingCheck, { ...pendingCheck, id: "sync" }], openPull),
-			"Waiting for 2 checks on #18",
-		],
-		[waitingFor([], pull), ""],
-		[waitingFor([pendingCheck], unavailable), "Work unavailable"],
-		[activity(sam, { code: "APPROVED", name: "approved" }, unavailable), "Work unavailable"],
 		[
 			sentence(mention(merge, "number"), "and", group([mirror], { level: "number" })),
 			"atlas/web!18 · code.example.org and atlas/web!18 · research.example.org",

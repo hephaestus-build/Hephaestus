@@ -8,7 +8,7 @@ import { itemPageParts } from "@/stories/integrations/item-page-parts";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { ownThread } from "./own-thread";
 import { ThreadPage } from "./ThreadPage";
-import { earlierReplies, longThread, threadPage } from "./work-example";
+import { earlierReplies, longThread, threadPage } from "./work-fixtures";
 
 const { reference } = threadPage.work.item;
 const open = (

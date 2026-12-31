@@ -71,8 +71,8 @@ it("files the item pages under Work and keeps the tool components in Integration
 	expect(titles.get("integrations/github/components/WorkPage")).toBe(
 		"product/work/GitHub/WorkPage",
 	);
-	expect(titles.get("integrations/github/components/Activity")).toBe(
-		"integrations/GitHub/Components/Activity",
+	expect(titles.get("integrations/github/components/Reference")).toBe(
+		"integrations/GitHub/Components/Reference",
 	);
 	expect(titles.get("integrations/slack/items/thread/ThreadPage")).toBe(
 		"product/work/Slack/ThreadPage",

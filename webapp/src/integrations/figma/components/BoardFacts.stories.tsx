@@ -2,7 +2,7 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
-import { boardPage } from "./work-example";
+import { boardPage } from "./work-fixtures";
 import { BoardFacts } from "./WorkContent";
 
 const { board } = boardPage;

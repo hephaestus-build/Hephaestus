@@ -11,7 +11,7 @@ import {
 	milestone,
 	partialDetail,
 	pullRequestDetail as detail,
-} from "./work-examples";
+} from "./work-fixtures";
 import { WorkPage, WorkPart, type WorkPageProps } from "./WorkPage";
 
 const { reference } = detail.work;

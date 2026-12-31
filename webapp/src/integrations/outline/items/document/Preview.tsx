@@ -7,11 +7,11 @@ import { Badge } from "@/integrations/outline/components/Badge";
 import { Highlight } from "@/integrations/outline/components/Highlight";
 import { iconSize } from "@/integrations/outline/foundations/tokens";
 import { isAvailableReference } from "@/lib/item-reference";
-import { DocumentPreview } from "./DocumentRow";
+import { DocumentPreview } from "./DocumentPreview";
 
 import { adapter } from "@/integrations/outline/artwork";
 import { Surface } from "@/integrations/outline/components/Surface";
-import { DocumentPath } from "@/integrations/outline/examples/CollectionTree";
+import { DocumentPath } from "@/integrations/outline/examples/DocumentPath";
 import { QuestionMark } from "@/integrations/outline/foundations/glyphs";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 

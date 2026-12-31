@@ -18,22 +18,6 @@ export interface ChannelInfo {
 	mentions?: number;
 	topic?: string;
 }
-export function channelInfo({
-	channelName,
-	privateChannel,
-	archived,
-}: {
-	channelName: string;
-	privateChannel?: boolean;
-	archived?: boolean;
-}): ChannelInfo {
-	const visibility = privateChannel === true ? "private" : "public";
-	return {
-		name: channelName,
-		visibility: privateChannel === undefined ? undefined : visibility,
-		archived,
-	};
-}
 
 export function SlackChannel({
 	channel,

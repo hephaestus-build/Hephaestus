@@ -1,17 +1,15 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import * as x from "@/integrations/slack/foundations/Lifecycle/examples";
-import { messageReference } from "./example";
+import * as x from "@/integrations/slack/foundations/fixtures";
 import { NativePreview } from "./Preview";
-
-import { partDocs } from "@/integrations/slack/foundations/Lifecycle/notes";
+import { messageReference } from "./reference-fixtures";
 
 const meta = preview.meta({
 	component: NativePreview,
 	args: { ...x.messageTarget },
 	subcomponents: { ItemReference },
-	parameters: { layout: "padded", docs: partDocs("MessagePreview") },
+	parameters: { layout: "padded" },
 });
 const inHephaestus = () => <ItemReference {...messageReference("preview")} />;
 export const Default = meta.story({ render: inHephaestus });

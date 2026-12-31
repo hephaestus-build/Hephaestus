@@ -1,6 +1,6 @@
 import preview from "#.storybook/preview";
 import { Surface } from "@/integrations/outline/components/Surface";
-import { examples } from "@/integrations/outline/foundations/examples";
+import { examples } from "@/integrations/outline/foundations/component-fixtures";
 import { Avatar } from "./Avatar";
 
 const meta = preview.meta({

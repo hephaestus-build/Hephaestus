@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { openPull } from "./token-examples";
+import { openPull } from "./token-fixtures";
 import { WorkRow } from "./WorkRow";
 
 const view = await vi.hoisted(async () => {

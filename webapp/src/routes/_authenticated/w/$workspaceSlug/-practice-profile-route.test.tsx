@@ -4,7 +4,7 @@ import { type DefaultBodyType, HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getOwnResultQueryKey } from "@/api/@tanstack/react-query.gen";
 import { refText } from "@/integrations/items/ladder";
-import { articleRef } from "@/integrations/items/token-examples";
+import { articleRef } from "@/integrations/items/token-fixtures";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import type {

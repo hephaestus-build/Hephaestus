@@ -5,7 +5,7 @@ import type { EvidenceDiff } from "@/api/types.gen";
 import type { ItemParts } from "@/integrations/define-integration";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
-import { merge } from "@/integrations/items/token-examples";
+import { merge } from "@/integrations/items/token-fixtures";
 import { itemPageReview } from "@/stories/integrations/item-page-parts";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { hoursBefore, minutesBefore } from "@/stories/story-clock";
@@ -22,7 +22,7 @@ import {
 	partialDetail,
 	web,
 	work,
-} from "./work-examples";
+} from "./work-fixtures";
 import { WorkPage, WorkPart, type WorkPageProps } from "./WorkPage";
 
 const finding = {

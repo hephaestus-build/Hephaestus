@@ -1,64 +1,57 @@
 import preview from "#.storybook/preview";
-import { GuideSample } from "@/integrations/gitlab/foundations/Lifecycle/GuideSample";
+import { ci } from "@/integrations/gitlab/items/pull-request/pipeline-state";
+import { Badge } from "./Badge";
+import { issue, mergeRequest, review } from "./states";
 
-/** Compare work and review states, CI jobs, workflow stages and issue health. */
-const meta = preview.meta({ parameters: { layout: "padded" } });
-export const Default = meta.story({ render: () => <GuideSample id="GL-40" /> });
+/** Compare work and review states and CI jobs. */
+const meta = preview.meta({
+	component: Badge,
+	parameters: { layout: "padded" },
+	args: { value: mergeRequest.DRAFT, register: "native", textOnly: true },
+	argTypes: { value: { control: false } },
+});
+export const Default = meta.story();
 export const Phone = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
-	render: () => <GuideSample id="GL-40" />,
 });
-export const Open = meta.story({ render: () => <GuideSample id="GL-41" /> });
-export const Merged = meta.story({ render: () => <GuideSample id="GL-42" /> });
-export const Closed = meta.story({ render: () => <GuideSample id="GL-43" /> });
-export const OpenIssue = meta.story({ render: () => <GuideSample id="GL-78" /> });
-export const ClosedIssue = meta.story({ render: () => <GuideSample id="GL-79" /> });
-
-export const WorkflowInProgress = meta.story({ render: () => <GuideSample id="GL-84" /> });
-export const WorkflowPhone = meta.story({
-	globals: { viewport: { value: "reflow" }, theme: "dark" },
-	render: () => <GuideSample id="GL-84" />,
+export const Open = meta.story({ args: { value: mergeRequest.OPEN, textOnly: false } });
+export const Merged = meta.story({ args: { value: mergeRequest.MERGED, textOnly: false } });
+export const Closed = meta.story({ args: { value: mergeRequest.CLOSED, textOnly: false } });
+export const OpenIssue = meta.story({ args: { value: issue.OPEN } });
+export const ClosedIssue = meta.story({ args: { value: issue.CLOSED } });
+export const ReviewChangesRequested = meta.story({
+	args: { value: review.CHANGES_REQUESTED, textOnly: false },
 });
-export const WorkflowTriage = meta.story({ render: () => <GuideSample id="GL-82" /> });
-export const WorkflowToDo = meta.story({ render: () => <GuideSample id="GL-83" /> });
-export const WorkflowDone = meta.story({ render: () => <GuideSample id="GL-85" /> });
-export const WorkflowWontDo = meta.story({ render: () => <GuideSample id="GL-86" /> });
-export const WorkflowDuplicate = meta.story({ render: () => <GuideSample id="GL-96" /> });
-
-export const HealthNeedsAttention = meta.story({ render: () => <GuideSample id="GL-88" /> });
-export const HealthPhone = meta.story({
-	globals: { viewport: { value: "reflow" }, theme: "dark" },
-	render: () => <GuideSample id="GL-88" />,
-});
-export const HealthOnTrack = meta.story({ render: () => <GuideSample id="GL-87" /> });
-export const HealthAtRisk = meta.story({ render: () => <GuideSample id="GL-89" /> });
-
-export const ReviewChangesRequested = meta.story({ render: () => <GuideSample id="GL-53" /> });
 export const ReviewPhone = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
-	render: () => <GuideSample id="GL-53" />,
+	args: { value: review.CHANGES_REQUESTED, textOnly: false },
 });
-export const ReviewWaiting = meta.story({ render: () => <GuideSample id="GL-51" /> });
-export const ReviewStarted = meta.story({ render: () => <GuideSample id="GL-97" /> });
-export const ReviewCommented = meta.story({ render: () => <GuideSample id="GL-52" /> });
-export const ReviewApproved = meta.story({ render: () => <GuideSample id="GL-54" /> });
-export const ReviewFailed = meta.story({ render: () => <GuideSample id="GL-98" /> });
-
-export const JobRunning = meta.story({ render: () => <GuideSample id="GL-64" /> });
+export const ReviewWaiting = meta.story({ args: { value: review.REQUESTED, textOnly: false } });
+export const ReviewStarted = meta.story({
+	args: { value: review.REVIEW_STARTED, textOnly: false },
+});
+export const ReviewCommented = meta.story({ args: { value: review.COMMENTED, textOnly: false } });
+export const ReviewApproved = meta.story({ args: { value: review.APPROVED, textOnly: false } });
+export const ReviewFailed = meta.story({ args: { value: review.REVIEW_FAILED, textOnly: false } });
+export const JobRunning = meta.story({ args: { value: ci.running, textOnly: false } });
 export const JobPhone = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
-	render: () => <GuideSample id="GL-64" />,
+	args: { value: ci.running, textOnly: false },
 });
-export const JobCreated = meta.story({ render: () => <GuideSample id="GL-60" /> });
-export const JobWaitingForResource = meta.story({ render: () => <GuideSample id="GL-61" /> });
-export const JobPending = meta.story({ render: () => <GuideSample id="GL-62" /> });
-export const JobPreparing = meta.story({ render: () => <GuideSample id="GL-63" /> });
-export const JobFailed = meta.story({ render: () => <GuideSample id="GL-65" /> });
-export const JobPassed = meta.story({ render: () => <GuideSample id="GL-66" /> });
-export const JobCanceling = meta.story({ render: () => <GuideSample id="GL-67" /> });
-export const JobCanceled = meta.story({ render: () => <GuideSample id="GL-68" /> });
-export const JobSkipped = meta.story({ render: () => <GuideSample id="GL-69" /> });
-export const JobManual = meta.story({ render: () => <GuideSample id="GL-70" /> });
-export const JobScheduled = meta.story({ render: () => <GuideSample id="GL-71" /> });
-export const JobAllowedFailure = meta.story({ render: () => <GuideSample id="GL-72" /> });
-export const JobWaitingForCallback = meta.story({ render: () => <GuideSample id="GL-73" /> });
+export const JobCreated = meta.story({ args: { value: ci.created, textOnly: false } });
+export const JobWaitingForResource = meta.story({
+	args: { value: ci.waiting_for_resource, textOnly: false },
+});
+export const JobPending = meta.story({ args: { value: ci.pending, textOnly: false } });
+export const JobPreparing = meta.story({ args: { value: ci.preparing, textOnly: false } });
+export const JobFailed = meta.story({ args: { value: ci.failed, textOnly: false } });
+export const JobPassed = meta.story({ args: { value: ci.success, textOnly: false } });
+export const JobCanceling = meta.story({ args: { value: ci.canceling, textOnly: false } });
+export const JobCanceled = meta.story({ args: { value: ci.canceled, textOnly: false } });
+export const JobSkipped = meta.story({ args: { value: ci.skipped, textOnly: false } });
+export const JobManual = meta.story({ args: { value: ci.manual, textOnly: false } });
+export const JobScheduled = meta.story({ args: { value: ci.scheduled, textOnly: false } });
+export const JobAllowedFailure = meta.story({ args: { value: ci.warning, textOnly: false } });
+export const JobWaitingForCallback = meta.story({
+	args: { value: ci.waiting_for_callback, textOnly: false },
+});

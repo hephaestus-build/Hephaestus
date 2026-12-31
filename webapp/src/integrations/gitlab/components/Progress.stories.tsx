@@ -1,13 +1,14 @@
 import preview from "#.storybook/preview";
-import { GuideSample } from "@/integrations/gitlab/foundations/Lifecycle/GuideSample";
 import { Progress } from "./Progress";
+
+const progressExample = () => <Progress count={17} total={25} label="Closed issues" />;
 
 // Show progress against a known total.
 const meta = preview.meta({ parameters: { layout: "padded" } });
-export const Default = meta.story({ render: () => <GuideSample id="GL-09" /> });
+export const Default = meta.story({ render: () => progressExample() });
 export const Phone = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
-	render: () => <GuideSample id="GL-09" />,
+	render: () => progressExample(),
 });
 
 export const Info = meta.story({

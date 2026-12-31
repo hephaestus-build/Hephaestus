@@ -1,7 +1,7 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { EvidenceReaderContext, type OwnReaderProps } from "@/integrations/citations/readers";
-import { first as recordedDiff } from "@/integrations/citations/reviewed-examples";
+import { first as recordedDiff } from "@/integrations/citations/reviewed-fixtures";
 import { openProfileReview, tracedMergeRequest } from "@/stories/profile-reviews-story-mock-data";
 
 import type { ResultDetail, ResultList } from "@/api/types.gen";

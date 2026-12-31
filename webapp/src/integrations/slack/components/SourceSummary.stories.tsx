@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { WorkListItem } from "@/integrations/items/work-list-item";
-import { threadPage } from "@/integrations/slack/items/thread/work-example";
+import { threadPage } from "@/integrations/slack/items/thread/work-fixtures";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
