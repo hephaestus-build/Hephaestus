@@ -323,6 +323,18 @@ public class ReviewIntegrationData {
         return result(s, outcome, orderedAt, recordedAt, itemVersion, coverage, ReviewStatus.COMPLETE, null);
     }
 
+    @Transactional
+    public Result result(
+            Scenario s,
+            ResultOutcome outcome,
+            Instant orderedAt,
+            Instant recordedAt,
+            String itemVersion,
+            ReviewStatus status) {
+        return result(
+                s, outcome, orderedAt, recordedAt, itemVersion, WorkflowFacts.empty(), status, stopReason(status));
+    }
+
     /** A review whose capture carries just the fingerprints its own practice asked for. */
     @Transactional
     public Result resultWithDeclaredSources(Scenario s, ResultOutcome outcome, Instant at) {
