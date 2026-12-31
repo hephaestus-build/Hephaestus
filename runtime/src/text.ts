@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { WorkflowError, code } from "./channel.ts";
 import type { Java } from "./contract/boundary.ts";
-import { InterruptedError } from "./interrupted.ts";
 import { model } from "./models.ts";
 import type { TextStart } from "./schema.ts";
 import { sha, type Host } from "./transport.ts";
@@ -20,9 +19,6 @@ async function ask(host: Host, { run, system, prompt }: TextStart): Promise<End>
 		}
 		return { run, position: 1, kind: "text", asked, state: "finished", text: reply.answer };
 	} catch (error) {
-		if (error instanceof InterruptedError) {
-			throw error;
-		}
 		return { run, position: 1, kind: "text", asked, state: "failed", reason: code(error) };
 	}
 }

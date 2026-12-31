@@ -253,7 +253,13 @@ enum TableScope {
             // A challenge for passkey sign-in starts before anyone is known. Each other challenge names its account.
             case INSTANCE_OR_PERSON -> Set.of("passkey_challenge");
             case INSTANCE_OR_WORKSPACE ->
-                Set.of("agent_action", "config_audit_event", "llm_budget", "product_feedback", "provider_event");
+                Set.of(
+                        "agent_action",
+                        "agent_sandbox",
+                        "config_audit_event",
+                        "llm_budget",
+                        "product_feedback",
+                        "provider_event");
             case INSTANCE_WORKSPACE_OR_PERSON -> Set.of("agent_run", "llm_usage_event");
         };
     }

@@ -6,8 +6,6 @@ import type { Together } from "#src/together/contract.ts";
 import type { Address, Readers } from "#src/together/forms.ts";
 import { javaRequest, sha, type Env, type SessionBinding } from "#src/transport.ts";
 
-import type { Owed } from "./journal.ts";
-
 const available = z.strictObject({ state: z.literal("available"), value: pin });
 const opened = z.strictObject({ open: z.array(z.boolean()) });
 const goal = z.strictObject({
@@ -116,19 +114,6 @@ export class Java {
 			own.success ? { owner: this.owner, ...request } : { owner: this.owner, op, key, request },
 		);
 		return response.ok ? response.value : { refused: response.reason };
-	}
-	async owed({ op, key, body }: Owed) {
-		switch (op) {
-			case "read": {
-				return this.together(op, key, body);
-			}
-			case "removed": {
-				return this.together(op, key, body);
-			}
-			case "spoken": {
-				return this.together(op, key, body);
-			}
-		}
 	}
 	// May every reader of the circle open what each of these allows? Not known is no.
 	async opens(circle: Readers, of: readonly Readers[]) {

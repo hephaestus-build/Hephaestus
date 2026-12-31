@@ -251,9 +251,14 @@ class EvidenceServiceTest {
                 .put("statement", "The description says old.");
         claim.putArray("quotes").add(span.put("quote", "old"));
         var result = JSON.readTree(JSON.writeValueAsBytes(closure));
-        var entries = evidence.verified(reader, review, run, result).orElseThrow();
+        var verified = evidence.verified(reader, review, run, result).orElseThrow();
+        var entries = verified.cited();
         assertThat(entries).containsOnlyKeys("s");
         assertThat(entries.values()).extracting(PinnedSources.Entry::text).containsExactly("old");
+        assertThat(verified.sections())
+                .as("the texts of the pin")
+                .extracting(SourceOperations.Section::scope)
+                .contains("record");
         UUID other = UUID.randomUUID();
         var peer = new PinnedSources.Access(7, 3, "run", other.toString(), 2, "PERSONAL");
         assertThat(evidence.verified(peer, review, other, closure.put("run", other.toString())))

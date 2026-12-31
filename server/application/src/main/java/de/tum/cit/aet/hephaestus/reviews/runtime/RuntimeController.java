@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,6 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
+@Slf4j
 class RuntimeController {
     private static final int LIMIT = 4 * 1024 * 1024;
     private static final Set<String> REFUSALS = Set.of(
@@ -111,12 +113,21 @@ class RuntimeController {
             sameRun(op, body, binding.run().toString());
             return object().put("ok", true).set("value", operations.invoke(binding, op, body));
         } catch (SecurityException denied) {
-            return object().put("ok", false).put("reason", "denied");
+            return refused(op, "denied");
         } catch (IllegalArgumentException | DateTimeParseException | JacksonException invalid) {
             String message = invalid.getMessage();
-            return object().put("ok", false)
-                    .put("reason", message != null && REFUSALS.contains(message) ? message : "invalid");
+            return refused(op, message != null && REFUSALS.contains(message) ? message : "invalid");
         }
+    }
+
+    /** The engine takes a refusal as an answer, so this line is its only trace here. */
+    private static JsonNode refused(String op, String reason) {
+        log.atInfo()
+                .addKeyValue("event.name", "runtime.call.refused")
+                .addKeyValue("runtime.operation", op)
+                .addKeyValue("runtime.refusal", reason)
+                .log("Refused a call of the engine");
+        return object().put("ok", false).put("reason", reason);
     }
 
     private static void sameRun(String op, JsonNode body, String run) {

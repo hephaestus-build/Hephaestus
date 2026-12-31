@@ -55,6 +55,7 @@ import { absorption, control, envelope, inspect, stream, type Inspection } from 
 const form = 2;
 // A turn that uses tools this often does not come to an end. It would go on as long as the model asks.
 const rounds = 40;
+const refusal = z.object({ refused: z.string() });
 const model = z.strictObject({
 	id,
 	digest: id,
@@ -1034,7 +1035,12 @@ export class Session extends Erasable<Env> {
 	private async pay(java: Java) {
 		const { journal } = this;
 		for (const owed of journal.owed()) {
-			await java.owed(owed);
+			// A refusal is an answer: the same call gets it again. Only a call without an answer waits,
+			// because every turn of the session waits with it.
+			const answer = refusal.safeParse(await java.again(owed.op, owed.key, owed.body));
+			if (answer.success) {
+				console.error(`The server refused "${owed.op}" of a session: ${answer.data.refused}`);
+			}
 			journal.paid(owed);
 		}
 	}

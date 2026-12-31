@@ -49,7 +49,6 @@ import de.tum.cit.aet.hephaestus.practices.practice.settings.UpdatePracticeSetti
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -136,9 +135,6 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Autowired
     WorkspaceQueries workspaceQueries;
-
-    @Autowired
-    ReviewRepository reviews;
 
     @Autowired
     Results holds;

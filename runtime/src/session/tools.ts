@@ -49,6 +49,8 @@ export const source = (room: Conversation): Source => ({
 	id: room.id,
 	readers: room.readers,
 });
+// The texts for the model name a subject as item:<id>, so a model names the item of a call that way too.
+export const itemId = (text: string) => text.trim().replace(/^item:/u, "");
 // The key is in the store before the call leaves. See `Journal.call`.
 export async function keyed(desk: Desk, turn: Turn, op: string, request: object, item?: string) {
 	const key = await sha(JSON.stringify([desk.java.address, turn.id, op, request]));
@@ -339,7 +341,7 @@ export function shared(desk: Desk) {
 				const { turn } = placed(desk, api);
 				journal.timeline.progress(turn, journal.next(), "TOOL", "read");
 				const data = await java
-					.read(a.work, a.revision ?? null, JSON.parse(a.request))
+					.read(itemId(a.work), a.revision ?? null, JSON.parse(a.request))
 					.catch(() => undefined);
 				journal.timeline.used(turn, "FILES", data !== undefined && data.pages.length > 0);
 				return report(data ? JSON.stringify(numbered(data)) : "This cannot be read now.");

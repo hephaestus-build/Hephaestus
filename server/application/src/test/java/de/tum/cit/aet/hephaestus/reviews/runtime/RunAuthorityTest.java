@@ -2,9 +2,13 @@ package de.tum.cit.aet.hephaestus.reviews.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -20,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
@@ -64,7 +69,8 @@ class RunAuthorityTest {
                 mock(PracticeReviewCoverageService.class),
                 mock(WorkspaceQueries.class),
                 mock(SavedTrialInputs.class),
-                mock(StandingWorkspaceAccess.class));
+                mock(StandingWorkspaceAccess.class),
+                mock(ReviewWriteGuard.class));
         var id = UUID.randomUUID();
         var review = Review.builder()
                 .workspaceId(7)
@@ -92,6 +98,46 @@ class RunAuthorityTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("stale");
         verifyNoInteractions(assignments, policy);
+    }
+
+    /** The version comes before the review in the order of the locks. */
+    @Test
+    void shouldRunNothingAndLockNoReviewOnceItsSubmittedVersionEnded() {
+        var tx = mock(ReviewRequestTransactions.class);
+        var reviews = mock(ReviewRepository.class);
+        var runs = mock(ReviewRunRepository.class);
+        var members = mock(Members.class);
+        var guard = mock(ReviewWriteGuard.class);
+        var audience = mock(ReviewRunRepository.Audience.class);
+        var authority = new RunAuthority(
+                tx,
+                reviews,
+                runs,
+                mock(ReviewTargetRepository.class),
+                mock(ReviewAssignmentQuery.class),
+                mock(ReviewMemberAiPolicy.class),
+                members,
+                mock(PracticeReviewCoverageService.class),
+                mock(WorkspaceQueries.class),
+                mock(SavedTrialInputs.class),
+                mock(StandingWorkspaceAccess.class),
+                guard);
+        var id = UUID.randomUUID();
+        var run = UUID.randomUUID();
+        when(tx.writeOfWorkspace(eq(7L), any()))
+                .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+        when(tx.tryShareContext(7)).thenReturn(true);
+        when(runs.review(7, run)).thenReturn(Optional.of(id));
+        when(runs.audience(7, id)).thenReturn(Optional.of(audience));
+        when(audience.getAudience()).thenReturn(ReviewAudience.BOARD);
+        when(audience.getRequestedById()).thenReturn(13L);
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        when(guard.holdsEndedVersion(7, id)).thenReturn(true);
+
+        assertThatThrownBy(() -> authority.held(7, run, locked -> fail("a result of an ended version")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("gone");
+        verify(reviews, never()).lockByIdAndWorkspaceId(any(), anyLong());
     }
 
     /** What can forbid a result after its run started. */
@@ -129,7 +175,8 @@ class RunAuthorityTest {
                 coverage,
                 workspaces,
                 mock(SavedTrialInputs.class),
-                mock(StandingWorkspaceAccess.class));
+                mock(StandingWorkspaceAccess.class),
+                mock(ReviewWriteGuard.class));
         var id = UUID.randomUUID();
         var review = Review.builder()
                 .workspaceId(7)

@@ -2891,6 +2891,9 @@ DECLARE
     account bigint := public.current_owner_account();
     people text[] := ARRAY[account::text, 'tool:' || account];
 BEGIN
+    IF account IS NULL THEN
+        RAISE EXCEPTION 'erase_person_plan_rows: no account is bound' USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
     -- A step of a plan reads these rows and writes them back whole, so its lock comes first, in the order of the items.
     IF p_table IN ('feedback_plan', 'send_intent', 'item_news') THEN
         PERFORM FROM public.item_news_head h
@@ -2991,31 +2994,60 @@ BEGIN
         ON CONFLICT DO NOTHING
     ) SELECT t.* FROM taken t;
 
-    -- Every step of a plan takes this lock first, and writes back what it read under it.
-    PERFORM FROM public.item_news_head h
-        WHERE h.item_id IN (SELECT e.item_id FROM public.feedback_plan e WHERE e.person = before)
-        ORDER BY h.item_id FOR UPDATE;
-    items := ARRAY(SELECT DISTINCT e.item_id FROM public.feedback_plan e WHERE e.person = before);
+    -- Every step of a plan takes this lock first, and writes back what it read under it. A send and a piece of news can
+    -- name the account after its entry is gone.
+    items := ARRAY(
+        SELECT e.item_id FROM public.feedback_plan e WHERE e.person = before
+        UNION SELECT i.item_id FROM public.send_intent i
+            WHERE EXISTS (SELECT FROM unnest(i.covers || i.depends_on) x WHERE public.plan_text_names(x, ARRAY[before]))
+        UNION SELECT n.item_id FROM public.item_news n
+            WHERE split_part(n.news_id, '|', 2) = before
+                OR EXISTS (SELECT FROM unnest(n.touches) x WHERE public.plan_text_names(x, ARRAY[before])));
+    PERFORM FROM public.item_news_head h WHERE h.item_id = ANY(items) ORDER BY h.item_id FOR UPDATE;
     UPDATE public.send_intent i SET
             covers = ARRAY(SELECT replace(x, '|' || before || '|', '|' || now_named || '|')
-                FROM unnest(i.covers) WITH ORDINALITY one(x, place) ORDER BY place),
+                FROM unnest(i.covers) WITH ORDINALITY one(x, place) GROUP BY 1 ORDER BY min(place)),
             depends_on = ARRAY(SELECT CASE WHEN x IN ('briefing:' || before, 'advice:' || before)
                     THEN split_part(x, ':', 1) || ':' || now_named
                     ELSE replace(x, '|' || before || '|', '|' || now_named || '|') END
-                FROM unnest(i.depends_on) WITH ORDINALITY one(x, place) ORDER BY place)
+                FROM unnest(i.depends_on) WITH ORDINALITY one(x, place) GROUP BY 1 ORDER BY min(place))
         WHERE i.item_id = ANY(items);
     UPDATE public.item_news n SET
             news_id = replace(n.news_id, '|' || before || '|', '|' || now_named || '|'),
             touches = ARRAY(SELECT CASE WHEN x IN ('briefing:' || before, 'advice:' || before)
                     THEN split_part(x, ':', 1) || ':' || now_named
                     ELSE replace(x, '|' || before || '|', '|' || now_named || '|') END
-                FROM unnest(n.touches) WITH ORDINALITY one(x, place) ORDER BY place)
+                FROM unnest(n.touches) WITH ORDINALITY one(x, place) GROUP BY 1 ORDER BY min(place))
         WHERE n.item_id = ANY(items);
-    -- The person can have an entry for the same problem and place already. It stays, and the other one goes.
-    DELETE FROM public.feedback_plan e WHERE e.person = before AND EXISTS (SELECT FROM public.feedback_plan own
-        WHERE (own.item_id, own.problem_id, own.place) = (e.item_id, e.problem_id, e.place)
-            AND own.person = now_named);
+    -- The person can have an entry for the same problem and place already. The one that is told further stays, so nothing
+    -- is told twice, and the person's own one stays when both are equal. Each send keeps its own receipt.
+    UPDATE public.feedback_plan own SET owes = own.owes OR e.owes, took_back = own.took_back AND e.took_back
+        FROM public.feedback_plan e
+        WHERE e.person = before AND own.person = now_named AND e.state = 'SAID' AND own.state = 'SAID'
+            AND (own.item_id, own.problem_id, own.place) = (e.item_id, e.problem_id, e.place);
+    WITH pair AS (
+        SELECT e.item_id, e.problem_id, e.place, told.person AS further
+        FROM public.feedback_plan e
+        JOIN public.feedback_plan own ON own.person = now_named
+            AND (own.item_id, own.problem_id, own.place) = (e.item_id, e.problem_id, e.place)
+        CROSS JOIN LATERAL (
+            SELECT one.person FROM (VALUES (own.person, own.state, own.unsure, 0), (e.person, e.state, e.unsure, 1))
+                one(person, state, unsure, place)
+            ORDER BY CASE one.state WHEN 'SAID' THEN 3 WHEN 'SAYING' THEN 1 + one.unsure::int ELSE 0 END DESC, one.place
+            LIMIT 1) told
+        WHERE e.person = before
+    )
+    DELETE FROM public.feedback_plan gone USING pair p
+        WHERE (gone.item_id, gone.problem_id, gone.place) = (p.item_id, p.problem_id, p.place)
+            AND gone.person IN (before, now_named) AND gone.person <> p.further;
     UPDATE public.feedback_plan e SET person = now_named, account_id = p_claimed WHERE e.person = before;
+    -- One voice for one point: what is told on the work now is not told in private too.
+    UPDATE public.feedback_plan own SET state = 'CLOSED', elsewhere = true, reason = 'told on the work'
+        WHERE own.item_id = ANY(items) AND own.person = now_named AND own.place = 'PRIVATE' AND own.state = 'PLANNED'
+            AND EXISTS (SELECT FROM public.feedback_plan work
+                WHERE (work.item_id, work.problem_id, work.person, work.place)
+                        = (own.item_id, own.problem_id, own.person, 'WORK')
+                    AND work.state IN ('SAYING', 'SAID'));
 END $$;
 REVOKE ALL ON FUNCTION public.claim_person_plan_rows(bigint, bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.claim_person_plan_rows(bigint, bigint) TO hephaestus_app;
