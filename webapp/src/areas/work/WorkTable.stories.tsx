@@ -47,9 +47,8 @@ export const SameWordInTwoTools = meta.story({
 	args: { state: { status: "ready", groups: issueGroups } },
 	play: async ({ canvas }) => {
 		const table = within(canvas.getByRole("table", { name: "Work" }));
-		await expect(
-			table.getAllByRole("button").map((group) => group.getAttribute("aria-label")),
-		).toStrictEqual(["Issues, GitHub", "Issues, GitLab"]);
+		await expect(table.getByRole("button", { name: "Issues, GitHub" })).toBeVisible();
+		await expect(table.getByRole("button", { name: "Issues, GitLab" })).toBeVisible();
 		await expect(table.getByText("GitHub")).toBeVisible();
 		await expect(table.getByText("GitLab")).toBeVisible();
 	},

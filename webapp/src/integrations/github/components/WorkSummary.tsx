@@ -21,6 +21,7 @@ const reasons = {
 	requests: reviewers.REQUESTED,
 	changes: reviewers.CHANGES_REQUESTED,
 	failed: rollup.FAILURE,
+	approved: decisions.APPROVED,
 } satisfies Record<WorkReason, GitHubSignal>;
 
 function reviewState(item: WorkItem) {

@@ -176,8 +176,8 @@ export interface ItemParts extends ItemLinks {
 	open?: ReactElement;
 }
 
-/** Why work waits for its reader: a review is asked of them, or their own work came back. */
-export type WorkReason = "requests" | "changes" | "failed";
+/** Why work waits for its reader: a review is asked of them, or their own work came back or is approved. */
+export type WorkReason = "requests" | "changes" | "failed" | "approved";
 
 export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
 	item: WorkItem | WorkListItem;

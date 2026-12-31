@@ -32,6 +32,7 @@ const reasons = {
 	requests: { ...review.REQUESTED, label: "Review requested" },
 	changes: review.CHANGES_REQUESTED,
 	failed: ofPipeline(headChecks.FAILURE),
+	approved: review.APPROVED,
 } satisfies Record<WorkReason, NativeState>;
 
 function stateOf({ type, state, isDraft }: WorkItem) {

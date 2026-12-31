@@ -5,10 +5,11 @@ import type { WorkFilters } from "./work-question";
 import type { WorkItem } from "./work-reads";
 import { itemOfRow } from "./work-rows";
 
-/** What waits for the reader: reviews that are asked of them, and their own work that came back. */
+/** What waits for the reader: reviews that are asked of them, and their own work that came back or is approved. */
 export const ATTENTION = {
 	reviews: { person: ["me"], role: "reviewer", status: ["review"] },
 	returned: { person: ["me"], role: "author", status: ["changes", "failed"] },
+	approved: { person: ["me"], role: "author", status: ["merge"] },
 } satisfies Record<string, WorkFilters & WorkQuery>;
 
 export type AttentionPart = keyof typeof ATTENTION;
@@ -31,7 +32,10 @@ export function attentionOf(
 				...itemOfRow(row),
 				reason: row.status === "failed" ? ("failed" as const) : ("changes" as const),
 			})),
+			...pages.approved.content.map((row) => ({ ...itemOfRow(row), reason: "approved" as const })),
 		],
-		more: (["reviews", "returned"] as const).filter((part) => pages[part].nextCursor !== undefined),
+		more: (["reviews", "returned", "approved"] as const).filter(
+			(part) => pages[part].nextCursor !== undefined,
+		),
 	};
 }

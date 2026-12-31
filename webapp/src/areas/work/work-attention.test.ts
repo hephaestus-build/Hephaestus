@@ -23,6 +23,7 @@ describe("attentionOf", () => {
 				content: [row("3", "failed"), { ...row("4", "changes"), reference: apiPull }],
 				nextCursor: "next",
 			},
+			approved: { content: [row("5", "merge")] },
 		});
 		expect(
 			items.map(({ id, reason, reviewRequestedAt }) => [id, reason, reviewRequestedAt]),
@@ -31,6 +32,7 @@ describe("attentionOf", () => {
 			["2", "requests", undefined],
 			["3", "failed", undefined],
 			["4", "changes", undefined],
+			["5", "approved", undefined],
 		]);
 		expect(more).toStrictEqual(["returned"]);
 	});
