@@ -4,7 +4,7 @@ import { Suspense, useEffect } from "react";
 
 import { getOwnResultOptions, getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
 import type { GetWorkItemResponse, WorkResult, VisibleReference } from "@/api/types.gen";
-import { chooseSubject, openSubject, subjectAt } from "@/areas/mentor/lib/question-subject";
+import { chooseSubject, openSubject, subjectAt } from "@/areas/mentoring/lib/question-subject";
 import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
 import { WorkHistory } from "@/areas/work/activity/WorkHistory";
 import { WorkItemDetails, type WorkItemState } from "@/areas/work/items/WorkItemDetails";

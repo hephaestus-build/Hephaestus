@@ -2,11 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import {
-	toolChoiceTestState,
-	warnUntestedToolChoice,
-} from "@/areas/ai-models/lib/llm-tool-choice-test";
-import { reportConnectionError } from "@/areas/ai-models/lib/report-connection-error";
+import { toolChoiceTestState, warnUntestedToolChoice } from "@/areas/ai/lib/llm-tool-choice-test";
+import { reportConnectionError } from "@/areas/ai/lib/report-connection-error";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { panelState, readRetry } from "@/lib/panel-state";
@@ -52,27 +49,27 @@ import type {
 	UpdateLlmConnectionRequest,
 	UpdateLlmModelSharingRequest,
 } from "@/api/types.gen";
-import { AdminLlmConnectionFormDialog } from "@/areas/ai-models/admin/instance-llm/AdminLlmConnectionFormDialog";
-import { AdminLlmConnectionsTable } from "@/areas/ai-models/admin/instance-llm/AdminLlmConnectionsTable";
-import { AdminLlmModelAccessDialog } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelAccessDialog";
-import { AdminLlmModelCacheRatesDialog } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelCacheRatesDialog";
-import { AdminLlmModelFormDialog } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelFormDialog";
-import { AdminLlmModelsSection } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelsSection";
-import { InstanceLlmSettingsCard } from "@/areas/ai-models/admin/instance-llm/InstanceLlmSettingsCard";
+import { AdminLlmConnectionFormDialog } from "@/areas/ai/admin/instance-llm/AdminLlmConnectionFormDialog";
+import { AdminLlmConnectionsTable } from "@/areas/ai/admin/instance-llm/AdminLlmConnectionsTable";
+import { AdminLlmModelAccessDialog } from "@/areas/ai/admin/instance-llm/AdminLlmModelAccessDialog";
+import { AdminLlmModelCacheRatesDialog } from "@/areas/ai/admin/instance-llm/AdminLlmModelCacheRatesDialog";
+import { AdminLlmModelFormDialog } from "@/areas/ai/admin/instance-llm/AdminLlmModelFormDialog";
+import { AdminLlmModelsSection } from "@/areas/ai/admin/instance-llm/AdminLlmModelsSection";
+import { InstanceLlmSettingsCard } from "@/areas/ai/admin/instance-llm/InstanceLlmSettingsCard";
 import {
 	InstanceNewWorkspaceBudgetCard,
 	type NewWorkspaceBudgetState,
-} from "@/areas/ai-models/admin/instance-llm/InstanceNewWorkspaceBudgetCard";
-import { InstanceNewWorkspaceBudgetDialog } from "@/areas/ai-models/admin/instance-llm/InstanceNewWorkspaceBudgetDialog";
+} from "@/areas/ai/admin/instance-llm/InstanceNewWorkspaceBudgetCard";
+import { InstanceNewWorkspaceBudgetDialog } from "@/areas/ai/admin/instance-llm/InstanceNewWorkspaceBudgetDialog";
 import {
 	PersonalAiSettingsCard,
 	type PersonalAiSettingsState,
-} from "@/areas/ai-models/admin/instance-llm/PersonalAiSettingsCard";
+} from "@/areas/ai/admin/instance-llm/PersonalAiSettingsCard";
 import {
 	type AdminLlmModelSaveBody,
 	AdminLlmModelSaveError,
 	saveAdminLlmModelSafely,
-} from "@/areas/ai-models/lib/admin-llm-model-save";
+} from "@/areas/ai/lib/admin-llm-model-save";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";

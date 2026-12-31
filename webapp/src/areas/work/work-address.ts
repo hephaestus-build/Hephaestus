@@ -11,7 +11,16 @@ import { hasText } from "@/lib/text";
  * The two lists below are the filters, in the order that the text of a query names them. A
  * filter of the first list takes several choices, and its key repeats: `type=a&type=b`.
  */
-const MANY = ["tool", "type", "status", "place", "person", "team"] as const;
+const MANY = [
+	"tool",
+	"type",
+	"status",
+	"place",
+	"repository",
+	"project",
+	"person",
+	"team",
+] as const;
 const ONE = ["role", "from", "to", "q"] as const;
 
 export type WorkQuery = Partial<Record<(typeof MANY)[number], string[]>> &
@@ -37,6 +46,12 @@ export const choices = z
 	.optional()
 	.catch(undefined);
 
+/** Choices that are ids. The router reads an id without a letter, `repository=19`, as a number. */
+export const ids = z.preprocess(
+	(value) => [value].flat().map((id: unknown) => (typeof id === "number" ? String(id) : id)),
+	choices,
+);
+
 const text = z.string().min(1).max(CHOICE_LENGTH).optional().catch(undefined);
 
 const schema = z.object({
@@ -44,6 +59,8 @@ const schema = z.object({
 	type: choices,
 	status: choices,
 	place: choices,
+	repository: choices,
+	project: choices,
 	person: choices,
 	team: choices,
 	role: text,
