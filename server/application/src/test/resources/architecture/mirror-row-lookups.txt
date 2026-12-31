@@ -8,23 +8,6 @@ work.integrations.github.GitHubActivity#current -> IssueRepository#findByIdWithR
 work.integrations.github.GitHubActivity#current -> PullRequestRepository#findById | HELD the indexed pull request belongs to the repository admitted for this reader
 work.integrations.github.GitHubWorkRows#work -> IssueRepository#findStored | HELD the reader has the right to the item of its workspace that names the row
 work.integrations.github.GitHubWorkRows#work -> PullRequestRepository#findStored | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.github.GitHubStoredWork#revision -> IssueRepository#findRevision | HELD the caller holds the item of its workspace that names the row
-work.integrations.github.GitHubStoredWork#revision -> PullRequestRepository#findRevision | HELD the caller holds the item of its workspace that names the row
-work.integrations.github.GitHubStoredWork#issue -> IssueRepository#findStored | HELD the caller holds the item of its workspace that names the row
-work.integrations.github.GitHubStoredWork#change -> PullRequestRepository#findStored | HELD the caller holds the item of its workspace that names the row
-work.integrations.github.GitHubStoredWork#closedBy -> PullRequestRepository#findClosingIssuesById | HELD the admitted change names the pull request
-work.integrations.github.GitHubStoredWork#issues -> IssueRepository#findAllByRepositoryIdAndNumberIn | CHECKED the admitted change names the repository, and the reader keeps only work that its workspace admits
-work.integrations.github.GitHubStoredWork#changesNumbered -> PullRequestRepository#findNumbered | CHECKED the admitted change names the repository, and the reader keeps only work that its workspace admits
-work.integrations.github.GitHubStoredWork#reviews -> PullRequestReviewRepository#findAllByIdWithPeople | HELD the caller holds the item of its workspace that names the row
-work.integrations.github.GitHubStoredWork#repositories -> RepositoryRepository#findAllById | HELD the caller holds the item of its workspace that names the row
-work.integrations.github.GitHubStoredWork#children -> IssueRepository#countChildrenByParentIssueId | HELD the caller holds the item of its workspace that names the row
-work.integrations.github.GitHubStoredDiscussions#state -> IssueRepository#findById | HELD the caller holds the item of its workspace that names the row
-work.integrations.github.GitHubStoredDiscussions#state -> PullRequestRepository#findById | HELD the caller holds the item of its workspace that names the row
-work.integrations.github.GitHubStoredDiscussions#state -> IssueCommentRepository#countByIssue_Id | HELD the caller holds the item of its workspace that names the row
-work.integrations.github.GitHubStoredDiscussions#messages -> IssueCommentRepository#findMessages | HELD the caller holds the item of its workspace that names the row
-work.integrations.github.GitHubStoredDiscussions#lineComments -> PullRequestReviewCommentRepository#findSubmittedByPullRequestId | HELD the caller holds the item of its workspace that names the row
-work.integrations.github.GitHubStoredDiscussions#threads -> PullRequestReviewThreadRepository#findAllWithComments | HELD the caller holds the item of its workspace that names the row
-work.integrations.github.GitHubStoredDiscussions#reviewsOf -> PullRequestReviewRepository#findSubmittedByPullRequestId | HELD the caller holds the item of its workspace that names the row
 work.integrations.github.GitHubCaptureAccess#admit -> RepositoryRepository#findById | CHECKED the reader grant binds the repository id to this workspace and connection
 work.integrations.github.GitHubActivity#current -> StoredWorkReader#review | HELD the review id comes from the admitted item on the same connection
 work.integrations.github.GitHubActivity#pull -> StoredWorkReader#change | HELD the indexed pull request belongs to the repository admitted for this reader
@@ -130,14 +113,11 @@ work.scm.domain.commit.identity.CommitIdentityResolutionService#lock -> CommitId
 work.scm.domain.commit.identity.CommitIdentityResolutionService#lock -> CommitIdentityResolutionRepository#lockQuestionsBesideEmail | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#retryLater | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.item.ScmItemEventRecorder#onDeleted -> ScmItemQueryRepository#indexed | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
-work.scm.domain.item.ScmItemEventRecorder#onPullRequestDeleted -> ScmItemQueryRepository#indexed | NO_REQUEST the deletion sweep of a sync names the merge request; each item row carries its own workspace
-work.scm.domain.item.ScmItemEventRecorder#onReviewDeleted -> ScmItemQueryRepository#indexed | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
 work.scm.domain.item.ScmRangeAuthors#read -> ScmContributorQueryRepository#commitLinks | HELD the preparer returned the range after it checked that the workspace monitors the repository
 work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#addressOwners | HELD the addresses come from the commits of the prepared range; the answer is users of its provider only
 work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#providerOf | HELD the preparer returned the range after it checked that the workspace monitors the repository
-work.integrations.github.organization.WorkspaceOrganizationMembershipAdapter#desiredRoles -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
-work.integrations.github.organization.WorkspaceOrganizationMembershipAdapter#grantedUsers -> OrganizationMembershipRepository#findByOrganizationId | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
-work.integrations.github.organization.WorkspaceOrganizationMembershipAdapter#reconcileWorkspaceMembers -> OrganizationMembershipRepository#findByOrganizationId | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
-work.integrations.github.organization.WorkspaceOrganizationMembershipAdapter#rosterRole -> OrganizationMembershipRepository#findByOrganizationIdAndUserId | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
-work.integrations.github.organization.WorkspaceOrganizationMembershipAdapter#teamMembers -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
+work.integrations.gitlab.GitLabChanges#read -> MergeRequestRepository#findById | HELD the origin query over the workspace returned the merge request
+work.integrations.gitlab.GitLabClosingIssues#fetchMissing -> MergeRequestRepository#findWithClosingIssuesById | HELD the caller pinned an item of its workspace, and the read goes on only if that connection still admits the project
+work.integrations.gitlab.monitoring.GitLabPendingItemVersion#complete -> MergeRequestRepository#findWithProjectById | HELD the source id comes from an item of the workspace, and the read goes on only if that connection still admits the project
+work.scm.domain.item.ScmItemSourceAccess$Read#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
+work.scm.domain.item.ScmItemSourceAccess$Read#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source
