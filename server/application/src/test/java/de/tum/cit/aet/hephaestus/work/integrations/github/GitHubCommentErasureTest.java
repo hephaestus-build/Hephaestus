@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class GitHubCommentErasureTest extends BaseUnitTest {
@@ -28,12 +30,15 @@ class GitHubCommentErasureTest extends BaseUnitTest {
     }
 
     private final ScmItemRows items = mock(ScmItemRows.class);
+    private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
     private final List<Object> events = new ArrayList<>();
-    private final GitHubCommentErasure listener = new GitHubCommentErasure(new CommentErasure(items, events::add));
+    private final GitHubCommentErasure listener =
+            new GitHubCommentErasure(new CommentErasure(items, events::add), pullRequests);
 
     @Test
     void withdrawsEachCopyOfADeletedLineCommentThroughTheNumberOfItsPullRequest() {
-        when(items.commented(2, IdentityProviderType.GITHUB, 4, true)).thenReturn(List.of(held(1, 8), held(3, 9)));
+        when(pullRequests.findIdByNativeId(2, 4)).thenReturn(Optional.of(7L));
+        when(items.commented(7)).thenReturn(List.of(held(1, 8), held(3, 9)));
 
         listener.deleted(new ScmDomainEvent.ReviewCommentDeleted(5L, 4L, "node", from(IdentityProviderType.GITHUB)));
 
@@ -45,7 +50,7 @@ class GitHubCommentErasureTest extends BaseUnitTest {
 
     @Test
     void withdrawsADeletedCommentThroughOurRowOfItsPullRequest() {
-        when(items.commented(2, IdentityProviderType.GITHUB, 4, false)).thenReturn(List.of(held(1, 8)));
+        when(items.commented(4)).thenReturn(List.of(held(1, 8)));
 
         listener.deleted(new ScmDomainEvent.CommentDeleted(5L, 4L, "node", from(IdentityProviderType.GITHUB)));
 
@@ -58,7 +63,7 @@ class GitHubCommentErasureTest extends BaseUnitTest {
         listener.deleted(new ScmDomainEvent.ReviewCommentDeleted(5L, 4L, "6", from(IdentityProviderType.GITLAB)));
         listener.deleted(new ScmDomainEvent.CommentDeleted(5L, 4L, "6", from(IdentityProviderType.GITLAB)));
 
-        verifyNoInteractions(items);
+        verifyNoInteractions(items, pullRequests);
         assertThat(events).isEmpty();
     }
 

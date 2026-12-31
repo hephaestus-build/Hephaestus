@@ -444,6 +444,10 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("numbers") Collection<Integer> numbers,
             @Param("before") Instant before);
 
+    @WorkspaceAgnostic("The event of a deleted comment names the pull request by the id that GitHub gave it")
+    @Query("SELECT p.id FROM PullRequest p WHERE p.repository.id = :repositoryId AND p.nativeId = :nativeId")
+    Optional<Long> findIdByNativeId(@Param("repositoryId") long repositoryId, @Param("nativeId") long nativeId);
+
     /** The issues that GitHub closes when it merges the pull request, also in another repository. */
     @Query("""
         SELECT DISTINCT i FROM PullRequest p JOIN p.closingIssues i

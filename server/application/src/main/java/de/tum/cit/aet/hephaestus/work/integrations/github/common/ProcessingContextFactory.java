@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.dto.GitHubRepositoryRefDTO;
@@ -30,14 +31,17 @@ public class ProcessingContextFactory {
     private final RepositoryRepository repositoryRepository;
     private final IdentityProviderLookup identityProviders;
     private final RepositoryScopeFilter repositoryScopeFilter;
+    private final ConnectedRepositoryRepository connected;
 
     public ProcessingContextFactory(
             RepositoryRepository repositoryRepository,
             IdentityProviderLookup identityProviders,
-            RepositoryScopeFilter repositoryScopeFilter) {
+            RepositoryScopeFilter repositoryScopeFilter,
+            ConnectedRepositoryRepository connected) {
         this.repositoryRepository = repositoryRepository;
         this.identityProviders = identityProviders;
         this.repositoryScopeFilter = repositoryScopeFilter;
+        this.connected = connected;
     }
 
     /**
@@ -70,7 +74,9 @@ public class ProcessingContextFactory {
                     if (scopeId != null
                             && (deliveredRepository == null
                                     || !Objects.equals(deliveredRepository.getId(), repository.getId()))
-                            && !repositoryScopeFilter.isRepositoryMonitored(scopeId, repository.getId())) {
+                            && connected
+                                    .findByWorkspaceIdAndSourceRepositoryId(scopeId, repository.getId())
+                                    .isEmpty()) {
                         scopeId = null;
                     }
                     return ProcessingContext.forWebhook(scopeId, repository, action, IdentityProviderType.GITHUB);

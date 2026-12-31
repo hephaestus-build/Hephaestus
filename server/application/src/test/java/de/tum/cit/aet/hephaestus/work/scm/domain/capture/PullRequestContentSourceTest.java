@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
-import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.GITLAB_PROVIDER;
-import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.complete;
-import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.over;
-import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.stored;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.complete;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.over;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.stored;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -42,24 +41,24 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.Label;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.Milestone;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.MergeStateStatus;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewComment;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewCommentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThread;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange.ChangeType;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.MergeStateStatus;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
@@ -92,7 +91,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Limit;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.core.exc.StreamWriteException;
 import tools.jackson.databind.JsonNode;
@@ -141,11 +140,9 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                 .when(deliveredCommentLookup.findForPullRequest(anyLong(), anyLong(), eq(ScmItemEvents.PULL_REQUEST)))
                 .thenAnswer(invocation -> deliveredComments);
         lenient().when(pullRequestRepository.findById(456L)).thenAnswer(invocation -> mirrored());
+        lenient().when(pullRequestRepository.findStored(456L)).thenAnswer(invocation -> mirrored());
         lenient()
-                .when(pullRequestRepository.findByIdWithAuthorAndRepository(456L))
-                .thenAnswer(invocation -> mirrored());
-        lenient()
-                .when(reviewCommentRepository.findRecentWithContextByPullRequestId(eq(456L), any(), any()))
+                .when(reviewCommentRepository.findSubmittedByPullRequestId(eq(456L), any()))
                 .thenAnswer(invocation -> complete(mirroredComments));
         provider = new PullRequestContentSource(
                 objectMapper,
@@ -166,7 +163,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
     @Test
     void shouldOnlyReadTheBoundedInlinePageWhenOpeningDiscussionEvidence() {
         provider.commentsForRead(456L, author -> false);
-        verify(reviewCommentRepository).findRecentWithContextByPullRequestId(456L, "GITHUB", Pageable.ofSize(48));
+        verify(reviewCommentRepository).findSubmittedByPullRequestId(456L, Limit.of(48));
         verify(deliveredCommentLookup, never()).findForPullRequest(anyLong(), anyLong(), any());
     }
 
@@ -934,36 +931,27 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         @ParameterizedTest
         @CsvSource(
                 value = {
-                    "GITHUB, original-head, current-head, original-head",
-                    "GITHUB, NULL, current-head, current-head",
-                    "GITHUB, '', current-head, current-head",
-                    "GITHUB, NULL, NULL, NULL",
-                    "GITHUB, '', '', NULL",
-                    "GITHUB, '   ', '   ', NULL",
-                    "GITLAB, comparison-base, reviewed-head, reviewed-head",
-                    "GITLAB, comparison-base, NULL, NULL"
+                    "original-head, current-head, original-head",
+                    "NULL, current-head, current-head",
+                    "'', current-head, current-head",
+                    "NULL, NULL, NULL",
+                    "'', '', NULL",
+                    "'   ', '   ', NULL"
                 },
                 nullValues = "NULL")
-        void shouldKeepTheProvidersActualCommentRevision(
-                IdentityProviderType type,
-                @Nullable String original,
-                @Nullable String current,
-                @Nullable String expected)
-                throws Exception {
+        void shouldNameTheRevisionThatAnInlineCommentWasWrittenOn(
+                @Nullable String original, @Nullable String current, @Nullable String expected) throws Exception {
             var comment = new PullRequestReviewComment();
             comment.setProviderId(1L);
             comment.setOriginalCommitId(original);
             comment.setCommitId(current);
             comment.setPath("src/Main.java");
             comment.setBody("Use the shared helper here.");
-            if (type == IdentityProviderType.GITLAB)
-                Objects.requireNonNull(mirroredPullRequest).setProviderId(GITLAB_PROVIDER);
             mirroredComments = List.of(comment);
-            var context = ScmCaptureFixtures.context(
-                    sampleMetadata(), WORKSPACE_ID, false, Objects.requireNonNull(IntegrationKind.of(type)));
 
-            JsonNode captured = objectMapper.readTree(
-                    provider.capture(context, Set.of(COMMENTS)).files().get("context/comments.json"));
+            JsonNode captured = objectMapper.readTree(provider.capture(request(sampleMetadata()), Set.of(COMMENTS))
+                    .files()
+                    .get("context/comments.json"));
             if (expected == null) {
                 assertThat(captured.get(0).has("commit_id")).isFalse();
             } else {

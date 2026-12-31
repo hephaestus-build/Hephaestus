@@ -21,12 +21,12 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
-import de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
@@ -234,7 +234,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         when(fixture.stored().revision(11L)).thenReturn(Optional.of(stored));
         var review = new PullRequestReview();
         review.setPullRequest(pullRequest);
-        var submitted = SharedStoredWorkFixtures.stored(review);
+        var submitted = GitHubStoredWorkFixtures.stored(review);
         when(fixture.stored().review(13L)).thenReturn(Optional.of(submitted));
         when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 11))
                 .thenReturn(List.of(new PersonIdentity(7, "author", null)));

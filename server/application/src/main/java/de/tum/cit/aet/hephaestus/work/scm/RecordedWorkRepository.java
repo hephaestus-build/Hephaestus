@@ -22,7 +22,7 @@ interface RecordedWorkRepository extends Repository<Item, Long> {
             "SCM mirror rows are shared across workspaces; callers pass the ids that one workspace read or recorded")
     @Query(value = """
             SELECT asked.id FROM unnest(CAST(:ids AS bigint[])) AS asked(id)
-            WHERE NOT EXISTS (SELECT 1 FROM repository stored WHERE stored.id = asked.id) OR EXISTS (
+            WHERE NOT EXISTS (SELECT 1 FROM git_repository stored WHERE stored.id = asked.id) OR EXISTS (
                 SELECT 1 FROM git_commit c WHERE c.repository_id = asked.id AND
             """ + ToolWorkPeople.UNLINKED_COMMIT + ")", nativeQuery = true)
     Set<Long> findUnlinkedRepositories(@Param("ids") Long[] ids);

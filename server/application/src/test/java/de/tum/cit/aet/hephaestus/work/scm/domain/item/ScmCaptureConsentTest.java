@@ -29,7 +29,12 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
-import de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
@@ -37,11 +42,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSourc
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
@@ -328,7 +328,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         work.setTitle("Explain the change");
         work.setBody("This change repairs the example.");
         work.setNumber(42);
-        work.setState(Issue.State.OPEN);
+        work.setState(GitHubWork.State.OPEN);
         work.setBaseRefName("main");
         work.setHeadRefName("feature");
         work.setHeadRefOid("b".repeat(40));
@@ -340,11 +340,11 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         var items = ScmLabelFixtures.items(holder, item);
         var access = mock(ScmRepositoryAccess.class);
         when(access.authorize(
-                        99, 1L, SharedStoredWorkFixtures.stored(work).work().repository()))
+                        99, 1L, GitHubStoredWorkFixtures.stored(work).work().repository()))
                 .thenReturn(new WorkspaceConnectionRef(IntegrationKind.fromName(kind.name()), 99, null, 1L));
         var pullRequests = mock(PullRequestRepository.class);
-        SharedStoredWorkFixtures.holds(pullRequests, 456L, work);
-        var stored = SharedStoredWorkFixtures.over(pullRequests);
+        GitHubStoredWorkFixtures.holds(pullRequests, 456L, work);
+        var stored = GitHubStoredWorkFixtures.over(pullRequests);
         var lookup = new ScmWorkLookup(stored, List.of(), new SimpleMeterRegistry());
         var git = mock(GitRepositoryManager.class);
         var preparer = mock(ReviewRepositoryPreparer.class);
@@ -646,10 +646,10 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     }
 
     private static ScmWorkLookup.Work current(PullRequest work, @Nullable PullRequestReview review) {
-        var change = SharedStoredWorkFixtures.stored(work);
+        var change = GitHubStoredWorkFixtures.stored(work);
         if (review != null) review.setPullRequest(work);
         return new ScmWorkLookup.Work(
-                change.work(), null, change, review == null ? null : SharedStoredWorkFixtures.stored(review));
+                change.work(), null, change, review == null ? null : GitHubStoredWorkFixtures.stored(review));
     }
 
     /** People who wrote a commit of the captured range. */

@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSourc
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkHistory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -268,10 +269,10 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
         assertThat(shown.state()).isEqualTo("OPEN");
         assertThat(shown.commits()).as("GitHub did not send the counts yet").isNull();
         assertThat(shown.changedFiles()).isNull();
-        assertThat(rows.history(ScmItemEvents.PULL_REQUEST, id, 10))
-                .extracting(ToolWorkRows.Event::kind)
+        assertThat(rows.happened().history(ScmItemEvents.PULL_REQUEST, id, 10))
+                .extracting(ToolWorkHistory.Event::kind)
                 .containsExactlyInAnyOrder("PULL_REQUEST_OPENED", "COMMENTED", "CODE_COMMENTED", "REVIEW_COMMENTED");
-        assertThat(rows.replies(id, 10)).singleElement().satisfies(reply -> {
+        assertThat(rows.happened().replies(id, 10)).singleElement().satisfies(reply -> {
             assertThat(reply.body()).isEqualTo("This name says nothing.");
             assertThat(reply.threadId()).startsWith("thread-of-");
             assertThat(reply.line()).isEqualTo(3);

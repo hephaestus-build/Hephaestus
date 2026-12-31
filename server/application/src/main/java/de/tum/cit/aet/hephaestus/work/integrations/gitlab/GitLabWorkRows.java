@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.GitLabGen
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkHistory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Collection;
@@ -26,6 +27,7 @@ import org.springframework.stereotype.Component;
 class GitLabWorkRows implements ToolWorkRows {
     private final GitLabWorkRowsRepository rows;
     private final GitLabStoredWork stored;
+    private final GitLabWorkHistory happened;
 
     @Override
     public IntegrationKind tool() {
@@ -182,53 +184,16 @@ class GitLabWorkRows implements ToolWorkRows {
                 .toList();
     }
 
-    @Override
-    public List<Event> history(ItemKind kind, long sourceId, int maximum) {
-        return rows.history(type(kind), List.of(sourceId), maximum).stream()
-                .map(row -> new Event(
-                        row.id(),
-                        row.kind(),
-                        row.at(),
-                        account(row.actorId(), row.login(), row.name(), row.avatar(), row.profile()),
-                        row.body(),
-                        row.path(),
-                        row.line(),
-                        row.threadId(),
-                        row.decision(),
-                        row.url()))
-                .toList();
-    }
-
-    @Override
-    public List<Reply> replies(long sourceId, int maximum) {
-        return rows.replies(sourceId, maximum).stream()
-                .map(row -> new Reply(
-                        row.threadId(),
-                        row.resolved(),
-                        row.outdated(),
-                        row.id(),
-                        row.at(),
-                        row.body(),
-                        row.url(),
-                        new Account(row.authorId(), row.login(), row.name(), row.avatar(), row.profile()),
-                        row.root(),
-                        row.path(),
-                        row.side(),
-                        null,
-                        row.sha(),
-                        row.line(),
-                        null,
-                        null,
-                        null,
-                        null))
-                .toList();
-    }
-
-    private static String type(ItemKind kind) {
+    static String type(ItemKind kind) {
         return kind.equals(ScmItemEvents.PULL_REQUEST) ? "PULL_REQUEST" : "ISSUE";
     }
 
-    private static @Nullable Account account(
+    @Override
+    public ToolWorkHistory happened() {
+        return happened;
+    }
+
+    static @Nullable Account account(
             @Nullable Long id,
             @Nullable String login,
             @Nullable String name,

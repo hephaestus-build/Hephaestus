@@ -107,6 +107,11 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
     }
 
     @Override
+    public List<Monitoring> claimMonitors(long repositoryId, @Nullable Long workspaceId) {
+        return sources.claimMonitors(repositoryId, workspaceId);
+    }
+
+    @Override
     public List<Monitored> monitored(long workspaceId) {
         var rows = sources.findMonitored(workspaceId);
         var read =

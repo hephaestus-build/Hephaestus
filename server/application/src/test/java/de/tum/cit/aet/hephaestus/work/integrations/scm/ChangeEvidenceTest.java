@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
@@ -208,10 +207,7 @@ class ChangeEvidenceTest {
                 true,
                 Instant.EPOCH,
                 null);
-        var pull = new PullRequest();
-        pull.setHeadRefOid(HEAD);
-        pull.observeHeadCheckRuns(runs);
-        var checks = PullRequestChecksRecord.current(pull, HEAD);
+        var checks = PullRequestChecksRecord.current(HEAD, null, null, null, runs);
         var kind = PullRequestContentSource.CHECKS;
         var state = new SourceCaptureState.Available(
                 SourceContentState.NON_EMPTY,
