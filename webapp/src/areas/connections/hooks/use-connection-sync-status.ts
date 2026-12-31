@@ -13,12 +13,12 @@ import {
 	listConnectionSyncJobsQueryKey,
 	listConnectionSyncResourcesQueryKey,
 	listFailedEventsQueryKey,
+	listAvailableConnectionChannelsQueryKey,
+	listConnectionChannelsQueryKey,
 	listConnectionCollectionsQueryKey,
+	listConnectionOptOutsQueryKey,
 	listConnectionRepositoriesQueryKey,
 	listConnectionsQueryKey,
-	listSlackChannelCandidatesQueryKey,
-	listSlackOptOutsQueryKey,
-	listSlackChannelsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
@@ -38,9 +38,9 @@ function readsOfSyncResult(workspaceSlug: string): ReadonlySet<string> {
 			listConnectionRepositoriesQueryKey({ path: connectionPath }),
 			getConnectionTokenStateQueryKey({ path: connectionPath }),
 			getSlackScopesQueryKey({ path }),
-			listSlackChannelsQueryKey({ path }),
-			listSlackChannelCandidatesQueryKey({ path }),
-			listSlackOptOutsQueryKey({ path }),
+			listConnectionChannelsQueryKey({ path: connectionPath }),
+			listAvailableConnectionChannelsQueryKey({ path: connectionPath }),
+			listConnectionOptOutsQueryKey({ path: connectionPath }),
 			listConnectionSyncJobsQueryKey({ path: connectionPath }),
 			listConnectionSyncResourcesQueryKey({ path: connectionPath }),
 		].map(([key]) => key._id),
