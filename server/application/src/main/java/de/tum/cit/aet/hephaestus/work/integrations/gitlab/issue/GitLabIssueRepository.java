@@ -210,8 +210,7 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
     }
 
     /** What the stored children of an issue give when GitLab gave no count. */
-    @WorkspaceAgnostic(
-            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
+    @WorkspaceAgnostic("Reads the stored rows of an indexed item; its project is authorized before use")
     @Query("""
             SELECT COUNT(i) AS total, COALESCE(SUM(CASE WHEN i.state = CLOSED THEN 1 ELSE 0 END), 0) AS closed
             FROM GitLabIssue i WHERE i.parentIssue.id = :parentId AND i.deletedAt IS NULL

@@ -80,8 +80,7 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
     @Query("DELETE FROM Note n WHERE n.id IN :ids AND (n.mergeRequest.id = :workId OR n.issue.id = :workId)")
     int deleteListed(@Param("workId") long workId, @Param("ids") Collection<Long> ids);
 
-    @WorkspaceAgnostic(
-            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
+    @WorkspaceAgnostic("Reads the stored rows of an indexed item; its project is authorized before use")
     long countByIssue_Id(long issueId);
 
     /** The notes on the work itself, on no line of the changes. */

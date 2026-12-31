@@ -71,7 +71,7 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, GroupM
     Set<Long> findAdministrators(@Param("groupId") long groupId);
 
     /** Removes every member of these groups in one statement. */
-    @WorkspaceAgnostic("Group sync names groups at or below the root of the connection that it proved")
+    @WorkspaceAgnostic("The erasure of a root group names only groups below it that no workspace holds")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "DELETE FROM gitlab.group_member WHERE group_id = ANY (CAST(:ids AS bigint[]))", nativeQuery = true)
     int deleteAllOf(@Param("ids") Long[] groupIds);

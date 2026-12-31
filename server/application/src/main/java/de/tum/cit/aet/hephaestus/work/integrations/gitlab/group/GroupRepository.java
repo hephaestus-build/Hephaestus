@@ -73,7 +73,7 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
      * The released roots and every group below them, without a group that a workspace holds and what lies below it. A
      * root below a held group is left out too: the list of the held group decides about its row.
      */
-    @WorkspaceAgnostic("Group sync names groups at or below the root of the connection that it proved")
+    @WorkspaceAgnostic("The erasure of a root group names only groups below it that no workspace holds")
     @Query(value = """
             WITH RECURSIVE above AS (
                 SELECT g.id AS root_id, g.parent_group_id AS id FROM gitlab."group" g
@@ -93,14 +93,14 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
             """, nativeQuery = true)
     List<Long> findUnheldFrom(@Param("rootIds") Long[] rootIds);
 
-    @WorkspaceAgnostic("Group sync names groups at or below the root of the connection that it proved")
+    @WorkspaceAgnostic("The erasure of a root group names only groups below it that no workspace holds")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             value = "UPDATE gitlab.project SET group_id = NULL WHERE group_id = ANY (CAST(:ids AS bigint[]))",
             nativeQuery = true)
     int releaseProjects(@Param("ids") Long[] ids);
 
-    @WorkspaceAgnostic("Group sync names groups at or below the root of the connection that it proved")
+    @WorkspaceAgnostic("The erasure of a root group names only groups below it that no workspace holds")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             value =
@@ -108,7 +108,7 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
             nativeQuery = true)
     int releaseSubgroups(@Param("ids") Long[] ids);
 
-    @WorkspaceAgnostic("Group sync names groups at or below the root of the connection that it proved")
+    @WorkspaceAgnostic("The erasure of a root group names only groups below it that no workspace holds")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "DELETE FROM gitlab.\"group\" WHERE id = ANY (CAST(:ids AS bigint[]))", nativeQuery = true)
     int deleteReleased(@Param("ids") Long[] ids);
