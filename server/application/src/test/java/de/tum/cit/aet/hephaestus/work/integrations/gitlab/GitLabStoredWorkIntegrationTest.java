@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
@@ -202,6 +203,25 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
 
         assertThat(stored.reviewsOf(change.getId())).isEmpty();
         assertThat(stored.present(workspaceId, change.getId(), decision)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAnswerNothingForWorkWithoutARowOfGitLab(boolean change) {
+        GitLabWork work = change ? mergeRequest(7, true) : issue(9, 0);
+        long id = work.getId();
+        var pinned = sources.pin(item(change ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE, work), null);
+
+        jdbc.update("DELETE FROM gitlab." + (change ? "merge_request" : "issue") + " WHERE id = ?", id);
+
+        assertThat(stored.revision(id)).isEmpty();
+        assertThat(stored.issue(id)).isEmpty();
+        assertThat(stored.change(id)).isEmpty();
+        assertThat(stored.discussion(id)).isEmpty();
+        assertThat(stored.messages(id)).isEmpty();
+        assertThatThrownBy(
+                        () -> capture(pinned, Set.of(change ? PullRequestContentSource.CORE : IssueContentSource.CORE)))
+                .isInstanceOf(ItemCaptureException.class);
     }
 
     private void assertRefused(ItemSnapshot pinned, Set<SourceKind> kinds, ItemCaptureCode code) {
