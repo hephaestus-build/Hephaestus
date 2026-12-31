@@ -149,8 +149,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 .thenReturn(List.of(new Monitored(5L, connection.getId(), "owner/repo", repository)));
         when(providers.requireByIds(Set.of(1L)))
                 .thenReturn(Map.of(1L, new IdentityProviderLookup.Provider(1L, tool.scmProviderType(), origin())));
-        var monitored =
-                new ScmMonitoredRepositoryQuery(new ScmItemRows(queries, stored, providers, connections), connections);
+        var monitored = new ScmMonitoredRepositoryQuery(new ScmItemRows(queries, stored, providers), connections);
         assertThat(monitored.repositories(WORKSPACE)).isEmpty();
         when(connections.activeSources(WORKSPACE)).thenReturn(List.of(source(connection, origin())));
         assertThat(monitored.repositories(WORKSPACE)).containsOnlyKeys(16L);

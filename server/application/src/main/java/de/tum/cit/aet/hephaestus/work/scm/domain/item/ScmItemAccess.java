@@ -51,19 +51,26 @@ public class ScmItemAccess {
         return stored.revision(sourceId).filter(work -> work.change() == kind.equals(ScmItemEvents.PULL_REQUEST));
     }
 
+    /**
+     * The item as the index has it. An item of another workspace, a removed one, and one whose connection has ended are
+     * not visible, and no stored work is read for them. {@link ScmRepositoryAccess} decides about the repository.
+     */
     public ItemRef require(ItemRef item) {
         return require(item, stored(item.workspaceId()));
     }
 
     /** {@link #require} against {@code stored}, which answers as {@link ItemIndexService#find} of the workspace does. */
     public ItemRef require(ItemRef item, LongFunction<Optional<ItemIndexService.IndexedItem>> stored) {
-        ItemRef canonical = find(item.itemId(), stored)
+        var indexed = stored.apply(item.itemId())
+                .filter(found -> !found.removed())
                 .orElseThrow(() -> new ItemCaptureException(
                         ItemCaptureCode.ITEM_NOT_VISIBLE, "Item is unavailable in this workspace"));
-        if (!canonical.equals(item))
+        if (!indexed.ref().equals(item))
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Item reference does not match its workspace identity");
-        return canonical;
+        if (!indexed.connected())
+            throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM connection is unavailable");
+        return indexed.ref();
     }
 
     public Optional<ItemRef> find(long workspaceId, long itemId) {
@@ -117,11 +124,11 @@ public class ScmItemAccess {
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<Long> ids) {
         if (ids.isEmpty()) return Map.of();
         Map<Long, ItemLabel> labels = new HashMap<>();
-        for (var row : rows.find(workspaceId, List.copyOf(ids))) {
+        for (var row : rows.findConnected(workspaceId, List.copyOf(ids))) {
             var tool = IntegrationKind.fromName(row.provider().type().name());
             var kind = new ItemKind(row.item().getKind());
             var manifest = ScmManifest.find(manifests, tool);
-            if (manifest.isEmpty() || !rows.isConnected(workspaceId, row)) continue;
+            if (manifest.isEmpty()) continue;
             var work = row.work();
             String path = row.repository().path();
             boolean gone = row.item().getRemoved() || (work != null && work.deleted());

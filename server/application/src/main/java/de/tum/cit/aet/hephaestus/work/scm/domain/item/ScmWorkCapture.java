@@ -181,7 +181,7 @@ public class ScmWorkCapture {
     Map<Long, ItemLabel> modelLabels(Map<Long, ItemLabel> labels, Collection<ItemRef> refs) {
         var readable = new HashMap<>(labels);
         var titled = refs.stream()
-                .filter(ref -> ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW))
+                .filter(ref -> ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW) && labels.containsKey(ref.itemId()))
                 .toList();
         var reviews = workLookup.reviews(titled.stream()
                 .map(ref -> Objects.requireNonNull(ref.sourceId()))

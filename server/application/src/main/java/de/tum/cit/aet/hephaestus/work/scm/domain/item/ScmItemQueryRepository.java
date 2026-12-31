@@ -45,6 +45,10 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         @Nullable
         Long getConnectionId();
 
+        /** The provider that the connection reads, while it is active. */
+        @Nullable
+        Long getConnectedProviderId();
+
         @Nullable
         String getHolderKind();
 
@@ -63,11 +67,15 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
     String NODES = """
         SELECT i.id, i.workspace_id, i.kind, i.source_id, i.source_tool AS tool, i.removed_at IS NOT NULL AS removed,
-            (SELECT s.connection_id FROM item_source s WHERE s.item_id=i.id LIMIT 1) AS connection_id,
+            own.connection_id, own.provider_id AS connected_provider_id,
             holder.kind AS holder_kind, holder.source_id AS holder_source_id,
             holder.id IS NULL OR holder.removed_at IS NOT NULL AS holder_removed,
             root.id AS root_id, root.source_id AS root_source_id, root.removed_at IS NOT NULL AS root_removed
         FROM item i
+        LEFT JOIN LATERAL (SELECT s.connection_id, active.provider_id FROM item_source s
+            LEFT JOIN workspace_source_provider active ON active.workspace_id=s.workspace_id
+                AND active.connection_id=s.connection_id
+            WHERE s.item_id=i.id LIMIT 1) own ON true
         LEFT JOIN item holder ON i.kind='scm.pull_request_review' AND holder.workspace_id=i.workspace_id
             AND holder.id=i.parent_id AND holder.source_tool IS NOT DISTINCT FROM i.source_tool
         JOIN item root ON root.workspace_id=i.workspace_id AND root.kind='scm.repository' AND root.parent_id IS NULL

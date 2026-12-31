@@ -66,7 +66,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     void shouldRejectRemovedOrForeignCanonicalItems() {
         var fixture = fixture();
         when(fixture.index().find(ROOT.workspaceId(), ROOT.itemId()))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ROOT, true, GRANT.connectionId())));
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ROOT, true, GRANT.connectionId(), true)));
         assertThat(fixture.service().permits(ROOT, PURPOSE)).isFalse();
         var foreign = new ItemRef(9, ROOT.itemId(), ROOT.kind(), ROOT.sourceId(), ROOT.parentId());
         assertThat(fixture.service().permits(foreign, PURPOSE)).isFalse();
@@ -397,7 +397,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var repository = new StoredRepository(3L, 7L, 3L, "owner/repo", null, null);
         lenient()
                 .when(index.find(ROOT.workspaceId(), ROOT.itemId()))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ROOT, false, GRANT.connectionId())));
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ROOT, false, GRANT.connectionId(), true)));
         lenient()
                 .when(access.authorize(eq(1L), eq(41L), same(repository), any()))
                 .thenReturn(GRANT);
@@ -421,7 +421,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
             StoredRepository repository) {
         void store(ItemRef item) {
             when(index.find(item.workspaceId(), item.itemId()))
-                    .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false, GRANT.connectionId())));
+                    .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false, GRANT.connectionId(), true)));
         }
     }
 }

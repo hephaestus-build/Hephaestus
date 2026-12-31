@@ -16,9 +16,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ItemRepository extends JpaRepository<Item, Long> {
-    /** An item in a native query. "SELECT i.*" lacks the connection, because it is no column of the table. */
+    /** An item in a native query. "SELECT i.*" lacks the connection and its state: they are no columns of the table. */
     String ITEM = """
-            SELECT i.*, (SELECT own.connection_id FROM item_source own WHERE own.item_id=i.id) AS "connectionId"
+            SELECT i.*, (SELECT own.connection_id FROM item_source own WHERE own.item_id=i.id) AS "connectionId",
+                EXISTS (SELECT 1 FROM item_source own JOIN workspace_source_provider active
+                    ON active.connection_id=own.connection_id WHERE own.item_id=i.id) AS "connected"
             FROM item i
             """;
 
