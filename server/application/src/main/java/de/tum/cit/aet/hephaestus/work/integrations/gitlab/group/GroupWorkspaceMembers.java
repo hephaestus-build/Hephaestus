@@ -84,7 +84,7 @@ public class GroupWorkspaceMembers {
     /**
      * Applies that GitLab no longer names one person in the connected group. A project row whose way into the project
      * is not known can stand for the group that the person left, so it goes too. The next list of the project brings
-     * back a row that the project gives itself.
+     * back a row that the project gives itself; a stopped project has no next list, so its row stays away.
      */
     @Transactional
     public void left(ConnectionFencingToken grant, Group root, long userId) {

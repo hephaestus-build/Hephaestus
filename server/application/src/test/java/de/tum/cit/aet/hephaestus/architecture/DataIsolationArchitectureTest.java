@@ -82,6 +82,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // its workspace group. Everything else hangs on one of the two.
             "Project",
             "ProjectMember",
+            "ProjectPath",
             "Group",
             "GroupMember",
             "GitLabLabel",
