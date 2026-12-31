@@ -121,11 +121,11 @@ describe("useSlackReadersNotice", () => {
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		expect(body).toStrictEqual({ slackChannelIds: ["C01", "C02"] });
 		expect(reads).toBe(1);
-		expect(toast.success).toHaveBeenCalledWith("The notice is on its way");
+		expect(toast.success).toHaveBeenCalledWith("Notice requested");
 		expect(onRequested).toHaveBeenCalledOnce();
 	});
 
-	it("says in how many channels Slack refused the notice", async () => {
+	it("says in how many channels the notice was not posted", async () => {
 		server.use(
 			http.post(NOTICE, () =>
 				HttpResponse.json([answered("C01", "POSTING"), answered("C02", "FAILED")]),
@@ -137,7 +137,7 @@ describe("useSlackReadersNotice", () => {
 
 		await waitFor(() =>
 			expect(toast.error).toHaveBeenCalledWith(
-				"Slack refused the notice in 1 channel. Post it there again.",
+				"Couldn’t post the notice in 1 channel. Try again in that channel.",
 			),
 		);
 		expect(toast.success).not.toHaveBeenCalled();
@@ -158,9 +158,12 @@ describe("useSlackReadersNotice", () => {
 		await openAndPost();
 
 		await waitFor(() =>
-			expect(toast.error).toHaveBeenCalledWith("Couldn’t post the notice", {
-				description: "Slack is not connected.",
-			}),
+			expect(toast.error).toHaveBeenCalledWith(
+				"Couldn’t confirm the request. Check the channel list before retrying.",
+				{
+					description: "Slack is not connected.",
+				},
+			),
 		);
 		const dialog = screen.getByRole("dialog");
 		await waitFor(() =>

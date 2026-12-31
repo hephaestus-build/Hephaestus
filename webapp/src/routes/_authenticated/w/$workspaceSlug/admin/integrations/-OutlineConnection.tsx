@@ -17,13 +17,11 @@ import {
 import { WorkspaceConnectionEntries } from "@/areas/connections/admin/integrations/WorkspaceConnectionEntries";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
 import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
-import { WorkspaceSyncResourcesTable } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
 import { WorkspaceSyncStatusHeader } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
 import { useOutlineIntegration } from "@/areas/connections/hooks/use-outline-integration";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DrawerBody } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -104,17 +102,6 @@ export function OutlineConnection({
 							/>
 						)}
 
-						{hasConnection && (
-							<Card>
-								<CardHeader>
-									<CardTitle render={<h2>Collection sync status</h2>} />
-								</CardHeader>
-								<CardContent>
-									<WorkspaceSyncResourcesTable {...outline.syncResourcesProps} />
-								</CardContent>
-							</Card>
-						)}
-
 						{confirmation}
 						{!confirmation && (
 							<OutlineConnectCard
@@ -132,6 +119,7 @@ export function OutlineConnection({
 							<>
 								<WorkspaceConnectionEntries
 									noun={COLLECTION}
+									tool={name}
 									state={collections.state}
 									entries={collections.collections}
 									add={

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.DeletedReviewCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeControls;
@@ -31,6 +32,7 @@ class TrialReviewsService implements TrialReviews {
     private final SavedTrialInputs saved;
     private final StandingWorkspaceAccess admins;
     private final WorkReadAccess access;
+    private final DeletedReviewCalls calls;
 
     @Override
     public Optional<UUID> replay(long workspaceId, UUID key, String digest) {
@@ -106,6 +108,9 @@ class TrialReviewsService implements TrialReviews {
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleteAll(long workspaceId, long practiceId) {
         controls.ifPresent(c -> c.eraseBeforeDeletion(workspaceId, practiceId));
-        reviews.deleteTrialsOf(workspaceId, practiceId);
+        var trials = reviews.lockTrialsOf(workspaceId, practiceId);
+        if (trials.isEmpty()) return;
+        calls.settle(workspaceId, trials);
+        reviews.deleteTrials(workspaceId, trials);
     }
 }

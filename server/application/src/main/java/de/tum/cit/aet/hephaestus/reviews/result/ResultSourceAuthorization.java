@@ -110,7 +110,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             SourceReadAudience audience,
             Lookups lookups) {
         if (!facts.complete()) return false;
-        if (lookups.resultHeld(result.id())) return false;
+        if (lookups.held(result.id())) return false;
         if (!ResultWorkRefusals.developerPermits(result, audience, lookups)) return false;
         if (!sourceAuthorized(result, facts, purpose, audience, lookups)) return false;
         return custodyAuthorized(
@@ -388,15 +388,6 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             parents.stream().filter(id -> !items.containsKey(id)).forEach(pendingItems::add);
         }
 
-        private void readPendingResults() {
-            var unread = List.copyOf(pendingResults);
-            pendingResults.clear();
-            for (var chunk : chunks(unread)) {
-                var held = removals.held(Removals.Held.RESULT, chunk);
-                chunk.forEach(id -> heldResults.put(id, held.contains(id)));
-            }
-        }
-
         // A runtime capture records accounts and source dependencies instead of a sandbox job and provider copies.
         // Never let an assignment without a matching, live receipt supply proof for a result.
         void readRunCustody(long workspaceId, List<ResultFacts> rows) {
@@ -601,14 +592,20 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         }
 
         /**
-         * Whether an active erasure froze the result. It can delete the rows that name whose words the result copied
-         * before it deletes the result, so the check of those people alone would open it in between.
+         * Whether an active erasure froze the result. It deletes the rows that name whose words the result copied before
+         * it deletes the result, so the check of those people alone would open the result in between (#5223).
          */
-        boolean resultHeld(UUID result) {
-            if (!heldResults.containsKey(result) && pendingResults.contains(result)) readPendingResults();
-            return heldResults.computeIfAbsent(
-                    result,
-                    id -> removals.held(Removals.Held.RESULT, Set.of(id)).contains(id));
+        boolean held(UUID result) {
+            if (!heldResults.containsKey(result)) {
+                pendingResults.add(result);
+                var unread = List.copyOf(pendingResults);
+                pendingResults.clear();
+                for (var chunk : chunks(unread)) {
+                    var held = removals.held(Removals.Held.RESULT, chunk);
+                    chunk.forEach(id -> heldResults.put(id, held.contains(id)));
+                }
+            }
+            return Boolean.TRUE.equals(heldResults.get(result));
         }
 
         boolean personSuppressed(PersonKey person) {

@@ -927,6 +927,24 @@ public class ReviewIntegrationData {
         run(review.getWorkspaceId(), review.getId(), now, now, null);
     }
 
+    /** A model call that the runtime opened for the review and that has not ended. */
+    @Transactional
+    public UUID openCall(Review review) {
+        var id = UUID.randomUUID();
+        jdbc.sql("""
+            INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,source_attempt,review_id,
+                model_kind,runtime_call,call_state,pricing_state,cost_usd,cost_bound_usd,occurred_at,started_at)
+            VALUES(:id,:ws,'RUNTIME_REVIEW','REVIEW_JOB',:run,1,:review,
+                'CHAT','first','OPEN','PRICED',0,0.25,now(),now())
+            """)
+                .param("id", id)
+                .param("ws", review.getWorkspaceId())
+                .param("run", UUID.randomUUID())
+                .param("review", review.getId())
+                .update();
+        return id;
+    }
+
     /** A run of the review that waits since {@code since}. */
     @Transactional
     public UUID waitingRun(Review review, Instant since) {

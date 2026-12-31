@@ -5,6 +5,7 @@ import type { WorkGroup } from "@/areas/work/activity/activity-search";
 import { CopyWorkAction } from "@/areas/work/CopyWorkAction";
 import { useWorkCopy } from "@/areas/work/hooks/use-work-copy";
 import { useWorkTable } from "@/areas/work/hooks/use-work-table";
+import { toolKey } from "@/areas/work/work-address";
 import { groupLink, groupOf, groupsOf, queryOf } from "@/areas/work/work-pages";
 import { workQuestion } from "@/areas/work/work-question";
 import { WorkTable } from "@/areas/work/WorkTable";
@@ -71,7 +72,9 @@ export function WorkTablePart({ workspaceSlug }: { workspaceSlug: string }) {
 				}))}
 				state={state}
 				toolName={
-					chosen?.length === 1 ? tools.find(({ key }) => key === chosen[0])?.name : undefined
+					chosen?.length === 1
+						? tools.find(({ key }) => toolKey(key) === chosen[0])?.name
+						: undefined
 				}
 				action={copy && <CopyWorkAction {...copy} />}
 				itemLink={(id, type) => <WorkLevelLink level={itemLevel(id, type)} />}
