@@ -3,7 +3,10 @@ import type { PaginationLinks } from "@/components/ui/pagination";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import type { LoadState } from "@/lib/panel-state";
 
-import type { WorkspaceMemberRow } from "@/areas/workspaces/admin/members/workspace-members";
+import type {
+	MemberAccessRow,
+	WorkspaceMemberRow,
+} from "@/areas/workspaces/admin/members/workspace-members";
 import {
 	WorkspaceInvitation,
 	type WorkspaceInvitationState,
@@ -30,14 +33,14 @@ interface WorkspaceMembersPageProps {
 	/** The rows shown are the previous search's while this one loads. */
 	updating?: boolean;
 	onToggleHidden?: (accountId: string, hidden: boolean) => void;
-	onRoleChange?: (member: WorkspaceMemberRow, role: WorkspaceRole, trigger: HTMLElement) => void;
+	onRoleChange?: (member: MemberAccessRow, role: WorkspaceRole, trigger: HTMLElement) => void;
 	assignableRoles?: readonly WorkspaceRole[];
 	hasRoster?: boolean;
-	onFollowProvider?: (member: WorkspaceMemberRow) => void;
+	onFollowProvider?: (member: MemberAccessRow) => void;
 	pendingFollowAccountId?: string;
-	onRemove?: (member: WorkspaceMemberRow, trigger: HTMLElement) => void;
+	onRemove?: (member: MemberAccessRow, trigger: HTMLElement) => void;
 	pendingAccountIds?: ReadonlySet<string>;
-	onAddBack?: (member: WorkspaceMemberRow, trigger: HTMLElement) => void;
+	onAddBack?: (member: MemberAccessRow, trigger: HTMLElement) => void;
 	readerAccountId?: string;
 	view: WorkspaceMembersTableView;
 	onViewChange: (patch: Partial<WorkspaceMembersTableView>) => void;
