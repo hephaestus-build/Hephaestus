@@ -2506,6 +2506,8 @@ CREATE TABLE public.session (
     account_id bigint CONSTRAINT sfk_session_account REFERENCES public.account(id) ON DELETE RESTRICT,
     state text NOT NULL DEFAULT 'OPEN' CONSTRAINT ck_session_state CHECK (state IN ('OPEN', 'CLOSED')),
     created_at timestamp with time zone NOT NULL DEFAULT now(),
+    -- When the oldest text that the session must still remove was due. NULL means that nothing waits.
+    retention_due timestamp with time zone,
     CONSTRAINT ck_session_address CHECK (CASE WHEN account_id IS NULL
         THEN address ~ '^work:[^[:cntrl:][:space:]]{1,200}$'
         ELSE address = 'mentor:' || workspace_id::text || '/' || account_id::text END)

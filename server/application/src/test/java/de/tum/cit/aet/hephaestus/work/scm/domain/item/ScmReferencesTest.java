@@ -192,6 +192,7 @@ class ScmReferencesTest extends BaseUnitTest {
                 .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 50L, 35L, 9L, "GITLAB"));
         var second = mock(ScmItemQueryRepository.AddressRow.class);
         when(second.getId()).thenReturn(46L);
+        when(second.getSourceId()).thenReturn(50L);
         when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(second));
         assertThat(resolver.resolve(4L, url, null)).isEmpty();
         assertThat(resolver.resolve(4L, url, "9"))
