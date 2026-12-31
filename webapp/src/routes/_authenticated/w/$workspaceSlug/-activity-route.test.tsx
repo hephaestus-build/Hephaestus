@@ -1601,14 +1601,18 @@ describe("Workspace activity", () => {
 		expect(readsOf("/work/durations")).toStrictEqual([]);
 	});
 
-	it("asks for no time to merge of all of the history, which has no days", async () => {
-		serveGitHubRequests();
-		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace&range=all");
-		await waitFor(() => expect(readsOf("/activity/by-source")).toHaveLength(1), ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-		expect(readsOf("/work/durations")).toStrictEqual([]);
-		expect(screen.queryByRole("table", { name: "Time to merge" })).toBeNull();
-	});
+	it.each(["range=all", "from=2020-01-01&to=2026-09-30"])(
+		"opens the last 90 days for an address with a period that Work does not count: %s",
+		async (period) => {
+			serveGitHubRequests();
+			renderRouteAtWithRouter(`/w/acme/work?view=workspace&${period}`);
+			await waitFor(
+				() => expect(readsOf("/activity/by-source")).toHaveLength(1),
+				ROUTE_RENDER_WAIT,
+			);
+			expect(readsOf("/activity/by-source")[0]?.search).toBe("?range=90d");
+		},
+	);
 
 	it("drops the counts of a tool that left the workspace while its address stays", async () => {
 		const { origin } = thread;
