@@ -132,7 +132,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         long milestone = Objects.requireNonNull(jdbc.queryForObject(
                 lab
                         ? "INSERT INTO gitlab.milestone(provider_id,project_id,iid,title,state) VALUES (?,?,1,'Launch','active') RETURNING id"
-                        : "INSERT INTO github.milestone(provider_id,repository_id,number,title,state,open_issues_count,closed_issues_count) VALUES (?,?,1,'Launch','OPEN',0,0) RETURNING id",
+                        : "INSERT INTO github.milestone(provider_id,repository_id,number,title,state) VALUES (?,?,1,'Launch','OPEN') RETURNING id",
                 Long.class,
                 place.providerId(),
                 place.id()));

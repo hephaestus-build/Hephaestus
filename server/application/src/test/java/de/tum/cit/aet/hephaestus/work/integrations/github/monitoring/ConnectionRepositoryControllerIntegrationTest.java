@@ -173,7 +173,7 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
                 .jsonPath("$.repositories.length()")
                 .isEqualTo(1)
                 .jsonPath("$.repositories[0].can")
-                .isEmpty();
+                .isEqualTo(List.of("act"));
         request(HttpMethod.GET, workspace, app, "/available?q=" + NAME)
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONFLICT)

@@ -211,7 +211,9 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
         assertThat(page.path("content").isArray()).isTrue();
         return page.path("content")
                 .valueStream()
-                .map(row -> row.path("id").asString())
+                // A row says what every tool says of its work beside its own fields, or in one part.
+                .map(row -> row.path("work").isObject() ? row.path("work") : row)
+                .map(work -> work.path("id").asString())
                 .toList();
     }
 
