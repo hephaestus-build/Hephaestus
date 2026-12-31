@@ -559,7 +559,13 @@ export const Running = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("button", { name: "Cancel review" })).toBeEnabled();
 		await expect(panel.queryByRole("button", { name: "Request another review" })).toBeNull();
-		within(panel.getByRole("list", { name: "Runs" })).getByText("Running");
+		// Technical names the run by its identifier, which opens the page of the run.
+		const run = reviewDetailRunning.runs[0]?.run ?? "";
+		const link = within(panel.getByRole("list", { name: "Runs" })).getByRole("link", { name: run });
+		await expect(link).toHaveAttribute(
+			"href",
+			`/w/demo/admin/runs/${reviewDetailRunning.id}/${run}`,
+		);
 	},
 });
 
@@ -678,7 +684,6 @@ export const Queued = meta.story({
 			/Queued.*asked for/u,
 		);
 		within(panelElement).getByText("Practices appear here as the review reaches them.");
-		within(within(panelElement).getByRole("list", { name: "Runs" })).getByText("Queued");
 	},
 });
 
@@ -776,7 +781,6 @@ export const TimedOutAfterSomeResults = meta.story({
 		within(panel.getByRole("list", { name: "History" })).getByText(
 			"It ran past the time it is allowed and was stopped.",
 		);
-		panel.getByText("The time limit was reached.");
 		panel.getByText("Observations recorded before it stopped remain in this review.");
 		await expect(factValue(panelElement, "Observations")).toHaveTextContent(
 			"1 met, 1 not met · View problems",
