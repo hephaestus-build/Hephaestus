@@ -255,6 +255,22 @@ class ResultRowsMigrationTest {
         assertThatThrownBy(() -> migrate(database)).hasStackTraceContaining("(person_data_request: " + REQUEST + ")");
     }
 
+    /** The server compares the id of a selected result exactly, so a selection in capitals withholds nothing. */
+    @Test
+    void shouldStopWhenTheErasureSelectedTheResultOnlyInCapitals() throws Exception {
+        var database = withAnOpenErasure("ERASING", """
+                {"review_job": {"rows": [{"columns": {"id": "00000000-0000-4000-8000-000000981772"}}]},
+                 "result": {"rows": [{"columns": {"id": "00000000-0000-4000-8000-0000009817AB"}}]}}""");
+        execute(database, """
+                SET session_replication_role = 'replica';
+                UPDATE result SET id = '00000000-0000-4000-8000-0000009817ab'
+                WHERE id = '00000000-0000-4000-8000-000000981720';
+                SET session_replication_role = 'origin';
+                """);
+
+        assertThatThrownBy(() -> migrate(database)).hasStackTraceContaining("(person_data_request: " + REQUEST + ")");
+    }
+
     /** The server reads the refusal of a review only of an item that was judged, and this one never was. */
     @Test
     void shouldStopAlsoWhenTheReceiptOfTheResultIsErased() throws Exception {

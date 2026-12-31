@@ -21,7 +21,8 @@ BEGIN
 
     -- An unfinished erasure also withholds each result of a job that it froze. A later step drops the jobs. Then the request
     -- withholds a result only if it selected the result itself. The people whom a review copied, and its refusal, are no reason to
-    -- go on: the server reads them only of an item that was judged. An id in a stored document can have capitals.
+    -- go on: the server can ignore the record of an item. A job id in a stored document can have capitals. The server compares
+    -- the id of a selected result exactly (PersonRemovals), so this does too.
     WITH frozen AS MATERIALIZED (
         SELECT r.id AS request_id, lower(job.id) AS job_id FROM public.person_data_request r CROSS JOIN LATERAL (
             SELECT jsonb_path_query(r.selections_json::jsonb, '$.review_job.rows[*].columns.id') #>> '{}'
@@ -47,11 +48,11 @@ BEGIN
         WHERE NOT EXISTS (SELECT FROM (
             SELECT jsonb_path_query(r.selections_json::jsonb, '$.result.rows[*].columns.id')
             UNION ALL SELECT jsonb_path_query(r.selections_json::jsonb, '$.migrated_result_text.rows[*].columns.id')
-        ) selected(id) WHERE lower(selected.id #>> '{}') = s.result_id::text)
+        ) selected(id) WHERE selected.id #>> '{}' = s.result_id::text)
     )
     SELECT string_agg(DISTINCT request_id::text, ', ') INTO blocked FROM lost;
     IF blocked IS NOT NULL THEN
-        RAISE EXCEPTION 'An erasure is not finished, and it withholds reviews that this release would show again (person_data_request: %). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and finish this erasure there.', blocked;
+        RAISE EXCEPTION 'An erasure is not finished, and the upgrade cannot prove that the results it withholds stay withheld (person_data_request: %). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and finish this erasure there.', blocked;
     END IF;
 
     WITH gone_review AS (
