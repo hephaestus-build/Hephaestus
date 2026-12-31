@@ -268,7 +268,8 @@ class ProductionSchemaContractIntegrationTest {
     @DisplayName("Production Liquibase schema applies cleanly and the JPA entities validate against it")
     void productionSchemaAppliesAndEntitiesValidate() {
         assertColumnExists("workspace", "account_login");
-        assertColumnExists("repository_to_monitor", "generated_paths");
+        assertColumnExists("github.connected_repository", "generated_paths");
+        assertColumnExists("gitlab.connected_project", "generated_paths");
         assertColumnExists("connection", "credentials_encrypted");
         assertColumnExists("slack.message", "author_account_id");
         assertColumnExists("slack.thread", "participant_account_ids");

@@ -300,9 +300,10 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         long connectionId = connect(workspace.getId(), kind, config);
 
         var scenario = work.pullRequest(seed, provider, null, connectionId);
+        String connected = isGitHub ? "github.connected_repository" : "gitlab.connected_project";
         jdbc.update(
-                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
-                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
+                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WorkspaceTestFixtures.withCurrentAccess(connected) + " WHERE workspace_id=? AND connection_id=?",
                 workspace.getId(),
                 connectionId);
         long item = scenario.item().getId();

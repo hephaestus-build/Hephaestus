@@ -407,18 +407,19 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
             WorkspaceTestFixtures.enabledGitLabFeatures(
                     jdbc,
                     Objects.requireNonNull(jdbc.queryForObject(
-                            "SELECT repository_id FROM issue WHERE id=?",
+                            "SELECT project_id FROM gitlab.merge_request WHERE id=?",
                             Long.class,
                             scenario.item().getSourceId())));
+        String connected = type == IdentityProviderType.GITHUB ? "github.connected_repository" : "gitlab.connected_project";
         jdbc.update(
-                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
-                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
+                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WorkspaceTestFixtures.withCurrentAccess(connected) + " WHERE workspace_id=?",
                 workspace);
         var trial = trialWithAnAnswer();
         assertThat(Objects.requireNonNull(getTrial(trial).outcome()).summary()).isNotEmpty();
 
         jdbc.update(
-                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=NULL, public_observation_at=NULL"
+                "UPDATE " + connected + " SET repository_visibility_confirmed_at=NULL, public_observation_at=NULL"
                         + " WHERE workspace_id=?",
                 workspace);
 
