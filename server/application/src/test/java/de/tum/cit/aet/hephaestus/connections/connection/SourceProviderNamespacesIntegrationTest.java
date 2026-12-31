@@ -241,7 +241,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         var second = activate(IntegrationKind.GITLAB, new GitLabConfig("https://" + host + ":8443", 42L, null));
         var seed = new SchemaRowSeeder(jdbc);
         seed.insert(
-                "repository",
+                "gitlab.project",
                 Map.of(
                         "id",
                         812501L,
@@ -249,13 +249,11 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                         provider.getId(),
                         "native_id",
                         812501L,
-                        "name",
-                        "source",
-                        "name_with_owner",
+                        "path_with_namespace",
                         "team/source"));
         for (var c : List.of(first, second))
             seed.insert(
-                    "repository_to_monitor",
+                    "gitlab.connected_project",
                     Map.of(
                             "id",
                             812510L + c.getWorkspaceId(),
@@ -271,10 +269,12 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                                     Long.class,
                                     c.getWorkspaceId(),
                                     c.getId())),
+                            "path_with_namespace",
+                            "team/source",
                             "generated_paths",
                             "[]"));
         seed.insert(
-                "issue",
+                "gitlab.issue",
                 Map.of(
                         "id",
                         812502L,
@@ -282,16 +282,14 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                         provider.getId(),
                         "native_id",
                         812502L,
-                        "repository_id",
+                        "project_id",
                         812501L,
                         "author_id",
                         target.getId(),
-                        "issue_type",
-                        "ISSUE",
-                        "number",
-                        12L,
+                        "iid",
+                        12,
                         "state",
-                        "OPEN"));
+                        "opened"));
         databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), "42", "");
         assertThat(sources.isSuppressed(first.getWorkspaceId(), "scm.issue", 812502L))
                 .isTrue();
@@ -316,7 +314,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
             var author = users.saveAndFlush(TestUserFactory.createUser(42L, "same-name", provider));
             long row = 812_600_000L + author.getId();
             seed.insert(
-                    "repository",
+                    "gitlab.project",
                     Map.of(
                             "id",
                             row,
@@ -324,12 +322,10 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                             providerId,
                             "native_id",
                             7L,
-                            "name",
-                            "source",
-                            "name_with_owner",
+                            "path_with_namespace",
                             "team/source"));
             seed.insert(
-                    "repository_to_monitor",
+                    "gitlab.connected_project",
                     Map.of(
                             "id",
                             row,
@@ -341,10 +337,12 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                             source.getId(),
                             "provider_id",
                             providerId,
+                            "path_with_namespace",
+                            "team/source",
                             "generated_paths",
                             "[]"));
             seed.insert(
-                    "issue",
+                    "gitlab.issue",
                     Map.of(
                             "id",
                             row,
@@ -352,16 +350,14 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                             providerId,
                             "native_id",
                             8L,
-                            "repository_id",
+                            "project_id",
                             row,
                             "author_id",
                             author.getId(),
-                            "issue_type",
-                            "ISSUE",
-                            "number",
-                            12L,
+                            "iid",
+                            12,
                             "state",
-                            "OPEN"));
+                            "opened"));
             providerIds.add(providerId);
             issueIds.add(row);
         }

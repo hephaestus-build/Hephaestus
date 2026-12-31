@@ -342,7 +342,8 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
                     installation);
             monitors.saveAndFlush(connectedRepository(added, login + "/app", installation));
         }
-        jdbc.execute("ANALYZE provider_event, workspace, connection, repository_to_monitor");
+        jdbc.execute(
+                "ANALYZE provider_event, workspace, connection, github.connected_repository, gitlab.connected_project");
 
         var starts = new AtomicInteger();
         var quiet = new ConcurrentHashMap<String, SlowHandler.Start>();

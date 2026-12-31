@@ -58,8 +58,8 @@ class PracticeV1RetentionDatabaseTest {
                 .containsExactly("0|0|0|0|0|0");
         assertThat(PracticeMigrationFixture.column(
                         database,
-                        "SELECT (SELECT count(*) FROM issue WHERE id=992109)::text || '|' || (SELECT count(*)"
-                                + " FROM repository WHERE id=992108) || '|' || (SELECT count(*) FROM membership"
+                        "SELECT (SELECT count(*) FROM github.pull_request WHERE id=992109)::text || '|' || (SELECT count(*)"
+                                + " FROM github.repository WHERE id=992108) || '|' || (SELECT count(*) FROM membership"
                                 + " WHERE workspace_id=992201)"))
                 .containsExactly("1|1|1");
     }

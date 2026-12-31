@@ -446,9 +446,8 @@ public class WorkspaceStatementInspector implements StatementInspector {
         return switch (column.toLowerCase(Locale.ROOT)) {
             case "provider_id" -> true;
             case "repository_id" -> name.equals("git_commit");
-            case "organization_id" ->
-                name.equals("organization_membership") || name.equals("github.organization_member");
-            case "pull_request_id" -> name.equals("commit_pull_request") || name.equals("github.pull_request_commit");
+            case "organization_id" -> name.equals("github.organization_member");
+            case "pull_request_id" -> name.equals("github.pull_request_commit");
             default -> false;
         };
     }

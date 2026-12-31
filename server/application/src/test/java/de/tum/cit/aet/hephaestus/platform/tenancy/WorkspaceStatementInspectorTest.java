@@ -68,7 +68,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         WorkspaceStatementInspector inspector = newInspector();
 
         try (TenancyBypass.Scope ignored = TenancyBypass.open("test")) {
-            inspector.inspect("SELECT * FROM pull_request");
+            inspector.inspect("SELECT * FROM github.pull_request");
         }
         assertThat(reported).isEmpty();
         verifyNoInteractions(scopedTables);
@@ -157,7 +157,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void predicateMatchShortCircuitsParser() {
         WorkspaceStatementInspector inspector = newInspector();
-        inspector.inspect("SELECT * FROM pull_request WHERE workspace_id = ?");
+        inspector.inspect("SELECT * FROM github.pull_request WHERE workspace_id = ?");
         assertThat(reported).isEmpty();
         verifyNoInteractions(scopedTables);
     }
@@ -165,7 +165,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void inPredicateMatchShortCircuits() {
         WorkspaceStatementInspector inspector = newInspector();
-        inspector.inspect("SELECT * FROM pull_request WHERE workspace_id IN (?, ?)");
+        inspector.inspect("SELECT * FROM github.pull_request WHERE workspace_id IN (?, ?)");
         assertThat(reported).isEmpty();
         verifyNoInteractions(scopedTables);
     }
@@ -189,51 +189,53 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void shouldReportMirrorReadWhenTheWorkspaceIsOnlyExcluded() {
         assertMirrorViolation(
-                "SELECT r.id FROM repository r JOIN repository_to_monitor m"
+                "SELECT r.id FROM github.repository r JOIN github.connected_repository m"
                         + " ON m.name_with_owner = r.name_with_owner AND m.workspace_id <> ?",
-                "repository");
+                "github.repository");
     }
 
     @Test
     void shouldReportMirrorReadWhenTheBoundWorkspaceSitsUnderNotExists() {
         assertMirrorViolation(
-                "SELECT i.id FROM issue i WHERE NOT EXISTS (SELECT 1 FROM item it WHERE it.workspace_id = ? AND it.id = i.id)",
-                "issue");
+                "SELECT i.id FROM github.issue i WHERE NOT EXISTS (SELECT 1 FROM item it WHERE it.workspace_id = ? AND it.id = i.id)",
+                "github.issue");
     }
 
     @Test
     void shouldReportMirrorReadWhenTheWorkspaceIsOnlyInAComment() {
         assertMirrorViolation(
-                "SELECT r.id FROM repository r /* workspace_id = ? */ WHERE r.name_with_owner = ?", "repository");
+                "SELECT r.id FROM github.repository r /* workspace_id = ? */ WHERE r.name_with_owner = ?",
+                "github.repository");
     }
 
     @Test
     void shouldReportMirrorReadWhenTheWorkspaceIsOnlyInAStringLiteral() {
         assertMirrorViolation(
-                "SELECT r.id FROM repository r WHERE r.name_with_owner <> 'workspace_id = ?'", "repository");
+                "SELECT r.id FROM github.repository r WHERE r.name_with_owner <> 'workspace_id = ?'",
+                "github.repository");
     }
 
     @Test
     void shouldReportMirrorReadWhenWorkspaceColumnsAreOnlyJoined() {
         assertMirrorViolation(
-                "SELECT COUNT(*) FROM repository_to_monitor rtm JOIN repository r ON r.name_with_owner = rtm.name_with_owner"
+                "SELECT COUNT(*) FROM github.connected_repository rtm JOIN github.repository r ON r.name_with_owner = rtm.name_with_owner"
                         + " JOIN connection c ON c.workspace_id = rtm.workspace_id WHERE r.id = ?",
-                "repository");
+                "github.repository");
     }
 
     @Test
     void shouldAcceptMirrorReadWhenTheMonitoredScopeBindsTheWorkspace() {
         WorkspaceStatementInspector inspector = newInspector();
         for (String sql : List.of(
-                "SELECT r.id FROM repository r JOIN repository_to_monitor rtm ON rtm.name_with_owner = r.name_with_owner"
+                "SELECT r.id FROM github.repository r JOIN github.connected_repository rtm ON rtm.name_with_owner = r.name_with_owner"
                         + " WHERE rtm.workspace_id = ?",
-                "SELECT i.id FROM issue i WHERE EXISTS (SELECT 1 FROM repository_to_monitor rtm WHERE rtm.workspace_id=?"
+                "SELECT i.id FROM github.issue i WHERE EXISTS (SELECT 1 FROM github.connected_repository rtm WHERE rtm.workspace_id=?"
                         + " AND rtm.native_id = i.repository_id)",
-                "SELECT r.id FROM repository r WHERE r.id IN (SELECT 1 FROM repository_to_monitor m"
+                "SELECT r.id FROM github.repository r WHERE r.id IN (SELECT 1 FROM github.connected_repository m"
                         + " WHERE m.workspace_id IN (?, ?))",
-                "SELECT r.id FROM repository r JOIN repository_to_monitor m ON m.workspace_id = ANY(?)",
-                "SELECT r.id FROM repository r JOIN repository_to_monitor m ON m.workspace_id = CAST(? AS bigint)",
-                "SELECT t.id FROM team t JOIN workspace w ON w.organization_id = t.organization_id"
+                "SELECT r.id FROM github.repository r JOIN github.connected_repository m ON m.workspace_id = ANY(?)",
+                "SELECT r.id FROM github.repository r JOIN github.connected_repository m ON m.workspace_id = CAST(? AS bigint)",
+                "SELECT t.id FROM github.team t JOIN workspace w ON w.organization_id = t.organization_id"
                         + " JOIN membership m ON m.workspace_id = w.id WHERE w.id = ?")) {
             inspector.inspect(sql);
         }
@@ -243,30 +245,34 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void shouldReportMirrorReadWhenTheWorkspaceRowIsOnlyExcluded() {
         assertMirrorViolation(
-                "SELECT t.id FROM team t JOIN workspace w ON w.organization_id = t.organization_id"
+                "SELECT t.id FROM github.team t JOIN workspace w ON w.organization_id = t.organization_id"
                         + " JOIN membership m ON m.workspace_id = w.id WHERE NOT w.id = ?",
-                "team");
+                "github.team");
     }
 
     @Test
     void shouldRejectAnUnmappedMirrorReadKey() {
-        when(scopedTables.isScoped("issue")).thenReturn(true);
-        assertMirrorViolation("select i.id from issue i where i.author_id=?", "issue");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"delete from issue where author_id=?", "update issue set title=? where repository_id=?"})
-    void shouldRejectAMirrorWriteByAnUnmappedKey(String sql) {
-        when(scopedTables.isScoped("issue")).thenReturn(true);
-        assertMirrorViolation(sql, "issue");
+        when(scopedTables.isScoped("github.issue")).thenReturn(true);
+        assertMirrorViolation("select i.id from github.issue i where i.author_id=?", "github.issue");
     }
 
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "select i.id from issue i where i.provider_id=? and i.native_id=?",
-                "select m.user_id from organization_membership m where m.organization_id=?",
-                "select cp.commit_id from commit_pull_request cp where cp.pull_request_id=?"
+                "delete from github.issue where author_id=?",
+                "update github.issue set title=? where repository_id=?"
+            })
+    void shouldRejectAMirrorWriteByAnUnmappedKey(String sql) {
+        when(scopedTables.isScoped("github.issue")).thenReturn(true);
+        assertMirrorViolation(sql, "github.issue");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "select i.id from github.issue i where i.provider_id=? and i.native_id=?",
+                "select m.user_id from github.organization_member m where m.organization_id=?",
+                "select cp.commit_id from github.pull_request_commit cp where cp.pull_request_id=?"
             })
     void shouldAcceptMirrorReadsByTheirSyncScope(String sql) {
         lenient().when(scopedTables.isScoped(anyString())).thenReturn(true);
@@ -277,7 +283,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void shouldAcceptMirrorPrimaryKeyLoad() {
         WorkspaceStatementInspector inspector = newInspector();
-        inspector.inspect("SELECT r1_0.id, r1_0.name_with_owner FROM repository r1_0 WHERE r1_0.id = ?");
+        inspector.inspect("SELECT r1_0.id, r1_0.name_with_owner FROM github.repository r1_0 WHERE r1_0.id = ?");
         assertThat(reported).isEmpty();
     }
 
@@ -299,28 +305,28 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void shouldAcceptALoadByAListOfBoundKeys() {
         WorkspaceStatementInspector inspector = newInspector();
-        inspector.inspect("select r1_0.id,r1_0.name_with_owner from repository r1_0 where r1_0.id in (?,?)");
-        inspector.inspect("select r1_0.id from repository r1_0 where r1_0.id in ( ? )");
+        inspector.inspect("select r1_0.id,r1_0.name_with_owner from github.repository r1_0 where r1_0.id in (?,?)");
+        inspector.inspect("select r1_0.id from github.repository r1_0 where r1_0.id in ( ? )");
         assertThat(reported).isEmpty();
     }
 
     @Test
     void shouldReportALoadOutsideAListOfBoundKeys() {
         WorkspaceStatementInspector inspector = newInspector();
-        when(scopedTables.isScoped("repository")).thenReturn(true);
+        when(scopedTables.isScoped("github.repository")).thenReturn(true);
         List<String> statements = List.of(
-                "select r1_0.id from repository r1_0 where r1_0.id not in (?,?)",
-                "select r1_0.id from repository r1_0 where r1_0.id in (?, 1)",
-                "select r1_0.id from repository r1_0 where r1_0.id in (?,?) or r1_0.is_private=?",
-                "select r1_0.id from repository r1_0 where r1_0.id in (select m.repository_id from team_repository m)",
-                "select r1_0.id from repository r1_0 where r1_0.id in ()",
-                "select r1_0.id from repository r1_0 where r1_0.id in (1, 2)");
+                "select r1_0.id from github.repository r1_0 where r1_0.id not in (?,?)",
+                "select r1_0.id from github.repository r1_0 where r1_0.id in (?, 1)",
+                "select r1_0.id from github.repository r1_0 where r1_0.id in (?,?) or r1_0.is_private=?",
+                "select r1_0.id from github.repository r1_0 where r1_0.id in (select m.repository_id from team_repository m)",
+                "select r1_0.id from github.repository r1_0 where r1_0.id in ()",
+                "select r1_0.id from github.repository r1_0 where r1_0.id in (1, 2)");
         for (String sql : statements) {
             inspector.inspect(sql);
         }
         assertThat(reported)
                 .containsExactlyElementsOf(statements.stream()
-                        .map(sql -> new Report(sql, Set.of("repository")))
+                        .map(sql -> new Report(sql, Set.of("github.repository")))
                         .toList());
     }
 
@@ -431,9 +437,10 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void unguardedScopedTableIsReported() {
         WorkspaceStatementInspector inspector = newInspector();
-        when(scopedTables.isScoped("pull_request")).thenReturn(true);
-        inspector.inspect("SELECT * FROM pull_request");
-        assertThat(reported).containsExactly(new Report("SELECT * FROM pull_request", Set.of("pull_request")));
+        when(scopedTables.isScoped("github.pull_request")).thenReturn(true);
+        inspector.inspect("SELECT * FROM github.pull_request");
+        assertThat(reported)
+                .containsExactly(new Report("SELECT * FROM github.pull_request", Set.of("github.pull_request")));
     }
 
     @Test
@@ -492,9 +499,9 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void thePublicSchemaIsLeftOutOfATableName() {
         WorkspaceStatementInspector inspector = newInspector();
-        when(scopedTables.isScoped("pull_request")).thenReturn(true);
-        inspector.inspect("SELECT * FROM public.pull_request");
-        assertThat(reported).containsExactly(new Report("SELECT * FROM public.pull_request", Set.of("pull_request")));
+        when(scopedTables.isScoped("feedback")).thenReturn(true);
+        inspector.inspect("SELECT * FROM public.feedback");
+        assertThat(reported).containsExactly(new Report("SELECT * FROM public.feedback", Set.of("feedback")));
     }
 
     @Test
@@ -636,7 +643,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // WHERE alias.id = ?. Safe because the caller already had the surrogate PK.
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select r1_0.id,r1_0.archived,r1_0.created_at,r1_0.html_url,r1_0.name "
-                + "from repository r1_0 where r1_0.id=?");
+                + "from github.repository r1_0 where r1_0.id=?");
         assertThat(reported).isEmpty();
     }
 
@@ -645,7 +652,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // Eager @ManyToOne fetches add LEFT JOINs but the WHERE is still <alias>.id = ?.
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select r1_0.id,o1_0.id,o1_0.login "
-                + "from repository r1_0 "
+                + "from github.repository r1_0 "
                 + "left join organization o1_0 on r1_0.organization_id=o1_0.id "
                 + "where r1_0.id=?");
         assertThat(reported).isEmpty();
@@ -655,11 +662,12 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void selectWithoutPkPredicateStillEnforced() {
         // Don't let PK-only allowance leak into broader SELECT patterns.
         WorkspaceStatementInspector inspector = newInspector();
-        when(scopedTables.isScoped("pull_request")).thenReturn(true);
-        inspector.inspect("select pr1_0.id from pull_request pr1_0 where pr1_0.state=?");
+        when(scopedTables.isScoped("github.pull_request")).thenReturn(true);
+        inspector.inspect("select pr1_0.id from github.pull_request pr1_0 where pr1_0.state=?");
         assertThat(reported)
                 .containsExactly(new Report(
-                        "select pr1_0.id from pull_request pr1_0 where pr1_0.state=?", Set.of("pull_request")));
+                        "select pr1_0.id from github.pull_request pr1_0 where pr1_0.state=?",
+                        Set.of("github.pull_request")));
     }
 
     @Test
@@ -671,7 +679,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select i1_0.label_id,i1_1.id,i1_1.body,i1_1.title "
                 + "from issue_label i1_0 "
-                + "join issue i1_1 on i1_0.issue_id=i1_1.id "
+                + "join github.issue i1_1 on i1_0.issue_id=i1_1.id "
                 + "where i1_0.label_id=?");
         verify(scopedTables).isSingleKeyColumn("issue_label", "label_id", false);
         assertThat(reported).isEmpty();
@@ -859,7 +867,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // alias.<discriminator> = '<subtype>'. The PK predicate still pins the result set.
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select pr1_0.id,pr1_0.body,pr1_0.title "
-                + "from issue pr1_0 "
+                + "from github.issue pr1_0 "
                 + "where pr1_0.id=? and pr1_0.issue_type='PullRequest'");
         assertThat(reported).isEmpty();
     }
@@ -873,20 +881,22 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         WorkspaceStatementInspector inspector = newInspector();
         // Without this the table is unscoped, the standard check passes it anyway, and the
         // assertion below holds even if the rule under test never fires.
-        when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
-        when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of("repository_id", "user_id"));
+        when(scopedTables.isScoped("github.repository_collaborator")).thenReturn(true);
+        when(scopedTables.primaryKeyColumns("github.repository_collaborator"))
+                .thenReturn(Set.of("repository_id", "user_id"));
         inspector.inspect(
-                "update repository_collaborator set permission=? where repository_id=? and" + " \"user_id\"=?");
-        inspector.inspect("delete from repository_collaborator where repository_id=? and user_id=?");
+                "update github.repository_collaborator set permission=? where repository_id=? and" + " \"user_id\"=?");
+        inspector.inspect("delete from github.repository_collaborator where repository_id=? and user_id=?");
         assertThat(reported).isEmpty();
     }
 
     @Test
     void compositeKeyAllowanceToleratesTheOptimisticLock() {
         WorkspaceStatementInspector inspector = newInspector();
-        when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
-        when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of("repository_id", "user_id"));
-        inspector.inspect("update repository_collaborator set permission=? where repository_id=? and"
+        when(scopedTables.isScoped("github.repository_collaborator")).thenReturn(true);
+        when(scopedTables.primaryKeyColumns("github.repository_collaborator"))
+                .thenReturn(Set.of("repository_id", "user_id"));
+        inspector.inspect("update github.repository_collaborator set permission=? where repository_id=? and"
                 + " user_id=? and version=?");
         assertThat(reported).isEmpty();
     }
@@ -896,17 +906,18 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // Fewer columns than the key reaches more than one row; more columns is a hand-written
         // query the standard check must still see.
         WorkspaceStatementInspector inspector = newInspector();
-        when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
-        when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of("repository_id", "user_id"));
+        when(scopedTables.isScoped("github.repository_collaborator")).thenReturn(true);
+        when(scopedTables.primaryKeyColumns("github.repository_collaborator"))
+                .thenReturn(Set.of("repository_id", "user_id"));
         for (String sql : List.of(
-                "update repository_collaborator set permission=? where repository_id=? and" + " permission=?",
-                "delete from repository_collaborator where repository_id=? and user_id=?" + " and permission=?",
-                "delete from repository_collaborator where repository_id=? or user_id=?",
-                "delete from repository_collaborator where repository_id=? and" + " repository_id=?",
-                "delete from repository_collaborator where repository_id=? and user_id in"
+                "update github.repository_collaborator set permission=? where repository_id=? and" + " permission=?",
+                "delete from github.repository_collaborator where repository_id=? and user_id=?" + " and permission=?",
+                "delete from github.repository_collaborator where repository_id=? or user_id=?",
+                "delete from github.repository_collaborator where repository_id=? and" + " repository_id=?",
+                "delete from github.repository_collaborator where repository_id=? and user_id in"
                         + " (select id from \"user\")")) {
             inspector.inspect(sql);
-            assertThat(reported).last().isEqualTo(new Report(sql, Set.of("repository_collaborator")));
+            assertThat(reported).last().isEqualTo(new Report(sql, Set.of("github.repository_collaborator")));
         }
     }
 
@@ -914,11 +925,11 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void aTableTheMetamodelDoesNotKnowFailsClosed() {
         // Before ApplicationReady the key map is empty. Unsure must mean reported, not allowed.
         WorkspaceStatementInspector inspector = newInspector();
-        when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
-        when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of());
-        String sql = "update repository_collaborator set permission=? where repository_id=? and" + " user_id=?";
+        when(scopedTables.isScoped("github.repository_collaborator")).thenReturn(true);
+        when(scopedTables.primaryKeyColumns("github.repository_collaborator")).thenReturn(Set.of());
+        String sql = "update github.repository_collaborator set permission=? where repository_id=? and" + " user_id=?";
         inspector.inspect(sql);
-        assertThat(reported).containsExactly(new Report(sql, Set.of("repository_collaborator")));
+        assertThat(reported).containsExactly(new Report(sql, Set.of("github.repository_collaborator")));
     }
 
     @Test
@@ -937,15 +948,16 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // PostgreSQL reads the second line as a comment and updates every row, so the statement the
         // database runs has no WHERE at all.
         WorkspaceStatementInspector inspector = newInspector();
-        when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
-        when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of("repository_id", "user_id"));
+        when(scopedTables.isScoped("github.repository_collaborator")).thenReturn(true);
+        when(scopedTables.primaryKeyColumns("github.repository_collaborator"))
+                .thenReturn(Set.of("repository_id", "user_id"));
         for (String sql : List.of(
-                "update repository_collaborator set permission=?\n" + "-- where repository_id=? and user_id=?",
-                "update repository_collaborator set permission=? /* */ where" + " repository_id=? and user_id=?",
-                "update repository_collaborator set permission=? where repository_id=? and"
+                "update github.repository_collaborator set permission=?\n" + "-- where repository_id=? and user_id=?",
+                "update github.repository_collaborator set permission=? /* */ where" + " repository_id=? and user_id=?",
+                "update github.repository_collaborator set permission=? where repository_id=? and"
                         + " user_id=? -- and more")) {
             inspector.inspect(sql);
-            assertThat(reported).last().isEqualTo(new Report(sql, Set.of("repository_collaborator")));
+            assertThat(reported).last().isEqualTo(new Report(sql, Set.of("github.repository_collaborator")));
         }
     }
 
@@ -953,12 +965,13 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void aKeyedTargetDoesNotExemptWhatItsAssignmentReads() {
         // One row changes, but the value written is read from every workspace's rows.
         WorkspaceStatementInspector inspector = newInspector();
-        when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
-        when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of("repository_id", "user_id"));
-        String sql = "update repository_collaborator set permission=(select max(permission) from "
+        when(scopedTables.isScoped("github.repository_collaborator")).thenReturn(true);
+        when(scopedTables.primaryKeyColumns("github.repository_collaborator"))
+                .thenReturn(Set.of("repository_id", "user_id"));
+        String sql = "update github.repository_collaborator set permission=(select max(permission) from "
                 + "repository_collaborator) where repository_id=? and user_id=?";
         inspector.inspect(sql);
-        assertThat(reported).containsExactly(new Report(sql, Set.of("repository_collaborator")));
+        assertThat(reported).containsExactly(new Report(sql, Set.of("github.repository_collaborator")));
     }
 
     @Test
@@ -966,34 +979,35 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // PostgreSQL spells a read more than one way. `TABLE t` is a SELECT equivalent, so a
         // keyword blacklist cannot decide this; only "every assignment is a bound parameter" can.
         WorkspaceStatementInspector inspector = newInspector();
-        when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
-        when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of("repository_id", "user_id"));
+        when(scopedTables.isScoped("github.repository_collaborator")).thenReturn(true);
+        when(scopedTables.primaryKeyColumns("github.repository_collaborator"))
+                .thenReturn(Set.of("repository_id", "user_id"));
         for (String sql : List.of(
-                "update repository_collaborator set permission=case when exists (table"
+                "update github.repository_collaborator set permission=case when exists (table"
                         + " repository_collaborator offset 1) then ? else ? end where"
                         + " repository_id=? and user_id=?",
-                "update repository_collaborator set permission=(select max(permission) from"
+                "update github.repository_collaborator set permission=(select max(permission) from"
                         + " repository_collaborator) where repository_id=? and user_id=?",
-                "update repository_collaborator set permission=coalesce(permission,?) where"
+                "update github.repository_collaborator set permission=coalesce(permission,?) where"
                         + " repository_id=? and user_id=?")) {
             inspector.inspect(sql);
-            assertThat(reported).last().isEqualTo(new Report(sql, Set.of("repository_collaborator")));
+            assertThat(reported).last().isEqualTo(new Report(sql, Set.of("github.repository_collaborator")));
         }
     }
 
     @Test
     void theSingleKeyFormIsHeldToTheSameRules() {
         WorkspaceStatementInspector inspector = newInspector();
-        when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
+        when(scopedTables.isScoped("github.repository_collaborator")).thenReturn(true);
         for (String sql : List.of(
-                "update repository_collaborator set permission=?\n-- where repository_id=?",
-                "update repository_collaborator set permission=(select max(permission) from"
+                "update github.repository_collaborator set permission=?\n-- where repository_id=?",
+                "update github.repository_collaborator set permission=(select max(permission) from"
                         + " repository_collaborator) where repository_id=?",
-                "update repository_collaborator set permission=case when exists (table"
+                "update github.repository_collaborator set permission=case when exists (table"
                         + " repository_collaborator) then ? else ? end where"
                         + " repository_id=?")) {
             inspector.inspect(sql);
-            assertThat(reported).last().isEqualTo(new Report(sql, Set.of("repository_collaborator")));
+            assertThat(reported).last().isEqualTo(new Report(sql, Set.of("github.repository_collaborator")));
         }
     }
 
@@ -1002,10 +1016,12 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // The bound keeps a reluctant match over pathological whitespace from costing more than the
         // check it would have skipped. Declining is safe: the standard check still reports.
         WorkspaceStatementInspector inspector = newInspector();
-        when(scopedTables.isScoped("repository_collaborator")).thenReturn(true);
-        when(scopedTables.primaryKeyColumns("repository_collaborator")).thenReturn(Set.of("repository_id", "user_id"));
-        String sql = "delete from repository_collaborator where repository_id" + " ".repeat(9000) + "=? and user_id=?";
+        when(scopedTables.isScoped("github.repository_collaborator")).thenReturn(true);
+        when(scopedTables.primaryKeyColumns("github.repository_collaborator"))
+                .thenReturn(Set.of("repository_id", "user_id"));
+        String sql = "delete from github.repository_collaborator where repository_id" + " ".repeat(9000)
+                + "=? and user_id=?";
         inspector.inspect(sql);
-        assertThat(reported).containsExactly(new Report(sql, Set.of("repository_collaborator")));
+        assertThat(reported).containsExactly(new Report(sql, Set.of("github.repository_collaborator")));
     }
 }
