@@ -327,6 +327,40 @@ const count = async (n: number, conversation = side) =>
 	assert.match(again, /What does it say\?[^\n]*\(about item:46\)/u);
 	assert.match(looked.at(-1)?.[0] ?? "", /"about":\{"item":"46"\}/u);
 	assert.equal(again.includes(heading), false);
+
+	// The Mentor reads the observations of its person. An answer links only to one that this person may read.
+	const given: string[][] = [];
+	const steps = [
+		{ name: "results", arguments: { request: '{"op":"list"}' } },
+		{ name: "results", arguments: { request: '{"op":"one","id":"r1"}' } },
+		{
+			name: "reply",
+			arguments: { text: "It hides an error.", links: [{ id: "r9", text: "The retry" }] },
+		},
+		{
+			name: "reply",
+			arguments: { text: "It hides an error.", links: [{ id: "r1", text: "The retry" }] },
+		},
+	];
+	world.script = (model, owner) => {
+		if (model.asked !== "What did you see?") {
+			return script(model, owner);
+		}
+		given.push(model.results);
+		return steps[model.results.length] ?? script(model, owner);
+	};
+	await accepted(askAbout("What did you see?", {}));
+	await count(14, rest);
+	world.script = script;
+	const [listed, one, refusedLink] = given.at(-1) ?? [];
+	assert.match(listed ?? "", /r1: .*NOT_MET/u);
+	assert.match(one ?? "", /Evidence: catch/u);
+	assert.match(refusedLink ?? "", /Not sent\. No observation has the id r9/u);
+	const linked = z
+		.object({ content: z.array(z.object({ text: z.string(), links: z.array(z.unknown()) })) })
+		.parse(await timeline("page", { conversation: rest }))
+		.content.find((row) => row.text === "It hides an error.");
+	assert.deepEqual(linked?.links, [{ kind: "RESULT", id: "r1", text: "The retry" }]);
 }
 console.log("ok the web app");
 
@@ -472,6 +506,10 @@ console.log("ok a direct message, a closed history and erasure");
 			{ name: "look", arguments: { about: "item:pr1" } },
 			{ name: "note", arguments: { text: "A copy", about: [], sources: [] } },
 			{ name: "profile", arguments: { change: "{}" } },
+			{
+				name: "reply",
+				arguments: { text: "You said: In the tool", links: [{ id: "r1", text: "The retry" }] },
+			},
 		],
 	};
 	const told: string[][] = [];
@@ -487,11 +525,17 @@ console.log("ok a direct message, a closed history and erasure");
 	const before = world.prompts.length;
 	await accepted(write("ts-6", "In the tool", { surface }));
 	await replies(2);
+	// A link shows in the app only, so the answer in the tool keeps none.
+	const sent = z
+		.object({ content: z.array(z.object({ text: z.string(), links: z.array(z.unknown()) })) })
+		.parse(await world.inspect(noor, { op: "timeline", section: "page" }, "6"))
+		.content.find((row) => row.text === "You said: In the tool");
+	assert.deepEqual(sent?.links, []);
 	const direct = world.prompts.slice(before).map(({ raw }) => raw);
 	assert.equal(direct.length, 6);
 	for (const raw of direct) {
 		assert.match(raw, /"name":"practices","description"/u);
-		assert.doesNotMatch(raw, /"name":"(?:look|note|profile|take|read)","description"/u);
+		assert.doesNotMatch(raw, /"name":"(?:look|note|profile|take|read|results)","description"/u);
 		assert.doesNotMatch(raw, /In the app|the audit|Goal of|payments work|Ask one question/u);
 	}
 	const [found, practices, ...refusals] = told.at(-1) ?? [];
@@ -568,6 +612,32 @@ console.log("ok a direct message knows only what was said there");
 	assert.match(world.prompts.at(-1)?.raw ?? "", /See my file\\n\\nThe message had a file\./u);
 	await accepted(write("app-2", "And after that?"));
 	await answered(6);
+	// A message was deleted in the tool, and nobody can say who wrote it. Each Mentor hears it.
+	await accepted(write("ts-0", "Deleted by nobody", { surface }));
+	await answered(8);
+	const unsaid = async (to: typeof lena, person?: string) =>
+		world.post(
+			to,
+			"event",
+			"unsaid",
+			{
+				to,
+				at,
+				cause: { source: "event", id: "unsaid", at },
+				body: { kind: "unsaid", surface, nativeId: "ts-0" },
+			},
+			person,
+		);
+	assert.deepEqual(await unsaid(lena, "9"), denied);
+	const others = await world.answers("6");
+	await accepted(unsaid(world.mentor("6")));
+	assert.deepEqual(await world.answers("6"), others);
+	const unsent = await unsaid(lena);
+	assert.ok(unsent.ok);
+	assert.deepEqual(await unsaid(lena), unsent);
+	const left = await texts();
+	assert.deepEqual(left.slice(6), [""]);
+	assert.ok(!world.stored().includes("Deleted by nobody"));
 	const end = "2026-01-02T00:00:00Z";
 	const forget = async (person?: string) =>
 		world.post(

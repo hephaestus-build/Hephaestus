@@ -20,26 +20,26 @@ public final class RepositoryPracticeRemovalCounts implements CustomTaskChange {
             throw new CustomChangeException("Counting repository and file practices requires a JDBC connection.");
         try (var statement = connection.getUnderlyingConnection().prepareStatement("""
                     SELECT count(*) FILTER (WHERE p.catalog_slug IS NULL) AS written,
-                           count(*) FILTER (WHERE p.catalog_slug IS NOT NULL AND p.catalog_base -> 'definition' IS DISTINCT FROM v.definition) AS changed,
-                           count(*) FILTER (WHERE p.catalog_slug IS NOT NULL AND p.catalog_base -> 'definition' IS NOT DISTINCT FROM v.definition) AS unchanged
+                           count(*) FILTER (WHERE p.catalog_slug IS NOT NULL AND p.catalog_base -> 'definition' IS DISTINCT FROM v.definition) AS different,
+                           count(*) FILTER (WHERE p.catalog_slug IS NOT NULL AND p.catalog_base -> 'definition' IS NOT DISTINCT FROM v.definition) AS same
                     FROM public.practice p LEFT JOIN public.practice_version v ON v.id = p.current_version_id
                     WHERE p.kind IN ('scm.repository', 'scm.file')
                     """);
                 var counts = statement.executeQuery()) {
             counts.next();
             long written = counts.getLong("written");
-            long changed = counts.getLong("changed");
-            long unchanged = counts.getLong("unchanged");
-            long total = written + changed + unchanged;
+            long different = counts.getLong("different");
+            long same = counts.getLong("same");
+            long total = written + different + same;
             if (total > 0) {
                 log.warn(
                         "The upgrade deletes the practices that review only repositories or files: {}."
-                                + " Written by an admin: {}. From the catalog and changed later: {}."
-                                + " From the catalog and unchanged: {}.",
+                                + " Written by an admin: {}. From the catalog and different from it: {}."
+                                + " From the catalog and the same: {}.",
                         total,
                         written,
-                        changed,
-                        unchanged);
+                        different,
+                        same);
             }
         } catch (SQLException failure) {
             throw new CustomChangeException("Could not count the repository and file practices.", failure);

@@ -14,7 +14,6 @@ import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.actions.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
-import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.CheckResult;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.Kind;
@@ -22,18 +21,15 @@ import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackSendException;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -85,8 +81,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         var slack = beans.getBeanProvider(SlackMessageService.class);
         var content = new SlackMessageContent(
-                mock(AgentActions.class),
-                mock(FeedbackCopyLocations.class),
+                mock(SlackNoticeContent.class),
                 slack,
                 replies,
                 messages,
@@ -96,8 +91,6 @@ class SlackRestoreCheckTest extends BaseUnitTest {
                 mock(Workspaces.class),
                 EgressGuards.of(() -> true, () -> false),
                 mock(SlackReplyRemoval.class),
-                beans.getBeanProvider(SlackOnboardingService.class),
-                mock(MessageTeams.class),
                 mock(SlackChannelActivation.class));
         posts = content.adapter(SlackMessageAdapter.POST);
         notices = content.adapter(SlackMessageAdapter.NOTICE);

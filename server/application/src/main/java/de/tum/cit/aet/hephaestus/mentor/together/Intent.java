@@ -7,12 +7,18 @@ import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
-/** A saved send as its sender reads it. */
+/**
+ * A saved send as its sender reads it.
+ *
+ * @param parts for each covered entry the parts of the text that tell it: {@code summary}, or {@code n0}, {@code n1}
+ *     for the notes in their order
+ */
 public record Intent(
         String key,
         String by,
         Kind kind,
         List<EntryKey> covers,
+        List<List<String>> parts,
         List<String> dependsOn,
         long seen,
         State state,

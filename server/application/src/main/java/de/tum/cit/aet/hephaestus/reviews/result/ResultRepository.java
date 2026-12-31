@@ -314,6 +314,22 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     List<Result> findOfBoardReview(
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
 
+    /**
+     * The latest review of the board whose feedback the mentor writes and that recorded its first result before
+     * {@code reviewId} did. A review without such feedback in between is skipped.
+     */
+    @Query(value = """
+        SELECT v.id FROM review c
+          JOIN review v ON v.workspace_id = c.workspace_id AND v.item_id = c.item_id AND v.id <> c.id
+        WHERE c.workspace_id = :workspaceId AND c.item_id = :itemId AND c.id = :reviewId AND c.sealed_at IS NOT NULL
+          AND v.audience = 'BOARD' AND v.feedback_producer = 'BOARD' AND v.kind = 'ITEM'
+          AND v.sealed_at < c.sealed_at
+        ORDER BY v.sealed_at DESC, v.id DESC
+        LIMIT 1
+        """, nativeQuery = true)
+    Optional<UUID> findPreviousBoardReview(
+            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
+
     String MARKED_INCORRECT = "EXISTS (SELECT 1 FROM result_mark m WHERE m.workspace_id = r.workspace_id"
             + " AND m.result_id = r.id AND m.kind = 'INCORRECT' AND m.removed_at IS NULL)";
 

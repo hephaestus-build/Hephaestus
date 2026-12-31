@@ -8,10 +8,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +39,23 @@ class Together implements TogetherCalls {
     private static final String MENTOR = "mentor:";
     private static final String WORK = "work:";
 
+    private enum Operation {
+        INBOX,
+        READ,
+        LOOK,
+        PERSON,
+        REMOVED,
+        ADVISE,
+        TAKE,
+        SPOKEN,
+        SAY,
+        LEAVE,
+        QUIET
+    }
+
+    private static final Set<String> OPERATIONS =
+            Arrays.stream(Operation.values()).map(PlanJson::lower).collect(Collectors.toCollection(TreeSet::new));
+
     private final OwnerScope owners;
     private final ItemPlans plans;
     private final SessionItemReadRepository reads;
@@ -42,10 +63,16 @@ class Together implements TogetherCalls {
     private final ItemReaders readers;
     private final ReadableWork access;
     private final AssessmentPort assessments;
+    private final OnWork work;
     private final Removals removals;
     private final de.tum.cit.aet.hephaestus.accounts.people.People accounts;
     private final ObjectMapper json;
     private final ApplicationEventPublisher events;
+
+    @Override
+    public Set<String> operations() {
+        return OPERATIONS;
+    }
 
     @Override
     @Transactional
@@ -56,21 +83,21 @@ class Together implements TogetherCalls {
             throw new SecurityException("denied");
         }
         owners.keepWorkspaceJob(workspaceId);
-        return switch (op) {
-            case "inbox" -> inbox(workspaceId, own(session, request, "session"));
-            case "read" -> read(workspaceId, own(session, request, "session"), request);
-            case "look" -> look(workspaceId, own(session, request, "session"), request.required("matter"));
-            case "person" -> person(workspaceId, own(session, request, "session"), request);
-            case "removed" -> {
+        return switch (Operation.valueOf(op.toUpperCase(Locale.ROOT))) {
+            case INBOX -> inbox(workspaceId, own(session, request, "session"));
+            case READ -> read(workspaceId, own(session, request, "session"), request);
+            case LOOK -> look(workspaceId, own(session, request, "session"), request.required("matter"));
+            case PERSON -> person(workspaceId, own(session, request, "session"), request);
+            case REMOVED -> {
                 own(session, request, "session");
                 yield removed(workspaceId, request);
             }
-            case "advise" -> advise(workspaceId, own(session, request, "mentor"), request);
-            case "take" -> take(workspaceId, own(session, request, "mentor"), request);
-            case "spoken" -> spoken(workspaceId, own(session, request, "mentor"), request);
-            case "leave" -> leave(workspaceId, own(session, request, "by"), request);
-            case "quiet" -> quiet(workspaceId, own(session, request, "mentor"), request);
-            default -> throw new IllegalArgumentException("invalid");
+            case ADVISE -> advise(workspaceId, own(session, request, "mentor"), request);
+            case TAKE -> take(workspaceId, own(session, request, "mentor"), request);
+            case SPOKEN -> spoken(workspaceId, own(session, request, "mentor"), request);
+            case SAY -> say(workspaceId, own(session, request, "by"), request);
+            case LEAVE -> leave(workspaceId, own(session, request, "by"), request);
+            case QUIET -> quiet(workspaceId, own(session, request, "mentor"), request);
         };
     }
 
@@ -162,6 +189,7 @@ class Together implements TogetherCalls {
             long item = PlanJson.item(one.required("item"));
             requireOn(workspaceId, session, item);
             reads.read(workspaceId, session, item, one.required("n").asLong());
+            events.publishEvent(new SessionDecided(workspaceId, item, session, personOf(workspaceId, session)));
         }
         return PlanJson.ok();
     }
@@ -179,7 +207,8 @@ class Together implements TogetherCalls {
         Long person = personOf(workspaceId, session);
         Picture plan = plans.picture(workspaceId, itemId).seenBy(person == null ? null : People.person(person));
         ObjectNode item = picture.putObject("item");
-        PlanJson.write(item, plan, workspaceId);
+        // Only the session that writes on the work reads the words there. A Mentor gets them when it takes an entry.
+        PlanJson.write(item, plan, workspaceId, person == null ? work.view(workspaceId, itemId, plan) : null);
         return picture;
     }
 
@@ -305,13 +334,34 @@ class Together implements TogetherCalls {
             case "free" -> null;
             default -> throw new IllegalArgumentException("invalid");
         };
+        long itemId = PlanJson.item(request.required("item"));
         long n = plans.spoken(
-                workspaceId,
-                PlanJson.item(request.required("item")),
-                mentor,
-                request.required("token").asString(),
-                text);
+                workspaceId, itemId, mentor, request.required("token").asString(), text);
+        events.publishEvent(new SessionDecided(workspaceId, itemId, mentor, personOf(workspaceId, mentor)));
         return json.createObjectNode().put("n", n);
+    }
+
+    private ObjectNode say(long workspaceId, String by, JsonNode request) {
+        long itemId = PlanJson.item(request.required("item"));
+        if (!Sessions.work(itemId).equals(by)) {
+            throw new SecurityException("denied");
+        }
+        JsonNode action = request.required("action");
+        Map<String, String> inputs = new LinkedHashMap<>();
+        action.required("input")
+                .properties()
+                .forEach(input -> inputs.put(input.getKey(), input.getValue().asString()));
+        Answer<Intent> said = work.say(
+                workspaceId,
+                itemId,
+                PlanJson.send(request),
+                action.required("name").asString(),
+                inputs);
+        ObjectNode answer = PlanJson.answer(said);
+        if (said instanceof Answer.Done<Intent> done) {
+            PlanJson.intent(answer.putObject("intent"), done.value());
+        }
+        return answer;
     }
 
     private ObjectNode leave(long workspaceId, String by, JsonNode request) {

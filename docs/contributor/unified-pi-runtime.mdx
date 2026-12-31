@@ -16,10 +16,13 @@ Two kinds run on one class (`runtime/src/session/session.ts`):
 
 | Kind | Address | What it does | Its own tools |
 | --- | --- | --- | --- |
-| Mentor | `mentor:<workspace>/<account>` | Talks with one person in one workspace | `reply`, `take`, `profile` |
+| Mentor | `mentor:<workspace>/<account>` | Talks with one person in one workspace | `reply`, `results`, `take`, `profile` |
 | Work session | `work:<item>` | Decides what Hephaestus says on one item, from its results, its news and the messages about it | `person`, `act`, `leave`, `another_look` |
 
 `runtime/src/mentor/kind.ts` and `runtime/src/work/kind.ts` hold what differs between them.
+
+A session offers only the tools whose operation the server has. The server names its operations with the model (`TogetherCalls.operations`).
+A work session starts no turn while the server has no operation `say`, because it could write nothing on its item. Its news stays unread until then.
 A work session never reviews. For a question that the results do not answer, it asks for a review with `another_look`.
 
 Hephaestus speaks as one.
@@ -87,6 +90,14 @@ Each input has a key. The same key with the same input gives the first answer ag
 
 A turn that ends without a decision, or that fails, starts again. After three tries it ends as failed.
 The wakes that a failed turn took are unread again. The session reads them after a wait that grows from 30 seconds to one hour.
+
+A turn also ends as failed after 40 requests to the model, or one hour after its first request.
+The session stores the count and the start before each request.
+Thus, a new try or a stop of the process does not start them again.
+The turn stores which of the two limits ended it.
+After one hour, or if it decided on an entry of the plan, the next turn goes on after the wait.
+If it used its requests and decided nothing, the session waits for the next wake.
+
 A person can stop a turn. A stopped turn gets no more tools.
 
 ### After a stop of the process [#leases-and-retries]
@@ -97,6 +108,7 @@ While a turn is open, the alarm returns every five seconds, so the session goes 
 Each act on PostgreSQL has a key from the address, the turn, the operation and the request.
 The session stores the key and the request before the call leaves.
 If the answer is lost, the session sends the same request again before it asks the model. The server does the act once.
+If the server refuses a request, the model gets the refusal as the answer, and the session does not send the request again.
 
 A session also owes some calls, such as the end of a plan entry that a Mentor took.
 It stores each such call with its reason and repeats it until the server confirms it.
@@ -171,6 +183,16 @@ When the turn ends, the session reports which entries it told. The other entries
 
 Something from a private conversation reaches the work only in words that the person saw first.
 
+A Mentor reads the observations of its person with `results`: a list, or one observation with its evidence.
+The server gives a quote of the work only when the person can open that work in its tool now.
+
+An answer about an observation names it in `links` of `reply`, with one sentence of the Mentor.
+The session stores the id and the sentence. At each view, the server reads the observation again for the reader (`ConversationLinks`).
+The sentence shows while the reader may read the observation. The link opens the work while the reader may open it in its tool.
+
+The sentence is a part of the answer: it goes when the answer is deleted or ends by its age.
+A direct message in a tool carries no links.
+
 Earlier releases delivered feedback through `show_feedback`. A copy that was delivered keeps its answer binding and receipt.
 Feedback history and account export read the admitted words through `conversation_receipt_words`.
 When erasure deletes the answer or the old tool result, those readers no longer have its words.
@@ -190,6 +212,9 @@ Slack receives no text while a turn runs.
 To stop a turn that was asked in Slack, use the app.
 
 An edit or a deletion in Slack reaches the session. A deletion does so also after the person left the workspace.
+If nobody can say who wrote the deleted message, `ToolDisconnects.forgetMessage` sends each Mentor of the workspace the input `unsaid` with the place of the message.
+Only the session that has a message at that place changes.
+A message whose words expired keeps its row and its place, so a later deletion or disconnect still removes the answers that rest on it.
 
 ### Slack disconnect
 
@@ -197,6 +222,7 @@ After a disconnect, `ToolDisconnects` sends each Mentor of the workspace the inp
 The session erases each message that came over this connection up to that time, and what rests on it.
 A message that arrives later but was written before that time is refused.
 A new connection to the same tool starts with no history.
+A restore can repeat the input with the recorded time.
 
 ### What a tool showed [#copies]
 

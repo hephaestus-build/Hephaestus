@@ -44,7 +44,7 @@ export async function run(args: string[]) {
 		if (conversations) {
 			const transfer = async () => {
 				if (await dropped(client)) {
-					return { owners: 0, records: 0 };
+					return { owners: 0, records: 0, slackQuestionsWithoutPlace: 0 };
 				}
 				const moved = await transaction(
 					client,

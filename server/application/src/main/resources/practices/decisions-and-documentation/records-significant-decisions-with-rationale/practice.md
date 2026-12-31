@@ -46,9 +46,9 @@ This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when the change i
 
 ## Sources
 1. The diff: the changed lines, added or removed, that establish significance, and any ADR or design document the same change adds or edits. Code establishes what was decided, not why. An ADR or design document can record the rationale in the same change. Read its prose.
-2. The title (`context/metadata.json`) and the WHOLE description (`context/description.md`): every paragraph, bullet and checklist item. They establish a recorded rationale you can quote. An image: its caption and the sentence around it. An external link: nothing.
-3. The commit subjects and bodies (`context/commits.json`): a rationale stated there counts. Per-commit patches are not in your context; never claim a per-commit file mapping.
-4. A linked ADR or design document materialised as a `.md` file under `context/docs/`: read it before concluding the why is absent. Cite its file path together with the quoted or closely paraphrased rationale sentence; a bare URL is not evidence the why was recorded. When the change names a specific document that was not materialised, the rationale may be there: report a collection gap and record no result, never a claim against prose you were not shown.
+2. The title and the WHOLE description: every paragraph, bullet and checklist item. They establish a recorded rationale you can quote. An image: its caption and the sentence around it. An external link: nothing.
+3. The commit subjects and bodies: a rationale stated there counts. Per-commit patches are not in your context; never claim a per-commit file mapping.
+4. A linked ADR or design document whose text is in the sources: read it before concluding the why is absent. Cite its name or path together with the quoted or closely paraphrased rationale sentence; a bare URL is not evidence the why was recorded. When the change names a specific document that was not materialised, the rationale may be there: report a collection gap and record no result, never a claim against prose you were not shown.
 5. The checkout: what a changed symbol or mechanism means, and an in-repository ADR the change links, adds or edits. It never supplies a rationale the change did not write.
 
 ## Judge

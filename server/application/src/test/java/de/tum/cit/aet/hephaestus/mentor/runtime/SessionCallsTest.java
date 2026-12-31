@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.mentor.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentor.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +29,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -44,6 +47,7 @@ class SessionCallsTest {
     private final FeedbackPractices practices = mock(FeedbackPractices.class);
     private final Workspaces workspaces = mock(Workspaces.class);
     private final SessionModel models = mock(SessionModel.class);
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final AnotherLook looks = mock(AnotherLook.class);
     private final WorkCallbacks work = new WorkCallbacks(
             members,
@@ -55,8 +59,10 @@ class SessionCallsTest {
                     retention,
                     together,
                     practices,
-                    workspaces),
+                    workspaces,
+                    new SessionTurns(meters)),
             looks,
+            mock(OnWork.class),
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
     private ObjectNode call(String op) {
@@ -82,6 +88,30 @@ class SessionCallsTest {
         assertThatThrownBy(() -> work.invoke(WORK, "profile", json.createObjectNode()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("unsupported");
+    }
+
+    @Test
+    void shouldNameTheOperationsThatASessionCanAskFor() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        when(models.describe(any())).thenReturn(json.createObjectNode().put("id", "instance:3"));
+        when(together.operations()).thenReturn(Set.of("look"));
+        assertThat(work.invoke(WORK, "model", json.createObjectNode()))
+                .isEqualTo(json.readTree("{\"id\":\"instance:3\",\"operations\":[\"look\"]}"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"decided,WORK_TURN_DECIDED", "failed,WORK_TURN_FAILED", "limited,WORK_TURN_LIMITED"})
+    void shouldCountTheEndOfATurnAlsoForASessionThatMayNotGoOn(String end, String kind) {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
+
+        work.invoke(WORK, "ended", json.createObjectNode().put("end", end));
+
+        assertThat(meters.get("mentoring.events").tag("kind", kind).counter().count())
+                .isEqualTo(1);
+        assertThat(meters.get("mentoring.events").counters().stream()
+                        .mapToDouble(counter -> counter.count())
+                        .sum())
+                .isEqualTo(1);
     }
 
     @Test

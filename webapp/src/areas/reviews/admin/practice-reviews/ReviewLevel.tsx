@@ -50,14 +50,13 @@ import { DotSeparator } from "@/components/ui/separator";
 import { useNow } from "@/hooks/use-now";
 import { PracticeTestResult } from "@/integrations/citations/PracticeTestResult";
 import { refText } from "@/integrations/items/sentence";
-import { durationBetween, durationText } from "@/lib/dates";
+import { durationText } from "@/lib/dates";
 import { formatOptionalNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { ReviewPageWorkspace, ReviewRecordLink } from "./ReviewRecordLink";
 
-import { runReason, runState } from "@/areas/reviews/admin/workflows/run-history";
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference } from "@/integrations/items/ItemReference";
@@ -329,7 +328,9 @@ export function ReviewLevel({
 						facts={technicalFacts(workspaceSlug, review)}
 						foldKey={levelFoldKey("review", "technical")}
 					>
-						{review.audience !== "PERSONAL" && <ReviewRuns runs={review.runs} />}
+						{review.audience !== "PERSONAL" && (
+							<ReviewRuns workspaceSlug={workspaceSlug} reviewId={review.id} runs={review.runs} />
+						)}
 					</SheetTechnical>
 				</SectionStack>
 			</Body>
@@ -709,28 +710,38 @@ function firstDeliveryAfter(
 	return first;
 }
 
-/** What an operator needs to find a run, and how it ended. */
-function ReviewRuns({ runs }: { runs: readonly RunSummary[] }) {
+/**
+ * The identifier that finds each run in the logs. The page of a run has its state, its length and
+ * its reason, so each identifier is the link to that page.
+ */
+function ReviewRuns({
+	workspaceSlug,
+	reviewId,
+	runs,
+}: {
+	workspaceSlug: string;
+	reviewId: string;
+	runs: readonly RunSummary[];
+}) {
 	return (
 		<Section level={4} size="sm" title="Runs" className="space-y-2">
 			{runs.length === 0 ? (
 				<p className="text-sm text-muted-foreground">{NO_RUNS}</p>
 			) : (
-				<ol aria-label="Runs" className="space-y-3 text-sm">
+				<ol aria-label="Runs" className="space-y-1 text-sm">
 					{runs.map((run) => (
-						<li key={run.run} className="min-w-0 space-y-1">
-							<p className="flex flex-wrap items-center gap-2">
-								<span className="font-medium">{runState(run.state)}</span>
-								{run.startedAt !== undefined && run.endedAt !== undefined && (
-									<span className="text-muted-foreground tabular-nums">
-										Ran for {durationBetween(run.startedAt, run.endedAt)}
-									</span>
-								)}
-							</p>
-							{hasText(run.reason) && <p>{runReason(run.reason)}</p>}
-							<p className="text-muted-foreground">
-								Run ID <code className="text-xs break-all">{run.run}</code>
-							</p>
+						<li key={run.run} className="min-w-0 text-muted-foreground">
+							Run ID{" "}
+							<InlineLink
+								render={
+									<Link
+										to="/w/$workspaceSlug/admin/runs/$reviewId/$run"
+										params={{ workspaceSlug, reviewId, run: run.run }}
+									/>
+								}
+							>
+								<code className="text-xs break-all">{run.run}</code>
+							</InlineLink>
 						</li>
 					))}
 				</ol>

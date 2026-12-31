@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.together.Answer.Reason;
 import de.tum.cit.aet.hephaestus.mentor.together.Answer.Refused;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import java.time.Clock;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -28,9 +29,14 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class PlanLock {
     static final String MENTOR_ENDED = "the Mentor ended";
+    static final String STARTED_REVIEW = "review started";
+    static final String ENDED_REVIEW = "review ended";
     static final String COMPLETED_REVIEW = "completed review";
+    /** They stop no send. The work session and the Mentors of the people with an open private entry learn them. */
+    private static final Set<String> WAKING = Set.of(STARTED_REVIEW, COMPLETED_REVIEW, ENDED_REVIEW);
 
     private final OwnerScope owners;
+    private final WorkItems items;
     private final ItemNumberRepository numbers;
     private final ItemNewsRepository newsRows;
     private final PlanProblemRepository problemRows;
@@ -49,10 +55,16 @@ class PlanLock {
     /** Take the lock and read the plan. The caller holds the transaction, and the lock ends with it. */
     Step lock(long workspaceId, long itemId) {
         bind(workspaceId);
+        return new Step(numbers.lock(workspaceId, itemId).orElseGet(() -> start(workspaceId, itemId)));
+    }
+
+    /** The first step on an item. Two first steps at the same time make one number, and the second waits for the first. */
+    private ItemNumber start(long workspaceId, long itemId) {
+        if (items.kinds(workspaceId, Set.of(itemId)).isEmpty()) {
+            throw new IllegalArgumentException("The workspace has no such item.");
+        }
         numbers.start(workspaceId, itemId);
-        ItemNumber head = numbers.lock(workspaceId, itemId)
-                .orElseThrow(() -> new IllegalArgumentException("The workspace has no such item."));
-        return new Step(head);
+        return numbers.lock(workspaceId, itemId).orElseThrow();
     }
 
     /** The news that a session has not read. Its own news is not news to it. */
@@ -121,14 +133,14 @@ class PlanLock {
             }
             long n = head.raise();
             newsRows.save(new ItemNews(workspaceId, itemId, n, id, what, touches, stops, by));
-            if (stops != Stops.NEVER || what.equals(COMPLETED_REVIEW)) {
+            if (stops != Stops.NEVER || WAKING.contains(what)) {
                 wake(what, touches, by);
             }
             return n;
         }
 
         /**
-         * News that can stop a send, and a completed review, wake the sessions that they concern. Other news waits
+         * News that can stop a send, and the start, the results and the end of a review, wake the sessions that they concern. Other news waits
          * until a session looks. All of it concerns the work session.
          */
         private void wake(String what, List<String> touches, @Nullable String by) {
@@ -136,7 +148,7 @@ class PlanLock {
             sessions.add(Sessions.work(itemId));
             for (PlanEntry entry : entries.values()) {
                 String mentor = People.mentor(workspaceId, entry.person());
-                boolean concerned = what.equals(COMPLETED_REVIEW)
+                boolean concerned = WAKING.contains(what)
                         ? entry.place() == Place.PRIVATE && entry.getState() == Entry.State.PLANNED
                         : touches.contains(Touch.result(entry.problemId()));
                 if (mentor != null && concerned) {

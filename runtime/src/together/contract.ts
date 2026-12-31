@@ -24,10 +24,10 @@ import type {
 	Entry,
 	Intent,
 	News,
+	Placed,
 	Problem,
 	Refusal,
 	Touch,
-	Where,
 } from "./protocol.ts";
 
 interface Pair<I, O> {
@@ -41,6 +41,17 @@ interface Refused<R extends string> {
 }
 type Done<T> = { ok: true } & T;
 
+/** The words of a problem, from the newest review that found it. */
+export interface Finding {
+	practice: string;
+	severity: string;
+	statement: string;
+	/** Why it is a problem, and what the review proposes. */
+	why?: string;
+	nextStep?: string;
+	/** The exact words of the work that it rests on. */
+	quotes: { path?: string; line?: number; text: string }[];
+}
 /** What runs, what is open and what was said on a matter. Every write on a matter returns it. */
 export interface Picture {
 	matter: Ref;
@@ -52,8 +63,10 @@ export interface Picture {
 	item?: {
 		n: number;
 		revision: string;
-		problems: Problem[];
-		entries: ({ key: string } & Entry)[];
+		/** The finding is there for the session that writes on the work, if it may be written there now. */
+		problems: (Problem & { finding?: Finding })[];
+		/** `blocked`: why this may not be said on the work now. Only the session that writes there gets it. */
+		entries: ({ key: string; blocked?: string } & Entry)[];
 		advice: Advice[];
 	};
 }
@@ -248,10 +261,11 @@ export interface Together {
 			seen: number;
 			/**
 			 * What people will read. It is refused with `notInText` if it is not about an entry in
-			 * `covers`: that point stays open. `anchor` is where it stands.
+			 * `covers`: that point stays open. `notes` are the texts that stand at a place of the
+			 * work, in the order in which the action has them.
 			 */
 			text: string;
-			anchor?: Where;
+			notes?: Placed[];
 			/**
 			 * For an entry whose problem has no place or name of its own: the exact words of the text
 			 * that tell it, by the key of the entry.

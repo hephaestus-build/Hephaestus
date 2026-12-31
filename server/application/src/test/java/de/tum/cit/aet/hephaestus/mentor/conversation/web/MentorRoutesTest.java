@@ -17,6 +17,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAgentProperties;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorController;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations;
+import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -68,7 +70,9 @@ class MentorRoutesTest {
     private final JsonMapper json = new JsonMapper();
     private final MentorOperations operations = mock(MentorOperations.class);
     private final ConversationSubjects subjects = mock(ConversationSubjects.class);
-    private final MentorTimeline timeline = new MentorTimeline(operations, json, subjects);
+    private final ConversationLinks links =
+            new ConversationLinks(mock(AssessmentPort.class), mock(AdmittedWorkService.class));
+    private final MentorTimeline timeline = new MentorTimeline(operations, json, subjects, links);
     private final MentorStreams streams = mock(MentorStreams.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
                     new MentorMessagesController(

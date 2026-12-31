@@ -127,7 +127,7 @@ final class PrivacyJournalReferences {
         return switch (name) {
             case "rowKeys", "replyDigests", "slackUserIds" ->
                 elements(value).stream().map(PrivacyJournalReferences::text).toList();
-            case "entryIds" ->
+            case "entryIds", "joinedIds" ->
                 elements(value).stream().map(id -> UUID.fromString(text(id))).toList();
             case "connectionIds" ->
                 elements(value).stream().map(PrivacyJournalReferences::integral).toList();
@@ -189,7 +189,10 @@ final class PrivacyJournalReferences {
         }
     }
 
-    /** An erasure date, a use deadline and the exclusive end of today's UTC period are not times when an event happened. */
+    /**
+     * An erasure date, a use deadline, the exclusive end of today's UTC period and the end of the tool calls that an
+     * erasure covers are not times when an event happened.
+     */
     static boolean hasFutureEvent(PrivacyJournalKind kind, Map<String, Object> refs, Instant now) {
         for (var entry : refs.entrySet()) {
             if (entry.getValue() instanceof List<?> listed
@@ -199,6 +202,8 @@ final class PrivacyJournalReferences {
                                     && identity.linkedAt().isAfter(now))) return true;
             if (!(entry.getValue() instanceof Instant time) || !time.isAfter(now)) continue;
             if (kind == PrivacyJournalKind.CONNECTION_REMOVED && entry.getKey().equals("eraseAfter")) continue;
+            if (kind == PrivacyJournalKind.SLACK_CHANNEL_ERASED
+                    && entry.getKey().equals("copiesErasedThrough")) continue;
             if (kind == PrivacyJournalKind.RESEARCH_DATASET_RELEASED) {
                 if (entry.getKey().equals("useUntil")) continue;
                 if (entry.getKey().equals("windowTo")
@@ -213,7 +218,9 @@ final class PrivacyJournalReferences {
     static Map<String, Object> logTargetIds(Map<String, Object> validated) {
         Map<String, Object> ids = new HashMap<>();
         validated.forEach((name, value) -> {
-            if (LOG_TARGET_IDS.contains(name) && (value instanceof UUID || positiveLong(value))) {
+            // One deletion names every record that it took, so the log event alone can repeat it.
+            if (name.equals("joinedIds")
+                    || (LOG_TARGET_IDS.contains(name) && (value instanceof UUID || positiveLong(value)))) {
                 ids.put(name, value);
             }
         });
@@ -241,6 +248,8 @@ final class PrivacyJournalReferences {
             case ENTRY_DELETED -> Set.of("accountId", "beforeRevision");
             // An operator who writes the fact from the log events has no ids.
             case CONVERSATION_DELETED -> Set.of("entryIds");
+            // The records that the deleted one took in when two accounts of the person became one.
+            case RECORD_DELETED -> Set.of("joinedIds");
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
             case SESSION_REVOKED ->
                 Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
@@ -313,6 +322,8 @@ final class PrivacyJournalReferences {
                 value instanceof String digest && SHA256.matcher(digest).matches();
             // Empty when the delete only hid what was erased before it.
             case "entryIds" -> value instanceof List<?> ids && ids.stream().allMatch(UUID.class::isInstance);
+            case "joinedIds" ->
+                value instanceof List<?> ids && !ids.isEmpty() && ids.stream().allMatch(UUID.class::isInstance);
             // Empty when only the workspace carried the login.
             case "connectionIds" ->
                 value instanceof List<?> ids && ids.stream().allMatch(PrivacyJournalReferences::positiveLong);

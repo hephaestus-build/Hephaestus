@@ -160,6 +160,11 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Answer$Asked",
             "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Answer$Refused",
             "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Look",
+            // What an evaluation still waits for: the address of a session and its state. None of them logs.
+            "de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation",
+            "de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork$Item",
+            "de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork$Outside",
+            "org.springframework.web.client.RestClientException",
             // What the attempt that wrote an answer read. It writes to no log, meter or span.
             "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis",
             "de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime",

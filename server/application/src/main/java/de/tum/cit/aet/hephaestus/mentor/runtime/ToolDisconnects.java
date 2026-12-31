@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.EndedSources;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -25,13 +26,14 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Tells the sessions of a workspace that a source ended. After a tool is disconnected, each Mentor ends what its person
- * wrote over that connection. After an erasure of what a tool could show, each session ends what it wrote after a look.
+ * wrote over that connection. After a message without a known sender is deleted, the Mentor that has it ends it. After an
+ * erasure of what a tool could show, each session ends what it wrote after a look.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
-public class ToolDisconnects {
+public class ToolDisconnects implements EndedSources {
     /** A look that began before the erasure commits can still show the source. */
     private static final Duration OPEN_LOOKS = Duration.ofMinutes(5);
 
@@ -46,20 +48,35 @@ public class ToolDisconnects {
     public record ForgetTool(
             UUID id, long workspaceId, @ContentFree String connection, Instant at) {}
 
+    /** Nobody can say who wrote the deleted message, so each Mentor hears of it. */
+    public record ForgetMessage(
+            UUID id,
+            long workspaceId,
+            @ContentFree String connection,
+            @ContentFree String channel,
+            @ContentFree String message,
+            Instant at) {}
+
     /** What a session wrote after a look in this time can repeat the source. */
     public record ForgetLooks(UUID id, long workspaceId, Instant from, Instant to) {}
 
-    /** The transaction of the caller stores this work. {@code connection} is the one that the messages name. */
+    @Override
     public void forgetTool(long workspace, String connection) {
-        events.publishEvent(new ForgetTool(UUID.randomUUID(), workspace, connection, clock.instant()));
+        forgetTool(workspace, connection, clock.instant());
     }
 
-    /**
-     * A source ended that a tool can have shown to a session since {@code from}, such as a channel. The transaction of
-     * the caller stores this work.
-     *
-     * @return the end of the time, which a restore repeats with {@link #forgetLooks(long, Instant, Instant)}
-     */
+    /** A restore repeats the end of a connection with its recorded time. */
+    public void forgetTool(long workspace, String connection, Instant at) {
+        events.publishEvent(new ForgetTool(UUID.randomUUID(), workspace, connection, at));
+    }
+
+    /** {@code message} is the id that the tool gave the deleted message in {@code channel}. */
+    public void forgetMessage(long workspace, String connection, String channel, String message, Instant at) {
+        events.publishEvent(new ForgetMessage(UUID.randomUUID(), workspace, connection, channel, message, at));
+    }
+
+    /** A restore repeats the time with {@link #forgetLooks(long, Instant, Instant)}. */
+    @Override
     public Instant forgetLooks(long workspace, Instant from) {
         var to = clock.instant().plus(OPEN_LOOKS);
         forgetLooks(workspace, from, to);
@@ -73,6 +90,16 @@ public class ToolDisconnects {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ForgetTool event) {
         var input = JsonNodeFactory.instance.objectNode().put("kind", "forget").put("connection", event.connection());
+        tell(event.workspaceId(), sessions::findMentors, event.id(), event.at(), input);
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void forget(ForgetMessage event) {
+        var input = JsonNodeFactory.instance.objectNode().put("kind", "unsaid").put("nativeId", event.message());
+        input.putObject("surface")
+                .put("kind", "tool")
+                .put("connection", event.connection())
+                .put("channel", event.channel());
         tell(event.workspaceId(), sessions::findMentors, event.id(), event.at(), input);
     }
 

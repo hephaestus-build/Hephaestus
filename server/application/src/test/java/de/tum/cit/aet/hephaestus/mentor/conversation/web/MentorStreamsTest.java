@@ -12,6 +12,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations;
+import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
@@ -32,8 +34,10 @@ import tools.jackson.databind.json.JsonMapper;
 class MentorStreamsTest {
     private final JsonMapper json = new JsonMapper();
     private final MentorOperations operations = mock(MentorOperations.class);
+    private final ConversationLinks links =
+            new ConversationLinks(mock(AssessmentPort.class), mock(AdmittedWorkService.class));
     private final MentorStreams streams = new MentorStreams(
-            new MentorTimeline(operations, json, mock(ConversationSubjects.class)),
+            new MentorTimeline(operations, json, mock(ConversationSubjects.class), links),
             json,
             new VirtualThreadTaskExecutor());
     private final List<String> sent = new CopyOnWriteArrayList<>();

@@ -1118,6 +1118,18 @@ groups:
         annotations:
           summary: More than a fifth of the conversation turns of the last hour failed or lost their server
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A turn that failed runs again later. A turn that used all its steps waits for something new.
+      - alert: HephaestusSessionTurnsFailing
+        expr: >-
+          sum(increase(mentoring_events_total{job="hephaestus",kind=~".+_TURN_(FAILED|LIMITED)"}[1h]))
+            / sum(increase(mentoring_events_total{job="hephaestus",kind=~".+_TURN_.+"}[1h])) > 0.2
+          and sum(increase(mentoring_events_total{job="hephaestus",kind=~".+_TURN_.+"}[1h])) >= 5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than a fifth of the session turns of the last hour failed or used all their steps
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusPageExperiencePoor
         expr: >-
           sum(rate(web_vital_duration_seconds_bucket{job="hephaestus",vital="lcp",le="2.5"}[6h]))

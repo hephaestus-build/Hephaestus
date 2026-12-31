@@ -115,6 +115,32 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
             @Param("audience") ReviewFeedbackAudience audience,
             @Param("state") ReviewFeedbackState state);
 
+    @Query("""
+        SELECT r.reviewId FROM ReviewFeedback r
+        WHERE r.workspaceId = :workspaceId AND r.changedAt < :before
+          AND r.audience = de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackAudience.BOARD
+          AND r.state = de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackState.OPEN
+        ORDER BY r.changedAt
+        """)
+    List<UUID> findOpenBoardsBefore(@Param("workspaceId") long workspaceId, @Param("before") Instant before);
+
+    /** The reviews of the item with an open record whose session read that the review ended. The caller binds the workspace. */
+    @Query(value = """
+        SELECT f.review_id FROM review_feedback f
+        JOIN review v ON v.id = f.review_id AND v.workspace_id = f.workspace_id
+        JOIN item_news n ON n.item_id = v.item_id AND n.workspace_id = v.workspace_id
+          AND n.news_id = 'ended:' || f.review_id
+        JOIN session_item_read r ON r.item_id = v.item_id AND r.session = :session AND r.n >= n.n
+        WHERE f.workspace_id = :workspaceId AND v.item_id = :itemId AND f.state = 'OPEN' AND f.audience = :audience
+          AND f.account_id IS NOT DISTINCT FROM CAST(:accountId AS bigint)
+        """, nativeQuery = true)
+    List<UUID> findDecided(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("audience") String audience,
+            @Param("accountId") @Nullable Long accountId,
+            @Param("session") String session);
+
     /** The one record of the work or of a board. The caller binds the workspace. */
     Optional<ReviewFeedback> findByWorkspaceIdAndReviewIdAndAudience(
             long workspaceId, UUID reviewId, ReviewFeedbackAudience audience);

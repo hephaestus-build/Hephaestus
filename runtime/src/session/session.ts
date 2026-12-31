@@ -34,6 +34,7 @@ import {
 	guide,
 	inboxText,
 	isEmpty,
+	offersText,
 	pictureText,
 	quote,
 	readOf,
@@ -43,23 +44,24 @@ import { sha, type Env } from "#src/transport.ts";
 import * as work from "#src/work/kind.ts";
 
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
-import { Java, parts, profile } from "./java.ts";
+import { Java, offers, parts, profile } from "./java.ts";
 import { Journal, rejected, self, toolOf, transcriptOf, type Turn } from "./journal.ts";
 import type { Posted } from "./timeline.ts";
-import { character, placed, repeat, shared } from "./tools.ts";
+import { character, placed, refusable, repeat, shared, works } from "./tools.ts";
 import { absorption, control, envelope, inspect, stream, type Inspection } from "./wire.ts";
 
 // Raised when the stored shape or the texts below change. A session then opens its
 // conversations again from its memory.
 const form = 2;
-// A turn that uses tools this often does not come to an end. It would go on as long as the model asks.
-const rounds = 40;
+const refusal = z.object({ refused: z.string() });
 const model = z.strictObject({
 	id,
 	digest: id,
 	// The model's own sizes, in tokens.
 	context: z.int().positive(),
 	maxOutput: z.int().positive(),
+	// The operations of working together that Java has.
+	operations: z.array(z.string()),
 });
 type Model = z.infer<typeof model>;
 const date = z.iso.datetime();
@@ -98,6 +100,13 @@ const askedText = (
 		...(asked.about === undefined || now === undefined ? [] : [subjectText(asked.about, now)]),
 		...(asked.unreadFile === true ? [unreadFile] : []),
 	].join("\n\n");
+const instructions = (person: boolean, { operations }: Model) =>
+	[
+		character,
+		person ? mentor.place : work.place,
+		...(person ? [works("brief", operations) ? mentor.passOn : mentor.keep] : []),
+		...(works("send", operations) ? [guide] : []),
+	].join("\n");
 interface Identity {
 	workspace: string;
 	address: Address;
@@ -148,16 +157,22 @@ const profileText = ({ goals, preferences, note }: Profile) =>
 	].join("\n\n");
 
 // What the kind reads for each request: the work session its item, the Mentor the person's profile.
-const rowsOf = async (turn: Turn, java: Java) =>
-	java.person === undefined
-		? pictureText(
-				await java.together("look", `now:${turn.id}:${String(turn.epoch)}`, {
-					session: java.address,
-					matter: { kind: "item", id: parts(java.address).subject },
-				}),
-				java.address,
-			)
-		: profileText(await java.call("profile", {}, profile));
+async function rowsOf(turn: Turn, java: Java) {
+	if (java.person !== undefined) {
+		return profileText(await java.call("profile", {}, profile));
+	}
+	const { kind, subject } = parts(java.address);
+	const picture = await java.together("look", `now:${turn.id}:${String(turn.epoch)}`, {
+		session: java.address,
+		matter: { kind: "item", id: subject },
+	});
+	const { offers: offered } =
+		kind === "work" ? await java.call("offers", {}, offers) : { offers: [] };
+	return [
+		pictureText(picture, java.address),
+		...(kind === "work" ? [offersText(offered)] : []),
+	].join("\n\n");
+}
 
 function permitted(
 	headers: Headers,
@@ -277,8 +292,8 @@ export class Session extends Erasable<Env> {
 	>();
 	// The cause of the turn behind a model request, found by the message that carries the rows of now.
 	private readonly causes = new WeakMap<object, Cause>();
-	// The same message, where the rows of now could not be read.
-	private readonly unread = new WeakSet<object>();
+	// The same message, where the request must not go out.
+	private readonly barred = new WeakSet<object>();
 	private closing?: Promise<void>;
 	private sizes?: Model;
 	private merging = false;
@@ -663,7 +678,7 @@ export class Session extends Erasable<Env> {
 	private desk(java: Java) {
 		return { storage: this.ctx.storage, journal: this.journal, java };
 	}
-	private tools(java: Java) {
+	private tools(java: Java, { operations }: Model) {
 		const desk = this.desk(java);
 		const { storage, journal } = desk;
 		// The server opens a source in the name of a person, and a work session has none. It asks for another look.
@@ -672,22 +687,25 @@ export class Session extends Erasable<Env> {
 				? [...shared(desk).filter((tool) => tool.name !== "read"), ...work.tools(desk)]
 				: [...shared(desk), ...mentor.tools(desk)];
 		// A look counts from its start: the answer of a call can be lost.
-		return all.map((tool) =>
-			sightless.has(tool.name)
-				? tool
-				: {
-						...tool,
-						execute: async (...[args, api, context]: Parameters<ToolRegistration["execute"]>) => {
-							const { turn } = placed(desk, api);
-							storage.transactionSync(() => journal.took(turn.position));
-							try {
-								return await tool.execute(args, api, context);
-							} finally {
-								storage.transactionSync(() => journal.took(turn.position));
-							}
-						},
-					},
-		);
+		return all
+			.filter((tool) => works(tool.name, operations))
+			.map((tool) => ({
+				...tool,
+				execute: async (...[args, api, context]: Parameters<ToolRegistration["execute"]>) => {
+					const run = async () =>
+						refusable(desk, api, async () => tool.execute(args, api, context));
+					if (sightless.has(tool.name)) {
+						return run();
+					}
+					const { turn } = placed(desk, api);
+					storage.transactionSync(() => journal.took(turn.position));
+					try {
+						return await run();
+					} finally {
+						storage.transactionSync(() => journal.took(turn.position));
+					}
+				},
+			}));
 	}
 	private async open(java: Java, sizes: Model) {
 		const { storage } = this.ctx;
@@ -696,7 +714,7 @@ export class Session extends Erasable<Env> {
 		registry.install(
 			defineExtension({
 				name: "session",
-				tools: this.tools(java),
+				tools: this.tools(java, sizes),
 				hooks: [
 					hook(GenerationTask, {
 						// What PostgreSQL and the notes hold now goes into this request only, after
@@ -713,10 +731,13 @@ export class Session extends Erasable<Env> {
 							try {
 								await repeat(desk, turn);
 								now.content = await this.now(turn, java);
+								if (!storage.transactionSync(() => desk.journal.step(turn.position))) {
+									this.barred.add(now);
+								}
 							} catch {
 								// The harness goes on after a failed hook. The request below stops instead: the
 								// model never decides without the rows of now.
-								this.unread.add(now);
+								this.barred.add(now);
 							}
 							return { messages: [...messages, now] };
 						},
@@ -729,8 +750,8 @@ export class Session extends Erasable<Env> {
 				"session",
 				async (request, call, _model, context) => {
 					const last = requested.parse(context).messages.at(-1) ?? {};
-					if (this.unread.has(last)) {
-						throw new Error("The rows of now are missing");
+					if (this.barred.has(last)) {
+						throw new Error("The rows of now are missing, or the turn has ended");
 					}
 					return metered(this.env, storage, java.binding, call, this.causes.get(last))(request);
 				},
@@ -774,7 +795,7 @@ export class Session extends Erasable<Env> {
 			"Now. This replaces every earlier copy.",
 			rows,
 			...lines(
-				"These calls of this turn first had no answer. They are done, with this answer. Do not repeat them in other words.",
+				"These calls of this turn first had no answer. This is their answer. Do not repeat them in other words.",
 				late.map(
 					(call) => `${call.op} ${JSON.stringify(call.request)}: ${JSON.stringify(call.result)}`,
 				),
@@ -791,7 +812,7 @@ export class Session extends Erasable<Env> {
 					]),
 		].join("\n\n");
 	}
-	private async transcript(harness: Harness, turn: Turn, java: Java) {
+	private async transcript(harness: Harness, turn: Turn, java: Java, sizes: Model) {
 		const { kv } = this.ctx.storage;
 		const key = `pi:room:${transcriptOf(turn)}`;
 		const stored = kv.get<ConversationId>(key);
@@ -800,10 +821,8 @@ export class Session extends Erasable<Env> {
 				? await conversation(
 						harness,
 						stored,
-						`${character}\n${java.person === undefined ? work.place : mentor.place}\n${guide}`,
+						instructions(java.person !== undefined, sizes),
 						"session",
-						undefined,
-						rounds,
 					)
 				: await conversation(
 						harness,
@@ -811,8 +830,7 @@ export class Session extends Erasable<Env> {
 						`${character}\n${mentor.directMessage}`,
 						"session",
 						// The model is offered no other tool there, and a call to another one does not run.
-						this.tools(java).filter((tool) => mentor.allowed.has(tool.name)),
-						rounds,
+						this.tools(java, sizes).filter((tool) => mentor.allowed.has(tool.name)),
 					);
 		kv.put(key, opened.id);
 		if (kv.get("pi:since") === undefined) {
@@ -961,7 +979,7 @@ export class Session extends Erasable<Env> {
 			if (content === undefined || !journal.current(turn)) {
 				return;
 			}
-			const room = await this.transcript(harness, turn, java);
+			const room = await this.transcript(harness, turn, java, sizes);
 			if (!journal.current(turn)) {
 				return;
 			}
@@ -1000,7 +1018,8 @@ export class Session extends Erasable<Env> {
 	// The next question of a conversation does not wait for the model request of a stopped turn.
 	private halt() {
 		for (const { turn, transcript } of this.active.values()) {
-			if (transcript && this.journal.timeline.state(turn.id)?.status === "STOPPED") {
+			const status = this.journal.timeline.state(turn.id)?.status;
+			if (transcript && (status === "STOPPED" || status === "FAILED")) {
 				this.ctx.waitUntil(transcript.abort(cx));
 			}
 		}
@@ -1027,9 +1046,49 @@ export class Session extends Erasable<Env> {
 	private async pay(java: Java) {
 		const { journal } = this;
 		for (const owed of journal.owed()) {
-			await java.owed(owed);
+			// A refusal is an answer: the same call gets it again. Only a call without an answer waits,
+			// because every turn of the session waits with it.
+			const answer = refusal.safeParse(await java.again(owed.op, owed.key, owed.body));
+			if (answer.success) {
+				console.error(`The server refused "${owed.op}" of a session: ${answer.data.refused}`);
+			}
 			journal.paid(owed);
 		}
+	}
+	// Starts the first waiting turn of each conversation. Returns whether one is open.
+	private start(harness: Harness, java: Java, sizes: Model) {
+		const { journal } = this;
+		const first = new Map<string, Turn>();
+		for (const turn of journal.pending()) {
+			if (!first.has(turn.room)) {
+				first.set(turn.room, turn);
+			}
+		}
+		for (const turn of first.values()) {
+			// An end of the earlier turn's request must not reach the next turn of the conversation.
+			if (![...this.active.values()].some((one) => one.turn.room === turn.room)) {
+				this.ctx.waitUntil(this.wakeAfter(this.run(turn, harness, java, sizes)));
+			}
+		}
+		return first.size > 0;
+	}
+	// A work session that could not write on its item starts nothing. What arrives stays unread
+	// until it can.
+	private parked(java: Java, { operations }: Model) {
+		if (java.person !== undefined || works("act", operations)) {
+			return false;
+		}
+		const { journal } = this;
+		this.ctx.storage.transactionSync(() => {
+			for (const turn of journal.pending()) {
+				journal.finish(turn, {
+					state: "stopped",
+					reason: "Nothing can be written on the work yet",
+				});
+			}
+			journal.park();
+		});
+		return true;
 	}
 	async alarm() {
 		const { storage } = this.ctx;
@@ -1043,6 +1102,13 @@ export class Session extends Erasable<Env> {
 		await storage.setAlarm(Date.now() + 5000);
 		const java = new Java(this.env, identity.workspace, identity.address);
 		const { journal } = this;
+		// Java can be away, and the model request of a turn can wait: neither may hold this up.
+		storage.transactionSync(() => {
+			for (const turn of journal.pending()) {
+				journal.overdue(turn);
+			}
+		});
+		this.halt();
 		let { sizes } = this;
 		try {
 			await this.expire(java);
@@ -1067,25 +1133,18 @@ export class Session extends Erasable<Env> {
 		if (this.inactive()) {
 			return;
 		}
+		if (this.parked(java, sizes)) {
+			await this.rest();
+			return;
+		}
 		storage.transactionSync(() => journal.wake());
 		const { harness } = await (this.session ??= this.open(java, sizes));
 		if (this.inactive()) {
 			return;
 		}
 		harness.resume();
-		const first = new Map<string, Turn>();
-		for (const turn of journal.pending()) {
-			if (!first.has(turn.room)) {
-				first.set(turn.room, turn);
-			}
-		}
-		for (const turn of first.values()) {
-			// An end of the earlier turn's request must not reach the next turn of the conversation.
-			if (![...this.active.values()].some((one) => one.turn.room === turn.room)) {
-				this.ctx.waitUntil(this.wakeAfter(this.run(turn, harness, java, sizes)));
-			}
-		}
-		if (first.size === 0 && !harness.wake().active && journal.owed().length === 0) {
+		const starts = this.start(harness, java, sizes);
+		if (!starts && !harness.wake().active && journal.owed().length === 0) {
 			await this.rest();
 		}
 	}
@@ -1094,7 +1153,16 @@ export class Session extends Erasable<Env> {
 		const { storage } = this.ctx;
 		const sizes = await java.call("model", {}, model);
 		const context = await sha(
-			JSON.stringify([form, character, guide, mentor.place, work.place, sizes]),
+			JSON.stringify([
+				form,
+				character,
+				guide,
+				mentor.place,
+				mentor.passOn,
+				mentor.keep,
+				work.place,
+				sizes,
+			]),
 		);
 		if (storage.kv.get("context") !== context) {
 			// A release or a new model. Every conversation opens again from memory.

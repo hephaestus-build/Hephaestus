@@ -70,7 +70,24 @@ const always = new Map<string, object>([
 	["resolve", { state: "unavailable" }],
 	["dispatch", { state: "send" }],
 	["settle", { recorded: true }],
+	[
+		"offers",
+		{
+			offers: [
+				{
+					name: "comment",
+					words: "Write one comment on the item.",
+					inputs: [
+						{ name: "text", words: "What people read", required: false },
+						{ name: "notes", words: "Texts at places of the change", required: false },
+					],
+					own: [],
+				},
+			],
+		},
+	],
 ]);
+const operations = ["brief", "close", "follow", "open", "say", "send", "start", "task", "whoKnows"];
 export class World extends AsyncDisposableStack {
 	readonly token = randomBytes(32).toString("hex");
 	readonly db: Database;
@@ -83,6 +100,8 @@ export class World extends AsyncDisposableStack {
 	readonly calls: { owner: string; op: string; key: string; cause?: unknown }[] = [];
 	readonly looks = new Map<string, { item: string; question: string }>();
 	readonly appears: string[] = [];
+	// How each turn ended, as the operator learns it.
+	readonly ends: string[] = [];
 	// The goals that the Mentors made, beside the one that the person has.
 	// What Java says about the item that a question names. An item without an entry stands as it was.
 	readonly subjects = new Map<string, SubjectNow>();
@@ -93,6 +112,9 @@ export class World extends AsyncDisposableStack {
 	readonly elsewhere: string[] = [];
 	// Changed by a release: the model that Java binds.
 	model = "one";
+	// The operations that Java does not have, and those that it refuses.
+	readonly missing = new Set<string>();
+	readonly refuses = new Set<string>();
 	// The size of its context, in tokens.
 	context = 200_000;
 	// What Java says about the retention: by default nothing is old, and nothing is asked again.
@@ -168,6 +190,7 @@ export class World extends AsyncDisposableStack {
 					digest: createHash("sha256").update(this.model).digest("hex"),
 					context: this.context,
 					maxOutput: 16_384,
+					operations: operations.filter((one) => !this.missing.has(one)),
 				};
 			}
 			case "profile": {
@@ -201,6 +224,9 @@ export class World extends AsyncDisposableStack {
 					note: { text: "I lead the payments work.", revision: 1 },
 				};
 			}
+			case "results": {
+				return results(body);
+			}
 			case "about": {
 				const { subject } = z.object({ subject: z.object({ item: z.string() }) }).parse(body);
 				return this.subjects.get(subject.item) ?? { state: "open" };
@@ -231,6 +257,10 @@ export class World extends AsyncDisposableStack {
 			case "appears": {
 				const { subjects } = z.object({ subjects: z.array(z.string()) }).parse(body);
 				this.appears.push(...subjects.map((subject) => `${owner}|${subject}`));
+				return { recorded: true };
+			}
+			case "ended": {
+				this.ends.push(`${owner}|${z.object({ end: z.string() }).parse(body).end}`);
 				return { recorded: true };
 			}
 			case "review": {
@@ -361,7 +391,20 @@ export class World extends AsyncDisposableStack {
 			response.destroy();
 			return;
 		}
-		const value = this.java(owner, op, wire.key, wire.body);
+		if (this.refuses.has(name)) {
+			response.end(JSON.stringify({ ok: false, reason: "invalid" }));
+			return;
+		}
+		let value: unknown;
+		try {
+			value = this.java(owner, op, wire.key, wire.body);
+		} catch (error) {
+			if (!(error instanceof Error && error.message.startsWith("Unknown item"))) {
+				throw error;
+			}
+			response.end(JSON.stringify({ ok: false, reason: "invalid" }));
+			return;
+		}
 		if (this.die(`${name}:after`)) {
 			response.destroy();
 			return;
@@ -645,4 +688,16 @@ export class World extends AsyncDisposableStack {
 			return this.pendingDeaths.length === 0;
 		});
 	}
+}
+
+function results(body: unknown) {
+	const { request } = z
+		.object({ request: z.object({ op: z.string(), id: z.string().optional() }) })
+		.parse(body);
+	if (request.op === "list") {
+		return { found: true, text: '- r1: "Errors are handled" NOT_MET: The retry hides the error.' };
+	}
+	return request.id === "r1"
+		? { found: true, text: "Observation r1. Evidence: catch {} in retry.ts" }
+		: { found: false, text: "No observation has this id." };
 }

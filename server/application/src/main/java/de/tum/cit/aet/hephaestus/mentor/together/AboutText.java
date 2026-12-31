@@ -94,17 +94,32 @@ final class AboutText {
         return byMark || places.stream().anyMatch(where -> standsAt(where, text, anchor)) ? About.YES : About.NO;
     }
 
-    /** The claim to tell an entry holds only if the text is about its problem. */
-    static boolean tells(
+    /** The parts of a send that are about the problem of an entry. The claim to tell it holds only if there is one. */
+    static List<String> tells(
+            Collection<Problem> problems, @Nullable Problem problem, EntryKey key, ItemSends.Send send) {
+        if (problem == null) {
+            return List.of();
+        }
+        List<String> parts = new ArrayList<>();
+        if (tells(problems, problem, key, send.text(), null, send.words())) {
+            parts.add("summary");
+        }
+        for (int i = 0; i < send.notes().size(); i++) {
+            ItemSends.Note note = send.notes().get(i);
+            if (tells(problems, problem, key, note.text(), note.anchor(), send.words())) {
+                parts.add("n" + i);
+            }
+        }
+        return parts;
+    }
+
+    private static boolean tells(
             Collection<Problem> problems,
-            @Nullable Problem problem,
+            Problem problem,
             EntryKey key,
             String text,
             @Nullable Where anchor,
             Map<EntryKey, String> words) {
-        if (problem == null) {
-            return false;
-        }
         About about = isAbout(problems, problem, text, anchor);
         if (about != About.NOTHING_TO_COMPARE) {
             return about == About.YES;

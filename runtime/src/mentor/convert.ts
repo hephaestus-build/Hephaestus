@@ -1,6 +1,6 @@
 import type { Client } from "pg";
 import { z } from "zod";
-import { checksum, record } from "./import.ts";
+import { checksum, record, slackPlace, slackQuestion } from "./import.ts";
 
 const scope = z.strictObject({
 	workspace: z.string().regex(/^[1-9]\d*$/u),
@@ -10,6 +10,18 @@ const scope = z.strictObject({
 });
 const accepted = z.object({ ok: z.literal(true), value: z.unknown() });
 const receipt = z.object({ count: z.int(), digest: z.string() });
+// The direct message of a question from Slack, as team and channel in one text. An early question recorded neither,
+// so it takes both from the main conversation, as the migration does for the place of its answer.
+const place = (
+	entry: string,
+) => `(SELECT CASE WHEN ${entry}.slack_post_team_id IS NOT NULL AND ${entry}.slack_post_channel_id IS NOT NULL
+	        THEN ${entry}.slack_post_team_id || ':' || ${entry}.slack_post_channel_id
+	        ELSE m.slack_team_id || ':' || m.slack_channel_id END
+	    FROM public.conversation c
+	    JOIN public.conversation m ON m.id = COALESCE(c.parent_conversation_id, c.id) AND m.workspace_id = c.workspace_id
+	    WHERE c.id = ${entry}.conversation_id AND c.workspace_id = ${entry}.workspace_id)`;
+const question = (entry: string) =>
+	`${entry}.kind = 'USER' AND ${entry}.surface = 'SLACK' AND ${entry}.redacted_at IS NULL AND ${entry}.slack_ts IS NOT NULL`;
 // Run on a drained database. PostgreSQL renders timestamps so the transfer retains microseconds.
 const queries = [
 	{
@@ -22,7 +34,9 @@ const queries = [
 		order: "conversation_id,seq",
 		sql: `SELECT 'entry' AS type, id, created_at AS at, conversation_id AS conversation, surface, request_id AS request,
 	basis_id AS basis, kind, seq::text, revision::text, edited_at AS edited, redacted_at AS redacted, vote,
-	turn_id AS turn, slack_ts AS native, slack_post_channel_id AS channel, slack_post_team_id AS team,
+	turn_id AS turn, slack_ts AS native,
+	CASE WHEN ${question("e")} THEN split_part(asked.place, ':', 2) ELSE slack_post_channel_id END AS channel,
+	CASE WHEN ${question("e")} THEN split_part(asked.place, ':', 1) ELSE slack_post_team_id END AS team,
 	CASE WHEN redacted_at IS NULL THEN text ELSE '' END AS words,
 	CASE WHEN redacted_at IS NULL THEN payload END AS payload,
 	-- Compare at PostgreSQL precision. A visible reply still needs its parent.
@@ -34,7 +48,14 @@ const queries = [
 	    SELECT 1 FROM public.conversation child JOIN public.conversation_entry reply
 	      ON reply.conversation_id = child.id AND reply.workspace_id = child.workspace_id
 	    WHERE child.parent_entry_id = e.id AND child.workspace_id = e.workspace_id AND reply.redacted_at IS NULL
-	) AS cleared FROM public.conversation_entry e`,
+	) AS cleared FROM public.conversation_entry e
+	-- A place that the question recorded stays. A place taken from the main conversation is a guess: when another
+	-- question of the person has the same place and time, nothing says which one Slack means, so the guess gets none.
+	LEFT JOIN LATERAL (SELECT p.place FROM (SELECT ${place("e")} AS place) p
+	  WHERE (e.slack_post_team_id IS NOT NULL AND e.slack_post_channel_id IS NOT NULL) OR NOT EXISTS (
+	    SELECT 1 FROM public.conversation_entry o
+	    WHERE o.workspace_id = e.workspace_id AND o.account_id = e.account_id AND o.id <> e.id
+	      AND ${question("o")} AND o.slack_ts = e.slack_ts AND ${place("o")} = p.place)) asked ON true`,
 	},
 	{
 		order: "created_at,id",
@@ -71,6 +92,7 @@ export async function transferConversations(client: Client) {
 			WHERE m.workspace_id = c.workspace_id AND m.account_id = c.account_id AND m.left_at IS NULL) AS "left"
 		FROM (SELECT DISTINCT workspace_id, account_id FROM public.conversation) c ORDER BY 1,2`);
 	let total = 0;
+	const unplaced = { questions: 0 };
 	for (const item of rows) {
 		const { workspace, person, left } = scope.parse(item);
 		const address = `mentor:${workspace}/${person}`;
@@ -106,6 +128,9 @@ export async function transferConversations(client: Client) {
 			if (row) {
 				digest = await checksum(digest, row);
 				count += 1;
+				if (row.type === "entry" && slackQuestion(row) && slackPlace(row) === null) {
+					unplaced.questions += 1;
+				}
 			}
 			if (count !== ack.count || digest !== ack.digest) {
 				throw new Error("History checksum mismatch");
@@ -136,5 +161,7 @@ export async function transferConversations(client: Client) {
 	if (source.rows[0].records !== String(total)) {
 		throw new Error("Conversation record count mismatch");
 	}
-	return { owners: rows.length, records: total };
+	// A question from Slack without a place can be changed or deleted only in Hephaestus itself, and a disconnect of
+	// Slack does not remove it.
+	return { owners: rows.length, records: total, slackQuestionsWithoutPlace: unplaced.questions };
 }
