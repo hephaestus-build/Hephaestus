@@ -1,24 +1,18 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabOwnWorkRepository.WorkRow;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Comment;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Person;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Reader;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Work;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.WrittenCommit;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
-import org.springframework.jdbc.support.SqlArrayValue;
 
-/** The SQL and the rows that the reads of {@link GitLabOwnWork} share. */
+/** The SQL and the rows that the queries of {@link GitLabOwnWork} share. */
 final class GitLabOwnWorkRows {
     /**
      * The project {@code p} is one that the workspace follows on its connected server. The path is compared too, so a
@@ -28,17 +22,21 @@ final class GitLabOwnWorkRows {
              p.provider_id=:provider AND EXISTS (SELECT 1 FROM gitlab.connected_project followed
                 JOIN workspace_source_provider source ON source.workspace_id=followed.workspace_id
                     AND source.connection_id=followed.connection_id AND source.provider_id=followed.provider_id
-                WHERE followed.workspace_id=:workspace AND followed.provider_id=p.provider_id
+                WHERE followed.workspace_id=:workspaceId AND followed.provider_id=p.provider_id
                     AND followed.native_id=p.native_id AND followed.path_with_namespace=p.path_with_namespace)
             """;
 
+    /** The developer is the author of {@code w}. */
+    static final String OWN = " w.author_id=ANY(CAST(:users AS bigint[])) AND ";
+
     /** Work that a developer can be shown. GitLab lets the authors read their own work only where they have access. */
-    static final String SHOWN = " w.deleted_at IS NULL AND w.project_id=ANY(:projects) AND " + FOLLOWED;
+    static final String SHOWN =
+            " w.deleted_at IS NULL AND w.project_id=ANY(CAST(:projects AS bigint[])) AND " + FOLLOWED;
 
     static final String ISSUE_COLUMNS = """
              w.id,false AS change,w.iid,w.title,w.web_url,p.id AS project_id,p.path_with_namespace AS project,w.state,
             false AS draft,a.id AS author_id,a.login AS author,a.type AS author_type,w.created_at,w.updated_at,w.closed_at,
-            NULL::timestamptz AS merged_at
+            CAST(NULL AS timestamptz) AS merged_at
             """;
 
     static final String CHANGE_COLUMNS = """
@@ -85,23 +83,54 @@ final class GitLabOwnWorkRows {
 
     /** The sorted names of the labels of the issue {@code w}. */
     static final String ISSUE_LABELS = """
-            ARRAY(SELECT l.name::text FROM gitlab.issue_label il JOIN gitlab.label l ON l.id=il.label_id
+            ARRAY(SELECT CAST(l.name AS text) FROM gitlab.issue_label il JOIN gitlab.label l ON l.id=il.label_id
                 WHERE il.issue_id=w.id ORDER BY l.name) AS labels
             """;
 
-    static final String LATEST = " ORDER BY coalesce(w.updated_at,w.created_at) DESC NULLS LAST,w.id DESC LIMIT :limit";
-
     private GitLabOwnWorkRows() {}
 
-    static StatementSpec scoped(StatementSpec sql, long workspaceId, Reader reader, Feature... needed) {
-        return sql.param("workspace", workspaceId)
-                .param("provider", reader.providerId())
-                .param("users", bigints(reader.userIds()))
-                .param("projects", bigints(reader.repositories(needed)));
+    /** A person of GitLab: {@code author} is the username. */
+    interface AuthorRow {
+        @Nullable
+        Long getAuthorId();
+
+        @Nullable
+        String getAuthor();
+
+        @Nullable
+        String getAuthorType();
     }
 
-    static SqlArrayValue bigints(Collection<Long> ids) {
-        return new SqlArrayValue("bigint", ids.toArray());
+    interface NoteRow extends AuthorRow {
+        long getNativeId();
+
+        @Nullable
+        String getBody();
+
+        @Nullable
+        Instant getCreatedAt();
+
+        @Nullable
+        String getWebUrl();
+    }
+
+    interface CommitRow {
+        String getProject();
+
+        String getSha();
+
+        @Nullable
+        String getMessage();
+
+        @Nullable
+        String getHtmlUrl();
+
+        @Nullable
+        Instant getAuthoredAt();
+    }
+
+    static Long[] ids(Collection<Long> ids) {
+        return ids.toArray(Long[]::new);
     }
 
     /** The projects whose code the developer can read. */
@@ -109,27 +138,29 @@ final class GitLabOwnWorkRows {
         return reader.repositories(Feature.CHANGES, Feature.FILES);
     }
 
-    static Work work(ResultSet rs, Set<Long> code) throws SQLException {
-        boolean change = rs.getBoolean("change");
-        String state = rs.getString("state");
-        boolean merged = "merged".equals(state);
+    static Work issue(WorkRow row) {
+        return work(row, Set.of());
+    }
+
+    static Work work(WorkRow row, Set<Long> code) {
+        String state = row.getState();
         return new Work(
-                rs.getLong("id"),
-                change,
-                rs.getInt("iid"),
-                rs.getString("title"),
-                rs.getString("web_url"),
-                rs.getLong("project_id"),
-                rs.getString("project"),
+                row.getId(),
+                row.getChange(),
+                row.getIid(),
+                row.getTitle(),
+                row.getWebUrl(),
+                row.getProjectId(),
+                row.getProject(),
                 state(state),
-                rs.getBoolean("draft"),
-                merged,
-                person(rs, "author_id", "author", "author_type"),
-                instant(rs, "created_at"),
-                instant(rs, "updated_at"),
-                instant(rs, "closed_at"),
-                instant(rs, "merged_at"),
-                change && code.contains(rs.getLong("project_id")));
+                row.getDraft(),
+                "merged".equals(state),
+                author(row),
+                row.getCreatedAt(),
+                row.getUpdatedAt(),
+                row.getClosedAt(),
+                row.getMergedAt(),
+                row.getChange() && code.contains(row.getProjectId()));
     }
 
     /** GitLab locks a merge request only while it merges it, so a locked one is still open. */
@@ -142,36 +173,20 @@ final class GitLabOwnWorkRows {
         };
     }
 
-    static @Nullable Person person(ResultSet rs, String id, String login, String type) throws SQLException {
-        Long known = rs.getObject(id, Long.class);
-        return known == null ? null : new Person(known, rs.getString(login), "BOT".equals(rs.getString(type)));
+    static @Nullable Person author(AuthorRow row) {
+        return person(row.getAuthorId(), row.getAuthor(), row.getAuthorType());
     }
 
-    static Comment comment(ResultSet rs) throws SQLException {
-        return new Comment(
-                rs.getLong("native_id"),
-                person(rs, "author_id", "author", "author_type"),
-                rs.getString("body"),
-                instant(rs, "created_at"),
-                rs.getString("web_url"));
+    static @Nullable Person person(@Nullable Long id, @Nullable String username, @Nullable String type) {
+        return id == null ? null : new Person(id, username, "BOT".equals(type));
     }
 
-    static WrittenCommit commit(ResultSet rs) throws SQLException {
+    static Comment comment(NoteRow row) {
+        return new Comment(row.getNativeId(), author(row), row.getBody(), row.getCreatedAt(), row.getWebUrl());
+    }
+
+    static WrittenCommit commit(CommitRow row) {
         return new WrittenCommit(
-                Objects.requireNonNull(rs.getString("project")),
-                Objects.requireNonNull(rs.getString("sha")),
-                rs.getString("message"),
-                rs.getString("html_url"),
-                instant(rs, "authored_at"));
-    }
-
-    static List<String> strings(ResultSet rs, String column) throws SQLException {
-        var stored = rs.getArray(column);
-        return stored == null ? List.of() : List.of((String[]) stored.getArray());
-    }
-
-    static @Nullable Instant instant(ResultSet rs, String column) throws SQLException {
-        Timestamp stored = rs.getTimestamp(column);
-        return stored == null ? null : stored.toInstant();
+                row.getProject(), row.getSha(), row.getMessage(), row.getHtmlUrl(), row.getAuthoredAt());
     }
 }

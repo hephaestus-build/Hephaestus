@@ -41,13 +41,17 @@ public interface GitLabMilestoneRepository extends JpaRepository<GitLabMilestone
     Optional<GitLabMilestone> findFirstByProject_IdAndNativeIdIsNullAndIidIsNullAndWebUrlOrderById(
             long projectId, String webUrl);
 
+    /** What an issue or a merge request says of its milestone. */
+    record Named(
+            int iid, String title, String state, @Nullable String webUrl) {}
+
     /** Stores a milestone that an issue or a merge request names. Another writer can store it at the same time. */
     @Modifying
     @Query(value = """
             INSERT INTO gitlab.milestone
                 (provider_id, native_id, project_id, group_id, iid, title, state, web_url, last_sync_at)
-            VALUES (:providerId, :nativeId, CAST(:projectId AS bigint), CAST(:groupId AS bigint), :iid, :title,
-                :state, :webUrl, :now)
+            VALUES (:providerId, :nativeId, CAST(:projectId AS bigint), CAST(:groupId AS bigint), :#{#named.iid()},
+                :#{#named.title()}, :#{#named.state()}, CAST(:#{#named.webUrl()} AS text), :now)
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
     void insertIfAbsent(
@@ -55,10 +59,7 @@ public interface GitLabMilestoneRepository extends JpaRepository<GitLabMilestone
             @Param("nativeId") long nativeId,
             @Param("projectId") @Nullable Long projectId,
             @Param("groupId") @Nullable Long groupId,
-            @Param("iid") int iid,
-            @Param("title") String title,
-            @Param("state") String state,
-            @Param("webUrl") @Nullable String webUrl,
+            @Param("named") Named named,
             @Param("now") Instant now);
 
     /** Gives the work of one milestone to another one. The caller then deletes the first. */

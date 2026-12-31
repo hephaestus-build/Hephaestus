@@ -380,7 +380,8 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         lenient()
                 .doAnswer(call -> {
                     ListedItemChanges changes = call.getArgument(1);
-                    changes.hide().forEach(number -> removed.add(call.getArgument(0) + "/" + number));
+                    Project project = call.getArgument(0);
+                    changes.hide().forEach(number -> removed.add(project.getId() + "/" + number));
                     return applied(changes);
                 })
                 .when(listedItems)

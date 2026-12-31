@@ -1094,11 +1094,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .doesNotContain(result.getId());
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldNoLongerHoldThePriorResultWhenTheSubmittedReviewItselfChanges(IdentityProviderType type) {
+    /** GitLab gives a review no words of its own: they are in the notes of its discussion. */
+    @Test
+    void shouldNoLongerHoldThePriorResultWhenTheSubmittedReviewItselfChanges() {
+        var type = IdentityProviderType.GITHUB;
         var prepared = prepare(type, true);
         var item = prepared.item();
         var scenario = reviewScenario(prepared);
@@ -1614,7 +1613,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(approval.has("dismissed")).isFalse();
         assertThat(approval.path("authorId").asLong())
                 .isEqualTo(merged.approver().getNativeId());
-        assertThat(approval.path("commitId").asString()).isEqualTo("b".repeat(40));
+        assertThat(approval.path("commitId").asString())
+                .as("GitLab names no commit of an approval")
+                .isEqualTo(type == IdentityProviderType.GITHUB ? "b".repeat(40) : "");
         assertThat(Instant.parse(approval.path("submittedAt").asString()))
                 .isEqualTo(merged.approvedAt())
                 .isBefore(merged.mergedAt());
@@ -1627,6 +1628,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     Objects.requireNonNull(merged.approval().id()),
                     merged.mergedAt().plusSeconds(300));
         });
+        var withdrawn = mirror.readTree(Objects.requireNonNull(
+                captured(pinned, admitted, occasion, threads).get("context/review_threads.json")));
+        var earlier = decision(withdrawn, merged.approval().nativeId());
+        assertThat(earlier.path("dismissed").asBoolean()).isTrue();
+        assertThat(earlier.path("state").asString()).isEqualTo("APPROVED");
+        assertThat(Instant.parse(earlier.path("submittedAt").asString())).isEqualTo(merged.approvedAt());
         Instant reapprovedAt = merged.mergedAt().plusSeconds(600);
         var reapproval = approve(pullId, merged.approver(), reapprovedAt, "c".repeat(40));
 
@@ -1636,14 +1643,17 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(restaged.path("decisionHistoryComplete").asBoolean())
                 .as("the decisions read now are no history of what stood at the merge")
                 .isFalse();
-        var earlier = decision(restaged, merged.approval().nativeId());
-        assertThat(earlier.path("dismissed").asBoolean()).isTrue();
-        assertThat(earlier.path("state").asString()).isEqualTo("APPROVED");
-        assertThat(Instant.parse(earlier.path("submittedAt").asString())).isEqualTo(merged.approvedAt());
+        // GitHub keeps the dismissed review beside the new one. GitLab has one approval for each person.
+        if (type == IdentityProviderType.GITHUB)
+            assertThat(decision(restaged, merged.approval().nativeId())
+                            .path("dismissed")
+                            .asBoolean())
+                    .isTrue();
         var reapproved = decision(restaged, reapproval.nativeId());
         assertThat(reapproved.path("state").asString()).isEqualTo("APPROVED");
         assertThat(reapproved.has("dismissed")).isFalse();
-        assertThat(reapproved.path("commitId").asString()).isEqualTo("c".repeat(40));
+        assertThat(reapproved.path("commitId").asString())
+                .isEqualTo(type == IdentityProviderType.GITHUB ? "c".repeat(40) : "");
         assertThat(Instant.parse(reapproved.path("submittedAt").asString()))
                 .isEqualTo(reapprovedAt)
                 .isAfter(merged.mergedAt());
@@ -3971,7 +3981,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var original = pulls.findById(Objects.requireNonNull(first.item().sourceId()))
                     .orElseThrow();
             var pull = pulls.saveAndFlush(pulls.open(
-                    IdentityProviderType.GITHUB,
+                    providers.findById(original.getProviderId()).orElseThrow().getType(),
                     pulls.repository(original.repositoryId()),
                     number,
                     Objects.requireNonNull(original.getAuthor())));
@@ -3991,16 +4001,18 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     @Test
     void shouldReadScopeAndRolesOnceWhenAdmittingAReviewOfManyPractices() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
-        long one = admissionStatements(prepared, 1);
+        var one = admissionStatements(prepared, 1);
         for (int number = 2; number <= 6; number++) addPractice(prepared, number);
-        long six = admissionStatements(prepared, 6);
+        var six = admissionStatements(prepared, 6);
 
         // Each further practice adds only its own rows: the scope, the members and the item's people are read once.
-        assertThat(six - one).isLessThanOrEqualTo(5L * 2);
+        var more = new ArrayList<>(six);
+        one.forEach(more::remove);
+        assertThat(more).hasSizeLessThanOrEqualTo(5 * 2);
     }
 
     /** The statements of one manual review request of the item, cancelled so that the item can be requested again. */
-    private long admissionStatements(Prepared prepared, int practices) {
+    private List<String> admissionStatements(Prepared prepared, int practices) {
         long workspace = prepared.item().workspaceId();
         long requester = memberAccount(workspace);
         var measured = statementCounter.measure(() -> service.request(ReviewRequest.builder()
@@ -4017,7 +4029,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .isEqualTo(practices);
         assertThat(service.cancel(workspace, measured.value())).isTrue();
         outsideRequestCooldown(workspace, measured.value());
-        return measured.statements();
+        return measured.sql();
     }
 
     private void outsideRequestCooldown(long workspaceId, UUID reviewId) {
@@ -5682,15 +5694,24 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     private void confirmSource(ItemRef item) {
+        String connected = IntegrationKind.GITLAB.name().equals(item.sourceTool())
+                ? "gitlab.connected_project"
+                : "github.connected_repository";
         jdbc.update(
-                "UPDATE "
-                        + (item.sourceTool() != null && item.sourceTool().equals(IntegrationKind.GITLAB.path())
-                                ? "gitlab.connected_project"
-                                : "github.connected_repository")
-                        + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
-                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
+                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WorkspaceTestFixtures.withCurrentAccess(connected)
+                        + " WHERE workspace_id=? AND connection_id=?",
                 item.workspaceId(),
                 item.connectionId());
+        // A public project is open only as far as the level of each feature says.
+        jdbc.queryForList(
+                        "SELECT p.id FROM gitlab.project p JOIN gitlab.connected_project c"
+                                + " ON c.provider_id=p.provider_id AND c.native_id=p.native_id"
+                                + " WHERE c.workspace_id=? AND c.connection_id=?",
+                        Long.class,
+                        item.workspaceId(),
+                        item.connectionId())
+                .forEach(project -> WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, project));
     }
 
     private Prepared prepareWebhookCommand(IdentityProviderType type) {

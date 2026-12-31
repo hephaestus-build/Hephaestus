@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
-import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCounts;
 import de.tum.cit.aet.hephaestus.work.spi.BackfillSummary;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceCount;
@@ -32,7 +31,6 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,7 +67,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
     private ConnectedProjectRepository connected;
 
     @Mock
-    private ProjectCounts counts;
+    private ProjectCountsRepository counts;
 
     private GitLabConnectionSyncStateProvider provider;
     private SyncSchedulerProperties syncProps;
@@ -319,7 +317,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(repo));
 
             // Headline itemCount is issues + merge requests: 9 + 3 = 12.
-            when(counts.of(List.of(500L))).thenReturn(Map.of(500L, new ScmResourceCounts(9, 3, 0, 0, 0, 0)));
+            when(counts.count(new Long[] {500L}))
+                    .thenReturn(List.of(new ProjectCountsRepository.Stored(500L, 9, 3, 0, 0, 0, 0)));
 
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
 
@@ -363,7 +362,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             repo.setLastSyncAt(Instant.now());
             when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(repo));
             // No rows at all for the repository: it is absent from the lookup entirely.
-            when(counts.of(List.of(501L))).thenReturn(Map.of());
+            when(counts.count(new Long[] {501L})).thenReturn(List.of());
 
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
 
@@ -382,7 +381,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             repo.setPathWithNamespace("group/full-repo");
             repo.setLastSyncAt(Instant.now());
             when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(repo));
-            when(counts.of(List.of(502L))).thenReturn(Map.of(502L, new ScmResourceCounts(9, 3, 13, 14, 15, 16)));
+            when(counts.count(new Long[] {502L}))
+                    .thenReturn(List.of(new ProjectCountsRepository.Stored(502L, 9, 3, 13, 14, 15, 16)));
 
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
 
@@ -417,7 +417,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             Instant repoSyncedAt = Instant.parse("2026-07-15T03:00:00Z");
             repo.setLastSyncAt(repoSyncedAt);
             when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(repo));
-            when(counts.of(List.of(503L))).thenReturn(Map.of(503L, new ScmResourceCounts(9, 3, 13, 14, 15, 16)));
+            when(counts.count(new Long[] {503L}))
+                    .thenReturn(List.of(new ProjectCountsRepository.Stored(503L, 9, 3, 13, 14, 15, 16)));
 
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
             SyncResourceState resource = resources.get(0);

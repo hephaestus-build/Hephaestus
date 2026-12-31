@@ -856,19 +856,23 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     class SharedEntityProtection {
         private static final String LINKED = "SELECT group_id FROM gitlab.workspace_group WHERE workspace_id = ?";
 
+        /** One workspace alone holds a stored group, so its purge erases the group and keeps the one of another. */
         @Test
-        void purgeKeepsAGitLabGroupThatAnotherWorkspaceHolds() {
+        void purgeErasesItsGitLabGroupAndKeepsTheOneOfAnotherWorkspace() {
             Workspace workspace = createGitLabWorkspaceWithData("org-protect");
             Long workspaceId = workspace.getId();
             var owner = PostgreSQLTestContainer.ownerJdbc();
             long group = owner.queryForList(LINKED, Long.class, workspaceId).getFirst();
-            Workspace other = createBareWorkspace("org-protect-other");
-            WorkspaceTestFixtures.linkGroup(other, group);
+            Workspace other = createGitLabWorkspaceWithData("org-protect-other");
+            long kept = owner.queryForList(LINKED, Long.class, other.getId()).getFirst();
 
             workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
 
             assertThat(owner.queryForList(LINKED, Long.class, workspaceId)).isEmpty();
-            assertThat(owner.queryForList(LINKED, Long.class, other.getId())).containsExactly(group);
+            assertThat(owner.queryForList(LINKED, Long.class, other.getId())).containsExactly(kept);
+            assertThat(owner.queryForList(
+                            "SELECT id FROM gitlab.\"group\" WHERE id IN (?, ?)", Long.class, group, kept))
+                    .containsExactly(kept);
         }
     }
 

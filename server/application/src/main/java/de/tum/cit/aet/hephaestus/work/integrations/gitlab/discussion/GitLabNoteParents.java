@@ -59,8 +59,7 @@ class GitLabNoteParents extends BaseGitLabProcessor {
      * can store a parent before the parent's own webhook arrives. A note never restores a deleted parent.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    @Nullable
-    GitLabWork resolve(GitLabNoteEventDTO event, ProcessingContext context) {
+    public @Nullable GitLabWork resolve(GitLabNoteEventDTO event, ProcessingContext context) {
         var project = context.project();
         if (!event.namesParentIn(project.getNativeId())) {
             log.warn("Skipped GitLab note: reason=unverifiedParent");
@@ -119,7 +118,7 @@ class GitLabNoteParents extends BaseGitLabProcessor {
 
     /** Keeps only the fact that the discussion has a note that readers of feedback cannot see. */
     @Transactional(propagation = Propagation.MANDATORY)
-    void recordInternalNote(GitLabWork parent) {
+    public void recordInternalNote(GitLabWork parent) {
         if (parent instanceof MergeRequest) mergeRequests.recordUnstoredNote(parent.getId(), UnstoredNotes.INTERNAL);
         else issues.recordUnstoredNote(parent.getId(), UnstoredNotes.INTERNAL);
     }

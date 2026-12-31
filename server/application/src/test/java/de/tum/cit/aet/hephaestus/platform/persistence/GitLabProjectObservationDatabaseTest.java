@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -46,5 +47,51 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
                                     jdbc.queryForList("SELECT reader_native_id FROM gitlab.project_access", Long.class))
                             .containsExactly(72L));
         }
+    }
+
+    /** The row of a member is removed once, by the sync of one workspace. */
+    @Test
+    void aRemovedMemberLosesOnlyThatProjectInEveryWorkspace() {
+        resetState("CLOSED");
+        jdbc.execute("""
+                INSERT INTO gitlab.project(id, provider_id, native_id, name, path_with_namespace, web_url, archived, visibility,
+                    metadata_observed_at, default_branch)
+                SELECT 979612, provider_id, 979620, 'other', 'test/other', 'https://gitlab.com/test/other', false, 'PRIVATE',
+                    '2020-01-01', 'main' FROM gitlab.project WHERE id = 979611;
+                INSERT INTO gitlab.connected_project(id, workspace_id, connection_id, provider_id, generated_paths, path_with_namespace, native_id)
+                SELECT id + 10, workspace_id, connection_id, provider_id, '[]', 'test/other', 979620 FROM gitlab.connected_project
+                WHERE id IN (979621, 979622);
+                INSERT INTO "user"(id, native_id, provider_id, login, type)
+                SELECT 979671, 71, provider_id, 'member', 'USER' FROM gitlab.project WHERE id = 979611;
+                INSERT INTO gitlab.project_member(project_id, user_id, origin, access_level)
+                VALUES (979611, 979671, 'DIRECT', 'DEVELOPER'), (979612, 979671, 'DIRECT', 'DEVELOPER');
+                INSERT INTO gitlab.project_access(connected_project_id, workspace_id, provider_id, reader_native_id)
+                SELECT m.id, m.workspace_id, m.provider_id, reader FROM gitlab.connected_project m, unnest(ARRAY[71, 72]) reader
+                WHERE m.workspace_id IN (979601, 979602);
+                """);
+        var before = proofGenerations();
+
+        inWorkspace(979601, () -> {
+            assertThat(jdbc.queryForList("SELECT DISTINCT workspace_id FROM gitlab.project_access", Long.class))
+                    .containsExactly(979601L);
+            assertThat(jdbc.update("DELETE FROM gitlab.project_access WHERE workspace_id = 979602"))
+                    .isZero();
+            assertThat(jdbc.update("DELETE FROM gitlab.project_member WHERE project_id = 979611 AND user_id = 979671"))
+                    .isOne();
+        });
+
+        assertThat(jdbc.queryForList("""
+                SELECT concat_ws(' ', connected_project_id, reader_native_id) FROM gitlab.project_access
+                WHERE workspace_id IN (979601, 979602) ORDER BY connected_project_id, reader_native_id
+                """, String.class))
+                .containsExactly("979621 72", "979622 72", "979631 71", "979631 72", "979632 71", "979632 72");
+        assertThat(proofGenerations())
+                .containsExactly(before.get(0) + 1, before.get(1) + 1, before.get(2), before.get(3));
+    }
+
+    private List<Long> proofGenerations() {
+        return jdbc.query(
+                "SELECT proof_generation FROM gitlab.connected_project WHERE id BETWEEN 979621 AND 979632 ORDER BY id",
+                (row, number) -> row.getLong(1));
     }
 }

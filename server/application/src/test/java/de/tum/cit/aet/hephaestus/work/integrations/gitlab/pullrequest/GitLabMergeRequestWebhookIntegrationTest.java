@@ -50,10 +50,12 @@ import de.tum.cit.aet.hephaestus.work.scm.OpeningAssertions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -172,7 +174,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
 
         @Test
         void shouldReviewTheOpeningAfterANoteAndThenThePush() {
-            Instant created = Instant.now().minusSeconds(60);
+            Instant created = now().minusSeconds(60);
             comment(true, "opened", created);
             openings().assertOpenings(true, 0);
             open(true, created);
@@ -180,6 +182,8 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
             String head = Objects.requireNonNull(stored.getHeadSha());
             String base = "b".repeat(40);
 
+            // GitLab answers with the version that the update brought.
+            stored.setUpdatedAt(created.plusSeconds(10));
             readFrom(facts(stored, head, true, null, base));
             receive(update(created.plusSeconds(10), attributes -> {}));
 
@@ -551,7 +555,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
         @ValueSource(strings = {"approvals_reset_on_push", "code_owner_approvals_reset_on_push"})
         void shouldWithdrawNoApprovalWhenGitLabResetsThem(String action) {
             approve();
-            Instant at = Instant.now().plusSeconds(60);
+            Instant at = now().plusSeconds(60);
 
             receive(event("merge_request.unapproved", attributes -> {
                 head(attributes, "f".repeat(40));
@@ -575,9 +579,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
         }
 
         private void approve() {
-            receive(event(
-                    "merge_request.approved",
-                    attributes -> attributes.put("updated_at", Instant.now().toString())));
+            receive(event("merge_request.approved", attributes -> attributes.put("updated_at", now().toString())));
             MergeRequest stored = stored();
             readFrom(facts(stored, head(stored), true, List.of(lookup(reviewer)), null));
             receive(event(
@@ -681,7 +683,9 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
             assertThat(states()).containsOnlyKeys(second.getId());
             assertThat(assignees()).isEmpty();
 
-            sync(listed(reviewer, "APPROVED"), Instant.now());
+            var page = listed(reviewer, "APPROVED");
+            page.updatedAt = AT.plusSeconds(1).toString();
+            sync(page, Instant.now());
             assertThat(states()).isEmpty();
         }
 
@@ -724,6 +728,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
 
         private MergeRequestPage listed(User person, String state) {
             var page = page();
+            page.updatedAt = AT.toString();
             page.reviewers = List.of(new GitLabMergeRequestProcessor.SyncReviewerData(lookup(person), state));
             return page;
         }
@@ -768,7 +773,11 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
             receive(update(AT.plusSeconds(60), attributes -> {}), reading(this::resolved));
 
             assertThat(resolution()).containsEntry("resolved", true).containsEntry("resolved_by_id", author.getId());
-            assertThat(reported(ScmDomainEvent.ReviewThreadResolved.class)).hasSize(1);
+            assertThat(threadChanges()).singleElement().satisfies(change -> {
+                assertThat(change.threadRef()).isEqualTo(discussionId);
+                assertThat(change.resolved()).isTrue();
+                assertThat(change.actor()).isEqualTo(String.valueOf(author.getNativeId()));
+            });
             assertThat(reported(ScmDomainEvent.PullRequestUpdated.class))
                     .extracting(ScmDomainEvent.PullRequestUpdated::changedFields)
                     .allSatisfy(changed -> assertThat(changed).doesNotContain("title", "body"));
@@ -848,7 +857,11 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
 
         private void assertUnresolved() {
             assertThat(resolution().get("resolved")).isNotEqualTo(true);
-            assertThat(reported(ScmDomainEvent.ReviewThreadResolved.class)).isEmpty();
+            assertThat(threadChanges()).isEmpty();
+        }
+
+        private List<ReviewThreadChangedEvent> threadChanges() {
+            return events.of(ReviewThreadChangedEvent.class, ReviewThreadChangedEvent::workspaceId, workspaceId);
         }
 
         private GitLabMergeRequestEventHandler reading(Supplier<ClientGraphQlResponse> answer) {
@@ -1018,6 +1031,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
             ((ObjectNode) payload.get("project"))
                     .put("id", project.getNativeId())
                     .put("path_with_namespace", project.getPathWithNamespace());
+            if (payload.has("project_id")) payload.put("project_id", project.getNativeId());
             return payload;
         } catch (IOException unreadable) {
             throw new UncheckedIOException(unreadable);
@@ -1054,6 +1068,11 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
     private static GitLabUserLookup lookup(User user) {
         return GitLabUserLookup.of(
                 "gid://gitlab/User/" + user.getNativeId(), user.getLogin(), user.getLogin(), null, null, false);
+    }
+
+    /** GitLab gives milliseconds. PostgreSQL would round a finer time up, and the event would look older than its row. */
+    private static Instant now() {
+        return Instant.now().truncatedTo(ChronoUnit.MILLIS);
     }
 
     private static String head(MergeRequest stored) {

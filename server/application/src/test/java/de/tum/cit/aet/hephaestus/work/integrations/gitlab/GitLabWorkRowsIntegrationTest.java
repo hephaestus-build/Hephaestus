@@ -104,6 +104,10 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
         note(change, null, erased, "Words of an erased person.");
         approve(change, reviewer);
         jdbc.update("UPDATE gitlab.approval SET withdrawn_at = now() WHERE merge_request_id = ?", change.getId());
+        jdbc.update("""
+                INSERT INTO gitlab.reviewer (merge_request_id, user_id, state, state_changed_at)
+                VALUES (?, ?, 'REQUESTED_CHANGES', now())
+                """, change.getId(), person().getId());
         erase(erased);
 
         var history = rows.happened().history(ScmItemEvents.PULL_REQUEST, change.getId(), 50);
@@ -115,7 +119,8 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                         tuple("COMMENTED", "Please look at the names.", null),
                         tuple("CODE_COMMENTED", "This name says nothing.", null),
                         tuple("REVIEW_COMMENTED", null, "COMMENTED"),
-                        tuple("REVIEW_APPROVED", null, null));
+                        tuple("REVIEW_APPROVED", null, null),
+                        tuple("REVIEW_CHANGES_REQUESTED", null, "CHANGES_REQUESTED"));
         assertThat(history)
                 .filteredOn(event -> event.kind().equals("CODE_COMMENTED"))
                 .extracting(ToolWorkHistory.Event::threadId)

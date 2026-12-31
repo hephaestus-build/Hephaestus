@@ -30,6 +30,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -459,7 +460,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
                             }
 
                             boolean isWorkspaceScoped;
-                            if (method.isAnnotatedWith(Query.class)
+                            if (method.isMetaAnnotatedWith(Query.class)
                                     || method.reflect().isDefault()) {
                                 isWorkspaceScoped = WorkspaceQueryParameters.bindsWorkspaceParameter(method.reflect());
                             } else {
@@ -578,6 +579,9 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
 
         @Query("SELECT a FROM ConnectionAudit a WHERE a.workspaceId = :workspaceId")
         List<ConnectionAudit> readBoxed(@Param("workspaceId") Long wsId);
+
+        @NativeQuery("SELECT a.* FROM connection_audit a WHERE a.workspace_id = :workspaceId")
+        List<ConnectionAudit> readNative(@Param("workspaceId") long workspaceId);
 
         @Query("SELECT m FROM ConnectedRepository m WHERE m.workspace = :workspace")
         List<ConnectedRepository> readObject(Workspace workspace);

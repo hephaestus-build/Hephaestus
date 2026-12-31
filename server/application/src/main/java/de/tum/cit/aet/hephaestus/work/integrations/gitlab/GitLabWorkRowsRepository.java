@@ -115,7 +115,7 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
     // and
     // then a discussion on the changes.
     @NativeQuery("WITH remark AS (" + REMARK + """
-        ), review AS (
+        ), verdict AS (
           SELECT work_id, user_id, CASE WHEN bool_or(approved) THEN 'APPROVED' ELSE 'COMMENTED' END AS state
           FROM (SELECT merge_request_id AS work_id, user_id, true AS approved FROM gitlab.approval
               WHERE merge_request_id IN (:sourceIds) AND withdrawn_at IS NULL
@@ -126,14 +126,14 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
           FROM gitlab.reviewer WHERE merge_request_id IN (:sourceIds)
         )
         SELECT w.id,
-          CASE WHEN asked.user_id IS NULL THEN review.state
+          CASE WHEN asked.user_id IS NULL THEN verdict.state
             WHEN asked.review_state = 'REVIEWED' THEN 'COMMENTED'
             WHEN asked.review_state = 'APPROVED' THEN 'APPROVED'
             WHEN asked.review_state = 'REQUESTED_CHANGES' THEN 'CHANGES_REQUESTED'
-            WHEN asked.review_state IS NULL AND review.state IS NOT NULL THEN review.state
+            WHEN asked.review_state IS NULL AND verdict.state IS NOT NULL THEN verdict.state
             ELSE 'REQUESTED' END,
           asked.requested_at, a.id, a.login, a.name, a.avatar_url, a.html_url, b.id, b.login, b.name, b.avatar_url, b.html_url
-        FROM review FULL JOIN asked USING (work_id, user_id)
+        FROM verdict FULL JOIN asked USING (work_id, user_id)
         JOIN gitlab.merge_request w ON w.id = work_id
         JOIN "user" a ON a.id = user_id AND a.provider_id = w.provider_id AND a.type = 'USER' AND a.login IS NOT NULL
           AND a.id IS DISTINCT FROM w.author_id
@@ -184,8 +184,8 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
 
     @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
     // A close and a merge are the ones that the work has now, so reopened work has none. A withdrawn approval happened,
-    // but
-    // it no longer counts.
+    // but it no longer counts. GitLab keeps a request for changes only as the state of the reviewer, until they take it
+    // back.
     @NativeQuery(WORK + ", remark AS (" + REMARK + """
         ), event AS (
           SELECT w.target, w.id, w.type || '_OPENED' AS kind, w.created_at AS at, w.author_id AS actor_id,
@@ -210,6 +210,11 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
           SELECT 'review', given.id, 'REVIEW_APPROVED', given.approved_at, given.user_id, NULL, NULL, NULL, NULL,
             CASE WHEN given.withdrawn_at IS NULL THEN 'APPROVED' END, w.web_url
           FROM work w JOIN gitlab.approval given ON given.merge_request_id = w.id
+          UNION ALL
+          SELECT 'reviewer', asked.user_id, 'REVIEW_CHANGES_REQUESTED', asked.state_changed_at, asked.user_id, NULL, NULL, NULL,
+            NULL, 'CHANGES_REQUESTED', w.web_url
+          FROM work w JOIN gitlab.reviewer asked ON asked.merge_request_id = w.id
+          WHERE asked.state = 'REQUESTED_CHANGES' AND asked.user_id IS DISTINCT FROM w.author_id
           UNION ALL
           SELECT 'review', r.id, 'REVIEW_COMMENTED', r.created_at, r.author_id, NULL, NULL, NULL, NULL, 'COMMENTED', r.web_url
           FROM work w JOIN remark r ON r.merge_request_id = w.id

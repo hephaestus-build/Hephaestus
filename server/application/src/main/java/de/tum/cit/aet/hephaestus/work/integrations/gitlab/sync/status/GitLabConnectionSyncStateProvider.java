@@ -43,7 +43,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     private final GitLabCalls gitlab;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final ConnectedProjectRepository connected;
-    private final ProjectCounts counts;
+    private final ProjectCountsRepository counts;
     private final Clock clock;
 
     public GitLabConnectionSyncStateProvider(
@@ -52,7 +52,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
             GitLabCalls gitlab,
             SyncSchedulerProperties syncSchedulerProperties,
             ConnectedProjectRepository connected,
-            ProjectCounts counts,
+            ProjectCountsRepository counts,
             Clock clock) {
         this.sources = sources;
         this.connectionStatus = connectionStatus;
@@ -120,8 +120,18 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
 
         Map<Long, Project> projectsByNativeId = connected.findProjects(workspaceId, connectionId).stream()
                 .collect(Collectors.toMap(Project::getNativeId, project -> project));
-        Map<Long, ScmResourceCounts> countsByRepositoryId = counts.of(
-                projectsByNativeId.values().stream().map(Project::getId).toList());
+        Long[] projectIds =
+                projectsByNativeId.values().stream().map(Project::getId).toArray(Long[]::new);
+        Map<Long, ScmResourceCounts> countsByRepositoryId = counts.count(projectIds).stream()
+                .collect(Collectors.toMap(
+                        ProjectCountsRepository.Stored::projectId,
+                        stored -> new ScmResourceCounts(
+                                stored.issues(),
+                                stored.requests(),
+                                stored.comments(),
+                                stored.reviews(),
+                                stored.diffComments(),
+                                stored.commits())));
 
         return monitored.stream()
                 .map(monitor -> toResourceState(monitor, projectsByNativeId, countsByRepositoryId))

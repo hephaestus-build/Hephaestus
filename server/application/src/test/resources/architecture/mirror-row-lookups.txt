@@ -140,6 +140,16 @@ work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#ad
 work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#providerOf | HELD the preparer returned the range after it checked that the workspace monitors the repository
 work.integrations.gitlab.GitLabChanges#read -> MergeRequestRepository#findById | HELD the origin query over the workspace returned the merge request
 work.integrations.gitlab.GitLabClosingIssues#fetchMissing -> MergeRequestRepository#findWithClosingIssuesById | HELD the caller pinned an item of its workspace, and the read goes on only if that connection still admits the project
+work.integrations.gitlab.GitLabOwnWorkDetails#comments -> GitLabOwnWorkDetailRepository#findChangeNotes | HELD the query over the workspace and the developer's own work returned the merge request
+work.integrations.gitlab.GitLabOwnWorkDetails#content -> GitLabOwnWorkDetailRepository#findCommits | HELD the query over the workspace and the developer's own work returned the merge request
+work.integrations.gitlab.GitLabOwnWorkDetails#content -> GitLabOwnWorkDetailRepository#findContent | HELD the query over the workspace and the developer's own work returned the merge request
+work.integrations.gitlab.GitLabOwnWorkDetails#content -> GitLabOwnWorkDetailRepository#findFiles | HELD the query over the workspace and the developer's own work returned the merge request
+work.integrations.gitlab.GitLabOwnWorkDetails#content -> GitLabOwnWorkDetailRepository#findReviewers | HELD the query over the workspace and the developer's own work returned the merge request
+work.integrations.gitlab.GitLabOwnWorkDetails#reviews -> GitLabOwnWorkDetailRepository#findReviews | HELD the query over the workspace and the developer's own work returned the merge request
+work.integrations.gitlab.GitLabOwnWorkDetails#threadComments -> GitLabOwnWorkDetailRepository#findThreadNotes | HELD the query over the workspace and the developer's own work returned the merge request
+work.integrations.gitlab.GitLabOwnWorkDetails#detail -> GitLabOwnWorkDetailRepository#findAssignees | HELD the query over the workspace and the projects of the reader returned the issue
+work.integrations.gitlab.GitLabOwnWorkDetails#detail -> GitLabOwnWorkDetailRepository#findIssueNotes | HELD the query over the workspace and the projects of the reader returned the issue
+work.integrations.gitlab.monitoring.AvailableProjects#groupPath -> GroupRepository#findById | CHECKED the group is on the server of the group that the connection of the workspace links, and inside that group
 work.integrations.gitlab.monitoring.ConnectionProjectService#rows -> ProjectRepository#findAllByProviderIdAndNativeIdIn | HELD the projects that the connection of the workspace includes name the ids
 work.integrations.gitlab.monitoring.GitLabPendingItemVersion#complete -> MergeRequestRepository#findWithProjectById | HELD the source id comes from an item of the workspace, and the read goes on only if that connection still admits the project
 work.scm.domain.item.ScmItemSourceAccess$Read#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source

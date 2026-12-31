@@ -1,27 +1,48 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.MemberOrigin;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +52,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Whom Hephaestus lets read the work of a GitLab project, from the lists that GitLab gave each workspace. */
 class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final AtomicLong NATIVE_IDS = new AtomicLong(610_000);
+    private static final Instant MERGED = Instant.parse("2026-03-04T12:00:00Z");
+    /** The last commit of a change that {@link StoredWorkFixtures} stores. */
+    private static final String HEAD = "b".repeat(40);
 
     @Autowired
     private RepositoryReadAccess access;
@@ -58,6 +82,21 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private ScmWorkDetail details;
+
+    @Autowired
+    private ScmItemReferences references;
+
+    @Autowired
+    private ItemIndexService index;
+
+    @Autowired
+    private MergeRequestRepository mergeRequests;
+
+    @Autowired
+    private SqlReadMeasurement reads;
 
     private IdentityProvider gitLab = new IdentityProvider();
     private Workspace workspace = new Workspace();
@@ -191,10 +230,12 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         membersOnly.setIssuesAccess(ProjectFeatureAccess.DISABLED);
         membersOnly.setMergeRequestsAccess(ProjectFeatureAccess.PRIVATE);
         projects.saveAndFlush(membersOnly);
+        featuresWereRead(membersOnly);
         var unknownFiles = project(ProjectVisibility.PUBLIC);
         unknownFiles.setIssuesAccess(ProjectFeatureAccess.DISABLED);
         unknownFiles.setRepositoryAccess(null);
         projects.saveAndFlush(unknownFiles);
+        featuresWereRead(unknownFiles);
         for (var project : List.of(membersOnly, unknownFiles)) {
             connect(workspace, project);
             completeMembers(project);
@@ -206,6 +247,250 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         completeMembers(membersOnly, reader);
 
         assertThat(features(membersOnly)).containsExactlyInAnyOrder(Feature.CHANGES, Feature.FILES);
+    }
+
+    /** The page of a merge request reads GitLab's own tables, and nobody reads it after GitLab's list names them no more. */
+    @Test
+    void shouldShowTheStoredHistoryOfAMergeRequestAndStopOnRevocation() {
+        var project = readable();
+        var merger = user("project-merger");
+        var work = merged(project, merger);
+        var opened = open(work);
+        jdbc.update(
+                "INSERT INTO gitlab.merge_request_assignee(merge_request_id,user_id) VALUES (?,?)",
+                work.id(),
+                id(merger));
+
+        var one = reads.measure(() -> read(opened, HEAD));
+        assertThat(one.value().assignees()).extracting(UserInfoDTO::id).containsExactly(id(merger));
+        assertThat(one.value().closedBy()).isNull();
+        var merge = Objects.requireNonNull(one.value().merge());
+        assertThat(merge.mergedAt()).isEqualTo(MERGED);
+        assertThat(Objects.requireNonNull(merge.mergedBy()).id()).isEqualTo(id(merger));
+        assertThat(merge.mergeCommitSha()).isEqualTo("c".repeat(40));
+        assertThat(one.value().history())
+                .extracting(SourceOccurrenceDTO::kind)
+                .containsExactly("PULL_REQUEST_MERGED", "PULL_REQUEST_OPENED");
+        assertThat(one.value().earlier()).isFalse();
+
+        for (int n = 1; n <= 100; n++)
+            StoredWorkFixtures.message(jdbc, work, id(merger), "Note " + n, MERGED.minus(Duration.ofMinutes(n)));
+        var many = reads.measure(() -> read(opened, HEAD));
+        assertThat(many.cost().statements()).isEqualTo(one.cost().statements());
+        assertThat(many.value().history()).hasSize(100);
+        assertThat(many.value().history().get(1))
+                .extracting(SourceOccurrenceDTO::kind, SourceOccurrenceDTO::text)
+                .containsExactly("COMMENTED", "Note 1");
+        assertThat(many.value().earlier()).isTrue();
+
+        assertThatThrownBy(() -> read(opened, "d".repeat(40)))
+                .as("a page of an earlier commit")
+                .isInstanceOf(EntityNotFoundException.class);
+        listed(workspace, project);
+        assertThatThrownBy(() -> read(opened, HEAD)).isInstanceOf(EntityNotFoundException.class);
+    }
+
+    /** GitLab has no unsubmitted reviews: each stored note of a discussion is one that its readers see. */
+    @Test
+    void shouldShowEveryNoteOfADiscussionOnTheChanges() {
+        var work = merged(readable(), user("project-merger"));
+        var opened = open(work);
+        discussion(work);
+
+        var shown = read(opened, HEAD);
+
+        assertThat(shown.history())
+                .filteredOn(event -> event.kind().equals("CODE_COMMENTED"))
+                .extracting(SourceOccurrenceDTO::text)
+                .containsExactly("Turn 3", "Turn 2", "Turn 1");
+        assertThat(shown.discussions().partial()).isFalse();
+        assertThat(shown.discussions().threads()).singleElement().satisfies(thread -> {
+            // The Mentor finds a discussion by the id of GitLab, so the page names it by the same one.
+            assertThat(thread.id()).isEqualTo("6a9c1750b37d");
+            assertThat(thread.resolved()).isTrue();
+            assertThat(thread.outdated()).isFalse();
+            var position = Objects.requireNonNull(thread.anchor());
+            assertThat(position.sha()).isEqualTo(HEAD);
+            assertThat(position.path()).isEqualTo("Route.java");
+            assertThat(position.side().name()).isEqualTo("LEFT");
+            assertThat(position.line()).isEqualTo(7);
+            assertThat(thread.comments())
+                    .extracting(reply -> reply.body())
+                    .containsExactly("Turn 1", "Turn 2", "Turn 3");
+        });
+    }
+
+    @Test
+    void shouldShowTheTestReportOnlyWhenItsPipelineIsOfTheLastCommit() {
+        var work = merged(readable(), user("project-merger"));
+        var opened = open(work);
+        pipeline(work, "e".repeat(40));
+        var earlier = read(opened, HEAD);
+        assertThat(earlier.work().checks()).isNull();
+        assertThat(earlier.testReport()).isNull();
+        assertThat(earlier.pipelineUrl()).isNull();
+
+        pipeline(work, HEAD);
+
+        var current = read(opened, HEAD);
+        assertThat(current.work().checks()).isEqualTo(CheckState.FAILURE);
+        assertThat(current.pipelineUrl()).endsWith("/-/pipelines/31");
+        var report = Objects.requireNonNull(current.testReport());
+        assertThat(report.sha()).isEqualTo(HEAD);
+        assertThat(report.total()).isEqualTo(5);
+        assertThat(report.suites()).singleElement().satisfies(suite -> {
+            assertThat(suite.name()).isEqualTo("unit");
+            assertThat(suite.passed()).isEqualTo(2);
+            assertThat(suite.failed()).isOne();
+            assertThat(suite.skipped()).isOne();
+            assertThat(suite.errors()).isOne();
+        });
+    }
+
+    /** GitLab lets a person read a merge request without the files of its project. */
+    @Test
+    void shouldShowNothingOfTheFilesWhenTheRepositoryOfTheProjectIsDisabled() {
+        var project = readable();
+        var work = merged(project, user("project-merger"));
+        var opened = open(work);
+        pipeline(work, HEAD);
+        discussion(work);
+        var whole = read(opened, HEAD);
+        assertThat(whole.headSha()).isEqualTo(HEAD);
+        assertThat(whole.commits()).isNotNull();
+        assertThat(whole.checkRuns()).isNotNull();
+        assertThat(whole.discussions().threads()).isNotEmpty();
+
+        jdbc.update("UPDATE gitlab.project SET repository_access='DISABLED' WHERE id=?", project.getId());
+
+        assertThatThrownBy(() -> read(opened, HEAD))
+                .as("a page that still names the commit")
+                .isInstanceOf(EntityNotFoundException.class);
+        var withoutFiles = read(opened, null);
+        assertThat(withoutFiles.work().checks()).isNull();
+        assertThat(withoutFiles.checkRuns()).isNull();
+        assertThat(withoutFiles.pipelineUrl()).isNull();
+        assertThat(withoutFiles.testReport()).isNull();
+        assertThat(withoutFiles.headSha()).isNull();
+        assertThat(withoutFiles.commitUrl()).isNull();
+        assertThat(withoutFiles.sourceBranch()).isNull();
+        assertThat(withoutFiles.commits()).isNull();
+        assertThat(withoutFiles.changes()).isNull();
+        assertThat(withoutFiles.discussions().threads()).isEmpty();
+        assertThat(withoutFiles.history()).isNotEmpty().allSatisfy(event -> {
+            assertThat(event.path()).isNull();
+            assertThat(event.line()).isNull();
+        });
+        var merge = Objects.requireNonNull(withoutFiles.merge());
+        assertThat(merge.mergeCommitSha()).isNull();
+        assertThat(merge.mergedAt()).isEqualTo(MERGED);
+    }
+
+    private record Opened(ItemRef item, ProviderReference.Visible reference, long account) {}
+
+    /** The merge request as the reader opens it from a list. */
+    private Opened open(StoredWorkFixtures.Work work) {
+        long space = Objects.requireNonNull(workspace.getId());
+        var root = index.importRoot(
+                new ItemRegistration(
+                        space, ScmItemEvents.REPOSITORY, work.place().id(), null),
+                WorkspaceTestFixtures.sourceId(space));
+        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work.id(), root.itemId()));
+        // A measured read is read-only, so it cannot create the account.
+        long account = accountId(reader);
+        var preview = Objects.requireNonNull(
+                references.preview(space, account, List.of(item)).get(item.itemId()));
+        assertThat(preview.revision()).isEqualTo(HEAD);
+        return new Opened(item, (ProviderReference.Visible) preview.reference(), account);
+    }
+
+    private ScmWorkDetail.Read read(Opened opened, @Nullable String revision) {
+        return details.read(opened.item(), opened.account(), opened.reference(), revision)
+                .orElseThrow();
+    }
+
+    /** A private project whose last list names the reader. */
+    private Project readable() {
+        var project = project(ProjectVisibility.PRIVATE);
+        connect(workspace, project);
+        listed(workspace, project, reader);
+        return project;
+    }
+
+    /** A merge request of the reader that {@code merger} merged. */
+    private StoredWorkFixtures.Work merged(Project project, User merger) {
+        var place = new StoredWorkFixtures.Place(
+                false,
+                Objects.requireNonNull(project.getId()),
+                project.getProviderId(),
+                project.getNativeId(),
+                project.getPathWithNamespace(),
+                Objects.requireNonNull(project.getWebUrl()));
+        var work = StoredWorkFixtures.work(
+                jdbc,
+                place,
+                true,
+                42,
+                "Restore the route",
+                "Read the route from the URL.",
+                id(reader),
+                MERGED.minus(Duration.ofDays(1)));
+        StoredWorkFixtures.change(
+                jdbc,
+                work,
+                Map.of(
+                        "state",
+                        "merged",
+                        "merged_at",
+                        Timestamp.from(MERGED),
+                        "merge_user_id",
+                        id(merger),
+                        "merge_commit_sha",
+                        "c".repeat(40)));
+        return work;
+    }
+
+    /** A failed pipeline of this commit, with a report of its tests. */
+    private void pipeline(StoredWorkFixtures.Work work, String sha) {
+        var counts = new HeadPipelineDetails.Counts(5, 2, 1, 1, 1);
+        transactions.executeWithoutResult(status -> {
+            var change = mergeRequests.findById(work.id()).orElseThrow();
+            change.observeHeadPipeline(sha, "FAILED", MERGED);
+            change.setHeadPipeline(new HeadPipelineDetails(
+                    sha,
+                    "/" + work.place().path() + "/-/pipelines/31",
+                    List.of(),
+                    true,
+                    new HeadPipelineDetails.Report(
+                            counts, false, List.of(new HeadPipelineDetails.Suite("unit", counts)))));
+        });
+    }
+
+    /** A resolved discussion with three notes of the reader on a line that the merge request removes. */
+    private void discussion(StoredWorkFixtures.Work work) {
+        long discussion = Objects.requireNonNull(
+                jdbc.queryForObject("""
+                INSERT INTO gitlab.discussion(native_id,provider_id,merge_request_id,resolved)
+                VALUES ('6a9c1750b37d',?,?,true) RETURNING id
+                """, Long.class, work.place().providerId(), work.id()));
+        for (int turn = 1; turn <= 3; turn++) {
+            var at = Timestamp.from(MERGED.plusSeconds(turn));
+            jdbc.update(
+                    """
+                    INSERT INTO gitlab.note(provider_id,native_id,merge_request_id,discussion_id,author_id,body,
+                        old_path,new_path,old_line,commit_sha,created_at,updated_at)
+                    VALUES (?,?,?,?,?,?,'Route.java','Route.java',7,?,?,?)
+                    """,
+                    work.place().providerId(),
+                    NATIVE_IDS.incrementAndGet(),
+                    work.id(),
+                    discussion,
+                    id(reader),
+                    "Turn " + turn,
+                    HEAD,
+                    at,
+                    at);
+        }
     }
 
     private Set<Long> confirmed() {
@@ -230,11 +515,15 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         project.setMergeRequestsAccess(ProjectFeatureAccess.ENABLED);
         project.setRepositoryAccess(ProjectFeatureAccess.ENABLED);
         project = projects.saveAndFlush(project);
-        // Without the time of this read, nobody gets access.
+        featuresWereRead(project);
+        return project;
+    }
+
+    /** Without the time of this read, nobody gets access. A save of the test's own copy takes the time away. */
+    private void featuresWereRead(Project project) {
         jdbc.update(
                 "UPDATE gitlab.project SET feature_access_read_at = statement_timestamp() WHERE id = ?",
                 project.getId());
-        return project;
     }
 
     private void connect(Workspace target, Project project) {
