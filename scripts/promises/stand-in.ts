@@ -30,7 +30,7 @@ export interface Project {
 	id: string;
 	path: string;
 	mergeRequest: { id: string; number: number; head: string };
-	/** The people of the group, each with an ID and a user name. */
+	/** The people of the group, each with an ID and a user name. All of them can read the project. */
 	people: { id: string; username: string }[];
 	/** A group below it, which then holds the project. GitLab says that everybody in `people` is a member. */
 	team?: { id: string; path: string };
@@ -140,7 +140,8 @@ async function read(request: IncomingMessage): Promise<string> {
 
 function answer(response: ServerResponse, status: number, body: unknown): void {
 	const text = body === undefined ? "" : JSON.stringify(body);
-	response.writeHead(status, { "content-type": "application/json" }).end(text);
+	// GitLab says with each list whether a page follows. Each list here has one page.
+	response.writeHead(status, { "content-type": "application/json", "x-next-page": "" }).end(text);
 }
 
 function parsed(body: string): Record<string, unknown> {
@@ -188,15 +189,9 @@ class GitLab {
 		if (route === "GET /personal_access_tokens/self") {
 			return { status: 200, body: { scopes: ["api"] } };
 		}
-		const group = /^GET \/groups\/(?<id>\d+)(?<projects>\/projects)?$/u.exec(route)?.groups;
-		if (group) {
-			const project = [...this.#projects.values()].find(({ id }) => id === group.id);
-			return (
-				project && {
-					status: 200,
-					body: group.projects === undefined ? restGroup(project) : [restProject(project)],
-				}
-			);
+		const listed = this.#groupOrReaders(route);
+		if (listed) {
+			return listed;
 		}
 		const webhook = this.#groupWebhooks(route, body);
 		if (webhook) {
@@ -213,6 +208,36 @@ class GitLab {
 		return (
 			project && this.#mergeRequest(project, `${below?.method ?? ""} ${below?.rest ?? ""}`, body)
 		);
+	}
+
+	/** A group, its projects, or the people who can read a project. */
+	#groupOrReaders(route: string): { status: number; body: unknown } | undefined {
+		const asked =
+			/^GET \/(?<list>groups|projects)\/(?<id>\d+)(?:\/(?<rest>projects|users))?$/u.exec(
+				route,
+			)?.groups;
+		const project = [...this.#projects.values()].find(({ id }) => id === asked?.id);
+		if (asked === undefined || project === undefined) {
+			return undefined;
+		}
+		const { list = "", rest = "" } = asked;
+		switch (`${list} ${rest}`) {
+			case "groups ": {
+				return { status: 200, body: restGroup(project) };
+			}
+			case "groups projects": {
+				return { status: 200, body: [restProject(project)] };
+			}
+			case "projects users": {
+				return {
+					status: 200,
+					body: project.people.map(({ id, username }) => ({ id: Number(id), username })),
+				};
+			}
+			default: {
+				return undefined;
+			}
+		}
 	}
 
 	#groupWebhooks(route: string, body: string): { status: number; body: unknown } | undefined {
@@ -369,6 +394,16 @@ class GitLab {
 				id: `gid://gitlab/Project/${project.id}`,
 				fullPath: project.path,
 				repository: { commit: { sha: head } },
+				projectMembers: {
+					pageInfo: { hasNextPage: false, endCursor: null },
+					nodes: project.people.map((person) => ({
+						__typename: "GroupMember",
+						group: { id: `gid://gitlab/Group/${project.team?.id ?? project.id}` },
+						expiresAt: null,
+						user: graphQlUser(person),
+						accessLevel: { stringValue: "DEVELOPER", integerValue: 30 },
+					})),
+				},
 				// The name under which the check after a restore asks for the merge request.
 				target: {
 					notes: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: notes },

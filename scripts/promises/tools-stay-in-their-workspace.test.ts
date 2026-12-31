@@ -145,8 +145,16 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 	"Only a contribution that a test judged has an expected answer of its own.": ["account", "role"],
 };
 
-/** The evidence of the stored runs is gone. So a run has no events, and each step and target answers the same. */
-const NO_CONTROL = ["get_run_evidence id", "get_run_step path", "list_run_events run"];
+/**
+ * The evidence of the stored runs is gone. So a run has no events, and each step and target answers the same. No saved
+ * case has an expected answer, and a workflow refuses such a case as it refuses one that nobody saved.
+ */
+const NO_CONTROL = [
+	"get_run_evidence id",
+	"get_run_step path",
+	"list_run_events run",
+	"set_workflow_adoption cases.id",
+];
 
 function kindOf(tool: Operation, input: Input): string | undefined {
 	const last = input.name.split(".").at(-1) ?? "";
