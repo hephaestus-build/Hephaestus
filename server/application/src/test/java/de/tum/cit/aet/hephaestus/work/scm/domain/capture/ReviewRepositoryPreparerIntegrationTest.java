@@ -21,16 +21,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
@@ -40,12 +36,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import mockwebserver3.MockResponse;
@@ -57,6 +52,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -65,10 +61,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
-    private PullRequestRepository pullRequests;
-
-    @Autowired
-    private RepositoryRepository repositories;
+    private JdbcTemplate jdbc;
 
     @Autowired
     private RepositoryMonitors workspaceMonitors;
@@ -81,9 +74,6 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceRepository workspaces;
-
-    @Autowired
-    private RepositoryToMonitorRepository monitors;
 
     @Autowired
     private ConnectionRepository connectionRows;
@@ -101,7 +91,6 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
     private PersonDataCopyRecorder personCopies;
 
     private static final String HEAD = "a".repeat(40);
-    private PullRequest pullRequest;
     private ScmCaptureContext context;
     private ReviewRepositoryPreparer preparer;
     private GitCredentials credentials;
@@ -119,46 +108,26 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         serverUrl = "http://127.0.0.1:" + upstream.getPort();
         databaseTestUtils.cleanDatabase();
         var provider = providers.save(new IdentityProvider(IdentityProviderType.GITLAB, serverUrl));
-        var repository = new Repository();
-        repository.setNativeId(200L);
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        repository.setName("repo");
-        repository.setNameWithOwner("owner/repo");
-        repository.setHtmlUrl(serverUrl + "/owner/repo");
-        repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setCreatedAt(Instant.now());
-        repository.setUpdatedAt(Instant.now());
-        repository = repositories.save(repository);
-        var pr = new PullRequest();
-        pr.setNativeId(300L);
-        pr.setProviderId(Objects.requireNonNull(provider.getId()));
-        pr.setRepository(repository);
-        pr.setNumber(42);
-        pr.setTitle("Reviewed change");
-        pr.setHtmlUrl(serverUrl + "/owner/repo/-/merge_requests/42");
-        pr.setState(PullRequest.State.OPEN);
-        pr.setCreatedAt(Instant.now());
-        pr.setUpdatedAt(Instant.parse("2026-10-01T12:00:00.123Z"));
-        pr.setHeadRefOid(HEAD);
-        pullRequest = pullRequests.saveAndFlush(pr);
+        var place = StoredWorkFixtures.place(jdbc, provider, "owner/repo", 200L, "PUBLIC");
+        var change = StoredWorkFixtures.work(jdbc, place, true, 42, "Reviewed change", null);
+        StoredWorkFixtures.change(
+                jdbc,
+                change,
+                Map.of("head_sha", HEAD, "discussions_read_whole", true, "discussions_unstored_notes", "NONE"));
         var workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces, connectionRows, WorkspaceTestFixtures.gitLabPatWorkspace("owner"), serverUrl);
-        var monitor = WorkspaceTestFixtures.repositoryMonitor(workspace, "owner/repo", repository.getNativeId());
-        monitors.save(monitor);
         long workspaceId = workspace.getId();
-        assertThat(pullRequests.recordMergeRequestDiscussion(
-                        workspaceId, pullRequest.getId(), true, UnstoredNotes.NONE, null))
-                .isOne();
         long connectionId = connections
                 .findActive(workspaceId, IntegrationKind.GITLAB)
                 .orElseThrow()
                 .connectionId();
+        StoredWorkFixtures.connect(jdbc, workspaceId, connectionId, place);
         context = ScmCaptureFixtures.context(
                 JsonMapper.builder()
                         .build()
                         .createObjectNode()
-                        .put("pull_request_id", pullRequest.getId())
-                        .put("repository_id", repository.getId())
+                        .put("pull_request_id", change.id())
+                        .put("repository_id", place.id())
                         .put("repository_full_name", "owner/repo")
                         .put("body", "Retained description")
                         .put("commit_sha", HEAD)

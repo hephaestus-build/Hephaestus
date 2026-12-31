@@ -19,24 +19,24 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** A disconnect is never refused because a sync runs, and the sync stores nothing after it. */
@@ -80,10 +80,7 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private RepositoryRepository repositories;
-
-    @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private JdbcTemplate jdbc;
 
     @ParameterizedTest
     @ValueSource(strings = {"GITHUB", "GITLAB"})
@@ -91,22 +88,26 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
         String server = IntegrationKind.GITHUB.equals(kind) ? GITHUB : "https://" + UUID.randomUUID() + ".example.test";
         Workspace workspace = connectedWorkspace(kind, server);
         long workspaceId = Objects.requireNonNull(workspace.getId());
-        Repository repository = repository(kind, server);
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        long nativeId = randomId();
         var sync = requests.request(request(workspaceId, kind), null).orElseThrow();
         var bodyFinished = new AtomicBoolean();
+        var stored = new AtomicReference<Place>();
 
         var claimed = Objects.requireNonNull(transactions.execute(
                 status -> jobs.claim(sync.getId(), connection(workspaceId).getLifecycleGeneration())));
         jobs.runClaimed(claimed, handle -> {
             var grant = sourceWrites.begin(workspaceId, kind);
-            sourceWrites.write(grant, () -> repositories.save(repository));
+            stored.set(sourceWrites.write(grant, () -> {
+                var place = repository(kind, server, nativeId);
+                StoredWorkFixtures.connect(
+                        jdbc, workspaceId, connection(workspaceId).getId(), place);
+                return place;
+            }));
 
             disconnect(workspaceId, kind);
 
             assertThat(handle.isCancellationRequested()).isTrue();
-            assertThatThrownBy(() -> sourceWrites.write(grant, () -> repositories.save(repository(kind, server))))
+            assertThatThrownBy(() -> sourceWrites.write(grant, () -> repository(kind, server, randomId())))
                     .isInstanceOf(ConnectionEndedException.class);
             bodyFinished.set(true);
         });
@@ -114,8 +115,11 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(bodyFinished).isTrue();
         assertThat(connection(workspaceId).getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(connection(workspaceId).getEraseAfter()).isNull();
-        assertThat(monitors.findByWorkspaceId(workspaceId)).isEmpty();
-        assertThat(repositories.findIdsByProvider(repository.getProviderId(), Set.of(repository.getNativeId())))
+        var place = Objects.requireNonNull(stored.get());
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM " + place.connectedTable() + " WHERE workspace_id = ?", workspaceId))
+                .isEmpty();
+        assertThat(jdbc.queryForList("SELECT id FROM " + place.table() + " WHERE id = ?", place.id()))
                 .isEmpty();
         assertThat(jobRows.findById(sync.getId()).orElseThrow().getStatus())
                 .as("the late outcome of the runner does not replace the end")
@@ -193,23 +197,12 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
                         .orElseThrow());
     }
 
-    private Repository repository(IntegrationKind kind, String server) {
+    private Place repository(IntegrationKind kind, String server, long nativeId) {
         IdentityProviderType type = IdentityProviderType.valueOf(kind.name());
         IdentityProvider provider = providers
                 .findByTypeAndServerUrl(type, server)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, server)));
-        String name = "repo-" + UUID.randomUUID();
-        var repository = new Repository();
-        repository.setNativeId(randomId());
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        repository.setName(name);
-        repository.setNameWithOwner("ended-org/" + name);
-        repository.setHtmlUrl(server + "/ended-org/" + name);
-        repository.setDefaultBranch("main");
-        repository.setVisibility(Repository.Visibility.PRIVATE);
-        repository.setCreatedAt(Instant.now());
-        repository.setUpdatedAt(Instant.now());
-        return repository;
+        return StoredWorkFixtures.place(jdbc, provider, "ended-org/repo-" + UUID.randomUUID(), nativeId, "PRIVATE");
     }
 
     private static long randomId() {

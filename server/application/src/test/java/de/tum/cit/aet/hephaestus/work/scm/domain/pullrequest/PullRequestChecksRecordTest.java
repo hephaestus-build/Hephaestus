@@ -9,7 +9,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
-class PullRequestChecksReadinessTest extends BaseUnitTest {
+class PullRequestChecksRecordTest extends BaseUnitTest {
     private static final String HEAD = "b".repeat(40);
     private static final Instant READ_AT = Instant.parse("2026-10-30T12:00:00Z");
 
@@ -42,11 +42,7 @@ class PullRequestChecksReadinessTest extends BaseUnitTest {
     }
 
     private static ItemChecks readiness(@Nullable CheckState state, @Nullable HeadCheckRuns runs) {
-        var pull = new PullRequest();
-        pull.setHeadRefOid(HEAD);
-        if (state != null) pull.observeHeadChecks(HEAD, state, true);
-        if (runs != null) pull.observeHeadCheckRuns(runs);
-        return PullRequestChecksRecord.readiness(PullRequestChecksRecord.current(pull, HEAD));
+        return PullRequestChecksRecord.readiness(PullRequestChecksRecord.current(HEAD, state, HEAD, null, runs));
     }
 
     private static HeadCheckRuns runs(boolean complete, @Nullable String limitation, HeadCheckRuns.Run... runs) {
