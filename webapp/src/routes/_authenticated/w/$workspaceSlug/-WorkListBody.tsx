@@ -65,9 +65,6 @@ export function WorkListBody({
 					level={listLevel(chartLevelId({ ...named, query: narrow(named.query, patch) }))}
 				/>
 			)}
-			itemLink={(itemId, arrival) => (
-				<WorkLevelLink level={itemLevel(itemId)} levelSearch={{ at: arrival }} />
-			)}
 			items={rows === undefined ? undefined : <LevelBlock title="Work">{rows}</LevelBlock>}
 		/>
 	);

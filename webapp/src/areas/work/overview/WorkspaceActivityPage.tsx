@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode, useContext } from "react";
+import { type ReactNode, useContext } from "react";
 import type { ActivitySourcePeople, ActivityPeople } from "@/api/types.gen";
 import type { OverviewLinks, WorkOverviewData } from "./work-overview";
 import { Tool, WorkOverview } from "./WorkOverview";
@@ -30,12 +30,8 @@ import {
 } from "@/areas/work/activity/LazyActivityLists";
 import {
 	type ActivityPeopleState,
-	type WorkspacePeopleRow,
 	workspacePeopleState,
 } from "@/areas/work/activity/workspace-people";
-import { peopleWorkTableState } from "@/areas/work/work-table";
-import type { WorkListProps } from "@/areas/work/WorkList";
-import { WorkTable, type WorkTableProps } from "@/areas/work/WorkTable";
 
 import { WorkspaceTrends } from "@/areas/work/activity/WorkspaceTrends";
 
@@ -64,12 +60,8 @@ export interface WorkspaceActivityPageProps extends OverviewLinks {
 	/** A sync is running, so an empty table may not stay empty. */
 	syncing?: boolean;
 	view: WorkView;
-	/** What the table can group by, each with the address of that grouping. */
-	groupings: WorkTableProps["options"];
-	/** The person of a row of the table, as their level over the page. */
-	rowPersonLink?: (row: WorkspacePeopleRow) => ReactElement | undefined;
-	/** The work under a person in the table, as its level over the page. */
-	rowItemLink?: WorkListProps["itemLink"];
+	/** The work of the page in groups, under the charts. */
+	table?: ReactNode;
 	period: ActivityPeriod;
 	onPeriodChange: (period: ActivityPeriod) => void;
 	/** The team's slug; undefined is everyone. */
@@ -107,8 +99,7 @@ function ToolTrends({ people, period }: Pick<WorkspaceActivityPageProps, "people
 }
 
 /**
- * Work of the workspace: the charts of the overview, then one table of the people with their
- * latest work.
+ * Work of the workspace: the charts of the overview, then its work in groups.
  */
 export function WorkspaceActivityPage({
 	toolFilter,
@@ -119,9 +110,7 @@ export function WorkspaceActivityPage({
 	headingId,
 	syncing,
 	view,
-	groupings,
-	rowPersonLink,
-	rowItemLink,
+	table,
 	period,
 	onPeriodChange,
 	team,
@@ -143,7 +132,7 @@ export function WorkspaceActivityPage({
 	const noun = repositoryNoun(repositories);
 	const options = repositoryOptions(repositories, repo);
 	const listed = workspacePeopleState(people, groups);
-	// The table says once that nobody was active. A chart of the same read has nothing to draw.
+	// Nobody was active, so a chart of this read has nothing to draw.
 	const nobody =
 		listed.status === "ready" && listed.people.length === 0 && listed.automation.length === 0;
 	const peopleList = {
@@ -216,10 +205,12 @@ export function WorkspaceActivityPage({
 						{overviewError && (
 							<QueryErrorAlert title="We could not load all charts" {...overviewError} />
 						)}
+						{listed.status === "error" && (
+							<QueryErrorAlert title="We could not load trends" {...listed} />
+						)}
 						<WorkOverview
 							state={{ status: "ready", overview }}
 							trends={
-								// The trends come from the read of the people, and the table says when it fails or is empty.
 								itemsOnly || listed.status === "error" || nobody ? undefined : (
 									<Section size="md" level={3} title="Trends">
 										{groups ? (
@@ -241,20 +232,7 @@ export function WorkspaceActivityPage({
 							{...links}
 						/>
 					</div>
-					{!itemsOnly && (
-						<WorkTable
-							groupBy="person"
-							options={groupings}
-							state={peopleWorkTableState(
-								// The overview says once how complete the history is.
-								listed.status === "ready" && overview.coverage !== undefined
-									? { ...listed, coverage: [] }
-									: listed,
-								{ personLink: rowPersonLink },
-							)}
-							itemLink={rowItemLink}
-						/>
-					)}
+					{table}
 				</div>
 			)}
 			{view === "people" && (

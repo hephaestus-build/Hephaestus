@@ -46,12 +46,11 @@ import {
 } from "./chart-detail";
 import { OverviewFlows } from "./OverviewFlows";
 import { PlaceName } from "./OverviewPlaceTables";
-import type { OverviewLinks } from "./work-overview";
 import { Tool } from "./WorkOverview";
 
 type MarkLinkOf = (patch: WorkQuery) => ReactElement | undefined;
 
-export interface ChartDetailProps extends Pick<OverviewLinks, "itemLink"> {
+export interface ChartDetailProps {
 	state: PanelState<{ detail: ChartDetailData }>;
 	/** The period of the detail. The host keeps it in the address of the drawer; the page keeps its own. */
 	period?: ChartPeriod;
@@ -70,14 +69,7 @@ export interface ChartDetailProps extends Pick<OverviewLinks, "itemLink"> {
  * open the same body with other data. A part without data is absent: it has no heading, no empty
  * state and no zero. No part scores or orders people.
  */
-export function ChartDetail({
-	state,
-	period,
-	onPeriodChange,
-	markLink,
-	itemLink,
-	items,
-}: ChartDetailProps) {
+export function ChartDetail({ state, period, onPeriodChange, markLink, items }: ChartDetailProps) {
 	return (
 		<>
 			{period !== undefined && onPeriodChange !== undefined && (
@@ -118,12 +110,7 @@ export function ChartDetail({
 				<>
 					{state.detail.chart !== undefined && (
 						<LevelBlock>
-							<Chart
-								chart={state.detail.chart}
-								period={state.detail.period}
-								markLink={markLink}
-								itemLink={itemLink}
-							/>
+							<Chart chart={state.detail.chart} period={state.detail.period} markLink={markLink} />
 						</LevelBlock>
 					)}
 					<Breakdowns breakdowns={state.detail.breakdowns ?? []} markLink={markLink} />
@@ -137,12 +124,12 @@ export function ChartDetail({
 	);
 }
 
-interface ChartProps extends Pick<ChartDetailProps, "markLink" | "itemLink"> {
+interface ChartProps extends Pick<ChartDetailProps, "markLink"> {
 	chart: ChartDetailChart;
 	period: ChartDetailData["period"];
 }
 
-function Chart({ chart, period, markLink, itemLink }: ChartProps): ReactNode {
+function Chart({ chart, period, markLink }: ChartProps): ReactNode {
 	switch (chart.form) {
 		case "bars": {
 			return <SeriesByTool series={chart.series} period={period} markLink={markLink} />;
@@ -164,7 +151,6 @@ function Chart({ chart, period, markLink, itemLink }: ChartProps): ReactNode {
 												)
 										: undefined
 								}
-								itemLink={(item) => itemLink?.(item.key)}
 							/>
 						</Section>
 					))}
