@@ -1,10 +1,6 @@
-import type { WorkDurations } from "@/api/types.gen";
+import type { WorkDurations, WorkStatus } from "@/api/types.gen";
 import { mergeTimesOf } from "@/areas/work/overview/merge-times";
-import {
-	type OpenStatus,
-	openWorkOf as laned,
-	openWorkQuery,
-} from "@/areas/work/overview/open-work";
+import { openWorkOf as laned, openWorkQuery } from "@/areas/work/overview/open-work";
 import type {
 	Noun,
 	OverviewCoverage,
@@ -237,6 +233,21 @@ const byTheAuthor = (item: WorldItem, actorId: number | undefined) =>
 
 // Open work
 
+type OpenStatus = "review" | "open" | "changes" | "merge" | "failed" | "draft";
+/** The statuses of a request as a tool gives them, in its order, with its words. */
+const REQUEST_STATUSES: readonly WorkStatus[] = [
+	{ code: "review", label: "Review requested", open: true, waitsFor: "REVIEWER" },
+	{ code: "open", label: "No review requested", open: true },
+	{ code: "changes", label: "Changes requested", open: true, waitsFor: "AUTHOR" },
+	{ code: "merge", label: "Approved", open: true, waitsFor: "AUTHOR" },
+	{ code: "failed", label: "Checks failing", open: true, waitsFor: "AUTHOR" },
+	{ code: "draft", label: "Draft", open: true, waitsFor: "AUTHOR" },
+	{ code: "merged", label: "Merged", open: false },
+	{ code: "closed", label: "Closed", open: false },
+];
+/** GitLab has pipelines and no checks. Every other status has one word in both tools. */
+const FAILED: Record<ChangeTool, string> = { GITHUB: "Checks failing", GITLAB: "Pipeline failed" };
+
 const reviewRequested = (item: WorldItem) =>
 	item.requestedTeamIds.length > 0 ||
 	item.reviewers.some((reviewer) => reviewer.state === "REQUESTED");
@@ -270,27 +281,34 @@ function openWorkOf(scope: Scope): OverviewOpenWork[] {
 	return CHANGE_TOOLS.flatMap((tool) => {
 		const open = scope.items.filter((item) => item.tool === tool && isOpenChange(item));
 		const statuses = [...new Set(open.map(statusOf))];
-		const { status } = openWorkQuery(CHANGE_KIND[tool]);
+		const requests = {
+			key: CHANGES[tool].key,
+			label: CHANGES[tool].title,
+			provider: tool,
+			kind: ITEM_KIND.pullRequest,
+			statuses: REQUEST_STATUSES.map((status) => ({
+				...status,
+				label: status.code === "failed" ? FAILED[tool] : status.label,
+			})),
+		};
+		const status = openWorkQuery({ ...requests, key: CHANGE_KIND[tool] })?.status ?? [];
 		const type = `type=${CHANGE_KIND[tool]}`;
-		const counted = laned(
-			{ key: CHANGES[tool].key, label: CHANGES[tool].title, provider: tool },
-			{
-				total: {
-					count: open.length,
-					query: queryOf(scope, `${status.map((one) => `status=${one}`).join("&")}&${type}`),
-				},
-				groups: statuses.map((one) => {
-					const held = open.filter((item) => statusOf(item) === one);
-					return {
-						by: { status: one },
-						count: held.length,
-						oldest: new Date(Math.min(...held.map((item) => item.createdAt.getTime()))),
-						latest: [],
-						query: queryOf(scope, `status=${one}&${type}`),
-					};
-				}),
+		const counted = laned(requests, {
+			total: {
+				count: open.length,
+				query: queryOf(scope, `${status.map((one) => `status=${one}`).join("&")}&${type}`),
 			},
-		);
+			groups: statuses.map((one) => {
+				const held = open.filter((item) => statusOf(item) === one);
+				return {
+					by: { status: one },
+					count: held.length,
+					oldest: new Date(Math.min(...held.map((item) => item.createdAt.getTime()))),
+					latest: [],
+					query: queryOf(scope, `status=${one}&${type}`),
+				};
+			}),
+		});
 		return scope.items.some((item) => item.tool === tool && isChange(item)) && counted !== undefined
 			? [counted]
 			: [];

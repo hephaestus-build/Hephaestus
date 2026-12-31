@@ -84,6 +84,7 @@ import { problemDetailOf } from "@/lib/problem-detail";
 import { nonEmpty, useSearchState } from "@/lib/search-params";
 import { capitalise } from "@/lib/text";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { useWorkspaceTools } from "@/lib/workspace-tools";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import {
 	invalidateWorkspaceReads,
@@ -171,8 +172,10 @@ export function WorkspaceActivity() {
 	const scope = { workspaceSlug, period, team: search.team, repo: selection.repo };
 	const { people, facets, ready, syncing, groups, timeline, overviewReads } =
 		useWorkspaceActivityReads(scope, selection, search, peopleEnabled, workspace?.displayName);
+	// The types of the tools, with the tools' words for their statuses.
+	const { tools } = useWorkspaceTools();
 	const requestTypes =
-		pageView(search.list) === "overview" ? countedRequestTypes({ selection, search }) : [];
+		pageView(search.list) === "overview" ? countedRequestTypes({ tools, selection, search }) : [];
 	const openWork = useOpenWorkCounts(workspaceSlug, requestTypes);
 	const mergeTimes = useMergeTimes(
 		workspaceSlug,

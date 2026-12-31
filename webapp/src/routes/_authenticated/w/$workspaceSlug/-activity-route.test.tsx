@@ -25,6 +25,7 @@ import type {
 	ReviewContext,
 	ReviewRequestOutcome,
 	SetMemberHiddenRequest,
+	Tool,
 	WorkCounts,
 	WorkDurations,
 	WorkItem,
@@ -2181,6 +2182,43 @@ const NO_COUNT = {
 	moreGroups: false,
 } satisfies Wire<WorkCounts>;
 
+/** GitHub as the read of the tools gives it: its pull requests, with its order and its words of their statuses. */
+const GITHUB_TOOL = {
+	key: "GITHUB",
+	name: "GitHub",
+	activities: [],
+	placeKinds: [],
+	types: [
+		{
+			key: "github.pull_request",
+			kind: "scm.pull_request",
+			name: { one: "pull request", many: "pull requests" },
+			part: { one: "file", many: "files" },
+			group: "code",
+			events: [],
+			onWork: [],
+			peopleRoles: [],
+			roles: [],
+			statuses: [
+				{ code: "review", label: "Review requested", open: true, waitsFor: "REVIEWER" },
+				{ code: "open", label: "No review requested", open: true },
+				{ code: "changes", label: "Changes requested", open: true, waitsFor: "AUTHOR" },
+				{ code: "merge", label: "Ready to merge", open: true, waitsFor: "AUTHOR" },
+				{ code: "failed", label: "Checks failing", open: true, waitsFor: "AUTHOR" },
+				{ code: "draft", label: "Draft", open: true, waitsFor: "AUTHOR" },
+				{ code: "merged", label: "Merged", open: false },
+				{ code: "closed", label: "Closed", open: false },
+			],
+		},
+	],
+} satisfies Wire<Tool>;
+
+/** One connection of GitHub, and the read of the tools that names its pull requests. */
+function serveGitHubRequests() {
+	listSources(["17"]);
+	server.use(http.get("*/workspaces/acme/tools", () => HttpResponse.json([GITHUB_TOOL])));
+}
+
 /** Two hours to the first review of seven requests, three days to the merge of nine. */
 const DURATIONS = new Map<string | null, Wire<WorkDurations>>([
 	[
@@ -3030,6 +3068,7 @@ describe("Workspace activity", () => {
 	});
 
 	it("draws the open work of a type from its count by status, with the total and the queries of the server", async () => {
+		serveGitHubRequests();
 		server.use(
 			http.get("*/workspaces/acme/work/counts", ({ request }) => {
 				record(request);
@@ -3067,7 +3106,7 @@ describe("Workspace activity", () => {
 		expect(screen.getByRole("heading", { name: /^Pull requests/u, level: 4 }).textContent).toMatch(
 			/12\s*open/u,
 		);
-		// The order of the lanes is fixed. The server gave the larger count first.
+		// The lanes stand in the tool's order, with the tool's words. The server gave the larger count first.
 		expect(
 			within(lanes)
 				.getAllByRole("listitem")
@@ -3087,6 +3126,7 @@ describe("Workspace activity", () => {
 	});
 
 	it("draws the time to merge from the two reads of the durations, in the days of the page", async () => {
+		serveGitHubRequests();
 		server.use(
 			http.get("*/workspaces/acme/work/durations", ({ request }) => {
 				record(request);
@@ -3116,7 +3156,17 @@ describe("Workspace activity", () => {
 		]);
 	});
 
+	it("counts no open work and no time to merge before the read of the tools names a type", async () => {
+		listSources(["17"]);
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		await waitFor(() => expect(readsOf("/activity/people")).toHaveLength(1), ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+		expect(readsOf("/work/counts")).toStrictEqual([]);
+		expect(readsOf("/work/durations")).toStrictEqual([]);
+	});
+
 	it("asks for no time to merge of all of the history, which has no days", async () => {
+		serveGitHubRequests();
 		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace&range=all");
 		await waitFor(() => expect(readsOf("/activity/people")).toHaveLength(1), ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
@@ -3127,6 +3177,7 @@ describe("Workspace activity", () => {
 	it.each(["team=core", "repo=acme%2Fapi"])(
 		"counts no open work under a filter that the count cannot take (%s)",
 		async (filter) => {
+			serveGitHubRequests();
 			const { queryClient } = renderRouteAtWithRouter(`/w/acme/work?view=workspace&${filter}`);
 			await waitFor(() => expect(readsOf("/activity/people")).toHaveLength(1), ROUTE_RENDER_WAIT);
 			await waitFor(() => expect(queryClient.isFetching()).toBe(0));

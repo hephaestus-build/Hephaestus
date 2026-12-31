@@ -418,6 +418,28 @@ it.each([
 );
 
 it.each([
+	["its page", `/w/acme/work/items/${documentPage.work.item.id}?type=outline.document`],
+	["a level over Work", `${timeline}&detail=item:outline.document:${documentPage.work.item.id}`],
+])("reads a document whose address names its type from Outline alone in %s", async (_, address) => {
+	const lookups: string[] = [];
+	server.use(
+		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
+		http.get(path, ({ params }) => {
+			lookups.push(String(params.itemId));
+			return HttpResponse.json({ title: "Not Found", status: 404 }, { status: 404 });
+		}),
+		http.get(documentPath, () => HttpResponse.json(documentPage)),
+	);
+	renderRouteAt(address);
+	await screen.findByRole(
+		"heading",
+		{ name: documentPage.work.item.reference.title },
+		ROUTE_RENDER_WAIT,
+	);
+	expect(lookups).toStrictEqual([]);
+});
+
+it.each([
 	"private-name.ts:NEW:4",
 	"private-name.ts:OLD:0",
 	`private-name.ts:NEW:${"9".repeat(4000)}`,
@@ -893,8 +915,11 @@ it("opens a GitLab merge request with its approval, the jobs of its pipeline and
 });
 
 it("opens one changed file of a GitLab merge request by its address", async () => {
-	renderRouteAt(`${serveGitLab(labRequest, mergeRequestDetail)}#file:${mapFile}`);
+	const address = `${serveGitLab(labRequest, mergeRequestDetail)}?type=gitlab.merge_request`;
+	renderRouteAt(`${address}#file:${mapFile}`);
 	await screen.findByText(mapFile, {}, ROUTE_RENDER_WAIT);
+	const back = screen.getByRole("link", { name: "Back to merge request" });
+	expect(back.getAttribute("href")).toBe(address);
 	const main = screen.getByRole("main");
 	expect(main.textContent).toContain("return reload(route);");
 	expect(screen.queryByRole("tablist")).toBeNull();

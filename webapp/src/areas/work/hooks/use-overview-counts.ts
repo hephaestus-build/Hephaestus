@@ -1,12 +1,15 @@
 import { useQueries } from "@tanstack/react-query";
 
 import { getWorkCountsOptions, getWorkDurationsOptions } from "@/api/@tanstack/react-query.gen";
+import type { Tool } from "@/api/types.gen";
 import { MERGE_MEASURES, mergeTimeQuery, mergeTimesOf } from "@/areas/work/overview/merge-times";
-import { openWorkOf, openWorkQuery } from "@/areas/work/overview/open-work";
-import { byProvider } from "@/integrations/registry";
+import { type CountedType, openWorkOf, openWorkQuery } from "@/areas/work/overview/open-work";
 import { ITEM_KIND } from "@/lib/item-kinds";
+import { capitalise } from "@/lib/text";
 
 interface CountedPage {
+	/** The tools of the workspace with their types, as the read of the tools gives them. */
+	tools: readonly Tool[];
 	/** The connections that the page can show, and the keys of the code connections that it reads now. */
 	selection: {
 		choices: readonly { provider: string; sourceKey: string }[];
@@ -15,36 +18,32 @@ interface CountedPage {
 	search: { team?: string; repo?: readonly string[] };
 }
 
-export interface RequestType {
-	key: string;
-	label: string;
-	provider: string;
-	kind: string;
-}
-
 /**
- * The types of requests that a page counts, as the registry of the tools names them. A count
- * takes a type of a tool: it has no team, no repository and no single connection. A page that is
- * narrowed to one of them has no such count, as the count would be wider than the page.
+ * The types of requests that a page counts, in the words of their tools. A count takes a type of
+ * a tool: it has no team, no repository and no single connection. A page that is narrowed to one
+ * of them has no such count, as the count would be wider than the page.
  */
-export function countedRequestTypes({ selection, search }: CountedPage): RequestType[] {
+export function countedRequestTypes({ tools, selection, search }: CountedPage): CountedType[] {
 	if (search.team !== undefined || (search.repo ?? []).length > 0) {
 		return [];
 	}
 	const read = new Set(selection.codeSources);
-	const tools = new Set(
-		selection.choices
-			.filter((source) => read.has(source.sourceKey))
-			.map(({ provider }) => provider),
-	);
-	return [...tools]
-		.filter((tool) =>
-			selection.choices.every((source) => source.provider !== tool || read.has(source.sourceKey)),
+	const ofTool = (tool: Tool) => selection.choices.filter(({ provider }) => provider === tool.key);
+	return tools
+		.filter(
+			(tool) =>
+				ofTool(tool).length > 0 && ofTool(tool).every(({ sourceKey }) => read.has(sourceKey)),
 		)
-		.flatMap((provider) =>
-			(byProvider.get(provider)?.activityMeasures ?? [])
+		.flatMap((tool) =>
+			tool.types
 				.filter(({ kind }) => kind === ITEM_KIND.pullRequest)
-				.map(({ key, label, kind }) => ({ key, label, provider, kind })),
+				.map(({ key, name, kind, statuses }) => ({
+					key,
+					label: capitalise(name.many),
+					provider: tool.key,
+					kind,
+					statuses,
+				})),
 		);
 }
 
@@ -53,15 +52,17 @@ export function countedRequestTypes({ selection, search }: CountedPage): Request
  * types. A type is on the page when its count has answered. The reads go back for the one
  * failure of the page.
  */
-export function useOpenWorkCounts(workspaceSlug: string, types: readonly RequestType[]) {
+export function useOpenWorkCounts(workspaceSlug: string, types: readonly CountedType[]) {
+	const asked = types.flatMap((type) => {
+		const query = openWorkQuery(type);
+		return query === undefined ? [] : [{ type, query }];
+	});
 	const reads = useQueries({
-		queries: types.map(({ key }) =>
-			getWorkCountsOptions({ path: { workspaceSlug }, query: openWorkQuery(key) }),
-		),
+		queries: asked.map(({ query }) => getWorkCountsOptions({ path: { workspaceSlug }, query })),
 	});
 	return {
 		reads,
-		openWork: types.flatMap((type, index) => {
+		openWork: asked.flatMap(({ type }, index) => {
 			const counts = reads[index]?.data;
 			const open = counts === undefined ? undefined : openWorkOf(type, counts);
 			return open === undefined ? [] : [open];
@@ -77,7 +78,7 @@ export function useOpenWorkCounts(workspaceSlug: string, types: readonly Request
  */
 export function useMergeTimes(
 	workspaceSlug: string,
-	types: readonly RequestType[],
+	types: readonly CountedType[],
 	days: { from: string; to: string } | undefined,
 ) {
 	const asked =
