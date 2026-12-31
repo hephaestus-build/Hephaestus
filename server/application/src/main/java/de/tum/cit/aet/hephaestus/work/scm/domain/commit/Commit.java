@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -14,8 +12,6 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.JoinTable;
-import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
@@ -296,13 +292,9 @@ public class Commit {
 
     // Relationships
 
-    /**
-     * The repository this commit belongs to.
-     */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "repository_id", nullable = false)
-    @ToString.Exclude
-    private Repository repository;
+    /** The row of {@code git_repository}: the repository of any tool has the same id in the tool's own table. */
+    @Column(name = "repository_id", nullable = false)
+    private Long repositoryId;
 
     /**
      * The user who authored the commit.
@@ -340,19 +332,6 @@ public class Commit {
     @OneToMany(mappedBy = "commit", cascade = CascadeType.ALL, orphanRemoval = true)
     @ToString.Exclude
     private Set<CommitContributor> contributors = new HashSet<>();
-
-    /**
-     * The pull requests associated with this commit.
-     * Populated from GitHub's {@code Commit.associatedPullRequests} GraphQL field
-     * during enrichment. A commit may be associated with multiple PRs (e.g., cherry-picks).
-     */
-    @ManyToMany
-    @JoinTable(
-            name = "commit_pull_request",
-            joinColumns = @JoinColumn(name = "commit_id"),
-            inverseJoinColumns = @JoinColumn(name = "pull_request_id"))
-    @ToString.Exclude
-    private Set<PullRequest> associatedPullRequests = new HashSet<>();
 
     // Helper Methods
 

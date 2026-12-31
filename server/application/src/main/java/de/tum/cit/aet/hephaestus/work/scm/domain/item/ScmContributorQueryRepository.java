@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import java.util.List;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -11,7 +11,7 @@ import org.springframework.data.repository.query.Param;
  * Whom the commits of a repository name. Each read but {@link #addressOwners} is keyed by the id of the repository,
  * which the caller has already resolved within the workspace (ADR 0077).
  */
-public interface ScmContributorQueryRepository extends Repository<Issue, Long> {
+public interface ScmContributorQueryRepository extends Repository<Commit, Long> {
     /** One address, in lower case, and a user that a stored commit links to it. */
     interface AddressLink {
         String getSha();
@@ -65,6 +65,6 @@ public interface ScmContributorQueryRepository extends Repository<Issue, Long> {
         """, nativeQuery = true)
     List<AddressOwner> addressOwners(@Param("providerId") long providerId, @Param("addresses") String[] addresses);
 
-    @Query(value = "SELECT r.provider_id FROM repository r WHERE r.id = :id", nativeQuery = true)
+    @Query(value = "SELECT r.provider_id FROM git_repository r WHERE r.id = :id", nativeQuery = true)
     long providerOf(@Param("id") long repositoryId);
 }

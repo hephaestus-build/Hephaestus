@@ -784,12 +784,16 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         commit.setHtmlUrl(repository.getHtmlUrl() + "/-/commit/" + commit.getSha());
         commit.setAuthoredAt(at);
         commit.setCommittedAt(at);
-        commit.setRepository(repository);
+        commit.setRepositoryId(repository.getId());
         commit.setAuthor(author);
+        var saved = commitRepository.save(commit);
         if (of != null) {
-            commit.getAssociatedPullRequests().add(of);
+            jdbc.update(
+                    "INSERT INTO commit_pull_request (commit_id, pull_request_id) VALUES (?, ?)",
+                    saved.getId(),
+                    of.getId());
         }
-        return commitRepository.save(commit);
+        return saved;
     }
 
     private static CommitFileChange fileChange(Commit commit, String path, int additions, int deletions) {

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -727,13 +728,9 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private long repository(long providerId, int number) {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("""
-                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
-                  html_url,visibility)
-                VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC')
-                RETURNING id
-                """, Long.class, 961_930_100L + number, providerId, "commit-erasure/" + number));
+        var origin = providers.findById(providerId).orElseThrow();
+        return StoredWorkFixtures.place(jdbc, origin, "commit-erasure/" + number, 961_930_100L + number, "PUBLIC")
+                .id();
     }
 
     private long user(long providerId, long nativeId, String login) {
