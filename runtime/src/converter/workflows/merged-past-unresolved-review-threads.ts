@@ -283,6 +283,8 @@ function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
 	const claims: Claim[] = [];
 	const problems: Problem[] = [];
 	let uncertain: Answer | undefined;
+	// A statement can be longer than a summary.
+	let met: string | undefined;
 	for (const result of results) {
 		if (!result.ok) {
 			gaps.push({ reason: result.reason });
@@ -301,6 +303,7 @@ function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
 			uncertain ??= answer;
 		} else if (answer.judgment.outcome === "MET") {
 			claims.push(...answer.judgment.evidence);
+			met ??= answer.judgment.summary;
 		}
 	}
 	const [first, ...rest] = problems;
@@ -318,10 +321,10 @@ function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
 		return uncertain;
 	}
 	const [claim, ...others] = claims;
-	return claim
+	return claim && met !== undefined
 		? {
 				kind: "result",
-				judgment: { outcome: "MET", summary: claim.statement, evidence: [claim, ...others] },
+				judgment: { outcome: "MET", summary: met, evidence: [claim, ...others] },
 			}
 		: fallback;
 }
