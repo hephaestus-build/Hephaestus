@@ -161,6 +161,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"replacesId",
 		"DELETE /admin/mentoring-plans/{planId} revision",
 		"DELETE /connections/{connectionId}/collections/{nativeId} version",
+		"DELETE /connections/{connectionId}/repositories/{nativeId} version",
 		"DELETE /admin/mentoring-plans/{planId}/contact revision",
 		"PATCH /admin/mentoring-plans/{planId}/status revision",
 		"PUT /admin/mentoring-plans/{planId}/audience revision",
