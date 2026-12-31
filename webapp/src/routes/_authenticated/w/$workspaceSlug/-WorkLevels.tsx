@@ -89,8 +89,9 @@ export function WorkLevels({
 	const arrival = arrivalOf(useSearch({ strict: false, select: (search) => search.at }));
 	const { trail, backTo } = useWorkTrail(kinds);
 	const list = useListLevel(workspaceSlug, stack, period);
-	const itemIds = stack.flatMap(({ kind, id }) => (kind === "item" ? [itemOfLevel(id).id] : []));
-	const itemOf = useOpenedItems(workspaceSlug, itemIds);
+	const items = stack.flatMap(({ kind, id }) => (kind === "item" ? [itemOfLevel(id)] : []));
+	const itemIds = items.map(({ id }) => id);
+	const itemOf = useOpenedItems(workspaceSlug, items);
 	// The trail names an item after its level closed, when its answer has left the cache.
 	const [itemNames, setItemNames] = useState<Record<string, string>>({});
 	const named = itemIds.flatMap((itemId) => {

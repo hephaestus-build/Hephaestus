@@ -60,7 +60,7 @@ export function WorkItem({
 }: {
 	workspaceSlug: string;
 	itemId: string;
-	/** The type of the item as the tools name it, where the address has it. The read does not ask for it yet. */
+	/** The type of the item as the tools name it, where the address has it. It names the tool that reads the item. */
 	type?: string;
 	panel?: boolean;
 	part?: string;
@@ -74,7 +74,7 @@ export function WorkItem({
 	const selected = part ?? target.part;
 	const feedback = hash === "feedback";
 	const { chromeWorkspace, isAdmin, error } = useWorkspaceAccess();
-	const query = useOpenedItem(workspaceSlug, itemId);
+	const query = useOpenedItem(workspaceSlug, itemId, type);
 	const artwork = useArtwork(query.data?.item.reference.origin.provider);
 	const requestReview = query.data?.actions?.find(({ kind }) => kind === "REQUEST_REVIEW");
 	// A closing reference identifies the issue but may omit its state. Closing a
@@ -287,6 +287,7 @@ export function WorkItem({
 												}
 											: {
 													path: `/w/${encodeURIComponent(workspaceSlug)}/work/items/${encodeURIComponent(itemId)}`,
+													search: type === undefined ? undefined : { type },
 													name: state.status === "ready" ? state.reference.noun.one : "item",
 												}
 									}
