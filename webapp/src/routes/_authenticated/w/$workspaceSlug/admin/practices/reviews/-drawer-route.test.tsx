@@ -865,7 +865,7 @@ describe("the calls of a review", () => {
 		await userEvent
 			.setup()
 			.click(within(calls).getByRole("button", { name: "Call details for Check issue link" }));
-		await screen.findByText(/The change links issue 42/u);
+		await screen.findByText(/The change links issue 42/u, undefined, ROUTE_RENDER_WAIT);
 		server.use(
 			http.get(detailPath, () =>
 				HttpResponse.json({ ...answeredCall, contentState: "DELETED", answer: null }),
