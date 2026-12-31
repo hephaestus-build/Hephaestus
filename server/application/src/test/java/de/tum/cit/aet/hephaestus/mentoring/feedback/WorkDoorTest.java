@@ -380,6 +380,11 @@ class WorkDoorTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNotWriteATextWhoseSendAnErasureDeleted() {
+        assertThat(door.mayStart(WS, "w1")).isFalse();
+    }
+
+    @Test
     void shouldLetAnErasureTakeATextBack() {
         assertThat(door.mayStart(WS, "takeback:w1")).isTrue();
         door.ended(receipt("takeback:w1", ActionOutcome.CONFIRMED, "9", null));

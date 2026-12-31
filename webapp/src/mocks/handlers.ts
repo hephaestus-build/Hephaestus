@@ -11,6 +11,7 @@ import type {
 	AccountAiChoiceRequest,
 	Contributor,
 	EmailStatus,
+	EmergencyStop,
 	OffsetPageDtoFeedbackItem,
 	PasskeyStatus,
 	PersonalAiReadiness,
@@ -83,6 +84,9 @@ export const reviewCallsHandler = http.get(
 export const handlers = [
 	http.get("*/admin/email/status", () =>
 		HttpResponse.json({ configured: true, waitingForRetry: 0 } satisfies EmailStatus),
+	),
+	http.get("*/admin/settings/emergency-stop", () =>
+		HttpResponse.json({ engaged: false, etag: '"none"' } satisfies EmergencyStop),
 	),
 	http.get("*/admin/failed-events", () => HttpResponse.json({ content: [] })),
 	http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),

@@ -802,6 +802,9 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get("*/admin/settings/silent-mode", () =>
 		HttpResponse.json({ engaged: false, etag: '"1"' }),
 	),
+	http.get("*/admin/settings/emergency-stop", () =>
+		HttpResponse.json({ engaged: false, etag: '"none"' }),
+	),
 	http.get("*/admin/practice-catalog", () => HttpResponse.json(catalog)),
 	http.get("*/admin/practice-catalog/definition-options", () => HttpResponse.json(practiceOptions)),
 	http.get(`${ws}/practices/definition-options`, () => HttpResponse.json(practiceOptions)),

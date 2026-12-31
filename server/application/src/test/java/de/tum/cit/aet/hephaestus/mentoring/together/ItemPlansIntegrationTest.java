@@ -343,7 +343,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.HELD));
 
-        sends.settle(ws, item, "w1", false);
+        sends.settle(ws, item, "w1", maya, false);
 
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::held, Entry::unsure)
@@ -403,12 +403,18 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         sends.uncertain(ws, item, "w1");
         sends.uncertain(ws, item, "w2");
 
-        sends.settle(ws, item, "w1", true);
+        sends.settle(ws, item, "w1", maya, true);
+        sends.settle(ws, item, "w1", maya, false);
         sends.receipt(ws, item, "w2", "comment-9", List.of());
 
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::unsure, Entry::receipt)
                 .containsExactly(Entry.State.SAID, false, "seen by a person");
+        assertThat(sends.settled(ws, item)).containsOnlyKeys(key(P1, maya, Place.WORK));
+        assertThat(sends.settled(ws, item))
+                .hasEntrySatisfying(
+                        key(P1, maya, Place.WORK),
+                        settled -> assertThat(settled.by()).isEqualTo(maya));
         assertThat(entry(P2, maya, Place.WORK))
                 .extracting(Entry::state, Entry::unsure, Entry::receipt)
                 .containsExactly(Entry.State.SAID, false, "comment-9");

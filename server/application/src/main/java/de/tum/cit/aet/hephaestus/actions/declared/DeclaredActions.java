@@ -46,6 +46,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class DeclaredActions {
     public static final int MAX_KEY_LENGTH = 200;
+    private static final String TAKE_BACK = "takeback:";
     public static final int MAX_ITEM_LENGTH = 200;
 
     /** No tool takes a longer text in one write, so a longer one is a mistake of the caller. */
@@ -334,6 +335,11 @@ public class DeclaredActions {
             Instant createdAt,
             @Nullable Instant endedAt) {}
 
+    /** Whether the key is one that {@link #takeBack} made. Only the server proposes such an action. */
+    public static boolean takesBack(String key) {
+        return key.startsWith(TAKE_BACK);
+    }
+
     /**
      * Takes back what one confirmed action wrote, through the action that its declaration names for the removal. The
      * server asks for this, for example for an erasure, so the setting of the workspace does not stop it.
@@ -355,7 +361,7 @@ public class DeclaredActions {
         ActionKind kind = catalog.kinds().get(remove);
         if (removal == null || kind == null)
             return new Proposed.Refused("This release declares no removal for the action.");
-        String removalKey = "takeback:" + key;
+        String removalKey = TAKE_BACK + key;
         if (removalKey.length() > MAX_KEY_LENGTH) return new Proposed.Refused("The key of the action is too long.");
         var existing = rows.find(workspaceId, removalKey).orElse(null);
         if (existing != null) return new Proposed.Accepted(removalKey, existing.outcome());

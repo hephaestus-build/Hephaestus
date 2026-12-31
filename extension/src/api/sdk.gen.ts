@@ -88,6 +88,9 @@ import type {
 	AdminGetConfigurationReadinessData,
 	AdminGetConfigurationReadinessErrors,
 	AdminGetConfigurationReadinessResponses,
+	AdminGetEmergencyStopData,
+	AdminGetEmergencyStopErrors,
+	AdminGetEmergencyStopResponses,
 	AdminGetLlmSettingsData,
 	AdminGetLlmSettingsErrors,
 	AdminGetLlmSettingsResponses,
@@ -172,6 +175,9 @@ import type {
 	AdminProbeLlmModelCapabilitiesData,
 	AdminProbeLlmModelCapabilitiesErrors,
 	AdminProbeLlmModelCapabilitiesResponses,
+	AdminReleaseEmergencyStopData,
+	AdminReleaseEmergencyStopErrors,
+	AdminReleaseEmergencyStopResponses,
 	AdminRevokeUserSessionsData,
 	AdminRevokeUserSessionsErrors,
 	AdminRevokeUserSessionsResponses,
@@ -184,6 +190,9 @@ import type {
 	AdminTriageProductFeedbackData,
 	AdminTriageProductFeedbackErrors,
 	AdminTriageProductFeedbackResponses,
+	AdminTurnOnEmergencyStopData,
+	AdminTurnOnEmergencyStopErrors,
+	AdminTurnOnEmergencyStopResponses,
 	AdminUpdateLlmConnectionData,
 	AdminUpdateLlmConnectionErrors,
 	AdminUpdateLlmConnectionResponses,
@@ -467,9 +476,6 @@ import type {
 	FileSavedProductFeedbackData,
 	FileSavedProductFeedbackErrors,
 	FileSavedProductFeedbackResponses,
-	ForgetPersonalGoalData,
-	ForgetPersonalGoalErrors,
-	ForgetPersonalGoalResponses,
 	GetAccountAiChoiceData,
 	GetAccountAiChoiceErrors,
 	GetAccountAiChoiceResponses,
@@ -614,9 +620,6 @@ import type {
 	GetMyPersonData,
 	GetMyPersonErrors,
 	GetMyPersonResponses,
-	GetMyReviewCallData,
-	GetMyReviewCallErrors,
-	GetMyReviewCallResponses,
 	GetMyReviewData,
 	GetMyReviewErrors,
 	GetMyReviewResponses,
@@ -695,9 +698,6 @@ import type {
 	GetPersonalAiReadinessData,
 	GetPersonalAiReadinessErrors,
 	GetPersonalAiReadinessResponses,
-	GetPersonalGoalData,
-	GetPersonalGoalErrors,
-	GetPersonalGoalResponses,
 	GetPersonData,
 	GetPersonErrors,
 	GetPersonResponses,
@@ -1010,9 +1010,6 @@ import type {
 	ListMyProductFeedbackData,
 	ListMyProductFeedbackErrors,
 	ListMyProductFeedbackResponses,
-	ListMyReviewCallsData,
-	ListMyReviewCallsErrors,
-	ListMyReviewCallsResponses,
 	ListMyReviewsData,
 	ListMyReviewsErrors,
 	ListMyReviewsResponses,
@@ -1409,9 +1406,6 @@ import type {
 	SaveOwnNoteData,
 	SaveOwnNoteErrors,
 	SaveOwnNoteResponses,
-	SavePersonalGoalData,
-	SavePersonalGoalErrors,
-	SavePersonalGoalResponses,
 	SavePracticeCaseData,
 	SavePracticeCaseErrors,
 	SavePracticeCaseResponses,
@@ -4029,6 +4023,80 @@ export const adminStopRestoreChecks = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Release the emergency stop
+ *
+ * Reviews that wait can start. Nothing that the stop ended or held back comes back. Silent mode stays on.
+ */
+export const adminReleaseEmergencyStop = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminReleaseEmergencyStopData, ThrowOnError>,
+): RequestResult<
+	AdminReleaseEmergencyStopResponses,
+	AdminReleaseEmergencyStopErrors,
+	ThrowOnError
+> =>
+	(options?.client ?? client).delete<
+		AdminReleaseEmergencyStopResponses,
+		AdminReleaseEmergencyStopErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/settings/emergency-stop",
+		...options,
+	});
+
+/**
+ * Get the emergency stop of the instance
+ */
+export const adminGetEmergencyStop = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminGetEmergencyStopData, ThrowOnError>,
+): RequestResult<AdminGetEmergencyStopResponses, AdminGetEmergencyStopErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		AdminGetEmergencyStopResponses,
+		AdminGetEmergencyStopErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/settings/emergency-stop",
+		...options,
+	});
+
+/**
+ * Stop reviews, model calls and sends in every workspace
+ *
+ * Running reviews end and keep the results that they have. Hephaestus never starts them again by itself. Silent mode goes on too.
+ */
+export const adminTurnOnEmergencyStop = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminTurnOnEmergencyStopData, ThrowOnError>,
+): RequestResult<AdminTurnOnEmergencyStopResponses, AdminTurnOnEmergencyStopErrors, ThrowOnError> =>
+	(options?.client ?? client).put<
+		AdminTurnOnEmergencyStopResponses,
+		AdminTurnOnEmergencyStopErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/settings/emergency-stop",
+		...options,
+	});
+
+/**
  * Get who runs this server, to edit it
  */
 export const adminGetOperatorStatement = <ThrowOnError extends boolean = false>(
@@ -6133,68 +6201,6 @@ export const confirmPersonalAiScope = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/user/personal-ai/scope",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Forget your personal goal
- */
-export const forgetPersonalGoal = <ThrowOnError extends boolean = false>(
-	options: Options<ForgetPersonalGoalData, ThrowOnError>,
-): RequestResult<ForgetPersonalGoalResponses, ForgetPersonalGoalErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		ForgetPersonalGoalResponses,
-		ForgetPersonalGoalErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/personal-goal",
-		...options,
-	});
-
-/**
- * Read your personal goal
- */
-export const getPersonalGoal = <ThrowOnError extends boolean = false>(
-	options?: Options<GetPersonalGoalData, ThrowOnError>,
-): RequestResult<GetPersonalGoalResponses, GetPersonalGoalErrors, ThrowOnError> =>
-	(options?.client ?? client).get<GetPersonalGoalResponses, GetPersonalGoalErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/personal-goal",
-		...options,
-	});
-
-/**
- * Save or edit your personal goal
- */
-export const savePersonalGoal = <ThrowOnError extends boolean = false>(
-	options: Options<SavePersonalGoalData, ThrowOnError>,
-): RequestResult<SavePersonalGoalResponses, SavePersonalGoalErrors, ThrowOnError> =>
-	(options.client ?? client).put<SavePersonalGoalResponses, SavePersonalGoalErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/personal-goal",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -9975,46 +9981,6 @@ export const getMyReview = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}",
-		...options,
-	});
-
-/**
- * List the calls of a review
- *
- * Lists calls with their state and the workflow phases the reader may see.
- */
-export const listMyReviewCalls = <ThrowOnError extends boolean = false>(
-	options: Options<ListMyReviewCallsData, ThrowOnError>,
-): RequestResult<ListMyReviewCallsResponses, ListMyReviewCallsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListMyReviewCallsResponses, ListMyReviewCallsErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls",
-			...options,
-		},
-	);
-
-/**
- * Open a call that wrote your feedback
- */
-export const getMyReviewCall = <ThrowOnError extends boolean = false>(
-	options: Options<GetMyReviewCallData, ThrowOnError>,
-): RequestResult<GetMyReviewCallResponses, GetMyReviewCallErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetMyReviewCallResponses, GetMyReviewCallErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls/{callId}",
 		...options,
 	});
 

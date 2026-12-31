@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.SendPlaces;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionSubject;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.HashSet;
@@ -50,6 +52,7 @@ import tools.jackson.databind.node.ObjectNode;
     "feedback_plan.account_id",
     "feedback_plan_advice.account_id",
     "person_quiet.account_id",
+    "send_intent.settled_by",
     "send_pass.sender",
     "session_person.subject"
 })
@@ -59,6 +62,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorSt
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final ApplicationEventPublisher events;
+    private final SendPlaces places;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -68,10 +72,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorSt
                         "item_id,problem_id,person,place",
                         "item_id,workspace_id,problem_id,person,place,state,receipt,owes,took_back,unsure,elsewhere,"
                                 + "reason,because"),
-                new Rows(
-                        "send_intent",
-                        "item_id,intent_key",
-                        "item_id,workspace_id,intent_key,kind,state,reason,receipt"),
+                new Sends(),
                 new Rows("item_news", "item_id,n", "item_id,workspace_id,n,what"),
                 new Rows("feedback_plan_advice", "item_id,account_id", "item_id,workspace_id,kind,text,until"),
                 new Rows("person_quiet", "workspace_id,account_id", "workspace_id,quiet_until"),
@@ -82,7 +83,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorSt
     }
 
     /** The rows of one table that name the person. */
-    private final class Rows implements PersonDataCatalog.Store {
+    private class Rows implements PersonDataCatalog.Store {
         private final String table;
         private final List<String> keys;
         private final List<String> exported;
@@ -146,6 +147,30 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorSt
             ObjectNode shown = mapper.createObjectNode();
             exported.forEach(column -> shown.set(column, row.required(column)));
             return shown;
+        }
+    }
+
+    /** The sends. What a send wrote stays in the tool, so the request lists its place. */
+    private final class Sends extends Rows {
+        Sends() {
+            super(
+                    "send_intent",
+                    "workspace_id,item_id,intent_key",
+                    "item_id,workspace_id,intent_key,kind,state,reason,receipt,settled_at");
+        }
+
+        @Override
+        public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
+            return selection.rows().stream()
+                    .map(PersonDataSelection.RowKey::columns)
+                    .flatMap(row -> places
+                            .of(
+                                    Long.parseLong(Objects.requireNonNull(row.get("workspace_id"))),
+                                    Long.parseLong(Objects.requireNonNull(row.get("item_id"))),
+                                    Objects.requireNonNull(row.get("intent_key")))
+                            .stream())
+                    .distinct()
+                    .toList();
         }
     }
 
