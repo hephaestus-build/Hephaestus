@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.dto.AssignRoleRequestDTO;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -150,7 +149,10 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         webTestClient
                 .delete()
-                .uri("/workspaces/{slug}/members/{accountId}", workspace.getWorkspaceSlug(), accountId(target))
+                .uri(
+                        "/workspaces/{slug}/people/member.{id}/membership",
+                        workspace.getWorkspaceSlug(),
+                        accountId(target))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -190,7 +192,10 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assign(workspace, joining, WorkspaceRole.MEMBER);
         webTestClient
                 .delete()
-                .uri("/workspaces/{slug}/members/{accountId}", workspace.getWorkspaceSlug(), accountId(joining))
+                .uri(
+                        "/workspaces/{slug}/people/member.{id}/membership",
+                        workspace.getWorkspaceSlug(),
+                        accountId(joining))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -227,13 +232,13 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
         webTestClient
                 .delete()
                 .uri(
-                        "/workspaces/{slug}/members/{accountId}/role-override",
+                        "/workspaces/{slug}/people/member.{id}/membership/role",
                         workspace.getWorkspaceSlug(),
                         accountId(target))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
-                .isOk()
+                .isNoContent()
                 .expectBody(Void.class);
         assertThat(recipients(accountId(target)))
                 .as("the reset leaves the role as it is until the next sync")
@@ -419,14 +424,14 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void assign(Workspace workspace, User user, WorkspaceRole role) {
         webTestClient
-                .post()
-                .uri("/workspaces/{slug}/members/assign", workspace.getWorkspaceSlug())
+                .put()
+                .uri("/workspaces/{slug}/people/member.{id}/membership", workspace.getWorkspaceSlug(), accountId(user))
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new AssignRoleRequestDTO(Long.toString(accountId(user)), role))
+                .bodyValue(Map.of("role", role))
                 .exchange()
                 .expectStatus()
-                .isOk()
+                .isNoContent()
                 .expectBody(Void.class);
     }
 

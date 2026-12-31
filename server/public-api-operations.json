@@ -112,14 +112,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/members/{accountId}",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/members/{accountId}/role-override",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/mentoring-plans/{planId}/contact",
 		"access": "internal"
 	},
@@ -768,10 +760,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/members/{accountId}",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/mentoring-plans",
 		"access": "internal"
 	},
@@ -1366,10 +1354,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/members/{accountId}/hidden",
-		"access": "internal"
-	},
-	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/passkey-policy",
 		"access": "internal"
 	},
@@ -1803,10 +1787,6 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/llm/connections/{id}/probe",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/members/assign",
 		"access": "internal"
 	},
 	{

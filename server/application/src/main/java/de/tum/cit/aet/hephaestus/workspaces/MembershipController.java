@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
-import de.tum.cit.aet.hephaestus.accounts.auth.validation.AccountId;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -16,8 +15,6 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceElevationContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AppointOwnerRequestDTO;
-import de.tum.cit.aet.hephaestus.workspaces.dto.AssignRoleRequestDTO;
-import de.tum.cit.aet.hephaestus.workspaces.dto.SetMemberHiddenRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -36,8 +33,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -87,15 +82,6 @@ public class MembershipController {
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/{accountId}")
-    @RequireAtLeastWorkspaceAdmin
-    @Operation(operationId = "getWorkspaceMembership", summary = "Read a workspace membership")
-    public WorkspaceMembershipDTO getWorkspaceMembership(
-            WorkspaceContext context, @PathVariable @AccountId String accountId) {
-        var member = workspaceMembershipService.getMembership(context.id(), accountId(accountId));
-        return views.one(context.id(), member, member.getRole());
-    }
-
     @GetMapping
     @RequireAtLeastWorkspaceAdmin
     @Operation(
@@ -112,27 +98,6 @@ public class MembershipController {
             @ParameterObject @PageableDefault(size = 50, sort = "joinedAt") Pageable pageable) {
         return ResponseEntity.ok(OffsetPageDTO.from(views.page(
                 context.id(), workspaceMembershipService.listMembers(context.id(), q, team, active, pageable))));
-    }
-
-    @PostMapping("/assign")
-    @Operation(operationId = "assignMemberRole", summary = "Assign a workspace role")
-    @ApiResponse(
-            responseCode = "200",
-            description = "The member's role",
-            content = @Content(schema = @Schema(implementation = WorkspaceMembershipDTO.class)))
-    @ApiResponse(
-            responseCode = "403",
-            description = "The change grants, demotes or removes an owner and the caller has not signed in recently"
-                    + " (problem type step-up-required), or the caller cannot manage the role",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @RequireAtLeastWorkspaceAdmin
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_ROLE")
-    @RequiresRecentSignIn(RequiresRecentSignIn.When.OWNER_CHANGE)
-    public ResponseEntity<WorkspaceMembershipDTO> assignRole(
-            WorkspaceContext context, @Valid @RequestBody AssignRoleRequestDTO request) {
-        Membership membership =
-                workspaceMembershipService.assignRole(context.id(), accountId(request.accountId()), request.role());
-        return ResponseEntity.ok(views.one(context.id(), membership, membership.getRole()));
     }
 
     @PostMapping("/owner")
@@ -164,59 +129,6 @@ public class MembershipController {
         // member, so the route marks the audit row itself for one who is.
         WorkspaceElevationContext.set(context.id());
         ownerAppointments.appoint(context.id(), accountId(request.accountId()));
-        return ResponseEntity.noContent().build();
-    }
-
-    @PatchMapping("/{accountId}/hidden")
-    @Operation(operationId = "setMemberHidden", summary = "Change a member’s activity visibility")
-    @RequireAtLeastWorkspaceAdmin
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_ROLE")
-    @RecentSignInExempt(reason = "changes whether a member's activity shows, not what they can reach")
-    public ResponseEntity<WorkspaceMembershipDTO> updateMemberVisibility(
-            WorkspaceContext context,
-            @PathVariable @AccountId String accountId,
-            @Valid @RequestBody SetMemberHiddenRequestDTO request) {
-        Membership membership =
-                workspaceMembershipService.updateMemberVisibility(context.id(), accountId(accountId), request.hidden());
-        return ResponseEntity.ok(views.one(context.id(), membership, membership.getRole()));
-    }
-
-    @DeleteMapping("/{accountId}/role-override")
-    @Operation(
-            operationId = "followProviderRole",
-            summary = "Let the provider decide a member's role again",
-            description = "Removes a person's decision about the member's role. The next sync of the organization or"
-                    + " group roster applies the provider's role. Refused for an owner.")
-    @ApiResponse(
-            responseCode = "200",
-            description = "The member, whose role the provider sets from the next sync",
-            content = @Content(schema = @Schema(implementation = WorkspaceMembershipDTO.class)))
-    @ApiResponse(
-            responseCode = "409",
-            description = "The member is an owner, whose role is always set by a person",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @RequireAtLeastWorkspaceAdmin
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_ROLE")
-    @RequiresRecentSignIn(RequiresRecentSignIn.When.OWNER_CHANGE)
-    public ResponseEntity<WorkspaceMembershipDTO> followProviderRole(
-            WorkspaceContext context, @PathVariable @AccountId String accountId) {
-        Membership membership = workspaceMembershipService.followProviderRole(context.id(), accountId(accountId));
-        return ResponseEntity.ok(views.one(context.id(), membership, membership.getRole()));
-    }
-
-    @DeleteMapping("/{accountId}")
-    @Operation(operationId = "removeMember", summary = "Remove a workspace member")
-    @ApiResponse(responseCode = "204", description = "Membership removed")
-    @ApiResponse(
-            responseCode = "403",
-            description = "The change grants, demotes or removes an owner and the caller has not signed in recently"
-                    + " (problem type step-up-required), or the caller cannot manage the role",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @RequireAtLeastWorkspaceAdmin
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_ROLE")
-    @RequiresRecentSignIn(RequiresRecentSignIn.When.OWNER_CHANGE)
-    public ResponseEntity<Void> removeMember(WorkspaceContext context, @PathVariable @AccountId String accountId) {
-        workspaceMembershipService.removeMembership(context.id(), accountId(accountId));
         return ResponseEntity.noContent().build();
     }
 

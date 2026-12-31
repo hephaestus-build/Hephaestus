@@ -96,15 +96,17 @@ void test("only the right role may change things", { concurrency: true }, async 
 				const forTheOwner = changes.filter(({ name }) => ONLY_THE_OWNER.includes(name));
 				assert.equal(forTheOwner.length, ONLY_THE_OWNER.length);
 				assert.deepEqual(await notRefused(admin, slug, forTheOwner), []);
-				const promotion = await admin.request("POST", `/workspaces/${slug}/members/assign`, {
-					accountId: await accountOf(member),
-					role: "OWNER",
-				});
+				const promotion = await admin.request(
+					"PUT",
+					`/workspaces/${slug}/people/member.${await accountOf(member)}/membership`,
+					{ role: "OWNER" },
+				);
 				assert.equal(promotion.status, 403, "an admin made somebody an owner");
-				await owner.json("POST", `/workspaces/${slug}/members/assign`, {
-					accountId: await accountOf(admin),
-					role: "MEMBER",
-				});
+				await owner.json(
+					"PUT",
+					`/workspaces/${slug}/people/member.${await accountOf(admin)}/membership`,
+					{ role: "MEMBER" },
+				);
 				const { status } = await admin.request("GET", `/workspaces/${slug}/connections`);
 				assert.equal(status, 403);
 				assert.deepEqual(await notRefused(admin, slug, inTheWorkspace), MEMBER_MAY);
