@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class ReviewCopies {
+class ReviewTextEraser {
     private final EndedVersionRepository reviews;
     private final ReviewJobOutputs outputs;
 

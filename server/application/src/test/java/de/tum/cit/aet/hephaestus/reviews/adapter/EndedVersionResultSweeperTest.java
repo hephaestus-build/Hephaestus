@@ -212,7 +212,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
                 reviews,
                 mock(ResultRepository.class),
                 eraser,
-                mock(ReviewCopies.class),
+                mock(ReviewTextEraser.class),
                 context,
                 items,
                 versions,
