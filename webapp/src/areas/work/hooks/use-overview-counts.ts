@@ -140,8 +140,8 @@ export function useCodeReviews(
 }
 
 /**
- * The last year of each of these types: one count for the weeks of all of them, then one for the
- * days of each type that had activity. The days are the reader's own page's when `own`. It
+ * The last year of each of these types: one count for the weeks of all types of their
+ * tools, then one for the days of each type that had activity. The days are the reader's own page's when `own`. It
  * counts the last year, whatever period the page counts.
  */
 export function useYears(
@@ -157,10 +157,7 @@ export function useYears(
 			path,
 			query:
 				scope &&
-				yearWeeksQuery(
-					types.map(({ key }) => key),
-					scope,
-				),
+				yearWeeksQuery([...new Set(types.map(({ provider }) => toolKey(provider)))], scope),
 		}),
 		enabled: scope !== undefined && types.length > 0,
 	});

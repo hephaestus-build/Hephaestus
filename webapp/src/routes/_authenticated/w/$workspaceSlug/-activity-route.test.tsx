@@ -409,7 +409,7 @@ describe("Your activity", () => {
 		server.use(
 			http.get("*/workspaces/acme/work/counts", ({ request }) => {
 				record(request);
-				return HttpResponse.json(yearCountsOf(request));
+				return answerCounts(request, yearCountsOf(request));
 			}),
 		);
 		const user = userEvent.setup();
@@ -419,8 +419,8 @@ describe("Your activity", () => {
 		);
 		screen.getByRole("table", { name: "Pull requests by week" });
 		expect(yearReadsOf(readsOf("/work/counts"))).toStrictEqual([
-			{ of: "activity", type: ["github.pull_request"], person: ["me"], by: "type" },
-			{ of: "activity", type: ["github.pull_request"], person: ["me"], by: "day" },
+			{ of: "activity", tool: ["github"], type: [], person: ["me"], by: "type" },
+			{ of: "activity", tool: [], type: ["github.pull_request"], person: ["me"], by: "day" },
 		]);
 	});
 
@@ -887,7 +887,33 @@ const NO_COUNT = {
 	moreGroups: false,
 } satisfies Wire<WorkCounts>;
 
-/** GitHub as the read of the tools gives it: its pull requests, with its order and its words of their statuses. */
+/** A type that GitHub names and that is no work of its own: a count refuses it. */
+const REPOSITORY_TYPE = {
+	key: "github.repository",
+	kind: "scm.repository",
+	name: { one: "repository", many: "repositories" },
+	part: { one: "file", many: "files" },
+	group: "code",
+	events: [],
+	onWork: [],
+	peopleRoles: [],
+	roles: [],
+	statuses: [],
+} satisfies Wire<Tool>["types"][number];
+
+/** The counts as the server answers them: one refused type refuses the whole count. */
+const answerCounts = (request: Request, answer: Wire<WorkCounts>) =>
+	new URL(request.url).searchParams.getAll("type").includes(REPOSITORY_TYPE.key)
+		? HttpResponse.json(
+				{ status: 400, detail: "No tool has this type of work. Check the address." },
+				{ status: 400 },
+			)
+		: HttpResponse.json(answer);
+
+/**
+ * GitHub as the read of the tools gives it: its pull requests, with its order and its words of their
+ * statuses, and its repositories.
+ */
 const GITHUB_TOOL = {
 	key: "GITHUB",
 	name: "GitHub",
@@ -915,6 +941,7 @@ const GITHUB_TOOL = {
 				{ code: "closed", label: "Closed", open: false },
 			],
 		},
+		REPOSITORY_TYPE,
 	],
 } satisfies Wire<Tool>;
 
@@ -971,7 +998,7 @@ const SLACK_TOOL = {
 	...GITHUB_TOOL,
 	key: "SLACK",
 	name: "Slack",
-	types: GITHUB_TOOL.types.map((type) => ({
+	types: GITHUB_TOOL.types.slice(0, 1).map((type) => ({
 		...type,
 		key: "slack.thread",
 		kind: "chat.thread",
@@ -1020,12 +1047,16 @@ const mergedCountsOf = (request: Request) => {
 	return MERGED_COUNTS.get(asked.join(" ")) ?? NO_COUNT;
 };
 
-/** What the calendars asked, without their days, which follow the clock. The table names no type. */
+/** What the calendars asked, without their days, which follow the clock. The table names no tool and no type. */
 const yearReadsOf = (reads: readonly URL[]) =>
 	reads
-		.filter(({ searchParams }) => searchParams.has("type") && searchParams.has("of"))
+		.filter(
+			({ searchParams }) =>
+				searchParams.has("of") && (searchParams.has("tool") || searchParams.has("type")),
+		)
 		.map(({ searchParams }) => ({
 			of: searchParams.get("of"),
+			tool: searchParams.getAll("tool"),
 			type: searchParams.getAll("type"),
 			person: searchParams.getAll("person"),
 			by: searchParams.get("by"),
@@ -1362,7 +1393,7 @@ describe("Workspace activity", () => {
 		server.use(
 			http.get("*/workspaces/acme/work/counts", ({ request }) => {
 				record(request);
-				return HttpResponse.json(yearCountsOf(request));
+				return answerCounts(request, yearCountsOf(request));
 			}),
 		);
 		const user = userEvent.setup();
@@ -1378,8 +1409,8 @@ describe("Workspace activity", () => {
 			"of=activity&type=github.pull_request&from=2026-09-21&to=2026-09-28",
 		);
 		expect(yearReadsOf(readsOf("/work/counts"))).toStrictEqual([
-			{ of: "activity", type: ["github.pull_request"], person: [], by: "type" },
-			{ of: "activity", type: ["github.pull_request"], person: [], by: "day" },
+			{ of: "activity", tool: ["github"], type: [], person: [], by: "type" },
+			{ of: "activity", tool: [], type: ["github.pull_request"], person: [], by: "day" },
 		]);
 	});
 
@@ -1419,7 +1450,7 @@ describe("Workspace activity", () => {
 		server.use(
 			http.get("*/workspaces/acme/work/counts", ({ request }) => {
 				record(request);
-				return HttpResponse.json(mergedCountsOf(request));
+				return answerCounts(request, mergedCountsOf(request));
 			}),
 		);
 		renderRouteAtWithRouter("/w/acme/work?view=workspace&from=2026-09-01&to=2026-09-30");
