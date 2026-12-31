@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.work.evidence.HiddenCharacters;
+import de.tum.cit.aet.hephaestus.platform.security.HiddenCharacters;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;

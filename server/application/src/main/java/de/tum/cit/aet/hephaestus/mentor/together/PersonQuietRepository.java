@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -38,8 +39,18 @@ interface PersonQuietRepository extends Repository<PersonQuiet, PersonQuiet.Id> 
     int deleteOver(
             @Param("workspaceId") long workspaceId, @Param("accountId") long accountId, @Param("now") Instant now);
 
-    /** The quiet times that are over, in every workspace: the clock ends them. */
+    /** The workspaces where a quiet time is over. */
     @WorkspaceAgnostic("The clock ends quiet times in every workspace; each is then ended inside its own workspace")
-    @Query("SELECT q FROM PersonQuiet q WHERE q.until <= :now ORDER BY q.id.workspaceId, q.id.accountId")
-    List<PersonQuiet> over(@Param("now") Instant now);
+    @NativeQuery("SELECT w FROM public.workspaces_with_quiet_over(:now) w ORDER BY w")
+    List<Long> workspacesWithQuietOver(@Param("now") Instant now);
+
+    @Query("""
+            SELECT q FROM PersonQuiet q WHERE q.id.workspaceId = :workspaceId AND q.until <= :now
+            ORDER BY q.id.accountId
+            """)
+    List<PersonQuiet> over(@Param("workspaceId") long workspaceId, @Param("now") Instant now);
+
+    @Modifying
+    @Query("DELETE FROM PersonQuiet x WHERE x.id.workspaceId = :workspaceId")
+    void deleteOf(@Param("workspaceId") long workspaceId);
 }

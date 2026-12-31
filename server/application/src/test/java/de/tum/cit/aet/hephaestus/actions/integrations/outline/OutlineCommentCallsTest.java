@@ -16,14 +16,13 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Found;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Performed;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
+import de.tum.cit.aet.hephaestus.actions.spi.FollowedDocuments;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.spi.FollowedDocuments;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -58,7 +57,7 @@ class OutlineCommentCallsTest extends BaseUnitTest {
     private static final String PERSON = "55555555-5555-4555-8555-555555555555";
     private static final String KEY = "act:v1:" + "a".repeat(40);
     private static final String LATER_KEY = "act:v1:" + "b".repeat(40);
-    private static final Target TARGET = new Target(1L, 5L, new ItemKind(ItemKind.DOCUMENT), DOCUMENT);
+    private static final Target TARGET = new Target(1L, 5L, "docs.document", DOCUMENT);
 
     private final ScriptedOutline wiki = new ScriptedOutline();
     private final Outline outline = mock(Outline.class);

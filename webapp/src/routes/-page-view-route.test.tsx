@@ -133,7 +133,7 @@ describe("the view that an entry opens", () => {
 
 describe("switching views", () => {
 	it("keeps the active Work scope checked with filters", async () => {
-		openAs("MEMBER", `${WORK}?view=workspace&team=core`);
+		openAs("MEMBER", `${WORK}?view=workspace&type=github.issue`);
 		const scope = await workScope();
 		expect(scope.getByRole("radio", { name: "Workspace" }).getAttribute("aria-checked")).toBe(
 			"true",

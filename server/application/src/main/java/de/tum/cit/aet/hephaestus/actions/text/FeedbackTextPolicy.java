@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.actions.text;
 
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
-import de.tum.cit.aet.hephaestus.work.evidence.HiddenCharacters;
+import de.tum.cit.aet.hephaestus.platform.security.HiddenCharacters;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;

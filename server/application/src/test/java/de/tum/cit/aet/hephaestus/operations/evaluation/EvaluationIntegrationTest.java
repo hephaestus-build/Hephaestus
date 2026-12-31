@@ -359,7 +359,7 @@ class EvaluationIntegrationTest {
                 workspace,
                 account);
         try {
-            // This server has no runtime, so nobody can say whether a turn is open.
+            // The runtime of this server does not answer, so nobody can say whether a turn is open.
             settle(50)
                     .expectStatus()
                     .isOk()

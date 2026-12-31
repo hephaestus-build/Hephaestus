@@ -15,7 +15,7 @@ const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 /** "Needs your attention" of the page, for the tools that the page shows. */
 export function YourAttention({ workspaceSlug }: { workspaceSlug: string }) {
 	const connections = useWorkConnections(workspaceSlug);
-	const { tool } = queryOf(Route.useSearch(), connections);
+	const { tool } = queryOf(Route.useSearch());
 	const state = useWorkAttention({
 		workspaceSlug,
 		tool,

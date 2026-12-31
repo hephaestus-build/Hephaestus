@@ -51,7 +51,9 @@ import { absorption, control, envelope, inspect, stream, type Inspection } from 
 
 // Raised when the stored shape or the texts below change. A session then opens its
 // conversations again from its memory.
-const form = 1;
+const form = 2;
+// A turn that uses tools this often does not come to an end. It would go on as long as the model asks.
+const rounds = 40;
 const model = z.strictObject({
 	id,
 	digest: id,
@@ -664,10 +666,11 @@ export class Session extends Erasable<Env> {
 	private tools(java: Java) {
 		const desk = this.desk(java);
 		const { storage, journal } = desk;
-		const all: ToolRegistration[] = [
-			...shared(desk),
-			...(java.person === undefined ? work.tools(desk) : mentor.tools(desk)),
-		];
+		// The server opens a source in the name of a person, and a work session has none. It asks for another look.
+		const all: ToolRegistration[] =
+			java.person === undefined
+				? [...shared(desk).filter((tool) => tool.name !== "read"), ...work.tools(desk)]
+				: [...shared(desk), ...mentor.tools(desk)];
 		// A look counts from its start: the answer of a call can be lost.
 		return all.map((tool) =>
 			sightless.has(tool.name)
@@ -799,6 +802,8 @@ export class Session extends Erasable<Env> {
 						stored,
 						`${character}\n${java.person === undefined ? work.place : mentor.place}\n${guide}`,
 						"session",
+						undefined,
+						rounds,
 					)
 				: await conversation(
 						harness,
@@ -807,6 +812,7 @@ export class Session extends Erasable<Env> {
 						"session",
 						// The model is offered no other tool there, and a call to another one does not run.
 						this.tools(java).filter((tool) => mentor.allowed.has(tool.name)),
+						rounds,
 					);
 		kv.put(key, opened.id);
 		if (kv.get("pi:since") === undefined) {
@@ -974,7 +980,14 @@ export class Session extends Erasable<Env> {
 			storage.kv.put(known, Math.max(storage.kv.get<number>(known) ?? 0, journal.newest(turn)));
 			// A stop can come while the input is on its way.
 			this.halt();
-			await submission.wait(cx);
+			const settled = await submission.wait(cx);
+			if (settled.reason === "turn_limit" && journal.current(turn)) {
+				// Another try would do the same again.
+				storage.transactionSync(() =>
+					journal.finish(turn, { state: "failed", reason: "The turn used too many steps." }),
+				);
+				return;
+			}
 			again("The turn ended without a decision.");
 		} catch {
 			if (!this.closing) {

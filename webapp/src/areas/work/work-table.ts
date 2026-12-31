@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { WorkCounts } from "@/api/types.gen";
-import { workTypeOfKey } from "@/integrations/registry";
+import { byProvider, workTypeOfKey } from "@/integrations/registry";
 import { formatCalendarDate } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
@@ -22,6 +22,8 @@ export interface GroupCount {
 export interface WorkTableGroup {
 	key: string;
 	name: string;
+	/** The name of the tool of the type. Two tools can have one word for a type, such as "Issues". */
+	tool?: string;
 	showAllLink: ReactElement;
 	/** The latest work of the group, at most three items. */
 	items: readonly WorkItem[];
@@ -69,6 +71,7 @@ export function groupsOfCounts(
 			{
 				key,
 				name: names[by],
+				tool: by === "type" && type ? byProvider.get(type.provider)?.name : undefined,
 				showAllLink: listLink(group.query),
 				items: group.latest.map((item) => itemOfLatest(item)),
 				latest: group.at,

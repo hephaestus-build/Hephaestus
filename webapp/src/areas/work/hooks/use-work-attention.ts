@@ -1,7 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { listWorkItemsOptions } from "@/api/@tanstack/react-query.gen";
-import { ATTENTION, attentionOf, type WorkAttentionData } from "@/areas/work/work-attention";
+import {
+	ATTENTION,
+	type AttentionPart,
+	attentionOf,
+	type WorkAttentionData,
+} from "@/areas/work/work-attention";
 import { combinePanelStates, type PanelState, queryLoadState } from "@/lib/panel-state";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -18,36 +23,44 @@ export interface WorkAttentionRequest {
 	enabled: boolean;
 }
 
+/** The first work of one part. */
+function usePart(
+	part: AttentionPart,
+	{ workspaceSlug, tool, connections, enabled }: WorkAttentionRequest,
+) {
+	const options = listWorkItemsOptions({
+		path: { workspaceSlug },
+		query: { ...ATTENTION[part], tool, size: SIZE },
+	});
+	const read = useQuery({ ...options, queryKeyHashFn: readPerConnection(connections), enabled });
+	useQueryReadRefusal(options.queryKey, read.isError, read.error);
+	return read;
+}
+
 /** The work that waits for the reader, whatever the period of the page is. */
-export function useWorkAttention({
-	workspaceSlug,
-	tool,
-	connections,
-	enabled,
-}: WorkAttentionRequest): PanelState<{ attention: WorkAttentionData }> {
-	const path = { workspaceSlug };
-	const queryKeyHashFn = readPerConnection(connections);
-	const reviewsOptions = listWorkItemsOptions({
-		path,
-		query: { ...ATTENTION.reviews, tool, size: SIZE },
-	});
-	const reviews = useQuery({ ...reviewsOptions, queryKeyHashFn, enabled });
-	useQueryReadRefusal(reviewsOptions.queryKey, reviews.isError, reviews.error);
-	const returnedOptions = listWorkItemsOptions({
-		path,
-		query: { ...ATTENTION.returned, tool, size: SIZE },
-	});
-	const returned = useQuery({ ...returnedOptions, queryKeyHashFn, enabled });
-	useQueryReadRefusal(returnedOptions.queryKey, returned.isError, returned.error);
-	const state = combinePanelStates([queryLoadState(reviews), queryLoadState(returned)]);
+export function useWorkAttention(
+	request: WorkAttentionRequest,
+): PanelState<{ attention: WorkAttentionData }> {
+	const reviews = usePart("reviews", request);
+	const returned = usePart("returned", request);
+	const approved = usePart("approved", request);
+	const state = combinePanelStates([
+		queryLoadState(reviews),
+		queryLoadState(returned),
+		queryLoadState(approved),
+	]);
 	if (state.status !== "ready") {
 		return state;
 	}
-	if (reviews.data === undefined || returned.data === undefined) {
+	if (reviews.data === undefined || returned.data === undefined || approved.data === undefined) {
 		return { status: "loading" };
 	}
 	return {
 		status: "ready",
-		attention: attentionOf({ reviews: reviews.data, returned: returned.data }),
+		attention: attentionOf({
+			reviews: reviews.data,
+			returned: returned.data,
+			approved: approved.data,
+		}),
 	};
 }

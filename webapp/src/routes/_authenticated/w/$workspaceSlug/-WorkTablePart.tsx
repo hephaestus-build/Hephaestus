@@ -5,6 +5,7 @@ import type { WorkGroup } from "@/areas/work/activity/activity-search";
 import { CopyWorkAction } from "@/areas/work/CopyWorkAction";
 import { useWorkCopy } from "@/areas/work/hooks/use-work-copy";
 import { useWorkTable } from "@/areas/work/hooks/use-work-table";
+import { toolKey } from "@/areas/work/work-address";
 import { groupLink, groupOf, groupsOf, queryOf } from "@/areas/work/work-pages";
 import { workQuestion } from "@/areas/work/work-question";
 import { WorkTable } from "@/areas/work/WorkTable";
@@ -34,12 +35,11 @@ export function WorkTablePart({ workspaceSlug }: { workspaceSlug: string }) {
 	const own = search.view !== "workspace";
 	const by = groupOf(search);
 	const question =
-		// The read takes no repository. Without a table the page never shows work that its filter leaves out.
-		connections === undefined || search.repo !== undefined
+		connections === undefined
 			? undefined
 			: workQuestion(
 					// The last day of the page's period is in it, and a query names the day after. The period says it.
-					{ ...queryOf(search, connections), from: undefined, to: undefined },
+					{ ...queryOf(search), from: undefined, to: undefined },
 					{ own, period: periodFromSearch(search), today },
 				);
 	const state = useWorkTable({
@@ -72,7 +72,9 @@ export function WorkTablePart({ workspaceSlug }: { workspaceSlug: string }) {
 				}))}
 				state={state}
 				toolName={
-					chosen?.length === 1 ? tools.find(({ key }) => key === chosen[0])?.name : undefined
+					chosen?.length === 1
+						? tools.find(({ key }) => toolKey(key) === chosen[0])?.name
+						: undefined
 				}
 				action={copy && <CopyWorkAction {...copy} />}
 				itemLink={(id, type) => <WorkLevelLink level={itemLevel(id, type)} />}

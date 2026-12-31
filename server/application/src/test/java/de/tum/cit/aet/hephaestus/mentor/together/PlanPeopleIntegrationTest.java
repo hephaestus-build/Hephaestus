@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.FeedbackPlanPersonDataCa
 import de.tum.cit.aet.hephaestus.mentor.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Result;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Send;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -57,6 +59,12 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    /** Reads and writes the rows of every workspace, which the application cannot. */
+    private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+
+    @Autowired
+    private OwnerScope owners;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -130,15 +138,16 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         plans.advise(ws, item, "a1", mentor, maya, new ItemPlans.Word(Advice.Kind.WAIT, "She is away.", null, true));
         plans.quiet(ws, "q1", mentor, maya, Instant.now().plus(1, ChronoUnit.DAYS));
         // The end of the Mentor would take its advice too, so only the row that says so is here.
-        jdbc.update(
+        owner.update(
                 "INSERT INTO feedback_plan_ended_session(item_id,workspace_id,session) VALUES (?,?,?)",
                 item,
                 ws,
                 mentor);
-        jdbc.update("INSERT INTO session_item_read(item_id,workspace_id,session,n) VALUES (?,?,?,1)", item, ws, mentor);
-        jdbc.update("INSERT INTO send_pass(item_id,workspace_id,sender,n) VALUES (?,?,?,1)", item, ws, mentor);
+        owner.update(
+                "INSERT INTO session_item_read(item_id,workspace_id,session,n) VALUES (?,?,?,1)", item, ws, mentor);
+        owner.update("INSERT INTO send_pass(item_id,workspace_id,sender,n) VALUES (?,?,?,1)", item, ws, mentor);
         together.appears(ws, work, List.of(People.person(maya), People.person(jonas)));
-        jdbc.update(
+        owner.update(
                 "INSERT INTO session_person(workspace_id,session,subject) VALUES (?,?,?)",
                 ws,
                 work,
@@ -146,15 +155,18 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         together.appears(ws, mentor, List.of(People.person(jonas)));
         var person = new PersonScope(maya, List.of(), List.of());
 
-        assertThat(catalog.contributors()).allSatisfy(contributor -> {
-            var store = (PersonDataCatalog.Store) contributor;
-            var selected = store.select(person);
-            assertThat(selected.rows()).as(store.store()).isNotEmpty();
-            assertThat(store.export(selected, person)).as(store.store()).hasSameSizeAs(selected.rows());
-            Long erased = transactions.execute(_ -> store.erase(selected, person));
-            assertThat(erased).as(store.store()).isEqualTo(selected.rows().size());
-            assertThat(store.left(person).rows()).as(store.store()).isEmpty();
-        });
+        assertThat(catalog.contributors())
+                .allSatisfy(contributor -> transactions.executeWithoutResult(_ -> {
+                    owners.ofJob(maya);
+                    var store = (PersonDataCatalog.Store) contributor;
+                    var selected = store.select(person);
+                    assertThat(selected.rows()).as(store.store()).isNotEmpty();
+                    assertThat(store.export(selected, person)).as(store.store()).hasSameSizeAs(selected.rows());
+                    assertThat(store.erase(selected, person))
+                            .as(store.store())
+                            .isEqualTo(selected.rows().size());
+                    assertThat(store.left(person).rows()).as(store.store()).isEmpty();
+                }));
 
         assertThat(textsOnTheItem())
                 .noneMatch(text -> text.contains("|" + maya + "|")
@@ -176,7 +188,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(plans.picture(ws, item).entries())
                 .extracting(Entry::key, Entry::state)
                 .contains(tuple(key(P2, jonas, Place.WORK), Entry.State.SAID));
-        assertThat(jdbc.queryForList("SELECT intent_key FROM send_intent WHERE item_id = ?", String.class, item))
+        assertThat(owner.queryForList("SELECT intent_key FROM send_intent WHERE item_id = ?", String.class, item))
                 .containsExactly("w1");
     }
 
@@ -197,7 +209,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(plans.picture(ws, item).entries())
                 .extracting(entry -> entry.key().person())
                 .containsOnly(person);
-        assertThat(jdbc.queryForList("SELECT account_id FROM feedback_plan WHERE item_id = ?", Long.class, item))
+        assertThat(owner.queryForList("SELECT account_id FROM feedback_plan WHERE item_id = ?", Long.class, item))
                 .containsOnly(unclaimed);
         assertThat(textsOnTheItem()).noneMatch(text -> text.contains(before));
         assertThat(subjectsOf(work)).containsExactly(person);
@@ -239,7 +251,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private List<@Nullable String> subjectsOf(String session) {
-        return jdbc.queryForList(
+        return owner.queryForList(
                 "SELECT subject FROM session_person WHERE workspace_id = ? AND session = ?", String.class, ws, session);
     }
 
@@ -258,7 +270,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "SELECT session FROM feedback_plan_ended_session WHERE item_id = ?",
                 "SELECT session FROM session_item_read WHERE item_id = ?",
                 "SELECT sender FROM send_pass WHERE item_id = ?")) {
-            texts.addAll(jdbc.query(sql, (row, _) -> Objects.requireNonNullElse(row.getString(1), ""), item));
+            texts.addAll(owner.query(sql, (row, _) -> Objects.requireNonNullElse(row.getString(1), ""), item));
         }
         return texts;
     }

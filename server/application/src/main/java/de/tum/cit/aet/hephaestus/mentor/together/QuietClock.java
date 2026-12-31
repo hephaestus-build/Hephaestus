@@ -30,9 +30,11 @@ public class QuietClock {
     /** Each quiet time ends in a step of its own, so one that fails does not keep the others. */
     int end(Instant now) {
         int ended = 0;
-        for (ItemPlans.Over over : plans.quietTimesOver(now)) {
-            if (plans.endQuietTime(over, now)) {
-                ended++;
+        for (long workspaceId : plans.workspacesWithQuietOver(now)) {
+            for (ItemPlans.Over over : plans.quietTimesOver(workspaceId, now)) {
+                if (plans.endQuietTime(over, now)) {
+                    ended++;
+                }
             }
         }
         return ended;

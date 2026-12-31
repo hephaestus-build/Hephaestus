@@ -15,12 +15,11 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Performed;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.actions.integrations.scm.RepositoryActions;
+import de.tum.cit.aet.hephaestus.actions.spi.FollowedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -50,7 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** The actions of a session on a thread of GitLab, through the client of the application over a scripted GitLab. */
 class GitLabThreadCallsTest extends BaseUnitTest {
     private static final String SERVER = "https://gitlab.example.test";
-    private static final Target MERGE_REQUEST = new Target(1L, 5L, new ItemKind("scm.pull_request"), "77#7");
+    private static final Target MERGE_REQUEST = new Target(1L, 5L, "scm.pull_request", "77#7");
     private static final String OURS = "a".repeat(40);
     private static final String THEIRS = "c".repeat(40);
     private static final String KEY = "act:v1:" + "a".repeat(40);
@@ -60,7 +59,7 @@ class GitLabThreadCallsTest extends BaseUnitTest {
 
     private final ScriptedMergeRequest gitLab = new ScriptedMergeRequest();
     private final ActiveConnections connections = mock(ActiveConnections.class);
-    private final RepositoryMonitorQuery repositories = mock(RepositoryMonitorQuery.class);
+    private final FollowedRepositories repositories = mock(FollowedRepositories.class);
     private GitLabActions actions;
 
     @BeforeEach
@@ -68,7 +67,7 @@ class GitLabThreadCallsTest extends BaseUnitTest {
         lenient()
                 .when(connections.findActive(1L, 5L))
                 .thenReturn(Optional.of(ActiveConnectionFixtures.gitLab(5L, 41L, SERVER)));
-        lenient().when(repositories.monitoredPath(1L, 5L, 77L)).thenReturn(Optional.of("group/sub/project"));
+        lenient().when(repositories.path(1L, 5L, 77L)).thenReturn(Optional.of("group/sub/project"));
         actions = new GitLabActions(new GitLabThreadCalls(
                 GitLabCallsFixture.answeredBy(1L, SERVER, "token", gitLab::answer),
                 new RepositoryActions(connections, repositories, Clock.systemUTC()),

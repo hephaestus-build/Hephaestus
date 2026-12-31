@@ -23,6 +23,7 @@ import {
 import type {
 	ConnectionDetail,
 	ConnectionSyncStatus,
+	ConnectionRepositoryList,
 	GitLabRepositorySelection,
 	GitLabStoppedProject,
 	IntegrationCatalogEntry,
@@ -162,6 +163,12 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync/jobs", () =>
 			HttpResponse.json({ content: [], totalPages: 0 }),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/repositories", () =>
+			HttpResponse.json({
+				chosenInGitHub: installationId != null,
+				repositories: [],
+			} satisfies Wire<ConnectionRepositoryList>),
 		),
 		http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/repositories/selection", () =>
