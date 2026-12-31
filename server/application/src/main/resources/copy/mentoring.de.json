@@ -216,7 +216,6 @@
   "work.reason.execution-failed": "Hephaestus konnte die Prüfung nicht ausführen.",
   "work.reason.execution-incomplete": "Hephaestus konnte die Prüfung nicht abschließen.",
   "work.reason.expired": "Die Anfrage ist abgelaufen.",
-  "work.reason.failed": "Der Vorgang ist fehlgeschlagen.",
   "work.reason.feedback-off": "Für diese Praktik ist Feedback ausgeschaltet.",
   "work.reason.feedback-on-request": "Für diese Praktik gibt es Feedback nur auf Anfrage.",
   "work.reason.gone": "Der Thread oder seine Quelle ist nicht mehr vorhanden.",

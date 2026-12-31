@@ -26,7 +26,6 @@
             "ai::contract",
             "ai::gateway",
             "ai::run-model",
-            "ai::runs",
             "ai::runtime",
             "ai::sandbox",
             "ai::spi",

@@ -29,7 +29,6 @@
             "ai::gateway",
             "ai::run-model",
             "ai::run-personal",
-            "ai::runs",
             "ai::sandbox",
             "ai::spi",
             "connections::connection",

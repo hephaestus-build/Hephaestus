@@ -216,7 +216,6 @@
   "work.reason.execution-failed": "Hephaestus could not run the review.",
   "work.reason.execution-incomplete": "Hephaestus could not finish the review.",
   "work.reason.expired": "The request expired.",
-  "work.reason.failed": "The operation failed.",
   "work.reason.feedback-off": "Feedback is off for this practice.",
   "work.reason.feedback-on-request": "This practice gives feedback only on request.",
   "work.reason.gone": "The thread or its source is gone.",

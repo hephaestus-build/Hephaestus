@@ -23,7 +23,6 @@ public enum WorkReason {
     WRITE_UNCONFIRMED(Conclusion.UNKNOWN),
     LEASE_LOST_AFTER_WRITE(Conclusion.UNKNOWN),
     RESTORE_UNPROVEN(Conclusion.UNKNOWN),
-    FAILED(Conclusion.FAILED),
     CANCELLED(Conclusion.CANCELLED),
     DEADLINE(Conclusion.FAILED),
     AUTHORITY_CHANGED(Conclusion.WITHHELD),

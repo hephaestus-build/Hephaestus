@@ -421,7 +421,21 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 boundJdbc -> boundJdbc.update(
                         "UPDATE llm_budget SET monthly_usd = 1.00, origin = NULL WHERE workspace_id = ? AND purse = 'INSTANCE'",
                         workspaceId));
-        UUID call = open(workspaceId, PRICED);
+        // Every call of a Mentor has a bound. A call of a session in the runtime can have none.
+        UUID call = Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageRecorder.OpenCall(
+                workspaceId,
+                "RUNTIME_SESSION",
+                UsageSourceType.CONVERSATION_TURN,
+                UUID.randomUUID(),
+                1,
+                null,
+                ModelKind.CHAT,
+                null,
+                "gpt-calls",
+                PRICED,
+                null,
+                null,
+                Instant.now().plusSeconds(300)))));
         complete(workspaceId, call, null);
 
         assertThat(budget.decide(workspaceId).forFunding(UsageFundingSource.INSTANCE))

@@ -88,6 +88,14 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                     .listener(),
             Identity.of("reviews.review.ItemEventReviewListener.on", "work.api" + ".ItemSourceObserved")
                     .listener(),
+            Identity.of(
+                            "mentoring.conversation.turn.ConversationTurnCompletion.billTakenBack",
+                            "mentoring.conversation" + ".ConversationLedgerEvents$AttemptTakenBack")
+                    .listener(),
+            Identity.of(
+                            "mentoring.conversation.ConversationSlackReplies.changed",
+                            "mentoring.conversation" + ".ConversationLedgerEvents$EntryChanged")
+                    .listener(),
             "de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated("
                     + "de.tum.cit.aet.hephaestus.connections.api" + ".ConnectionLifecycleEvent$Deactivated)",
             "de.tum.cit.aet.hephaestus.work.activity" + ".ActivityFactDelivery.on("

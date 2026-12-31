@@ -80,6 +80,8 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private LlmModelService models;
 
+    private long reviews;
+
     private Workspace setupWorkspace(String slug) {
         User owner = persistUser(slug + "-owner");
         return createWorkspace(slug, "Usage " + slug, slug + "-org", AccountType.ORG, owner);
@@ -145,6 +147,19 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 Instant.now());
     }
 
+    /** The open call of a review names a review that is there. */
+    private UUID review(long workspaceId) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                WITH work AS (
+                    INSERT INTO item(workspace_id, kind, source_tool, source_id)
+                    VALUES (?, 'scm.pull_request', 'GITHUB', ?) RETURNING id, workspace_id, kind)
+                INSERT INTO review(id, workspace_id, item_id, item_kind, kind, item_version, origin, ordered_at,
+                    version_kind, audience)
+                SELECT gen_random_uuid(), workspace_id, id, kind, 'ITEM', 'version', 'EVENT', now(), 'ITEM_REVISION',
+                    'PERSONAL' FROM work RETURNING id
+                """, UUID.class, workspaceId, ++reviews));
+    }
+
     /** What a test asks the ledger to hold for one call. */
     private record Sample(
             @Nullable UUID reviewId,
@@ -172,7 +187,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void record(Long workspaceId, Sample sample) {
         // The open call of a review names its review; the open call of a session names none.
         UUID review = sample.sourceType() == UsageSourceType.REVIEW_JOB
-                ? Objects.requireNonNullElseGet(sample.reviewId(), UUID::randomUUID)
+                ? Objects.requireNonNullElseGet(sample.reviewId(), () -> review(workspaceId))
                 : null;
         UUID call = Objects.requireNonNull(
                 transactionTemplate.execute(status -> recorder.open(new LlmUsageRecorder.OpenCall(
@@ -363,15 +378,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldPersistReviewIdentitySeparatelyFromTheRuntimeSourceAndPreserveUsageFields() {
         var workspace = setupWorkspace("ledger-review-identity");
-        UUID review = Objects.requireNonNull(jdbc.queryForObject("""
-                WITH work AS (
-                    INSERT INTO item(workspace_id, kind, source_tool, source_id)
-                    VALUES (?, 'scm.pull_request', 'GITHUB', 1) RETURNING id, workspace_id, kind)
-                INSERT INTO review(id, workspace_id, item_id, item_kind, kind, item_version, origin, ordered_at,
-                    version_kind, audience)
-                SELECT gen_random_uuid(), workspace_id, id, kind, 'ITEM', 'version', 'EVENT', now(), 'ITEM_REVISION',
-                    'PERSONAL' FROM work RETURNING id
-                """, UUID.class, workspace.getId()));
+        UUID review = review(workspace.getId());
         UUID run = UUID.randomUUID();
         record(
                 workspace.getId(),
@@ -499,7 +506,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 UsageSourceType.REVIEW_JOB,
                 UUID.randomUUID(),
                 0,
-                UUID.randomUUID(),
+                review(workspace.getId()),
                 ModelKind.CHAT,
                 null,
                 "gpt-5",

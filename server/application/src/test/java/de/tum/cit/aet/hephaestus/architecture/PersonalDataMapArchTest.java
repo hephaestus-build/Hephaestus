@@ -538,8 +538,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "The webhook or subscription of the connection. It names no person",
             "account.primary_email",
             "AccountPurger clears it on the account row, which erasure keeps as a tombstone",
-            "conversation.slack_user_id",
-            "The owner's own Slack user id. The row goes when its owner is erased",
             "commit_contributor.email",
             "The email of the contributor that user_id names. The row goes when that user is erased",
             "product_feedback_filing.mention_login",
