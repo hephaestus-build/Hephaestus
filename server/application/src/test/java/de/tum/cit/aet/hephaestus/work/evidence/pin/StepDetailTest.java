@@ -61,6 +61,12 @@ class StepDetailTest {
         rows.put(key, new ArtifactIndex.Stored(id, expires, state, version, data));
     }
 
+    private void ready(UUID id, String version) {
+        rows.replaceAll((_, row) -> row.id().equals(id)
+                ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "ready", version, row.metadata())
+                : row);
+    }
+
     @BeforeEach
     void capture() {
         when(fence.capture()).thenReturn(mock(PersonDataCopyFence.Lease.class));
@@ -71,9 +77,7 @@ class StepDetailTest {
             return true;
         });
         when(index.publish(eq(7L), any(), anyString())).thenAnswer(i -> {
-            rows.replaceAll((_, row) -> row.id().equals(i.getArgument(1))
-                    ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "ready", i.getArgument(2), row.metadata())
-                    : row);
+            ready(i.getArgument(1), i.getArgument(2));
             return true;
         });
         var entry = new SourceOperations.Entry(
@@ -146,6 +150,37 @@ class StepDetailTest {
         verify(objects, times(2)).put(anyLong(), any(), any());
         assertThat(details()).hasSize(1);
         assertThatThrownBy(() -> keep("two", 1, 1, "two")).hasMessage("conflict");
+    }
+
+    /** The engine asks again after 15 seconds, also when the first request still works. */
+    @Test
+    void shouldAcceptARepeatedRequestWhenTheOtherOnePublishedTheSameText() {
+        doAnswer(i -> {
+                    ready(i.getArgument(1), "first");
+                    return false;
+                })
+                .when(index)
+                .publish(eq(7L), any(), anyString());
+
+        keep("one", 1, 1, "one");
+
+        assertThat(details())
+                .singleElement()
+                .satisfies(row -> assertThat(row.version()).isEqualTo("first"));
+    }
+
+    @Test
+    void shouldRefuseTheTextWhenItWasRemovedBeforeItWasPublished() {
+        doAnswer(i -> {
+                    rows.replaceAll((_, row) -> row.id().equals(i.getArgument(1))
+                            ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "deleted", null, null)
+                            : row);
+                    return false;
+                })
+                .when(index)
+                .publish(eq(7L), any(), anyString());
+
+        assertThatThrownBy(() -> keep("one", 1, 1, "one")).isInstanceOf(SecurityException.class);
     }
 
     @Test
