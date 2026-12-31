@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runtime.RunHistory;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunSummaries;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -47,7 +47,7 @@ public class OwnItemTraceQueryService {
     private final EvidenceAuthorization authorization;
     private final ItemDescriptorRegistry itemOptions;
     private final ReviewLiveQueryService liveReviews;
-    private final RunHistory history;
+    private final RunSummaries runs;
 
     /** A request receipt is visible before a first observation. It does not enter the list of observations. */
     public @Nullable OwnItemTraceDTO latest(long ws, long itemId) {
@@ -96,7 +96,7 @@ public class OwnItemTraceQueryService {
                         review,
                         results.ownItemAnswers(
                                 ws, reviewId, itemId, account, state.practices().toArray(Long[]::new)));
-        var execution = history.ownSummary(
+        var execution = runs.ownSummary(
                 review,
                 account,
                 state.practices(),

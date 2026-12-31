@@ -74,7 +74,7 @@ class ConversationCopySelectionIntegrationTest extends AbstractWorkspaceIntegrat
                         beans.getBean(ConversationContextChanges.class),
                         beans.getBean(ConversationContextFence.class),
                         beans.getBean(WorkspaceMemberships.class),
-                        mock(RecordedChats.class),
+                        beans.getBean(RecordedChats.class),
                         outline,
                         beans.getBean(ConversationBasis.class),
                         beans.getBean(RecordedScmWork.class),

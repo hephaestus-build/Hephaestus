@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -255,6 +256,7 @@ public class ScmItemEventRecorder {
         long repositoryId = repository.id();
         if (audience.imports().isEmpty()) return;
         var provider = access.provider(repository);
+        var recorded = new HashSet<Long>();
         for (var source : audience.imports()) {
             long workspace = source.workspaceId();
             long connectionId;
@@ -265,9 +267,13 @@ public class ScmItemEventRecorder {
                 if (denied.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) continue;
                 throw denied;
             }
-            ItemRef holder = writer.importRoot(
-                    new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repositoryId, null), connectionId);
-            writer.restore(workspace, holder.itemId());
+            ItemRef holder = writer.reconnect(
+                    writer.importRoot(
+                            new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repositoryId, null),
+                            connectionId),
+                    connectionId);
+            // Several connections of a workspace can read the repository. Its work has one item, so one record.
+            if (!recorded.add(workspace)) continue;
             Long parent = holder.itemId();
             if (parentSourceId != null)
                 parent = writer.upsert(new ItemRegistration(
@@ -280,9 +286,9 @@ public class ScmItemEventRecorder {
             boolean withheldOpening = false;
             // An item opens once, even if a later delivery sees another version or the first record has no key.
             if (name.equals(ScmItemEvents.PULL_REQUEST_OPENED) || name.equals(ScmItemEvents.ISSUE_OPENED)) {
-                Boolean recorded = ledger.hasOpeningRecord(workspace, item.itemId(), name.value());
-                if (Boolean.TRUE.equals(recorded)) continue;
-                withheldOpening = Boolean.FALSE.equals(recorded);
+                Boolean opened = ledger.hasOpeningRecord(workspace, item.itemId(), name.value());
+                if (Boolean.TRUE.equals(opened)) continue;
+                withheldOpening = Boolean.FALSE.equals(opened);
             } else if (ScmEventIdentity.covers(
                     ledger.findNewestSourceKey(workspace, item.itemId(), name.value()), event)) {
                 continue;

@@ -5,7 +5,6 @@ import type { WorkGroup } from "@/areas/work/activity/activity-search";
 import { CopyWorkAction } from "@/areas/work/CopyWorkAction";
 import { useWorkCopy } from "@/areas/work/hooks/use-work-copy";
 import { useWorkTable } from "@/areas/work/hooks/use-work-table";
-import { toolKey } from "@/areas/work/work-address";
 import { listedStatuses } from "@/areas/work/work-filters";
 import { groupLink, groupOf, groupsOf } from "@/areas/work/work-pages";
 import { tableQuestion } from "@/areas/work/work-question";
@@ -53,7 +52,6 @@ export function WorkTablePart({ workspaceSlug }: { workspaceSlug: string }) {
 		listLink: (query) => <WorkLevelLink level={listLevel(query)} />,
 		statusName: (type, status) => statusesOf(type).find(({ code }) => code === status)?.label,
 	});
-	const chosen = question?.filters.tool;
 	const types = (search.type ?? []).flatMap((key) => workTypeOfKey(key)?.label ?? []);
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
 	const copy = useWorkCopy({
@@ -80,11 +78,6 @@ export function WorkTablePart({ workspaceSlug }: { workspaceSlug: string }) {
 						link: <Link {...groupLink(workspaceSlug, search, group)} />,
 					}))}
 				state={state}
-				toolName={
-					chosen?.length === 1
-						? tools.find(({ key }) => toolKey(key) === chosen[0])?.name
-						: undefined
-				}
 				action={copy && <CopyWorkAction {...copy} />}
 				itemLink={(id, type) => <WorkLevelLink level={itemLevel(id, type)} />}
 			/>

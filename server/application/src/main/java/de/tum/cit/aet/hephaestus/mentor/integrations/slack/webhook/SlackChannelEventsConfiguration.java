@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.integrations.slack.webhook;
 import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelLifecycleService;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelMemberService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -48,6 +49,12 @@ class SlackChannelEventsConfiguration {
     @Bean
     SlackEventHandler slackGroupDeleted(SlackChannelLifecycleService channels) {
         return deleted("group_deleted", channels);
+    }
+
+    @Bean
+    SlackEventHandler slackMemberLeft(SlackChannelMemberService members) {
+        return new SlackEventHandler(
+                "member_left_channel", (team, root, attempt) -> members.onLeft(team, root.path("event")));
     }
 
     /** Corrects the stored name, so the admin pages and the audit trail show the present one. No consent changes. */

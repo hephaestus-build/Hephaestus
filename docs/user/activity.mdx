@@ -105,6 +105,8 @@ Use the filters at the top of **Work**. Each filter appears when your work has i
 
 - **Type** shows one type of work, such as **Pull requests**.
 - **Status** shows work in one or more statuses. It appears when you choose a type.
+- **Repository** shows the work in one or more GitHub repositories. It appears when you select **GitHub** in the list of tools.
+- **Project** shows the work in one or more GitLab projects. It appears when you select **GitLab**.
 - **Person**, on **Workspace**, shows the work of the people you choose. Open it and search by name.
 - **Role** shows the work where you, or the people you chose, are the author, the assignee or a reviewer.
 
@@ -118,10 +120,12 @@ On **Yours**, these choices show:
 | Open issues assigned to you | **Issues** | **Open** | **Assignee** |
 
 Work with an open status appears as it is now, whatever period you chose.
-With **Merged**, **Closed** or a role alone, you see the work that changed in the period.
+With **Merged**, **Closed**, or only a role, a repository or a project, you see the work that changed in the period.
 To see how the work of one type is spread over its statuses, choose the type and then **Group by** **Status**.
 
-While you look at the work of a person on **Workspace**, the page leaves out the counts and charts of the whole workspace.
+If you choose a person, a repository or a project, the page leaves out the counts and charts.
+They count more work than your choice.
+If you select another tool, the repository or project filter goes away.
 
 ## Find Outline documents [#outline-documents]
 
@@ -195,7 +199,8 @@ Each line names one item with its last activity, and links to it when a link is 
 On **Workspace**, the line also names the author.
 The text counts days in UTC.
 
-You can copy up to 50 items. If more match, the button says **Copy first 50 items**, and the text says that there is more.
+You can copy up to 1,000 items. If more match, the button says **Copy first 1,000 items**, and the text says that there is more.
+If we cannot load all of the text, you see an error and there is nothing to copy. Select **Retry** to load it again.
 
 ## See what the workspace works on
 
@@ -220,6 +225,7 @@ While the person is still open, you can also select **Show** under **Activity**.
 Hiding changes the **Workspace** tab and the counts on the [**Workspace** tab of **Practices**](./practices-across-the-workspace.mdx).
 Members you hide can still see their own activity.
 Hiding is about lists and numbers. If you open a pull request or an issue, you still see the names that its tool shows there.
+Feedback and answers can also name a hidden person who wrote in the work.
 
 Members see a secret GitHub team only when they are in it, or when GitHub says that they own the organization.
 

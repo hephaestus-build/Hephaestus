@@ -2672,8 +2672,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo("ITEM_NOT_VISIBLE");
 
             long unavailableId = Objects.requireNonNull(jdbc.queryForObject(
-                    "INSERT INTO item(workspace_id,kind,source_id,parent_id,created_at,connection_id,source_tool)"
-                            + " SELECT workspace_id,'scm.pull_request',?,id,?,connection_id,source_tool FROM item"
+                    "INSERT INTO item(workspace_id,kind,source_id,parent_id,created_at,source_tool)"
+                            + " SELECT workspace_id,'scm.pull_request',?,id,?,source_tool FROM item"
                             + " WHERE workspace_id=? AND id=? RETURNING id",
                     Long.class,
                     Long.MAX_VALUE,

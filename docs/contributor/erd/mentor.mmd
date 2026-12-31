@@ -465,6 +465,14 @@ erDiagram
         JSONB current_details
     }
 
+    SlackChannelMember {
+        BIGINT workspace_id PK,FK "NOT NULL"
+        BIGINT connection_id PK,FK "NOT NULL"
+        VARCHAR(32) slack_team_id PK,FK "NOT NULL"
+        VARCHAR(32) slack_channel_id PK,FK "NOT NULL"
+        VARCHAR(32) slack_user_id PK "NOT NULL"
+    }
+
     SlackMonitoredChannel {
         BIGINT id PK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -647,6 +655,7 @@ erDiagram
     Workspace ||--o{ SessionPerson : has
     Account ||--o{ SlackChannelConsentEvent : has
     Workspace ||--o{ SlackChannelConsentEvent : has
+    SlackMonitoredChannel ||--o{ SlackChannelMember : references
     Membership ||--o{ SlackMessage : references
     SlackMonitoredChannel ||--o{ SlackMessage : references
     Workspace ||--o{ SlackMessage : has

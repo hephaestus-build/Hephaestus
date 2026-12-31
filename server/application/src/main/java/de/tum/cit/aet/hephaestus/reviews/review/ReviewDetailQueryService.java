@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageAttemptDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runtime.RunHistory;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunSummaries;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageSnapshot;
 import java.util.List;
@@ -29,7 +29,7 @@ public class ReviewDetailQueryService {
     private final ReviewSummaryQueryService summaries;
     private final ReviewRuntimeQuery runtime;
     private final ReviewReferences references;
-    private final RunHistory history;
+    private final RunSummaries runs;
 
     public ReviewDetailDTO detailForRequester(long ws, UUID id, long accountId) {
         var state = live.require(new Reader(Route.STAFF, ws, id, null, accountId));
@@ -42,7 +42,7 @@ public class ReviewDetailQueryService {
         var s = summaries.summary(review);
         boolean shown = s.contentState() == ReviewContentState.SHOWN;
         var usage = runtime.usage(ws, id);
-        var execution = shown ? history.summary(review, accountId) : new RunHistory.Summary(List.of(), List.of());
+        var execution = shown ? runs.summary(review, accountId) : new RunSummaries.Summary(List.of(), List.of());
         return new ReviewDetailDTO(
                 s.id(),
                 s.contentState(),

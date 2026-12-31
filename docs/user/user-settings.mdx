@@ -321,7 +321,7 @@ An issue that is already public needs **Make private** on each report.
 Each workspace that uses Slack has a switch. It decides if Hephaestus uses your messages in the monitored channels of that workspace.
 It reviews your messages, and uses them in its answers to you.
 
-Hephaestus may also use your messages in reviews and answers for [people who can read the thread](./privacy.mdx#slack).
+Hephaestus may also use your messages in answers for [people who can read the thread](./privacy.mdx#slack), and in reviews for people who wrote in it.
 Before the channel gets the notice about who can read threads, only people who posted in the thread can read it in Hephaestus.
 Afterward, other workspace members with linked Slack accounts and current channel access can read it too.
 
@@ -332,7 +332,8 @@ You can also opt out in App Home or select **Do not use my channel messages** in
 
 Turning a switch off permanently deletes the messages already collected from you in that workspace.
 It also deletes the observations and feedback about you that came from them.
-The technical record of received Slack events can hold your messages for up to several weeks longer.
+It also empties the technical records of your channel messages that Hephaestus has not handled yet, or could not handle.
+The record of a handled message keeps no text.
 [Data retention](../admin/data-retention.mdx#provider-events) gives the periods.
 
 Observations and feedback about other people, and answers, can still quote your messages.

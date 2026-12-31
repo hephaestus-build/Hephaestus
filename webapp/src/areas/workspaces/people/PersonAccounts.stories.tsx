@@ -13,7 +13,7 @@ function tool(provider: string) {
 
 const github = tool("GITHUB");
 const gitlab = tool("GITLAB");
-const account = { places: [], automated: false };
+const account = { structures: [], automated: false };
 
 const meta = preview.meta({
 	component: PersonAccounts,

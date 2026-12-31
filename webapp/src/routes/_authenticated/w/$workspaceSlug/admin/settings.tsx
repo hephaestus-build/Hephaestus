@@ -10,7 +10,7 @@ import {
 	listWorkspaceNoticesOptions,
 	updateStatusMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { WorkspaceNotices } from "@/areas/delivery/notices/WorkspaceNotices";
+import { WorkspaceNotices } from "@/areas/actions/notices/WorkspaceNotices";
 import { SuspendedWorkspaceCard } from "@/areas/workspaces/admin/settings/SuspendedWorkspaceCard";
 import { WorkspaceDangerZoneSettings } from "@/areas/workspaces/admin/settings/WorkspaceDangerZoneSettings";
 import { WorkspaceMcpClientGrantsSection } from "@/areas/workspaces/admin/settings/WorkspaceMcpClientGrantsSection";

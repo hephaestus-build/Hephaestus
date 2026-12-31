@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMethodVerifier;
+import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
@@ -83,12 +84,11 @@ class ReviewOperations {
                                                 && c.path("read").isEmpty()
                                                 && c.path("presented").isEmpty())
                                 && ("unchecked".equals(text(body, "kind")) || "partial".equals(text(body, "kind")))
-                        ? new RunJudgment(Map.of(), accounts, sections)
-                        : new RunJudgment(
-                                evidence.verified(id.access(), id.review(), binding.run(), body)
-                                        .orElseThrow(() -> new IllegalArgumentException("invalid")),
-                                accounts,
-                                sections);
+                        ? new RunJudgment(Map.of(), accounts, sections, CapturedTextProbe.NONE)
+                        : evidence.verified(id.access(), id.review(), binding.run(), body)
+                                .map(read -> new RunJudgment(
+                                        read.cited(), accounts, sections, new PinnedTextProbe(read.sections())))
+                                .orElseThrow(() -> new IllegalArgumentException("invalid"));
                 yield held(binding, locked -> {
                     check(locked, body, true);
                     return outcomes.close(locked, body, proof);

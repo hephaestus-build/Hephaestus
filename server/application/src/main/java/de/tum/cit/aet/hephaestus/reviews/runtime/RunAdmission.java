@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
-import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultAccepted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -83,7 +82,7 @@ class RunAdmission {
                         text(workflow, "workflow"),
                         Long.parseLong(text(workflow, "id")),
                         null,
-                        CapturedTextProbe.NONE),
+                        evidence.captured()),
                 now);
         var result = admitted.result();
         if (item.getState() == ReviewItemState.LISTED) item.judge();

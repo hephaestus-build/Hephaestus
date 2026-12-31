@@ -11,7 +11,7 @@ import {
 	getIntegrationCatalogOptions,
 	getConnectionTokenStateOptions,
 	listConnectionCollectionsQueryKey,
-	listOptions,
+	listConnectionsOptions,
 	replaceConnectionTokenMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { OutlineConnectInput } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
@@ -30,7 +30,7 @@ export function useOutlineIntegration(
 ) {
 	const queryClient = useQueryClient();
 
-	const connectionsQueryOptions = listOptions({ path: { workspaceSlug } });
+	const connectionsQueryOptions = listConnectionsOptions({ path: { workspaceSlug } });
 	const connectionsQuery = useQuery({
 		...connectionsQueryOptions,
 		enabled: Boolean(workspaceSlug),
