@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { MessageCircleQuestionIcon } from "lucide-react";
-import { type RefObject, useRef } from "react";
+import { type RefObject, useId, useRef } from "react";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -44,6 +44,8 @@ export interface CommentsOnWorkProps {
  */
 export function CommentsOnWork({ work, comments, failure, settle }: CommentsOnWorkProps) {
 	const heading = useRef<HTMLHeadingElement>(null);
+	// A successful retry removes its button, and the whole section when there is no comment.
+	const retryRef = useFocusOnLeave("main-content");
 	const unconfirmed = comments?.filter(({ state }) => state === "unconfirmed") ?? [];
 	const listed = comments?.filter(({ state }) => state !== "unconfirmed") ?? [];
 	const known = unconfirmed.length + listed.length > 0;
@@ -59,6 +61,7 @@ export function CommentsOnWork({ work, comments, failure, settle }: CommentsOnWo
 							? "We could not refresh the comments. They show the last known state."
 							: "Couldn’t load the comments on the work"
 					}
+					retryRef={retryRef}
 					{...failure}
 				/>
 			)}
@@ -129,19 +132,24 @@ function PostedQuestion({
 	comment: WorkComment;
 	heading: RefObject<HTMLHeadingElement | null>;
 }) {
+	const id = useId();
 	// The answered question leaves the page with the button that had focus.
 	const keepFocus = useFocusOnLeave(heading);
 	const visible = isVisibleReference(work) ? work : undefined;
 	const href = address(visible?.url)?.href;
 	const pending = settle?.pending === comment.id;
+	// One answer at a time: the reply to an earlier one must not bring a question back.
+	const blocked = settle?.pending !== undefined && !pending;
 	return (
-		<Alert ref={keepFocus}>
+		<Alert ref={keepFocus} role="group" aria-labelledby={`${id}-question ${id}-problems`}>
 			<MessageCircleQuestionIcon aria-hidden />
-			<AlertTitle>
+			<AlertTitle id={`${id}-question`}>
 				{settle ? "Is this comment on the work?" : "Comment not confirmed yet"}
 			</AlertTitle>
 			<AlertDescription className="grid gap-1.5">
-				<Problems problems={comment.problems} />
+				<div id={`${id}-problems`}>
+					<Problems problems={comment.problems} />
+				</div>
 				<p>
 					{visible
 						? `Hephaestus sent this comment, and ${visible.origin.name} did not confirm it.`
@@ -168,6 +176,8 @@ function PostedQuestion({
 							variant="outline"
 							size="sm"
 							pending={pending}
+							disabled={blocked}
+							focusableWhenDisabled
 							data-agent-confirm="Says that the comment is on the work."
 							onClick={() => settle.run(comment.id, true)}
 						>
@@ -177,6 +187,8 @@ function PostedQuestion({
 							variant="outline"
 							size="sm"
 							pending={pending}
+							disabled={blocked}
+							focusableWhenDisabled
 							data-agent-confirm="Says that the comment is not on the work, so Hephaestus may send it again."
 							onClick={() => settle.run(comment.id, false)}
 						>

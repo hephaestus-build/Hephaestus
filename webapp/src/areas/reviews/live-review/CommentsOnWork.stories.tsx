@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { expect, fn, waitFor } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { minutesBefore } from "@/stories/story-clock";
 import { CommentsOnWork, type CommentsOnWorkProps } from "./CommentsOnWork";
@@ -73,9 +73,26 @@ export const NotConfirmed = meta.story({
 	},
 });
 
-/** The answer is on its way. */
+/** One answer is on its way, so the other question waits for it. */
 export const Answering = meta.story({
-	args: { comments: [comment("unconfirmed")], settle: { pending: "w-3f", run: fn() } },
+	args: {
+		comments: [
+			comment("unconfirmed"),
+			{
+				id: "w-40",
+				state: "unconfirmed",
+				problems: ["No test covers a departure after the arrival on the same day."],
+			},
+		],
+		settle: { pending: "w-3f", run: fn() },
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		const other = within(
+			canvas.getByRole("group", { name: /Is this comment on the work\?.*No test covers/u }),
+		);
+		await userEvent.click(other.getByRole("button", { name: "No" }));
+		await expect(args.settle.run).not.toHaveBeenCalled();
+	},
 });
 
 /** The answer was not saved, so the question stays. */
