@@ -31,7 +31,6 @@ import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.quality.Strictness;
 
 class ScmReferencesTest extends BaseUnitTest {
@@ -195,6 +194,7 @@ class ScmReferencesTest extends BaseUnitTest {
         when(second.getId()).thenReturn(46L);
         when(second.getSourceId()).thenReturn(51L);
         when(second.getParentId()).thenReturn(35L);
+        when(second.getConnectionId()).thenReturn(8L);
         when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(second));
         assertThat(resolver.resolve(4L, url, null)).isEmpty();
         assertThat(resolver.resolve(4L, url, "9"))
@@ -202,7 +202,7 @@ class ScmReferencesTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(names = {"GITHUB", "GITLAB"})
+    @CsvSource({"GITHUB", "GITLAB"})
     void shouldPreviewOnlyWhatTheConnectionWithTheGrantKnows(IntegrationKind kind) {
         connect(kind);
         when(connections.providerIds(4L)).thenReturn(Map.of(8L, 7L, 9L, 7L));
