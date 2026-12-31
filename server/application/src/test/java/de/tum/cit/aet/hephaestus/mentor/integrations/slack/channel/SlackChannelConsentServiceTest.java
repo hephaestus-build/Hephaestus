@@ -417,7 +417,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
                 service().register(WS, CHANNEL, "general", EventSteps.untracked());
 
         assertThat(outcome.created()).isTrue();
-        assertThat(outcome.channel().consentState()).isEqualTo(ConsentState.PENDING);
+        assertThat(outcome.channel().getConsentState()).isEqualTo(ConsentState.PENDING);
         verify(monitoredChannelRepository).save(any());
     }
 
@@ -466,7 +466,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         assertThat(existing.getIngestAfter()).isNull();
         assertThat(existing.getConsentAnnouncementId()).isNull();
         assertThat(existing.getChannelName()).isEqualTo("new-name");
-        assertThat(outcome.channel().consentState()).isEqualTo(ConsentState.PENDING);
+        assertThat(outcome.channel().getConsentState()).isEqualTo(ConsentState.PENDING);
         verify(monitoredChannelRepository).save(existing);
         // Re-adding a revoked channel is a fresh pending channel: it queues its join again.
         verify(joins).enqueue(existing, 42L);
