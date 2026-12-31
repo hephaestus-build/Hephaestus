@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -65,10 +66,14 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
                 SELECT 979671, 71, provider_id, 'member', 'USER' FROM gitlab.project WHERE id = 979611;
                 INSERT INTO gitlab.project_member(project_id, user_id, origin, access_level)
                 VALUES (979611, 979671, 'DIRECT', 'DEVELOPER'), (979612, 979671, 'DIRECT', 'DEVELOPER');
-                INSERT INTO gitlab.project_access(connected_project_id, workspace_id, provider_id, reader_native_id)
-                SELECT m.id, m.workspace_id, m.provider_id, reader FROM gitlab.connected_project m, unnest(ARRAY[71, 72]) reader
-                WHERE m.workspace_id IN (979601, 979602);
                 """);
+        for (long workspace : new long[] {979601, 979602}) {
+            inWorkspace(workspace, () -> jdbc.update("""
+                    INSERT INTO gitlab.project_access(connected_project_id, workspace_id, provider_id, reader_native_id)
+                    SELECT m.id, m.workspace_id, m.provider_id, reader FROM gitlab.connected_project m, unnest(ARRAY[71, 72]) reader
+                    WHERE m.workspace_id = ?
+                    """, workspace));
+        }
         var before = proofGenerations();
 
         inWorkspace(979601, () -> {
@@ -80,13 +85,21 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
                     .isOne();
         });
 
-        assertThat(jdbc.queryForList("""
-                SELECT concat_ws(' ', connected_project_id, reader_native_id) FROM gitlab.project_access
-                WHERE workspace_id IN (979601, 979602) ORDER BY connected_project_id, reader_native_id
-                """, String.class))
-                .containsExactly("979621 72", "979622 72", "979631 71", "979631 72", "979632 71", "979632 72");
+        assertThat(readers(979601)).containsExactly("979621 72", "979631 71", "979631 72");
+        assertThat(readers(979602)).containsExactly("979622 72", "979632 71", "979632 72");
         assertThat(proofGenerations())
                 .containsExactly(before.get(0) + 1, before.get(1) + 1, before.get(2), before.get(3));
+    }
+
+    private List<String> readers(long workspace) {
+        var readers = new ArrayList<String>();
+        inWorkspace(
+                workspace,
+                () -> readers.addAll(jdbc.query("""
+                        SELECT connected_project_id, reader_native_id FROM gitlab.project_access
+                        ORDER BY connected_project_id, reader_native_id
+                        """, (row, number) -> row.getLong(1) + " " + row.getLong(2))));
+        return readers;
     }
 
     private List<Long> proofGenerations() {
