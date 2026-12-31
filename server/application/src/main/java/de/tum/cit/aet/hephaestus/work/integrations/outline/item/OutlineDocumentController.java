@@ -124,7 +124,8 @@ public class OutlineDocumentController {
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(
             operationId = "getOutlineComparison",
-            summary = "Compare two readable revisions of the same Outline document")
+            summary = "Compare two readable revisions of the same Outline document",
+            description = "Answers 502 if Outline did not answer.")
     public ResponseEntity<OutlineComparisonDTO> getOutlineComparison(
             WorkspaceContext workspace, @PathVariable String itemId, @RequestParam UUID from, @RequestParam UUID to) {
         if (from.equals(to)) throw new EntityNotFoundException("Item", itemId);

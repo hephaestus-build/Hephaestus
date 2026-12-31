@@ -7,7 +7,7 @@ import type {
 	GitHubInstallation,
 	SilentMode,
 	WorkspacePropertiesCreationPolicy,
-	WorkspaceProviders,
+	InstanceTools,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
@@ -66,8 +66,8 @@ function serveInstallations(
 		http.get("*/admin/settings/silent-mode", () =>
 			HttpResponse.json({ etag: "1", engaged: false } satisfies SilentMode),
 		),
-		http.get("*/workspaces/providers", () =>
-			HttpResponse.json({ available: [], creationPolicy } satisfies WorkspaceProviders),
+		http.get("*/api/tools", () =>
+			HttpResponse.json({ available: [], creationPolicy } satisfies InstanceTools),
 		),
 		http.get("*/admin/github-installations", () => HttpResponse.json(served.rows)),
 		http.post("*/admin/github-installations/:id/:decision", ({ params }) => {

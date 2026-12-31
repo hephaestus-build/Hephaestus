@@ -7,7 +7,7 @@ import { fromDayParam } from "@/lib/date-range-search";
 import { type ActivityPeriod, periodUtcDays } from "./activity/activity-period";
 import type { WorkSearch } from "./activity/activity-search";
 import type { WorkQuery } from "./work-address";
-import { groupOf, narrowsTool, queryOf } from "./work-pages";
+import { groupOf, queryOf } from "./work-pages";
 
 export type WorkFilters = Omit<NonNullable<GetWorkCountsData["query"]>, "by">;
 
@@ -33,16 +33,19 @@ const filters = z.strictObject({
 	status: z.array(z.enum(WORK_STATUSES)).optional(),
 	repository: texts,
 	project: texts,
+	team: texts,
+	group: texts,
 	person: texts,
-	role: z.enum(["author", "reviewer", "reviewed", "assignee"]).optional(),
+	role: z.enum(["author", "reviewer", "team-reviewer", "reviewed", "assignee"]).optional(),
 	from: z.string().optional(),
 	to: z.string().optional(),
 	stage: z.enum(["opened", "review", "merged"]).optional(),
 	measure: z.enum(["first-review", "merge"]).optional(),
+	event: z.string().optional(),
 }) satisfies z.ZodType<WorkFilters>;
 
 /** Facts that only stored work has. A question with one of them is not about a period of activity. */
-const STORED = ["status", "role", "repository", "project", "stage", "measure"] as const;
+const STORED = ["status", "role", "stage", "measure"] as const;
 
 export interface WorkQuestion {
 	filters: WorkFilters;
@@ -80,6 +83,25 @@ export function workQuestion(
 	return { filters: { ...asked, ...days, of: "activity" }, period };
 }
 
+/** The filters of which a list needs one. The server refuses a list of the work of all tools and people. */
+const NARROWING = [
+	"tool",
+	"type",
+	"person",
+	"status",
+	"stage",
+	"measure",
+	"repository",
+	"project",
+	"team",
+	"group",
+] as const satisfies readonly (keyof WorkFilters)[];
+
+/** Whether the server lists the work of a question. It counts the work of every question. */
+export function isListed(question: WorkQuestion): boolean {
+	return NARROWING.some((key) => question.filters[key] !== undefined);
+}
+
 /** The statuses of work that is finished. Every other status is one of work that is open now. */
 const FINISHED = new Set(["merged", "closed"]);
 
@@ -94,8 +116,7 @@ export function tableQuestion(
 ): WorkQuestion | undefined {
 	const query = queryOf(search);
 	const byStatus = groupOf(search) === "status";
-	const stored =
-		byStatus || query.status !== undefined || query.role !== undefined || narrowsTool(search);
+	const stored = byStatus || query.status !== undefined || query.role !== undefined;
 	const open = query.status?.every((status) => !FINISHED.has(status)) === true;
 	const days = stored && !open ? periodUtcDays(period, today) : undefined;
 	return workQuestion(

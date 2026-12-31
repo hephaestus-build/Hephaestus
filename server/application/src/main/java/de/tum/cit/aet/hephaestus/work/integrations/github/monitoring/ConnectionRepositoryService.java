@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.monitoring.IncludedRep
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.OldestWork;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryExcludedFromWorkspacesException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositorySelectionChangedException;
@@ -24,8 +25,10 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorSe
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -57,6 +60,7 @@ public class ConnectionRepositoryService {
         var connection = connection(workspaceId, connectionId);
         var imported = repositories.findMonitoredOnConnection(workspaceId, connectionId).stream()
                 .collect(Collectors.toMap(Repository::getNativeId, Function.identity(), (first, _) -> first));
+        var oldestWork = oldestWork(workspaceId, connectionId);
         var shared = sharing.list(workspaceId).stream()
                 .collect(Collectors.toMap(SharedRepository::repositoryId, Function.identity()));
         return new ConnectionRepositoryListDTO(
@@ -69,6 +73,7 @@ public class ConnectionRepositoryService {
                             return ConnectionRepositoryDTO.from(
                                     monitor,
                                     repository,
+                                    repository == null ? null : oldestWork.get(repository.getId()),
                                     repository == null ? null : shared.get(repository.getId()),
                                     connection);
                         })
@@ -203,7 +208,16 @@ public class ConnectionRepositoryService {
                         .filter(repository -> repository.repositoryId() == imported.getId())
                         .findFirst()
                         .orElse(null);
-        return ConnectionRepositoryDTO.from(monitor, imported, shared, connection);
+        var oldestWork = imported == null
+                ? null
+                : oldestWork(monitor.getWorkspaceId(), monitor.getConnectionId())
+                        .get(imported.getId());
+        return ConnectionRepositoryDTO.from(monitor, imported, oldestWork, shared, connection);
+    }
+
+    private Map<Long, Instant> oldestWork(long workspaceId, long connectionId) {
+        return repositories.findOldestWorkOnConnection(workspaceId, connectionId).stream()
+                .collect(Collectors.toMap(OldestWork::getRepositoryId, OldestWork::getSince));
     }
 
     private RecordedConnection connection(long workspaceId, long connectionId) {

@@ -5,7 +5,8 @@ import { ConversationIcon } from "@/components/icons/concept-icons";
 import { Button } from "@/components/ui/button";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
-import { ResultEvidence, ResultExcerpt } from "@/integrations/citations/ResultEvidence";
+import { ResultEvidence } from "@/integrations/citations/ResultEvidence";
+import { ResultExcerpt } from "@/integrations/citations/ResultExcerpt";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { type ProviderReference, isAvailableReference } from "@/lib/item-reference";
 

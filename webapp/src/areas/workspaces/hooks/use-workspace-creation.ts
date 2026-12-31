@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { getProvidersOptions } from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceProviders } from "@/api/types.gen";
+import { getInstanceToolsOptions } from "@/api/@tanstack/react-query.gen";
+import type { InstanceTools } from "@/api/types.gen";
 import type { WorkspaceCreation } from "@/components/patterns/status/NoWorkspace";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
@@ -10,7 +10,7 @@ import { useAuth } from "@/runtime/auth/AuthContext";
  * instance admin may create a workspace. Any other answer lets the reader try, and the server decides.
  */
 export function workspaceCreationOf(
-	creationPolicy: WorkspaceProviders["creationPolicy"],
+	creationPolicy: InstanceTools["creationPolicy"],
 	isAppAdmin: boolean,
 ): WorkspaceCreation {
 	return creationPolicy === "ADMIN_ONLY" && !isAppAdmin ? "instance-admin-only" : "allowed";
@@ -25,8 +25,12 @@ export function useWorkspaceCreation({ enabled = true }: { enabled?: boolean } =
 	| WorkspaceCreation
 	| undefined {
 	const { isAppAdmin } = useAuth();
-	const providers = useQuery({ ...getProvidersOptions(), staleTime: 5 * 60 * 1000, enabled });
-	return providers.isSuccess
-		? workspaceCreationOf(providers.data.creationPolicy, isAppAdmin)
+	const instanceTools = useQuery({
+		...getInstanceToolsOptions(),
+		staleTime: 5 * 60 * 1000,
+		enabled,
+	});
+	return instanceTools.isSuccess
+		? workspaceCreationOf(instanceTools.data.creationPolicy, isAppAdmin)
 		: undefined;
 }

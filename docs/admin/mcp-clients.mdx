@@ -189,10 +189,6 @@ An empty health report means Hephaestus found no known problem. Individual revie
 2. Pass `feedbackId` to `get_review_feedback`. Read the answer and check each entry in `basis`.
    An answer applies to the feedback as a whole. It need not refer to each problem.
 3. Pass the entry's `resultId` to `get_review_result`. If the entry has a `problemId`, find that ID in `problems` and read the quote in its citations.
-4. In `citationCalls`, match `problemId` and the quote's `citationIndex`, which starts at zero.
-   Without a problem ID the index refers to the result's evidence. For an example, `example` is true.
-   Call `get_review_call` with the result's `reviewId` and that entry's `callId`. Follow `parentId` to see the workflow that used the quote.
-   A quote can come from an earlier call. If no link is available, do not infer one from call order.
 
 Use `UNHELPFUL` to find negative ratings, `INCORRECT` for current marks, or `NO_RESULT` to find attempts that ended without a result.
 A reference to a result from an earlier review does not count as a missing result.
@@ -225,6 +221,8 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
   For a Slack thread, a call that starts a trial and waits for its result relies on a yes from Slack that is at most 5 seconds old.
   A pull request or merge request can quote linked issues, so its details also need access to the issues of the repository.
   For a saved case from a repository, Hephaestus checks that the owner can still read the repository.
+  A trial on a saved case reads the version of the work that the case holds, also after the work changed.
+  If a person in the work changes their AI choice, save the case again before the next trial.
 - **Withheld detail.** For a live trial with an outcome, `detailWithheld` is `true` if the admin cannot open the work now or the source withholds access.
   For example, this happens while a Slack channel is paused or Slack refuses the token.
   An author can turn off the use of their Slack messages.

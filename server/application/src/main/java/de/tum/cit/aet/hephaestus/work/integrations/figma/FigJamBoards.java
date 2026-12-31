@@ -173,7 +173,7 @@ public class FigJamBoards {
     }
 
     /** The newest submission of an opened board. */
-    Optional<FigJamBoardDTO> board(PersonAct act, Opening root) {
+    public Optional<FigJamBoardDTO> board(PersonAct act, Opening root) {
         long workspaceId = root.item().workspaceId();
         var history = submitted.all(act, workspaceId).stream()
                 .filter(row -> row.itemId() == root.item().itemId())

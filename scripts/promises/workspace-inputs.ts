@@ -62,7 +62,15 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
 	[/^\/work\/gitlab\/groups\//u, { id: "groupAtProvider" }],
 	[/^\/work\/github\//u, { id: "teamAtProvider" }],
-	[/^\/work\/(?:items|counts)$/u, { project: "projectRow", repository: "projectRow" }],
+	[
+		/^\/work\/(?:items|counts)$/u,
+		{
+			group: "groupAtProvider",
+			project: "projectRow",
+			repository: "projectRow",
+			team: "teamAtProvider",
+		},
+	],
 	[/^\/connections$/u, { connectionId: "reconnect" }],
 	[/^\/connections\//u, { id: "connection" }],
 	[/^\/conversations\//u, { id: "conversation" }],
@@ -261,13 +269,7 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"GET /work/outline/documents/{itemId}/comparison from",
 		"GET /work/outline/documents/{itemId}/comparison to",
 	],
-	"No test connects a Slack channel yet.": [
-		"channel",
-		"channelId",
-		"nativeIds",
-		"slackChannelId",
-		"slackChannelIds",
-	],
+	"No test connects a Slack channel yet.": ["channel", "channelId", "nativeIds"],
 	"Only an event of a provider that the server could not process leaves one behind.": [
 		"POST /failed-events/{id}/replays id",
 	],

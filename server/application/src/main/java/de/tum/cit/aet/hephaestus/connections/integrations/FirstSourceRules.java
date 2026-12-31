@@ -30,9 +30,6 @@ public interface FirstSourceRules {
      */
     void requireLinkedPerson(@Nullable String requested);
 
-    /** Whether the {@link TokenCheck} of the tool finds a named account by its ID. */
-    boolean findsAccountById();
-
     /** Whether a new workspace can follow only some repositories of its account. */
     boolean choosesRepositories();
 }

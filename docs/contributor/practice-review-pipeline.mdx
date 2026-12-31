@@ -974,6 +974,9 @@ The note keeps its posted anchor for a withdrawal.
 
 ### One notifying provider submission
 
+The provider writers keep these rules for each package of comments.
+No review starts such a package.
+
 A pull request gets one GitHub review with its summary and line or file threads.
 A merge request gets one GitLab bulk publication with its summary and draft notes.
 Creating private drafts does not notify the developer.
@@ -1022,9 +1025,8 @@ Withdrawal and correction address the stored provider references in place.
 
 ### Thread resolution
 
-Result admission adds the sightings of each problem. After the commit, the event publication registry starts the decision about which of the developer's threads on the item to resolve.
-A thread resolves when every problem that its note cites is Repaired or Withdrawn.
-If a problem comes back, the thread stays resolved. Hephaestus can raise the problem in a new note.
+Nothing decides after a review which threads to resolve.
+The rules of this section cover the changes that an earlier release queued.
 
 One `WORK_THREAD` action changes one thread on GitHub or GitLab.
 The Mentor keeps the reason to stop in `feedback_thread_resolution`.
@@ -1140,57 +1142,32 @@ The host can store accepted answers even if a different reader's call fails.
 
 ## Deliver copies
 
-Preparation commits feedback, basis, copies and an eligible send before external access.
+Hephaestus posts no comment from this ledger.
+Earlier releases stored each comment on the work as a copy, and a send in the outbox posted it.
+A send now does one of two things:
 
-The send and the feedback gate read the work through its item source before they write.
-The source gives the reason when it cannot read the work, and each reason has its own stop reason.
-Removed work stops as `ITEM_GONE`.
-Only the provider says that work is removed: deleted GitHub or GitLab work, an Outline tombstone, or a Slack thread with no live message.
+- `RETRACT` takes comments back. [Correct results and feedback](#correct-results-and-feedback) has its rules.
+- `POST` reads back a write that an earlier release started and whose answer was lost. The recheck of an admin queues it too.
 
-Work that this server may no longer read stops as `ITEM_NOT_VISIBLE`.
-This covers work that this server no longer stores or whose stored words were erased.
-An example is a document in a removed Outline collection.
-Work whose consent ended stops as `CONSENT_WITHHELD`.
-A permission that this server lost while it still stores the work is never recorded as removed work.
+### Copies that were never written
 
-A send that a review starts when it ends has the copy deadline of [ADR 0122](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0122-a-copy-on-the-work-that-misses-its-deadline-is-withheld.md): two hours after the review ends (`OnWorkCopyDeadline`).
-The deadline is the action's `expires_at`, and it bounds only the first write.
-The outbox's write fence refuses an action past its expiry whose write has not started, under the action lock and on the database clock.
-The reaper then ends the action `EXPIRED`, and the end withholds its copies as `DEADLINE_PASSED`. Nothing is posted in their place.
+When the outbox takes a `POST` with planned copies, the send settles them before any call to the provider:
 
-The first write clears `expires_at` in the transaction that starts it.
-After that, the send settles as before, however long it takes.
-A refusal of the provider clears the action's write fence but sets no new deadline.
-So readback still settles a write that may have landed, and a package that started still sends its other writes.
-A send that a person starts has no deadline: a retry or a recheck.
+- If another copy of the feedback has a write with an unknown result, the planned copies are withheld as `DELIVERY_UNCONFIRMED`.
+- If a planned copy had a write before, it ends Failed. It can have been on the work, and Withheld would say that it was never sent.
+- Otherwise the feedback is withheld as `DEADLINE_PASSED`.
 
-The first write of a send starts the action and its copies in one transaction ([ADR 0151](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) decision 2).
-The copies' write fence runs inside the action's write fence.
-If the action cannot start after the copies' fence, nothing of either commits.
+An earlier release gave some sends the copy deadline of [ADR 0122](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0122-a-copy-on-the-work-that-misses-its-deadline-is-withheld.md).
+If such a send expires before the outbox takes it, its copies are also withheld as `DEADLINE_PASSED`.
+
+### Read back a started write
 
 A write fence is not proof of visibility.
-Unknown visibility keeps feedback Unconfirmed and forbids automatic repeat writes.
+Unknown visibility keeps feedback Unconfirmed.
 Readback records each copy that it finds and each copy that a complete read does not find.
 
 A copy that no read finds ends Failed and keeps its write fence.
 It can have been on the work before a person removed it, so nothing posts it again.
-Feedback with such a new comment stays Unconfirmed.
-An edit whose comment is gone ends Failed.
-
-An admin can retry only a copy without a write fence, after all current gates pass.
-A fence comes off only when the provider never took the write.
-Confirmed historical copies are never posted again.
-
-When a writer stops before it writes, each receipt carries the reason.
-The send records the code and its explanation in the copy's `last_error`.
-A planned copy keeps that detail when the send ends it as Failed.
-The writer logs one `feedback.package.not_sent` event for the package.
-A stop before a write proves nothing about an earlier attempt.
-
-When the writer confirms that it discarded the staged drafts, the receipt says `DRAFTS_DISCARDED`.
-Only that receipt says the provider proved that it did not create the copy.
-Such a copy loses its write fence, and the gate decides at that moment.
-If the gate refuses, the copy ends Withheld for that reason. Otherwise it ends Failed, and an admin can retry it.
 
 Readback asks one question: did this write land?
 A copy is found when a comment by Hephaestus, at the copy's place, ends with the copy's marker.
@@ -1205,24 +1182,23 @@ A pending review or a draft note is a private draft, so its markers prove nothin
 Readback deletes the package's own draft, so a draft that a crash left never blocks a later package.
 While Silent Mode is engaged, a send whose write started waits, because that deletion is a write.
 
-A send records when it sends each write of its package: each private draft and the one notifying write.
-The notifying write starts only while the send's lease has its write margin left.
 A provider can still complete a request after its answer was lost.
 Thus, readback proves a copy absent only from a read that starts one hour after the package's latest write.
-Until then the send waits without spending an attempt. A request that lands late is found and delivered once.
+A copy without a recorded write time counts as written when the first readback starts.
+Until then the send waits without spending an attempt. A request that lands late is found.
 
-Current source version, scope, consent, feedback mode and delivery pause are checked at egress.
+An admin can recheck a write with unknown visibility.
+The recheck only reads the copy back and never creates a copy.
+
+### Check stored feedback before a person sees it
+
+The feedback gate checks practice-page feedback until the person has read it.
+It checks the current source version, scope, consent, feedback mode and delivery pause.
 A changed review setting stops only the feedback that the setting forbids at that moment.
-The review scope is checked for the person, and for the repository and the base branch of the work.
-After a resume, feedback of a review from before the last pause is not sent. Its reason is `WORKSPACE_DELIVERY_PAUSED`.
+After a resume, feedback of a review from before the last pause is not shown. Its reason is `WORKSPACE_DELIVERY_PAUSED`.
+A refusal does not erase the result.
 
-A merged GitLab merge request uses its recorded diff head for the delivery check.
-If GitLab confirms that an open merge request has no source branch, delivery records `SOURCE_BRANCH_MISSING` and withholds the feedback.
-A work-state refusal does not erase the result.
-Practice-page and conversation feedback retain their own visibility checks.
-
-When a version check stops delivery, the check combines the changes across the supporting results.
-The feedback record and its withheld copies show the reason.
+When a version check stops feedback, the check combines the changes across the supporting results.
 `WORK_CHANGED` identifies a change to the work.
 `PRACTICE_CHANGED` identifies a change to the question that the practice asks.
 `WORK_AND_PRACTICE_CHANGED` identifies both changes.
@@ -1230,65 +1206,9 @@ The feedback record and its withheld copies show the reason.
 The code `REVIEWED_VERSION_CHANGED` can also mean that Hephaestus could not read the version.
 For this code, the review history says that Hephaestus could not confirm that the result still applied.
 
-The checks at egress read this server's copy of the work, which can miss a push.
-An example is a push event that waits in the inbox, or one that a restart lost.
-Thus, before a send writes a package on a pull or merge request, it reads the head from GitHub or GitLab.
-GitLab refreshes a merge request's head after a push, so the send also reads the source branch, in the fork for a fork.
-
-If the head moved past the reviewed version, the piece is withheld as `WORK_CHANGED` and nothing is written.
-If the provider does not answer, or its rate limit allows no read, the send writes nothing and tries again later.
-A rate limit before the first write of new feedback spends no attempt.
-If the database of Hephaestus does not answer for a short time before the first write, the send tries again and spends an attempt.
-The copy deadline still ends the wait of a send that the review started when it ended.
-
-If a rate limit stops it after its first write, the other copies stay planned and the send continues when the limit ends.
-If the limit refuses a new post, that copy is planned again.
-Each of these waits spends an attempt and lasts one minute or more.
-No copy is written twice.
-
-The attempts or the connection can also end during the wait.
-If the result of each started write is known, the other copies then fail, and an admin can retry them.
-If a check at egress refuses the feedback during the wait, for example because delivery is paused, the other copies are withheld.
-
-If the send uses all its attempts, the copy ends Failed.
-The copy detail says that the head check failed.
-An admin can retry the failed copy.
-
-GitLab writes a package to the merge request's number, and GitLab can give a deleted request's number to a new request.
-Thus, the same read compares the request's global ID with the reviewed request's ID.
-If GitLab holds another request at the number, the reviewed request was deleted.
-The piece is withheld as `ITEM_GONE` and nothing is written.
-If GitLab answers without the ID, the send writes nothing and tries again later.
-
-A public piece keeps the publication context of the history read that it was composed from.
-The history read issues the context first and then reads the history page, in one transaction.
-Thus, feedback delivered between the two reads can be on the page but not in the context.
-The fences then withhold the piece as Public history changed.
-The context never covers feedback that the page did not show.
-
-A new copy write needs two facts about the same work and the same developer.
-First, the context of other reviews' feedback is still current.
-Second, no write of another review has an unknown outcome.
-The write fence takes the item lock first, then reads both facts in one statement.
-The write fence also holds the developer's person-data write fence.
-It commits before the provider call, and no provider call runs in a transaction.
-
-A stale context withholds the piece as Public history changed.
-An unknown outcome withholds the piece as Public delivery unresolved.
-The admitted results do not change.
-A piece prepared before contexts existed counts as composed from an empty history.
-Readback, retraction and correction do not need these checks.
-
-The server checks the context again when it stores a public answer.
-
-An admin can recheck a write with unknown visibility.
-The recheck only reads the copy back and never creates a copy.
-
-A conversation can still show the receipts of earlier feedback.
-The [conversation runtime](./unified-pi-runtime.mdx#delivery-of-shown-feedback) describes those receipts.
-
+The [conversation runtime](./unified-pi-runtime.mdx#delivery-of-shown-feedback) describes the receipts of feedback that a conversation showed.
 The [feedback model](./practice-feedback-schema.mdx#feedback-and-delivery) owns durable receipts.
-The [user guide](/user/practice-reviews) owns retry and diagnosis procedures.
+The [user guide](/user/practice-reviews) owns diagnosis procedures.
 
 ### The person's card of the copy
 
@@ -1363,7 +1283,7 @@ An admin's withdrawal and every other decision of an admin or a policy stay hidd
 The card then says `NONE`.
 One copy on the work states the feedback of every practice of the review.
 
-A `STAGED` card shows the deadline that its send stored, and only until the first write.
+A `STAGED` card shows the deadline that its send stored.
 A copy whose notes say everything has no summary in its words.
 
 The card takes no command.
@@ -1391,37 +1311,12 @@ GitLab gives one answer for a deleted note and for a note that the account canno
 GitHub gives one answer for a deleted comment and for a comment that the token cannot see.
 Thus, a summary or line comment is gone only when a read does not find it and the item is readable.
 
-Removing the mark leaves the feedback as if the mark had never been set.
-It restores what the mark withdrew and no other copy.
-A copy stays withdrawn until the last mark on its support is gone.
-Feedback that another reason withheld before the mark keeps that reason.
-
-A restored note gets its original words back in the same provider note.
-Restoration never reposts an earlier confirmed copy.
-A provider note that no longer exists stays retracted with its recorded reason.
-
-A copy that the mark held back before any write gets its first post.
-It passes every check of a first post: the delivery policy, the current head and the place of the note.
-A copy that a check refuses is not posted, and it records the reason.
-
-Before the first send, the copy goes out in that send, with the same deadline.
-A send that already ended leaves no deadline, so the removal of the mark posts the copy after the same checks.
-While a send runs, the end of that send restores the copy, and a new send posts only the missing copy.
-When the other copies missed their deadline or failed, the copy joins them, so the next retry posts them together.
-A retry is refused when a read did not find a new comment of the feedback.
-An edit that a read did not find does not refuse the retry of the other copies.
-
-When newer feedback for the same person and work was queued, the removal posts nothing.
-Feedback that has no post yet then ends as replaced, also when a withdrawal ends.
-Its withheld copies have no stop reason: the later generation of their lane records that newer feedback was queued.
-Feedback that was withheld before its first send was queued has no lane, so Hephaestus cannot see the newer feedback.
-
-A mark that is removed while the feedback is withdrawn restores nothing until the withdrawal ends.
-After a restore of the database, a send can find its own copies on the work.
-A copy that a mark withheld in that send stays withheld, because it can also be on the work already.
+The removal of a mark writes nothing on the work.
+A comment that the mark took back stays off the work, and a copy that the mark held back is not posted.
+If the send that takes the comment back has not started its write, the comment stays.
 
 On the practice page and in conversation, the feedback is ready again as soon as its last mark is gone.
-The policy is checked each time that the page is read or Hephaestus claims the feedback to show it in a conversation.
+The policy is checked each time that the page is read.
 So the order in which the marks and another refusal end does not matter.
 
 Feedback that a person read, or that Hephaestus showed in a conversation, before the mark stays delivered.
@@ -1442,7 +1337,7 @@ If the provider cannot delete it, as with the text of a submitted GitHub review,
 
 A planned copy is withheld with `REACTED_DISAGREE`.
 A comment that arrives later is removed after its write is confirmed.
-No removed mark, retry or later edit puts the comment back.
+Nothing puts the comment back.
 If the provider did not confirm the removal, the same request again queues it again.
 
 ## Trials

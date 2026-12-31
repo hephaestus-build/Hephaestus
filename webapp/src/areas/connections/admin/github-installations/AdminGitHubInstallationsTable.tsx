@@ -3,7 +3,6 @@ import { Check, ExternalLink, X } from "lucide-react";
 import { AccountRef } from "@/integrations/items/AccountRef";
 
 import type { GitHubInstallation } from "@/api/types.gen";
-import { setupSource } from "@/areas/connections/lib/settings";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +16,8 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { useWorkGlyph } from "@/integrations/registry";
+import { useWorkGlyph } from "@/integrations/artwork";
+import { toolSource } from "@/integrations/tools";
 import { asDate, formatDate } from "@/lib/dates";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
@@ -30,7 +30,7 @@ export interface AdminGitHubInstallationsTableProps {
 	onDecline: (installation: GitHubInstallation) => void;
 }
 
-const GitHubIcon = setupSource("GITHUB").mark;
+const GitHubIcon = toolSource("GITHUB").mark;
 
 type InstallationStatus = GitHubInstallation["status"];
 

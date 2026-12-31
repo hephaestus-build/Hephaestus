@@ -358,10 +358,7 @@ Whether a result still concerns the stored work is a separate fact.
 A result records the item version that its review read in `item_version`.
 A pull request version identifies the base, the head, and a digest of the title and description.
 
-The copy keeps the folder index in `review_attempt_input` as `INDEX.json`.
 Before admission uses a citation, the server checks the digest of the complete index against the recorded file.
-The job keeps the source states and capture time in `review_job.capture` under `sourceSummary`.
-The summary can outlast the copy. Payload retention removes it with the capture of a settled job.
 
 Two server paths end a result with `WORK_CHANGED`:
 

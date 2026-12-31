@@ -926,3 +926,8 @@ For each requested permission, the page checks what the same account has already
 Only active connections with a valid session and any required passkey proof count.
 Installations can share a client ID and have different permissions.
 The comparison grants no access. Each approval creates a separate grant for the selected permissions. Refusal leaves other connections active.
+
+## Update — 2026-12-31: a quote has no link to a call
+
+`get_review_result` returns no `citationCalls`. The links came from the stored calls of the earlier review engine, which runs no more reviews.
+`list_review_calls` and `get_review_call` read the run of a review.

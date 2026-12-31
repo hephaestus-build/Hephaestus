@@ -402,27 +402,6 @@ export const ActivityCoverageSchema = {
 	required: ["completeRepositories", "totalRepositories"],
 } as const;
 
-export const ActivityFacetsSchema = {
-	type: "object",
-	description:
-		"The repositories and teams that workspace activity can be narrowed to: the lists the people read also carries.",
-	properties: {
-		repositories: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityRepository",
-			},
-		},
-		teams: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityTeam",
-			},
-		},
-	},
-	required: ["repositories", "teams"],
-} as const;
-
 export const ActivityHighlightsSchema = {
 	type: "object",
 	description: "Identifiers refer only to the people in the same response.",
@@ -470,33 +449,6 @@ export const ActivityLastWorkSchema = {
 		},
 	},
 	required: ["occurredAt"],
-} as const;
-
-export const ActivityOccurrenceSchema = {
-	type: "object",
-	properties: {
-		actedBy: {
-			$ref: "#/components/schemas/UserInfo",
-			description:
-				"Who merged or closed it; null when the provider did not say, or for another kind",
-		},
-		actorId: {
-			type: "integer",
-			format: "int64",
-			description: "The person credited in this activity, who can differ from the operator",
-		},
-		kind: {
-			$ref: "#/components/schemas/ActivityKind",
-		},
-		occurredAt: {
-			type: "string",
-			format: "date-time",
-		},
-		url: {
-			type: "string",
-		},
-	},
-	required: ["actorId", "kind", "occurredAt"],
 } as const;
 
 export const ActivityOutcomeSchema = {
@@ -791,10 +743,12 @@ export const ActivityWordSchema = {
 	properties: {
 		code: {
 			type: "string",
+			description: "Occurs again for a second kind of work, with the same verb and another count",
 		},
 		counted: {
 			$ref: "#/components/schemas/Words",
-			description: "What a count is called for the person that it is credited to",
+			description:
+				"What a count is called. It names the items, such as pull requests with comments",
 		},
 		did: {
 			type: "string",
@@ -813,99 +767,6 @@ export const ActivityWordSchema = {
 		},
 	},
 	required: ["code", "counted", "did", "itemKinds", "measure"],
-} as const;
-
-export const ActivityWorkSchema = {
-	type: "object",
-	description: "The activity on one pull request or issue in a time range",
-	properties: {
-		actions: {
-			type: "array",
-			description: "Each kind of activity that happened on it, in a fixed order of kinds",
-			items: {
-				$ref: "#/components/schemas/ActivityAction",
-			},
-		},
-		hasLinkedWork: {
-			type: "boolean",
-			description: "Whether the reader can open a related item",
-		},
-		id: {
-			type: "string",
-			description:
-				"Identifier of the group: work:<id of the pull request or issue>, or event:<id of the activity> for activity whose pull request or issue is not known",
-		},
-		itemId: {
-			type: "string",
-			description: "The work item the reader may open",
-		},
-		lastOccurredAt: {
-			type: "string",
-			format: "date-time",
-			description: "When the latest of this activity happened",
-		},
-		occurrences: {
-			type: "array",
-			description:
-				"The latest 20 occurrences, newest first. The action counts include older occurrences.",
-			items: {
-				$ref: "#/components/schemas/ActivityOccurrence",
-			},
-		},
-		outcome: {
-			$ref: "#/components/schemas/ActivityOutcome",
-			description: "The reader's latest visible review of this item",
-		},
-		people: {
-			type: "array",
-			description: "Everyone this activity counts for, by name",
-			items: {
-				$ref: "#/components/schemas/UserInfo",
-			},
-		},
-		work: {
-			$ref: "#/components/schemas/WorkItem",
-			description:
-				"The pull request or issue; null when it, or the review or comment the activity was, is no longer known or was deleted upstream",
-		},
-	},
-	required: ["actions", "hasLinkedWork", "id", "lastOccurredAt", "occurrences", "people"],
-} as const;
-
-export const ActivityWorkListSchema = {
-	type: "object",
-	description:
-		"All activity in a time range, or none of it when the range holds too much to list at once",
-	properties: {
-		content: {
-			type: "array",
-			description:
-				"Each pull request or issue once, by its latest activity in the range, newest first",
-			items: {
-				$ref: "#/components/schemas/ActivityWork",
-			},
-		},
-		coverage: {
-			$ref: "#/components/schemas/ActivityCoverage",
-			description: "How complete the history of the listed repositories is",
-		},
-		from: {
-			type: "string",
-			format: "date-time",
-			description: "First instant of the range",
-		},
-		to: {
-			type: "string",
-			format: "date-time",
-			description: "End of the range, not included",
-		},
-		tooLong: {
-			type: "boolean",
-			description:
-				"True when the range holds more than 1000 pull requests and issues; the content is then empty",
-		},
-	},
-	required: ["content", "coverage", "from", "to", "tooLong"],
 } as const;
 
 export const ActivityWorkReferenceSchema = {
@@ -1182,6 +1043,10 @@ export const AdmittedWorkDetailSchema = {
 		discussion: {
 			$ref: "#/components/schemas/WorkDiscussion",
 		},
+		earlier: {
+			type: "boolean",
+			description: "True if older events than the listed ones are stored; absent otherwise",
+		},
 		figma: {
 			$ref: "#/components/schemas/FigJamDetail",
 		},
@@ -1199,10 +1064,6 @@ export const AdmittedWorkDetailSchema = {
 		},
 		item: {
 			$ref: "#/components/schemas/AdmittedWorkItem",
-		},
-		omitted: {
-			type: "integer",
-			format: "int32",
 		},
 		outcome: {
 			$ref: "#/components/schemas/ActivityOutcome",
@@ -1542,20 +1403,6 @@ export const AskedSchema = {
 	required: ["args", "data", "parts", "people", "practices", "prompt", "truncated", "workflow"],
 } as const;
 
-export const AssignRoleRequestSchema = {
-	type: "object",
-	properties: {
-		accountId: {
-			type: "string",
-			pattern: "^[1-9][0-9]*$",
-		},
-		role: {
-			$ref: "#/components/schemas/MembershipWorkspaceRole",
-		},
-	},
-	required: ["accountId", "role"],
-} as const;
-
 export const AuthAuditAccountSchema = {
 	type: "object",
 	description:
@@ -1884,23 +1731,6 @@ export const AvailableRepositorySchema = {
 		},
 	},
 	required: ["name", "nativeId"],
-} as const;
-
-export const AvailableWorkspaceProviderSchema = {
-	type: "object",
-	description: "A provider that a new workspace can start with",
-	properties: {
-		kind: {
-			$ref: "#/components/schemas/IntegrationKind",
-		},
-		setupUrl: {
-			type: "string",
-			description:
-				"Where the setup goes: the installation page of the instance's app, or the origin of the server that the access token is for",
-			example: "https://git.example.com",
-		},
-	},
-	required: ["kind", "setupUrl"],
 } as const;
 
 export const BackfillSummarySchema = {
@@ -3875,6 +3705,12 @@ export const ConnectionRepositorySchema = {
 				$ref: "#/components/schemas/GitHubRepositoryAction",
 			},
 		},
+		historySince: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When the oldest issue or pull request was created that Hephaestus stores for it. Absent until the older issues and pull requests are imported, and if it has none",
+		},
 		name: {
 			type: "string",
 			description: "Full name, with the owner",
@@ -5446,77 +5282,6 @@ export const CreateWorkspaceLlmModelRequestSchema = {
 
 export const CreateWorkspaceRequestSchema = {
 	type: "object",
-	description: "Request to create a new workspace",
-	properties: {
-		accessToken: {
-			type: "string",
-			description:
-				"An access token for this account. The server encrypts the token before it stores it.",
-			example: "glpat-...",
-			maxLength: 512,
-			minLength: 0,
-		},
-		accountId: {
-			type: "integer",
-			format: "int64",
-			description:
-				"For a tool that supports group IDs. The ID of the group. If it is given, it decides which group the workspace follows, and the workspace takes the present path of that group. Without it, accountLogin decides.",
-			exclusiveMinimum: 0,
-		},
-		accountLogin: {
-			type: "string",
-			description: "Organization or user login, or full group path",
-			example: "my-org",
-			maxLength: 255,
-			minLength: 0,
-		},
-		displayName: {
-			type: "string",
-			description: "Human-readable name of the workspace",
-			example: "My Workspace",
-			maxLength: 120,
-			minLength: 0,
-		},
-		kind: {
-			$ref: "#/components/schemas/IntegrationKind",
-			description:
-				"The source control provider that the workspace reads its work from. The server refuses any other kind.",
-		},
-		repositorySelection: {
-			$ref: "#/components/schemas/RepositorySelection",
-			description:
-				"For tools that allow a choice of projects. ALL monitors every project of the group, including ones created later; SELECTED monitors only selectedProjectIds. Omitted means ALL.",
-		},
-		selectedProjectIds: {
-			type: "array",
-			description:
-				"Project IDs to monitor. Required, and only allowed, when repositorySelection is SELECTED. The server checks each with the token.",
-			items: {
-				type: "integer",
-				format: "int64",
-				exclusiveMinimum: 0,
-			},
-		},
-		serverUrl: {
-			type: "string",
-			description:
-				"The configured server for this tool. Omit this field to use that server. Hephaestus refuses any other server.",
-			example: "https://git.example.com",
-		},
-		workspaceSlug: {
-			type: "string",
-			description: "Non-reserved lowercase ASCII DNS label. Consecutive hyphens are prohibited.",
-			example: "my-workspace",
-			maxLength: 51,
-			minLength: 3,
-			pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$",
-		},
-	},
-	required: ["accessToken", "accountLogin", "displayName", "kind", "workspaceSlug"],
-} as const;
-
-export const CreateWorkspaceWithoutSourceRequestSchema = {
-	type: "object",
 	properties: {
 		displayName: {
 			type: "string",
@@ -5600,24 +5365,6 @@ export const CurrentnessSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: ["CURRENT", "STALE", "UNVERIFIABLE"],
-} as const;
-
-export const CursorPageDTOActivityWorkSchema = {
-	type: "object",
-	description: "One page of a list that a client reads forward with a cursor",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityWork",
-			},
-		},
-		nextCursor: {
-			type: "string",
-			description: "Pass as cursor to read the next page; absent on the last page",
-		},
-	},
-	required: ["content"],
 } as const;
 
 export const CursorPageDTOAuthEventViewSchema = {
@@ -5952,24 +5699,6 @@ export const CursorPageDTOSlackThreadRowSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/SlackThreadRow",
-			},
-		},
-		nextCursor: {
-			type: "string",
-			description: "Pass as cursor to read the next page; absent on the last page",
-		},
-	},
-	required: ["content"],
-} as const;
-
-export const CursorPageDTOSourceActivitySchema = {
-	type: "object",
-	description: "One page of a list that a client reads forward with a cursor",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/SourceActivity",
 			},
 		},
 		nextCursor: {
@@ -9792,30 +9521,6 @@ export const GuidanceSourceSchema = {
 	enum: ["RULE_BASED"],
 } as const;
 
-export const HiddenContributorSchema = {
-	type: "object",
-	description: "A contributor hidden from workspace activity",
-	properties: {
-		email: {
-			type: "string",
-			description: "Always empty",
-		},
-		id: {
-			type: "integer",
-			format: "int64",
-			description: "Unique identifier of the user",
-		},
-		login: {
-			type: "string",
-			description: "Login/username of the user",
-		},
-		reference: {
-			$ref: "#/components/schemas/ProviderReference",
-		},
-	},
-	required: ["id", "login", "reference"],
-} as const;
-
 export const HiddenQuoteSchema = {
 	type: "object",
 	description:
@@ -10787,6 +10492,43 @@ export const InstanceLlmSettingsSchema = {
 		},
 	},
 	required: ["allowWorkspaceConnections"],
+} as const;
+
+export const InstanceToolSchema = {
+	type: "object",
+	description: "A code host that a workspace can connect",
+	properties: {
+		kind: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+		setupUrl: {
+			type: "string",
+			description:
+				"Where the setup goes: the installation page of the instance's app, or the origin of the server that the access token is for",
+			example: "https://git.example.com",
+		},
+	},
+	required: ["kind", "setupUrl"],
+} as const;
+
+export const InstanceToolsSchema = {
+	type: "object",
+	description:
+		"The code hosts that a workspace of this instance can connect, and who may create a workspace",
+	properties: {
+		available: {
+			type: "array",
+			description: "The code hosts that can be connected now, one entry for each server",
+			items: {
+				$ref: "#/components/schemas/InstanceTool",
+			},
+		},
+		creationPolicy: {
+			$ref: "#/components/schemas/WorkspacePropertiesCreationPolicy",
+			description: "Who may create workspaces — ADMIN_ONLY restricts creation to instance admins",
+		},
+	},
+	required: ["available"],
 } as const;
 
 export const IntegrationCatalogEntrySchema = {
@@ -15074,25 +14816,6 @@ export const PostReadersNoticeRequestSchema = {
 	required: ["nativeIds"],
 } as const;
 
-export const PostSlackReadersNoticeRequestSchema = {
-	type: "object",
-	description: "The channels that get the notice about who can read them",
-	properties: {
-		slackChannelIds: {
-			type: "array",
-			description: "Slack channel IDs",
-			items: {
-				type: "string",
-				maxLength: 32,
-				minLength: 1,
-			},
-			maxItems: 1000,
-			minItems: 1,
-		},
-	},
-	required: ["slackChannelIds"],
-} as const;
-
 export const PostedCardSchema = {
 	type: "object",
 	description: "The copy is on the work.",
@@ -18744,27 +18467,6 @@ export const RegisterPasskeyRequestSchema = {
 		},
 	},
 	required: ["challengeId", "credentialJson", "label"],
-} as const;
-
-export const RegisterSlackChannelRequestSchema = {
-	type: "object",
-	description: "Allow-list a Slack channel (lands in PENDING)",
-	properties: {
-		channelName: {
-			type: "string",
-			description: "Optional human-readable channel name to store alongside the id",
-			maxLength: 256,
-			minLength: 0,
-		},
-		slackChannelId: {
-			type: "string",
-			description: "Slack public/private channel id (stable C… or G… id)",
-			maxLength: 32,
-			minLength: 0,
-			pattern: "^[CG][A-Z0-9]{8,}$",
-		},
-	},
-	required: ["slackChannelId"],
 } as const;
 
 export const ReleaseChannelSchema = {
@@ -24715,16 +24417,6 @@ export const SetFeedbackModeRequestSchema = {
 	required: ["feedbackMode"],
 } as const;
 
-export const SetMemberHiddenRequestSchema = {
-	type: "object",
-	properties: {
-		hidden: {
-			type: "boolean",
-		},
-	},
-	required: ["hidden"],
-} as const;
-
 export const SetMentoringPlanAudienceRequestSchema = {
 	type: "object",
 	properties: {
@@ -24941,38 +24633,6 @@ export const SlackChannelActionSchema = {
 	enum: ["post_readers_notice", "activate", "pause", "resume", "end"],
 } as const;
 
-export const SlackChannelCandidateSchema = {
-	type: "object",
-	description: "A Slack channel the app can offer in the workspace channel picker",
-	properties: {
-		archived: {
-			type: "boolean",
-			description: "Whether Slack reports the channel as archived",
-		},
-		channelName: {
-			type: "string",
-			description: "Current Slack channel name",
-		},
-		consentState: {
-			$ref: "#/components/schemas/SlackMonitoredChannelConsentState",
-			description: "Existing Hephaestus monitoring state, if already allow-listed",
-		},
-		member: {
-			type: "boolean",
-			description: "Whether the app bot is already a member",
-		},
-		privateChannel: {
-			type: "boolean",
-			description: "Whether this is a private channel",
-		},
-		slackChannelId: {
-			type: "string",
-			description: "Stable Slack channel id",
-		},
-	},
-	required: ["channelName", "slackChannelId"],
-} as const;
-
 export const SlackChannelConsentSchema = {
 	type: "string",
 	enum: ["pending", "activating", "active", "paused", "revoked", "failed"],
@@ -25031,11 +24691,6 @@ export const SlackChannelConsentEventSchema = {
 		"slackChannelId",
 		"toState",
 	],
-} as const;
-
-export const SlackChannelConsentTargetSchema = {
-	type: "string",
-	enum: ["ACTIVE", "PAUSED", "REVOKED"],
 } as const;
 
 export const SlackChannelMemberSchema = {
@@ -25260,99 +24915,9 @@ export const SlackMessageExtrasSchema = {
 	required: ["files", "observedAt", "reactions"],
 } as const;
 
-export const SlackMonitoredChannelSchema = {
-	type: "object",
-	description: "An allow-listed Slack channel with its consent state",
-	properties: {
-		archived: {
-			type: "boolean",
-			description: "Whether the channel is archived in Slack. A restored channel stays paused",
-		},
-		consentAnnouncedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-			description:
-				"When the in-channel consent announcement was posted (stamped on first activation)",
-		},
-		consentState: {
-			$ref: "#/components/schemas/SlackMonitoredChannelConsentState",
-			description: "Current per-channel consent lifecycle state",
-		},
-		createdAt: {
-			type: "string",
-			format: "date-time",
-			description: "When the channel was first discovered / allow-listed",
-		},
-		id: {
-			type: "string",
-			description: "Internal allow-list row id",
-			pattern: "^[1-9][0-9]*$",
-		},
-		pauseReason: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/SlackMonitoredChannelPauseReason",
-					description:
-						"Why a paused channel is paused. Null in another state, and for a pause from before reasons were recorded, which an admin ends like every pause",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"Why a paused channel is paused. Null in another state, and for a pause from before reasons were recorded, which an admin ends like every pause",
-		},
-		readersNotice: {
-			$ref: "#/components/schemas/SlackMonitoredChannelReadersNotice",
-			description:
-				"Whether the channel was told that everyone who can open it can read its threads",
-		},
-		readersNoticeAt: {
-			type: ["string", "null"],
-			format: "date-time",
-			description:
-				"When that notice was posted. Before that, only people who wrote in a thread can read it.",
-		},
-		reference: {
-			$ref: "#/components/schemas/ProviderReference",
-		},
-		slackChannelId: {
-			type: "string",
-			description: "Slack channel id (stable C…/G… id; the natural key)",
-		},
-		slackTeamId: {
-			type: "string",
-			description: "ID of the Slack workspace that the channel belongs to",
-		},
-	},
-	required: [
-		"archived",
-		"consentAnnouncedAt",
-		"consentState",
-		"createdAt",
-		"id",
-		"pauseReason",
-		"readersNotice",
-		"readersNoticeAt",
-		"reference",
-		"slackChannelId",
-		"slackTeamId",
-	],
-} as const;
-
 export const SlackMonitoredChannelConsentStateSchema = {
 	type: "string",
 	enum: ["PENDING", "ACTIVATING", "ACTIVE", "FAILED", "PAUSED", "REVOKED"],
-} as const;
-
-export const SlackMonitoredChannelPauseReasonSchema = {
-	type: "string",
-	enum: ["ADMIN", "ARCHIVED", "APP_REMOVED", "NOT_FOUND"],
-} as const;
-
-export const SlackMonitoredChannelReadersNoticeSchema = {
-	type: "string",
-	enum: ["NOT_POSTED", "POSTING", "POSTED", "FAILED"],
 } as const;
 
 export const SlackOptOutSchema = {
@@ -25552,91 +25117,6 @@ export const SlackUserPreferencesSchema = {
 export const SnapshotBoardEndKindSchema = {
 	type: "string",
 	enum: ["ELEMENT", "FREE", "OUTSIDE"],
-} as const;
-
-export const SourceActionSchema = {
-	type: "object",
-	properties: {
-		count: {
-			type: "integer",
-			format: "int32",
-		},
-		kind: {
-			type: "string",
-		},
-	},
-	required: ["count", "kind"],
-} as const;
-
-export const SourceActivitySchema = {
-	type: "object",
-	properties: {
-		actions: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/SourceAction",
-			},
-		},
-		approvalCount: {
-			type: "integer",
-			format: "int32",
-		},
-		author: {
-			$ref: "#/components/schemas/VisibleReference",
-		},
-		hasLinkedWork: {
-			type: "boolean",
-		},
-		itemId: {
-			type: "string",
-		},
-		labels: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/LabelInfo",
-			},
-		},
-		lastEditor: {
-			$ref: "#/components/schemas/VisibleReference",
-		},
-		occurrences: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/SourceOccurrence",
-			},
-		},
-		omitted: {
-			type: "integer",
-			format: "int32",
-		},
-		outcome: {
-			$ref: "#/components/schemas/ActivityOutcome",
-		},
-		participants: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/VisibleReference",
-			},
-		},
-		pipelineStatus: {
-			$ref: "#/components/schemas/CheckState",
-		},
-		reference: {
-			$ref: "#/components/schemas/VisibleReference",
-		},
-		replyCount: {
-			type: "integer",
-			format: "int32",
-		},
-		scm: {
-			$ref: "#/components/schemas/ActivityWork",
-		},
-		stickyCount: {
-			type: "integer",
-			format: "int32",
-		},
-	},
-	required: ["actions", "hasLinkedWork", "itemId", "occurrences", "omitted", "reference"],
 } as const;
 
 export const SourceActivityCountSchema = {
@@ -26433,8 +25913,18 @@ export const ToolSchema = {
 			description:
 				"Whether your access covers a connection of this tool, or you see a place of it. You may still see no work there. False if the tool only takes work that members submit; absent for an instance admin who is not a member",
 		},
+		importing: {
+			type: "boolean",
+			description:
+				"Whether an update of this tool runs or waits to run; absent for an instance admin who is not a member",
+		},
 		key: {
 			$ref: "#/components/schemas/IntegrationKind",
+		},
+		late: {
+			type: "boolean",
+			description:
+				"Whether this tool missed an update by its own schedule; absent for an instance admin who is not a member",
 		},
 		name: {
 			type: "string",
@@ -26450,6 +25940,12 @@ export const ToolSchema = {
 			items: {
 				$ref: "#/components/schemas/WorkType",
 			},
+		},
+		updatedAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When the last update of this tool reached its end. If you can read several connections of it, this is the oldest of their last updates. Absent before the first update, and for a tool without a connection that you can read",
 		},
 	},
 	required: ["activities", "key", "name", "placeKinds", "types"],
@@ -27509,24 +27005,6 @@ export const UpdateSilentModeRequestSchema = {
 	required: ["engaged"],
 } as const;
 
-export const UpdateSlackChannelConsentRequestSchema = {
-	type: "object",
-	description: "Transition a Slack channel to a target consent state",
-	properties: {
-		consentState: {
-			$ref: "#/components/schemas/SlackChannelConsentTarget",
-			description: "Target consent state",
-		},
-		reason: {
-			type: "string",
-			description: "Optional free-text reason recorded in the immutable audit trail",
-			maxLength: 2000,
-			minLength: 0,
-		},
-	},
-	required: ["consentState"],
-} as const;
-
 export const UpdateSlackUserPreferencesRequestSchema = {
 	type: "object",
 	properties: {
@@ -28449,7 +27927,7 @@ export const WorkCountSchema = {
 		before: {
 			$ref: "#/components/schemas/WorkCountBefore",
 			description:
-				"The same question for the period of equal length before; absent without a period",
+				"The same question for the period of equal length before. Absent without a period, and for activity if the history of that period is not known, which is not zero",
 		},
 		count: {
 			type: "integer",
@@ -28493,7 +27971,8 @@ export const WorkCountGroupSchema = {
 		},
 		before: {
 			$ref: "#/components/schemas/WorkCountBefore",
-			description: "The same group in the period of equal length before",
+			description:
+				"The same group in the period of equal length before. For activity it is absent if the history of that period is not known, which is not zero",
 		},
 		by: {
 			type: "object",
@@ -28508,6 +27987,15 @@ export const WorkCountGroupSchema = {
 			format: "int32",
 			description:
 				"Absent if the group can hold more than one type, as types are never added up, or if its tool did not answer in full",
+		},
+		days: {
+			type: "array",
+			description:
+				"For activity: the items of each UTC day of the period, the first day first. Absent where `weeks` is absent",
+			items: {
+				type: "integer",
+				format: "int32",
+			},
 		},
 		latest: {
 			type: "array",
@@ -28967,6 +28455,14 @@ export const WorkItemRowSchema = {
 		reference: {
 			$ref: "#/components/schemas/VisibleReference",
 		},
+		requestedTeams: {
+			type: "array",
+			description:
+				"With `role=team-reviewer`, the names of your teams that are asked for a review; absent otherwise",
+			items: {
+				type: "string",
+			},
+		},
 		status: {
 			type: "string",
 			description: "The one status of the item, as its tool lists it; absent if its type has none",
@@ -29110,6 +28606,205 @@ export const WorkNounSchema = {
 		},
 	},
 	required: ["many", "one"],
+} as const;
+
+export const WorkOverviewSchema = {
+	type: "object",
+	description: "The work of a period in each tool that you can read here",
+	properties: {
+		asOf: {
+			type: "string",
+			format: "date-time",
+		},
+		from: {
+			type: "string",
+			format: "date",
+			description: "First UTC day of the period",
+		},
+		items: {
+			$ref: "#/components/schemas/CursorPageDTOWorkItemRow",
+			description: "The work with activity in the period, latest first",
+		},
+		query: {
+			type: "string",
+			description: "Pass unchanged to the list of work items to read on after `items`",
+		},
+		to: {
+			type: "string",
+			format: "date",
+			description: "The UTC day after the last day of the period",
+		},
+		tools: {
+			type: "array",
+			description:
+				"In the order of the list of tools. A tool in which you can read nothing is absent",
+			items: {
+				$ref: "#/components/schemas/WorkOverviewTool",
+			},
+		},
+	},
+	required: ["asOf", "from", "items", "query", "to", "tools"],
+} as const;
+
+export const WorkOverviewBucketSchema = {
+	type: "object",
+	properties: {
+		count: {
+			type: "integer",
+			format: "int32",
+		},
+		start: {
+			type: "string",
+			format: "date",
+			description:
+				"The UTC day, or the Monday of the week. The first week can begin before the period",
+		},
+	},
+	required: ["count", "start"],
+} as const;
+
+export const WorkOverviewBucketSizeSchema = {
+	type: "string",
+	enum: ["DAY", "WEEK"],
+} as const;
+
+export const WorkOverviewCountSchema = {
+	type: "object",
+	description:
+		"The items of one type on which one activity happened in the period. An item counts once, also if it happened twice",
+	properties: {
+		activity: {
+			type: "string",
+			description: "The measure of the activity, as the list of tools gives it",
+		},
+		before: {
+			type: "integer",
+			format: "int32",
+			description:
+				"The same for the period of equal length before. Absent means not known, never zero: `total` is absent, or older work of a place that you can read is not imported yet, or the tool cannot say how far back its history goes",
+		},
+		bucket: {
+			$ref: "#/components/schemas/WorkOverviewBucketSize",
+			description: "A day for a period of at most 92 days, otherwise a week from Monday",
+		},
+		buckets: {
+			type: "array",
+			description:
+				"Every bucket of the period, the first one first, also one without work. An item counts in each bucket in which the activity happened. Absent where `total` is absent",
+			items: {
+				$ref: "#/components/schemas/WorkOverviewBucket",
+			},
+		},
+		key: {
+			type: "string",
+			description: "The type and the activity in lower case; it does not change",
+		},
+		missing: {
+			$ref: "#/components/schemas/WorkOverviewMissing",
+			description:
+				"Why `total` is absent, and absent with a total. `UNAVAILABLE`: the activity of this tool cannot be read. `INCOMPLETE`: a connection did not answer in full. `NO_ACCESS`: such work is nowhere that you can read",
+		},
+		query: {
+			type: "string",
+			description: "Pass unchanged to the list of work items to get exactly the counted items",
+		},
+		total: {
+			type: "integer",
+			format: "int32",
+			description:
+				"Absent if this work can be nowhere that you can read, or if the tool did not answer in full. That is not zero",
+		},
+		type: {
+			type: "string",
+			description: "The type of the work, such as `github.pull_request`",
+		},
+	},
+	required: ["activity", "bucket", "key", "query", "type"],
+} as const;
+
+export const WorkOverviewMissingSchema = {
+	type: "string",
+	enum: ["UNAVAILABLE", "INCOMPLETE", "NO_ACCESS"],
+} as const;
+
+export const WorkOverviewOpenSchema = {
+	type: "object",
+	properties: {
+		statuses: {
+			type: "array",
+			description: "Each status that has open work",
+			items: {
+				$ref: "#/components/schemas/WorkOverviewStatus",
+			},
+		},
+		total: {
+			type: "integer",
+			format: "int32",
+			description: "Absent if this work can be nowhere that you can read. That is not zero",
+		},
+		type: {
+			type: "string",
+		},
+	},
+	required: ["statuses", "type"],
+} as const;
+
+export const WorkOverviewStatusSchema = {
+	type: "object",
+	properties: {
+		count: {
+			type: "integer",
+			format: "int32",
+		},
+		oldest: {
+			type: "string",
+			format: "date-time",
+			description: "When the oldest item of the status was opened; absent for a person",
+		},
+		query: {
+			type: "string",
+			description: "Pass unchanged to the list of work items to get the items of this status",
+		},
+		status: {
+			type: "string",
+		},
+	},
+	required: ["count", "query", "status"],
+} as const;
+
+export const WorkOverviewToolSchema = {
+	type: "object",
+	properties: {
+		complete: {
+			type: "boolean",
+			description:
+				"False if the activity of the tool could not be read in full. Its counts then have no number",
+		},
+		counts: {
+			type: "array",
+			description:
+				"One for each activity and type, in the order in which the tool declares its activities",
+			items: {
+				$ref: "#/components/schemas/WorkOverviewCount",
+			},
+		},
+		historyComplete: {
+			type: "boolean",
+			description:
+				"False if older work of a place that you can read is not stored for the whole period, so a count can be too low. Absent if the tool cannot say it",
+		},
+		open: {
+			type: "array",
+			description: "Work that is open now, whatever the period, for each type that has a status",
+			items: {
+				$ref: "#/components/schemas/WorkOverviewOpen",
+			},
+		},
+		tool: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+	},
+	required: ["complete", "counts", "open", "tool"],
 } as const;
 
 export const WorkPersonSchema = {
@@ -30769,25 +30464,6 @@ export const WorkspacePropertiesCreationPolicySchema = {
 	enum: ["ADMIN_ONLY", "SELF_SERVICE"],
 } as const;
 
-export const WorkspaceProvidersSchema = {
-	type: "object",
-	description: "The providers that a new workspace can start with, and who may create one",
-	properties: {
-		available: {
-			type: "array",
-			description: "The providers that are available now",
-			items: {
-				$ref: "#/components/schemas/AvailableWorkspaceProvider",
-			},
-		},
-		creationPolicy: {
-			$ref: "#/components/schemas/WorkspacePropertiesCreationPolicy",
-			description: "Who may create workspaces — ADMIN_ONLY restricts creation to instance admins",
-		},
-	},
-	required: ["available"],
-} as const;
-
 export const WorkspaceRangeSchema = {
 	type: "object",
 	description: "The middle half of the developers counted: the 25th to the 75th percentile",
@@ -30969,18 +30645,6 @@ export const WorkspaceStatusSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: ["ACTIVE", "SUSPENDED", "PURGED"],
-} as const;
-
-export const WorkspaceSyncProgressSchema = {
-	type: "object",
-	description: "What a workspace member may know about syncing",
-	properties: {
-		syncing: {
-			type: "boolean",
-			description: "A sync job is pending or running, so more work may still arrive",
-		},
-	},
-	required: ["syncing"],
 } as const;
 
 export const WorkspaceTileSchema = {

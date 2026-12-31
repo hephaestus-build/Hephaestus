@@ -23,8 +23,8 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.agentruns.contract.PersonalReviews;
-import de.tum.cit.aet.hephaestus.agentruns.contract.ReportDrafts;
+import de.tum.cit.aet.hephaestus.ai.contract.PersonalReviews;
+import de.tum.cit.aet.hephaestus.ai.contract.ReportDrafts;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
@@ -158,9 +158,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             // Repository native SQL methods require individual @Param annotations and cannot use
             // parameter objects. These are atomic upsert operations that map directly to DB columns.
             Set<String> nativeSqlRepositoryMethods = Set.of(
-                    // Native INSERT ... ON CONFLICT DO NOTHING of the sources of one file; each column is a distinct
-                    // @Param.
-                    "AnswerSourceRepository.bindDocument",
                     "AgentActionRepository.insertAdmitted",
                     "AgentActionRepository.insertExecuting",
                     "ActivityEventRepository.insertIfAbsent",
@@ -434,8 +431,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
         @Test
         void objectProviderUsageIsLimited() {
             Set<String> knownCycleBreakers = Set.of(
-                    "EvidenceFolderPersonDataCatalog", // The executor is worker-only; resolving lifecycle/handlers
-                    // eagerly would recurse through evidence preparation into this mounted-store hook.
                     "FairRetryPostProcessor", // A static BeanPostProcessor must not initialize JDBC/serializer beans
                     // early.
                     "AccountPurger", // PersonDataService's registry includes CoreAccountPersonDataCatalog, which

@@ -1,0 +1,208 @@
+package de.tum.cit.aet.hephaestus.mentoring.runtime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
+import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
+import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
+import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+@Tag("unit")
+class SessionCallsTest {
+    private static final Binding WORK = new Binding(11, "session:work:5", 0, 1, "OPERATIONAL");
+
+    private final JsonMapper json = new JsonMapper();
+    private final TogetherCalls together = mock(TogetherCalls.class);
+    private final SessionRetention retention = mock(SessionRetention.class);
+    private final Members members = mock(Members.class);
+    private final FeedbackPractices practices = mock(FeedbackPractices.class);
+    private final Workspaces workspaces = mock(Workspaces.class);
+    private final SessionModel models = mock(SessionModel.class);
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final AnotherLook looks = mock(AnotherLook.class);
+    private final WorkCallbacks work = new WorkCallbacks(
+            members,
+            mock(WorkspaceLocks.class),
+            Clock.systemUTC(),
+            models,
+            new SessionCalls(
+                    new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                    models,
+                    retention,
+                    together,
+                    practices,
+                    workspaces,
+                    new SessionTurns(meters)),
+            looks,
+            mock(BoardFeedbackDesk.class),
+            mock(OnWork.class),
+            new TransactionTemplate(mock(PlatformTransactionManager.class)));
+
+    private ObjectNode call(String op) {
+        return (ObjectNode) json.readTree("""
+                {"op":"%s","key":"one","request":{"session":"work:5"}}
+                """.formatted(op));
+    }
+
+    @Test
+    void shouldActAsTheSessionThatTheDoorChecked() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        var answer = json.createObjectNode().put("ok", true);
+        when(together.call(eq(11L), eq("work:5"), eq("inbox"), eq("one"), any()))
+                .thenReturn(answer);
+        assertThat(work.invoke(WORK, "together", call("inbox"))).isEqualTo(answer);
+        when(together.opens(eq(11L), eq("work:5"), any(), any())).thenReturn(List.of(true, false));
+        assertThat(work.invoke(WORK, "opens", json.readTree("""
+                        {"circle":{"item":"5"},"of":[{"item":"5"},{"people":["7"]}]}
+                        """))
+                        .required("open")
+                        .toString())
+                .isEqualTo("[true,false]");
+        assertThatThrownBy(() -> work.invoke(WORK, "profile", json.createObjectNode()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("unsupported");
+    }
+
+    @Test
+    void shouldNameTheOperationsThatASessionCanAskFor() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        when(models.describe(any())).thenReturn(json.createObjectNode().put("id", "instance:3"));
+        when(together.operations()).thenReturn(Set.of("look"));
+        assertThat(work.invoke(WORK, "model", json.createObjectNode()))
+                .isEqualTo(json.readTree("{\"id\":\"instance:3\",\"operations\":[\"look\"]}"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"decided,WORK_TURN_DECIDED", "failed,WORK_TURN_FAILED", "limited,WORK_TURN_LIMITED"})
+    void shouldCountTheEndOfATurnAlsoForASessionThatMayNotGoOn(String end, String kind) {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
+
+        work.invoke(WORK, "ended", json.createObjectNode().put("end", end));
+
+        assertThat(meters.get("mentoring.events").tag("kind", kind).counter().count())
+                .isEqualTo(1);
+        assertThat(meters.get("mentoring.events").counters().stream()
+                        .mapToDouble(counter -> counter.count())
+                        .sum())
+                .isEqualTo(1);
+    }
+
+    @Test
+    void shouldTellThePlanWhyNothingWasDecidedOnlyWhenTheSessionDoesNotTryAgain() {
+        work.invoke(WORK, "ended", json.readTree("{\"end\":\"failed\"}"));
+        verify(together, never()).unfinished(anyLong(), any(), any(), any());
+
+        work.invoke(WORK, "ended", json.readTree("""
+                {"end":"limited","unfinished":{"reason":"The turn took too long.","items":["5"]}}
+                """));
+        verify(together).unfinished(11, "work:5", "The turn took too long.", List.of("5"));
+    }
+
+    @Test
+    void shouldShowThePracticesOfItsOwnWorkspaceOnly() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        when(workspaces.find(11))
+                .thenReturn(Optional.of(
+                        new WorkspaceFacts(11, "payments", "Payments", false, WorkspaceFacts.State.ACTIVE)));
+        when(practices.list(11))
+                .thenReturn(List.of(new CatalogPractice(
+                        "errors",
+                        "Errors are handled",
+                        "Each error has an owner",
+                        "A silent one hides",
+                        null,
+                        null,
+                        null)));
+        assertThat(work.invoke(WORK, "practices", json.readTree("{\"workspace\":12}")))
+                .isEqualTo(json.readTree("""
+                        {"workspace":"Payments","practices":[{"id":"errors","title":"Errors are handled",
+                        "criteria":"Each error has an owner","whyItMatters":"A silent one hides"}]}
+                        """));
+        verify(practices, never()).list(12);
+    }
+
+    @Test
+    void shouldGiveNothingToASessionThatMayNotGoOn() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
+        assertThatThrownBy(() -> work.invoke(WORK, "together", call("inbox"))).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> work.invoke(WORK, "practices", json.createObjectNode()))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> work.invoke(WORK, "model", json.createObjectNode()))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> work.invoke(WORK, "review", json.readTree("""
+                        {"key":"k","item":"5","question":"Is it?","cause":{"source":"event","id":"e"}}
+                        """)))
+                .isInstanceOf(SecurityException.class);
+        verify(looks, never()).request(any());
+        assertThatThrownBy(() -> work.pay(WORK, "reserve", route -> json.createObjectNode()))
+                .isInstanceOf(SecurityException.class);
+        verify(together, never()).call(anyLong(), any(), any(), any(), any());
+        verify(models, never()).route(anyLong(), any(), any(), any());
+    }
+
+    @Test
+    void shouldAskForAnotherLookAtItsOwnItemOnly() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        var look = (ObjectNode) json.readTree("""
+                {"key":"k","item":"5","question":"Is the retry safe?",
+                "cause":{"source":"person","id":"7","at":"2026-12-30T12:00:00Z","root":"message-1"}}
+                """);
+        when(looks.request(new AnotherLook.Look(11, 5, "work:5", "k", null, "Is the retry safe?", "message-1")))
+                .thenReturn(new AnotherLook.Answer.Refused("No practice reviews this item now."));
+        assertThat(work.invoke(WORK, "review", look))
+                .isEqualTo(json.readTree("{\"refused\":\"No practice reviews this item now.\"}"));
+
+        var foreign = look.deepCopy().put("item", "6");
+        assertThatThrownBy(() -> work.invoke(WORK, "review", foreign)).isInstanceOf(SecurityException.class);
+        // The id of a person never becomes the root of a review.
+        look.withObject("cause").remove("root");
+        assertThatThrownBy(() -> work.invoke(WORK, "review", look)).isInstanceOf(IllegalArgumentException.class);
+        verify(looks).request(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"read", "spoken", "removed"})
+    void shouldTakeAnEndThatIsOwedAlsoWhenTheSessionMayNotGoOn(String end) {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
+        when(together.call(eq(11L), eq("work:5"), eq(end), eq("one"), any())).thenReturn(json.createObjectNode());
+        assertThat(work.invoke(WORK, "together", call(end)).isObject()).isTrue();
+    }
+
+    @Test
+    void shouldEraseByAgeAlsoWhenTheSessionMayNotGoOn() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
+        var due = json.createObjectNode().put("messages", "2026-01-01T00:00:00Z");
+        when(retention.answer(11)).thenReturn(due);
+        assertThat(work.invoke(WORK, "retention", json.createObjectNode())).isEqualTo(due);
+    }
+}

@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonAnySetter;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
-/** A request that contains provider credentials must not silently create a workspace without a source. */
+/** A request that contains provider credentials must not silently create a workspace without its connection. */
 interface WorkspaceNameAndAddressOnly {
     @JsonAnySetter
     default void rejectUnknownField(String field, @Nullable JsonNode value) {

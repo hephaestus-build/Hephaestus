@@ -1,8 +1,7 @@
 import { MegaphoneIcon } from "lucide-react";
 import { useState } from "react";
-import { ItemReference } from "@/integrations/items/ItemReference";
 
-import type { SlackMonitoredChannel } from "@/api/types.gen";
+import type { ConnectionChannel } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -16,10 +15,10 @@ import {
 
 export interface ActivateChannelDialogProps {
 	/** Non-null drives the open state and names the channel being activated. */
-	channel: SlackMonitoredChannel | null;
+	channel: ConnectionChannel | null;
 	onOpenChange: (open: boolean) => void;
 	/** Confirm activation. Resolves on success (dialog closes), rejects to keep it open. */
-	onConfirm: (channel: SlackMonitoredChannel) => Promise<void> | void;
+	onConfirm: (channel: ConnectionChannel) => Promise<void> | void;
 }
 
 /**
@@ -34,10 +33,7 @@ export function ActivateChannelDialog({
 	onConfirm,
 }: ActivateChannelDialogProps) {
 	const [submitting, setSubmitting] = useState(false);
-	const reference = channel && (
-		<ItemReference to={channel.reference} level="short" interactive={false} />
-	);
-	const isRetry = channel?.consentState === "FAILED";
+	const isRetry = channel?.consent === "failed";
 	const actionLabel = isRetry ? "Retry activation" : "Activate monitoring";
 
 	async function confirm() {
@@ -72,7 +68,7 @@ export function ActivateChannelDialog({
 					<DialogTitle className="flex items-center gap-2">
 						<MegaphoneIcon className="size-4" aria-hidden />
 						<span>
-							{actionLabel} for {reference}?
+							{actionLabel} for #{channel?.name}?
 						</span>
 					</DialogTitle>
 					<DialogDescription>
@@ -90,6 +86,10 @@ export function ActivateChannelDialog({
 					<li>
 						<strong>Read the channel’s messages</strong> after Slack confirms the announcement,
 						including recent ones from before it.
+					</li>
+					<li>
+						<strong>Record practice observations with AI.</strong> They go to each author’s private
+						Practices page, never into the channel.
 					</li>
 					<li>
 						Let any member <strong>opt out</strong> individually from the app’s Home tab.

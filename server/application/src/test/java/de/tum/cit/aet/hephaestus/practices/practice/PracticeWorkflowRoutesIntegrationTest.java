@@ -5,7 +5,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 
-import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDraftDTO;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
@@ -214,6 +214,56 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isBadRequest()
                 .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldReplaceANewerDraftOnlyWhenTheAdminNamesIt() {
+        versionId(save(Map.of("expectedVersionId", first, "files", folder("Read once."))));
+        var draft = opened();
+
+        save(Map.of("expectedVersionId", first, "files", folder("Read twice.")))
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("This workflow has a newer draft. Open the draft before you replace it.");
+        assertThat(opened()).isEqualTo(draft);
+
+        var base = Map.of(
+                "expectedVersion", draft.path("draft").asString(),
+                "draftRevision", draft.path("draftRevision").asLong(),
+                "practices", draft.path("practices"));
+        var edit = Map.of("expectedVersionId", first, "files", folder("Read twice."), "workflowBase", base);
+        versionId(save(edit));
+        assertThat(opened().path("files").path("workflow.ts").asString()).contains("Read twice.");
+        save(Map.of("expectedVersionId", first, "files", folder("Read again."), "workflowBase", base))
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldTakeAFolderWithoutABaseWhenThePracticeUsesTheDraft() {
+        String second = versionId(save(Map.of("expectedVersionId", first, "files", folder("Read once."))));
+        post("publish", untested(targets(answered(slug, first, second))))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        use(targets(target(slug, first, second))).expectStatus().isOk().expectBody(Void.class);
+
+        versionId(save(Map.of("expectedVersionId", second, "files", folder("Read twice."))));
+
+        assertThat(opened().path("files").path("workflow.ts").asString()).contains("Read twice.");
+    }
+
+    private JsonNode opened() {
+        return Objects.requireNonNull(
+                send(HttpMethod.POST, root() + "/calibration/workflow", token(), Map.of("workflow", slug))
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(JsonNode.class)
+                        .returnResult()
+                        .getResponseBody());
     }
 
     @Test

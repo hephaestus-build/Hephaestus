@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
@@ -216,12 +217,31 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         .orElseThrow()
                         .dependencies())
                 .isEqualTo(original.dependencies());
+        assertThat(reader.authorize(new Access(1, 6, "run", "trial", 1, "OPERATIONAL"), ITEM, version.value()))
+                .contains(original);
+        var standing = reader.standing(calibration, ITEM).orElseThrow();
+        var newer = ScmVersion.pullRequest("a".repeat(40), "c".repeat(40), "A title", "Description");
+        when(items.currentVersion(ITEM)).thenReturn(Optional.of(newer));
+        assertThat(reader.authorize(calibration, ITEM, version.value())).isEmpty();
+        assertThat(reader.standing(calibration, ITEM)).contains(standing);
+        var files = mock(SourceOperations.Files.class);
+        when(items.savedFiles(ITEM, "b".repeat(40))).thenReturn(files);
+        assertThat(reader.files(
+                        calibration, ITEM, version.value(), new Tree(RepositoryTreeContentSource.KIND, "b".repeat(40))))
+                .contains(files);
+        assertThat(reader.files(
+                        calibration, ITEM, version.value(), new Tree(RepositoryTreeContentSource.KIND, "c".repeat(40))))
+                .isEmpty();
+        when(items.currentVersion(ITEM)).thenReturn(Optional.of(version));
         connect(HOST, 5, 2);
+        // GitLab renews the token of a connection every few hours.
+        assertThat(reader.standing(calibration, ITEM)).contains(standing);
         assertThat(reader.authorize(calibration, ITEM, version.value())
                         .orElseThrow()
                         .dependencies())
                 .isNotEqualTo(original.dependencies());
         when(removals.isRemoved(8, "55", null)).thenReturn(true);
+        assertThat(reader.standing(calibration, ITEM)).isEmpty();
         assertThat(reader.read(ACCESS, pinned)).isEmpty();
         assertThat(reader.authorize(ACCESS, ITEM, version.value())).isEmpty();
     }
@@ -361,10 +381,13 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         assertThat(repository.status()).isEqualTo("complete");
         assertThat(repository.tree()).isEqualTo(new Tree(RepositoryTreeContentSource.KIND, head));
 
+        var whole = reader.standing(review, ITEM).orElseThrow();
+
         // This reader may see merge requests, but not the code.
         when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES, Feature.FILES))).thenReturn(Optional.empty());
         when(people.findAll(Set.of(10L, 11L))).thenReturn(Map.of(10L, sam, 11L, kim));
         var withoutCode = reader.read(review, pinned);
+        assertThat(reader.standing(review, ITEM).orElseThrow().key()).isNotEqualTo(whole.key());
         assertThat(withoutCode).filteredOn(section -> section.tree() != null).isEmpty();
         assertThat(withoutCode)
                 .filteredOn(section ->
@@ -376,6 +399,12 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                 .singleElement()
                 .satisfies(section -> assertThat(section.entries()).isNotEmpty());
         when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES, Feature.FILES))).thenReturn(grant);
+
+        // A project can hide its issues and still show its merge requests.
+        when(readers.proof(1, 5, 7, 6, Set.of(Feature.ISSUES))).thenReturn(Optional.empty());
+        assertThat(reader.standing(review, ITEM).orElseThrow().key()).isNotEqualTo(whole.key());
+        when(readers.proof(1, 5, 7, 6, Set.of(Feature.ISSUES))).thenReturn(grant);
+        assertThat(reader.standing(review, ITEM)).contains(whole);
 
         // The person who wrote the comment is being erased.
         when(people.findAll(Set.of(10L, 11L, 12L))).thenReturn(Map.of(10L, sam, 12L, lee));

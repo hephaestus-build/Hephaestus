@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798604671463-0" author="hephaestus">
-        <comment>Before the first change, stop if a row that stays needs a row of a repository review, or if a later step cannot keep a stored review. Print how many repository and file practices the upgrade deletes.</comment>
+        <comment>Before the first change, stop if a Slack reply has not ended, if a row that stays needs a row of a repository review, or if a later step cannot keep a stored review. Print how many repository and file practices the upgrade deletes.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL row_security = off;
 DO $$
@@ -9,7 +9,16 @@ DECLARE
     blocked text;
     too_large bigint;
     largest integer;
+    replies bigint;
 BEGIN
+    -- A later step keeps the place of each Slack reply. It cannot know the receipt of a reply that has not ended.
+    SELECT count(*) INTO replies FROM public.agent_action
+    WHERE kind = 'SLACK_POST' AND starts_with(idempotency_key, 'slack_reply:')
+        AND (ended_at IS NULL OR restore_outcome = 'PENDING');
+    IF replies > 0 THEN
+        RAISE EXCEPTION 'Some Slack replies still wait to be sent or removed (%). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and let the replies end.', replies;
+    END IF;
+
     WITH gone_review AS (
         SELECT id FROM public.review WHERE kind = 'SCAN' OR item_kind IN ('scm.repository', 'scm.file')
     ), gone_run AS (
@@ -60,7 +69,7 @@ BEGIN
         UNION ALL SELECT 'review_item', count(*) FROM public.review_item
         WHERE review_id NOT IN (SELECT id FROM gone_review)
           AND (item_id IN (SELECT id FROM gone_item) OR practice_id IN (SELECT id FROM gone_practice)
-            OR result_id IN (SELECT id FROM gone_result) OR job_id IN (SELECT id FROM gone_job))
+            OR job_id IN (SELECT id FROM gone_job))
         UNION ALL SELECT 'result', count(*) FROM public.result
         WHERE id NOT IN (SELECT id FROM gone_result)
           AND (item_id IN (SELECT id FROM gone_item) OR practice_id IN (SELECT id FROM gone_practice))
@@ -116,7 +125,9 @@ BEGIN
     END IF;
 END $$;
 ]]></sql>
-        <customChange class="de.tum.cit.aet.hephaestus.platform.persistence.RepositoryPracticeRemovalCounts"/>
+        <customChange class="de.tum.cit.aet.hephaestus.practices.version.RepositoryPracticeRemovalCounts">
+            <param name="kinds" value="scm.repository,scm.file"/>
+        </customChange>
         <rollback>SELECT 1;</rollback>
     </changeSet>
     <changeSet id="1798604671463-1" author="hephaestus">
@@ -1105,15 +1116,6 @@ ALTER TABLE public.feedback_copy_location
     ALTER COLUMN recorded_at DROP NOT NULL,
     ADD CONSTRAINT ck_feedback_copy_location_answer CHECK (
         recorded_at IS NOT NULL OR (person_account_id IS NOT NULL AND starts_with(locator, 'slack:')));
-
--- Refuse a live send. The offline handover cannot know its final receipt or rule out an earlier write.
-DO $$
-BEGIN
-    IF EXISTS (SELECT FROM public.agent_action WHERE kind = 'SLACK_POST' AND starts_with(idempotency_key, 'slack_reply:')
-               AND (ended_at IS NULL OR restore_outcome = 'PENDING')) THEN
-        RAISE EXCEPTION 'A Slack reply is still in progress. Finish the delivery checks before the upgrade.';
-    END IF;
-END $$;
 
 -- A system answer carries its own ID as metadata. A turn can have several answer entries but only
 -- one question. Keep each timestamp and use the first receipt in sequence for the turn's claims.
@@ -2837,13 +2839,14 @@ CREATE TABLE public.send_intent (
     covers text[] NOT NULL,
     depends_on text[] NOT NULL,
     seen bigint NOT NULL,
+    parts text[] NOT NULL DEFAULT '{}',
     state varchar(16) NOT NULL
         CONSTRAINT ck_send_intent_state CHECK (state IN ('SAVED', 'ATTEMPTING', 'CONFIRMED', 'NOT_ATTEMPTED', 'FAILED', 'UNCERTAIN')),
     reason text,
     receipt text,
     PRIMARY KEY (item_id, intent_key),
     CONSTRAINT uk_send_intent_key UNIQUE (workspace_id, intent_key),
-    CONSTRAINT ck_send_intent_reason CHECK (reason IS NULL OR state = 'FAILED'),
+    CONSTRAINT ck_send_intent_reason CHECK (reason IS NULL OR state IN ('FAILED', 'NOT_ATTEMPTED')),
     CONSTRAINT ck_send_intent_receipt CHECK ((receipt IS NOT NULL) = (state = 'CONFIRMED')),
     CONSTRAINT sfk_send_intent_head FOREIGN KEY (item_id, workspace_id)
         REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE
@@ -2935,17 +2938,17 @@ CREATE FUNCTION public.plan_text_names(x text, people text[]) RETURNS boolean
     SELECT split_part(x, '|', 2) = ANY(people)
         OR split_part(x, ':', 1) IN ('briefing', 'advice') AND substr(x, strpos(x, ':') + 1) = ANY(people)
 $$;
-REVOKE ALL ON FUNCTION public.plan_text_names(text, text[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.plan_text_names(text, text[]) FROM PUBLIC, hephaestus_app;
 
 -- The rows of one table that name the bound account, in every workspace. A plan names a person by the account ID, or by
 -- tool: and that ID while they cannot sign in. It names their Mentor by its address.
 CREATE FUNCTION public.person_plan_rows(p_table text) RETURNS SETOF jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
-    account bigint := public.current_owner_account();
-    people text[] := ARRAY[account::text, 'tool:' || account];
+    reader bigint := public.current_owner_account();
+    people text[] := ARRAY[reader::text, 'tool:' || reader];
 BEGIN
-    IF account IS NULL THEN
+    IF reader IS NULL THEN
         RAISE EXCEPTION 'person_plan_rows: no account is bound' USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
     CASE p_table
@@ -2953,31 +2956,31 @@ BEGIN
         RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan t WHERE t.person = ANY(people);
     WHEN 'send_intent' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.send_intent t
-            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || account
+            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader
                 OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people));
     WHEN 'item_news' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.item_news t
-            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || account
-                OR t.news_id = 'ended:mentor:' || t.workspace_id || '/' || account
-                OR starts_with(t.what, account || ' wants quiet ')
+            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader
+                OR t.news_id = 'ended:mentor:' || t.workspace_id || '/' || reader
+                OR starts_with(t.what, reader || ' wants quiet ')
                 OR split_part(t.news_id, '|', 2) = ANY(people)
                 OR EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people));
     WHEN 'feedback_plan_advice' THEN
-        RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan_advice t WHERE t.account_id = account;
+        RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan_advice t WHERE t.account_id = reader;
     WHEN 'person_quiet' THEN
-        RETURN QUERY SELECT to_jsonb(t) FROM public.person_quiet t WHERE t.account_id = account;
+        RETURN QUERY SELECT to_jsonb(t) FROM public.person_quiet t WHERE t.account_id = reader;
     WHEN 'send_pass' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.send_pass t
-            WHERE t.sender = 'mentor:' || t.workspace_id || '/' || account;
+            WHERE t.sender = 'mentor:' || t.workspace_id || '/' || reader;
     WHEN 'session_item_read' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.session_item_read t
-            WHERE t.session = 'mentor:' || t.workspace_id || '/' || account;
+            WHERE t.session = 'mentor:' || t.workspace_id || '/' || reader;
     WHEN 'feedback_plan_ended_session' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan_ended_session t
-            WHERE t.session = 'mentor:' || t.workspace_id || '/' || account;
+            WHERE t.session = 'mentor:' || t.workspace_id || '/' || reader;
     WHEN 'session_person' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.session_person t
-            WHERE t.subject = ANY(people) OR t.session = 'mentor:' || t.workspace_id || '/' || account;
+            WHERE t.subject = ANY(people) OR t.session = 'mentor:' || t.workspace_id || '/' || reader;
     ELSE
         RAISE EXCEPTION 'person_plan_rows: unknown table' USING ERRCODE = 'invalid_parameter_value';
     END CASE;
@@ -2990,10 +2993,10 @@ GRANT EXECUTE ON FUNCTION public.person_plan_rows(text) TO hephaestus_app;
 CREATE FUNCTION public.erase_person_plan_rows(p_table text) RETURNS SETOF jsonb
     LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
-    account bigint := public.current_owner_account();
-    people text[] := ARRAY[account::text, 'tool:' || account];
+    reader bigint := public.current_owner_account();
+    people text[] := ARRAY[reader::text, 'tool:' || reader];
 BEGIN
-    IF account IS NULL THEN
+    IF reader IS NULL THEN
         RAISE EXCEPTION 'erase_person_plan_rows: no account is bound' USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
     -- A step of a plan reads these rows and writes them back whole, so its lock comes first, in the order of the items.
@@ -3016,7 +3019,7 @@ BEGIN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- A send that only told the person goes. One that also told others keeps them.
         DELETE FROM public.send_intent t
-            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || account
+            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader
                 OR (cardinality(t.covers) > 0
                     AND NOT EXISTS (SELECT FROM unnest(t.covers) x WHERE NOT public.plan_text_names(x, people)));
         UPDATE public.send_intent t SET
@@ -3029,29 +3032,29 @@ BEGIN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- News that is only about the person. Other news can name somebody else too, and keeps that.
         DELETE FROM public.item_news t
-            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || account
-                OR t.news_id = 'ended:mentor:' || t.workspace_id || '/' || account
-                OR starts_with(t.what, account || ' wants quiet ')
+            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader
+                OR t.news_id = 'ended:mentor:' || t.workspace_id || '/' || reader
+                OR starts_with(t.what, reader || ' wants quiet ')
                 OR split_part(t.news_id, '|', 2) = ANY(people);
         UPDATE public.item_news t SET touches = ARRAY(SELECT x FROM unnest(t.touches) WITH ORDINALITY one(x, place)
                     WHERE NOT public.plan_text_names(x, people) ORDER BY place)
             WHERE EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people));
     WHEN 'feedback_plan_advice' THEN
-        RETURN QUERY DELETE FROM public.feedback_plan_advice t WHERE t.account_id = account RETURNING to_jsonb(t);
+        RETURN QUERY DELETE FROM public.feedback_plan_advice t WHERE t.account_id = reader RETURNING to_jsonb(t);
     WHEN 'person_quiet' THEN
-        RETURN QUERY DELETE FROM public.person_quiet t WHERE t.account_id = account RETURNING to_jsonb(t);
+        RETURN QUERY DELETE FROM public.person_quiet t WHERE t.account_id = reader RETURNING to_jsonb(t);
     WHEN 'send_pass' THEN
         RETURN QUERY DELETE FROM public.send_pass t
-            WHERE t.sender = 'mentor:' || t.workspace_id || '/' || account RETURNING to_jsonb(t);
+            WHERE t.sender = 'mentor:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'session_item_read' THEN
         RETURN QUERY DELETE FROM public.session_item_read t
-            WHERE t.session = 'mentor:' || t.workspace_id || '/' || account RETURNING to_jsonb(t);
+            WHERE t.session = 'mentor:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'feedback_plan_ended_session' THEN
         RETURN QUERY DELETE FROM public.feedback_plan_ended_session t
-            WHERE t.session = 'mentor:' || t.workspace_id || '/' || account RETURNING to_jsonb(t);
+            WHERE t.session = 'mentor:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'session_person' THEN
         RETURN QUERY DELETE FROM public.session_person t
-            WHERE t.subject = ANY(people) OR t.session = 'mentor:' || t.workspace_id || '/' || account
+            WHERE t.subject = ANY(people) OR t.session = 'mentor:' || t.workspace_id || '/' || reader
             RETURNING to_jsonb(t);
     ELSE
         RAISE EXCEPTION 'erase_person_plan_rows: unknown table' USING ERRCODE = 'invalid_parameter_value';
@@ -3091,8 +3094,8 @@ BEGIN
     RETURN QUERY WITH taken AS (
         DELETE FROM public.session_person s WHERE s.subject = before RETURNING s.*
     ), given AS (
-        INSERT INTO public.session_person(workspace_id, session, subject)
-        SELECT t.workspace_id, t.session, now_named FROM taken t
+        INSERT INTO public.session_person(session, workspace_id, subject)
+        SELECT t.session, t.workspace_id, now_named FROM taken t
         ON CONFLICT DO NOTHING
     ) SELECT t.* FROM taken t;
 
@@ -3273,8 +3276,12 @@ $emergency_stop$;
         <rollback><sql>SELECT 1</sql></rollback>
     </changeSet>
     <changeSet id="1798604671463-24" author="hephaestus">
-        <comment>A review stores results and writes no feedback, so the outcome of that step has no reader.</comment>
-        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.review DROP COLUMN feedback_writing</sql>
+        <comment>A review stores results. It writes and posts no feedback, so the outcome of that step has no reader, and the events that waited for it have no listener.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.review DROP COLUMN feedback_writing;
+DELETE FROM public.event_publication WHERE listener_id ~ '\.(CommandAnswers|FeedbackThreadResolver|ReviewJobCompletionService)\.';
+]]></sql>
         <rollback><stop>Restore the verified pre-upgrade database backup.</stop></rollback>
     </changeSet>
     <changeSet id="1798604671463-15" author="hephaestus">

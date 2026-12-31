@@ -1,0 +1,224 @@
+package de.tum.cit.aet.hephaestus.mentoring.runtime;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSessionDeletions;
+import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.LongFunction;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * Tells the sessions of a workspace that a source ended. After a tool is disconnected, each Mentor ends what its person
+ * wrote over that connection. After a message without a known sender is deleted, the Mentor that has it ends it. After an
+ * erasure of what a tool could show, each session ends what it wrote after a look. After an erasure of results, the
+ * session of their item and the Mentors of their people do so.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
+public class ToolDisconnects implements EndedSources, RestoredSessionDeletions {
+    /** A look that began before the erasure commits can still show the source. */
+    private static final Duration OPEN_LOOKS = Duration.ofMinutes(5);
+
+    private final MentorRuntime runtime;
+    private final SessionRecordRepository sessions;
+    private final OwnerScope owners;
+    private final TransactionTemplate transactions;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
+
+    /** What a person writes after {@code at}, over a later connection to the same tool, stays. */
+    public record ForgetTool(
+            UUID id, long workspaceId, @ContentFree String connection, Instant at) {}
+
+    /** Nobody can say who wrote the deleted message, so each Mentor hears of it. */
+    public record ForgetMessage(
+            UUID id,
+            long workspaceId,
+            @ContentFree String connection,
+            @ContentFree String channel,
+            @ContentFree String message,
+            Instant at) {}
+
+    /** What a session wrote after a look in this time can repeat the source. */
+    public record ForgetLooks(UUID id, long workspaceId, Instant from, Instant to) {}
+
+    /** A restore brought back what the person deleted in their own conversation. */
+    public record DeleteAgain(
+            UUID id,
+            long workspaceId,
+            @ContentFree String mentor,
+            @ContentFree String conversation,
+            @ContentFree @Nullable String message,
+            Instant through) {}
+
+    @Override
+    public void deleteAgain(
+            long workspaceId, long accountId, String conversation, @Nullable String message, Instant through) {
+        events.publishEvent(new DeleteAgain(
+                UUID.randomUUID(),
+                workspaceId,
+                Sessions.mentor(workspaceId, accountId),
+                conversation,
+                message,
+                through));
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void forget(DeleteAgain event) {
+        var input =
+                JsonNodeFactory.instance.objectNode().put("kind", "deleted").put("conversation", event.conversation());
+        if (event.message() != null) input.put("message", event.message());
+        tell(
+                event.workspaceId(),
+                of -> sessions.findMentors(of).stream()
+                        .filter(event.mentor()::equals)
+                        .toList(),
+                event.id(),
+                event.through(),
+                input);
+    }
+
+    @Override
+    public void forgetTool(long workspace, String connection) {
+        forgetTool(workspace, connection, clock.instant());
+    }
+
+    /** A restore repeats the end of a connection with its recorded time. */
+    public void forgetTool(long workspace, String connection, Instant at) {
+        events.publishEvent(new ForgetTool(UUID.randomUUID(), workspace, connection, at));
+    }
+
+    /** {@code message} is the id that the tool gave the deleted message in {@code channel}. */
+    public void forgetMessage(long workspace, String connection, String channel, String message, Instant at) {
+        events.publishEvent(new ForgetMessage(UUID.randomUUID(), workspace, connection, channel, message, at));
+    }
+
+    /**
+     * Ends what can repeat a source, such as a channel, that a tool showed since {@code from}.
+     *
+     * @return the end of the time, which a restore repeats with {@link #forgetLooks(long, Instant, Instant)}
+     */
+    public Instant forgetLooks(long workspace, Instant from) {
+        var to = clock.instant().plus(OPEN_LOOKS);
+        forgetLooks(workspace, from, to);
+        return to;
+    }
+
+    public void forgetLooks(long workspace, Instant from, Instant to) {
+        events.publishEvent(new ForgetLooks(UUID.randomUUID(), workspace, from, to));
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void forget(ForgetTool event) {
+        var input = JsonNodeFactory.instance.objectNode().put("kind", "forget").put("connection", event.connection());
+        tell(event.workspaceId(), sessions::findMentors, event.id(), event.at(), input);
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void forget(ForgetMessage event) {
+        var input = JsonNodeFactory.instance.objectNode().put("kind", "unsaid").put("nativeId", event.message());
+        input.putObject("surface")
+                .put("kind", "tool")
+                .put("connection", event.connection())
+                .put("channel", event.channel());
+        tell(event.workspaceId(), sessions::findMentors, event.id(), event.at(), input);
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void forget(ForgetLooks event) {
+        tell(event.workspaceId(), sessions::findAddresses, event.id(), event.to(), uncopy(event.from(), event.to()));
+    }
+
+    /** The time ends when the erasure is told, so a look that was open at the commit counts too. */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void forget(ResultsErased event) {
+        long workspace = event.workspaceId();
+        var readers = new HashSet<>(Set.of(Sessions.work(event.itemId())));
+        event.people().forEach(person -> readers.add(Sessions.mentor(workspace, person)));
+        var to = clock.instant().plus(OPEN_LOOKS);
+        tell(
+                workspace,
+                of -> sessions.findAddresses(of).stream()
+                        .filter(readers::contains)
+                        .toList(),
+                event.id(),
+                to,
+                uncopy(event.since(), to));
+    }
+
+    private static ObjectNode uncopy(Instant from, Instant to) {
+        return JsonNodeFactory.instance
+                .objectNode()
+                .put("kind", "uncopy")
+                .put("from", from.toString())
+                .put("to", to.toString());
+    }
+
+    private void tell(long workspace, LongFunction<List<String>> addresses, UUID id, Instant at, ObjectNode input) {
+        var done = new HashSet<String>();
+        ResponseStatusException open = null;
+        // An account claim can move a history to another Mentor meanwhile, so the rows are read until none is new.
+        for (var next = others(workspace, addresses, done);
+                !next.isEmpty();
+                next = others(workspace, addresses, done)) {
+            for (String address : next) {
+                try {
+                    tell(workspace, address, id.toString(), at, input);
+                } catch (ResponseStatusException failure) {
+                    // A busy session does not hold up the others. The publication stays open for it.
+                    open = failure;
+                }
+            }
+            done.addAll(next);
+        }
+        if (open != null) throw open;
+    }
+
+    private List<String> others(long workspace, LongFunction<List<String>> addresses, Set<String> done) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+                    owners.ofWorkspaceJob(workspace);
+                    return addresses.apply(workspace);
+                }))
+                .stream()
+                .filter(address -> !done.contains(address))
+                .toList();
+    }
+
+    private void tell(long workspace, String address, String id, Instant at, ObjectNode input) {
+        try {
+            MentorOperations.value(runtime.requireClient()
+                    .post(
+                            "event",
+                            workspace,
+                            "session:" + address,
+                            "system",
+                            id,
+                            MentorOperations.envelope(address, "event", id, id, at, input)));
+        } catch (ResponseStatusException failure) {
+            // The session is erased.
+            if (failure.getStatusCode() != HttpStatus.FORBIDDEN) throw failure;
+        }
+    }
+}

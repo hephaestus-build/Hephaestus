@@ -3,6 +3,8 @@
 - **When:** in the window
 - **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role and verify the database backup before the migration.
 
+Before the window, wait until no Slack reply waits to be sent or removed. The migration stops if one does.
+
 Remove `priorityClasses.conversations` and `priorityClasses.reviews` from your chart values.
 If you supply your own classes, use `priorityClasses.roles` for the server and runtime and `priorityClasses.backups` for backups.
 

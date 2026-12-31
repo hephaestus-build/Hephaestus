@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
 import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
@@ -60,7 +59,6 @@ import tools.jackson.databind.ObjectMapper;
     ReviewAdmissionData.class,
     MonitoredPullRequestData.class,
     BoardStorageData.class,
-    ConversationTurnClaims.class,
     PracticeModelTestFixtures.class,
     DisconnectErasureCheck.class,
     WaitingConnectionReads.class,

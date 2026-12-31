@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseRetention;

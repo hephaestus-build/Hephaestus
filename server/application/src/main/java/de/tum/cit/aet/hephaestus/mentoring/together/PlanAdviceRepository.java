@@ -1,0 +1,24 @@
+package de.tum.cit.aet.hephaestus.mentoring.together;
+
+import java.util.List;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
+
+interface PlanAdviceRepository extends Repository<PlanAdvice, PlanAdvice.Id> {
+    PlanAdvice save(PlanAdvice advice);
+
+    @Modifying
+    @Query("""
+            DELETE FROM PlanAdvice a
+            WHERE a.workspaceId = :workspaceId AND a.id.itemId = :itemId AND a.id.person = :person
+            """)
+    void forget(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("person") long person);
+
+    @Query("""
+            SELECT a FROM PlanAdvice a WHERE a.workspaceId = :workspaceId AND a.id.itemId = :itemId
+            ORDER BY a.id.person
+            """)
+    List<PlanAdvice> of(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+}

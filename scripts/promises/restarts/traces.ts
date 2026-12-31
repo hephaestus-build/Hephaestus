@@ -1,7 +1,7 @@
 /** What two people of one workspace leave behind. Only one of them is deleted, so what the other left must stay. */
 import { randomUUID } from "node:crypto";
 
-import { asString } from "../../lib/json.ts";
+import { asArray, asRecord, asString } from "../../lib/json.ts";
 import type { everyRecord } from "../every-record.ts";
 import { connectWebhook, memberEvent, mergeRequestEvent } from "../gitlab-events.ts";
 import { exportOf } from "../own-data.ts";
@@ -134,8 +134,15 @@ export async function twoPeople(
 	for (const request of [base.mergeRequest, mergeRequest]) {
 		await teamReviewRequest(asString(base.values.teamAtProvider, "team"), request);
 		const { userId } = request;
-		const automation = `${place}/activity/people/${userId}/automation`;
-		await owner.json("PATCH", `${automation}?treatAsAutomation=true`);
+		const account = `gitlab.account.${userId}`;
+		const { content } = asRecord(await owner.json("GET", `${place}/people`), "people");
+		const person = asArray(content, "people")
+			.map((row) => asRecord(row, "person"))
+			.find(({ accounts }) =>
+				asArray(accounts, "accounts").some((row) => asRecord(row, "account").key === account),
+			);
+		const key = asString(person?.key, "person key");
+		await owner.json("PATCH", `${place}/people/${key}/accounts/${account}`, { automated: true });
 	}
 	// One more copy of all this. Only the first person has one, because the removal ends the exports of a workspace.
 	await exportOf(developer);

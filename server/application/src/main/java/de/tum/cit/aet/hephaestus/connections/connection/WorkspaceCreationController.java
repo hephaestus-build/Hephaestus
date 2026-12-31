@@ -28,13 +28,11 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @Tag(name = "workspace-registry")
 @ConditionalOnServerRole
-@RequestMapping("/workspaces")
 @RequiredArgsConstructor
 @Validated
 @PreAuthorize("isAuthenticated()")
@@ -46,22 +44,25 @@ public class WorkspaceCreationController {
     private final WorkspaceQueryService workspaceQueryService;
 
     @RateLimited(RateLimit.OPEN_REQUEST)
-    @GetMapping("/providers")
+    @GetMapping("/tools")
     @Operation(
-            summary = "List available workspace creation providers",
-            description = "Returns available workspace providers with their configuration. Public"
-                    + " endpoint — no authentication required.")
+            summary = "List the code hosts of this instance",
+            description =
+                    "The code hosts that a workspace can connect, and who may create a workspace. The answer needs no"
+                            + " sign-in.")
     @SecurityRequirements
     @PreAuthorize("permitAll()")
-    public ResponseEntity<WorkspaceProvidersDTO> getProviders() {
-        return ResponseEntity.ok(workspaceCreation.providers());
+    public ResponseEntity<InstanceToolsDTO> getInstanceTools() {
+        return ResponseEntity.ok(workspaceCreation.tools());
     }
 
     @RateLimited(RateLimit.PROVIDER_CALL)
-    @PostMapping
+    @PostMapping("/workspaces")
     @RequireWorkspaceCreation
     @RequiresRecentSignIn(refusal = "WORKSPACE_CREATION_WITH_TOKEN")
-    @Operation(summary = "Create a new workspace")
+    @Operation(
+            summary = "Create a workspace",
+            description = "The workspace starts without a connection. Its admin connects tools afterwards.")
     @ApiResponse(
             responseCode = "201",
             description = "Workspace created",
@@ -79,49 +80,16 @@ public class WorkspaceCreationController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "403",
-            description =
-                    "Only an instance admin may create a workspace here, the account has no link to the provider, or the"
-                            + " provider is not enabled, or the account needs a recent sign-in",
+            description = "Only an instance admin may create a workspace here, or the account needs a recent sign-in",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description =
-                    "The slug is taken, or the account does not have exactly one link to the server of the provider",
+            description = "The slug is taken",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(
-            responseCode = "422",
-            description =
-                    "The provider refused the token, or did not find the account or a repository. Nothing was created.",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(
-            responseCode = "502",
-            description = "The provider gave no answer that confirms or refuses the token. Nothing was created.",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(
-            responseCode = "503",
-            description = "The provider limits requests; Retry-After says when to try again. Nothing was created.",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @Audited(ledger = AuditLedger.CONNECTION_AUDIT)
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_ROLE")
     public ResponseEntity<WorkspaceDTO> createWorkspace(@Valid @RequestBody CreateWorkspaceRequestDTO request) {
         workspaces.requireCreationPasskey();
-        return created(workspaceCreation.create(request));
-    }
-
-    @RateLimited(RateLimit.PROVIDER_CALL)
-    @PostMapping("/providers/without-source")
-    @RequireWorkspaceCreation
-    @RequiresRecentSignIn(refusal = "WORKSPACE_CREATION_WITH_TOKEN")
-    @Operation(summary = "Create a workspace without a Git source")
-    @ApiResponse(responseCode = "201", description = "Workspace created")
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_ROLE")
-    public ResponseEntity<WorkspaceDTO> createWorkspaceWithoutSource(
-            @Valid @RequestBody CreateWorkspaceWithoutSourceRequestDTO request) {
-        workspaces.requireCreationPasskey();
-        return created(workspaceCreation.createWithoutSource(request));
-    }
-
-    private ResponseEntity<WorkspaceDTO> created(long id) {
-        WorkspaceDTO created = workspaceQueryService.createdWorkspace(id);
+        WorkspaceDTO created = workspaceQueryService.createdWorkspace(workspaceCreation.create(request));
         return ResponseEntity.created(publicApiUrls.uri("/workspaces/{workspaceSlug}", created.workspaceSlug()))
                 .body(created);
     }

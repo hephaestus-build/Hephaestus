@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.runtime;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
-import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

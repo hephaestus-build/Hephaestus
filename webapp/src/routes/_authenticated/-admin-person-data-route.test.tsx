@@ -38,12 +38,16 @@ function preview(externalDeliveries: ExternalDelivery[]): Wire<PersonDataRequest
 /** Serves the preview and records the body of each erasure request. */
 function serve(externalDeliveries: ExternalDelivery[]) {
 	const bodies: unknown[] = [];
+	let state: PersonDataRequest["state"] = "PREVIEW";
 	server.use(
 		http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
-		http.get("*/admin/person-data/:id", () => HttpResponse.json(preview(externalDeliveries))),
+		http.get("*/admin/person-data/:id", () =>
+			HttpResponse.json({ ...preview(externalDeliveries), state }),
+		),
 		http.post("*/admin/person-data/:id/erase", async ({ request }) => {
 			bodies.push(await request.json());
-			return HttpResponse.json({ ...preview(externalDeliveries), state: "ERASING" });
+			state = "ERASING";
+			return HttpResponse.json({ ...preview(externalDeliveries), state });
 		}),
 	);
 	return bodies;
@@ -101,6 +105,28 @@ describe("person data route", () => {
 			externalCopiesRemoved: false,
 			externalCopiesUnconfirmed: false,
 		});
+		await screen.findByText("Erasure in progress");
+		expect(screen.queryByRole("button", { name: "Erase data…" })).toBeNull();
+	});
+
+	it("says why an erasure was refused, keeps the preview, and drops that when delivery works", async () => {
+		serve([]);
+		server.use(
+			http.post("*/admin/person-data/:id/erase", () =>
+				HttpResponse.json(
+					{ status: 500, title: "Erasure failed", detail: "Another erasure holds this account." },
+					{ status: 500 },
+				),
+			),
+			http.post("*/admin/person-data/:id/delivery", () => HttpResponse.json(preview([]))),
+		);
+		renderRouteAt(`/admin/person-data?requestId=${requestId}`);
+		await erase();
+		await screen.findByText(/holds this account/u);
+		screen.getByRole("button", { name: "Erase data…" });
+
+		await userEvent.setup().click(screen.getByRole("button", { name: "Deliver to the person" }));
+		await expect.poll(() => screen.queryByText(/holds this account/u)).toBeNull();
 	});
 
 	it("shows the copy that a refused Resume found", async () => {
@@ -129,6 +155,7 @@ describe("person data route", () => {
 		renderRouteAt(`/admin/person-data?requestId=${requestId}`);
 		await erase(undefined, "Resume erasure");
 		await screen.findByText(reply.locator, undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText(/no confirmation covers yet/u);
 	});
 });
 

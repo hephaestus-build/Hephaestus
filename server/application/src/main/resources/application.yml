@@ -221,8 +221,8 @@ management:
                 "[hikaricp.connections.acquire]": 1ms,5ms,10ms,50ms,100ms,500ms,1s,5s,10s,30s
         web:
             server:
-                # Leave room for framework tags and new routes beyond the 376 registered URI templates.
-                max-uri-tags: 448
+                # More than the registered URI templates: room for framework tags and new routes.
+                max-uri-tags: 640
     tracing:
         # Raw prompts never enter span attributes.
         sampling:
@@ -646,15 +646,6 @@ hephaestus:
     # Age at which what Hephaestus says about a person is erased: conversation entries, feedback and practice results.
     # The erasure is irreversible. docs/admin/data-retention.mdx.
     feedback-retention: ${HEPHAESTUS_FEEDBACK_RETENTION:P400D}
-
-    # ═══════════════════════════════════════════════════════════════════════════
-    # STORED REVIEW JOBS
-    # ═══════════════════════════════════════════════════════════════════════════
-    # The jobs of the reviews that earlier releases ran (ReviewRetentionProperties).
-    agent:
-        # Strip heavy job payloads after payload-retention; delete unreferenced terminal jobs after row-retention.
-        payload-retention: ${AGENT_PAYLOAD_RETENTION:P14D}
-        row-retention: ${AGENT_ROW_RETENTION:P90D}
 
     # ═══════════════════════════════════════════════════════════════════════════
     # LLM GOVERNANCE

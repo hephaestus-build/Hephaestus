@@ -21,6 +21,14 @@ public interface SourceOperationManifest extends IntegrationManifest {
         Optional<Proof> authorize(Access access, ItemRef item, String revision);
 
         /**
+         * What this person's access to the work rests on, whatever its version is now. Empty if the person cannot read
+         * the work, or if the tool keeps no copy that outlives a change of the work. Use local facts only.
+         */
+        default Optional<Standing> standing(Access access, ItemRef item) {
+            return Optional.empty();
+        }
+
+        /**
          * Fetches from the provider what the mirror lacks for this pin. Called once before the read, outside transactions
          * and only after access was proven. A failed fetch leaves the gap for {@link #read} to name.
          *
@@ -42,6 +50,13 @@ public interface SourceOperationManifest extends IntegrationManifest {
             return Optional.empty();
         }
     }
+
+    /**
+     * @param expiresAt when the access must be confirmed again
+     * @param key opaque. It changes when the connection, the selection or the consent starts anew. It stays when the
+     *     work changes or the connection renews its token
+     */
+    record Standing(Instant expiresAt, String key) {}
 
     /**
      * Supply the earliest expiry, stable opaque dependencies for the origin, generation, occurrence and every

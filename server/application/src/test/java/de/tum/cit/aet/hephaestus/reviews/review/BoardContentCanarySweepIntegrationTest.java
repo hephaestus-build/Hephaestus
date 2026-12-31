@@ -15,21 +15,15 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
@@ -150,10 +144,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private static final Set<String> CONTENT_ROUTES = Set.of(W + "/work/items/{itemId}", BOARD_PAGE);
 
     private static final Set<String> WORK_ROUTES = Set.of(
-            W + "/work/activity",
             W + "/work/items",
             W + "/work/items/{itemId}",
             W + "/work/counts",
+            W + "/work/overview",
             W + "/work/figma/boards",
             BOARD_PAGE);
     /** These reads refuse a request without a question. Lists and counts ask for boards; a duration has no board type. */
@@ -162,6 +156,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             "type=figma.board",
             W + "/work/counts",
             "type=figma.board&by=type&of=activity&from="
+                    + LocalDate.now(ZoneOffset.UTC).minusDays(300)
+                    + "&to="
+                    + LocalDate.now(ZoneOffset.UTC).plusDays(2),
+            W + "/work/overview",
+            "from="
                     + LocalDate.now(ZoneOffset.UTC).minusDays(300)
                     + "&to="
                     + LocalDate.now(ZoneOffset.UTC).plusDays(2),
@@ -189,15 +188,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "The instance's practice catalog; no review content."),
             Map.entry("/mcp/oauth/requests/{requestId}", "An OAuth consent request; no review content."),
             Map.entry("/oauth/callback/{kind}", "An OAuth callback; no review content."),
-            Map.entry(
-                    W + "/activity/people/{userId}",
-                    "Provider activity of a provider user; it holds no review content (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/people/{userId}/work",
-                    "Provider activity of a provider user; it holds no review content (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/people/{userId}/work/list",
-                    "Provider activity of a provider user; it holds no review content (ADR 0045)."),
             Map.entry(
                     W + "/connections/{connectionId}/provider-resource-cleanup",
                     "An integration connection; no review content."),
@@ -237,9 +227,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     W + "/mentoring-plans/{planId}",
                     "A published Mentoring Plan and the reader's own dates; no review content."),
-            Map.entry(
-                    W + "/slack/channels/{slackChannelId}/consent-events",
-                    "A Slack channel's consent events; no review content."),
             Map.entry(W + "/connections/{connectionId}/channels", "Channel names and states; no review content."),
             Map.entry(W + "/connections/{connectionId}/channels/available", "Channel names; no review content."),
             Map.entry(
@@ -275,13 +262,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/my-reviews/{review}/runs/{run}/steps/{path}",
                     "No review here has a retained runtime step. ReviewRuntimeIntegrationTest opens a retained step as its owner."),
             Map.entry(
-                    W + "/my-reviews/{reviewId}/calls",
-                    "The names, states and times of the steps of the person's own review, without contents"
-                            + " (ReviewStepsReadIntegrationTest)."),
-            Map.entry(
-                    W + "/my-reviews/{reviewId}/calls/{callId}",
-                    "Only the person can open their own Practice page call. A board review has no Practice page call."),
-            Map.entry(
                     "/.well-known/hephaestus-provenance-keys.json",
                     "The public provenance key set (ProvenanceKeys.publicJwkSet)."),
             Map.entry("/.well-known/jwks.json", "The public JWT signing key set."),
@@ -312,13 +292,13 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/user/notification-preferences", "NotificationPreferencesDTO: flags."),
             Map.entry("/user/passkeys", "PasskeyStatusDTO: passkey labels and times."),
             Map.entry("/user/mentor-profile", "The account holder writes their goals, preferences and note."),
+            Map.entry("/tools", "InstanceToolsDTO: the addresses of the code hosts and the creation policy."),
             Map.entry("/user/personal-ai", "PersonalAiReadinessDTO: one readiness state; no review content."),
             Map.entry("/user/restore-notice", "RestoreNoticeDTO: two restore times and one flag."),
             Map.entry("/user/sessions", "SessionViewDTO: the account's sessions."),
             Map.entry("/user/settings", "UserSettingsDTO: a delivery flag and a time zone."),
             Map.entry("/user/slack/preferences", "SlackUserPreferencesDTO: Slack workspace names and flags."),
             Map.entry("/workspaces", "WorkspaceListItemDTO: workspace metadata."),
-            Map.entry("/workspaces/providers", "WorkspaceProvidersDTO: provider URLs and the creation policy."),
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
             Map.entry(W + "/work/durations", "WorkDurationsDTO: numbers and times of repository work."),
             Map.entry(
@@ -345,25 +325,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/work/activity/summary", "Daily event counts by source and action."),
             Map.entry(W + "/activity/me/by-source", "Personal activity and open work by source."),
             Map.entry(W + "/activity/by-source", "Contributors and their activity counts by source."),
-            Map.entry(W + "/activity/facets", "ActivityFacetsDTO: repository and team names."),
-            Map.entry(W + "/activity/me", "ActivityPersonDetailDTO: provider activity counts (ADR 0045)."),
-            Map.entry(W + "/activity/me/open-work", "OpenWorkDTO: the member's open work on the provider (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/me/work",
-                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/me/work/list",
-                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
-            Map.entry(W + "/activity/people", "ActivityPeopleDTO: provider activity counts by person (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/work",
-                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/work/list",
-                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
             Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
-            Map.entry(W + "/members/{accountId}", "One account’s workspace membership and role."),
             Map.entry(W + "/people", "Workspace members and linked accounts."),
             Map.entry(W + "/people/me", "The reader’s own accounts."),
             Map.entry(W + "/people/{personKey}", "One person’s accounts."),
@@ -398,7 +361,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/setup", "WorkspaceSetupDTO: setup status and readiness by source."),
             Map.entry(W + "/scoped-test/echo", "A test controller (testconfig) that echoes the workspace scope."),
             Map.entry(W + "/support-resources", "SupportResourcesDTO: operator or workspace help text."),
-            Map.entry(W + "/sync/progress", "WorkspaceSyncProgressDTO: one flag."),
             Map.entry(
                     W + "/practices/reviewed",
                     "ReviewedPracticeDTO: the practice definition's name, group and authored text."),
@@ -503,12 +465,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     /** Each reader's editor-host session, by account, opened at the first read of a host route. */
     private final Map<Long, String> hostTokens = new HashMap<>();
 
-    @Autowired
-    private ConversationService conversations;
-
-    @Autowired
-    private ConversationEntryService conversationEntries;
-
     /**
      * The source check cannot vouch for a fixture's sources, so it would withhold every text, and with it any leak. It
      * permits every result of the reader's workspace here, which leaves the audience rules as the only filter between a
@@ -516,10 +472,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
      */
     @MockitoBean
     private EvidenceAuthorization evidence;
-
-    /** The calls of a review need the record of what their job copied: complete here. */
-    @MockitoBean
-    private HistoryCustodyQuery custody;
 
     @Autowired
     private MonitoredPullRequestData monitoredPullRequests;
@@ -557,15 +509,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 .when(evidence)
                 .permitsForNewDelivery(anyLong(), anyCollection(), any());
         doAnswer(call -> call.<Supplier<?>>getArgument(1).get()).when(evidence).asOneRead(anyLong(), any());
-        doAnswer(call -> {
-                    Collection<UUID> jobs = call.<Collection<UUID>>getArgument(1);
-                    return jobs.stream()
-                            .collect(Collectors.toMap(
-                                    job -> job,
-                                    job -> new HistoryCustody(true, false, List.of(), List.of(), List.of(job))));
-                })
-                .when(custody)
-                .findEach(anyLong(), anyCollection());
     }
 
     /** Every GET route is probed or listed, and every listed route still exists. */
@@ -1153,13 +1096,12 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                                         twinResult))
                                 .toString(),
                 "feedbackId", twinFeedback.toString(),
-                "callId", step(twinResult, "read", PERSONAL),
+                "callId", RunCallFixtures.answered(ws, twinReview, PERSONAL).toString(),
                 "itemId", Long.toString(Objects.requireNonNull(other.item().getId())));
 
         // A person-data read needs the reader's identity: without one, the practice page answers nothing to anyone.
         for (long reader : List.of(member, removed)) identity(reader);
         var standing = standing(course, plain, scenario);
-        // The asker's own conversation is their control.
         answer(ws, plain, TWIN);
         memberships.leave(ws, removed);
 
@@ -1213,7 +1155,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         shared.put("problemId", review.problemId().toString());
         shared.put("feedbackId", boardFeedback.toString());
         shared.put("itemId", Long.toString(review.itemId()));
-        shared.put("callId", step(review.resultId(), "read-board", BOARD));
+        shared.put(
+                "callId", RunCallFixtures.answered(ws, review.reviewId(), BOARD).toString());
         shared.put("comparisonId", UUID.randomUUID().toString());
         shared.put("from", UUID.randomUUID().toString());
         shared.put("to", UUID.randomUUID().toString());
@@ -1282,18 +1225,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     """, run, person, workspace, result);
         });
         return run;
-    }
-
-    /** A finished step of the result's review that gave {@code marker} back. */
-    private String step(UUID result, String path, String marker) {
-        var basis = results.findById(result).orElseThrow();
-        return ReviewStepFixtures.store(
-                        basis.getWorkspaceId(),
-                        data.job(basis),
-                        path,
-                        ReviewStepView.State.SUCCEEDED,
-                        "{\"label\":\"%s\",\"answer\":\"%s\"}".formatted(marker, marker))
-                .toString();
     }
 
     /** Puts {@code marker} in every text column of the result, its quotes and what it says about its problem. */
@@ -1402,7 +1333,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         // A standing quotes only an admitted result, so it goes through admission as the result of a run does.
         var pending = admissions.pending(
                 work, Instant.now(), plain, snapshot.version().value());
-        admissions.running(pending, 0);
+        admissions.running(pending);
         UUID review = pending.review().getId();
         UUID id = admissions
                 .admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET))
@@ -1424,15 +1355,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 // A provider identity's key is the provider's numeric user id.
                 Long.toString(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
         assertThat(rows).as("the identity of account %d", account).isOne();
-    }
-
-    /** An answer with {@code marker} in the account's main conversation, written as its owner. */
-    private void answer(long ws, long account, String marker) {
-        transactions.executeWithoutResult(status -> {
-            ownerScope.ofJob(account);
-            var conversation = conversations.findOrCreateMain(ws, account);
-            conversationEntries.append(ws, conversation.getId(), ConversationLedgerFixtures.hephaestus(marker));
-        });
     }
 
     private long instanceAdmin() {

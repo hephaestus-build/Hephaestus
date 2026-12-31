@@ -1,48 +1,36 @@
-import { useQuery } from "@tanstack/react-query";
-
-import { getSourceActivitySummaryOptions } from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceListItem } from "@/api/types.gen";
+import type { ProviderOrigin } from "@/api/types.gen";
 import {
 	type ActivityPeriod,
 	periodLabel,
-	periodQuery,
 	periodUtcDays,
 	previousPeriodLabel,
 } from "@/areas/work/activity/activity-period";
 import type { WorkSearch } from "@/areas/work/activity/activity-search";
-import { sourcesOfTools } from "@/areas/work/activity/activity-source";
 import type { ChartLevel } from "@/areas/work/chart-level";
 import {
 	countedTypes,
 	requestTypesOf,
-	useCodeReviews,
-	useMergeTimes,
-	useOpenWorkCounts,
+	useMergedRequests,
+	usePeriodCounts,
 	useYears,
 } from "@/areas/work/hooks/use-overview-counts";
 import { chartDetailOf, type ChartDetailData } from "@/areas/work/overview/chart-detail";
-import {
-	countsOfSources,
-	type OverviewReads,
-	overviewFromReads,
-} from "@/areas/work/overview/overview-reads";
+import { openWorkOfTypes } from "@/areas/work/overview/open-work";
+import { type OverviewReads, overviewFromReads } from "@/areas/work/overview/overview-reads";
 import { useNow } from "@/hooks/use-now";
-import { useArtworks, workType } from "@/integrations/registry";
-import { combineReadFailures, panelState, type PanelState } from "@/lib/panel-state";
-import { capitalise } from "@/lib/text";
+import { combineReadFailures, type PanelState } from "@/lib/panel-state";
 import { useWorkspaceTools } from "@/lib/workspace-tools";
 
 export interface ChartDetailRequest {
 	workspaceSlug: string;
-	workspace: WorkspaceListItem | undefined;
 	/** The address of the page. Its view and its tool scope the reads as they scope the page's. */
 	search: WorkSearch;
 	level: ChartLevel;
 	/** The days of the level: `chartDays`. */
 	period: ActivityPeriod;
+	/** The connections that the reader sees, in one order. */
+	connections: readonly ProviderOrigin[];
 }
-
-const typeKey = (provider: string, kind: string) => workType(provider, kind)?.key;
 
 /**
  * The detail of the chart of a level, or `undefined` for a level without a chart. It makes the
@@ -54,43 +42,29 @@ export function useChartDetail({
 	search,
 	level: { chart, provider, query },
 	period,
-	workspace,
+	connections,
 }: ChartDetailRequest): PanelState<{ detail: ChartDetailData }> | undefined {
 	const own = (search.view ?? "yours") === "yours";
-	const sources = sourcesOfTools(workspace, search.tool);
-	const path = { workspaceSlug };
-	const readsSummary = chart === "measures" && sources.other.length > 0;
-	const summary = useQuery({
-		...getSourceActivitySummaryOptions({ path, query: { ...periodQuery(period), own } }),
-		enabled: readsSummary,
-		gcTime: 0,
-	});
-	// The open work and the time to merge are the workspace's: the reader's own page has neither.
-	const readsOpenWork = chart === "openRequests" && !own;
-	const readsFlows = chart === "flows" && !own;
 	const { tools } = useWorkspaceTools();
 	const types = countedTypes(tools, search.tool);
 	const requestTypes = requestTypesOf(types);
 	const today = new Date(useNow());
-	const openWork = useOpenWorkCounts(workspaceSlug, readsOpenWork ? requestTypes : []);
-	const mergeTimes = useMergeTimes(
-		workspaceSlug,
-		readsFlows ? requestTypes : [],
-		periodUtcDays(period, today),
-	);
-	const reviews = useCodeReviews(
-		workspaceSlug,
-		chart === "reviewing" && !own ? requestTypes : [],
-		periodUtcDays(period, today),
-	);
+	const days = periodUtcDays(period, today);
+	// Only the page of the workspace has the open work and the merged requests.
+	const readsPeriod = chart === "measures" || (chart === "openRequests" && !own);
+	const readsMerged = (chart === "flows" || chart === "reviewing") && !own;
+	const counts = usePeriodCounts(workspaceSlug, readsPeriod ? types : [], days, {
+		own,
+		connections,
+	});
+	const merged = useMergedRequests(workspaceSlug, readsMerged ? requestTypes : [], days);
 	const years = useYears(workspaceSlug, chart === "years" ? types : [], { own, today });
-	const artwork = useArtworks(sources.providers);
 
 	if (chart === undefined) {
 		return undefined;
 	}
 	const detailOf = (
-		reads: Pick<OverviewReads, "summary" | "openWork" | "flows" | "reviewing" | "years">,
+		reads: Pick<OverviewReads, "counts" | "openWork" | "flows" | "reviewing" | "years">,
 	) => {
 		const overview = overviewFromReads({
 			period: {
@@ -98,25 +72,17 @@ export function useChartDetail({
 				previous: previousPeriodLabel(period),
 			},
 			...reads,
-			activityLabel: (tool, kind) => {
-				const noun = artwork.get(tool)?.activity?.(kind)?.noun.many;
-				return noun === undefined ? undefined : capitalise(noun);
-			},
+			tools,
 		});
 		return {
 			status: "ready" as const,
-			detail: chartDetailOf(overview, { chart, query, provider }, typeKey) ?? {
+			detail: chartDetailOf(overview, { chart, query, provider }) ?? {
 				period: overview.period,
 			},
 		};
 	};
-	if (readsSummary) {
-		return panelState(summary, (data) =>
-			detailOf({ summary: countsOfSources(data, sources.other) }),
-		);
-	}
 	// At most one of them has reads: the one that fills the chart.
-	const reads = [...openWork.reads, ...mergeTimes.reads, ...reviews.reads, ...years.reads];
+	const reads = [...counts.reads, ...merged.reads, ...years.reads];
 	if (reads.length > 0) {
 		const failure = combineReadFailures(reads);
 		if (failure !== undefined) {
@@ -125,9 +91,10 @@ export function useChartDetail({
 		return reads.some((read) => read.isPending)
 			? { status: "loading" }
 			: detailOf({
-					openWork: openWork.openWork,
-					flows: mergeTimes.flows,
-					reviewing: reviews.reviewing,
+					counts: counts.counts,
+					openWork: own ? [] : openWorkOfTypes(requestTypes, counts.counts),
+					flows: merged.flows,
+					reviewing: merged.reviewing,
 					years: years.years,
 				});
 	}

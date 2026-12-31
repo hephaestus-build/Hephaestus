@@ -581,7 +581,9 @@ it("closes the panel when a question opens its work, which is then in front and 
 	await openConversationPanel(user);
 	expect(screen.queryByRole("button", { name: "Do not ask about this work" })).toBeNull();
 	const part = await screen.findByRole("link", { name: "loader.ts:12" });
-	expect(part.getAttribute("href")).toBe("/w/acme/work/items/433#file:src/loader.ts:NEW:12");
+	expect(part.getAttribute("href")).toBe(
+		"/w/acme/work/items/433?type=github.pull_request#file:src/loader.ts:NEW:12",
+	);
 	await user.click(await screen.findByRole("link", { name: /Move the practice loader/u }));
 
 	await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/work/items/433"));

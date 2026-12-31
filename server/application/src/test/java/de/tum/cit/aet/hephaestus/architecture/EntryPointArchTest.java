@@ -44,18 +44,12 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
     private static final Pattern ADAPTER = Pattern.compile(
             Pattern.quote(BASE_PACKAGE) + "\\.[a-z]+\\.(?:integrations\\.[a-z]+|scm|chat|docs|submission)(?:\\..*)?");
 
-    private static final List<String> DOMAIN_MODULES = List.of(
-            "practices",
-            "agentruns.job",
-            "calibration",
-            "mentor",
-            "reviews",
-            "operations.productfeedback",
-            "operations.usage");
+    private static final List<String> DOMAIN_MODULES =
+            List.of("practices", "ai.job", "mentoring", "reviews", "operations.productfeedback", "operations.usage");
 
     /** The conversation runtime and the Slack adapter live with the Mentor. Their jobs serve a run or a provider. */
     private static final Pattern NOT_DOMAIN =
-            Pattern.compile("mentor\\.(?:conversation\\.(?:turn|web)|integrations\\.slack)\\..*");
+            Pattern.compile("mentoring\\.(?:conversation\\.(?:turn|web)|integrations\\.slack)\\..*");
 
     @Test
     void shouldAddNoNewEntryPointOrScheduler() {
@@ -77,7 +71,7 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
     void shouldFindAnEntryPointAndAScheduleButNotAnAdapterOrAWorker() {
         var fixtures = new ClassFileImporter().importClasses(ReviewIntake.class, Worker.class, Sweeps.class);
         assertThat(entryPoints(fixtures)).containsExactly(ReviewIntake.class.getName());
-        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".mentor.integrations.slack.webhook")
+        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".mentoring.integrations.slack.webhook")
                         .matches())
                 .isTrue();
         assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.inbox").matches())
@@ -86,11 +80,11 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
                 .isFalse();
         assertThat(scheduled(fixtures)).containsExactly(Sweeps.class.getName() + ".sweep");
         assertThat(List.of(
-                        "mentor.conversation.turn.Sweeps.sweep",
-                        "mentor.integrations.slack.Sweeps.sweep",
-                        "mentor.NewSweeps.sweep"))
+                        "mentoring.conversation.turn.Sweeps.sweep",
+                        "mentoring.integrations.slack.Sweeps.sweep",
+                        "mentoring.NewSweeps.sweep"))
                 .filteredOn(EntryPointArchTest::inDomain)
-                .containsExactly("mentor.NewSweeps.sweep");
+                .containsExactly("mentoring.NewSweeps.sweep");
     }
 
     @Test

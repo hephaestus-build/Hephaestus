@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback.adapter;
 
-import de.tum.cit.aet.hephaestus.agentruns.contract.ReportDrafts;
+import de.tum.cit.aet.hephaestus.ai.contract.ReportDrafts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Map;
 import java.util.Objects;

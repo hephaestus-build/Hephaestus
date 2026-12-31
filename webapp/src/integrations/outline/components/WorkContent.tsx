@@ -16,7 +16,6 @@ import { useNow } from "@/hooks/use-now";
 import { FindingTarget } from "@/integrations/citations/FindingTarget";
 import type { ItemLinks } from "@/integrations/define-integration";
 import { ArrivalTarget } from "@/integrations/items/ArrivalTarget";
-import { refKey } from "@/integrations/items/ladder";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { WorkComparison, type ComparisonState } from "@/integrations/items/WorkComparison";
 import { Done, History, Comment } from "@/integrations/outline/foundations/glyphs";
@@ -28,6 +27,7 @@ import {
 	isRemovedReference,
 	isVisibleReference,
 	type PlaceReference,
+	refKey,
 } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { firstNonBlank, hasText } from "@/lib/text";

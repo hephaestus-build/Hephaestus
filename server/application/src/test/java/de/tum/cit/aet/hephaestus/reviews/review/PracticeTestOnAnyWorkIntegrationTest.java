@@ -26,13 +26,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.adapter.CasePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -141,7 +141,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     void openEveryWork() {
         doReturn(true).when(opens()).opens(anyLong(), any(), anyLong());
         when(sources.permits(any(), any(), any(), any())).thenReturn(true);
-        when(sources.capture(any(), any(), any()))
+        when(sources.captureCase(any(), any(), any()))
                 .thenAnswer(call -> Optional.of(copy(call.getArgument(0), call.getArgument(2))));
     }
 
@@ -161,7 +161,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     @EnumSource(Kind.class)
     void shouldSayWhyACaseIsNotSavedWhenItsToolDoesNotConfirmTheAccess(Kind kind) throws Exception {
         var tried = tried(kind);
-        when(sources.capture(any(), any(), any())).thenReturn(Optional.empty());
+        when(sources.captureCase(any(), any(), any())).thenReturn(Optional.empty());
 
         post(tried)
                 .expectStatus()
@@ -175,7 +175,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     @Test
     void shouldKeepNoCopyOfACaseThatIsNotStored() throws Exception {
         var tried = tried(Kind.THREAD);
-        when(sources.capture(any(), any(), any())).thenAnswer(call -> {
+        when(sources.captureCase(any(), any(), any())).thenAnswer(call -> {
             endAccess(Kind.THREAD, tried);
             return Optional.of(copy(call.getArgument(0), call.getArgument(2)));
         });
@@ -312,7 +312,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
 
     @Test
     void shouldExportAndEraseTheAnswerWithItsOwner(
-            @Autowired EvidenceFolderPersonDataCatalog captures, @Autowired OwnerScope owners) throws Exception {
+            @Autowired CasePersonDataCatalog captures, @Autowired OwnerScope owners) throws Exception {
         var tried = tried(Kind.DOCUMENT);
         var id = save(tried).caseRef();
         setExpected(tried, id, ResultOutcome.NOT_MET);

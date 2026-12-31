@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.actions.integrations.gitlab.feedback.ScriptedGitLabNotes;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -197,11 +197,10 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 .extracting(ScriptedCommentThreads.Comment::id)
                 .containsExactly(target.command());
         assertThat(jdbc.queryForMap("""
-                        SELECT state, stop_reason, write_started_at IS NOT NULL AS started FROM agent_action
-                        WHERE workspace_id = ? AND kind = 'REVIEW_COMMAND_REPLY'
+                        SELECT state, write_started_at IS NOT NULL AS started FROM agent_action
+                        WHERE workspace_id = ? AND kind = 'COMMENT'
                         """, workspace))
                 .containsEntry("state", "CANCELLED")
-                .containsEntry("stop_reason", "WITHDRAWN")
                 .containsEntry("started", false);
     }
 
@@ -214,18 +213,18 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
 
     @ParameterizedTest
     @ValueSource(strings = {"GITHUB", "GITLAB"})
-    void shouldAnswerWhenAReviewFoundNothingToSay(IntegrationKind kind) {
+    void shouldTellTheWorkSessionThatACommentWaitsWhenAReviewFoundNothingToSay(IntegrationKind kind) {
         var target = command(kind);
 
         end(commandedReview(target, ResultOutcome.MET));
         ActionTestSupport.drain(executor, jdbc);
 
-        assertNothingToPost(target);
+        assertAsked(target, "the review that a person asked for in a comment ended, and the comment has no answer");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"GITHUB", "GITLAB"})
-    void shouldAnswerWhenWorkCopiesAreOffAndTheWriterDidNotConfirmAnOutcome(IntegrationKind kind) {
+    void shouldTellTheWorkSessionThatACommentWaitsWhenWorkCopiesAreOff(IntegrationKind kind) {
         var target = command(kind);
         var result = commandedReview(target, ResultOutcome.NOT_MET);
         PracticeSettingsFixtures.workCopyOff(result.getWorkspaceId());
@@ -241,48 +240,33 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 new ReviewCompletion(ReviewStatus.PARTIAL, ReviewStopReason.COMPOSITION_UNCONFIRMED, now, now)));
         ActionTestSupport.drain(executor, jdbc);
 
-        assertNothingToPost(target);
+        assertAsked(target, "the review that a person asked for in a comment ended, and the comment has no answer");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"GITHUB", "GITLAB"})
-    void shouldAnswerWhenTheReviewWasCancelled(IntegrationKind kind) {
+    void shouldTellTheWorkSessionThatACommentWaitsWhenTheReviewWasCancelled(IntegrationKind kind) {
         var target = command(kind);
         var result = commandedReview(target, ResultOutcome.NOT_MET);
         transactions.executeWithoutResult(
                 transaction -> termination.cancel(result.getWorkspaceId(), result.getReviewId()));
         ActionTestSupport.drain(executor, jdbc);
-        assertCancelled(target);
-    }
-
-    private void assertCancelled(ReplyTarget target) {
-        assertAnswer(
+        assertAsked(
                 target,
-                "Hephaestus could not review this " + work(target)
-                        + " this time, so it has no new feedback. The review in Hephaestus says why.");
+                "the review that a person asked for in a comment ended without a result, and the comment has no answer");
     }
 
-    private static String work(ReplyTarget target) {
-        return IntegrationKind.GITHUB.equals(target.event().kind()) ? "pull request" : "merge request";
-    }
-
-    private void assertNothingToPost(ReplyTarget target) {
-        assertAnswer(
-                target,
-                "The review of this " + work(target)
-                        + " has ended. If you’re the author, you can check for feedback in Hephaestus.");
-    }
-
-    private void assertAnswer(ReplyTarget target, String text) {
-        // The link is on each answer, and it does not say that feedback exists.
-        String link = "[Open this work in Hephaestus](http://localhost:4200/w/"
-                + target.scenario().workspace().getWorkspaceSlug() + "/feedback/"
-                + target.event().itemId() + ")";
-        assertThat(answers(target))
-                .singleElement()
-                .satisfies(reply -> assertThat(
-                                reply.body().lines().filter(line -> !line.isBlank() && !line.startsWith("<!--")))
-                        .containsExactly(text, link));
+    /** The server writes no answer of its own: the work session learns that one is due, and decides. */
+    private void assertAsked(ReplyTarget target, String news) {
+        var event = target.event();
+        assertThat(answers(target)).isEmpty();
+        assertThat(jdbc.queryForList(
+                        "SELECT what FROM item_news WHERE workspace_id = ? AND item_id = ? AND news_id = ?",
+                        String.class,
+                        event.workspaceId(),
+                        event.itemId(),
+                        "asked:" + event.kind().name() + ":" + event.commentId()))
+                .containsExactly(news);
     }
 
     private static List<ScriptedCommentThreads.Comment> answers(ReplyTarget target) {
@@ -328,7 +312,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                             .doesNotContain("private test detail");
                     assertThat(jdbc.queryForMap("""
                             SELECT state, attempts, readback_ref FROM agent_action
-                            WHERE workspace_id = ? AND kind = 'REVIEW_COMMAND_REPLY'
+                            WHERE workspace_id = ? AND kind = 'COMMENT'
                             """, target.event().workspaceId()))
                             .containsEntry("state", "DONE")
                             .containsEntry("attempts", 1)

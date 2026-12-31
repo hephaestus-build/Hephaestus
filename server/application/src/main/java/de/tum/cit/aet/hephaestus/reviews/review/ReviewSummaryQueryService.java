@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.model.PracticeModelPurpose;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelNames;
+import de.tum.cit.aet.hephaestus.ai.run.model.PracticeModelPurpose;
+import de.tum.cit.aet.hephaestus.ai.run.model.RunModelNames;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;

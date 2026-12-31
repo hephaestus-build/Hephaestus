@@ -70,7 +70,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             + " ON rtm.workspace_id = e.workspace_id AND rtm.connection_id = e.connection_id"
             + " AND rtm.name_with_owner = r.name_with_owner WHERE r.id = e.repository_id AND "
             + MonitoredRepositoryScope.NATIVE_RTM_R;
-    String OWNED_EVENT = EVENT_MONITOR + ") ";
     String READABLE_EVENT = " e.repository_id IN (:#{#scope.repositoryIds()}) AND " + EVENT_MONITOR + """
                 AND ((rtm.id IN (:#{#scope.issueMonitors()}) AND rtm.id IN (:#{#scope.changeMonitors()}))
                   OR (rtm.id IN (:#{#scope.issueMonitors()}) AND e.target_type='issue')
@@ -355,17 +354,9 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     }
 
     @Query(value = """
-        SELECT u.id, u.provider_id, u.login, u.name, u.avatar_url, u.html_url, false AS bot, false AS classified
-        FROM "user" u JOIN member_view h ON h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = '')
-        WHERE h.workspace_id = :workspace AND NOT h.is_current AND u.type = 'USER'
-        ORDER BY lower(coalesce(u.name, u.login)), u.id
-        """, nativeQuery = true)
-    List<ContributorRow> findHiddenContributors(@Param("workspace") long workspace);
-
-    @Query(value = """
                     WITH imports AS (
                         SELECT m.id AS monitor_id, m.connection_id, r.id, r.provider_id, r.name_with_owner AS key,
-                            o.id AS organization_id, count(*) OVER (PARTITION BY r.name_with_owner) AS path_count
+                            o.id AS organization_id
                         FROM repository_to_monitor m
                         JOIN repository r ON r.name_with_owner = m.name_with_owner
                         LEFT JOIN workspace_organization link ON link.workspace_id = m.workspace_id AND link.connection_id = m.connection_id
@@ -452,63 +443,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         return new ActivityCoverageDTO(row.getSince(), row.getComplete(), row.getTotal());
     }
 
-    /** Who acted in the period: reading the actors of all time costs more than the timeline itself. */
-    @Query(
-            value = "WITH " + HIDDEN_ACTORS + """
-        SELECT u.id FROM "user" u
-        WHERE u.type = 'USER' AND u.id""" + NOT_HIDDEN + """
-            AND NOT EXISTS (SELECT 1 FROM activity_automation a
-                WHERE a.workspace_id = :#{#scope.workspaceId()} AND a.user_id = u.id)
-            AND (:#{#scope.teamIds().isEmpty()} = true OR EXISTS (SELECT 1 FROM team_membership tm
-                WHERE tm.user_id = u.id AND tm.team_id IN (:#{#scope.teamIds()})))
-            AND EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
-                WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id AND""" + SHOWN + " AND " + READABLE_EVENT + """
-                    AND r.provider_id = u.provider_id
-                    AND e.occurred_at >= :#{#range.from()} AND e.occurred_at < :#{#range.to()})
-        """,
-            nativeQuery = true)
-    List<Long> findActorIds(@Param("scope") ActivityScope scope, @Param("range") TimeRange range);
-
-    /** The repositories in which Hephaestus stores work of {@code :person}. */
-    String STORED_WORK = """
-        SELECT c.repository_id FROM git_commit c WHERE c.author_id = :person OR c.committer_id = :person
-        UNION ALL
-        SELECT c.repository_id FROM commit_contributor cc JOIN git_commit c ON c.id = cc.commit_id WHERE cc.user_id = :person
-        UNION ALL
-        SELECT i.repository_id FROM issue i WHERE i.author_id = :person
-        UNION ALL
-        SELECT i.repository_id FROM issue_comment ic JOIN issue i ON i.id = ic.issue_id WHERE ic.author_id = :person
-        UNION ALL
-        SELECT i.repository_id FROM pull_request_review prr JOIN issue i ON i.id = prr.pull_request_id WHERE prr.author_id = :person
-        UNION ALL
-        SELECT i.repository_id FROM pull_request_review_comment prc JOIN issue i ON i.id = prc.pull_request_id WHERE prc.author_id = :person
-        UNION ALL
-        SELECT i.repository_id FROM pull_request_review_thread prt JOIN issue i ON i.id = prt.pull_request_id WHERE prt.resolved_by_id = :person
-        """;
-
-    /**
-     * Whether an admin of the workspace may mark the person as automation or hide them: they have an act that Activity
-     * shows, a membership, an earlier mark that the admin must be able to undo, or work that is stored from a
-     * repository the workspace monitors. The stored work counts because an admin can hide a person before Activity
-     * shows anything of them.
-     */
-    @Query(
-            value = "SELECT EXISTS (SELECT 1 FROM activity_event e"
-                    + " WHERE e.workspace_id = :workspace AND e.actor_id = :person AND " + OWNED_EVENT + " AND " + SHOWN
-                    + """
-            )
-            OR EXISTS (SELECT 1 FROM member_view m WHERE m.workspace_id = :workspace AND m.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner JOIN "user" member_actor ON identity_owner.provider_id = member_actor.provider_id AND identity_owner.provider_user_key = CAST(member_actor.native_id AS text) AND identity_owner.provider_team_id = '' WHERE member_actor.id = :person))
-            OR EXISTS (SELECT 1 FROM activity_automation a WHERE a.workspace_id = :workspace AND a.user_id = :person)
-            OR EXISTS (SELECT 1 FROM (
-        """ + STORED_WORK
-                    + """
-            ) stored JOIN repository r ON r.id = stored.repository_id
-            JOIN repository_to_monitor rtm ON rtm.workspace_id = :workspace AND rtm.name_with_owner = r.name_with_owner
-            WHERE
-        """ + MonitoredRepositoryScope.NATIVE_RTM_R + ")",
-            nativeQuery = true)
-    boolean canClassify(@Param("workspace") long workspace, @Param("person") long userId);
-
     interface RepositoryRow {
         long getMonitorId();
 
@@ -522,8 +456,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
 
         @Nullable
         Long getOrganizationId();
-
-        long getPathCount();
     }
 
     interface TeamRow {

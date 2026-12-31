@@ -37,6 +37,34 @@ erDiagram
         BYTEA content "NOT NULL"
     }
 
+    CalibrationSession {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT account_id FK "NOT NULL"
+        VARCHAR(64) workflow_key "NOT NULL"
+        UUID case_id FK
+        UUID source_run
+        TIMESTAMPTZ created_at "NOT NULL"
+        BOOLEAN stopped "NOT NULL"
+    }
+
+    CaseExpectation {
+        UUID id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID case_id FK,UK "NOT NULL"
+        BIGINT practice_id FK,UK "NOT NULL"
+        BIGINT about_account_id FK,UK
+        VARCHAR(64) about_role UK
+        BIGINT decided_at_version_id FK "NOT NULL"
+        VARCHAR(32) expected
+        VARCHAR(4000) why "NOT NULL"
+        VARCHAR(16) proven_by "NOT NULL"
+        VARCHAR(16) wrong
+        BIGINT revision "NOT NULL"
+        BIGINT changed_by FK
+        TIMESTAMPTZ changed_at "NOT NULL"
+    }
+
     Evidence {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -62,15 +90,6 @@ erDiagram
         ARRAY writer_keys
         ARRAY writer_account_ids
         TEXT call
-    }
-
-    PersonEvidenceCopy {
-        UUID id PK,UK
-        UUID job_id "NOT NULL"
-        VARCHAR(24) state "NOT NULL"
-        JSONB payload "NOT NULL"
-        BIGINT workspace_id UK "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
     }
 
     Problem {
@@ -179,18 +198,6 @@ erDiagram
         TIMESTAMPTZ ended_at
         BIGINT last_position "NOT NULL"
         UUID earlier_run_id FK
-    }
-
-    ReviewAttemptInput {
-        UUID id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID job_id FK,UK "NOT NULL"
-        VARCHAR(1024) path UK "NOT NULL"
-        VARCHAR(64) sha256 "NOT NULL"
-        VARCHAR(9) permissions "NOT NULL"
-        BYTEA content "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        UUID copy_id FK,UK "NOT NULL"
     }
 
     ReviewBatch {
@@ -411,7 +418,7 @@ erDiagram
     }
 
     Account["Account · Accounts"]
-    AgentRun["AgentRun · Agent Runs"]
+    AgentRun["AgentRun · AI"]
     Artifact["Artifact · Work"]
     Item["Item · Work"]
     ItemEvent["ItemEvent · Work"]
@@ -433,6 +440,14 @@ erDiagram
     Item ||--o{ CalibrationCapture : has
     Workspace ||--o{ CalibrationCapture : has
     CalibrationCapture ||--o{ CalibrationFile : has
+    Account ||--o{ CalibrationSession : has
+    CalibrationCapture ||--o{ CalibrationSession : references
+    Workspace ||--o{ CalibrationSession : has
+    Account ||--o{ CaseExpectation : has
+    CalibrationCapture ||--o{ CaseExpectation : references
+    Account ||--o{ CaseExpectation : references
+    PracticeVersion ||--o{ CaseExpectation : references
+    Workspace ||--o{ CaseExpectation : has
     Item ||--o{ Evidence : has
     Result ||--o{ Evidence : has
     Sighting ||--o{ Evidence : references
@@ -459,9 +474,6 @@ erDiagram
     Workspace ||--o{ Review : reviewed
     ReviewAssignment ||--o{ ReviewAssignment : reviewed
     Review ||--o{ ReviewAssignment : reviewed
-    PersonEvidenceCopy ||--o{ ReviewAttemptInput : reviewed
-    ReviewJob ||--o{ ReviewAttemptInput : reviewed
-    Workspace ||--o{ ReviewAttemptInput : reviewed
     Account ||--o{ ReviewBatch : confirmed_by_account_id
     Item ||--o{ ReviewBatch : reviewed
     Account ||--o{ ReviewBatch : requested_by_account_id

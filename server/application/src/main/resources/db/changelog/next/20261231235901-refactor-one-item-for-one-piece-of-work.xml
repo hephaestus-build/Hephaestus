@@ -149,8 +149,9 @@ BEGIN
     RETURN true;
 END $$;
 -- A connection reads an import, from now on or again. An ended import comes back with the work under it. True if the connection did not read it before.
--- Locks: an ended import takes the locks of its return first, in the order of every refresh. A live one only shares the key of its row: that holds the item
--- against an end, and locks no source of the work under it. So a change of that work, which holds its source and then wants this item, never waits in a circle.
+-- Locks: an ended import takes the locks of its return first, in the order of every refresh. A live one shares its row (FOR SHARE). That holds the item against
+-- an end, and it waits for a refresh of this import that still runs. It locks no source. So the server claims the row of the source before it comes here: then a
+-- change of that source, which holds its row and wants this item, cannot wait for this transaction while this transaction waits for it.
 CREATE FUNCTION public.item_connect(workspace bigint, item bigint, connection bigint) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
 DECLARE
     ended boolean;

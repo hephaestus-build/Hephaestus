@@ -83,6 +83,7 @@ If nothing waits for you, the page says **Nothing needs your attention**.
 | Why it’s there | GitHub | GitLab |
 | --- | --- | --- |
 | Someone asked you for a review | Pull requests that still need your review | Merge requests that still need your review |
+| Someone asked your team for a review | Pull requests that still need a review by one of your teams. Each names the team | — |
 | Your work came back | Your pull requests with requested changes or failed checks | Your merge requests with requested changes or failed checks |
 | Your work is approved | Your approved pull requests that are ready to merge | Your approved merge requests that are ready to merge |
 
@@ -101,14 +102,20 @@ You can still check the work directly on GitHub or GitLab.
 
 ## Narrow the list to what you look for [#filter-work]
 
-Use the filters at the top of **Work**. Each filter appears when your work has it.
+Each filter appears when your work has it.
+The filters at the top change the whole page, also **Needs your attention**:
+
+- **Repository** shows the work in one or more GitHub repositories. It appears when you select **GitHub** in the list of tools.
+- **Team** shows the work of the people in one or more GitHub teams, in the repositories of these teams.
+- **Project** shows the work in one or more GitLab projects. It appears when you select **GitLab**.
+- **Group** shows the work in the projects of one or more GitLab groups.
+- **Person**, on **Workspace**, shows the work of the people you choose. Open it and search by name.
+
+The filters above the table change only the table:
 
 - **Type** shows one type of work, such as **Pull requests**.
 - **Status** shows work in one or more statuses. It appears when you choose a type.
-- **Repository** shows the work in one or more GitHub repositories. It appears when you select **GitHub** in the list of tools.
-- **Project** shows the work in one or more GitLab projects. It appears when you select **GitLab**.
-- **Person**, on **Workspace**, shows the work of the people you choose. Open it and search by name.
-- **Role** shows the work where you, or the people you chose, are the author, the assignee or a reviewer.
+- **Role** shows the work where you are the author, the assignee or a reviewer. If you chose people, it is their role.
 
 On **Yours**, these choices show:
 
@@ -120,12 +127,17 @@ On **Yours**, these choices show:
 | Open issues assigned to you | **Issues** | **Open** | **Assignee** |
 
 Work with an open status appears as it is now, whatever period you chose.
-With **Merged**, **Closed**, or only a role, a repository or a project, you see the work that changed in the period.
+With **Merged**, **Closed** or only a role, you see the work that changed in the period.
 To see how the work of one type is spread over its statuses, choose the type and then **Group by** **Status**.
+To see who worked on what, open **Workspace** and choose **Group by** **Person**. You are first, and nobody is sorted by a number.
 
-If you choose a person, a repository or a project, the page leaves out the counts and charts.
+A team includes its subteams, and a group includes its subgroups.
+A hidden team and its subteams stay out of the team filter. The same is true for a hidden group and its subgroups.
+If you choose a repository and a team, you see the work that is in both.
+
+If you choose a person, a repository, a team, a project or a group, the page leaves out the counts and charts.
 They count more work than your choice.
-If you select another tool, the repository or project filter goes away.
+If you select another tool, the filters of the last tool go away.
 
 ## Find Outline documents [#outline-documents]
 
@@ -141,6 +153,33 @@ Select a number to list exactly those documents.
 Unresolved comments and documents without a recent edit are counted as of today, so the period does not change them.
 Under **Collections**, you see all documents of each collection, with the same two numbers.
 A list that you open from there can show documents outside your period. Its filter then says so, and you can clear it.
+
+## Find Slack threads [#slack-threads]
+
+1. On **Yours** or **Workspace**, select **Slack** in the list of tools.
+2. Choose a period. The list shows the threads that had a message in it.
+3. To narrow the list, select a **Channel**, or choose **No reply yet** or **With a reply**.
+4. Select a thread to open it.
+
+**Yours** shows only threads that you wrote in. You see only the threads of channels that your connected Slack account can read.
+
+Above the list, you can see how many threads and messages there are, and how many threads have no reply yet.
+Under **Channels**, you see the same numbers for each channel. Select a number of threads to list exactly those threads.
+**No reply yet** means that Slack has no reply. If a reply can exist that Hephaestus does not have, the thread shows only the replies that you can read here.
+
+A long thread opens with its first message and its newest replies. Select **Show earlier replies** to read the ones between them.
+
+## Find your FigJam boards [#figjam-boards]
+
+1. On **Yours** or **Workspace**, select **FigJam** in the list of tools.
+2. Choose a period. The list shows the boards that you submitted in it.
+3. Select a board to open it.
+
+Only you can see the boards that you submitted, so both views show the same boards.
+The list says whether you submitted a whole page or a part of it, and until when Hephaestus keeps your newest submission.
+
+The page of a board shows your newest submission: its sections, notes, tables and connectors.
+**Not sent** counts what the plugin left out, such as images and drawings.
 
 ## Request a review
 
@@ -173,9 +212,15 @@ Select **Show all charts** to see the charts that your tools and the period have
 
 GitHub and GitLab keep separate counts.
 For example, you can see GitHub **Pull requests** and GitLab **Merge requests** on the same page.
-Slack, Outline and FigJam count messages and replies, publications and revisions, and board submissions.
+Slack counts threads, Outline counts documents, and FigJam counts submitted boards.
 
-**Activity** also shows the count of the previous period of the same length when it is available.
+Each count is a number of pieces of work, not of events.
+For example, if you review the same pull request twice in the period, it counts as one reviewed pull request.
+If Hephaestus could not count the work of a tool, its card says why.
+If the history of a tool is not complete, its card says that the counts can be low.
+
+**Activity** also shows the count of the previous period of the same length.
+If the imported history does not cover all of that period, the count is missing. A zero means that there was no such work.
 The charts count by UTC day or week. Weeks start on Monday.
 
 ### Who receives a count
@@ -195,6 +240,7 @@ These counts do not measure time spent planning, pairing or helping someone.
 4. Select the button with the item count, such as **Copy 12 items**.
 
 The preview uses the same dates and filters as the table.
+On **Workspace**, choose a tool, a type or another filter first. The button is not there for all work of the workspace.
 Each line names one item with its last activity, and links to it when a link is available.
 On **Workspace**, the line also names the author.
 The text counts days in UTC.
@@ -252,6 +298,7 @@ Counts and lists leave out work that Hephaestus cannot confirm you may read.
 Check [which GitHub repositories and GitLab projects count](./activity.mdx#the-two-activity-pages).
 Then check the tool, the period and the filters.
 If a tool did not answer in full, a note below the table names it.
+While the first import of a tool runs, the page says that the tool is still importing. It then shows new work without a reload.
 
 ### A row has no link
 

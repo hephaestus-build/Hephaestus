@@ -28,28 +28,22 @@ A signed-in member can still read their own detail and work list.
 Every activity endpoint requires sign-in and workspace membership.
 
 Team keys use the provider's team slug.
+`/activity/by-source` gives one answer for each connection.
 Repository keys use the full provider path, such as `ls1intum/Artemis`.
 The full path distinguishes repositories with the same name.
 The response supplies keys and display names.
 The teams endpoint also supplies each team's slug.
 One visible team hierarchy resolves the selected team and its sub-teams.
-Unknown keys are rejected.
+An unknown team key is rejected.
 
 Aggregate, detail and work reads use one repeatable-read snapshot per request.
 Counts, metadata and coverage cannot mix states from concurrent repository changes or backfill commits.
-The selected repository identifiers constrain range counts, first-contribution dates, earliest history and coverage.
+The identifiers of the readable repositories constrain range counts, first-contribution dates, earliest history and coverage.
 An empty repository scope returns no repository activity.
-First-contribution highlights require complete selected-repository coverage and a range start after its known start.
+First-contribution highlights require complete coverage of these repositories and a range start after its known start.
 Their lifetime lookup uses the same team and repository filters as the range counts.
 
-A person page opens for other readers only if the person has a shown event in a repository that the reader may see.
-
-An admin can classify a person, or hide them from activity, if one of these conditions is true:
-
-- The person has a shown event in the workspace.
-- The person has a membership of the workspace.
-- The person is already marked as automation in the workspace, so that an admin can undo the mark.
-- Hephaestus stores work of the person from a repository that the workspace monitors: a commit, a pull request, an issue, a review, a comment or a resolved review thread.
+An admin can classify an account, or hide a person from activity, if the admin can open the person at `/people/{personKey}`.
 
 An automation classification grants no membership or permission.
 An admin can set or reset it.
@@ -72,21 +66,13 @@ The list carries headline counts, each person's last work, and a sparse UTC week
 The last work uses the same event read as the counts. An automation has none.
 The browser puts equal values in name order.
 It does not carry per-type or per-repository breakdowns.
-`/activity/people/{userId}` supplies weekly counts and breakdowns by type and repository.
+`/activity/me/by-source` supplies the weekly counts and the breakdowns by type and repository of the reader.
 Headline fields and type-breakdown fields have separate homes.
-A visible contributor with no activity in the range has zero counts and empty lists.
-Other hidden and unrelated people return not found.
+A reader with no activity in the range has zero counts and empty lists.
 
-`/activity/people/{userId}/work` accepts the same range and readable filters.
-It uses the opaque cursor and page-size bounds.
-Each later page keeps the first page's range end.
-It checks contributor visibility without computing their aggregate.
-Each work endpoint for members also has `/list`, which returns the whole range in one response, with its coverage.
-Above 1,000 items, the response says that the range is too long and lists nothing.
-The bundled webapp reads personal counts from the per-person endpoint.
+`/work/items` with `of=activity` lists the work of a period. It reads the tables of each tool, not this aggregate.
 Workspace views share one current aggregate and at most one previous-period aggregate.
 Team-key resolution reads the teams data, not another activity aggregate.
-The old summary and member-list endpoints and DTOs are removed.
 
 ## Query structure
 
@@ -100,10 +86,7 @@ They have no range bounds: returning people retain their earlier contribution da
 Each person is looked up in `person_view` by provider and user key.
 The `ix_identity_person` index serves this lookup, also for a link that the person removed.
 
-The timeline selects page identifiers and timestamps before counting types and actors.
-Only the selected groups enter that aggregation.
 The latest-work selection still reads the range; there is no rollup table.
-A materialized HQL common table expression shares the normalized event read.
 The review join excludes self-reviews and retains reviews whose author is unknown.
 Performance measurements belong in the pull request body, not this contract.
 
@@ -129,6 +112,5 @@ The production schema contract verifies its keys, included columns and removal o
 - [PostgreSQL: covering indexes](https://www.postgresql.org/docs/current/indexes-index-only-scans.html).
 - [PostgreSQL: CTE materialization](https://www.postgresql.org/docs/current/queries-with.html#QUERIES-WITH-CTE-MATERIALIZATION).
 - [PostgreSQL: transaction isolation](https://www.postgresql.org/docs/current/transaction-iso.html).
-- [Hibernate: HQL common table expressions](https://docs.hibernate.org/orm/7.4/querylanguage/html_single/).
 - [Spring Data: native projections](https://docs.spring.io/spring-data/jpa/reference/repositories/projections.html).
 - [Liquibase: object filters](https://docs.liquibase.com/community/user-guide-5-0/how-do-i-include-and-exclude-database-objects).

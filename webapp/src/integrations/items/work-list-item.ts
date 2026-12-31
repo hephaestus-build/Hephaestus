@@ -36,4 +36,6 @@ export interface WorkListItem {
 	mergedAt?: Date;
 	lastEventAt?: Date;
 	reviewRequestedAt?: Date;
+	/** The teams of the reader whose review the work asks for. */
+	requestedTeams?: readonly string[];
 }

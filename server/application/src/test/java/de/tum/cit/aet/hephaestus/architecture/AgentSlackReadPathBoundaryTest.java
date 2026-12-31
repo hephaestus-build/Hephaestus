@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.ai.catalog.LlmModel;
+import de.tum.cit.aet.hephaestus.ai.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>The {@code agent} module consumes settled Slack conversation threads only through the
  * {@code work.chat.item} SPIs ({@code ThreadProjection} and
- * {@code ThreadCandidateSource}), which {@code mentor.integrations.slack} implements. The agent never imports an {@code mentor.integrations.slack} type
+ * {@code ThreadCandidateSource}), which {@code mentoring.integrations.slack} implements. The agent never imports an {@code mentoring.integrations.slack} type
  * ({@link PracticeReviewModuleBoundaryTest} forbids it for the agent module). The agent must also:
  *
  * <ul>
@@ -45,13 +45,10 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
     private static final Pattern SLACK_TABLE_IN_SQL =
             Pattern.compile("(?is)\\b(from|join|into|update)\\s+slack_(thread|message|monitored_channel)\\b");
 
-    private static final Path MENTOR = Path.of("src/main/java", (BASE_PACKAGE + ".mentor").replace('.', '/'));
+    private static final Path MENTOR = Path.of("src/main/java", (BASE_PACKAGE + ".mentoring").replace('.', '/'));
 
     /** The owner of the tables. It lies inside the Mentor, whose other folders must use its ports. */
     private static final Path SLACK = MENTOR.resolve("integrations/slack");
-
-    /** Finds the copies of a person's messages for export and erasure. PersonalDataMapArchTest holds its SQL. */
-    private static final Path COPY_ERASURE = Path.of("ConversationToolResultCopyPersonDataStore.java");
 
     @Test
     @DisplayName("the slack_* SQL detector matches real tunnels and ignores JSON-key / javadoc lookalikes")
@@ -90,13 +87,13 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
     void agentSourcesDoNotNameSlackTablesInSql() throws IOException {
         var offenders = new ArrayList<Path>();
         for (Path source : agentSources()) {
-            if (source.startsWith(SLACK) || source.endsWith(COPY_ERASURE)) continue;
+            if (source.startsWith(SLACK)) continue;
             if (SLACK_TABLE_IN_SQL.matcher(Files.readString(source)).find()) offenders.add(source);
         }
         assertThat(offenders)
                 .as("agent source files must not embed raw SQL against Slack's private tables "
                         + "(slack_thread/slack_message/slack_monitored_channel) — read them through the "
-                        + "work.chat.item SPIs implemented by mentor.integrations.slack")
+                        + "work.chat.item SPIs implemented by mentoring.integrations.slack")
                 .isEmpty();
     }
 
@@ -106,9 +103,9 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
         var roots = new LinkedHashSet<Path>();
         for (Class<?> marker : List.of(
                 AgentRuns.class,
-                ReviewJob.class,
+                ReviewMemberAiPolicy.class,
                 LlmModel.class,
-                ConversationTurnService.class,
+                ConversationAdmission.class,
                 PreparedEvidence.class)) {
             Path directory = sources.resolve(marker.getPackageName().replace('.', '/'));
             assertThat(directory.resolve(marker.getSimpleName() + ".java")).isRegularFile();

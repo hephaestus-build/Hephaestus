@@ -1,40 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.step;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
-import java.time.Instant;
-import java.util.List;
-import java.util.UUID;
-import org.jspecify.annotations.Nullable;
-import tools.jackson.databind.JsonNode;
 
-public record ReviewStepView(
-        UUID id,
-        UUID jobId,
-        String key,
-        int attempt,
-        @Nullable UUID parentId,
-        ReviewStepKind kind,
-        List<String> practiceSlugs,
-        @Nullable String phase,
-        @Nullable Model model,
-        @Nullable String modelName,
-        @Nullable Effort effort,
-        State state,
-        Instant askedAt,
-        @Nullable Instant startedAt,
-        @Nullable Instant endedAt,
-        long modelCalls,
-        long inputTokens,
-        long cachedTokens,
-        long outputTokens,
-        @Nullable ReviewCostDTO cost,
-        int refusedAnswers,
-        @Nullable FailureReason failureReason,
-        @Nullable JsonNode content,
-        boolean privateCall,
-        boolean hasContent) {
+/** What a reader learns about the state and the model of a call. */
+public final class ReviewStepView {
+    private ReviewStepView() {}
 
     @Schema(name = "ReviewCallState")
     public enum State implements Lifecycle<State> {

@@ -198,7 +198,7 @@ class SettingsOwnersMigrationTest {
             var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             jdbc.execute("SET session_replication_role = 'replica'");
             var rows = new SchemaRowSeeder(jdbc);
-            rows.insert("item", Map.of("id", 1L, "workspace_id", 1L, "kind", "scm.pull_request", "source_id", 1L));
+            rows.insert("item", Map.of("id", 1L, "workspace_id", 1L, "kind", "test.item", "source_id", 1L));
             rows.insert(
                     "review",
                     Map.of(

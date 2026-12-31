@@ -3,19 +3,16 @@ package de.tum.cit.aet.hephaestus.actions.action;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
-/** One delivery path for answers, notices and channel announcements. Each stored kind keeps its own payload. */
-public record SlackMessageAdapter(ActionKind kind, Owner owner) implements ActionAdapter, RestoreFollowUp {
+/** One delivery path for notices, removals and channel announcements. Each stored kind keeps its own payload. */
+public record SlackMessageAdapter(ActionKind kind, Owner owner) implements ActionAdapter {
     /**
-     * One Slack message of Hephaestus: the reply to a Slack turn. Each carries its key in its metadata, so an attempt
-     * whose post may have reached Slack reads the history first. A person can delete the reply, so a history without it
-     * does not say what the first post did. The same action takes the reply back when the author of the question
-     * deletes it, or when a person's erasure does ({@link Wanted#GONE}): Slack answers a second delete that the reply
-     * is not there.
+     * Takes an answer out of Slack ({@link Wanted#GONE}), when the author of the question deletes it or when a person's
+     * erasure does: Slack answers a second delete that the answer is not there. The name and the rules of the kind are
+     * those of the answers that an earlier release posted.
      */
     public static final ActionKind POST = ActionKind.readBack("SLACK_POST", "slack", RestoreScopeRule.SOURCE_TIME)
             .effectCanBeDeleted()
@@ -41,21 +38,16 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner) implements Actio
         ActionResult read(int pages);
     }
 
-    public sealed interface Plan permits Finished, ReadReply, Post {}
+    public sealed interface Plan permits Finished, Post {}
 
     /** A refusal, a wait or the outcome of taking a reply back. */
     public record Finished(ActionResult result) implements Plan {}
 
-    /** A started reply reads its recorded destination without rebuilding the answer. */
-    public record ReadReply(History history, BooleanSupplier questionPresent) implements Plan {}
-
     public record Post(History history, boolean checkEarlierKeys, Supplier<ActionResult> send) implements Plan {}
 
     /** The owner supplies the content and its proof, and reaches Slack through the workspace's client. */
-    public interface Owner extends RestoreFollowUp {
+    public interface Owner {
         boolean mayGo(ActionKind kind, long workspace, JsonNode payload, boolean started);
-
-        boolean takesBack(JsonNode payload);
 
         Plan prepare(ActionAttempt attempt);
 
@@ -76,7 +68,7 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner) implements Actio
     @Override
     public InactiveWorkspace whileInactive(String key, JsonNode payload) {
         if (kind.equals(CONSENT)) return InactiveWorkspace.WAITS;
-        if (kind.equals(POST) && owner.takesBack(payload)) return InactiveWorkspace.ADAPTER_DECIDES;
+        if (kind.equals(POST)) return InactiveWorkspace.ADAPTER_DECIDES;
         return InactiveWorkspace.WITHHELD;
     }
 
@@ -84,7 +76,6 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner) implements Actio
     public ActionResult execute(ActionAttempt attempt) {
         var result = switch (owner.prepare(attempt)) {
             case Finished finished -> finished.result();
-            case ReadReply reply -> readReply(reply);
             case Post post -> post(attempt, post);
         };
         if (!kind.equals(CONSENT)) return result;
@@ -94,21 +85,12 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner) implements Actio
         return result;
     }
 
-    private static ActionResult readReply(ReadReply reply) {
-        var found = reply.history().read(1);
-        if (found != null) return found;
-        return reply.questionPresent().getAsBoolean()
-                ? new ActionResult.Absent(REREAD, true)
-                : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-    }
-
     private ActionResult post(ActionAttempt attempt, Post post) {
         if (attempt.writeStarted() || post.checkEarlierKeys()) {
             var found = post.history().read(kind.equals(CONSENT) ? 20 : 1);
             if (found != null) return found;
             if (attempt.writeStarted()) return new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
-        } else if (attempt.lookFirst() && !kind.equals(POST)) {
-            // A reserved Slack answer already had its complete read in the previous attempt.
+        } else if (attempt.lookFirst()) {
             // A new revision may post when this best-effort look for the previous revision fails.
             var found = post.history().read(LOOK_PAGES);
             if (found instanceof ActionResult.Done) return found;
@@ -126,11 +108,6 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner) implements Actio
         return sourceTime != null && !sourceTime.isBefore(check.barrierHeldSince())
                 ? new CheckResult.Absent()
                 : new CheckResult.Unprovable("SLACK_MESSAGE_NOT_FOUND");
-    }
-
-    @Override
-    public void apply(ActionCheck check, Data data) {
-        owner.apply(check, data);
     }
 
     @Override

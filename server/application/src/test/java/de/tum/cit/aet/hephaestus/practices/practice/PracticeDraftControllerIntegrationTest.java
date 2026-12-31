@@ -568,6 +568,8 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         refuseDraftDelete(uri, running);
         assertThat(proposals().getFirst().etag()).isEqualTo(changed.etag());
 
+        // A call of a stopped trial can still be open: its charge stays, and it does not hold the deletion.
+        data.openCall(trial.review());
         // The trial belongs to another requester and an earlier version of this draft.
         jdbc.update(
                 "UPDATE review SET status='CANCELLED', stop_reason='CANCELLED', completed_at=now() WHERE workspace_id=? AND id=?",

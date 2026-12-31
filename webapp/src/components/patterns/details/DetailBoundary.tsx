@@ -1,21 +1,11 @@
 import { Navigate, useRouter } from "@tanstack/react-router";
 import { Suspense, type ReactNode } from "react";
 
-import { useDetailDestination } from "./detail-destination";
+import { useDetailDestination, type DetailAddress, type DetailView } from "./detail-destination";
 import { DetailLink } from "./detail-link";
 import type { DetailPanelProps } from "./DetailPanel";
 import { useLevelParts } from "./drawer/level-parts";
 import { LevelPending } from "./drawer/LevelPending";
-
-export interface DetailAddress {
-	pathname: string;
-	search: Record<string, unknown>;
-	hash: string;
-}
-export interface DetailView {
-	title: string;
-	content: ReactNode;
-}
 
 /** The workspace resolves only destinations whose parameters and access it has checked.
  * A masked route does not run the destination's beforeLoad or loader.

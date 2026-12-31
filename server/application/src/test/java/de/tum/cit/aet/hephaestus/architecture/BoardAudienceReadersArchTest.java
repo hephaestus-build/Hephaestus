@@ -9,7 +9,7 @@ import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.JavaParameterizedType;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackAudience;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import jakarta.persistence.criteria.CriteriaQuery;
 import java.io.IOException;

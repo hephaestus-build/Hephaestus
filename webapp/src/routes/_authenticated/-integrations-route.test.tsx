@@ -97,9 +97,6 @@ function mockIntegrationPage(entry = SLACK) {
 			),
 		),
 		http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/slack/channels", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/slack/channels/opt-outs", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/slack/channels/candidates", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/slack/scopes", () =>
 			HttpResponse.json({ missingScopes: [] }),
 		),

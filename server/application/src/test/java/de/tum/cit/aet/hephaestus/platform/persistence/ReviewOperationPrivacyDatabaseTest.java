@@ -7,16 +7,15 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
-import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PersonBindings;
-import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
+import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PersonBindings;
+import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.MigratedProofText;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -56,7 +55,6 @@ class ReviewOperationPrivacyDatabaseTest {
                 new NamedParameterJdbcTemplate(source),
                 JsonMapper.builder().build(),
                 mock(FeedbackCopyCleanupCustody.class),
-                mock(PersonFeedbackAnswerRedaction.class),
                 mock(FeedbackCopyLocations.class),
                 new PersonBindings(
                         mock(PersonIdentityResolver.class),

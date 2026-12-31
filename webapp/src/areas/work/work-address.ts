@@ -20,6 +20,7 @@ const MANY = [
 	"project",
 	"person",
 	"team",
+	"group",
 ] as const;
 const ONE = ["role", "from", "to", "q"] as const;
 
@@ -63,6 +64,7 @@ const schema = z.object({
 	project: choices,
 	person: choices,
 	team: choices,
+	group: choices,
 	role: text,
 	from: text,
 	to: text,

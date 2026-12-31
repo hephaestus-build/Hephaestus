@@ -57,7 +57,10 @@ class RecoverySteps {
         for (var fact : RecoveryOrder.connectionsKept(replays))
             disconnects.keepAgain(RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.CONNECTION_ERASED))
-            disconnects.disconnectAgain(RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"));
+            disconnects.disconnectAgain(
+                    RecoveryOrder.id(fact, "workspaceId"),
+                    RecoveryOrder.id(fact, "connectionId"),
+                    Objects.requireNonNullElse(fact.recordedAt(), restorePoint));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.WORKSPACE_PURGED))
             purges.purgeAgain(RecoveryOrder.id(fact, "workspaceId"));
         // The purge itself, not a new request: a request would wait for restored work that nothing ends any more.
@@ -67,10 +70,7 @@ class RecoverySteps {
             collections.eraseAgain(
                     RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"), (String)
                             Objects.requireNonNull(fact.refs().get("collectionId")));
-        content.deleteAgain(
-                RecoveryOrder.messageDeletions(replays),
-                RecoveryOrder.conversationDeletions(replays),
-                RecoveryOrder.recordDeletions(replays));
+        content.deleteAgain(RecoveryOrder.recordDeletions(replays));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_CHANNEL_ERASED)) {
             Instant erasedAt = Objects.requireNonNullElse((Instant) fact.refs().get("erasedAt"), restorePoint);
             slackChannels.eraseAgain(

@@ -1,10 +1,11 @@
-import { displayHost } from "@/integrations/registry";
+import { displayHost } from "@/integrations/tools";
 import { asDate, formatDate, formatTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import {
 	isAvailableReference,
 	isRemovedReference,
 	isVisibleReference,
+	refKey,
 	type Fact,
 	type PlaceReference,
 	type ProviderReference,
@@ -91,10 +92,6 @@ export function supportsLevel(to: RefTarget, level: RefLevel, facts?: RefFacts) 
 
 export const unavailableText = "Work unavailable";
 export const loadingText = "Loading…";
-
-export function refKey(to: Visible) {
-	return JSON.stringify([to.origin.sourceKey, to.kind, to.id]);
-}
 
 export function placeName(to: VisibleRef) {
 	const { place } = to;

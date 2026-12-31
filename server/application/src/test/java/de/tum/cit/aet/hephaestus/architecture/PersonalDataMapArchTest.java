@@ -150,8 +150,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // One time: how far the next redelivery run reads back in the GitHub App's delivery list.
             "github_webhook_redelivery_position",
             "identity_provider",
-            // Paths of the repositories of organizations and groups. The path of a personal repository is never stored.
-            "repository_path",
             "issue_blocking",
             "issue_label",
             "privacy_journal_backup_horizon", // Only dates from the instance backup job.

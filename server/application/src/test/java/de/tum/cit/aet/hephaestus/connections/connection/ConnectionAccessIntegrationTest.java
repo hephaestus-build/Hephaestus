@@ -126,17 +126,6 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.PATCH, CONNECTION + "/collections/{nativeId}", "{\"paused\": true}"),
             new Operation(HttpMethod.DELETE, CONNECTION + "/collections/{nativeId}", "?version=1", null),
             read(WORKSPACE + "/slack/scopes"),
-            read(WORKSPACE + "/slack/channels"),
-            read(WORKSPACE + "/slack/channels/candidates"),
-            read(WORKSPACE + "/slack/channels/opt-outs"),
-            read(WORKSPACE + "/slack/channels/readers-notice"),
-            write(
-                    HttpMethod.POST,
-                    WORKSPACE + "/slack/channels/readers-notice",
-                    "{\"slackChannelIds\": [\"C012345678\"]}"),
-            write(HttpMethod.POST, WORKSPACE + "/slack/channels", "{\"slackChannelId\": \"C012345678\"}"),
-            write(HttpMethod.PATCH, WORKSPACE + "/slack/channels/{slackChannelId}", "{\"consentState\": \"PAUSED\"}"),
-            read(WORKSPACE + "/slack/channels/{slackChannelId}/consent-events"),
             read(CONNECTION + "/channels"),
             read(CONNECTION + "/channels/available"),
             write(HttpMethod.POST, CONNECTION + "/channels", "{\"channels\": [{\"nativeId\": \"C012345678\"}]}"),
@@ -166,9 +155,8 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     "{\"workspaceId\": 1, \"connectionIds\": [1]}"));
 
     /** Reads of the workspace that every member has. */
-    private static final List<Operation> MEMBER = List.of(
-            new Operation(HttpMethod.GET, WORKSPACE + "/repositories", "?connectionId=1", null),
-            read(WORKSPACE + "/sync/progress"));
+    private static final List<Operation> MEMBER =
+            List.of(new Operation(HttpMethod.GET, WORKSPACE + "/repositories", "?connectionId=1", null));
 
     /** Reads of a member that show only what the tool shows to that person. */
     private static final List<Operation> OWN_SIGHT = List.of(
@@ -184,13 +172,12 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             new Operation(HttpMethod.GET, WORKSPACE + "/work/gitlab/memberships", "?person=member.1", null));
 
     /** What the page for a new workspace shows before a person signs in. */
-    private static final List<Operation> ANYONE = List.of(read("/workspaces/providers"));
+    private static final List<Operation> ANYONE = List.of(read("/tools"));
 
     /** The steps that a person takes before their workspace exists, and their own Slack choices. */
     private static final List<Operation> SIGNED_IN = List.of(
             read("/user/slack/preferences"),
             write(HttpMethod.POST, "/workspaces", null),
-            write(HttpMethod.POST, "/workspaces/providers/without-source", null),
             write(HttpMethod.POST, "/workspaces/gitlab/token-validation", null),
             write(HttpMethod.POST, "/workspaces/gitlab/groups", null),
             write(HttpMethod.POST, "/workspaces/gitlab/projects", null),
@@ -285,8 +272,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(rulesOf(SIGNED_IN))
                 .allSatisfy((name, rule) -> assertThat(rule)
                         .isEqualTo(
-                                (name.equals("POST /workspaces")
-                                                || name.equals("POST /workspaces/providers/without-source"))
+                                name.equals("POST /workspaces")
                                         ? "isAuthenticated() and @workspaceSecure.canCreate()"
                                         : "isAuthenticated()"));
         assertThat(rulesOf(PERSONAL))

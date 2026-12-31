@@ -2493,15 +2493,15 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 		asArray(filters.kubernetes, "Kubernetes paths").includes("scripts/kubernetes-memory-drill.ts"),
 		"an eviction-drill change must select its blocking cluster jobs",
 	);
-	// The deletion of a question, and the model request after it. The removal drill proves both on a cluster.
+	// The deletion of a question, and the runs that it stops. The removal drill proves both on a cluster.
 	const clusterPaths = asArray(filters.kubernetes, "Kubernetes paths").map((entry) =>
 		asString(entry, "path"),
 	);
 	const sources = await posixGlob("server/application/src/main/**/*.java");
 	for (const name of [
-		"mentor/conversation/ConversationDeletions.java",
-		"agentruns/run/AgentRuns.java",
-		"agentruns/run/AgentRunRepository.java",
+		"mentoring/runtime/MentorOperations.java",
+		"ai/run/AgentRuns.java",
+		"ai/run/AgentRunRepository.java",
 	]) {
 		const source = sources.find((file) => file.endsWith(`/${name}`));
 		assert.ok(source !== undefined, name);

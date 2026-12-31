@@ -11,6 +11,8 @@ import type {
 
 /**
  * Compare two readable revisions of the same Outline document
+ *
+ * Answers 502 if Outline did not answer.
  */
 export const getOutlineComparison = <ThrowOnError extends boolean = false>(
 	options: Options<GetOutlineComparisonData, ThrowOnError>,

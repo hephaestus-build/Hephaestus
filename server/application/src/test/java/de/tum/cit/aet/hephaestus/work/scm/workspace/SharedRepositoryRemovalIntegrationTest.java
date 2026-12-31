@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.adapter.ActivityRepositoryWithdrawal;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -230,7 +231,8 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     }
 
     private long importWithEvidence(long workspaceId, long connectionId, long repositoryId) {
-        return Objects.requireNonNull(jdbc.queryForObject("""
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject("""
             WITH root AS (
                 INSERT INTO item(workspace_id,source_tool,kind,source_id)
                 VALUES (?,'GITHUB','scm.repository',?) RETURNING workspace_id,id,source_id

@@ -19,7 +19,7 @@ import type {
 	ReviewCalls,
 	ReviewTrace,
 	WorkspacePasskeyPolicy,
-	WorkspaceProviders,
+	InstanceTools,
 	WorkspaceSetup,
 	WorkCounts,
 	WorkDurations,
@@ -109,9 +109,6 @@ export const handlers = [
 			groups: [],
 		} satisfies Wire<WorkDurations>),
 	),
-	http.get("*/workspaces/:workspaceSlug/sync/progress", () =>
-		HttpResponse.json({ syncing: false }),
-	),
 	http.get("*/user/passkeys", () =>
 		HttpResponse.json({
 			assuranceEnforced: true,
@@ -179,9 +176,7 @@ export const handlers = [
 			totalPages: 0,
 		} satisfies OffsetPageDtoFeedbackItem),
 	),
-	http.get("*/workspaces/providers", () =>
-		HttpResponse.json({ available: [] } satisfies WorkspaceProviders),
-	),
+	http.get("*/api/tools", () => HttpResponse.json({ available: [] } satisfies InstanceTools)),
 	http.get("*/contributors", () => HttpResponse.json([] satisfies Contributor[])),
 	// No public repository: the composer asks nothing, and settings shows no product feedback section.
 	http.get("*/product-feedback/sharing", () =>

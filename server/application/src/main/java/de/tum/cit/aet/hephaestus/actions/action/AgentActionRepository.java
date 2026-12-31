@@ -437,6 +437,14 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     Optional<Long> newestSubjectInLane(@Param("workspaceId") long workspaceId, @Param("lane") String laneKey);
 
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM agent_action
+            WHERE workspace_id = :workspaceId AND lane_key = :lane AND state = 'DONE'
+              AND position(:part IN idempotency_key) > 0)
+            """, nativeQuery = true)
+    boolean existsDoneInLane(
+            @Param("workspaceId") long workspaceId, @Param("lane") String laneKey, @Param("part") String keyPart);
+
     /** The lease epoch of one action of a workspace: each claim raises it. */
     @Query(
             value = "SELECT lease_epoch FROM agent_action WHERE workspace_id = :workspaceId AND id = :id",

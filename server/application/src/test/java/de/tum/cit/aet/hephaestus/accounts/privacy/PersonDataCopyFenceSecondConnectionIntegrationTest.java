@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -12,7 +11,6 @@ import java.sql.Types;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -66,9 +64,6 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
     private PersonDataCopyFence copyFence;
 
     @Autowired
-    private EvidenceReceipts receipts;
-
-    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -99,15 +94,14 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
 
     @Test
     void shouldServeALeaseInItsThreadsTransactionWhenAnErasureWaits() throws Exception {
-        // The shape of a result stage: its transaction holds the fence, then the admission policy reads custody. The
+        // The shape of a result stage: its transaction holds the fence, then a check inside it reads under a lease. The
         // erasure waits for that transaction, so the read runs in the transaction itself, and the erasure goes next.
-        assertAskingAgainFinishes((ours, erasureWaits) -> new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> {
+        assertAskingAgainFinishes(
+                (ours, erasureWaits) -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                     ours.add(backend(jdbc));
                     copyFence.holdForCapture();
                     erasureWaits.run();
-                    assertThat(receipts.custody(1L, List.of(UUID.randomUUID()), null))
-                            .isNotNull();
+                    readUnderALease();
                 }));
     }
 
@@ -162,7 +156,7 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
                                             "SELECT cardinality(?::int[])",
                                             Integer.class,
                                             new SqlArrayValue("int", 1, 2)))
-                            .as("Spring's array binding, which the custody reads use, stays allowed")
+                            .as("Spring's array binding, which the reads of copies use, stays allowed")
                             .isEqualTo(2);
                 });
             } finally {
@@ -178,16 +172,21 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
 
     @Test
     void shouldNestALeaseWhenItsThreadHoldsALeaseAndAnErasureWaits() throws Exception {
-        // The shape of a late read whose history read checks custody inside the read's lease.
+        // The shape of a late read whose history read takes its own lease inside the read's lease.
         assertAskingAgainFinishes((ours, erasureWaits) -> {
             try (var lease = copyFence.capture()) {
                 ours.add(backend(lease.jdbc()));
                 erasureWaits.run();
-                assertThat(receipts.custody(1L, List.of(UUID.randomUUID()), null))
-                        .isNotNull();
+                readUnderALease();
                 lease.jdbc().queryForObject("SELECT 1", Integer.class);
             }
         });
+    }
+
+    private void readUnderALease() {
+        try (var lease = copyFence.capture()) {
+            lease.jdbc().queryForObject("SELECT 1", Integer.class);
+        }
     }
 
     @Test

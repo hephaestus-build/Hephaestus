@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionSeries
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityBreakdownDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityContributorKind;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityCountsDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityFacetsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityHighlightsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityLastWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
@@ -40,41 +39,18 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
 public class ActivityPeopleService {
     private final ActivityPeopleQueryRepository queries;
-    private final ActivityScopeResolver scopes;
     private final ScmReferences references;
     private final IntegrationManifestRegistry manifests;
     private final Clock clock;
     private final RepositoryReadAccess access;
     private final WorkspaceTeamSettingsService teamSettings;
     private final WorkspaceAccessService workspaceAccess;
-
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ActivityPeopleDTO people(
-            long workspace, ActivityPeopleRangeParams params, @Nullable String team, Set<String> repositoryKeys) {
-        var source = references.page(workspace);
-        var filters = memberFilters(workspace, source);
-        var scope = selected(filters, team, repositoryKeys);
-        var facets = filters.facets();
-        return aggregate(scope.page(source), scope, params, facets.teams(), facets.repositories());
-    }
-
-    ActivityScope selected(ActivityFilters filters, @Nullable String team, Set<String> repositoryKeys) {
-        if (team == null || filters.teams().stream().noneMatch(entry -> team.equals(ActivityFilters.selector(entry))))
-            return filters.select(team, repositoryKeys);
-        var selected = filters.select(null, repositoryKeys);
-        var ids = filters.descendants(team);
-        var members = ActivityTeamAccess.members(queries, filters.workspaceId(), ids);
-        return narrow(selected, ids, members.actorIds(), filters);
-    }
 
     static ActivityScope narrow(ActivityScope selected, Set<Long> ids, Set<Long> actors, ActivityFilters filters) {
         boolean local = !selected.imports().isEmpty()
@@ -147,7 +123,6 @@ public class ActivityPeopleService {
                                     .map(ScmManifest::publishesStandaloneComments)
                                     .orElse(false)),
                     "source:" + visible.origin().sourceKey(),
-                    row.getPathCount() > 1,
                     new ActivityRepositoryDTO(row.getId(), row.getKey(), visible)));
         }
         return List.copyOf(result);
@@ -155,12 +130,6 @@ public class ActivityPeopleService {
 
     ActivityFilters filters(long workspace) {
         return memberFilters(workspace, references.page(workspace));
-    }
-
-    /** What {@link #people} lists to narrow by, without counting anyone. No period or scope changes it. */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ActivityFacetsDTO facets(long workspace) {
-        return filters(workspace).facets();
     }
 
     ActivityPeopleDTO aggregate(
@@ -232,28 +201,6 @@ public class ActivityPeopleService {
                         lastWork.get(row.getActorId()),
                         List.copyOf(weeks.getOrDefault(row.getActorId(), List.of()))))
                 .toList();
-    }
-
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ActivityPersonDetailDTO person(
-            long workspace,
-            long userId,
-            ActivityPeopleRangeParams params,
-            @Nullable String team,
-            Set<String> repositoryKeys) {
-        var page = references.page(workspace);
-        var filters = memberFilters(workspace, page);
-        var scope = selected(filters, team, repositoryKeys);
-        return person(page, filters, scope, params, userId);
-    }
-
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ActivityPersonDetailDTO ownActivity(
-            long workspace, ActivityPeopleRangeParams params, @Nullable String team, Set<String> repositoryKeys) {
-        var page = references.page(workspace);
-        var filters = memberFilters(workspace, page);
-        var scope = selected(filters, team, repositoryKeys);
-        return person(page, filters, scope, params, scopes.ownActor(scope));
     }
 
     ActivityPersonDetailDTO person(

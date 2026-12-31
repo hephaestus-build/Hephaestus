@@ -30,10 +30,6 @@ class StoredRefusalDatabaseTest {
 
     private static final String REVIEW = "00000000-0000-0000-0000-000000978011";
     private static final String RESULT = "00000000-0000-0000-0000-000000978021";
-    private static final String CONVERSATION = "00000000-0000-0000-0000-000000978051";
-    private static final String TURN = "00000000-0000-0000-0000-000000978053";
-    private static final String RUN = "00000000-0000-0000-0000-000000978058";
-
     private static final String MONITORED_REPOSITORY = """
             INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
             VALUES(978120,978001,'GITHUB','978120','DISCONNECTED','https://github.com','https://github.com',978120,'{"mode":"GITHUB_APP"}');
@@ -59,20 +55,6 @@ class StoredRefusalDatabaseTest {
                 'proof-action','work:v1:proof-action','UNCERTAIN',1,3,now(),'WRITE_UNCONFIRMED',now(),now(),now(),now(), 'PRESENT', 'UNKNOWN');
             """;
 
-    private static final String FROZEN_ROUTE = """
-            INSERT INTO captured_work(id,workspace_id,kind,source_key,created_at)
-            VALUES(978160,978001,'design.board',gen_random_uuid(),now());
-            INSERT INTO mentor_request(id,kind,event_id,review_id,workspace_id,version,state,opened_at,
-                deadline,board_id)
-            VALUES('00000000-0000-0000-0000-000000978160','REVIEW',gen_random_uuid(),'%s',978001,1,'OPEN',now(),
-                now(),978160);
-            INSERT INTO mentor_attempt(id,request_id,request_version,work_class,state,claims,lease_epoch,
-                due_at,deadline,created_at,board_id,workspace_id,route_workspace_id,
-                route_model_catalog,route_model_id,route_connection_id)
-            VALUES('00000000-0000-0000-0000-000000978161','00000000-0000-0000-0000-000000978160',1,'BACKGROUND',
-                'QUEUED',0,0,now(),now(),now(),978160,978001,978001,'INSTANCE',1,1);
-            """.formatted(REVIEW);
-
     private static final String GITLAB_REVIEW = """
             INSERT INTO identity_provider(id,type,server_url) VALUES(978170,'GITLAB','https://gitlab-978170.test');
             INSERT INTO "user"(id,native_id,provider_id,login,avatar_url,html_url,type)
@@ -90,65 +72,13 @@ class StoredRefusalDatabaseTest {
 
     private static final List<Refusal> REFUSALS = List.of(
             new Refusal(
-                    "a finished turn whose run still holds its lease",
-                    "",
-                    "UPDATE conversation_turn SET status='DONE' WHERE id='" + TURN + "'",
-                    "needs a run that agrees"),
-            new Refusal(
-                    "a completed run of a turn that stopped",
-                    "UPDATE conversation_turn SET status='STOPPED' WHERE id='" + TURN + "'",
-                    "UPDATE agent_run SET state='ENDED',leased_until=NULL,stop_reason='COMPLETED',ended_at=now() WHERE id='"
-                            + RUN + "'",
-                    "a turn that did not complete cannot have a completed run"),
-            new Refusal(
-                    "a system turn on the run of a person's turn",
-                    "",
-                    "UPDATE conversation_turn SET surface='SYSTEM' WHERE id='" + TURN + "'",
-                    "a conversation turn needs its conversation run kind"),
-            new Refusal(
-                    "a running review job whose run still waits",
-                    """
-                    INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state)
-                    VALUES('00000000-0000-0000-0000-000000978181',978001,'REVIEW','BATCH','review:refusal','QUEUED')""",
-                    """
-                    INSERT INTO review_job(id,review_id,workspace_id,status,input,config_snapshot,trace_id,submitted_at,
-                        started_at,run_id)
-                    VALUES(gen_random_uuid(),'%s',978001,'RUNNING','{}','{}',repeat('f',32),now(),now(),
-                        '00000000-0000-0000-0000-000000978181')""".formatted(REVIEW),
-                    "needs a run that agrees"),
-            new Refusal(
-                    "a conversation entry of another account than its conversation",
-                    "",
-                    """
-                    INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,seq,kind,surface,text,
-                        created_at)
-                    VALUES(gen_random_uuid(),978001,'%s',978007,2,'ANSWER','APP','Foreign.',now())""".formatted(CONVERSATION),
-                    "sfk_conversation_entry_conversation"),
-            new Refusal(
-                    "a second question on one conversation turn",
-                    question(2),
-                    question(3),
-                    "ux_conversation_turn_stimulus"),
-            new Refusal(
-                    "a conversation turn of another account than its conversation",
-                    """
-                    INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,stop_reason,ended_at)
-                    VALUES('00000000-0000-0000-0000-000000978182',978001,'TURN','INTERACTIVE','conversation:%s','ENDED',
-                        'COMPLETED',now())""".formatted(CONVERSATION),
-                    """
-                    INSERT INTO conversation_turn(id,workspace_id,conversation_id,account_id,request_id,status,surface,
-                        run_id,created_at)
-                    VALUES(gen_random_uuid(),978001,'%s',978007,'foreign','DONE','APP',
-                        '00000000-0000-0000-0000-000000978182',now())""".formatted(CONVERSATION),
-                    "sfk_conversation_turn_conversation"),
-            new Refusal(
                     "a second prune boundary of the privacy journal",
                     "",
                     "INSERT INTO privacy_journal_prune_floor(id,pruned_before) VALUES(2,now())",
                     "ck_privacy_journal_prune_floor_singleton"),
             new Refusal(
                     "an assignment to a different pull request in the same workspace",
-                    "INSERT INTO item(id,workspace_id,kind,source_id) VALUES(978110,978001,'scm.pull_request',4210)",
+                    "INSERT INTO item(id,workspace_id,kind,source_tool,source_id) VALUES(978110,978001,'scm.pull_request','GITHUB',4210)",
                     """
                     INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version)
                     VALUES('%s',978001,978004,978110,'scm.pull_request','v1')""".formatted(REVIEW),
@@ -208,11 +138,6 @@ class StoredRefusalDatabaseTest {
                     INSERT INTO repository_to_monitor(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
                     VALUES(978122,978001,978120,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/repo',978122)""",
                     "uk_monitor_path"),
-            new Refusal(
-                    "a frozen model route that names no catalog",
-                    FROZEN_ROUTE,
-                    "UPDATE mentor_attempt SET route_model_catalog=NULL WHERE id='00000000-0000-0000-0000-000000978161'",
-                    "ck_mentor_attempt_route_model_catalog_set"),
             new Refusal(
                     "a failure time without its failure",
                     LEDGER_CALL,
@@ -430,13 +355,6 @@ class StoredRefusalDatabaseTest {
             INSERT INTO llm_call_permit(id,pool_id,worker_id,band,workspace_id,source_id,attempt,state,acquired_at,
                 renewed_at,requests,tokens)
             VALUES(gen_random_uuid(),978130,'worker','%s',%s,gen_random_uuid(),0,'WAITING',now(),now(),0,0)""".formatted(band, workspace);
-    }
-
-    private static String question(int seq) {
-        return """
-            INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,seq,kind,surface,text,turn_id,
-                created_at)
-            VALUES(gen_random_uuid(),978001,'%s',978003,%d,'USER','APP','Why?','%s',now())""".formatted(CONVERSATION, seq, TURN);
     }
 
     private static String instanceEmail(String key) {

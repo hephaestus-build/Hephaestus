@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { openWorkOf, openWorkQuery } from "./open-work";
+import { openWorkOf, openWorkOfTypes, openWorkQuery } from "./open-work";
 
 const TYPE = {
 	key: "gitlab.merge_request",
 	label: "Merge requests",
+	noun: { one: "merge request", many: "merge requests" },
 	provider: "GITLAB",
 	kind: "scm.pull_request",
 	// The tool's order and the tool's words.
@@ -15,24 +16,22 @@ const TYPE = {
 		{ code: "merged", label: "Merged", open: false },
 	],
 };
-const group = (status: string, count: number | undefined, oldest?: string) => ({
-	by: { status },
+const held = (status: string, count: number, oldest?: string) => ({
+	status,
 	count,
 	oldest: oldest === undefined ? undefined : new Date(oldest),
-	latest: [],
 	query: `status=${status}&type=gitlab.merge_request`,
 });
 
 describe("openWorkQuery", () => {
-	it("asks for every open status of the type, by status", () => {
+	it("names every open status of the type", () => {
 		expect(openWorkQuery(TYPE)).toStrictEqual({
 			type: ["gitlab.merge_request"],
 			status: ["review", "failed", "draft"],
-			by: ["status"],
 		});
 	});
 
-	it("does not ask for a status that the count does not take", () => {
+	it("leaves out a status that the list does not take", () => {
 		expect(
 			openWorkQuery({
 				key: "gitlab.merge_request",
@@ -44,7 +43,7 @@ describe("openWorkQuery", () => {
 		).toStrictEqual(["review"]);
 	});
 
-	it("has no question for a type without an open status", () => {
+	it("has no list for a type without an open status", () => {
 		expect(
 			openWorkQuery({
 				key: "outline.document",
@@ -56,19 +55,23 @@ describe("openWorkQuery", () => {
 });
 
 describe("openWorkOf", () => {
-	it("takes the total and its query from the server and never adds the lanes up", () => {
+	it("takes the total from the server, never adds the lanes up, and lists every open status", () => {
 		const open = openWorkOf(TYPE, {
-			total: { count: 40, query: "all" },
-			groups: [group("review", 3, "2026-12-01T08:00:00Z"), group("draft", 5)],
+			total: 40,
+			statuses: [held("review", 3, "2026-12-01T08:00:00Z"), held("draft", 5)],
 		});
 
-		expect(open).toMatchObject({ total: 40, query: "all", title: "Merge requests" });
+		expect(open).toMatchObject({
+			total: 40,
+			query: "type=gitlab.merge_request&status=review&status=failed&status=draft",
+			title: "Merge requests",
+		});
 	});
 
 	it("puts the lanes in the tool's order with the tool's words, whatever order the server counts them in", () => {
 		const open = openWorkOf(TYPE, {
-			total: { count: 9, query: "all" },
-			groups: [group("draft", 5), group("failed", 1), group("review", 3, "2026-12-01T08:00:00Z")],
+			total: 9,
+			statuses: [held("draft", 5), held("failed", 1), held("review", 3, "2026-12-01T08:00:00Z")],
 		});
 
 		expect(
@@ -104,16 +107,45 @@ describe("openWorkOf", () => {
 		]);
 	});
 
-	it("has no lane for a status without a number, and none for a status that is not open", () => {
+	it("has no lane for a status that the server leaves out, and none for a status that is not open", () => {
 		const open = openWorkOf(TYPE, {
-			total: { count: 2, query: "all" },
-			groups: [group("review", undefined), group("merged", 7), group("draft", 2)],
+			total: 2,
+			statuses: [held("merged", 7), held("draft", 2)],
 		});
 
 		expect(open?.lanes.map(({ key }) => key)).toStrictEqual(["draft"]);
 	});
 
 	it("has no entry, and no zero, for a type without a total", () => {
-		expect(openWorkOf(TYPE, { total: undefined, groups: [group("review", 3)] })).toBeUndefined();
+		expect(openWorkOf(TYPE, { total: undefined, statuses: [held("review", 3)] })).toBeUndefined();
+	});
+});
+
+describe("openWorkOfTypes", () => {
+	it("finds each type in the answer for its tool, and leaves out a type that the answer does not name", () => {
+		const day = new Date("2026-12-31T00:00:00Z");
+		const counts = {
+			asOf: day,
+			from: day,
+			to: day,
+			tools: [
+				{
+					tool: "GITLAB" as const,
+					complete: true,
+					counts: [],
+					open: [
+						{ type: "gitlab.issue", total: 8, statuses: [] },
+						{ type: TYPE.key, total: 3, statuses: [held("review", 3)] },
+					],
+				},
+			],
+			query: "",
+			items: { content: [] },
+		};
+		const types = [{ ...TYPE, key: "github.pull_request" }, TYPE];
+		expect(openWorkOfTypes(types, counts).map(({ key, total }) => [key, total])).toStrictEqual([
+			[TYPE.key, 3],
+		]);
+		expect(openWorkOfTypes(types, undefined)).toStrictEqual([]);
 	});
 });

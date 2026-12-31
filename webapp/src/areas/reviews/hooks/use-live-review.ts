@@ -14,6 +14,7 @@ import {
 	type RunFeed,
 } from "@/areas/reviews/live-review/live-review-data";
 import type { LiveReviewState } from "@/areas/reviews/live-review/LiveReview";
+import { problemKeepsLastRead } from "@/lib/problem-detail";
 import { useRunJournals } from "./use-run-journal";
 
 export interface LiveReviewAddress {
@@ -110,6 +111,16 @@ export function useLiveReview({ workspaceSlug, reviewId, own, run }: LiveReviewA
 		}
 	}
 
+	// The history expired, was deleted, or is refused. Then the page also drops what it read before.
+	const unavailable = shown.map((_, index) => {
+		const availability = pages[index]?.data?.availability;
+		return (
+			(availability !== undefined && availability !== "available") ||
+			[journals[index], pages[index]].some(
+				(read) => read?.isError === true && !problemKeepsLastRead(read.error),
+			)
+		);
+	});
 	const feeds = shown.map((summary, index): RunFeed => {
 		const definition = definitions[index]?.data;
 		const graph = own
@@ -117,28 +128,58 @@ export function useLiveReview({ workspaceSlug, reviewId, own, run }: LiveReviewA
 			: workflowGraph.safeParse(definition?.graph).data;
 		return {
 			summary,
-			events: journals[index]?.data ?? [],
+			events: unavailable[index] === true ? [] : (journals[index]?.data ?? []),
 			graph,
 			version: definition?.versions.find((item) => item.id === summary.version)?.version,
 		};
 	});
 
-	const failed = journals.find((journal) => journal.isError) ?? pages.find((page) => page.isError);
+	const failed = [...journals, ...pages].find(
+		(read) => read.isError && problemKeepsLastRead(read.error),
+	);
+	// Without the history of its run, a practice without a recorded outcome would read as waiting or
+	// skipped.
+	const unread = new Set(
+		shown.flatMap((row, index) =>
+			unavailable[index] === true ||
+			(journals[index]?.data === undefined &&
+				(journals[index]?.isError === true || pages[index]?.isError === true))
+				? [row.run]
+				: [],
+		),
+	);
 	let state: LiveReviewState = { status: "loading" };
 	let histories: ReturnType<typeof liveReview>["histories"] = new Map();
-	if (query.isError || failed) {
+	if (query.isError) {
 		state = {
 			status: "error",
-			error: query.error ?? failed?.error,
+			error: query.error,
 			pending: query.isFetching,
 			onRetry: () => {
 				void query.refetch();
-				void failed?.refetch();
 			},
 		};
 	} else if (review !== undefined && shown.length > 0) {
 		const built = liveReview({ review, feeds, results, costs: !own });
-		state = { status: "ready", review: built.data };
+		state = {
+			status: "ready",
+			review: {
+				...built.data,
+				checks: built.data.checks.filter(
+					(check) => check.outcome !== undefined || !unread.has(check.run),
+				),
+				runs: built.data.runs.map((item) => (unread.has(item.id) ? { ...item, steps: [] } : item)),
+			},
+			unavailableRuns: unavailable.filter(Boolean).length,
+			runsFailure: failed && {
+				read: unread.size === 0,
+				error: failed.error,
+				pending: failed.isFetching,
+				onRetry: () => {
+					void failed.refetch();
+				},
+			},
+		};
 		({ histories } = built);
 	}
 	return {

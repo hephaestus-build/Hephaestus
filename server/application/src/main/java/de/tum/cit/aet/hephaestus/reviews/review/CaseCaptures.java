@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.ai.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
+import de.tum.cit.aet.hephaestus.reviews.adapter.SuppressedPeople;
 import de.tum.cit.aet.hephaestus.reviews.context.CaseFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Capture;
@@ -38,7 +38,7 @@ class CaseCaptures {
     private final ProductItemQuery items;
     private final ItemDescriptorRegistry descriptors;
     private final ItemEvidenceCapture evidence;
-    private final EvidenceReceipts receipts;
+    private final SuppressedPeople suppressed;
     private final CaseFiles files;
     private final PracticeTrialProperties trials;
     private final Clock clock;
@@ -72,7 +72,7 @@ class CaseCaptures {
                         SandboxLayout.PRACTICE_CONTRACT_VERSION)))) {
             var record = items.source(item).record(pinned, prepared.files());
             var frozen = files.freeze(pinned, record, prepared);
-            if (!copied.copiedJobIds().isEmpty() || receipts.isSuppressed(copied.identities(), admission.jdbc()))
+            if (!copied.copiedJobIds().isEmpty() || suppressed.isSuppressed(copied.identities(), admission.jdbc()))
                 throw CaseFiles.incomplete();
             var deps = new Dependencies(
                     request.practiceIds().getFirst(),
