@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabRepositorySelectionService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectionProjectDTO.GitLabProjectAction;
@@ -138,7 +139,7 @@ public class ConnectionProjectService {
     }
 
     /** As {@link AvailableProjects#page}, without the projects that this connection includes. */
-    public AvailableProjectsDTO available(
+    public CursorPageDTO<AvailableProjectDTO> available(
             long workspaceId,
             long connectionId,
             @Nullable String query,
