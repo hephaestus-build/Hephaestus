@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -21,11 +20,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Reads and changes whether a GitLab workspace follows every project of its group or only the ones it monitors. */
+/** Changes whether a GitLab workspace follows every project of its group or only the ones it monitors. */
 @Service
 @WorkspaceAgnostic("Manages workspace-repository mapping configuration")
 public class GitLabRepositorySelectionService {
@@ -36,7 +34,6 @@ public class GitLabRepositorySelectionService {
 
     private final WorkspaceLookup workspaceLookup;
     private final WorkspaceSyncStates states;
-    private final ActiveConnections sources;
     private final ConnectionLocks locks;
     private final AuditLog audit;
     private final TransactionTemplate transactionTemplate;
@@ -45,28 +42,15 @@ public class GitLabRepositorySelectionService {
             WorkspaceLocks workspaceLocks,
             WorkspaceLookup workspaceLookup,
             WorkspaceSyncStates states,
-            ActiveConnections sources,
             ConnectionLocks locks,
             AuditLog audit,
             TransactionTemplate transactionTemplate) {
         this.workspaceLocks = workspaceLocks;
         this.workspaceLookup = workspaceLookup;
         this.states = states;
-        this.sources = sources;
         this.locks = locks;
         this.audit = audit;
         this.transactionTemplate = transactionTemplate;
-    }
-
-    /** Whether the workspace's GitLab connection follows every project of its group, as stored now. */
-    @Transactional(readOnly = true)
-    public RepositorySelection getGitLabRepositorySelection(WorkspaceContext workspaceContext, long connectionId) {
-        String slug = requireSlug(workspaceContext);
-        Long workspaceId = requireWorkspace(slug).id();
-        var source = sources.findActive(workspaceId, connectionId)
-                .filter(active -> IntegrationKind.GITLAB.equals(active.kind()))
-                .orElseThrow(() -> gitLabNotActive(slug));
-        return storedSelection(workspaceId, source.connectionId());
     }
 
     /** Changes the selection under the same lifecycle lock as Add, Stop, and discovery. */

@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -24,7 +25,7 @@ public record ConnectionRepositoryDTO(
         @NonNull @Schema(description = "Full name, with the owner")
         String name,
 
-        @NonNull GitHubRepositoryReading state,
+        @Nullable GitHubRepositoryReading state,
 
         @Nullable @Schema(description = "One sentence about the state; absent if the state says enough")
         String reason,
@@ -39,21 +40,28 @@ public record ConnectionRepositoryDTO(
                         + " Absent until the older issues and pull requests are imported, and if it has none")
         Instant historySince,
 
-        @NonNull @Schema(description = "IDs of the other active connections of this workspace that read the repository")
+        @Nullable
+        @Schema(description = "IDs of the other active connections of this workspace that read the repository")
         List<Long> alsoReadBy,
 
+        @Nullable
         @Schema(
                 description = "Whether Hephaestus reviews work and writes in the repository through this connection."
-                        + " Of the connections that read it, exactly one does",
-                requiredMode = Schema.RequiredMode.REQUIRED)
-        boolean acting,
+                        + " Of the connections that read it, exactly one does")
+        Boolean acting,
 
-        @NonNull @Schema(description = "What an admin can do with the repository now")
+        @Nullable @Schema(description = "What an admin can do with the repository now")
         List<GitHubRepositoryAction> can,
 
-        @NonNull
+        @Nullable
         @Schema(description = "Send it back to end the repository. It changes when the repository is included again")
         String version) {
+
+    /** Workspace administration alone permits the name and GitHub ID, even before the first import. */
+    ConnectionRepositoryDTO forReader(Set<Long> readable) {
+        if (repositoryId != null && readable.contains(Long.parseLong(repositoryId))) return this;
+        return new ConnectionRepositoryDTO(nativeId, null, name, null, null, null, null, null, null, null, null);
+    }
 
     /**
      * @param imported the repository in Hephaestus, or null before its first import

@@ -5,16 +5,8 @@ import type { ReactNode } from "react";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 
-import {
-	listConnectionSyncJobsQueryKey,
-	listConnectionSyncResourcesQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type {
-	ConnectionSyncStatus,
-	IntegrationCatalogEntry,
-	SyncJob,
-	SyncResourceState,
-} from "@/api/types.gen";
+import { listConnectionSyncJobsQueryKey } from "@/api/@tanstack/react-query.gen";
+import type { ConnectionSyncStatus, IntegrationCatalogEntry, SyncJob } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
@@ -77,9 +69,6 @@ it.each([
 					activeJob: stoppingBackfill,
 				} satisfies Wire<ConnectionSyncStatus>),
 			),
-			http.get("*/workspaces/acme/connections/:connectionId/sync/resources", () =>
-				HttpResponse.json([]),
-			),
 			http.get("*/workspaces/acme/connections/:connectionId/sync/jobs", () =>
 				HttpResponse.json({ content: [], totalPages: 1 }),
 			),
@@ -108,7 +97,6 @@ it.each([
 						}),
 						scope: { one: "project", many: "projects" },
 					},
-					expectedClassKeys: ["issues"],
 				}),
 			{
 				wrapper: ({ children }: { children: ReactNode }) => (
@@ -148,9 +136,6 @@ function installSyncHandlers(requests: string[], replacement: Promise<void>) {
 				backfillSupported: false,
 				freshness: "NEVER",
 			} satisfies Wire<ConnectionSyncStatus>),
-		),
-		http.get("*/workspaces/acme/connections/:connectionId/sync/resources", () =>
-			HttpResponse.json([]),
 		),
 		http.get(
 			"*/workspaces/acme/connections/:connectionId/sync/jobs",
@@ -193,7 +178,6 @@ it("starts replacement connections on the first page without showing the old con
 				nextAction: "SYNC",
 				connectionReads: [],
 				entry: syncEntry(connectionId),
-				expectedClassKeys: ["documents"],
 			}),
 		{
 			initialProps,
@@ -224,28 +208,8 @@ it("starts replacement connections on the first page without showing the old con
 	}
 });
 
-it("keeps the resources and jobs through an outage, and withdraws them for good on a refusal", async () => {
+it("keeps the jobs through an outage, and withdraws them for good on a refusal", async () => {
 	installSyncHandlers([], Promise.resolve());
-	server.use(
-		http.get("*/workspaces/acme/connections/1/sync/resources", () =>
-			HttpResponse.json([
-				{
-					id: 1,
-					externalId: "handbook",
-					reference: exampleWireReference({
-						provider: "OUTLINE",
-						kind: "docs.collection",
-						id: "handbook",
-						title: "Handbook",
-					}),
-					type: "COLLECTION",
-					counts: [],
-					state: "SYNCED",
-					freshness: "FRESH",
-				},
-			] satisfies Wire<SyncResourceState>[]),
-		),
-	);
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	const { result, unmount } = renderHook(
 		() =>
@@ -266,7 +230,6 @@ it("keeps the resources and jobs through an outage, and withdraws them for good 
 					}),
 					scope: { one: "collection", many: "collections" },
 				},
-				expectedClassKeys: ["documents"],
 			}),
 		{
 			wrapper: ({ children }: { children: ReactNode }) => (
@@ -275,40 +238,27 @@ it("keeps the resources and jobs through an outage, and withdraws them for good 
 		},
 	);
 	const shown = () => {
-		const { syncResourcesProps: resources, jobHistoryProps: jobs } = result.current;
-		const states = [resources.state, jobs.state];
+		const { jobHistoryProps: jobs } = result.current;
 		return {
-			rows: [resources.resources.length, jobs.jobs.length],
-			retained: states.map((state) => state.status === "ready"),
-			statuses: states.map((state) => problemStatusOf(retainedReadFailure(state)?.error)),
+			rows: jobs.jobs.length,
+			retained: jobs.state.status === "ready",
+			status: problemStatusOf(retainedReadFailure(jobs.state)?.error),
 		};
 	};
 	const path = { workspaceSlug: "acme", connectionId: 1 };
 	try {
-		await waitFor(() => expect(shown().rows).toStrictEqual([1, 1]));
+		await waitFor(() => expect(shown().rows).toBe(1));
 		for (const { status, rows, kept } of [
 			{ status: 503, rows: 1, kept: true },
 			{ status: 403, rows: 0, kept: false },
 			{ status: 503, rows: 0, kept: false },
 		]) {
 			const fail = () => HttpResponse.json({ status }, { status });
-			server.use(
-				http.get("*/workspaces/acme/connections/1/sync/resources", fail),
-				http.get("*/workspaces/acme/connections/1/sync/jobs", fail),
+			server.use(http.get("*/workspaces/acme/connections/1/sync/jobs", fail));
+			await act(async () =>
+				client.invalidateQueries({ queryKey: listConnectionSyncJobsQueryKey({ path }) }),
 			);
-			await act(async () => {
-				await Promise.all([
-					client.invalidateQueries({ queryKey: listConnectionSyncResourcesQueryKey({ path }) }),
-					client.invalidateQueries({ queryKey: listConnectionSyncJobsQueryKey({ path }) }),
-				]);
-			});
-			await waitFor(() =>
-				expect(shown()).toStrictEqual({
-					rows: [rows, rows],
-					retained: [kept, kept],
-					statuses: [status, status],
-				}),
-			);
+			await waitFor(() => expect(shown()).toStrictEqual({ rows, retained: kept, status }));
 		}
 	} finally {
 		unmount();
@@ -317,9 +267,7 @@ it("keeps the resources and jobs through an outage, and withdraws them for good 
 });
 
 const STATUS = "/connections/7/sync";
-const SYNC_LISTS = ["/connections/7/sync/resources", "/connections/7/sync/jobs"];
-/** A level that lists what the connection reads itself has no list of synced resources. */
-const OWN_LIST = SYNC_LISTS.filter((path) => !path.endsWith("/sync/resources"));
+const SYNC_LISTS = ["/connections/7/sync/jobs"];
 const CATALOG = "/connections/catalog";
 
 /** One workspace with one connection. `reads` holds each read below the workspace, in order. */
@@ -386,7 +334,7 @@ function serveIntegrationPage(kind: "GITLAB" | "SLACK" | "OUTLINE") {
 			}) satisfies Wire<ConnectionSyncStatus>,
 		"/connections/7/sync/jobs": () => ({ content: [], totalPages: 1 }),
 		"/failed-events": () => ({ content: [] }),
-		"/repositories/selection": () => ({ repositorySelection: "ALL" }),
+		"/connections/7/projects": () => ({ newProjects: true, projects: [] }),
 		"/slack/scopes": () => ({ missingScopes: [] }),
 	};
 	server.use(
@@ -435,21 +383,21 @@ it.each([
 	{
 		kind: "GITLAB",
 		usePage: useRepositoryConnection,
-		syncing: [...SYNC_LISTS, "/repositories", "/repositories/stopped"],
+		syncing: [...SYNC_LISTS, "/connections/7/projects"],
 		idle: ["/connections/7"],
 		layout: ["", CATALOG],
 	},
 	{
 		kind: "SLACK",
 		usePage: useSlackIntegration,
-		syncing: [...OWN_LIST, "/connections/7/channels"],
+		syncing: [...SYNC_LISTS, "/connections/7/channels"],
 		idle: ["/slack/scopes", "/connections/7/opt-outs"],
 		layout: [CATALOG],
 	},
 	{
 		kind: "OUTLINE",
 		usePage: useOutlineIntegration,
-		syncing: [...OWN_LIST, "/connections/7/collections"],
+		syncing: [...SYNC_LISTS, "/connections/7/collections"],
 		idle: ["/connections", "/connections/7/token"],
 		layout: [CATALOG],
 	},
@@ -523,7 +471,7 @@ it.each([
 		await later(500);
 
 		expect(new Set(page.reads)).toStrictEqual(
-			new Set([...SYNC_LISTS, "/repositories", "/repositories/stopped", "", CATALOG]),
+			new Set([...SYNC_LISTS, "/connections/7/projects", "", CATALOG]),
 		);
 	},
 );

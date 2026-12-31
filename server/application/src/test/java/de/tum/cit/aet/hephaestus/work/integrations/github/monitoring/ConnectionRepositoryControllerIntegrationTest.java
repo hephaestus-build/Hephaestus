@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -92,8 +93,9 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.results[0].repository.version")
-                .isEqualTo(version);
+                .jsonPath("$.results[0].repository")
+                .isEqualTo(Map.of("nativeId", NATIVE_ID, "name", NAME));
+        assertThat(version(connectionId)).isEqualTo(version);
 
         request(HttpMethod.GET, workspace, connectionId, "/available?q=" + NAME)
                 .expectStatus()
@@ -153,6 +155,7 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
     void shouldLeaveTheChoiceToGitHubForTheAppAndKeepWhatAnotherConnectionReads() {
         long app = connect(workspace, new GitHubAppConfig(810199L, null));
         seed(connectionId);
+        importRepository();
         request(HttpMethod.GET, workspace, connectionId, "/" + NATIVE_ID)
                 .expectStatus()
                 .isOk()
@@ -226,7 +229,7 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
                 .isOk()
                 .expectBody()
                 .jsonPath("$.repositories[0].can")
-                .isEmpty();
+                .doesNotExist();
         include(NATIVE_ID).expectStatus().isEqualTo(HttpStatus.CONFLICT).expectBody(Void.class);
         end(workspace, version(connectionId))
                 .expectStatus()
@@ -304,15 +307,40 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
     private void importRepository() {
         jdbc.update("""
                 INSERT INTO github.repository(provider_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
-                SELECT provider_id,native_id,'work',name_with_owner,'https://example.test/work',true,false,false,'PRIVATE'
+                SELECT provider_id,native_id,'work',name_with_owner,'https://example.test/work',false,false,false,'PUBLIC'
                 FROM github.connected_repository WHERE workspace_id=?
                 """, workspace.getId());
+        jdbc.update(
+                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
+                workspace.getId());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldShowOnlyNameAndNativeIdWhenTheAdminCannotReadTheRepository() {
+        seed(connectionId);
+        importRepository();
+        importIssue(1, "2023-04-05T06:07:08Z", null);
+        jdbc.update("UPDATE github.repository SET is_private=true, visibility='PRIVATE' WHERE name_with_owner=?", NAME);
+        request(HttpMethod.GET, workspace, connectionId, "")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.repositories[0]")
+                .isEqualTo(Map.of("nativeId", NATIVE_ID, "name", NAME));
+        request(HttpMethod.GET, workspace, connectionId, "/" + NATIVE_ID)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
     }
 
     @Test
     @WithAdminUser
     void shouldNameTheStateAndAFailureWithoutTheStoredError() {
-        var monitor = seed(connectionId);
+        seed(connectionId);
+        importRepository();
+        var monitor = monitors.findByWorkspaceId(workspace.getId()).getFirst();
         request(HttpMethod.GET, workspace, connectionId, "")
                 .expectStatus()
                 .isOk()
@@ -334,8 +362,9 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
     @Test
     @WithAdminUser
     void shouldSayHowFarBackTheWorkGoesOnceTheOlderWorkIsImported() {
-        var monitor = seed(connectionId);
+        seed(connectionId);
         importRepository();
+        var monitor = monitors.findByWorkspaceId(workspace.getId()).getFirst();
         expectHistorySince(null);
         importIssue(1, "2023-04-05T06:07:08Z", null);
         importIssue(2, "2022-01-02T03:04:05Z", "2024-01-01T00:00:00Z");

@@ -54,7 +54,6 @@ function serve(readEntry: () => Wire<IntegrationCatalogEntry>) {
 			// The list names ended connections too.
 			HttpResponse.json(connectionsOf([readEntry()])),
 		),
-		http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
 			HttpResponse.json([readEntry()]),
 		),

@@ -196,14 +196,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/repositories",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/slack/me/personal-context",
 		"access": "internal"
 	},
@@ -1164,18 +1156,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/repositories",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/repositories/selection",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/repositories/stopped",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/setup",
 		"access": "internal"
 	},
@@ -1377,10 +1357,6 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/practices/{practiceSlug}/state",
-		"access": "internal"
-	},
-	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/repositories/selection",
 		"access": "internal"
 	},
 	{
@@ -1917,10 +1893,6 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/product-feedback",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/repositories",
 		"access": "internal"
 	},
 	{

@@ -227,7 +227,15 @@ interface ScmIdentity {
 	scmLogin: string;
 }
 
-async function resolveScmIdentity(config: Config): Promise<ScmIdentity> {
+/** The project or repository that the setup includes, as the provider names it. */
+interface TargetRepository {
+	nativeId: string;
+	path: string;
+}
+
+async function resolveScmIdentity(
+	config: Config,
+): Promise<ScmIdentity & { target: TargetRepository | undefined }> {
 	const scmOrigin = config.provider === "github" ? "https://github.com" : config.serverUrl;
 	const scmHeaders: Record<string, string> =
 		config.provider === "github"
@@ -250,6 +258,7 @@ async function resolveScmIdentity(config: Config): Promise<ScmIdentity> {
 	if (!/^[A-Za-z0-9._-]+$/u.test(scmLogin)) {
 		throw new Error("the SCM returned an unsupported login");
 	}
+	let target: TargetRepository | undefined;
 	if (config.repository !== undefined) {
 		const repository = object(
 			await jsonRequest(
@@ -269,8 +278,9 @@ async function resolveScmIdentity(config: Config): Promise<ScmIdentity> {
 		if (resolved.toLowerCase() !== config.repository.toLowerCase()) {
 			throw new Error("the SCM resolved a different target repository");
 		}
+		target = { nativeId: String(idField(repository, "target repository")), path: resolved };
 	}
-	return { scmOrigin, scmId, scmLogin };
+	return { scmOrigin, scmId, scmLogin, target };
 }
 
 interface IdentitySeedDatabase {
@@ -520,13 +530,10 @@ export async function definePractices(
 	}
 }
 
-export async function replaceScmToken(
+async function activeConnection(
 	api: Api,
-	config: Pick<Config, "pat" | "provider" | "workspaceSlug">,
-): Promise<void> {
-	if (config.provider === "github") {
-		return;
-	}
+	config: Pick<Config, "provider" | "workspaceSlug">,
+): Promise<string> {
 	const path = `/workspaces/${config.workspaceSlug}/connections`;
 	const connection = array(await api("GET", path), "connections").find(
 		(entry) => entry.kind === config.provider.toUpperCase() && entry.state === "ACTIVE",
@@ -534,7 +541,42 @@ export async function replaceScmToken(
 	if (!connection) {
 		throw new Error(`the workspace has no active ${config.provider} connection`);
 	}
-	await api("PUT", `${path}/${idField(connection, "connection")}/token`, { token: config.pat });
+	return `${path}/${idField(connection, "connection")}`;
+}
+
+export async function replaceScmToken(
+	api: Api,
+	config: Pick<Config, "pat" | "provider" | "workspaceSlug">,
+): Promise<void> {
+	if (config.provider === "github") {
+		return;
+	}
+	await api("PUT", `${await activeConnection(api, config)}/token`, { token: config.pat });
+}
+
+/** Includes the target in the connection. A paused project is included again. */
+export async function includeTarget(
+	api: Api,
+	config: Pick<Config, "provider" | "workspaceSlug">,
+	target: TargetRepository,
+): Promise<void> {
+	const connection = await activeConnection(api, config);
+	const places = config.provider === "github" ? "repositories" : "projects";
+	const list = object(await api("GET", `${connection}/${places}`), places);
+	const included = array(list[places], places).some(
+		(place) => place.nativeId === target.nativeId && place.state !== "paused",
+	);
+	if (included) {
+		return;
+	}
+	if (config.provider === "github") {
+		throw new Error("Allow the repository in the GitHub App installation and wait for sync.");
+	}
+	const answer = object(await api("POST", `${connection}/${places}`, { projects: [target] }), places);
+	const refusal = array(answer.results, places)[0]?.refusal;
+	if (typeof refusal === "string") {
+		throw new Error(`Hephaestus did not include the target project: ${refusal}`);
+	}
 }
 
 async function selectPullRequest(
@@ -622,17 +664,8 @@ async function main(): Promise<void> {
 		await ensureProviderBudget(api, config.workspaceSlug);
 		await assignModels(api, config, modelId);
 		await definePractices(api, config);
-		if (config.repository !== undefined) {
-			const monitored = await api("GET", `/workspaces/${config.workspaceSlug}/repositories`);
-			if (!Array.isArray(monitored) || !monitored.includes(config.repository)) {
-				if (config.provider === "github") {
-					throw new Error("Allow the repository in the GitHub App installation and wait for sync.");
-				}
-				await api(
-					"POST",
-					`/workspaces/${config.workspaceSlug}/repositories?nameWithOwner=${encodeURIComponent(config.repository)}`,
-				);
-			}
+		if (scm.target !== undefined) {
+			await includeTarget(api, config, scm.target);
 		}
 		const selectedPullRequestId = await selectPullRequest(database, config, workspaceId);
 		console.log(

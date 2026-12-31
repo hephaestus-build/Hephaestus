@@ -24,6 +24,8 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -188,30 +190,31 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldReadARepositoryThatAnAdminAddsBeforeAndAfterTheReconnect() {
         gitHub.repository("acme/first", 9_811L, "Synthetic issue before the disconnect");
         gitHub.repository("acme/second", 9_821L, "Synthetic issue after the reconnect");
-        add("acme/first");
+        add("acme/first", 9_811L);
         syncAdded("acme/first", 9_811L, "Synthetic issue before the disconnect");
 
         disconnect();
         reconnect("ghp_second").expectStatus().isOk().expectBody(Void.class);
-        add("acme/second");
+        add("acme/second", 9_821L);
 
         syncAdded("acme/second", 9_821L, "Synthetic issue after the reconnect");
     }
 
-    private void add(String repository) {
+    private void add(String repository, long nativeId) {
         assertThat(repositories.findByNameWithOwner(repository)).isEmpty();
         webTestClient
                 .post()
-                .uri(
-                        "/workspaces/{slug}/repositories?nameWithOwner={repository}&connectionId={connectionId}",
-                        workspace.getWorkspaceSlug(),
-                        repository,
-                        connectionId)
+                .uri("/workspaces/{slug}/connections/{id}/repositories", workspace.getWorkspaceSlug(), connectionId)
                 .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of(
+                        "repositories", List.of(Map.of("nativeId", Long.toString(nativeId), "name", repository))))
                 .exchange()
                 .expectStatus()
-                .isCreated()
-                .expectBody(Void.class);
+                .isOk()
+                .expectBody()
+                .jsonPath("$.results[0].repository.name")
+                .isEqualTo(repository);
     }
 
     /** The add starts no sync in a test, so this runs the one that it starts on a server. */

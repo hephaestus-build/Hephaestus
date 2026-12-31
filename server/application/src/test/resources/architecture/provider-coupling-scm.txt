@@ -26,7 +26,6 @@ de/tum/cit/aet/hephaestus/work/scm/workspace/ManualRepositoryMonitorService.java
 de/tum/cit/aet/hephaestus/work/scm/workspace/ManualRepositoryMonitorService.java GITLAB | GitHub and GitLab add a repository in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/RepositoryManagementNotAllowedException.java GITHUB | The message explains that a GitHub App installation manages the repositories.
 de/tum/cit/aet/hephaestus/work/scm/workspace/RepositoryOriginNotSupportedException.java GITHUB | The message explains that a repository can be confirmed by hand only on github.com.
-de/tum/cit/aet/hephaestus/work/scm/workspace/ScmWorkspaceController.java GITLAB | The controller has routes for the project selection that only GitLab offers.
 de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITHUB | GitHub and GitLab monitor repositories in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITLAB | GitHub and GitLab monitor repositories in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/RepositoryRemovalRecoveryAdapter.java GITLAB | Only the removal of a GitLab project stores a stop that a retry reads.

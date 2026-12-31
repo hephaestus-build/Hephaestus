@@ -408,9 +408,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     W + "/practices/{practiceSlug}/guidance",
                     "PracticeGuidanceDTO: the practice definition's authored guide."),
-            Map.entry(W + "/repositories", "Repository names."),
-            Map.entry(W + "/repositories/selection", "The connection's repository selection."),
-            Map.entry(W + "/repositories/stopped", "Stopped projects and their removal receipts."),
             Map.entry(W + "/setup", "WorkspaceSetupDTO: setup status and readiness by source."),
             Map.entry(W + "/scoped-test/echo", "A test controller (testconfig) that echoes the workspace scope."),
             Map.entry(W + "/support-resources", "SupportResourcesDTO: operator or workspace help text."),

@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.ToLongFunction;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -65,35 +64,19 @@ public class GitLabStoppedProjectService {
 
     @Transactional
     public void removeStoppedProject(long workspaceId, long connectionId, long nativeId, UUID stopReceipt) {
-        remove(workspaceId, connectionId, "nativeId", nativeId, KeptProject::nativeId, stopReceipt);
-    }
-
-    /** As {@link #removeStoppedProject}, for the address that names the item. It goes with that address. */
-    @Transactional
-    public void removeStoppedProjectOfItem(long workspaceId, long connectionId, long itemId, UUID stopReceipt) {
-        remove(workspaceId, connectionId, "itemId", itemId, KeptProject::itemId, stopReceipt);
-    }
-
-    private void remove(
-            long workspaceId,
-            long connectionId,
-            String idName,
-            long id,
-            ToLongFunction<KeptProject> idOf,
-            UUID stopReceipt) {
         // Taking the lock first: Stop rotates and Add clears the receipt while they hold it.
         var current = locks.holdActive(workspaceId, IntegrationKind.GITLAB, connectionId)
                 .flatMap(held -> stops.find(workspaceId, connectionId));
         if (journal.confirmIfRecorded(
                 stopReceipt,
                 PrivacyJournalKind.REPOSITORY_REMOVED,
-                Map.of("workspaceId", workspaceId, idName, id, "connectionId", connectionId))) {
+                Map.of("workspaceId", workspaceId, "nativeId", nativeId, "connectionId", connectionId))) {
             return;
         }
         StoppedProjects stopped = current.orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.CONFLICT, "This GitLab connection is unavailable. Choose an active GitLab connection."));
         KeptProject project = stoppedProjects(workspaceId, stopped).stream()
-                .filter(candidate -> idOf.applyAsLong(candidate) == id)
+                .filter(candidate -> candidate.nativeId() == nativeId)
                 .findFirst()
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "This workspace keeps no work from a stopped project with this ID."));

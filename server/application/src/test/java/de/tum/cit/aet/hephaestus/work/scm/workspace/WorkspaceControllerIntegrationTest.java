@@ -9,16 +9,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
-import de.tum.cit.aet.hephaestus.connections.connection.TokenConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
@@ -28,9 +25,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.ConnectionProjectController;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
@@ -62,10 +57,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -90,9 +83,6 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
-    private ConnectedRepositoryRepository connectedRepositories;
-
-    @Autowired
     private ConnectedProjectRepository connectedProjects;
 
     @Autowired
@@ -100,12 +90,6 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private ConnectionRepository connectionRepository;
-
-    @Autowired
-    private BeanFactory beans;
-
-    @Autowired
-    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private ProjectRepository projects;
@@ -393,151 +377,6 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @WithAdminUser
-    void repositoryListingAndDeletionAreScopedByWorkspaceSlug() {
-        User ownerAlpha = persistUser("alpha-owner");
-        User ownerBeta = persistUser("beta-owner");
-
-        Workspace workspaceAlpha = createWorkspace("alpha-space", "Alpha", "alpha", AccountType.ORG, ownerAlpha);
-        Workspace workspaceBeta = createWorkspace("beta-space", "Beta", "beta", AccountType.ORG, ownerBeta);
-
-        ensureAdminMembership(workspaceAlpha);
-        ensureAdminMembership(workspaceBeta);
-        TokenConnections.connect(beans, workspaceAlpha.getId(), new GitHubPatConfig(null), "alpha", "test-token");
-        TokenConnections.connect(beans, workspaceBeta.getId(), new GitHubPatConfig(null), "beta", "test-token");
-
-        var repository = connectedRepositories.save(ConnectedRepositoryFixtures.connectedRepository(
-                workspaceAlpha.getId(),
-                WorkspaceTestFixtures.sourceId(workspaceAlpha.getId()),
-                "acme/unsynced-repo",
-                12345L));
-
-        for (String invalid : List.of("", "?connectionId=wrong", "?connectionId=9223372036854775808")) {
-            webTestClient
-                    .get()
-                    .uri("/workspaces/{workspaceSlug}/repositories" + invalid, workspaceAlpha.getWorkspaceSlug())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isBadRequest()
-                    .expectBody(Void.class);
-        }
-        webTestClient
-                .get()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories?connectionId={connectionId}",
-                        workspaceAlpha.getWorkspaceSlug(),
-                        WorkspaceTestFixtures.sourceId(workspaceBeta.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.length()")
-                .isEqualTo(0);
-
-        for (var method : List.of(HttpMethod.POST, HttpMethod.DELETE)) {
-            webTestClient
-                    .method(method)
-                    .uri(
-                            "/workspaces/{slug}/repositories?nameWithOwner={path}&connectionId={id}",
-                            workspaceAlpha.getWorkspaceSlug(),
-                            repository.getNameWithOwner(),
-                            WorkspaceTestFixtures.sourceId(workspaceBeta.getId()))
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isEqualTo(HttpStatus.CONFLICT)
-                    .expectBody(Void.class);
-        }
-        String[] alphaRepositories = webTestClient
-                .get()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories?connectionId={connectionId}",
-                        workspaceAlpha.getWorkspaceSlug(),
-                        WorkspaceTestFixtures.sourceId(workspaceAlpha.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(String[].class)
-                .returnResult()
-                .getResponseBody();
-        assertThat(alphaRepositories).isNotNull();
-        assertThat(alphaRepositories).containsExactly("acme/unsynced-repo");
-        User member = persistUser("repository-list-member");
-        ensureMembership(workspaceAlpha, member, Membership.WorkspaceRole.MEMBER);
-        webTestClient
-                .get()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories?connectionId={connectionId}",
-                        workspaceAlpha.getWorkspaceSlug(),
-                        WorkspaceTestFixtures.sourceId(workspaceAlpha.getId()))
-                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(member)))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.length()")
-                .isEqualTo(0);
-
-        String[] betaRepositories = webTestClient
-                .get()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories?connectionId={connectionId}",
-                        workspaceBeta.getWorkspaceSlug(),
-                        WorkspaceTestFixtures.sourceId(workspaceBeta.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(String[].class)
-                .returnResult()
-                .getResponseBody();
-        assertThat(betaRepositories).isNotNull();
-        assertThat(betaRepositories).isEmpty();
-
-        webTestClient
-                .delete()
-                .uri(
-                        "/workspaces/{slug}/repositories?nameWithOwner={path}&connectionId={id}",
-                        workspaceBeta.getWorkspaceSlug(),
-                        "acme/unsynced-repo",
-                        WorkspaceTestFixtures.sourceId(workspaceBeta.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-
-        webTestClient
-                .delete()
-                .uri(
-                        "/workspaces/{slug}/repositories?nameWithOwner={path}&connectionId={id}",
-                        workspaceAlpha.getWorkspaceSlug(),
-                        "acme/unsynced-repo",
-                        WorkspaceTestFixtures.sourceId(workspaceAlpha.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isNoContent()
-                .expectBody(Void.class);
-
-        assertThat(connectedRepositories.findById(repository.getId())).isEmpty();
-
-        assertThat(connectedRepositories.findByWorkspaceId(workspaceAlpha.getId()))
-                .isEmpty();
-    }
-
-    private void seedGitHubAppConnection(Workspace workspace) {
-        Connection connection =
-                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
-        connection.setDisplayName("app-token");
-        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        connectionRepository.save(connection);
-    }
-
-    @Test
-    @WithAdminUser
     void unknownWorkspaceReturnsProblemDetail() {
         ProblemDetail problem = webTestClient
                 .get()
@@ -589,41 +428,6 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @WithAdminUser
-    void repositoryAlreadyMonitoredReturnsProblemDetail() {
-        User owner = persistUser("repo-conflict-owner");
-        Workspace workspace =
-                createWorkspace("repo-conflict", "Repo Conflict", "repo-conflict", AccountType.ORG, owner);
-        ensureAdminMembership(workspace);
-        TokenConnections.connect(
-                beans, workspace.getId(), new GitHubPatConfig(null), "repo-conflict", "ghp_dummy_token_for_test");
-
-        connectedRepositories.save(ConnectedRepositoryFixtures.connectedRepository(
-                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), "acme/test-repo", 12345L));
-
-        ProblemDetail problem = webTestClient
-                .post()
-                .uri(
-                        "/workspaces/{slug}/repositories?nameWithOwner={path}&connectionId={id}",
-                        workspace.getWorkspaceSlug(),
-                        "acme/test-repo",
-                        WorkspaceTestFixtures.sourceId(workspace.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
-                .expectHeader()
-                .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
-                .expectBody(ProblemDetail.class)
-                .returnResult()
-                .getResponseBody();
-
-        assertThat(problem).isNotNull();
-        assertThat(problem.getTitle()).isEqualTo("Repository already monitored");
-        assertThat(problem.getDetail()).contains("acme/test-repo");
-    }
-
-    @Test
-    @WithAdminUser
     void shouldKeepTheOtherGitLabHostsSelectionAndMonitorWhenTheSameProjectNumberIsStopped() {
         Workspace workspace = seedActiveGitLabWorkspace("two-hosts", 7101L);
         long id = workspace.getId();
@@ -634,38 +438,20 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         String path = "two-hosts/kept-project";
         connectedProjects.saveAndFlush(ConnectedProjectFixtures.connected(id, second, path, 7101L));
 
-        String selection = "/workspaces/two-hosts/repositories/selection?connectionId={connectionId}";
-        webTestClient
-                .patch()
-                .uri(selection, first)
-                .headers(TestAuthUtils.withCurrentUser())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("repositorySelection", "SELECTED"))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.repositorySelection")
-                .isEqualTo("SELECTED");
+        includeNewProjects(workspace, second, true);
+        includeNewProjects(workspace, false);
         webTestClient
                 .get()
-                .uri(selection, second)
+                .uri("/workspaces/two-hosts/connections/{connectionId}/projects", second)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.repositorySelection")
-                .isEqualTo("ALL");
+                .jsonPath("$.newProjects")
+                .isEqualTo(true);
 
-        webTestClient
-                .delete()
-                .uri("/workspaces/two-hosts/repositories?connectionId={id}&nameWithOwner={path}", first, path)
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isNoContent()
-                .expectBody(Void.class);
+        workspaceRepositoryMonitorService.removeRepositoryFromMonitor("two-hosts", first, path);
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(id, first, path))
                 .isEmpty();
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(id, second, path))
@@ -674,86 +460,18 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @WithAdminUser
-    void shouldReadAllProjectsWhenAnActiveGitLabWorkspaceFollowsItsWholeGroup() {
-        Workspace workspace = seedActiveGitLabWorkspace("selection-read", 7101L);
-
-        webTestClient
-                .get()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
-                        workspace.getWorkspaceSlug(),
-                        WorkspaceTestFixtures.sourceId(workspace.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.repositorySelection")
-                .isEqualTo("ALL");
-    }
-
-    @Test
-    @WithAdminUser
-    void shouldKeepCurrentMonitorsWhenAnOwnerSwitchesAGitLabWorkspaceToSelectedProjects() {
+    void shouldKeepTheIncludedProjectsWhenAnAdminLeavesNewOnesOut() {
         Workspace workspace = seedActiveGitLabWorkspace("selection-narrow", 7201L);
-        var monitor = connectedProjects
-                .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
-                        workspace.getId(),
-                        WorkspaceTestFixtures.sourceId(workspace.getId()),
-                        "selection-narrow/kept-project")
-                .orElseThrow();
 
-        webTestClient
-                .patch()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
-                        workspace.getWorkspaceSlug(),
-                        WorkspaceTestFixtures.sourceId(workspace.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("repositorySelection", "SELECTED"))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.repositorySelection")
-                .isEqualTo("SELECTED");
+        includeNewProjects(workspace, false)
+                .jsonPath("$.projects.length()")
+                .isEqualTo(1)
+                .jsonPath("$.projects[0].nativeId")
+                .isEqualTo("7201")
+                .jsonPath("$.projects[0].path")
+                .isEqualTo("selection-narrow/kept-project");
 
-        webTestClient
-                .get()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
-                        workspace.getWorkspaceSlug(),
-                        WorkspaceTestFixtures.sourceId(workspace.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.repositorySelection")
-                .isEqualTo("SELECTED");
-
-        Workspace narrowed = workspaceRepository.findById(workspace.getId()).orElseThrow();
-        assertThat(WorkspaceTestFixtures.selectionOf(narrowed.getId())).isEqualTo(RepositorySelection.SELECTED);
-
-        var kept = connectedProjects.findById(monitor.getId()).orElseThrow();
-        assertThat(kept.getPathWithNamespace()).isEqualTo("selection-narrow/kept-project");
-        assertThat(kept.getNativeId()).isEqualTo(7201L);
-
-        String[] monitored = webTestClient
-                .get()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories?connectionId={connectionId}",
-                        workspace.getWorkspaceSlug(),
-                        WorkspaceTestFixtures.sourceId(workspace.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(String[].class)
-                .returnResult()
-                .getResponseBody();
-        assertThat(monitored).containsExactly("selection-narrow/kept-project");
+        assertThat(WorkspaceTestFixtures.selectionOf(workspace.getId())).isEqualTo(RepositorySelection.SELECTED);
     }
 
     @Test
@@ -763,37 +481,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         long actor =
                 Objects.requireNonNull(ensureOwnerMembership(workspace).getId().getAccountId());
 
-        for (String selection : List.of("SELECTED", "SELECTED", "ALL")) {
-            webTestClient
-                    .patch()
-                    .uri(
-                            "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
-                            workspace.getWorkspaceSlug(),
-                            WorkspaceTestFixtures.sourceId(workspace.getId()))
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(Map.of("repositorySelection", selection))
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.repositorySelection")
-                    .isEqualTo(selection);
+        for (boolean newProjects : List.of(false, false, true)) {
+            includeNewProjects(workspace, newProjects);
         }
 
-        webTestClient
-                .get()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
-                        workspace.getWorkspaceSlug(),
-                        WorkspaceTestFixtures.sourceId(workspace.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.repositorySelection")
-                .isEqualTo("ALL");
         assertThat(WorkspaceTestFixtures.selectionOf(workspace.getId())).isEqualTo(RepositorySelection.ALL);
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspace.getId(),
@@ -801,7 +492,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         "selection-audit/kept-project"))
                 .hasValueSatisfying(monitor -> assertThat(monitor.getNativeId()).isEqualTo(7301L));
         // The repeated narrowing changed nothing, so it recorded nothing.
-        AuditedRequestCheck.acceptUnchanged(ScmWorkspaceController.class, "updateGitLabRepositorySelection");
+        AuditedRequestCheck.acceptUnchanged(ConnectionProjectController.class, "updateConnectionProjects");
         assertThat(selectionChanges(workspace))
                 .containsExactly(
                         new ConfigAuditRows.Row(
@@ -870,249 +561,36 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @WithMentorUser
-    void shouldLetOnlyAWorkspaceAdminReadOrChangeTheProjectSelection() {
+    void shouldRemoveTheKeptWorkOnlyInTheWorkspaceOfTheProjectAndRecordWhoDidIt() {
         User mentor = persistUser("mentor");
-        Workspace foreign = seedActiveGitLabWorkspace("selection-foreign", 7401L);
-        Workspace joined = seedActiveGitLabWorkspace("selection-member", 7402L);
-        ensureMembership(joined, mentor, Membership.WorkspaceRole.MEMBER);
-        Workspace administered = seedActiveGitLabWorkspace("selection-administered", 7403L);
-        ensureMembership(administered, mentor, Membership.WorkspaceRole.ADMIN);
-
-        // A non-member cannot tell the workspace exists; a member without the role is refused.
-        for (Map.Entry<Workspace, HttpStatus> refusal : Map.of(
-                        foreign, HttpStatus.NOT_FOUND, joined, HttpStatus.FORBIDDEN)
-                .entrySet()) {
-            Workspace refused = refusal.getKey();
-            HttpStatus expected = refusal.getValue();
-            webTestClient
-                    .get()
-                    .uri(
-                            "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
-                            refused.getWorkspaceSlug(),
-                            WorkspaceTestFixtures.sourceId(refused.getId()))
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isEqualTo(expected)
-                    .expectBody(Void.class);
-            webTestClient
-                    .patch()
-                    .uri(
-                            "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
-                            refused.getWorkspaceSlug(),
-                            WorkspaceTestFixtures.sourceId(refused.getId()))
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(Map.of("repositorySelection", "SELECTED"))
-                    .exchange()
-                    .expectStatus()
-                    .isEqualTo(expected)
-                    .expectBody(Void.class);
-            assertThat(WorkspaceTestFixtures.selectionOf(refused.getId())).isEqualTo(RepositorySelection.ALL);
-            assertThat(selectionChanges(refused)).isEmpty();
-        }
-
-        webTestClient
-                .patch()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
-                        administered.getWorkspaceSlug(),
-                        WorkspaceTestFixtures.sourceId(administered.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("repositorySelection", "SELECTED"))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.repositorySelection")
-                .isEqualTo("SELECTED");
-        assertThat(WorkspaceTestFixtures.selectionOf(administered.getId())).isEqualTo(RepositorySelection.SELECTED);
-        assertThat(selectionChanges(administered))
-                .extracting(ConfigAuditRows.Row::actorAccountId)
-                .containsExactly(accountId(mentor));
-    }
-
-    @Test
-    @WithAdminUser
-    void shouldRefuseTheProjectSelectionWhenTheWorkspaceHasNoActiveGitLabConnection() {
-        User gitHubOwner = persistUser("selection-github-owner");
-        Workspace gitHub = createWorkspace(
-                "selection-github", "Selection GitHub", "selection-github", AccountType.ORG, gitHubOwner);
-        ensureOwnerMembership(gitHub);
-        seedGitHubAppConnection(gitHub);
-        Workspace disconnected = seedActiveGitLabWorkspace("selection-disconnected", 7601L);
-        ConnectionFixtures.end(
-                connectionLifecycle,
-                connectionRepository
-                        .findActive(disconnected.getId(), IntegrationKind.GITLAB)
-                        .orElseThrow());
-
-        for (Workspace refused : List.of(gitHub, disconnected)) {
-            webTestClient
-                    .get()
-                    .uri(
-                            "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
-                            refused.getWorkspaceSlug(),
-                            WorkspaceTestFixtures.sourceId(refused.getId()))
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isEqualTo(HttpStatus.CONFLICT)
-                    .expectBody(Void.class);
-            ProblemDetail problem = webTestClient
-                    .patch()
-                    .uri(
-                            "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
-                            refused.getWorkspaceSlug(),
-                            WorkspaceTestFixtures.sourceId(refused.getId()))
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(Map.of("repositorySelection", "SELECTED"))
-                    .exchange()
-                    .expectStatus()
-                    .isEqualTo(HttpStatus.CONFLICT)
-                    .expectHeader()
-                    .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(problem).isNotNull();
-            assertThat(problem.getDetail()).contains("This GitLab connection is unavailable");
-            assertThat(WorkspaceTestFixtures.selectionOf(refused.getId())).isNotEqualTo(RepositorySelection.SELECTED);
-        }
-    }
-
-    @Test
-    @WithAdminUser
-    void shouldRejectAProjectSelectionRequestWithoutAKnownSelection() {
-        Workspace workspace = seedActiveGitLabWorkspace("selection-invalid", 7501L);
-
-        for (String body : List.of("{}", "{\"repositorySelection\":null}", "{\"repositorySelection\":\"SOME\"}")) {
-            webTestClient
-                    .patch()
-                    .uri(
-                            "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
-                            workspace.getWorkspaceSlug(),
-                            WorkspaceTestFixtures.sourceId(workspace.getId()))
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(body)
-                    .exchange()
-                    .expectStatus()
-                    .isBadRequest()
-                    .expectBody(Void.class);
-        }
-
-        assertThat(WorkspaceTestFixtures.selectionOf(workspace.getId())).isEqualTo(RepositorySelection.ALL);
-        assertThat(selectionChanges(workspace)).isEmpty();
-    }
-
-    @Test
-    @WithMentorUser
-    void shouldAllowListingAndRemovalOnlyWhenTheCallerAdministersTheProjectsWorkspace() {
-        User mentor = persistUser("mentor");
-        Workspace joined = seedActiveGitLabWorkspace("stopped-member", 7701L);
-        ensureMembership(joined, mentor, Membership.WorkspaceRole.MEMBER);
+        Workspace other = seedActiveGitLabWorkspace("stopped-other", 7701L);
         Workspace administered = seedActiveGitLabWorkspace("stopped-administered", 7702L);
         ensureMembership(administered, mentor, Membership.WorkspaceRole.ADMIN);
-        long joinedRoot = stopKeptProject(joined, 7701L);
-        long administeredRoot = stopKeptProject(administered, 7702L);
-        String workspaceRef = administered.getId().toString();
-        assertThat(jdbc.queryForList(
-                        "SELECT entry_id FROM privacy_journal WHERE kind='REPOSITORY_REMOVED' AND"
-                                + " refs->>'workspaceId'=?",
-                        UUID.class,
-                        workspaceRef))
-                .isEmpty();
-        Long repositoryId = jdbc.queryForObject("SELECT source_id FROM item WHERE id=?", Long.class, administeredRoot);
-        UUID joinedReceipt = gitLabStoppedProjectService
-                .getStoppedProjects(joined.getId(), WorkspaceTestFixtures.sourceId(joined.getId()))
-                .getFirst()
-                .receipt();
+        long otherRoot = stopKeptProject(other, 7701L);
+        long root = stopKeptProject(administered, 7702L);
+        UUID receipt = listedReceipt(administered, root);
+        Long repositoryId = jdbc.queryForObject("SELECT source_id FROM item WHERE id=?", Long.class, root);
 
-        webTestClient
-                .get()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories/stopped?connectionId={connectionId}",
-                        joined.getWorkspaceSlug(),
-                        WorkspaceTestFixtures.sourceId(joined.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
-        webTestClient
-                .delete()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}&connectionId={connectionId}",
-                        joined.getWorkspaceSlug(),
-                        joinedRoot,
-                        joinedReceipt,
-                        WorkspaceTestFixtures.sourceId(joined.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
-        // The administered workspace cannot reach the other workspace's kept project by its ID.
-        webTestClient
-                .delete()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}&connectionId={connectionId}",
-                        administered.getWorkspaceSlug(),
-                        joinedRoot,
-                        joinedReceipt,
-                        WorkspaceTestFixtures.sourceId(administered.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-        assertThat(kept(joined, joinedRoot)).isTrue();
-
-        List<GitLabStoppedProjectDTO> listed = webTestClient
-                .get()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories/stopped?connectionId={connectionId}",
-                        administered.getWorkspaceSlug(),
-                        WorkspaceTestFixtures.sourceId(administered.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBodyList(GitLabStoppedProjectDTO.class)
-                .returnResult()
-                .getResponseBody();
-        assertNotNull(listed);
-        assertThat(listed).singleElement().satisfies(project -> {
-            assertThat(project.repositoryItemId()).isEqualTo(String.valueOf(administeredRoot));
-            assertThat(project.pathWithNamespace()).isEqualTo("stopped-administered/kept-project");
-        });
-        webTestClient
-                .delete()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}&connectionId={connectionId}",
-                        administered.getWorkspaceSlug(),
-                        administeredRoot,
-                        listed.getFirst().stopReceipt(),
-                        WorkspaceTestFixtures.sourceId(administered.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
+        // An end of what the connection does not include changes nothing, also if another workspace keeps it.
+        endProject(administered, 7701L, listedReceipt(other, otherRoot))
                 .expectStatus()
                 .isNoContent()
                 .expectBody(Void.class);
+        AuditedRequestCheck.acceptUnchanged(ConnectionProjectController.class, "endConnectionProject");
+        assertThat(kept(other, otherRoot)).isTrue();
+        assertThat(kept(administered, root)).isTrue();
 
-        assertThat(kept(administered, administeredRoot)).isFalse();
+        endProject(administered, 7702L, receipt).expectStatus().isNoContent().expectBody(Void.class);
+
+        assertThat(kept(administered, root)).isFalse();
+        assertThat(kept(other, otherRoot)).isTrue();
         assertThat(jdbc.queryForList(
                         "SELECT refs->>'repositoryId' FROM privacy_journal WHERE kind='REPOSITORY_REMOVED'"
                                 + " AND refs->>'workspaceId'=? AND entry_id=?",
                         String.class,
-                        workspaceRef,
-                        listed.getFirst().stopReceipt()))
+                        administered.getId().toString(),
+                        receipt))
                 .containsExactly(Objects.requireNonNull(repositoryId).toString());
-        assertThat(kept(joined, joinedRoot)).isTrue();
         assertThat(stoppedProjectRemovals(administered))
                 .containsExactly(new ConfigAuditRows.Row(
                         "7702", "DELETED", "{\"gitlabProjectId\":7702}", null, accountId(mentor)));
@@ -1144,16 +622,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
             }));
             assertThat(claimed.await(20, TimeUnit.SECONDS)).isTrue();
 
-            ProblemDetail problem = webTestClient
-                    .delete()
-                    .uri(
-                            "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}&connectionId={connectionId}",
-                            workspace.getWorkspaceSlug(),
-                            root,
-                            receipt,
-                            WorkspaceTestFixtures.sourceId(workspace.getId()))
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
+            ProblemDetail problem = endProject(workspace, 7901L, receipt)
                     .expectStatus()
                     .isEqualTo(HttpStatus.CONFLICT)
                     .expectBody(ProblemDetail.class)
@@ -1175,21 +644,45 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
             assertThat(executor.awaitTermination(20, TimeUnit.SECONDS)).isTrue();
         }
 
-        webTestClient
-                .delete()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}&connectionId={connectionId}",
-                        workspace.getWorkspaceSlug(),
-                        root,
-                        receipt,
-                        WorkspaceTestFixtures.sourceId(workspace.getId()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isNoContent()
-                .expectBody(Void.class);
+        endProject(workspace, 7901L, receipt).expectStatus().isNoContent().expectBody(Void.class);
         assertThat(kept(workspace, root)).isFalse();
         assertThat(stoppedProjectRemovals(workspace)).hasSize(1);
+    }
+
+    private WebTestClient.BodyContentSpec includeNewProjects(Workspace workspace, boolean newProjects) {
+        return includeNewProjects(workspace, WorkspaceTestFixtures.sourceId(workspace.getId()), newProjects);
+    }
+
+    private WebTestClient.BodyContentSpec includeNewProjects(
+            Workspace workspace, long connectionId, boolean newProjects) {
+        return webTestClient
+                .patch()
+                .uri(
+                        "/workspaces/{workspaceSlug}/connections/{connectionId}/projects",
+                        workspace.getWorkspaceSlug(),
+                        connectionId)
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("newProjects", newProjects))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.newProjects")
+                .isEqualTo(newProjects);
+    }
+
+    private WebTestClient.ResponseSpec endProject(Workspace workspace, long nativeId, UUID version) {
+        return webTestClient
+                .delete()
+                .uri(
+                        "/workspaces/{workspaceSlug}/connections/{connectionId}/projects/{nativeId}?version={version}",
+                        workspace.getWorkspaceSlug(),
+                        WorkspaceTestFixtures.sourceId(workspace.getId()),
+                        nativeId,
+                        version)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange();
     }
 
     /** Indexes the seeded project, then stops it, so the workspace keeps the item of the project. */
@@ -1370,7 +863,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         ProblemDetail hidden = webTestClient
                 .get()
-                .uri("/workspaces/{workspaceSlug}/repositories?connectionId=1", workspace.getWorkspaceSlug())
+                .uri("/workspaces/{workspaceSlug}/connections", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()

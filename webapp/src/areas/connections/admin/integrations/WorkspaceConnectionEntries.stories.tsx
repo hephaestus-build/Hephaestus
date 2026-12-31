@@ -326,3 +326,50 @@ export const OnAPhone = meta.story({
 		await expectNoPageOverflow();
 	},
 });
+
+export const ConfirmNewProjects = meta.story({
+	args: {
+		newEntries: {
+			included: false,
+			pending: false,
+			onChange: fn(),
+			confirm: {
+				title: "Add new projects from the group?",
+				description: "Members of the new projects join the workspace after the next sync.",
+				action: "Add new projects",
+			},
+		},
+	},
+	play: async ({ canvas, args }) => {
+		const toggle = canvas.getByRole("switch", { name: "Include new projects" });
+		await userEvent.click(toggle);
+		const dialog = within(
+			await screen.findByRole("alertdialog", { name: "Add new projects from the group?" }),
+		);
+		await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+		await expect(args.newEntries?.onChange).not.toHaveBeenCalled();
+		await expect(toggle).not.toBeChecked();
+		await userEvent.click(toggle);
+		await userEvent.click(await screen.findByRole("button", { name: "Add new projects" }));
+		await expect(args.newEntries?.onChange).toHaveBeenCalledWith(true);
+	},
+});
+
+export const SavingNewProjects = meta.story({
+	args: { newEntries: { included: false, pending: true, onChange: fn() } },
+});
+
+export const RepositoryWithoutReadAccess = meta.story({
+	args: {
+		noun: { one: "repository", many: "repositories" },
+		tool: "GitHub",
+		add: undefined,
+		entries: [{ name: "acme/api", nativeId: "3102", can: [] }],
+	},
+	play: async ({ canvas }) => {
+		const row = canvas.getByRole("listitem");
+		await expect(row).toHaveTextContent("acme/api");
+		await expect(row).toHaveTextContent("3102");
+		await expect(within(row).queryByRole("button")).toBeNull();
+	},
+});

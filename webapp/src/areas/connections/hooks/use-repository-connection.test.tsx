@@ -8,17 +8,19 @@ import { exampleReference } from "@/stories/integrations/test-data";
 
 import {
 	getConnectionSyncStatusQueryKey,
-	getGitLabRepositorySelectionQueryKey,
 	getIntegrationCatalogQueryKey,
-	getRepositoriesToMonitorQueryKey,
-	getStoppedGitLabProjectsQueryKey,
 	getWorkspaceQueryKey,
 	getWorkspaceSetupQueryKey,
+	listConnectionProjectsQueryKey,
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { ConnectionSyncStatus, IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
+import type {
+	ConnectionProject,
+	ConnectionSyncStatus,
+	IntegrationCatalogEntry,
+	Workspace,
+} from "@/api/types.gen";
 import { ToastHost } from "@/components/ui/ToastHost";
-import { problemType } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { server } from "@/mocks/server";
 import { AuthProvider } from "@/runtime/auth/AuthContext";
@@ -27,7 +29,18 @@ import { deferred } from "@/test/async";
 
 import { useRepositoryConnection } from "./use-repository-connection";
 
-/** Serves a workspace with one active GitLab connection, a monitored project and a stopped one. */
+const PROJECT: ConnectionProject = {
+	nativeId: "31",
+	path: "team/example",
+	group: "team",
+	state: "reading",
+	acting: true,
+	alsoReadBy: [],
+	can: ["pause"],
+	version: "4",
+};
+
+/** Serves a workspace with one active GitLab connection that reads one project. */
 function serveGitLab() {
 	const date = new Date("2026-01-01T00:00:00Z");
 	const workspace: Workspace = {
@@ -84,22 +97,11 @@ function serveGitLab() {
 				freshness: "NEVER",
 			} satisfies ConnectionSyncStatus),
 		),
-		http.get("*/workspaces/acme/connections/7/sync/resources", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/connections/7/sync/jobs", () =>
 			HttpResponse.json({ content: [], totalPages: 1 }),
 		),
-		http.get("*/workspaces/acme/repositories", () => HttpResponse.json(["team/example"])),
-		http.get("*/workspaces/acme/repositories/stopped", () =>
-			HttpResponse.json([
-				{
-					repositoryItemId: "9001",
-					pathWithNamespace: "team/stopped",
-					stopReceipt: "00000000-0000-4000-8000-000000000001",
-				},
-			]),
-		),
-		http.get("*/workspaces/acme/repositories/selection", () =>
-			HttpResponse.json({ repositorySelection: "ALL" }),
+		http.get("*/workspaces/acme/connections/7/projects", () =>
+			HttpResponse.json({ newProjects: false, projects: [PROJECT] }),
 		),
 	);
 	return { entry, workspace };
@@ -132,33 +134,97 @@ function mountScm(connectionId?: number) {
 
 const acme = { path: { workspaceSlug: "acme" } };
 
-it("refreshes the repository list and reports the pending copy after monitoring stops", async () => {
+it("pauses a project, and Get started reads the setup again", async () => {
 	serveGitLab();
+	const sent: unknown[] = [];
+	const paused = { ...PROJECT, state: "paused", can: ["resume", "end"] };
 	server.use(
-		http.delete("*/workspaces/acme/repositories", () => {
-			server.use(http.get("*/workspaces/acme/repositories", () => HttpResponse.json([])));
-			return HttpResponse.json(
-				{ status: 503, type: problemType("journal-pending") },
-				{ status: 503, headers: { "content-type": "application/problem+json" } },
+		http.patch("*/workspaces/acme/connections/7/projects/31", async ({ request }) => {
+			sent.push(await request.json());
+			server.use(
+				http.get("*/workspaces/acme/connections/7/projects", () =>
+					HttpResponse.json({ newProjects: false, projects: [paused] }),
+				),
 			);
+			return HttpResponse.json(paused);
 		}),
 	);
 	const { queryClient, result } = mountScm();
 	const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-	await waitFor(() =>
-		expect(result.current.repositoriesSettingsProps.repositories).toStrictEqual([
-			{ nameWithOwner: "team/example" },
-		]),
-	);
+	await waitFor(() => expect(result.current.gitLabProjects?.entries).toHaveLength(1));
 
-	act(() => result.current.repositoriesSettingsProps.onRemoveRepository("team/example"));
+	act(() => result.current.gitLabProjects?.onPause(PROJECT));
 
-	await screen.findByText("Monitoring stopped. The recovery copy is pending.");
+	await screen.findByText("Project paused");
 	await waitFor(() =>
-		expect(result.current.repositoriesSettingsProps.repositories).toStrictEqual([]),
+		expect(result.current.gitLabProjects?.entries[0]?.can).toStrictEqual(["resume", "end"]),
 	);
-	// The workspace may have lost its last repository in scope, so Get started reads its setup again.
+	expect(sent).toStrictEqual([{ paused: true }]);
 	expect(invalidate).toHaveBeenCalledWith({ queryKey: getWorkspaceSetupQueryKey(acme) });
+});
+
+it("removes a project with the version that the dialog read", async () => {
+	serveGitLab();
+	const removals: (string | null)[] = [];
+	server.use(
+		http.get("*/workspaces/acme/connections/7/projects/31", () =>
+			HttpResponse.json({
+				project: { ...PROJECT, state: "paused", can: ["resume", "end"], version: "9" },
+				ending: { removes: [], keeps: ["Practice reviews stay."] },
+			}),
+		),
+		http.delete("*/workspaces/acme/connections/7/projects/31", ({ request }) => {
+			removals.push(new URL(request.url).searchParams.get("version"));
+			return new HttpResponse(null, { status: 204 });
+		}),
+	);
+	const { result } = mountScm();
+	await waitFor(() => expect(result.current.gitLabProjects?.entries).toHaveLength(1));
+
+	act(() => result.current.gitLabProjects?.onEndingChange(PROJECT));
+	await waitFor(() => expect(result.current.gitLabProjects?.ending.status).toBe("ready"));
+	act(() => result.current.gitLabProjects?.onEnd(PROJECT));
+
+	await screen.findByText("Project removed");
+	expect(removals).toStrictEqual(["9"]);
+	expect(result.current.gitLabProjects?.endingId).toBeUndefined();
+});
+
+const availablePage = (cursor: string | null) =>
+	cursor === "next"
+		? { content: [{ nativeId: "33", path: "team/web", group: "team" }] }
+		: { content: [{ nativeId: "32", path: "team/api", group: "team" }], nextCursor: "next" };
+
+it("reads every page of GitLab's projects and sends each chosen one with its path", async () => {
+	serveGitLab();
+	const sent: unknown[] = [];
+	server.use(
+		http.get("*/workspaces/acme/connections/7/projects/available", ({ request }) =>
+			HttpResponse.json(availablePage(new URL(request.url).searchParams.get("cursor"))),
+		),
+		http.post("*/workspaces/acme/connections/7/projects", async ({ request }) => {
+			sent.push(await request.json());
+			return HttpResponse.json({ results: [{ nativeId: "33" }] });
+		}),
+	);
+	const { result } = mountScm();
+	await waitFor(() => expect(result.current.gitLabProjects?.entries).toHaveLength(1));
+
+	act(() => result.current.gitLabProjects?.onAddOpenChange(true));
+	await waitFor(() =>
+		expect(result.current.gitLabProjects?.available).toStrictEqual({
+			status: "ready",
+			items: [
+				{ nativeId: "32", name: "team/api" },
+				{ nativeId: "33", name: "team/web" },
+			],
+		}),
+	);
+	await act(async () => {
+		await result.current.gitLabProjects?.onInclude(["33"]);
+	});
+
+	expect(sent).toStrictEqual([{ projects: [{ nativeId: "33", path: "team/web" }] }]);
 });
 
 describe("disconnect", () => {
@@ -351,6 +417,11 @@ const connectionShown: Shown = ({ hasConnection, syncStatusHeaderProps }) => ({
 		syncStatusHeaderProps.state.status === "error" ? syncStatusHeaderProps.state.error : undefined,
 });
 
+const projectsShown: Shown = ({ gitLabProjects }) => ({
+	kept: (gitLabProjects?.entries.length ?? 0) > 0,
+	error: gitLabProjects && retainedReadFailure(gitLabProjects.state)?.error,
+});
+
 it.each([403, 503])(
 	"offers no reconnect from the connection list when the first read of the workspace fails with %s",
 	async (status) => {
@@ -378,31 +449,12 @@ it.each<{ read: string; path: string; queryKey: QueryKey; shown: Shown }>([
 		shown: connectionShown,
 	},
 	{
-		read: "monitored repositories",
-		path: "/repositories",
-		queryKey: getRepositoriesToMonitorQueryKey({ ...acme, query: { connectionId: 7 } }),
-		shown: ({ repositoriesSettingsProps: props }) => ({
-			kept: props.repositories.length > 0,
-			error: retainedReadFailure(props.state)?.error,
+		read: "project list",
+		path: "/connections/7/projects",
+		queryKey: listConnectionProjectsQueryKey({
+			path: { ...acme.path, connectionId: 7 },
 		}),
-	},
-	{
-		read: "stopped projects",
-		path: "/repositories/stopped",
-		queryKey: getStoppedGitLabProjectsQueryKey({ ...acme, query: { connectionId: 7 } }),
-		shown: ({ stoppedProjectsProps: props }) => ({
-			kept: props.projects.length > 0,
-			error: retainedReadFailure(props.state)?.error,
-		}),
-	},
-	{
-		read: "project choice",
-		path: "/repositories/selection",
-		queryKey: getGitLabRepositorySelectionQueryKey({ ...acme, query: { connectionId: 7 } }),
-		shown: ({ projectSelectionProps: props }) => ({
-			kept: props.selection !== undefined,
-			error: retainedReadFailure(props.state)?.error,
-		}),
+		shown: projectsShown,
 	},
 ])(
 	"keeps the $read through an outage, and withdraws it for good on a refusal",
@@ -458,12 +510,7 @@ it.each([undefined, 99])(
 		expect(result.current.hasConnection).toBe(false);
 		expect(result.current.disconnectProps).toBeUndefined();
 		expect(result.current.installationUrl).toBeUndefined();
-		await expect(
-			result.current.repositoriesSettingsProps.onAddRepository("team/example"),
-		).resolves.toBe(false);
-		await expect(result.current.projectSelectionProps.onSelectionChange("SELECTED")).resolves.toBe(
-			false,
-		);
+		expect(result.current.gitLabProjects).toBeUndefined();
 		await expect(result.current.tokenSettingsProps.onSave("replacement")).resolves.toBe(false);
 	},
 );
@@ -513,24 +560,21 @@ it.each([
 	expect(result.current.installationUrl).toBe(expected);
 });
 
-it("refreshes only the synced account’s monitored and stopped projects", async () => {
+it("reads the projects of the synced connection again when its sync ends", async () => {
 	serveGitLab();
 	const { result, queryClient } = mountScm(7);
-	const other = { ...acme, query: { connectionId: 8 } };
-	const otherProjects = getRepositoriesToMonitorQueryKey(other);
-	const otherStopped = getStoppedGitLabProjectsQueryKey(other);
-	queryClient.setQueryData(otherProjects, ["another/team"]);
-	queryClient.setQueryData(otherStopped, []);
+	const other = listConnectionProjectsQueryKey({ path: { ...acme.path, connectionId: 8 } });
+	queryClient.setQueryData(other, { newProjects: false, projects: [] });
 	await waitFor(() => {
 		expect(result.current.syncStatusHeaderProps.status).toBeDefined();
-		expect(result.current.stoppedProjectsProps.projects).toHaveLength(1);
-		expect(result.current.repositoriesSettingsProps.repositories).toHaveLength(1);
+		expect(result.current.gitLabProjects?.entries).toHaveLength(1);
 	});
 	const { status } = result.current.syncStatusHeaderProps;
 	assert(status !== undefined);
 	server.use(
-		http.get("*/workspaces/acme/repositories", () => HttpResponse.json(["team/new"])),
-		http.get("*/workspaces/acme/repositories/stopped", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/connections/7/projects", () =>
+			HttpResponse.json({ newProjects: false, projects: [] }),
+		),
 	);
 	act(() => {
 		queryClient.setQueryData(
@@ -548,91 +592,6 @@ it("refreshes only the synced account’s monitored and stopped projects", async
 			} satisfies ConnectionSyncStatus,
 		);
 	});
-	await waitFor(() => {
-		expect(result.current.repositoriesSettingsProps.repositories).toStrictEqual([
-			{ nameWithOwner: "team/new" },
-		]);
-		expect(result.current.stoppedProjectsProps.projects).toStrictEqual([]);
-	});
-	expect(queryClient.getQueryState(otherProjects)?.isInvalidated).toBe(false);
-	expect(queryClient.getQueryState(otherStopped)?.isInvalidated).toBe(false);
-});
-
-function requestedConnection(request: Request) {
-	return new URL(request.url).searchParams.get("connectionId") ?? "missing";
-}
-
-it("keeps a pending project choice and its late answer with the chosen GitLab account", async () => {
-	const { entry } = serveGitLab();
-	const other = otherGitLab(entry);
-	const answer = deferred();
-	const writes: string[] = [];
-	server.use(
-		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([other, entry])),
-		http.get("*/workspaces/acme/connections/8", () =>
-			HttpResponse.json({ id: 8, reference: other.reference, kind: other.kind }),
-		),
-		http.get("*/workspaces/acme/connections/8/sync", () =>
-			HttpResponse.json({ status: 503 }, { status: 503 }),
-		),
-		http.get("*/workspaces/acme/connections/8/sync/resources", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/connections/8/sync/jobs", () =>
-			HttpResponse.json({ content: [], totalPages: 0 }),
-		),
-		http.get("*/workspaces/acme/repositories", ({ request }) =>
-			HttpResponse.json([`team/${requestedConnection(request)}`]),
-		),
-		http.get("*/workspaces/acme/repositories/stopped", ({ request }) =>
-			HttpResponse.json([
-				{
-					repositoryItemId: "9001",
-					pathWithNamespace: `stopped/${requestedConnection(request)}`,
-					stopReceipt: `00000000-0000-4000-8000-00000000000${requestedConnection(request)}`,
-				},
-			]),
-		),
-		http.patch("*/workspaces/acme/repositories/selection", async ({ request }) => {
-			writes.push(requestedConnection(request));
-			await answer.promise;
-			return HttpResponse.json({ repositorySelection: "SELECTED" });
-		}),
-	);
-	const { result, rerender, queryClient } = mountScm(7);
-	const checkAccount = (id: number) => {
-		expect(result.current.repositoriesSettingsProps.repositories).toStrictEqual([
-			{ nameWithOwner: `team/${id}` },
-		]);
-		expect(result.current.stoppedProjectsProps.projects[0]?.pathWithNamespace).toBe(
-			`stopped/${id}`,
-		);
-		expect(result.current.projectSelectionProps.selection).toBe("ALL");
-	};
-	await waitFor(() => checkAccount(7));
-	const previousStop = result.current.stoppedProjectsProps.projects[0];
-	assert(previousStop !== undefined);
-	let saving: Promise<boolean> | undefined;
-	try {
-		act(() => {
-			saving = result.current.projectSelectionProps.onSelectionChange("SELECTED");
-		});
-		await waitFor(() => expect(writes).toStrictEqual(["7"]));
-		expect(result.current.projectSelectionProps.saveState.status).toBe("pending");
-		rerender(8);
-		expect(result.current.projectSelectionProps.saveState.status).toBe("idle");
-		await waitFor(() => checkAccount(8));
-		await expect(result.current.stoppedProjectsProps.onRemove(previousStop)).rejects.toThrow(
-			"no longer listed",
-		);
-	} finally {
-		answer.resolve();
-	}
-	await act(async () => {
-		await saving;
-	});
-	checkAccount(8);
-	expect(
-		queryClient.getQueryData(
-			getGitLabRepositorySelectionQueryKey({ ...acme, query: { connectionId: 7 } }),
-		),
-	).toStrictEqual({ repositorySelection: "SELECTED" });
+	await waitFor(() => expect(result.current.gitLabProjects?.entries).toStrictEqual([]));
+	expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
 });

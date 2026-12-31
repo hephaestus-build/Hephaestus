@@ -13,12 +13,10 @@ import { toWire } from "@/test/to-wire";
 
 import {
 	getConnectionSyncStatusQueryKey,
-	getGitLabRepositorySelectionQueryKey,
+	listConnectionProjectsQueryKey,
 	getIntegrationCatalogQueryKey,
 	getWorkspaceQueryKey,
-	getStoppedGitLabProjectsQueryKey,
 	listConnectionSyncJobsQueryKey,
-	listConnectionSyncResourcesQueryKey,
 	readQueryKey,
 	listConnectionChannelsQueryKey,
 	listConnectionsQueryKey,
@@ -27,15 +25,13 @@ import type {
 	ConnectionDetail,
 	ConnectionSyncStatus,
 	ConnectionRepositoryList,
-	GitLabRepositorySelection,
-	GitLabStoppedProject,
+	ConnectionProject,
 	IntegrationCatalogEntry,
 	SyncJob,
-	SyncResourceState,
 	Workspace,
 	ConnectionChannel,
 } from "@/api/types.gen";
-import { zGitLabRepositorySelection } from "@/api/zod.gen";
+import { zUpdateConnectionProjectsRequest } from "@/api/zod.gen";
 import { DISCONNECT_EFFECTS } from "@/areas/connections/admin/integrations/disconnect-fixtures";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -165,9 +161,6 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		http.get("*/workspaces/:workspaceSlug/connections", () =>
 			HttpResponse.json(connectionsOf([toWire(entry)])),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync/resources", () =>
-			HttpResponse.json([]),
-		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync/jobs", () =>
 			HttpResponse.json({ content: [], totalPages: 0 }),
 		),
@@ -177,12 +170,8 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 				repositories: [],
 			} satisfies Wire<ConnectionRepositoryList>),
 		),
-		http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/repositories/selection", () =>
-			HttpResponse.json({ repositorySelection: "ALL" } satisfies GitLabRepositorySelection),
-		),
-		http.get("*/workspaces/:workspaceSlug/repositories/stopped", () =>
-			HttpResponse.json([] satisfies GitLabStoppedProject[]),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/projects", () =>
+			HttpResponse.json({ newProjects: false, projects: [] }),
 		),
 	);
 	return { entry, workspace, detail, status };
@@ -228,24 +217,35 @@ async function confirmationCloses() {
 	await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 }
 
-/** The page shows this project choice, and saves none. */
-async function storesChoice(choice: { name: string }) {
-	await waitFor(() => {
-		expect(screen.queryByText("Saving the project choice…")).toBeNull();
-		expect(screen.getByRole("radio", choice).getAttribute("aria-checked")).toBe("true");
-	});
-}
+const projectsUrl = "*/workspaces/acme/connections/7/projects";
+const projectKey = listConnectionProjectsQueryKey({
+	path: { workspaceSlug: "acme", connectionId: 7 },
+});
+const project: Wire<ConnectionProject> = {
+	nativeId: "31",
+	path: "acme/api",
+	group: "acme",
+	state: "reading",
+	acting: true,
+	alsoReadBy: [],
+	can: ["pause"],
+	version: "4",
+};
+const paused: Wire<ConnectionProject> = {
+	...project,
+	state: "paused",
+	acting: false,
+	can: ["resume", "end"],
+	version: "00000000-0000-4000-8000-000000000001",
+};
 
 function showsNothingToManage() {
 	expect(screen.queryByRole("alertdialog")).toBeNull();
 	expect(screen.queryByText("acme/api")).toBeNull();
-	expect(screen.queryByLabelText("Add a project")).toBeNull();
+	expect(screen.queryByRole("button", { name: "Add projects" })).toBeNull();
 	expect(screen.queryByLabelText("New access token")).toBeNull();
 	expect(screen.queryByRole("button", { name: "Replace token" })).toBeNull();
 }
-
-/** The receipt that the server gives for the nth Stop of a project. */
-const stopReceipt = (stop: number) => `00000000-0000-4000-8000-${String(stop).padStart(12, "0")}`;
 
 async function openInOtherWorkspace(
 	router: ReturnType<typeof renderRouteAtWithRouter>["router"],
@@ -688,13 +688,13 @@ describe("GitLab", () => {
 		await screen.findByRole("button", { name: "Sync now" });
 	});
 
-	it("keeps an open Stop and the drafts through an outage, and withdraws them for good on a refusal", async () => {
+	it("keeps an open confirmation and the token draft through an outage, and withdraws them for good on a refusal", async () => {
 		const { entry, status } = mockConnection("GITLAB");
 		const catalog = serveRead("*/workspaces/acme/connections/catalog", []);
 		catalog.fail(503);
 		const connections = serveRead("*/workspaces/acme/connections", []);
 		connections.fail(503);
-		serveRead("*/workspaces/acme/repositories", ["acme/api"]);
+		serveRead(projectsUrl, { newProjects: false, projects: [project] });
 		const statusReads: unknown[] = [];
 		server.use(
 			http.get("*/workspaces/acme/connections/:connectionId/sync", ({ params }) => {
@@ -716,17 +716,15 @@ describe("GitLab", () => {
 			connections.answer(connectionsOf([toWire(entry)]));
 			const user = userEvent.setup();
 			await press(user, "Retry");
-			await user.type(await screen.findByLabelText("Add a project"), "acme/web");
 			await press(user, "Replace token");
 			await user.type(screen.getByLabelText("New access token"), "draft");
-			await press(user, "Stop monitoring acme/api");
-			await screen.findByRole("alertdialog", { name: /^Stop monitoring .*acme\/api.*\?$/u });
+			await user.click(await screen.findByRole("switch", { name: "Include new projects" }));
+			await screen.findByRole("alertdialog", { name: "Add new projects from the group?" });
 
 			catalog.fail(503);
 			await reread(queryClient, catalogKey);
 			await screen.findByText("Couldn’t load the GitLab connection");
-			screen.getByRole("alertdialog", { name: /^Stop monitoring .*acme\/api.*\?$/u });
-			expect(screen.getByLabelText("Add a project")).toHaveProperty("value", "acme/web");
+			screen.getByRole("alertdialog", { name: "Add new projects from the group?" });
 			expect(screen.getByLabelText("New access token")).toHaveProperty("value", "draft");
 
 			catalog.fail(403);
@@ -742,9 +740,8 @@ describe("GitLab", () => {
 
 			catalog.answer([entry]);
 			await reread(queryClient, catalogKey);
-			await screen.findByRole("button", { name: "Stop monitoring acme/api" });
+			await screen.findByRole("button", { name: "Pause acme/api" });
 			expect(screen.queryByRole("alertdialog")).toBeNull();
-			expect(screen.getByLabelText("Add a project")).toHaveProperty("value", "");
 			expect(screen.queryByLabelText("New access token")).toBeNull();
 			screen.getByRole("button", { name: "Replace token" });
 			expect(requests.filter((request) => !request.startsWith("GET "))).toStrictEqual([]);
@@ -753,182 +750,136 @@ describe("GitLab", () => {
 		}
 	});
 
-	it("stops a project, erases its synced work only for the Stop that was confirmed, and adds it back", async () => {
+	it("pauses and resumes a project, then removes only the confirmed version and adds it back", async () => {
 		mockConnection("GITLAB");
-		const project = "acme/api";
-		const monitored = serveRead("*/workspaces/acme/repositories", [project]);
-		const stoppedList = serveRead("*/workspaces/acme/repositories/stopped", []);
-		let stops = 0;
-		/** This page or another admin stops the project: the server keeps its work under a new receipt. */
-		const stop = () => {
-			stops += 1;
-			monitored.answer([]);
-			stoppedList.answer([
-				{ repositoryItemId: "9001", pathWithNamespace: project, stopReceipt: stopReceipt(stops) },
-			] satisfies GitLabStoppedProject[]);
-		};
-		const writes: string[] = [];
-		const record = (request: Request) => {
-			const url = new URL(request.url);
-			url.searchParams.sort();
-			const names = [...url.searchParams.values()].join(" ");
-			writes.push(`${request.method} ${apiPathOf(url)} ${names}`);
-		};
+		const list = serveRead(projectsUrl, { newProjects: false, projects: [project] });
+		const changes: unknown[] = [];
+		const versions: (string | null)[] = [];
+		const additions: unknown[] = [];
+		const item = `${projectsUrl}/31`;
+		const detail = serveRead(item, {
+			project: paused,
+			ending: { removes: [], keeps: ["Practice reviews stay."] },
+		});
 		server.use(
-			http.delete("*/workspaces/acme/repositories", ({ request }) => {
-				record(request);
-				stop();
-				return new HttpResponse(null, { status: 204 });
-			}),
+			...[paused, project, paused].map((next) =>
+				http.patch(
+					item,
+					async ({ request }) => {
+						changes.push(await request.json());
+						list.answer({ newProjects: false, projects: [next] });
+						return HttpResponse.json(next);
+					},
+					{ once: true },
+				),
+			),
 			http.delete(
-				"*/workspaces/acme/repositories/stopped/9001",
+				item,
 				({ request }) => {
-					record(request);
-					return refused(409, "This project was stopped again after the list was loaded.");
+					versions.push(new URL(request.url).searchParams.get("version"));
+					detail.answer({
+						project: { ...paused, version: "00000000-0000-4000-8000-000000000002" },
+						ending: { removes: [], keeps: ["Another connection still reads this project."] },
+					});
+					return refused(409);
 				},
 				{ once: true },
 			),
-			http.delete("*/workspaces/acme/repositories/stopped/9001", ({ request }) => {
-				record(request);
-				stoppedList.answer([]);
+			http.delete(item, ({ request }) => {
+				versions.push(new URL(request.url).searchParams.get("version"));
+				list.answer({ newProjects: false, projects: [] });
 				return new HttpResponse(null, { status: 204 });
 			}),
+			http.get(`${projectsUrl}/available`, () =>
+				HttpResponse.json({ content: [{ nativeId: "31", path: "acme/api", group: "acme" }] }),
+			),
 			http.post(
-				"*/workspaces/acme/repositories",
-				({ request }) => {
-					record(request);
-					return refused(503, "GitLab is unavailable.");
+				projectsUrl,
+				async ({ request }) => {
+					additions.push(await request.json());
+					return HttpResponse.json({
+						results: [{ nativeId: "31", refusal: "GitLab did not answer." }],
+					});
 				},
 				{ once: true },
 			),
-			http.post("*/workspaces/acme/repositories", ({ request }) => {
-				record(request);
-				monitored.answer([project]);
-				return new HttpResponse(null, { status: 201 });
+			http.post(projectsUrl, async ({ request }) => {
+				additions.push(await request.json());
+				list.answer({ newProjects: false, projects: [project] });
+				return HttpResponse.json({ results: [{ nativeId: "31", project }] });
 			}),
 		);
-		const { queryClient } = renderRouteAtWithRouter(scmUrl);
 		const user = userEvent.setup();
-		await press(user, `Stop monitoring ${project}`);
-		await press(user, "Stop monitoring");
-		await screen.findByText("No projects monitored yet");
-		const stopped = `DELETE /workspaces/acme/repositories 7 ${project}`;
-		expect(writes).toStrictEqual([stopped]);
-
-		const remove = `Remove synced work from ${project}`;
-		await press(user, remove);
-		await press(user, "Cancel");
-		await confirmationCloses();
-
-		// Another admin adds the project and stops it again while the confirmation is open.
-		await press(user, remove);
-		await screen.findByRole("alertdialog");
-		stop();
-		await reread(
-			queryClient,
-			getStoppedGitLabProjectsQueryKey({ ...acme, query: { connectionId: 7 } }),
-		);
-		await confirmationCloses();
-		expect(writes).toStrictEqual([stopped]);
-
-		// The same again, and this time the page has not read it before the confirmation.
-		await press(user, remove);
-		await screen.findByRole("alertdialog");
-		stop();
-		await press(user, "Remove synced work");
-		await screen.findByText("Couldn’t remove the synced work");
-		await confirmationCloses();
-		const removed = "DELETE /workspaces/acme/repositories/stopped/9001 7";
-		expect(writes).toStrictEqual([stopped, `${removed} ${stopReceipt(2)}`]);
-
-		await press(user, remove);
-		await press(user, "Remove synced work");
-		await screen.findByText("No stopped projects");
-
-		const input = screen.getByLabelText("Add a project");
-		await user.type(input, project);
-		await press(user, "Add project");
-		await screen.findByText("Couldn’t add the project");
-		expect(input).toHaveProperty("value", project);
-		await press(user, "Add project");
-		await screen.findByRole("button", { name: `Stop monitoring ${project}` });
-		await waitFor(() => expect(input).toHaveProperty("value", ""));
-		const added = `POST /workspaces/acme/repositories 7 ${project}`;
-		expect(writes).toStrictEqual([
-			stopped,
-			`${removed} ${stopReceipt(2)}`,
-			`${removed} ${stopReceipt(3)}`,
-			added,
-			added,
-		]);
+		renderRouteAtWithRouter(scmUrl);
+		await press(user, "Pause acme/api");
+		await press(user, "Resume acme/api");
+		await press(user, "Pause acme/api");
+		await press(user, "Remove… acme/api");
+		expect(changes).toStrictEqual([{ paused: true }, { paused: false }, { paused: true }]);
+		await screen.findByText("Practice reviews stay.");
+		await press(user, "Remove");
+		await screen.findByText("Another connection still reads this project.");
+		await press(user, "Remove");
+		await screen.findByText("No projects yet");
+		expect(versions).toStrictEqual([paused.version, "00000000-0000-4000-8000-000000000002"]);
+		await press(user, "Add projects");
+		await user.click(await screen.findByRole("option", { name: "acme/api" }));
+		await press(user, "Add 1 project");
+		await screen.findByText("acme/api: GitLab did not answer.");
+		await press(user, "Add 1 project");
+		await screen.findByRole("button", { name: "Pause acme/api" });
+		const add = { projects: [{ nativeId: "31", path: "acme/api" }] };
+		expect(additions).toStrictEqual([add, add]);
 	});
 
-	it("follows new projects of the group only after a confirmation, and shows the choice that the server stores", async () => {
+	it("confirms a wider selection and closes the confirmation if another admin already included new projects", async () => {
 		mockConnection("GITLAB");
-		let stored: GitLabRepositorySelection = { repositorySelection: "ALL" };
-		const changes: string[] = [];
-		const answer = deferred();
+		const list = serveRead(projectsUrl, { newProjects: false, projects: [project] });
+		const changes: unknown[] = [];
 		server.use(
-			http.get("*/workspaces/acme/repositories/selection", () => HttpResponse.json(stored)),
 			http.patch(
-				"*/workspaces/acme/repositories/selection",
+				projectsUrl,
 				async ({ request }) => {
-					const next = zGitLabRepositorySelection.parse(await request.json());
-					changes.push(next.repositorySelection);
-					await answer.promise;
-					return refused(409, "The project choice changed while we checked it. Try again.");
+					changes.push(await request.json());
+					return refused(409, "The project choice changed. Try again.");
 				},
 				{ once: true },
 			),
-			http.patch("*/workspaces/acme/repositories/selection", async ({ request }) => {
-				stored = zGitLabRepositorySelection.parse(await request.json());
-				changes.push(stored.repositorySelection);
-				return HttpResponse.json(stored);
+			http.patch(projectsUrl, async ({ request }) => {
+				const change = zUpdateConnectionProjectsRequest.parse(await request.json());
+				changes.push(change);
+				const answer = { ...change, projects: [project] };
+				list.answer(answer);
+				return HttpResponse.json(answer);
 			}),
 		);
-		const all = { name: "All projects in the group" };
-		const listed = { name: "Only the projects listed below" };
-		const { queryClient } = renderRouteAtWithRouter(scmUrl);
 		const user = userEvent.setup();
-		try {
-			await user.click(await screen.findByRole("radio", listed, ROUTE_RENDER_WAIT));
-			await screen.findByText("Saving the project choice…");
-			// The second press while the first is saved sends nothing.
-			await user.click(screen.getByRole("radio", listed));
-			expect(changes).toStrictEqual(["SELECTED"]);
-			expect(screen.getByRole("radio", all).getAttribute("aria-checked")).toBe("true");
-		} finally {
-			answer.resolve();
-		}
-		await screen.findByText("The project choice changed while we checked it. Try again.");
-		await storesChoice(all);
-		await user.click(screen.getByRole("radio", listed));
-		await storesChoice(listed);
-
-		await user.click(screen.getByRole("radio", all));
-		await press(user, "Cancel");
-		await confirmationCloses();
-		await storesChoice(listed);
-
-		// Another admin widens the choice while the question is open.
-		await user.click(screen.getByRole("radio", all));
-		await screen.findByRole("alertdialog", { name: "Add new projects from the group?" });
-		stored = { repositorySelection: "ALL" };
-		await reread(
-			queryClient,
-			getGitLabRepositorySelectionQueryKey({ ...acme, query: { connectionId: 7 } }),
+		const { queryClient } = renderRouteAtWithRouter(scmUrl);
+		const toggle = await screen.findByRole(
+			"switch",
+			{ name: "Include new projects" },
+			ROUTE_RENDER_WAIT,
 		);
+		await user.click(toggle);
+		await screen.findByRole("alertdialog", { name: "Add new projects from the group?" });
+		list.answer({ newProjects: true, projects: [project] });
+		await reread(queryClient, projectKey);
 		await confirmationCloses();
-		expect(changes).toStrictEqual(["SELECTED", "SELECTED"]);
-
-		await user.click(screen.getByRole("radio", listed));
-		await storesChoice(listed);
-		expect(screen.queryByRole("alertdialog")).toBeNull();
-		await user.click(screen.getByRole("radio", all));
+		expect(changes).toStrictEqual([]);
+		await user.click(toggle);
+		await screen.findByText("The project choice changed. Try again.");
+		expect(toggle.getAttribute("aria-checked")).toBe("true");
+		await user.click(toggle);
+		await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("false"));
+		await user.click(toggle);
 		await press(user, "Add new projects");
 		await confirmationCloses();
-		await storesChoice(all);
-		expect(changes).toStrictEqual(["SELECTED", "SELECTED", "SELECTED", "ALL"]);
+		await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
+		expect(changes).toStrictEqual([
+			{ newProjects: false },
+			{ newProjects: false },
+			{ newProjects: true },
+		]);
 	});
 
 	it("disconnects only on a confirmation of the current connection, and reconnects with a new token", async () => {
@@ -1127,8 +1078,7 @@ describe("GitHub", () => {
 		};
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/connections/7", gitLabOnly),
-			http.get("*/workspaces/:workspaceSlug/repositories/stopped", gitLabOnly),
-			http.get("*/workspaces/:workspaceSlug/repositories/selection", gitLabOnly),
+			http.get("*/workspaces/:workspaceSlug/connections/7/projects", gitLabOnly),
 			http.delete("*/workspaces/acme/connections/7", () => {
 				Object.assign(entry, RECONNECTS);
 				workspace.kind = undefined;
@@ -1746,189 +1696,22 @@ function serveTwoConnections() {
 	return reads;
 }
 
-const syncedAt = "2026-10-15T08:00:00Z";
-
-function repository(
-	id: number,
-	title: string,
-	overrides: Partial<Wire<SyncResourceState>>,
-): Wire<SyncResourceState> {
-	return {
-		id,
-		externalId: String(id),
-		reference: exampleWireReference({
-			kind: "scm.repository",
-			provider: "GITLAB",
-			id: String(id),
-			title,
-		}),
-		type: "REPOSITORY",
-		state: "ACTIVE",
-		freshness: "FRESH",
-		counts: [],
-		...overrides,
-	};
-}
-
-const issueCount = (count: number) => ({ key: "issues", label: "Issues", count }) as const;
-
-const issuesWithoutReviews = (issues: number) => [
-	issueCount(issues),
-	{ key: "reviews", label: "Reviews", count: 0 } as const,
-];
-
-/** One healthy repository, one that failed and still backfills, and one that never synced. */
-const REPOSITORIES = [
-	repository(101, "acme/api", {
-		lastSyncedAt: syncedAt,
-		itemCount: 127,
-		counts: [
-			{ ...issueCount(60), freshness: "FRESH", lastSyncedAt: syncedAt },
-			{
-				key: "pullRequests",
-				label: "Code changes",
-				count: 60,
-				freshness: "STALE",
-				lastSyncedAt: syncedAt,
-			},
-			{ key: "issueComments", label: "Issue comments", count: 3 },
-			{ key: "reviewComments", label: "Review comments", count: 4 },
-			{ key: "reviews", label: "Reviews", count: 0 },
-		],
-	}),
-	repository(102, "acme/web", {
-		state: "ERROR",
-		freshness: "VERY_STALE",
-		lastError: "Rate limit exceeded",
-		backfillPercent: 40,
-		backfillCompletedThrough: syncedAt,
-		upstreamCount: 200,
-		itemCount: 10,
-		counts: [issueCount(10)],
-	}),
-	repository(103, "acme/docs", { state: "PENDING", freshness: "NEVER", itemCount: 0 }),
-];
-
-const repositoriesUrl = "*/workspaces/:workspaceSlug/connections/:connectionId/sync/resources";
-
-async function openRepositories(rows: Wire<SyncResourceState>[] = REPOSITORIES) {
-	mockConnection("GITLAB");
-	server.use(http.get(repositoriesUrl, () => HttpResponse.json(rows)));
-	const view = renderRouteAtWithRouter(scmUrl);
-	// The rows replace the table that stood for them while they loaded.
-	await screen.findByRole("searchbox", { name: "Search projects" }, ROUTE_RENDER_WAIT);
-	return { ...view, table: screen.getByRole("table", { name: "projects" }) };
-}
-
-/** The names of the repositories in the order of their rows. */
-const rowOrder = (table: HTMLElement) =>
-	within(table)
-		.getAllByRole("row")
-		.flatMap((row) => /acme\/(?:api|web|docs)/u.exec(row.textContent) ?? []);
-
-describe("the project sync status of a GitLab connection", () => {
-	it("puts what needs attention first, filters it and sorts by a column", async () => {
-		const user = userEvent.setup();
-		const { table } = await openRepositories();
-		expect(rowOrder(table)).toStrictEqual(["acme/web", "acme/docs", "acme/api"]);
-		screen.getByText(/3 projects · 137 records/u);
-
-		await user.click(screen.getByRole("radio", { name: "Needs attention (2)" }));
-		expect(rowOrder(table)).toStrictEqual(["acme/web", "acme/docs"]);
-		await user.click(screen.getByRole("radio", { name: "Fresh (1)" }));
-		expect(rowOrder(table)).toStrictEqual(["acme/api"]);
-		await user.click(screen.getByRole("radio", { name: "All" }));
-
-		const byName = async () => user.click(within(table).getByRole("button", { name: "Project" }));
-		await byName();
-		expect(rowOrder(table)).toStrictEqual(["acme/api", "acme/docs", "acme/web"]);
-		await byName();
-		expect(rowOrder(table)).toStrictEqual(["acme/web", "acme/docs", "acme/api"]);
-		await byName();
-		await user.click(within(table).getByRole("button", { name: "Last synced" }));
-		expect(rowOrder(table).at(-1)).toBe("acme/api");
-		await user.click(within(table).getByRole("button", { name: "Issues" }));
-		expect(rowOrder(table)).toStrictEqual(["acme/api", "acme/web", "acme/docs"]);
-	});
-
-	it("says in the address what was searched, and offers a way back from no match", async () => {
-		const user = userEvent.setup();
-		const { table, router } = await openRepositories();
-
-		await user.type(screen.getByRole("searchbox", { name: "Search projects" }), "nothing");
-
-		within(table).getByText(/No projects match “nothing”\./u);
-		screen.getByText("0 of 3 projects");
-		expect(router.state.location.search).toHaveProperty("repository", "nothing");
-		await user.click(within(table).getByRole("button", { name: "Clear filters" }));
-		expect(rowOrder(table)).toHaveLength(3);
-		expect(router.state.location.search).not.toHaveProperty("repository");
-	});
-
-	it("tells what each project holds when one is asked about", async () => {
-		const user = userEvent.setup();
-		const { table } = await openRepositories();
-
-		within(table).getByText("Backfilling · 40%");
-		await user.click(within(table).getByRole("button", { name: /^(?!Error for).*acme\/web/u }));
-		await screen.findByText("Backfilled to");
-		screen.getByText("200 records");
-		await user.keyboard("{Escape}");
-		await user.click(within(table).getByRole("button", { name: /acme\/docs/u }));
-		await screen.findByText("No backfill date is available for this project.");
-		await user.keyboard("{Escape}");
-		await user.click(within(table).getByRole("button", { name: "Never" }));
-		await screen.findByText("This project has not synced yet.");
-		await user.keyboard("{Escape}");
-		within(table).getByLabelText("Some record types last synced longer ago than this");
-		await user.click(within(table).getByRole("button", { name: "Error for acme/web" }));
-		await screen.findByText("Rate limit exceeded");
-		await user.keyboard("{Escape}");
-		await user.click(within(table).getByRole("button", { name: "7" }));
-		await screen.findByText("3 issue comments · 4 review comments");
-	});
-
-	it("warns of a kind of record that no project has while another kind has many", async () => {
-		const user = userEvent.setup();
-		const { table } = await openRepositories([
-			repository(101, "acme/api", { counts: issuesWithoutReviews(60) }),
-			repository(102, "acme/web", { counts: issuesWithoutReviews(2) }),
-		]);
-
-		await user.click(within(table).getByRole("button", { name: "0" }));
-
-		await screen.findByText(/No reviews are mirrored in any project\./u);
-	});
-
-	it("says that no project has synced yet", async () => {
-		mockConnection("GITLAB");
-		renderRouteAtWithRouter(scmUrl);
-
-		await screen.findByText("No projects synced yet", undefined, ROUTE_RENDER_WAIT);
-	});
-
+describe("the projects of a GitLab connection", () => {
 	it("reads again on Retry after a failed first read, and keeps the rows of a later one", async () => {
 		const user = userEvent.setup();
 		mockConnection("GITLAB");
-		const resources = serveRead(repositoriesUrl, []);
-		resources.fail(503);
+		const projects = serveRead(projectsUrl, { newProjects: false, projects: [] });
+		projects.fail(503);
 		const { queryClient } = renderRouteAtWithRouter(scmUrl);
-		await screen.findByText("Couldn’t load project sync status", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load the projects", undefined, ROUTE_RENDER_WAIT);
 
-		resources.answer(REPOSITORIES);
+		projects.answer({ newProjects: false, projects: [project] });
 		await user.click(screen.getByRole("button", { name: /retry|try again/iu }));
-		await screen.findByRole("table", { name: "projects" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("button", { name: "Pause acme/api" }, ROUTE_RENDER_WAIT);
 
-		resources.fail(503);
-		await reread(
-			queryClient,
-			listConnectionSyncResourcesQueryKey({ path: { workspaceSlug: "acme", connectionId: 7 } }),
-		);
-		await screen.findByText(
-			"The project sync status may be out of date",
-			undefined,
-			ROUTE_RENDER_WAIT,
-		);
-		screen.getByRole("table", { name: "projects" });
+		projects.fail(503);
+		await reread(queryClient, projectKey);
+		await screen.findByText("Couldn’t refresh projects", undefined, ROUTE_RENDER_WAIT);
+		screen.getByRole("button", { name: "Pause acme/api" });
 	});
 });

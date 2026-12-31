@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
@@ -161,11 +160,6 @@ public class WorkspaceRepositoryMonitorService {
         announceRepositoryMonitor(workspace, monitor, false);
     }
 
-    public void addRepositoryToMonitor(WorkspaceContext workspaceContext, long connectionId, String nameWithOwner)
-            throws RepositoryAlreadyMonitoredException, EntityNotFoundException {
-        addRepositoryToMonitor(requireSlug(workspaceContext), connectionId, nameWithOwner);
-    }
-
     public void removeRepositoryFromMonitor(String slug, long connectionId, String nameWithOwner)
             throws EntityNotFoundException {
         removeRepositoryFromMonitor(slug, connectionId, nameWithOwner, null);
@@ -223,11 +217,6 @@ public class WorkspaceRepositoryMonitorService {
             deleteRepositoryMonitor(workspace.id(), removal, gitLab);
             removal.repositoryIds().forEach(unusedRepositories::deleteIfUnused);
         });
-    }
-
-    public void removeRepositoryFromMonitor(WorkspaceContext workspaceContext, long connectionId, String nameWithOwner)
-            throws EntityNotFoundException {
-        removeRepositoryFromMonitor(requireSlug(workspaceContext), connectionId, nameWithOwner);
     }
 
     /**
@@ -696,14 +685,5 @@ public class WorkspaceRepositoryMonitorService {
             throw new IllegalArgumentException("Workspace slug must not be blank.");
         }
         return workspaceLookup.findBySlug(slug).orElseThrow(() -> new EntityNotFoundException("Workspace", slug));
-    }
-
-    private String requireSlug(WorkspaceContext workspaceContext) {
-        Objects.requireNonNull(workspaceContext, "WorkspaceContext must not be null");
-        String slug = workspaceContext.slug();
-        if (StringUtils.isBlank(slug)) {
-            throw new IllegalArgumentException("Workspace context slug must not be blank.");
-        }
-        return slug;
     }
 }

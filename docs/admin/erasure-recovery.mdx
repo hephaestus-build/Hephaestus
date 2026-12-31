@@ -653,8 +653,8 @@ Silence it in your Alertmanager for the time of the recovery.
    An older fact and the backup together can lack the project ID or identify several possible connections.
    If a skipped stop could expose restored work, recovery blocks startup with `ERASURE_INCOMPLETE` instead.
    A group sync can add such a project again. Find it in the incident record.
-   If a sync added it, select **Stop monitoring** on it again under **Manage projects**.
-   Then select **Remove synced work** under **Stopped projects**.
+   If a sync added it, select **Pause** on it again under **Projects**.
+   Then select **Remove…** on it.
 6. Read `person_data.recovery.identities.not_reached` in the same record.
    A value above `0` counts the identities that a fact did not reach.
    Another person's account or a later link holds the identity, or the restore has no account for it.

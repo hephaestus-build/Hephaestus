@@ -58,9 +58,7 @@ export function useSlackIntegration(
 		nextAction: entry?.nextAction,
 		connectionReads: [catalogQuery],
 		entry,
-		expectedClassKeys: ["messages"],
 		// The level lists the channels itself.
-		readsResources: false,
 	});
 
 	// Slack answers this from the token itself. A failed read claims nothing, also over an earlier answer.
