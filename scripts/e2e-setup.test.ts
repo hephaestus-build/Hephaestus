@@ -76,7 +76,12 @@ void test("E2E setup leaves a GitHub App credential in place", async () => {
 void test("E2E setup includes the target project unless the connection reads it already", async () => {
 	const target = { nativeId: "42", path: "group/project" };
 	const connection = "/workspaces/test/connections/7";
-	for (const [state, refusal] of [["reading"], ["paused"], [undefined], [undefined, "Not shown."]]) {
+	for (const [state, refusal] of [
+		["reading"],
+		["paused"],
+		[undefined],
+		[undefined, "Not shown."],
+	]) {
 		const writes: unknown[] = [];
 		const included = includeTarget(
 			async (method, path, body) => {
@@ -94,9 +99,7 @@ void test("E2E setup includes the target project unless the connection reads it 
 		await (refusal === undefined ? included : assert.rejects(included, /Not shown\./u));
 		assert.deepEqual(
 			writes,
-			state === "reading"
-				? []
-				: [{ path: `${connection}/projects`, body: { projects: [target] } }],
+			state === "reading" ? [] : [{ path: `${connection}/projects`, body: { projects: [target] } }],
 		);
 	}
 });

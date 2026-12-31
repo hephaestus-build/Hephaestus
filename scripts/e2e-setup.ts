@@ -572,7 +572,10 @@ export async function includeTarget(
 	if (config.provider === "github") {
 		throw new Error("Allow the repository in the GitHub App installation and wait for sync.");
 	}
-	const answer = object(await api("POST", `${connection}/${places}`, { projects: [target] }), places);
+	const answer = object(
+		await api("POST", `${connection}/${places}`, { projects: [target] }),
+		places,
+	);
 	const refusal = array(answer.results, places)[0]?.refusal;
 	if (typeof refusal === "string") {
 		throw new Error(`Hephaestus did not include the target project: ${refusal}`);
