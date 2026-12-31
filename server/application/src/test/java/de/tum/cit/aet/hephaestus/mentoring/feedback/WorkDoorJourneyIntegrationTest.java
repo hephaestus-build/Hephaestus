@@ -44,7 +44,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -302,6 +305,36 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(tool.writes).hasValue(0);
     }
 
+    /** The comment is about two people. The answer waits while one of them is erased, and it writes nothing of them back. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldNotBringAnErasedPersonBackWithTheAnswerThatWaitedForTheErasure(boolean sent) {
+        long colleague = accountId(persistUser("door-colleague"));
+        var theirs = new EntryKey(UUID.randomUUID(), People.person(colleague), Place.WORK);
+        plans.reviewCompleted(
+                ws,
+                item,
+                "review-2",
+                "A",
+                List.of(new Result(theirs.problem(), List.of(theirs.person()), true, false, false, null, null)));
+        assertThat(say("w1", entry, theirs)).isInstanceOf(Answer.Done.class);
+        sends.attempt(ws, item, "w1");
+        sends.uncertain(ws, item, "w1");
+
+        var met = meetings.meet(
+                Tx.stopping(() -> erase(colleague, "feedback_plan", "send_intent"), "erase_person_plan_rows"),
+                Tx.running(settling(sent)));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(intent("w1"))
+                .extracting(Intent::state, Intent::covers)
+                .containsExactly(sent ? Intent.State.CONFIRMED : Intent.State.NOT_ATTEMPTED, List.of(entry));
+        assertThat(plans.picture(ws, item).entries())
+                .extracting(one -> one.key().person())
+                .containsOnly(entry.person());
+        assertThat(entry().state()).isEqualTo(sent ? Entry.State.SAID : Entry.State.PLANNED);
+    }
+
     private void unproven() {
         say("w1");
         sends.attempt(ws, item, "w1");
@@ -332,18 +365,31 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Long erase() {
-        var person = new PersonScope(author, List.of(), List.of());
+        return erase(author, "send_intent");
+    }
+
+    /** Erases the person from these stores in one transaction, in their order. */
+    private Long erase(long account, String... stores) {
+        var person = new PersonScope(account, List.of(), List.of());
         return Objects.requireNonNull(transactions.execute(_ -> {
-            owners.ofJob(author);
-            var store = catalog.contributors().stream()
-                    .filter(one -> one.store().equals("send_intent"))
-                    .findFirst()
-                    .orElseThrow();
-            return store.erase(store.select(person), person);
+            owners.ofJob(account);
+            long gone = 0;
+            for (String name : stores) {
+                var store = catalog.contributors().stream()
+                        .filter(one -> one.store().equals(name))
+                        .findFirst()
+                        .orElseThrow();
+                gone += store.erase(store.select(person), person);
+            }
+            return gone;
         }));
     }
 
     private Answer<Intent> say(String key) {
+        return say(key, entry);
+    }
+
+    private Answer<Intent> say(String key, EntryKey... covers) {
         return door.say(
                 ws,
                 item,
@@ -351,12 +397,12 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         key,
                         Sessions.work(item),
                         Intent.Kind.TELL,
-                        List.of(entry),
+                        List.of(covers),
                         List.of(),
                         plans.picture(ws, item).n(),
                         TEXT,
                         List.of(),
-                        Map.of(entry, TEXT)),
+                        Stream.of(covers).collect(Collectors.toMap(Function.identity(), _ -> TEXT))),
                 StampIntegration.STAMP.value(),
                 Map.of("text", TEXT),
                 "writer-1");
