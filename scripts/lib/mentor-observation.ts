@@ -1,6 +1,6 @@
 import { asArray, asRecord, asString, parseJson } from "./json.ts";
 
-/** Read only the signed-in member's public conversation. */
+/** Read only the signed-in member's public conversation and Activity. */
 export async function ownerPage(url: string, token: string, signal?: AbortSignal) {
 	const rows: Record<string, unknown>[] = [];
 	const page = new URL(url);
@@ -26,6 +26,15 @@ export async function ownerPage(url: string, token: string, signal?: AbortSignal
 		cursors.add(cursor);
 		page.searchParams.set("cursor", cursor);
 	}
+}
+export function delivered(rows: readonly Record<string, unknown>[], requestId: string) {
+	return rows.some(
+		(row) =>
+			row.kind === "delivery" &&
+			row.state === "confirmed" &&
+			Number.isSafeInteger(row.position) &&
+			asRecord(row.cause, "cause").id === requestId,
+	);
 }
 export function history(rows: readonly Record<string, unknown>[], id: string) {
 	const entries = rows.filter((row) => row.turnId === id);
