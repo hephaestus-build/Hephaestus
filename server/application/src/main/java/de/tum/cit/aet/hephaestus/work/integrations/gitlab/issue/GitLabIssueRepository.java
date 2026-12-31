@@ -24,8 +24,12 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
     Optional<GitLabIssue> findByProviderIdAndNativeId(long providerId, long nativeId);
 
     /** The issue that has the number now. A deleted one frees its number. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     Optional<GitLabIssue> findByProject_IdAndIidAndDeletedAtIsNull(long projectId, int iid);
 
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @EntityGraph(attributePaths = {"author", "labels"})
     List<GitLabIssue> findByProject_IdAndIidInAndDeletedAtIsNull(long projectId, Collection<Integer> iids);
 
@@ -33,12 +37,18 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
     Optional<GitLabIssue> findWithProjectById(long id);
 
     /** The issues or merge requests whose notes a reconciliation checks. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query("SELECT i FROM GitLabIssue i WHERE i.project.id = :projectId AND i.deletedAt IS NULL")
     List<GitLabIssue> findLive(@Param("projectId") long projectId);
 
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     boolean existsByProject_IdAndIid(long projectId, int iid);
 
     /** Every writer of an issue and its notes takes this lock first. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT i FROM GitLabIssue i WHERE i.project.id = :projectId AND i.iid = :iid AND i.deletedAt IS NULL")
     Optional<GitLabIssue> lock(@Param("projectId") long projectId, @Param("iid") int iid);
@@ -74,6 +84,8 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
             """)
     int recordUnstoredNote(@Param("id") long id, @Param("unstored") UnstoredNotes unstored);
 
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query(
             "SELECT i FROM GitLabIssue i WHERE i.project.id = :projectId AND i.iid = :iid AND i.nativeId = :nativeId AND i.deletedAt IS NOT NULL")
@@ -97,6 +109,8 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
     List<GitLabIssue> findByProviderIdAndNativeIdIn(long providerId, Collection<Long> nativeIds);
 
     /** What the deletion sweep compares with a complete list. A deleted row whose number has a new owner is left out. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem(
                 i.iid, i.nativeId, i.deletedAt, i.confidential)
@@ -107,6 +121,8 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
     List<StoredItem> findStored(@Param("projectId") long projectId);
 
     /** The rows of {@link #findStored} with what GitLab is asked for a proof of the deletion. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue(
                 i.id, i.nativeId, i.iid, author.nativeId, i.type, i.lastSyncAt)
@@ -118,6 +134,8 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
     List<StoredIssue> findToProve(@Param("projectId") long projectId);
 
     /** The rows that a complete list does not name. The order keeps two sweeps from waiting for each other. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT i FROM GitLabIssue i
@@ -129,6 +147,8 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
      * The hidden rows that a complete list names. A row that something hid after {@code before} is left out, and so is
      * a row whose number has a new owner.
      */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT i FROM GitLabIssue i
@@ -143,11 +163,15 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
             @Param("before") Instant before);
 
     /** Before an issue is erased. Its children stay. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE GitLabIssue i SET i.parentIssue = NULL WHERE i.parentIssue.id = :parentId")
     int releaseChildren(@Param("parentId") long parentId);
 
     /** Whether GitLab's count of the notes of an issue is not known. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     boolean existsByProject_IdAndDeletedAtIsNullAndUserNotesCountIsNull(long projectId);
 
     @Query("""
@@ -165,12 +189,14 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
             """)
     Optional<StoredRevision> findRevision(@Param("id") long id);
 
+    @WorkspaceAgnostic("The reader holds the merge request that names these issues, and checks each answer")
     @Query("""
             SELECT i FROM MergeRequest m JOIN m.closingIssues i JOIN FETCH i.project LEFT JOIN FETCH i.author
             WHERE m.id = :mergeRequestId AND i.confidential = FALSE ORDER BY i.project.id, i.iid
             """)
     List<GitLabIssue> findClosedBy(@Param("mergeRequestId") long mergeRequestId);
 
+    @WorkspaceAgnostic("The reader holds the merge request that names these issues, and checks each answer")
     @Query("""
             SELECT i FROM GitLabIssue i JOIN FETCH i.project LEFT JOIN FETCH i.author
             WHERE i.project.id = :projectId AND i.iid IN :iids AND i.confidential = FALSE
@@ -184,6 +210,8 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
     }
 
     /** What the stored children of an issue give when GitLab gave no count. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query("""
             SELECT COUNT(i) AS total, COALESCE(SUM(CASE WHEN i.state = CLOSED THEN 1 ELSE 0 END), 0) AS closed
             FROM GitLabIssue i WHERE i.parentIssue.id = :parentId AND i.deletedAt IS NULL

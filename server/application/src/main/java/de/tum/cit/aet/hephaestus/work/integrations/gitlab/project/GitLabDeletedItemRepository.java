@@ -17,6 +17,8 @@ interface GitLabDeletedItemRepository extends Repository<GitLabDeletedItem, GitL
     @Query(value = "SELECT count(pg_advisory_xact_lock" + LOCK_KEY + ")", nativeQuery = true)
     long lockToDelete(@Param("projectId") long projectId, @Param("kind") String kind, @Param("nativeId") long nativeId);
 
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query("""
             SELECT COUNT(d) FROM GitLabDeletedItem d
             WHERE d.projectId = :projectId AND d.kind = :kind AND d.nativeId = :nativeId

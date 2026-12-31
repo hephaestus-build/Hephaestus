@@ -35,6 +35,7 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
      * The stored groups below the root that a complete list of its groups did not name. A group that a workspace
      * holds, and everything below it, is left out: the list of that group decides there.
      */
+    @WorkspaceAgnostic("Group sync names groups at or below the root of the connection that it proved")
     @Query(value = """
             WITH RECURSIVE below AS (
                 SELECT g.id, g.native_id FROM gitlab."group" g
@@ -51,6 +52,7 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
      * Takes the groups that the list did not name out of the tree, where a workspace holds them or a group above them.
      * What lies below such a group stays with it.
      */
+    @WorkspaceAgnostic("Group sync names groups at or below the root of the connection that it proved")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             WITH RECURSIVE below AS (
@@ -71,6 +73,7 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
      * The released roots and every group below them, without a group that a workspace holds and what lies below it. A
      * root below a held group is left out too: the list of the held group decides about its row.
      */
+    @WorkspaceAgnostic("Group sync names groups at or below the root of the connection that it proved")
     @Query(value = """
             WITH RECURSIVE above AS (
                 SELECT g.id AS root_id, g.parent_group_id AS id FROM gitlab."group" g
@@ -90,12 +93,14 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
             """, nativeQuery = true)
     List<Long> findUnheldFrom(@Param("rootIds") Long[] rootIds);
 
+    @WorkspaceAgnostic("Group sync names groups at or below the root of the connection that it proved")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             value = "UPDATE gitlab.project SET group_id = NULL WHERE group_id = ANY (CAST(:ids AS bigint[]))",
             nativeQuery = true)
     int releaseProjects(@Param("ids") Long[] ids);
 
+    @WorkspaceAgnostic("Group sync names groups at or below the root of the connection that it proved")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             value =
@@ -103,6 +108,7 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
             nativeQuery = true)
     int releaseSubgroups(@Param("ids") Long[] ids);
 
+    @WorkspaceAgnostic("Group sync names groups at or below the root of the connection that it proved")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "DELETE FROM gitlab.\"group\" WHERE id = ANY (CAST(:ids AS bigint[]))", nativeQuery = true)
     int deleteReleased(@Param("ids") Long[] ids);

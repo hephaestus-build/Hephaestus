@@ -23,8 +23,12 @@ public interface GitLabMilestoneRepository extends JpaRepository<GitLabMilestone
     @Query("SELECT m FROM GitLabMilestone m WHERE m.providerId = :providerId AND m.nativeId = :nativeId")
     Optional<GitLabMilestone> lock(@Param("providerId") long providerId, @Param("nativeId") long nativeId);
 
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     Optional<GitLabMilestone> findByProject_IdAndIid(long projectId, int iid);
 
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     Optional<GitLabMilestone> findByGroup_IdAndIid(long groupId, int iid);
 
     /** The group that a milestone's address names, as far as it is stored. */
@@ -32,6 +36,8 @@ public interface GitLabMilestoneRepository extends JpaRepository<GitLabMilestone
     Optional<Group> findGroup(@Param("providerId") long providerId, @Param("path") String path);
 
     /** The project's copy of a group's milestone, from before GitLab had its own tables. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     Optional<GitLabMilestone> findFirstByProject_IdAndNativeIdIsNullAndIidIsNullAndWebUrlOrderById(
             long projectId, String webUrl);
 
@@ -56,6 +62,8 @@ public interface GitLabMilestoneRepository extends JpaRepository<GitLabMilestone
             @Param("now") Instant now);
 
     /** Gives the work of one milestone to another one. The caller then deletes the first. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             WITH issues AS (UPDATE gitlab.issue SET milestone_id = :to WHERE milestone_id = :from)
@@ -67,6 +75,8 @@ public interface GitLabMilestoneRepository extends JpaRepository<GitLabMilestone
      * The milestones that a complete list of the project did not name, although the project or a group above it owns
      * them, or work of the project has them.
      */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query(value = """
             WITH RECURSIVE above AS (
                 SELECT g.id, g.parent_group_id FROM gitlab.project p JOIN gitlab."group" g ON g.id = p.group_id
@@ -84,6 +94,8 @@ public interface GitLabMilestoneRepository extends JpaRepository<GitLabMilestone
     List<Long> findUnlisted(@Param("projectId") long projectId, @Param("listed") Long[] listedNativeIds);
 
     /** Takes the milestones off the work of the project. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             WITH issues AS (UPDATE gitlab.issue SET milestone_id = NULL
@@ -94,6 +106,8 @@ public interface GitLabMilestoneRepository extends JpaRepository<GitLabMilestone
     void takeOffWork(@Param("projectId") long projectId, @Param("ids") Long[] ids);
 
     /** Deletes those of the milestones that no work has any more. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             DELETE FROM gitlab.milestone m
