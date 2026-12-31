@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import java.util.List;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -61,9 +60,7 @@ interface EventIntakeContract {
         var manifest = manifest();
         var connections = mock(ConnectionStatus.class);
         var coverage = new DeclaredItemEventCoverage(new IntegrationManifestRegistry(List.of(manifest)), connections);
-        when(connections.findActiveId(WORKSPACE, manifest.kind()))
-                .thenReturn(Optional.of(1L))
-                .thenReturn(Optional.empty());
+        when(connections.hasActive(WORKSPACE, manifest.kind())).thenReturn(true, false);
 
         var event = webhook().reviewEvent();
         if (event == null) {

@@ -180,8 +180,8 @@ public interface ActiveConnections {
         /** Whether this active connection has a stored token, also while the workspace is suspended. */
         boolean hasToken(long workspaceId, long connectionId);
 
-        /** The number of the active connection of this tool. {@link ConnectionLocks#shareActive} asks again before a write. */
-        Optional<Long> findActiveId(long workspaceId, IntegrationKind kind);
+        /** Whether the workspace has an active connection of this tool. It can have several. */
+        boolean hasActive(long workspaceId, IntegrationKind kind);
 
         /** Whether the connection stores a webhook. A disconnected one keeps its webhooks until they are removed. */
         boolean hasWebhook(long workspaceId, long connectionId);

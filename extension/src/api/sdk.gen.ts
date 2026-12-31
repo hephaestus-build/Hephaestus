@@ -287,6 +287,9 @@ import type {
 	ConfirmProductFeedbackCleanupData,
 	ConfirmProductFeedbackCleanupErrors,
 	ConfirmProductFeedbackCleanupResponses,
+	ContinueStartedSetupData,
+	ContinueStartedSetupErrors,
+	ContinueStartedSetupResponses,
 	CountReviewFeedbackByLocationData,
 	CountReviewFeedbackByLocationErrors,
 	CountReviewFeedbackByLocationResponses,
@@ -356,9 +359,6 @@ import type {
 	DeleteMentoringPlanData,
 	DeleteMentoringPlanErrors,
 	DeleteMentoringPlanResponses,
-	DeleteOutlineCollectionData,
-	DeleteOutlineCollectionErrors,
-	DeleteOutlineCollectionResponses,
 	DeletePracticeCaseData,
 	DeletePracticeCaseErrors,
 	DeletePracticeCaseResponses,
@@ -374,6 +374,9 @@ import type {
 	DeleteReviewScheduleData,
 	DeleteReviewScheduleErrors,
 	DeleteReviewScheduleResponses,
+	DiscardStartedSetupData,
+	DiscardStartedSetupErrors,
+	DiscardStartedSetupResponses,
 	DisconnectConnectionData,
 	DisconnectConnectionErrors,
 	DisconnectConnectionResponses,
@@ -401,6 +404,9 @@ import type {
 	EditPracticeCaseNoteData,
 	EditPracticeCaseNoteErrors,
 	EditPracticeCaseNoteResponses,
+	EndConnectionCollectionData,
+	EndConnectionCollectionErrors,
+	EndConnectionCollectionResponses,
 	ExchangeClientSignInData,
 	ExchangeClientSignInErrors,
 	ExchangeClientSignInResponses,
@@ -464,6 +470,12 @@ import type {
 	GetClientSignInConfigurationData,
 	GetClientSignInConfigurationErrors,
 	GetClientSignInConfigurationResponses,
+	GetConnectionCollectionData,
+	GetConnectionCollectionErrors,
+	GetConnectionCollectionResponses,
+	GetConnectionMembersData,
+	GetConnectionMembersErrors,
+	GetConnectionMembersResponses,
 	GetConnectionSyncStatusData,
 	GetConnectionSyncStatusErrors,
 	GetConnectionSyncStatusResponses,
@@ -806,6 +818,9 @@ import type {
 	GrantSlackPersonalContextData,
 	GrantSlackPersonalContextErrors,
 	GrantSlackPersonalContextResponses,
+	IncludeConnectionCollectionsData,
+	IncludeConnectionCollectionsErrors,
+	IncludeConnectionCollectionsResponses,
 	JoinWorkspaceData,
 	JoinWorkspaceErrors,
 	JoinWorkspaceResponses,
@@ -821,6 +836,12 @@ import type {
 	ListAdoptablePracticesData,
 	ListAdoptablePracticesErrors,
 	ListAdoptablePracticesResponses,
+	ListAvailableConnectionCollectionsData,
+	ListAvailableConnectionCollectionsErrors,
+	ListAvailableConnectionCollectionsResponses,
+	ListConnectionCollectionsData,
+	ListConnectionCollectionsErrors,
+	ListConnectionCollectionsResponses,
 	ListConnectionProviderResourceCleanupsData,
 	ListConnectionProviderResourceCleanupsErrors,
 	ListConnectionProviderResourceCleanupsResponses,
@@ -925,12 +946,6 @@ import type {
 	ListMyReviewsData,
 	ListMyReviewsErrors,
 	ListMyReviewsResponses,
-	ListOutlineCollectionCandidatesData,
-	ListOutlineCollectionCandidatesErrors,
-	ListOutlineCollectionCandidatesResponses,
-	ListOutlineCollectionsData,
-	ListOutlineCollectionsErrors,
-	ListOutlineCollectionsResponses,
 	ListOutlineDocumentsData,
 	ListOutlineDocumentsErrors,
 	ListOutlineDocumentsResponses,
@@ -1037,6 +1052,9 @@ import type {
 	ListSlackOptOutsData,
 	ListSlackOptOutsErrors,
 	ListSlackOptOutsResponses,
+	ListStartedSetupsData,
+	ListStartedSetupsErrors,
+	ListStartedSetupsResponses,
 	ListToolsData,
 	ListToolsErrors,
 	ListToolsResponses,
@@ -1151,9 +1169,6 @@ import type {
 	RefuseMcpConsentRequestData,
 	RefuseMcpConsentRequestErrors,
 	RefuseMcpConsentRequestResponses,
-	RegisterOutlineCollectionData,
-	RegisterOutlineCollectionErrors,
-	RegisterOutlineCollectionResponses,
 	RegisterPasskeyData,
 	RegisterPasskeyErrors,
 	RegisterPasskeyResponses,
@@ -1382,6 +1397,12 @@ import type {
 	UpdateCatalogPracticeData,
 	UpdateCatalogPracticeErrors,
 	UpdateCatalogPracticeResponses,
+	UpdateConnectionCollectionData,
+	UpdateConnectionCollectionErrors,
+	UpdateConnectionCollectionResponses,
+	UpdateConnectionMembersData,
+	UpdateConnectionMembersErrors,
+	UpdateConnectionMembersResponses,
 	UpdateConnectionSyncJobData,
 	UpdateConnectionSyncJobErrors,
 	UpdateConnectionSyncJobResponses,
@@ -1412,9 +1433,6 @@ import type {
 	UpdateNotificationPreferencesData,
 	UpdateNotificationPreferencesErrors,
 	UpdateNotificationPreferencesResponses,
-	UpdateOutlineCollectionStateData,
-	UpdateOutlineCollectionStateErrors,
-	UpdateOutlineCollectionStateResponses,
 	UpdatePasskeyProtectionData,
 	UpdatePasskeyProtectionErrors,
 	UpdatePasskeyProtectionResponses,
@@ -7148,6 +7166,280 @@ export const getIntegrationCatalog = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
+/**
+ * List the connections that an admin started and nobody finished
+ *
+ * Has at most one entry for each integration, the newest.
+ */
+export const listStartedSetups = <ThrowOnError extends boolean = false>(
+	options: Options<ListStartedSetupsData, ThrowOnError>,
+): RequestResult<ListStartedSetupsResponses, ListStartedSetupsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListStartedSetupsResponses, ListStartedSetupsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/connections/setups",
+			...options,
+		},
+	);
+
+/**
+ * Discard a started setup
+ */
+export const discardStartedSetup = <ThrowOnError extends boolean = false>(
+	options: Options<DiscardStartedSetupData, ThrowOnError>,
+): RequestResult<DiscardStartedSetupResponses, DiscardStartedSetupErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		DiscardStartedSetupResponses,
+		DiscardStartedSetupErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/setups/{setupId}",
+		...options,
+	});
+
+/**
+ * Continue a started setup
+ *
+ * Answers with a new page of the provider. Every admin of the workspace can continue the setup. The page that the provider showed before no longer connects anything.
+ */
+export const continueStartedSetup = <ThrowOnError extends boolean = false>(
+	options: Options<ContinueStartedSetupData, ThrowOnError>,
+): RequestResult<ContinueStartedSetupResponses, ContinueStartedSetupErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		ContinueStartedSetupResponses,
+		ContinueStartedSetupErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/setups/{setupId}/continue",
+		...options,
+	});
+
+/**
+ * List the collections of an Outline connection
+ */
+export const listConnectionCollections = <ThrowOnError extends boolean = false>(
+	options: Options<ListConnectionCollectionsData, ThrowOnError>,
+): RequestResult<
+	ListConnectionCollectionsResponses,
+	ListConnectionCollectionsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListConnectionCollectionsResponses,
+		ListConnectionCollectionsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections",
+		...options,
+	});
+
+/**
+ * Include collections in what an Outline connection reads
+ */
+export const includeConnectionCollections = <ThrowOnError extends boolean = false>(
+	options: Options<IncludeConnectionCollectionsData, ThrowOnError>,
+): RequestResult<
+	IncludeConnectionCollectionsResponses,
+	IncludeConnectionCollectionsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).post<
+		IncludeConnectionCollectionsResponses,
+		IncludeConnectionCollectionsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Ask Outline which collections the connection can read and does not include
+ */
+export const listAvailableConnectionCollections = <ThrowOnError extends boolean = false>(
+	options: Options<ListAvailableConnectionCollectionsData, ThrowOnError>,
+): RequestResult<
+	ListAvailableConnectionCollectionsResponses,
+	ListAvailableConnectionCollectionsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListAvailableConnectionCollectionsResponses,
+		ListAvailableConnectionCollectionsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections/available",
+		...options,
+	});
+
+/**
+ * End a collection and erase its documents in Hephaestus
+ */
+export const endConnectionCollection = <ThrowOnError extends boolean = false>(
+	options: Options<EndConnectionCollectionData, ThrowOnError>,
+): RequestResult<EndConnectionCollectionResponses, EndConnectionCollectionErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		EndConnectionCollectionResponses,
+		EndConnectionCollectionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}",
+		...options,
+	});
+
+/**
+ * Read one collection of an Outline connection, and what its end removes
+ */
+export const getConnectionCollection = <ThrowOnError extends boolean = false>(
+	options: Options<GetConnectionCollectionData, ThrowOnError>,
+): RequestResult<GetConnectionCollectionResponses, GetConnectionCollectionErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetConnectionCollectionResponses,
+		GetConnectionCollectionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}",
+		...options,
+	});
+
+/**
+ * Pause or resume a collection. Its documents stay
+ */
+export const updateConnectionCollection = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateConnectionCollectionData, ThrowOnError>,
+): RequestResult<
+	UpdateConnectionCollectionResponses,
+	UpdateConnectionCollectionErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).patch<
+		UpdateConnectionCollectionResponses,
+		UpdateConnectionCollectionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Read whether people from a connection can join, and how many would
+ */
+export const getConnectionMembers = <ThrowOnError extends boolean = false>(
+	options: Options<GetConnectionMembersData, ThrowOnError>,
+): RequestResult<GetConnectionMembersResponses, GetConnectionMembersErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetConnectionMembersResponses,
+		GetConnectionMembersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/members",
+		...options,
+	});
+
+/**
+ * Choose whether people from a connection can join
+ *
+ * Turning it on starts a sync, which lets the people join. Turning it off ends the memberships that only this connection gives.
+ */
+export const updateConnectionMembers = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateConnectionMembersData, ThrowOnError>,
+): RequestResult<UpdateConnectionMembersResponses, UpdateConnectionMembersErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		UpdateConnectionMembersResponses,
+		UpdateConnectionMembersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/members",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
 export const listConnectionProviderResourceCleanups = <ThrowOnError extends boolean = false>(
 	options: Options<ListConnectionProviderResourceCleanupsData, ThrowOnError>,
 ): RequestResult<
@@ -8999,140 +9291,6 @@ export const getMemberOnboardingLinkOptions = <ThrowOnError extends boolean = fa
 		],
 		url: "/workspaces/{workspaceSlug}/onboarding/settings/links",
 		...options,
-	});
-
-/**
- * List the workspace's mirrored Outline collections with their sync state
- */
-export const listOutlineCollections = <ThrowOnError extends boolean = false>(
-	options: Options<ListOutlineCollectionsData, ThrowOnError>,
-): RequestResult<ListOutlineCollectionsResponses, ListOutlineCollectionsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListOutlineCollectionsResponses,
-		ListOutlineCollectionsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/outline/collections",
-		...options,
-	});
-
-/**
- * Register an Outline collection for mirroring (lands ENABLED + PENDING; idempotent on the id)
- */
-export const registerOutlineCollection = <ThrowOnError extends boolean = false>(
-	options: Options<RegisterOutlineCollectionData, ThrowOnError>,
-): RequestResult<
-	RegisterOutlineCollectionResponses,
-	RegisterOutlineCollectionErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).post<
-		RegisterOutlineCollectionResponses,
-		RegisterOutlineCollectionErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/outline/collections",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * List the Outline collections available to mirror (live proxy; doubles as connectivity probe)
- *
- * Proxies Outline's collections.list with the stored API key under a bounded interactive page budget. Served with Cache-Control: no-store — the live upstream view must not be cached.
- */
-export const listOutlineCollectionCandidates = <ThrowOnError extends boolean = false>(
-	options: Options<ListOutlineCollectionCandidatesData, ThrowOnError>,
-): RequestResult<
-	ListOutlineCollectionCandidatesResponses,
-	ListOutlineCollectionCandidatesErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		ListOutlineCollectionCandidatesResponses,
-		ListOutlineCollectionCandidatesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/outline/collections/candidates",
-		...options,
-	});
-
-/**
- * Remove a collection from the mirror and erase its mirrored documents (terminal)
- */
-export const deleteOutlineCollection = <ThrowOnError extends boolean = false>(
-	options: Options<DeleteOutlineCollectionData, ThrowOnError>,
-): RequestResult<DeleteOutlineCollectionResponses, DeleteOutlineCollectionErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		DeleteOutlineCollectionResponses,
-		DeleteOutlineCollectionErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/outline/collections/{collectionId}",
-		...options,
-	});
-
-/**
- * Transition a mirrored collection to a target mirror state (pause / resume)
- *
- * Resuming (PAUSED → ENABLED) resets the sync status to PENDING and kicks a targeted sync; requesting the current state is an idempotent no-op.
- */
-export const updateOutlineCollectionState = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateOutlineCollectionStateData, ThrowOnError>,
-): RequestResult<
-	UpdateOutlineCollectionStateResponses,
-	UpdateOutlineCollectionStateErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).patch<
-		UpdateOutlineCollectionStateResponses,
-		UpdateOutlineCollectionStateErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/outline/collections/{collectionId}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 /**

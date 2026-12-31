@@ -181,7 +181,6 @@ const meta = preview.meta({
 		period: "month",
 		onPeriodChange: fn(),
 		markLink: (patch) => link(`mark:${filterText(patch)}`),
-		itemLink: (id) => link(`item:${id}`),
 	},
 });
 
@@ -254,7 +253,7 @@ export const OneType = meta.story({
 	},
 });
 
-/** The card "Open work": the lanes with the oldest item of each. A lane opens the body for that lane. */
+/** The card "Open work": the lanes with the age of the oldest request of each. A lane opens the body for that lane. */
 export const OpenWork = meta.story({
 	render: (args) => <WorldDetail {...args} chart="openRequests" />,
 	play: async ({ canvas, userEvent }) => {
@@ -263,8 +262,28 @@ export const OpenWork = meta.story({
 		if (lane === undefined) {
 			throw new Error("No lane to open");
 		}
+		await expect(lane.closest("li")).toHaveTextContent(/Review requested\s*\d+\s*Oldest \d/u);
 		await userEvent.click(lane);
-		await expect(opened).toHaveBeenCalledWith(expect.stringContaining("waits=review"));
+		await expect(opened).toHaveBeenCalledWith("mark:type=github.pull_request&status=review");
+	},
+});
+
+/** The detail of one lane: the query of the level holds the lane, so the body draws only that lane of its type. */
+export const OneLane = meta.story({
+	render: (args) => (
+		<WorldDetail
+			{...args}
+			chart="openRequests"
+			query={{ type: ["github.pull_request"], status: ["review"] }}
+		/>
+	),
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getAllByRole("heading", { level: 4 }).map((heading) => heading.textContent),
+		).toStrictEqual(["Pull requests"]);
+		await expect(
+			within(canvas.getByRole("list", { name: "Open pull requests" })).getAllByRole("listitem"),
+		).toHaveLength(1);
 	},
 });
 
@@ -303,11 +322,68 @@ export const ByPlaceOrPerson = meta.story({
 	},
 });
 
-/** The card "Time to merge": the steps of each tool. */
+/**
+ * The card "Time to merge": for each tool, how long its requests that merged in the period took to
+ * their first review and to their merge. A median opens the requests that it is the median of.
+ */
 export const TimeToMerge = meta.story({
 	render: (args) => <WorldDetail {...args} chart="flows" />,
+	play: async ({ canvas, userEvent }) => {
+		const table = within(canvas.getByRole("table", { name: "Time to merge" }));
+		const rows = table.getAllByRole("row");
+		await expect(rows.map((row) => row.firstElementChild?.textContent)).toStrictEqual([
+			"Pull requests on GitHub",
+			"Time to first review",
+			"Time to merge",
+			"Merge requests on GitLab",
+			"Time to first review",
+			"Time to merge",
+		]);
+		// The columns of a type: no median of a period before stands among them.
+		await expect(
+			[...(rows[0]?.children ?? [])].slice(1).map((head) => head.textContent),
+		).toStrictEqual(["Median", "Middle 50%", "Pull requests"]);
+		opened.mockClear();
+		const [median] = table.getAllByRole("button");
+		if (median === undefined) {
+			throw new Error("No median to open");
+		}
+		await userEvent.click(median);
+		await expect(opened).toHaveBeenCalledWith(expect.stringContaining("measure=first-review"));
+	},
+});
+
+/** A period in which no request merged: the type keeps its head and says so, with no figure and no zero. */
+export const TimeToMergeNothingMerged = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			detail: {
+				period: OVERVIEW.period,
+				chart: {
+					form: "steps",
+					flows: [
+						{
+							key: "github.pull_request",
+							title: "Pull requests",
+							provider: "GITHUB",
+							kind: ITEM_KIND.pullRequest,
+							steps: [
+								{ key: "first-review", label: "Time to first review", count: 0, query: "first" },
+								{ key: "merge", label: "Time to merge", count: 0, query: "merge" },
+							],
+						},
+					],
+				},
+			},
+		},
+		period: undefined,
+	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByRole("table").length).toBeGreaterThan(0);
+		const table = within(canvas.getByRole("table", { name: "Time to merge" }));
+		await expect(table.getByText("No merged pull requests in this period")).toBeVisible();
+		await expect(table.queryByText("Time to merge")).toBeNull();
+		await expect(table.queryByRole("button")).toBeNull();
 	},
 });
 

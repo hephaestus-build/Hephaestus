@@ -12,6 +12,7 @@ import type {
 	OverviewCoverage,
 	OverviewMeasure,
 	OverviewNewcomer,
+	OverviewFlow,
 	OverviewOpenWork,
 	OverviewYear,
 	WorkOverviewData,
@@ -48,8 +49,10 @@ export interface OverviewReads {
 		provider: string,
 		kind: string,
 	) => { label: string; states: readonly string[] } | undefined;
-	/** The open requests of each code tool by lane, where the route has them. No read fills it yet. */
+	/** The open requests of each type by status, as the count by status gives them. */
 	openWork?: readonly OverviewOpenWork[];
+	/** The time to merge of each type, as the read of the durations gives it. */
+	flows?: readonly OverviewFlow[];
 }
 
 const DAY_MS = 24 * 3_600_000;
@@ -314,6 +317,7 @@ export function overviewFromReads({
 	sources,
 	workType,
 	openWork,
+	flows,
 }: OverviewReads): WorkOverviewData {
 	const newcomers = people === undefined ? [] : newcomersOf(people);
 	const measures = [
@@ -330,6 +334,7 @@ export function overviewFromReads({
 		coverage: people === undefined ? undefined : coverageOf(people),
 		newcomers: newcomers.length > 0 ? { rows: newcomers } : undefined,
 		openWork: openWork !== undefined && openWork.length > 0 ? openWork : undefined,
+		flows: flows !== undefined && flows.length > 0 ? flows : undefined,
 		measures: measures.length > 0 ? measures : undefined,
 		years: years.length > 0 ? { tools: years } : undefined,
 	};

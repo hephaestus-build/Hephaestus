@@ -25,6 +25,7 @@ import type {
 	Practice,
 	ReviewLineage,
 	ReviewRequestOutcome,
+	WorkAction,
 } from "@/api/types.gen";
 import { eventLabel } from "@/areas/practices/admin/practice-editor/review-events";
 import { FeedbackLevel } from "@/areas/reviews/admin/practice-reviews/FeedbackLevel";
@@ -74,6 +75,7 @@ import { AlertRegion } from "@/components/ui/alert";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { combineReadFailures, keepsLastRead, panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
+import { firstNonBlank } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -611,8 +613,14 @@ const WORK_REVIEWS = 20;
 export function WorkReviewRead({
 	workspaceSlug,
 	itemId,
+	requestReview,
 	...props
-}: Partial<Pick<LevelReadProps, "path" | "nested">> & { workspaceSlug: string; itemId: string }) {
+}: Partial<Pick<LevelReadProps, "path" | "nested">> & {
+	workspaceSlug: string;
+	itemId: string;
+	/** What the answer of the item says about a review request. Absent if not known: then nothing offers one. */
+	requestReview?: WorkAction;
+}) {
 	const labelEvent = useEventLabel(workspaceSlug);
 	const traceQuery = useQuery({
 		...getItemTraceOptions({ path: { workspaceSlug, itemId } }),
@@ -634,7 +642,8 @@ export function WorkReviewRead({
 				: false,
 	});
 	const request = useRequestPracticeReview(workspaceSlug, { showsInline: () => true });
-	const item = traceQuery.data?.item;
+	const refusal =
+		requestReview?.allowed === false ? firstNonBlank(requestReview.reason) : undefined;
 	const traced = panelState(traceQuery, (trace) => ({
 		status: "ready" as const,
 		item: trace.item,
@@ -674,12 +683,13 @@ export function WorkReviewRead({
 					: panelState(factsQuery, ({ facts }) => ({ status: "ready" as const, facts }))
 			}
 			onRequestReview={
-				item !== undefined && REVIEWABLE_ON_DEMAND.has(item.kind)
-					? () => request.ask(item.id)
+				requestReview !== undefined && (requestReview.allowed || refusal !== undefined)
+					? () => request.ask(itemId)
 					: undefined
 			}
 			requesting={request.asking !== undefined}
-			requestBlocked={running ? REQUEST_BLOCKED.active : undefined}
+			// A review that started after the item was read is in the trace, not in the answer of the item.
+			requestBlocked={refusal ?? (running ? REQUEST_BLOCKED.active : undefined)}
 			requestOutcome={
 				<RequestOutcome
 					workspaceSlug={workspaceSlug}
