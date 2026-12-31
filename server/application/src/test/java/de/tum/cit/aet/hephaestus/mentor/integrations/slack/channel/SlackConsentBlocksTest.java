@@ -103,6 +103,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                 .allSatisfy(notice -> assertThat(notice)
                         .containsOnlyOnce("can now read this channel’s threads even if they never posted in them")
                         .containsOnlyOnce("To opt out, ")
+                        .containsOnlyOnce("stores which channel members use Hephaestus and linked their Slack account")
                         .containsOnlyOnce("answers can still quote your messages")
                         .containsOnlyOnce("While you are opted out, you cannot read Slack threads in Hephaestus"));
     }
