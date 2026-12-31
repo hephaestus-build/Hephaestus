@@ -125,7 +125,7 @@ const meta = preview.meta({
 		overview: overviewOf({
 			people: NORMAL_PEOPLE,
 			summary: CHAT_SUMMARY,
-			year: CHAT_YEAR,
+			years: CHAT_YEAR,
 		}),
 		listLink: (query) => <DetailStackLink entry={{ kind: "list", id: query }} />,
 		personLink: (key) => <DetailStackLink entry={{ kind: "person", id: key }} />,
@@ -483,7 +483,7 @@ export const WithoutCode = meta.story({
 	args: {
 		itemsOnly: true,
 		people: { status: "loading" },
-		overview: overviewOf({ summary: NO_CODE_SUMMARY, year: NO_CODE_YEAR }),
+		overview: overviewOf({ summary: NO_CODE_SUMMARY, years: NO_CODE_YEAR }),
 		facets: { teams: TEAMS, repositories: [] },
 		toolFilter: <ActivityToolFilter choices={noCodeSources} onChange={fn()} />,
 	},

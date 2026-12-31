@@ -388,13 +388,15 @@ export const TimeToMergeNothingMerged = meta.story({
 });
 
 /**
- * The card of the year: one calendar per tool. A week opens the body for that week. The calendar
- * counts a year, so it has no period switch.
+ * The card of the year: one calendar per type of work, under its tool. A week opens the body for
+ * that week. The calendar counts a year, so it has no period switch.
  */
 export const Year = meta.story({
 	args: { state: ready("years", {}, overviewOf("year")), period: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("radio")).toBeNull();
+		await expect(canvas.getByRole("heading", { name: "Merge requests", level: 4 })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Threads", level: 4 })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Data from" })).toBeVisible();
 	},
 });

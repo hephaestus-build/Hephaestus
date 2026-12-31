@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Tool, WorkType } from "@/api/types.gen";
 
-import { countedRequestTypes } from "./use-overview-counts";
+import { countedTypes, requestTypesOf } from "./use-overview-counts";
 
 const type = (key: string, kind: string, many: string, statuses: WorkType["statuses"] = []) =>
 	({
@@ -39,15 +39,18 @@ const typesOf = (
 	choices: readonly { provider: string; sourceKey: string }[],
 	codeSources: readonly string[],
 	search: { team?: string; repo?: readonly string[] } = {},
-) => countedRequestTypes({ tools: TOOLS, selection: { choices, codeSources }, search });
+	otherSources: readonly string[] = [],
+) => countedTypes({ tools: TOOLS, selection: { choices, codeSources, otherSources }, search });
 const keysOf = (...asked: Parameters<typeof typesOf>) => typesOf(...asked).map(({ key }) => key);
 
-describe("countedRequestTypes", () => {
-	it("names the type of requests of each code tool that the page reads, in the tool's words", () => {
-		expect(typesOf([GITHUB, GITLAB, SLACK], [GITHUB.sourceKey, GITLAB.sourceKey])).toStrictEqual([
+describe("countedTypes", () => {
+	it("names among the types the requests of each code tool that the page reads, in the tool's words", () => {
+		const types = typesOf([GITHUB, GITLAB, SLACK], [GITHUB.sourceKey, GITLAB.sourceKey]);
+		expect(requestTypesOf(types)).toStrictEqual([
 			{
 				key: "github.pull_request",
 				label: "Pull requests",
+				noun: { one: "pull request", many: "pull requests" },
 				provider: "GITHUB",
 				kind: "scm.pull_request",
 				statuses: [REVIEW],
@@ -55,6 +58,7 @@ describe("countedRequestTypes", () => {
 			{
 				key: "gitlab.merge_request",
 				label: "Merge requests",
+				noun: { one: "merge request", many: "merge requests" },
 				provider: "GITLAB",
 				kind: "scm.pull_request",
 				statuses: [],
@@ -62,9 +66,18 @@ describe("countedRequestTypes", () => {
 		]);
 	});
 
+	it("names every type of each tool that the page reads, in the order of the tools", () => {
+		expect(keysOf([SLACK, GITHUB], [GITHUB.sourceKey], {}, [SLACK.sourceKey])).toStrictEqual([
+			"github.pull_request",
+			"github.issue",
+			"slack.thread",
+		]);
+	});
+
 	it("names a tool once, also with two connections", () => {
 		expect(keysOf([GITHUB, GITHUB_TWO], [GITHUB.sourceKey, GITHUB_TWO.sourceKey])).toStrictEqual([
 			"github.pull_request",
+			"github.issue",
 		]);
 	});
 
@@ -72,7 +85,7 @@ describe("countedRequestTypes", () => {
 		expect(keysOf([GITHUB, GITHUB_TWO, GITLAB], [GITHUB.sourceKey])).toStrictEqual([]);
 	});
 
-	it("names no type where the page reads no code", () => {
+	it("names no type where the page reads no connection", () => {
 		expect(keysOf([GITHUB, SLACK], [])).toStrictEqual([]);
 	});
 
@@ -83,9 +96,9 @@ describe("countedRequestTypes", () => {
 
 	it("names no type before the tools are read", () => {
 		expect(
-			countedRequestTypes({
+			countedTypes({
 				tools: [],
-				selection: { choices: [GITHUB], codeSources: [GITHUB.sourceKey] },
+				selection: { choices: [GITHUB], codeSources: [GITHUB.sourceKey], otherSources: [] },
 				search: {},
 			}),
 		).toStrictEqual([]);

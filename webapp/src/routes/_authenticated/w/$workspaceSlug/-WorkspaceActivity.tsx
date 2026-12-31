@@ -59,9 +59,11 @@ import {
 	useWorkspaceSyncing,
 } from "@/areas/work/hooks/use-activity";
 import {
-	countedRequestTypes,
+	countedTypes,
+	requestTypesOf,
 	useMergeTimes,
 	useOpenWorkCounts,
+	useYears,
 } from "@/areas/work/hooks/use-overview-counts";
 import type { OverviewBlock } from "@/areas/work/overview/overview-order";
 import {
@@ -174,21 +176,19 @@ export function WorkspaceActivity() {
 		useWorkspaceActivityReads(scope, selection, search, peopleEnabled, workspace?.displayName);
 	// The types of the tools, with the tools' words for their statuses.
 	const { tools } = useWorkspaceTools();
-	const requestTypes =
-		pageView(search.list) === "overview" ? countedRequestTypes({ tools, selection, search }) : [];
+	const types =
+		pageView(search.list) === "overview" ? countedTypes({ tools, selection, search }) : [];
+	const requestTypes = requestTypesOf(types);
+	const today = new Date(useNow());
 	const openWork = useOpenWorkCounts(workspaceSlug, requestTypes);
-	const mergeTimes = useMergeTimes(
-		workspaceSlug,
-		requestTypes,
-		periodUtcDays(period, new Date(useNow())),
-	);
+	const mergeTimes = useMergeTimes(workspaceSlug, requestTypes, periodUtcDays(period, today));
+	const years = useYears(workspaceSlug, types, { own: false, today });
 	// Each tool names its own counts, so the overview takes the words from the tools.
 	const artwork = useArtworks(selection.choices.map((source) => source.provider));
 	const workOverview = overviewFromReads({
 		period: { label: periodLabel(period), previous: previousPeriodLabel(period) },
 		people: ready,
 		summary: countsOfSources(overviewReads?.summary.data, selection.otherSources),
-		year: countsOfSources(overviewReads?.year.data, selection.otherSources),
 		activityLabel: (tool, kind) => {
 			const noun = artwork.get(tool)?.activity?.(kind)?.noun.many;
 			return noun === undefined ? undefined : capitalise(noun);
@@ -197,6 +197,7 @@ export function WorkspaceActivity() {
 		workType,
 		openWork: openWork.openWork,
 		flows: mergeTimes.flows,
+		years: years.years,
 	});
 	const stackControls = useDetailStack();
 	const candidates = ready ? [...ready.people, ...ready.automation] : [];
@@ -378,9 +379,9 @@ export function WorkspaceActivity() {
 				overview={workOverview}
 				overviewError={combineReadFailures([
 					overviewReads?.summary,
-					overviewReads?.year,
 					...openWork.reads,
 					...mergeTimes.reads,
+					...years.reads,
 				])}
 				{...OVERVIEW_LINKS}
 				itemsOnly={!selection.readCode}
@@ -515,15 +516,6 @@ function useWorkspaceActivityReads(
 		enabled: readsOverview,
 		gcTime: 0,
 	});
-	// The calendar of each tool counts the last year, whatever period the page counts.
-	const yearRead = useQuery({
-		...getSourceActivitySummaryOptions({
-			path: { workspaceSlug },
-			query: { range: "1y", team: search.team, own: false, source: selection.sourceKey },
-		}),
-		enabled: readsOverview,
-		gcTime: 0,
-	});
 	// The read of code work cannot combine connections under a team. With another tool in the
 	// selection, the timeline comes from the read of all tools, which can.
 	const listRefused =
@@ -557,6 +549,6 @@ function useWorkspaceActivityReads(
 				}))
 			: undefined,
 		// A read that is off keeps its last answer, so a source that left the workspace would stay on the page.
-		overviewReads: readsOverview ? { summary: summaryRead, year: yearRead } : undefined,
+		overviewReads: readsOverview ? { summary: summaryRead } : undefined,
 	};
 }
