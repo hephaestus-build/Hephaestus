@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
@@ -93,7 +92,6 @@ class GitLabNoteTest extends BaseUnitTest {
     private final GitLabIssueRepository issues = mock(GitLabIssueRepository.class);
     private final MergeRequestRepository mergeRequests = mock(MergeRequestRepository.class);
     private final GitLabDeletedItems deletedItems = mock(GitLabDeletedItems.class);
-    private final ItemIndexService items = mock(ItemIndexService.class);
     private final EntityManager entityManager = mock(EntityManager.class);
     private final List<Object> events = new ArrayList<>();
     private final Project project = new Project();
@@ -103,7 +101,7 @@ class GitLabNoteTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        processor = new GitLabNoteProcessor(users, storedUsers, notes, discussions, deletedItems, items, events::add);
+        processor = new GitLabNoteProcessor(users, storedUsers, notes, discussions, deletedItems, events::add);
         ReflectionTestUtils.setField(processor, "entityManager", entityManager);
         parents = new GitLabNoteParents(
                 users,
@@ -755,7 +753,7 @@ class GitLabNoteTest extends BaseUnitTest {
     private void assertUntouched() {
         verify(notes, never()).withhold(anyLong());
         verify(notes, never()).save(any());
-        verifyNoInteractions(entityManager, items);
+        verifyNoInteractions(entityManager);
         assertThat(events).isEmpty();
     }
 
@@ -766,8 +764,6 @@ class GitLabNoteTest extends BaseUnitTest {
         order.verify(notes).withhold(NOTE_ROW);
         order.verify(entityManager).refresh(stored);
         verify(notes, never()).save(any());
-        verify(items)
-                .refresh(stored.getWork().itemKind(), List.of(stored.getWork().getId()));
         assertThat(corrections()).containsExactly((Long) null);
         assertThat(removedReviews()).hasSize(on == On.CHANGES ? 1 : 0);
         assertThat(events).hasSize(on == On.CHANGES ? 2 : 1);

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue;
 
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
@@ -57,7 +56,6 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitLabIssueProcessor.class);
 
     private final GitLabIssueRepository issueRepository;
-    private final ItemIndexService items;
     private final GitLabMilestoneProcessor milestones;
     private final EntityManager entityManager;
     private final ApplicationEventPublisher eventPublisher;
@@ -68,7 +66,6 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     public GitLabIssueProcessor(
             GitLabUserService gitLabUserService,
             GitLabIssueRepository issueRepository,
-            ItemIndexService items,
             GitLabMilestoneProcessor milestones,
             EntityManager entityManager,
             UserRepository userRepository,
@@ -78,7 +75,6 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             GitLabLabelProcessor labels) {
         super(gitLabUserService, userRepository);
         this.issueRepository = issueRepository;
-        this.items = items;
         this.milestones = milestones;
         this.entityManager = entityManager;
         this.eventPublisher = eventPublisher;
@@ -565,7 +561,6 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     private GitLabIssue store(GitLabIssue issue) {
         var saved = issueRepository.saveAndFlush(issue);
         entityManager.refresh(saved);
-        items.refresh(saved.itemKind(), List.of(saved.getId()));
         return saved;
     }
 

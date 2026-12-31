@@ -6,7 +6,6 @@ import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.Git
 import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness.mergeMismatch;
 import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness.recordReviewSnapshot;
 
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
@@ -74,7 +73,6 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     private final ApplicationEventPublisher eventPublisher;
     private final GitLabItemIdentity identity;
     private final GitLabDeletedItems deletedItems;
-    private final ItemIndexService items;
 
     public GitLabMergeRequestProcessor(
             GitLabUserService gitLabUserService,
@@ -87,8 +85,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             GitLabIssueRepository issues,
             ApplicationEventPublisher eventPublisher,
             GitLabItemIdentity identity,
-            GitLabDeletedItems deletedItems,
-            ItemIndexService items) {
+            GitLabDeletedItems deletedItems) {
         super(gitLabUserService, userRepository);
         this.mergeRequests = mergeRequests;
         this.writer = writer;
@@ -99,7 +96,6 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         this.eventPublisher = eventPublisher;
         this.identity = identity;
         this.deletedItems = deletedItems;
-        this.items = items;
     }
 
     /**
@@ -313,9 +309,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     }
 
     private MergeRequest store(MergeRequest mergeRequest) {
-        MergeRequest saved = mergeRequests.saveAndFlush(mergeRequest);
-        items.refresh(saved.itemKind(), List.of(saved.getId()));
-        return saved;
+        return mergeRequests.saveAndFlush(mergeRequest);
     }
 
     /** Null when the webhook is skipped, or refused because its number holds another merge request. */

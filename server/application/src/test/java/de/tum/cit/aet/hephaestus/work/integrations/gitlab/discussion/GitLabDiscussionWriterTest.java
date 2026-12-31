@@ -13,7 +13,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabDiscussionWriter.Stored;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteProcessor.NoteData;
@@ -59,10 +58,9 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
     private final NoteRepository storedNotes = mock(NoteRepository.class);
     private final GitLabNoteProcessor notes = mock(GitLabNoteProcessor.class);
     private final GitLabReviewDecisions decisions = mock(GitLabReviewDecisions.class);
-    private final ItemIndexService items = mock(ItemIndexService.class);
     private final List<Object> events = new ArrayList<>();
-    private final GitLabDiscussionWriter writer = new GitLabDiscussionWriter(
-            mergeRequests, issues, discussions, storedNotes, notes, decisions, items, events::add);
+    private final GitLabDiscussionWriter writer =
+            new GitLabDiscussionWriter(mergeRequests, issues, discussions, storedNotes, notes, decisions, events::add);
 
     private final Project project = new Project();
     private final MergeRequest mergeRequest = new MergeRequest();
@@ -252,7 +250,6 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
 
         assertThat(events)
                 .containsExactly(new ReviewThreadChangedEvent(5L, 6L, DISCUSSION, true, String.valueOf(REVIEWER)));
-        verify(items).refresh(mergeRequest.itemKind(), List.of(ROW));
     }
 
     @Test
@@ -305,7 +302,6 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
         record(READ_AT, resolved(null, RESOLVED_AT));
 
         assertThat(stored.getResolvedBy()).isSameAs(another);
-        verifyNoInteractions(items);
     }
 
     @Test
