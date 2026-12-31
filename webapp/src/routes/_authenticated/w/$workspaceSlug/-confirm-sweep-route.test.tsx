@@ -39,6 +39,17 @@ describe("the confirm sweep over a member's workspace pages", () => {
 		expect(read.text).not.toContain("Group the timeline by the work it happened on");
 		expect(read.text).toContain("Time range");
 		expectWholePage(read);
+		// The tools list no plain link today, so the text above stays out also without the markers.
+		// The markers keep it out once a row has a control.
+		const marked = (element: HTMLElement) => element.closest("[data-agent-hidden]") !== null;
+		const waiting = screen.getAllByText("Show open work on the Activity page");
+		expect(waiting.map(marked)).toStrictEqual(waiting.map(() => true));
+		const group = screen.getByRole("button", { name: "Pull requests" });
+		expect(marked(group)).toBe(true);
+		await userEvent.setup().click(group);
+		expect(marked(await screen.findByText("Group the timeline by the work it happened on"))).toBe(
+			true,
+		);
 	});
 
 	it("leaves the conversation link with an unread answer to the person", async () => {
