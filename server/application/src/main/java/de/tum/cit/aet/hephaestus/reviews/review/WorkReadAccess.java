@@ -149,8 +149,8 @@ public class WorkReadAccess implements ReadableWork {
         var seen = new HashSet<Long>();
         var item = first;
         while (item != null && item.kind().isRepositoryWork() && seen.add(item.itemId())) {
-            if (item.workspaceId() != first.workspaceId()
-                    || !Objects.equals(item.sourceTool(), first.sourceTool())) return null;
+            if (item.workspaceId() != first.workspaceId() || !Objects.equals(item.sourceTool(), first.sourceTool()))
+                return null;
             if (item.kind().isRepository()) return item;
             var parent = item.parentId();
             if (parent == null) return null;

@@ -152,8 +152,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
             """, Long.class, workspace, first));
         importWithEvidence(workspace, first, repo.id());
         var item = index.findSource(workspace, "scm.repository", repo.id()).orElseThrow();
-        assertThat(index.importRoot(
-                        new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repo.id(), null), second))
+        assertThat(index.importRoot(new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repo.id(), null), second))
                 .isEqualTo(item);
         assertThat(index.findSource(workspace, "scm.repository", repo.id())).contains(item);
 

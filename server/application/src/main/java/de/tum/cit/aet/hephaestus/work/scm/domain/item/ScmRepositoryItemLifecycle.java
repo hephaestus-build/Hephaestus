@@ -152,8 +152,7 @@ public class ScmRepositoryItemLifecycle {
                 throw denied;
             }
             var item = writer.importRoot(
-                    new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repositoryId, null),
-                    connectionId);
+                    new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repositoryId, null), connectionId);
             work.reconcile(writer.reconnect(item, connectionId));
         }
     }
