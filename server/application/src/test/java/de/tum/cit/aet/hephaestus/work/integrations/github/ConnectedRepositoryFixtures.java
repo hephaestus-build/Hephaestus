@@ -2,30 +2,30 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.util.Objects;
 
 /** Repositories that a workspace takes from GitHub, not stored yet. */
 public final class ConnectedRepositoryFixtures {
     private ConnectedRepositoryFixtures() {}
 
     public static ConnectedRepository connectedRepository(Workspace workspace, String nameWithOwner, long nativeId) {
-        return connected(WorkspaceTestFixtures.repositoryMonitor(workspace, nameWithOwner, nativeId));
+        return connectedRepository(workspace, WorkspaceTestFixtures.connectionOf(workspace), nameWithOwner, nativeId);
     }
 
     public static ConnectedRepository connectedRepository(
             Workspace workspace, long connectionId, String nameWithOwner, long nativeId) {
-        return connected(WorkspaceTestFixtures.repositoryMonitor(workspace, connectionId, nameWithOwner, nativeId));
+        return connectedRepository(Objects.requireNonNull(workspace.getId()), connectionId, nameWithOwner, nativeId);
     }
 
-    /** The shared fixture finds the connection and its provider. */
-    private static ConnectedRepository connected(RepositoryToMonitor binding) {
+    public static ConnectedRepository connectedRepository(
+            long workspaceId, long connectionId, String nameWithOwner, long nativeId) {
         var connected = new ConnectedRepository();
-        connected.setWorkspaceId(binding.getWorkspaceId());
-        connected.setConnectionId(binding.getConnectionId());
-        connected.setProviderId(binding.getProviderId());
-        connected.setNameWithOwner(binding.getNameWithOwner());
-        connected.setNativeId(binding.getNativeId());
+        connected.setWorkspaceId(workspaceId);
+        connected.setConnectionId(connectionId);
+        connected.setProviderId(WorkspaceTestFixtures.providerOf(workspaceId, connectionId));
+        connected.setNameWithOwner(nameWithOwner);
+        connected.setNativeId(nativeId);
         return connected;
     }
 }

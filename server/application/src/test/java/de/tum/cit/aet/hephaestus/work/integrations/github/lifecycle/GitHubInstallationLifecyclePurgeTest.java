@@ -67,7 +67,6 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 recorded,
                 roots,
                 mock(),
-                mock(),
                 repositoryRepository,
                 mock(RepositoryObservationStore.class),
                 identityProviders,

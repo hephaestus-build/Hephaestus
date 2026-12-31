@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.subissue;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -18,11 +19,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.subissue.dto.GitHubSubIssuesEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -70,7 +71,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -282,7 +283,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
-        var monitor = WorkspaceTestFixtures.repositoryMonitor(
+        var monitor = connectedRepository(
                 workspace, connection.getId(), testRepository.getNameWithOwner(), testRepository.getNativeId());
         monitors.saveAndFlush(monitor);
         return workspace;

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.common;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -10,9 +11,9 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.Objects;
@@ -42,7 +43,7 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private ObjectMapper mapper;
@@ -65,8 +66,8 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
                 IdentityProviderType.GITLAB, "https://" + UUID.randomUUID() + ".gitlab.example.test"));
         var workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaces, connections, WorkspaceTestFixtures.installationWorkspace(nativeId, owner), nativeId);
-        monitors.save(WorkspaceTestFixtures.repositoryMonitor(workspace, owner + "/target", nativeId));
-        monitors.save(WorkspaceTestFixtures.repositoryMonitor(workspace, owner + "/sibling", nativeId + 1));
+        monitors.save(connectedRepository(workspace, owner + "/target", nativeId));
+        monitors.save(connectedRepository(workspace, owner + "/sibling", nativeId + 1));
     }
 
     @Test

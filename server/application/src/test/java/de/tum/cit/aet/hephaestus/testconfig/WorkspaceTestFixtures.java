@@ -384,20 +384,31 @@ public final class WorkspaceTestFixtures {
     }
 
     /** Binds both parts of a source, including for monitors that outlive a disconnect. */
-    public static void bindMonitor(RepositoryToMonitor monitor, long connectionId) {
+    /** The host that this connection reads from. */
+    public static long providerOf(long workspaceId, long connectionId) {
         var jdbc = monitorJdbc();
         // Fixtures that save a connection directly skip the namespace registration at activation.
         jdbc.update("""
                 INSERT INTO identity_provider(type,server_url)
                 SELECT kind,server_url FROM connection WHERE id=? AND workspace_id=?
                 ON CONFLICT (type,server_url) DO NOTHING
-                """, connectionId, monitor.getWorkspaceId());
-        monitor.setConnectionId(connectionId);
-        monitor.setProviderId(
-                Objects.requireNonNull(jdbc.queryForObject("""
+                """, connectionId, workspaceId);
+        return Objects.requireNonNull(jdbc.queryForObject("""
                 SELECT p.id FROM connection c JOIN identity_provider p ON p.type=c.kind AND p.server_url=c.server_url
                 WHERE c.id=? AND c.workspace_id=?
-                """, Long.class, connectionId, monitor.getWorkspaceId())));
+                """, Long.class, connectionId, workspaceId));
+    }
+
+    public static void bindMonitor(RepositoryToMonitor monitor, long connectionId) {
+        monitor.setConnectionId(connectionId);
+        monitor.setProviderId(providerOf(monitor.getWorkspaceId(), connectionId));
+    }
+
+    /** The connection that the workspace reads its members from, or its only one. */
+    public static long connectionOf(Workspace workspace) {
+        return workspace.getMembershipConnectionId() == null
+                ? sourceId(workspace.getId())
+                : workspace.getMembershipConnectionId();
     }
 
     /** Stores which repositories a committed workspace follows. */
@@ -426,13 +437,7 @@ public final class WorkspaceTestFixtures {
      * Creates an unsaved repository monitor.
      */
     public static RepositoryToMonitor repositoryMonitor(Workspace workspace, String nameWithOwner, long nativeId) {
-        return repositoryMonitor(
-                workspace,
-                workspace.getMembershipConnectionId() == null
-                        ? sourceId(workspace.getId())
-                        : workspace.getMembershipConnectionId(),
-                nameWithOwner,
-                nativeId);
+        return repositoryMonitor(workspace, connectionOf(workspace), nameWithOwner, nativeId);
     }
 
     public static RepositoryToMonitor repositoryMonitor(

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures.connected;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -10,9 +11,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectVisibility;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRepositoryMonitors;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -25,7 +31,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -34,7 +40,10 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryRepository repositories;
+    private ConnectedProjectRepository connectedProjects;
+
+    @Autowired
+    private ProjectRepository projects;
 
     @Autowired
     private GitLabRepositoryMonitors gitlab;
@@ -86,39 +95,39 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
         ConnectionFixtures.confirmRoot(connection, new Connection.Root(42L, AccountType.ORG, "group", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
-        var stale = monitor(workspace, connection.getId(), "group/shared", 100);
-        var replacement = repository("group/shared", 101);
-        var other = repository("group/other", 102);
+        var stale =
+                connectedProjects.saveAndFlush(connected(workspace.getId(), connection.getId(), "group/shared", 100));
+        var replacement = project("group/shared", 101);
+        var other = project("group/other", 102);
 
         assertThat(gitlab.monitorAll(workspace, connection.getId(), List.of(replacement, other)))
                 .isEqualTo(1);
 
-        assertThat(monitors.findByWorkspaceId(workspace.getId()))
-                .extracting(RepositoryToMonitor::getNativeId)
+        assertThat(connectedProjects.findByWorkspaceId(workspace.getId()))
+                .extracting(ConnectedProject::getNativeId)
                 .containsExactlyInAnyOrder(100L, 102L);
-        assertThat(monitors.findById(stale.getId()).orElseThrow().getNameWithOwner())
+        assertThat(connectedProjects.findById(stale.getId()).orElseThrow().getPathWithNamespace())
                 .isEqualTo("group/shared");
     }
 
-    private RepositoryToMonitor monitor(Workspace workspace, long connectionId, String name, long nativeId) {
-        var monitor = new RepositoryToMonitor();
+    private ConnectedRepository monitor(Workspace workspace, long connectionId, String name, long nativeId) {
+        var monitor = new ConnectedRepository();
         monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, connectionId);
+        monitor.setConnectionId(connectionId);
+        monitor.setProviderId(WorkspaceTestFixtures.providerOf(monitor.getWorkspaceId(), connectionId));
         monitor.setNativeId(nativeId);
         monitor.setNameWithOwner(name);
         return monitors.saveAndFlush(monitor);
     }
 
-    private Repository repository(String name, long nativeId) {
-        var repository = new Repository();
-        repository.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
-        repository.setNativeId(nativeId);
-        repository.setName(name.substring(name.indexOf('/') + 1));
-        repository.setNameWithOwner(name);
-        repository.setHtmlUrl("https://gitlab.com/" + name);
-        repository.setVisibility(Repository.Visibility.PRIVATE);
-        repository.setCreatedAt(Instant.now());
-        repository.setUpdatedAt(Instant.now());
-        return repositories.saveAndFlush(repository);
+    private Project project(String path, long nativeId) {
+        var project = new Project();
+        project.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
+        project.setNativeId(nativeId);
+        project.setName(path.substring(path.indexOf('/') + 1));
+        project.setPathWithNamespace(path);
+        project.setWebUrl("https://gitlab.com/" + path);
+        project.setVisibility(ProjectVisibility.PRIVATE);
+        return projects.saveAndFlush(project);
     }
 }
