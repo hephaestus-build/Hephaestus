@@ -322,11 +322,68 @@ export const ByPlaceOrPerson = meta.story({
 	},
 });
 
-/** The card "Time to merge": the steps of each tool. */
+/**
+ * The card "Time to merge": for each tool, how long its requests that merged in the period took to
+ * their first review and to their merge. A median opens the requests that it is the median of.
+ */
 export const TimeToMerge = meta.story({
 	render: (args) => <WorldDetail {...args} chart="flows" />,
+	play: async ({ canvas, userEvent }) => {
+		const table = within(canvas.getByRole("table", { name: "Time to merge" }));
+		const rows = table.getAllByRole("row");
+		await expect(rows.map((row) => row.firstElementChild?.textContent)).toStrictEqual([
+			"Pull requests on GitHub",
+			"Time to first review",
+			"Time to merge",
+			"Merge requests on GitLab",
+			"Time to first review",
+			"Time to merge",
+		]);
+		// The columns of a type: no median of a period before stands among them.
+		await expect(
+			[...(rows[0]?.children ?? [])].slice(1).map((head) => head.textContent),
+		).toStrictEqual(["Median", "Middle 50%", "Pull requests"]);
+		opened.mockClear();
+		const [median] = table.getAllByRole("button");
+		if (median === undefined) {
+			throw new Error("No median to open");
+		}
+		await userEvent.click(median);
+		await expect(opened).toHaveBeenCalledWith(expect.stringContaining("measure=first-review"));
+	},
+});
+
+/** A period in which no request merged: the type keeps its head and says so, with no figure and no zero. */
+export const TimeToMergeNothingMerged = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			detail: {
+				period: OVERVIEW.period,
+				chart: {
+					form: "steps",
+					flows: [
+						{
+							key: "github.pull_request",
+							title: "Pull requests",
+							provider: "GITHUB",
+							kind: ITEM_KIND.pullRequest,
+							steps: [
+								{ key: "first-review", label: "Time to first review", count: 0, query: "first" },
+								{ key: "merge", label: "Time to merge", count: 0, query: "merge" },
+							],
+						},
+					],
+				},
+			},
+		},
+		period: undefined,
+	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByRole("table").length).toBeGreaterThan(0);
+		const table = within(canvas.getByRole("table", { name: "Time to merge" }));
+		await expect(table.getByText("No merged pull requests in this period")).toBeVisible();
+		await expect(table.queryByText("Time to merge")).toBeNull();
+		await expect(table.queryByRole("button")).toBeNull();
 	},
 });
 

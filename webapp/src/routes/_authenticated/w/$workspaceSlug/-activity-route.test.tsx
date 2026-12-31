@@ -26,6 +26,7 @@ import type {
 	ReviewRequestOutcome,
 	SetMemberHiddenRequest,
 	WorkCounts,
+	WorkDurations,
 	WorkItem,
 	WorkspaceMembership,
 } from "@/api/types.gen";
@@ -2180,6 +2181,42 @@ const NO_COUNT = {
 	moreGroups: false,
 } satisfies Wire<WorkCounts>;
 
+/** Two hours to the first review of seven requests, three days to the merge of nine. */
+const DURATIONS = new Map<string | null, Wire<WorkDurations>>([
+	[
+		"first-review",
+		{
+			asOf: NO_COUNT.asOf,
+			measure: "first-review",
+			groups: [
+				{
+					by: {},
+					n: { count: 7, query: "reviewed" },
+					median: 7200,
+					quartiles: { lower: 3600, upper: 14_400 },
+				},
+			],
+		},
+	],
+	[
+		"merge",
+		{
+			asOf: NO_COUNT.asOf,
+			measure: "merge",
+			groups: [
+				{
+					by: {},
+					n: { count: 9, query: "merged" },
+					median: 259_200,
+					quartiles: { lower: 86_400, upper: 432_000 },
+				},
+			],
+		},
+	],
+]);
+const durationsOf = (request: Request) =>
+	DURATIONS.get(new URL(request.url).searchParams.get("measure"));
+
 /** The query of the list that a link of the overview opens over the page. */
 function listTargetOf(link: HTMLElement) {
 	const target = new URL(String(link.getAttribute("href")), "http://localhost");
@@ -2254,6 +2291,11 @@ describe("Workspace activity", () => {
 			http.get("*/workspaces/:workspaceSlug/work/counts", ({ request }) => {
 				record(request);
 				return HttpResponse.json(NO_COUNT);
+			}),
+			// Durations without a group: the same, for the time to merge.
+			http.get("*/workspaces/:workspaceSlug/work/durations", ({ request }) => {
+				record(request);
+				return HttpResponse.json({ asOf: NO_COUNT.asOf, measure: "merge", groups: [] });
 			}),
 			http.patch(
 				"*/workspaces/:workspaceSlug/activity/people/:userId/public-visibility",
@@ -3014,12 +3056,13 @@ describe("Workspace activity", () => {
 				});
 			}),
 		);
-		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/work?view=workspace");
-		await user.click(
-			await screen.findByRole("button", { name: "Show all charts" }, ROUTE_RENDER_WAIT),
+		// No tool has a card here, so the first charts stand where the cards would.
+		const lanes = await screen.findByRole(
+			"list",
+			{ name: "Open pull requests" },
+			ROUTE_RENDER_WAIT,
 		);
-		const lanes = await screen.findByRole("list", { name: "Open pull requests" });
 
 		expect(screen.getByRole("heading", { name: /^Pull requests/u, level: 4 }).textContent).toMatch(
 			/12\s*open/u,
@@ -3043,16 +3086,52 @@ describe("Workspace activity", () => {
 		);
 	});
 
+	it("draws the time to merge from the two reads of the durations, in the days of the page", async () => {
+		server.use(
+			http.get("*/workspaces/acme/work/durations", ({ request }) => {
+				record(request);
+				return HttpResponse.json(durationsOf(request));
+			}),
+		);
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&from=2026-09-01&to=2026-09-30");
+		const table = await screen.findByRole("table", { name: "Time to merge" }, ROUTE_RENDER_WAIT);
+
+		expect(
+			within(table)
+				.getAllByRole("row")
+				.map((row) => row.textContent),
+		).toStrictEqual([
+			"Pull requests on GitHubMedianMiddle 50%Pull requests",
+			"Time to first review2\u00A0h1\u00A0h – 4\u00A0h7",
+			"Time to merge3\u00A0d24\u00A0h – 5\u00A0d9",
+		]);
+		expect(listTargetOf(within(table).getByRole("link", { name: "9" }))).toBe("merged");
+		expect(
+			readsOf("/work/durations")
+				.map((read) => read.search)
+				.sort(),
+		).toStrictEqual([
+			"?type=github.pull_request&from=2026-09-01&to=2026-10-01&stage=merged&measure=first-review",
+			"?type=github.pull_request&from=2026-09-01&to=2026-10-01&stage=merged&measure=merge",
+		]);
+	});
+
+	it("asks for no time to merge of all of the history, which has no days", async () => {
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace&range=all");
+		await waitFor(() => expect(readsOf("/activity/people")).toHaveLength(1), ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+		expect(readsOf("/work/durations")).toStrictEqual([]);
+		expect(screen.queryByRole("table", { name: "Time to merge" })).toBeNull();
+	});
+
 	it.each(["team=core", "repo=acme%2Fapi"])(
 		"counts no open work under a filter that the count cannot take (%s)",
 		async (filter) => {
-			const user = userEvent.setup();
 			const { queryClient } = renderRouteAtWithRouter(`/w/acme/work?view=workspace&${filter}`);
-			await user.click(
-				await screen.findByRole("button", { name: "Show all charts" }, ROUTE_RENDER_WAIT),
-			);
+			await waitFor(() => expect(readsOf("/activity/people")).toHaveLength(1), ROUTE_RENDER_WAIT);
 			await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 			expect(readsOf("/work/counts")).toStrictEqual([]);
+			expect(readsOf("/work/durations")).toStrictEqual([]);
 			expect(screen.queryByRole("list", { name: "Open pull requests" })).toBeNull();
 		},
 	);

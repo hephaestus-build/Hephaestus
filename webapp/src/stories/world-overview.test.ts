@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { MIN_FOR_MEDIAN } from "@/components/patterns/metrics/age-scale";
-
 import { worldOverview } from "./world-overview";
 import { findPlace } from "./world/world-api";
 import { buildWorld, type WorldItem } from "./world/world-model";
@@ -62,7 +60,7 @@ function numbersOf(placeId: string | undefined) {
 				inWorld: open.filter((item) => readablePlaces.has(item.placeId)).length,
 			},
 			merged: {
-				inFlow: flow?.merged.count ?? 0,
+				inFlow: flow?.steps.find((step) => step.key === "merge")?.count ?? 0,
 				inCounts: counts.find((measure) => measure.label.endsWith(" merged"))?.total ?? 0,
 				inWorld: requests.filter(
 					(item) =>
@@ -75,7 +73,6 @@ function numbersOf(placeId: string | undefined) {
 			steps: (flow?.steps ?? []).map((step) => ({
 				count: step.count,
 				hasTypical: step.typical !== undefined,
-				enough: step.count >= MIN_FOR_MEDIAN,
 			})),
 			reviewing: (overview.reviewing ?? [])
 				.filter((entry) => entry.provider === tool)
@@ -141,9 +138,11 @@ describe.each([
 		).toBe(true);
 	});
 
-	it("gives a step a typical time from five requests on, and counts no more than merged", () => {
+	it("gives a step a typical time when a request has it, and counts no more than merged", () => {
 		for (const { steps, merged } of numbers.tools) {
-			expect(steps.map((step) => step.hasTypical)).toStrictEqual(steps.map((step) => step.enough));
+			expect(steps.map((step) => step.hasTypical)).toStrictEqual(
+				steps.map((step) => step.count > 0),
+			);
 			expect(steps.every((step) => step.count <= merged.inFlow)).toBe(true);
 		}
 	});
