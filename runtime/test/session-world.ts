@@ -201,6 +201,9 @@ export class World extends AsyncDisposableStack {
 					note: { text: "I lead the payments work.", revision: 1 },
 				};
 			}
+			case "results": {
+				return results(body);
+			}
 			case "about": {
 				const { subject } = z.object({ subject: z.object({ item: z.string() }) }).parse(body);
 				return this.subjects.get(subject.item) ?? { state: "open" };
@@ -669,4 +672,16 @@ export class World extends AsyncDisposableStack {
 			return this.pendingDeaths.length === 0;
 		});
 	}
+}
+
+function results(body: unknown) {
+	const { request } = z
+		.object({ request: z.object({ op: z.string(), id: z.string().optional() }) })
+		.parse(body);
+	if (request.op === "list") {
+		return { found: true, text: '- r1: "Errors are handled" NOT_MET: The retry hides the error.' };
+	}
+	return request.id === "r1"
+		? { found: true, text: "Observation r1. Evidence: catch {} in retry.ts" }
+		: { found: false, text: "No observation has this id." };
 }

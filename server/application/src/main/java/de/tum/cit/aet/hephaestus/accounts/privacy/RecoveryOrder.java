@@ -221,7 +221,11 @@ final class RecoveryOrder {
 
     static Set<UUID> recordDeletions(List<Replay> replays) {
         Set<UUID> records = new LinkedHashSet<>();
-        for (var fact : of(replays, RECORD_DELETED)) records.add(uuid(fact, "recordId"));
+        for (var fact : of(replays, RECORD_DELETED)) {
+            records.add(uuid(fact, "recordId"));
+            if (fact.refs().get("joinedIds") instanceof List<?> joined)
+                joined.stream().map(UUID.class::cast).forEach(records::add);
+        }
         return records;
     }
 }

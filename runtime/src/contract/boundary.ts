@@ -184,6 +184,15 @@ export interface Java {
 	>;
 	// What the question of a turn is about, as it is when the turn starts.
 	about: Pair<{ owner: Durable; subject: Subject }, SubjectNow>;
+	// What Hephaestus observed in the work of the Mentor's person: a list, or one observation with the quotes
+	// that the person may open now. `found` is false for an id that this person cannot read and for a request that is refused.
+	results: Pair<
+		{
+			owner: Durable;
+			request: { op: "list"; since?: string; limit?: number } | { op: "one"; id: string };
+		},
+		{ found: boolean; text: string }
+	>;
 	// The person's own rows. They go with the person to every workspace.
 	profile: Pair<{ owner: Durable; key?: string; change?: ProfileChange }, Profile>;
 	// One operation of the database for sessions that work together, under the key that

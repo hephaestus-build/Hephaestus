@@ -39,6 +39,7 @@ const subjectNow = z.discriminatedUnion("state", [
 	z.strictObject({ state: z.enum(["open", "changed"]), words: z.string().optional() }),
 	z.strictObject({ state: z.literal("unavailable") }),
 ]);
+const observed = z.strictObject({ found: z.boolean(), text: z.string() });
 export const parts = (address: Address) => {
 	const at = address.indexOf(":");
 	return { kind: address.slice(0, at), subject: address.slice(at + 1) };
@@ -120,6 +121,11 @@ export class Java {
 	}
 	async profile() {
 		return this.call("profile", {}, profile);
+	}
+	async results(
+		request: { op: "list"; since?: string; limit?: number } | { op: "one"; id: string },
+	) {
+		return this.call("results", { request }, observed);
 	}
 	async about(subject: Subject, key: string) {
 		return this.call("about", { subject }, subjectNow, key);

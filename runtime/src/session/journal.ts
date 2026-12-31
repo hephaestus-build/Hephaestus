@@ -18,7 +18,7 @@ import type { Address, Ref } from "#src/together/forms.ts";
 
 import { Memory, refused } from "./memory.ts";
 import { opens } from "./readers.ts";
-import { Timeline, tries, type Posted, type State } from "./timeline.ts";
+import { Timeline, tries, type Link, type Posted, type State } from "./timeline.ts";
 import type { Inspection } from "./wire.ts";
 
 export const self = "hephaestus";
@@ -378,7 +378,7 @@ export class Journal {
 		this.kv.delete(`pi:input:${turn.position}`);
 		this.save({ ...turn, try: turn.try + 1, epoch: turn.epoch + 1 });
 	}
-	finish({ position }: Turn, end: End, text?: string) {
+	finish({ position }: Turn, end: End, text?: string, links?: Link[]) {
 		// The stored turn knows every call that it made. The caller's copy can be older.
 		const turn = this.turn(position);
 		if (!turn) {
@@ -409,7 +409,7 @@ export class Journal {
 			}
 		}
 		if (stands) {
-			this.spoke(turn, text);
+			this.spoke(turn, text, links);
 			return;
 		}
 		const act = end.state === "quiet" ? "quiet" : "failed";
@@ -421,7 +421,7 @@ export class Journal {
 			reason: reason ?? end.state,
 		});
 	}
-	private spoke(turn: Turn, text: string | undefined) {
+	private spoke(turn: Turn, text: string | undefined, links?: Link[]) {
 		const copy = `reply:${turn.position}`;
 		if (text !== undefined) {
 			this.post(
@@ -434,6 +434,7 @@ export class Journal {
 					at: new Date().toISOString(),
 					text,
 					attachments: [],
+					...(links === undefined || links.length === 0 ? {} : { links }),
 				},
 				this.kv.get<number[]>(`pi:uses:${turn.position}`),
 				turn,
@@ -482,7 +483,7 @@ export class Journal {
 		}
 		this.kv.put(name, [...uses]);
 	}
-	post(message: Said, uses?: number[], turn?: Turn) {
+	post(message: Said & Pick<Posted, "links">, uses?: number[], turn?: Turn) {
 		const position = this.next();
 		this.kv.put(key("message:", position), {
 			...message,
@@ -921,6 +922,7 @@ export class Journal {
 			text: "",
 			about: undefined,
 			unreadFile: undefined,
+			links: undefined,
 			deleted: true,
 			attachments: [],
 			change: this.next(),
