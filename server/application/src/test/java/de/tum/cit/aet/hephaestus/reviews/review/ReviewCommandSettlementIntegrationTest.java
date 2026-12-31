@@ -222,7 +222,10 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                         String.class,
                         event.workspaceId(),
                         event.itemId(),
-                        "asked:" + event.kind().name() + ":" + event.commentId());
+                        "asked:" + event.kind().name() + ":" + event.commentId())
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     private static List<ScriptedCommentThreads.Comment> answers(ReplyTarget target) {
