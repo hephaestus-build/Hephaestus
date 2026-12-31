@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.figma.adapter;
 
 import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
-import de.tum.cit.aet.hephaestus.work.integrations.figma.adapter.FigmaSelectionIndexer.Look;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.adapter.SubmittedBoard.Look;
 import de.tum.cit.aet.hephaestus.work.spi.FigJamSectionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.FigJamSectionDTO.Bounds;
 import de.tum.cit.aet.hephaestus.work.spi.FigJamSectionDTO.Element;

@@ -1,19 +1,15 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelLocks;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.SlackMemberLists;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -32,43 +28,18 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
-public class SlackChannelMemberService {
+public class SlackChannelMemberService implements SlackMemberLists {
     private final SlackChannelLocks locks;
     private final SlackMonitoredChannelRepository channels;
     private final SlackChannelMembers members;
-    private final SlackConversationIdentityResolver subjects;
-    private final AccountIdentityQuery identities;
+    private final SlackLinkedPeople people;
     private final SlackParticipantConsentGate consent;
-    private final Removals removals;
     private final MessageTeams teams;
 
-    /**
-     * The people among these who use Hephaestus and linked this Slack account. A removal of one of them waits until the
-     * caller's transaction ends. Call it before the channel row is locked, because a removal takes the people first.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public List<String> holdLinked(String team, Collection<String> slackUserIds) {
-        if (slackUserIds.isEmpty()) return List.of();
-        long provider =
-                subjects.nativeSubject(team, slackUserIds.iterator().next()).providerId();
-        var linked = identities.resolveActiveAccountIds(provider, slackUserIds, team).keySet().stream()
-                .sorted()
-                .toList();
-        if (!linked.isEmpty())
-            removals.holdBeforeAdmission(linked.stream()
-                    .map(user -> new PersonIdentity(provider, user, team))
-                    .toList());
-        return linked;
-    }
-
-    /**
-     * Stores the whole answer of Slack. The caller holds the people ({@link #holdLinked}) and then the channel row.
-     *
-     * @param askedAt before the first question to Slack
-     */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void store(SlackMonitoredChannel asked, List<String> linked, Instant askedAt) {
-        var channel = channels.findForUpdate(asked.getWorkspaceId(), asked.getSlackChannelId())
+        var channel = locks.hold(asked.getWorkspaceId(), asked.getSlackChannelId())
                 .filter(SlackChannelMemberService::told)
                 .orElse(null);
         // Someone left while Slack answered, so a page can still name them. The next read stores the list.
@@ -82,7 +53,7 @@ public class SlackChannelMemberService {
         Instant at = SlackTs.toInstant(event.path("event_ts").asString(""));
         String user = event.path("user").asString("");
         if (at == null || teamId.isBlank() || user.isBlank()) return;
-        var linked = holdLinked(teamId, List.of(user));
+        var linked = people.hold(teamId, List.of(user));
         if (linked.isEmpty()) return;
         hold(workspaceId, teamId, event)
                 // Without a complete list, one person would look like the only member.

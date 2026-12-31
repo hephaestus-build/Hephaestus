@@ -90,13 +90,9 @@ class SlackSessionCopiesTest extends BaseUnitTest {
         channelErasure = new SlackChannelErasure(
                 locks,
                 storedEvents,
-                threads,
-                threadRemoval,
                 channels,
                 consentEvents,
-                List.of(),
-                messages,
-                members,
+                new SlackChannelContent(threads, threadRemoval, List.of(), messages, members),
                 fence,
                 mentors,
                 event -> {},
@@ -181,7 +177,6 @@ class SlackSessionCopiesTest extends BaseUnitTest {
                 fence,
                 event -> {},
                 identities,
-                consentEvents,
-                mentors);
+                new SlackLooks(consentEvents, mentors));
     }
 }

@@ -305,6 +305,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL own changes to a Mentoring Plan",
             "PostgreSQL Outline mirror",
             "PostgreSQL SCM mirror",
+            "PostgreSQL Slack channel members",
             "PostgreSQL Slack mirror",
             "PostgreSQL Slack personal context grants",
             "PostgreSQL `agent_run`",
