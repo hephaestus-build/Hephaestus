@@ -402,7 +402,7 @@ Do these steps before phase 1.
 
 1. Check that the source uses the `hephaestus_app` login.
    Check for the `DATABASE_APP_PASSWORD`, `DATABASE_ADMIN_USERNAME` and `DATABASE_ADMIN_PASSWORD` keys in the release Secret.
-   Check that the app can read `agent_run` and `agent_action` with the lease columns below.
+   Check that the app can read `agent_action`, and `agent_run` before the upgrade, with the lease columns below.
    Check that the app can read `person_data_request` with its completion time.
    Check that the app can read `event_publication` and `workspace`.
 2. Install the PostgreSQL client of the source server's major version on the host.
@@ -497,6 +497,11 @@ The next call starts a new tunnel.
 
 #### Check for erasure requests
 
+The upgrade that removes the `agent_run` table also removes the old review jobs.
+If such a job is the only reason that an open erasure withholds a review, the migration stops and names the request.
+You must then restore the backup and finish the erasure on the previous release.
+Thus, finish each erasure before this upgrade.
+
 Read the target release's migration guide.
 If it requires zero requests in `ERASING` or `FAILED`, run this query before the window.
 Run it again after [the quiet check](#verify-that-all-writers-have-stopped) passes and before you take the final dump.
@@ -532,6 +537,12 @@ Confirm that no sandbox Pod or Job remains.
 
 Define `app_sql` as in [Check for erasure requests](#check-for-erasure-requests).
 Run the quiet check before you query for erasures.
+
+The block first finds the schema.
+Before the migration that removes `agent_run`, it also counts the run leases.
+After that migration, that table does not exist, and the run lease count is zero.
+On a schema that it does not know, or when a query fails, the block fails.
+
 Require both workload lists to be empty.
 Require the block to exit successfully.
 Require `quiet.tsv` to contain three zeros for run leases, action leases and other app connections.
@@ -547,9 +558,21 @@ Require `quiet.tsv` to contain three zeros for run leases, action leases and oth
     sandbox_workloads=$(kubectl -n "$sandbox_namespace" get pods,jobs -o name)
     test -z "$sandbox_workloads"
   fi
+  schema=$(with_tunnel app_sql -At -c "
+    SELECT CASE
+      WHEN to_regclass('public.agent_run') IS NOT NULL THEN 'with_runs'
+      WHEN to_regclass('public.send_intent') IS NOT NULL THEN 'without_runs'
+      ELSE 'unknown' END
+  ")
+  case "$schema" in
+    with_runs) run_leases="(SELECT count(*) FROM public.agent_run
+      WHERE state = 'LEASED' AND leased_until > clock_timestamp())" ;;
+    without_runs) run_leases=0 ;;
+    *) printf 'Unknown database schema: %s\n' "$schema" >&2; exit 1 ;;
+  esac
   with_tunnel app_sql -At -F $'\t' -c "
     SELECT
-      (SELECT count(*) FROM public.agent_run WHERE state = 'LEASED' AND leased_until > clock_timestamp()),
+      $run_leases,
       (SELECT count(*) FROM public.agent_action WHERE state = 'EXECUTING' AND leased_until > clock_timestamp()),
       (SELECT count(*) FROM pg_stat_activity
        WHERE datname = current_database() AND usename = current_user AND pid <> pg_backend_pid())

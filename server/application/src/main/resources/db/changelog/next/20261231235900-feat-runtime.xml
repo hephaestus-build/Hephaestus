@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798604671463-0" author="hephaestus">
-        <comment>Before the first change, stop if a Slack reply has not ended, if a row that stays needs a row of a repository review, or if a later step cannot keep a stored review. Print how many repository and file practices the upgrade deletes.</comment>
+        <comment>Before the first change, stop if a Slack reply has not ended, if an unfinished erasure withholds a result only through a job that goes, if a row that stays needs a row of a repository review, or if a later step cannot keep a stored review. Print how many repository and file practices the upgrade deletes.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL row_security = off;
 DO $$
@@ -17,6 +17,60 @@ BEGIN
         AND (ended_at IS NULL OR restore_outcome = 'PENDING');
     IF replies > 0 THEN
         RAISE EXCEPTION 'Some Slack replies still wait to be sent or removed (%). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and let the replies end.', replies;
+    END IF;
+
+    -- An unfinished erasure also withholds each result of a job that it froze. A later step drops the jobs. The result stays
+    -- withheld only if the request selected it, if its words are refused, or if they name an erased person.
+    WITH frozen AS MATERIALIZED (
+        SELECT r.id AS request_id, job.id AS job_id FROM public.person_data_request r CROSS JOIN LATERAL (
+            SELECT jsonb_path_query(r.selections_json::jsonb, '$.review_job.rows[*].columns.id') #>> '{}'
+            UNION SELECT jsonb_path_query(r.selections_json::jsonb, '$.person_evidence_copy.rows[*].columns.job_id') #>> '{}'
+        ) job(id)
+        WHERE r.state IN ('ERASING', 'FAILED')
+    ), source AS (
+        SELECT s.id AS result_id, job.id AS job_id FROM public.result s
+        JOIN public.review_item m ON (m.workspace_id, m.review_id, m.practice_id, m.item_id)
+            = (s.workspace_id, s.review_id, s.practice_id, s.item_id)
+        CROSS JOIN LATERAL (
+            SELECT jsonb_path_query(m.detail, '$.custody.sourceJobIds[*]') #>> '{}'
+            UNION SELECT m.job_id::text WHERE jsonb_typeof(m.detail->'custody') IS DISTINCT FROM 'object'
+            UNION SELECT jsonb_path_query(c.payload, '$.copiedJobs[*]') #>> '{}' FROM public.person_evidence_copy c
+            WHERE (c.workspace_id, c.job_id) = (m.workspace_id, m.job_id)
+              AND jsonb_typeof(m.detail->'custody') IS DISTINCT FROM 'object'
+        ) job(id)
+        -- The review of a migrated result has the id of its job.
+        UNION ALL SELECT id, review_id::text FROM public.result
+    ), held AS MATERIALIZED (
+        SELECT DISTINCT f.request_id, s.result_id FROM frozen f JOIN source s ON s.job_id = f.job_id
+    ), lost AS (
+        SELECT h.request_id FROM held h JOIN public.person_data_request r ON r.id = h.request_id
+        JOIN public.result s ON s.id = h.result_id
+        LEFT JOIN public.review_item m ON (m.workspace_id, m.review_id, m.practice_id, m.item_id)
+            = (s.workspace_id, s.review_id, s.practice_id, s.item_id)
+        CROSS JOIN LATERAL (SELECT jsonb_typeof(m.detail->'custody') IS NOT DISTINCT FROM 'object' AS own) kept
+        WHERE NOT EXISTS (SELECT FROM (
+                SELECT jsonb_path_query(r.selections_json::jsonb, '$.result.rows[*].columns.id')
+                UNION ALL SELECT jsonb_path_query(r.selections_json::jsonb, '$.migrated_result_text.rows[*].columns.id')
+            ) selected(id) WHERE selected.id #>> '{}' = h.result_id::text)
+          AND NOT (kept.own AND m.detail->'custody'->'refused' IS NOT DISTINCT FROM 'true'::jsonb)
+          -- As in the later step: a capture that never ended counts only for a job without another receipt.
+          AND (kept.own OR NOT COALESCE((SELECT bool_or(c.state NOT IN ('READY', 'CAPTURING')) OR bool_and(c.state = 'CAPTURING')
+                FROM public.person_evidence_copy c WHERE (c.workspace_id, c.job_id) = (m.workspace_id, m.job_id)), false))
+          AND NOT EXISTS (SELECT FROM (
+                SELECT provider_type, provider_origin, subject, team_id FROM public.review_item_copied_identity i
+                WHERE (i.workspace_id, i.review_id, i.practice_id, i.item_id)
+                    = (m.workspace_id, m.review_id, m.practice_id, m.item_id)
+                UNION ALL SELECT person->>'providerType', person->>'providerOrigin', person->>'subject', person->>'teamId'
+                FROM public.person_evidence_copy c
+                CROSS JOIN LATERAL (SELECT jsonb_path_query(c.payload, '$.identities[*]')
+                    UNION ALL SELECT jsonb_path_query(c.payload, '$.writers[*]')) AS copied(person)
+                WHERE NOT kept.own AND c.state = 'READY' AND (c.workspace_id, c.job_id) = (m.workspace_id, m.job_id)) named
+            JOIN public.identity_provider p ON (p.type, p.server_url) = (named.provider_type, named.provider_origin)
+            WHERE public.person_identity_erased(p.id, named.subject, COALESCE(named.team_id, '')))
+    )
+    SELECT string_agg(DISTINCT request_id::text, ', ') INTO blocked FROM lost;
+    IF blocked IS NOT NULL THEN
+        RAISE EXCEPTION 'An erasure is not finished, and it withholds reviews that this release would show again (person_data_request: %). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and finish this erasure there.', blocked;
     END IF;
 
     WITH gone_review AS (
@@ -4064,28 +4118,7 @@ DROP FUNCTION public.guard_agent_run(), public.enforce_review_job_run(), public.
     public.guard_review_job_handed_off_run(), public.enforce_handed_off_run(), public.revoke_report_draft_sandbox(),
     public.guard_authorization_stamp(), public.account_export_message_changed(), public.account_export_messages_deleted(),
     public.personal_goal_export_changed(), public.guard_run_account(), public.feedback_call_export_changed();
--- An erasure that is open at the upgrade also withheld each result of a job that it froze, until it completed. Such a
--- result can be the work of somebody else, so it is no row of the selection: the erasure would delete it.
-ALTER TABLE public.person_data_request ADD COLUMN held_results_json text;
-WITH frozen AS MATERIALIZED (
-    SELECT r.id AS request_id, job.id FROM public.person_data_request r CROSS JOIN LATERAL (
-        SELECT jsonb_path_query(r.selections_json::jsonb, '$.review_job.rows[*].columns.id') #>> '{}'
-        UNION SELECT jsonb_path_query(r.selections_json::jsonb, '$.person_evidence_copy.rows[*].columns.job_id') #>> '{}') job(id)
-    WHERE r.state IN ('ERASING', 'FAILED')
-), source AS (
-    SELECT s.id, job.id AS job_id FROM public.result s
-        JOIN public.review_item m ON (m.workspace_id, m.review_id, m.practice_id, m.item_id)
-            = (s.workspace_id, s.review_id, s.practice_id, s.item_id)
-        CROSS JOIN LATERAL (SELECT m.job_id::text
-            UNION SELECT jsonb_path_query(m.detail, '$.custody.sourceJobIds[*]') #>> '{}') job(id)
-    -- The review of a migrated result has the id of its job.
-    UNION ALL SELECT s.id, s.review_id::text FROM public.result s
-)
-UPDATE public.person_data_request r SET held_results_json = held.ids
-FROM (SELECT f.request_id, jsonb_agg(DISTINCT s.id)::text AS ids FROM frozen f JOIN source s ON s.job_id = f.id
-    GROUP BY f.request_id) held
-WHERE r.id = held.request_id;
--- The request may name a store on a dropped table, and a server refuses a store that it does
+-- An erasure that is open at the upgrade may name a store on a dropped table, and a server refuses a store that it does
 -- not know. The next pass of the request selects the rows of the new stores. A completed request keeps its receipt.
 ALTER TABLE public.person_data_request DISABLE TRIGGER trg_person_data_request_reselected_exports;
 UPDATE public.person_data_request r SET

@@ -73,7 +73,7 @@ public class PersonRemovals implements Removals {
         return frozenRows(kind, ids);
     }
 
-    /** The ids among {@code ids} that the selection of an active request names, or that the upgrade held for it. */
+    /** The ids among {@code ids} that the selection of an active request names. */
     private Set<UUID> frozenRows(Held kind, Collection<UUID> ids) {
         if (ids.isEmpty()) return Set.of();
         // The column that holds the row's id in each store that a request selects it from.
@@ -93,16 +93,10 @@ public class PersonRemovals implements Removals {
             JOIN unnest(CAST(? AS uuid[])) AS frozen_id(id)
                 ON frozen.row->'columns'->>store.id_column = frozen_id.id::text
             WHERE request.state IN ('ERASING','FAILED') AND request.selections_json IS NOT NULL
-            UNION
-            SELECT kept.id::uuid FROM person_data_request request
-            CROSS JOIN LATERAL jsonb_array_elements_text(request.held_results_json::jsonb) AS kept(id)
-            WHERE ? AND request.state IN ('ERASING','FAILED') AND kept.id::uuid = ANY(CAST(? AS uuid[]))
             """,
                 (rs, row) -> rs.getObject(1, UUID.class),
                 new SqlArrayValue("text", names.toArray()),
                 new SqlArrayValue("text", names.stream().map(stores::get).toArray()),
-                new SqlArrayValue("uuid", ids.stream().distinct().toArray()),
-                kind == Held.RESULT,
                 new SqlArrayValue("uuid", ids.stream().distinct().toArray())));
     }
 

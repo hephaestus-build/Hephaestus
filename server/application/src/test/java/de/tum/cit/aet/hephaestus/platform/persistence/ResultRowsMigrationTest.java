@@ -55,7 +55,11 @@ class ResultRowsMigrationTest {
 
     private static final UUID FROZEN = UUID.fromString("00000000-0000-4000-8000-000000981719");
     private static final UUID ONLY_ITS_JOB_FROZEN = UUID.fromString("00000000-0000-4000-8000-000000981720");
+    private static final String REQUEST = "00000000-0000-4000-8000-000000981796";
+    private static final String JOB_OF_THE_LATER_REVIEW =
+            "{\"review_job\": {\"rows\": [{\"columns\": {\"id\": \"00000000-0000-4000-8000-000000981772\"}}]}}";
     private static @Nullable TestDatabase stopped;
+    private static @Nullable TestDatabase notStarted;
 
     @ParameterizedTest
     @ValueSource(strings = {"1.0.0-baseline", CHANGELOG})
@@ -196,6 +200,81 @@ class ResultRowsMigrationTest {
                 """)).containsExactly(FROZEN.toString(), ONLY_ITS_JOB_FROZEN.toString());
     }
 
+    /**
+     * An admin asked for a review of somebody else's work, and nothing of the admin is copied. While their erasure is
+     * open, only the frozen job withholds the result, and the upgrade drops the job.
+     */
+    @Test
+    void shouldStopUntilAnErasureIsFinishedThatWithholdsAResultOnlyThroughItsJob() throws Exception {
+        var database = withAnOpenErasure("ERASING", JOB_OF_THE_LATER_REVIEW);
+        String changes = "SELECT id FROM databasechangelog ORDER BY orderexecuted";
+        String stored = "SELECT to_jsonb(r)::text FROM person_data_request r"
+                + " UNION ALL SELECT to_jsonb(j)::text FROM review_job j ORDER BY 1";
+        var changesBefore = column(database, changes);
+        var before = column(database, stored);
+
+        assertThatThrownBy(() -> migrate(database)).hasStackTraceContaining("(person_data_request: " + REQUEST + ")");
+
+        assertThat(column(database, changes)).isEqualTo(changesBefore);
+        assertThat(column(database, stored)).isEqualTo(before);
+
+        // Stands for the restored backup, whose earlier release finished the erasure.
+        execute(
+                database,
+                "UPDATE person_data_request SET state='COMPLETE', completed_at=now(), scope_json=NULL,"
+                        + " selections_json=NULL WHERE id='" + REQUEST + "'");
+        migrate(database);
+        assertThat(column(database, "SELECT to_regclass('public.review_job') IS NULL"))
+                .containsExactly("t");
+        assertThat(column(database, "SELECT count(*)::text FROM result WHERE " + UNDECIDED))
+                .containsExactly("1");
+    }
+
+    /** A job that the receipt says was copied, and a job with the id of the review of a migrated result. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"person_evidence_copy\": {\"rows\": [{\"columns\": {\"job_id\": \"00000000-0000-4000-8000-000000981779\"}}]}}",
+                "{\"review_job\": {\"rows\": [{\"columns\": {\"id\": \"00000000-0000-4000-8000-000000981711\"}}]}}"
+            })
+    void shouldStopForAStoppedErasureThatFrozeACopiedOrAMigratedJob(String selections) throws Exception {
+        var database = withAnOpenErasure("FAILED", selections);
+
+        assertThatThrownBy(() -> migrate(database)).hasStackTraceContaining("(person_data_request: " + REQUEST + ")");
+    }
+
+    /** The erased receipt withholds the result for good, so the open erasure does not stop the upgrade. */
+    @Test
+    void shouldNotStopForAnErasureWhoseResultStaysWithheldWithoutTheJob() throws Exception {
+        var database = withAnOpenErasure("ERASING", JOB_OF_THE_LATER_REVIEW);
+        execute(
+                database,
+                "UPDATE person_evidence_copy SET state='ERASED', payload='{}'"
+                        + " WHERE job_id='00000000-0000-4000-8000-000000981772'");
+
+        migrate(database);
+
+        assertThat(column(database, "SELECT detail->'custody'->>'refused' FROM review_item WHERE " + LATER_REVIEW))
+                .containsExactly("true");
+        assertThat(column(database, "SELECT state FROM person_data_request WHERE id='" + REQUEST + "'"))
+                .containsExactly("ERASING");
+    }
+
+    private static TestDatabase withAnOpenErasure(String state, String selections) throws Exception {
+        var database = copyOf(rowsOfTheLastRelease());
+        // One receipt of the later result is erased, which would withhold the result by itself.
+        execute(database, """
+                DELETE FROM person_evidence_copy WHERE id = '00000000-0000-4000-8000-000000981794';
+                INSERT INTO account (id, display_name, status) VALUES (981708, 'Asked', 'DELETING');
+                INSERT INTO membership (workspace_id, account_id, role) VALUES (981700, 981708, 'ADMIN');
+                UPDATE review SET requested_by_id = 981708 WHERE id = '00000000-0000-4000-8000-000000981710';
+                INSERT INTO person_data_request (id, state, created_at, expires_at, version, counts_json, completed_json,
+                    selections_json)
+                VALUES ('%s', '%s', now(), now() + interval '1 day', 1, '{}', '{}', '%s');
+                """.formatted(REQUEST, state, selections));
+        return database;
+    }
+
     /** The result of review 9 is from before the evidence rules, and the one of review 10 is later. Trial 13 has none. */
     private static List<Arguments> lostReceipts() {
         String notKept = "1 review items do not keep";
@@ -273,12 +352,26 @@ class ResultRowsMigrationTest {
     private static synchronized TestDatabase beforeTheDrop() throws Exception {
         var template = stopped;
         if (template == null) {
-            template = PostgreSQLTestContainer.createDatabase(databaseName());
-            PracticeMigrationFixture.upgradeBefore(template, "prod", CHANGELOG);
-            execute(template, script("seed"));
+            // Not dropped after the first test, as the copy of a test is.
+            template = PostgreSQLTestContainer.copyDatabase(databaseName(), rowsOfTheLastRelease());
             PracticeMigrationFixture.upgradeBeforeChangeSet(template, "prod", "1798604671463-17");
             stopped = template;
         }
+        return copyOf(template);
+    }
+
+    private static synchronized TestDatabase rowsOfTheLastRelease() throws Exception {
+        var template = notStarted;
+        if (template == null) {
+            template = PostgreSQLTestContainer.createDatabase(databaseName());
+            PracticeMigrationFixture.upgradeBefore(template, "prod", CHANGELOG);
+            execute(template, script("seed"));
+            notStarted = template;
+        }
+        return template;
+    }
+
+    private static TestDatabase copyOf(TestDatabase template) {
         String name = databaseName();
         var database = TestDatabaseCleanup.copyDatabase(name, template);
         // A copy has none of the rights on the database itself.

@@ -82,14 +82,6 @@ public class PersonDataRequest {
     @Column(name = "listed_copies_json", columnDefinition = "text")
     private @Nullable String listedCopiesJson;
 
-    /**
-     * The ids of the results that the upgrade to the present review engine found withheld by a job of this open
-     * erasure, as JSON. They stay withheld until the erasure completes. The erasure does not delete them for it, so
-     * they are no part of {@link #selectionsJson}.
-     */
-    @Column(name = "held_results_json", columnDefinition = "text")
-    private @Nullable String heldResultsJson;
-
     /** What an erasing request waits for; empty when it does not wait. */
     @Enumerated(EnumType.STRING)
     @Column(name = "waiting_for", length = 32)
@@ -185,7 +177,6 @@ public class PersonDataRequest {
         this.scopeJson = null;
         this.selectionsJson = null;
         this.listedCopiesJson = null;
-        this.heldResultsJson = null;
         this.failureCode = null;
         stopWaiting();
     }
