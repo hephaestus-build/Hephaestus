@@ -572,6 +572,12 @@ import type {
 	GetFeedbackSettingsData,
 	GetFeedbackSettingsErrors,
 	GetFeedbackSettingsResponses,
+	GetFigJamBoardData,
+	GetFigJamBoardErrors,
+	GetFigJamBoardResponses,
+	GetFigJamInsightsData,
+	GetFigJamInsightsErrors,
+	GetFigJamInsightsResponses,
 	GetGitLabRepositorySelectionData,
 	GetGitLabRepositorySelectionErrors,
 	GetGitLabRepositorySelectionResponses,
@@ -830,12 +836,18 @@ import type {
 	GetReviewTraceData,
 	GetReviewTraceErrors,
 	GetReviewTraceResponses,
+	GetSlackInsightsData,
+	GetSlackInsightsErrors,
+	GetSlackInsightsResponses,
 	GetSlackReadersNoticeData,
 	GetSlackReadersNoticeErrors,
 	GetSlackReadersNoticeResponses,
 	GetSlackScopesData,
 	GetSlackScopesErrors,
 	GetSlackScopesResponses,
+	GetSlackThreadData,
+	GetSlackThreadErrors,
+	GetSlackThreadResponses,
 	GetSlackUserPreferencesData,
 	GetSlackUserPreferencesErrors,
 	GetSlackUserPreferencesResponses,
@@ -971,6 +983,9 @@ import type {
 	ListFeedbackDecisionsData,
 	ListFeedbackDecisionsErrors,
 	ListFeedbackDecisionsResponses,
+	ListFigJamBoardsData,
+	ListFigJamBoardsErrors,
+	ListFigJamBoardsResponses,
 	ListGitHubInstallationsData,
 	ListGitHubInstallationsErrors,
 	ListGitHubInstallationsResponses,
@@ -1109,6 +1124,9 @@ import type {
 	ListProductFeedbackNeedsActionData,
 	ListProductFeedbackNeedsActionErrors,
 	ListProductFeedbackNeedsActionResponses,
+	ListReadableSlackChannelsData,
+	ListReadableSlackChannelsErrors,
+	ListReadableSlackChannelsResponses,
 	ListResearchReservedDaysData,
 	ListResearchReservedDaysErrors,
 	ListResearchReservedDaysResponses,
@@ -1160,12 +1178,24 @@ import type {
 	ListSlackChannelConsentEventsData,
 	ListSlackChannelConsentEventsErrors,
 	ListSlackChannelConsentEventsResponses,
+	ListSlackChannelMembersData,
+	ListSlackChannelMembersErrors,
+	ListSlackChannelMembersResponses,
 	ListSlackChannelsData,
 	ListSlackChannelsErrors,
 	ListSlackChannelsResponses,
+	ListSlackMembershipsData,
+	ListSlackMembershipsErrors,
+	ListSlackMembershipsResponses,
 	ListSlackOptOutsData,
 	ListSlackOptOutsErrors,
 	ListSlackOptOutsResponses,
+	ListSlackThreadMessagesData,
+	ListSlackThreadMessagesErrors,
+	ListSlackThreadMessagesResponses,
+	ListSlackThreadsData,
+	ListSlackThreadsErrors,
+	ListSlackThreadsResponses,
 	ListStartedSetupsData,
 	ListStartedSetupsErrors,
 	ListStartedSetupsResponses,
@@ -14376,6 +14406,62 @@ export const getWorkDurations = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List the FigJam boards that you submitted, last submission first
+ */
+export const listFigJamBoards = <ThrowOnError extends boolean = false>(
+	options: Options<ListFigJamBoardsData, ThrowOnError>,
+): RequestResult<ListFigJamBoardsResponses, ListFigJamBoardsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListFigJamBoardsResponses, ListFigJamBoardsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/figma/boards",
+		...options,
+	});
+
+/**
+ * Read your newest submission of one FigJam board with its results
+ */
+export const getFigJamBoard = <ThrowOnError extends boolean = false>(
+	options: Options<GetFigJamBoardData, ThrowOnError>,
+): RequestResult<GetFigJamBoardResponses, GetFigJamBoardErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetFigJamBoardResponses, GetFigJamBoardErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/figma/boards/{itemId}",
+		...options,
+	});
+
+/**
+ * Count the FigJam boards that you submitted by day, with the same filter as the list
+ */
+export const getFigJamInsights = <ThrowOnError extends boolean = false>(
+	options: Options<GetFigJamInsightsData, ThrowOnError>,
+): RequestResult<GetFigJamInsightsResponses, GetFigJamInsightsErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetFigJamInsightsResponses, GetFigJamInsightsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/work/figma/insights",
+			...options,
+		},
+	);
+
+/**
  * List where people are on GitHub, one entry for each of their accounts
  *
  * Takes 1 to 50 keys of people, and me for yourself. Somebody whom you cannot see, or who has no account on GitHub, has no entry.
@@ -14816,6 +14902,156 @@ export const getOutlineInsights = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work/outline/insights",
+		...options,
+	});
+
+/**
+ * List the Slack channels in which you can read threads, by name
+ */
+export const listReadableSlackChannels = <ThrowOnError extends boolean = false>(
+	options: Options<ListReadableSlackChannelsData, ThrowOnError>,
+): RequestResult<
+	ListReadableSlackChannelsResponses,
+	ListReadableSlackChannelsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListReadableSlackChannelsResponses,
+		ListReadableSlackChannelsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/slack/channels",
+		...options,
+	});
+
+/**
+ * List the people of the workspace who are in a Slack channel, by name
+ *
+ * Takes q, a part of a name of the person or of an account of theirs.
+ */
+export const listSlackChannelMembers = <ThrowOnError extends boolean = false>(
+	options: Options<ListSlackChannelMembersData, ThrowOnError>,
+): RequestResult<ListSlackChannelMembersResponses, ListSlackChannelMembersErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListSlackChannelMembersResponses,
+		ListSlackChannelMembersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/slack/channels/{channelId}/members",
+		...options,
+	});
+
+/**
+ * Count the Slack threads that you may open, also by channel, with the same filter as the list
+ */
+export const getSlackInsights = <ThrowOnError extends boolean = false>(
+	options: Options<GetSlackInsightsData, ThrowOnError>,
+): RequestResult<GetSlackInsightsResponses, GetSlackInsightsErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetSlackInsightsResponses, GetSlackInsightsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/slack/insights",
+		...options,
+	});
+
+/**
+ * List where people are on Slack, one entry for each of their accounts
+ *
+ * Takes 1 to 50 keys of people, and me for yourself. Somebody whom you cannot see, or who linked no Slack account, has no entry.
+ */
+export const listSlackMemberships = <ThrowOnError extends boolean = false>(
+	options: Options<ListSlackMembershipsData, ThrowOnError>,
+): RequestResult<ListSlackMembershipsResponses, ListSlackMembershipsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListSlackMembershipsResponses,
+		ListSlackMembershipsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/slack/memberships",
+		...options,
+	});
+
+/**
+ * List the Slack threads that you may open, last message first
+ */
+export const listSlackThreads = <ThrowOnError extends boolean = false>(
+	options: Options<ListSlackThreadsData, ThrowOnError>,
+): RequestResult<ListSlackThreadsResponses, ListSlackThreadsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListSlackThreadsResponses, ListSlackThreadsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/slack/threads",
+		...options,
+	});
+
+/**
+ * Read one Slack thread with its newest messages and its related work
+ */
+export const getSlackThread = <ThrowOnError extends boolean = false>(
+	options: Options<GetSlackThreadData, ThrowOnError>,
+): RequestResult<GetSlackThreadResponses, GetSlackThreadErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetSlackThreadResponses, GetSlackThreadErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/slack/threads/{itemId}",
+		...options,
+	});
+
+/**
+ * List the older messages of one Slack thread, newest first
+ */
+export const listSlackThreadMessages = <ThrowOnError extends boolean = false>(
+	options: Options<ListSlackThreadMessagesData, ThrowOnError>,
+): RequestResult<ListSlackThreadMessagesResponses, ListSlackThreadMessagesErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListSlackThreadMessagesResponses,
+		ListSlackThreadMessagesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/slack/threads/{itemId}/messages",
 		...options,
 	});
 

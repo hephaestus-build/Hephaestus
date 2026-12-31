@@ -468,6 +468,11 @@ export {
 	getFeedbackSettingsOptions,
 	getFeedbackSettingsQueryKey,
 } from "./react-query/getFeedbackSettings.gen.js";
+export { getFigJamBoardOptions, getFigJamBoardQueryKey } from "./react-query/getFigJamBoard.gen.js";
+export {
+	getFigJamInsightsOptions,
+	getFigJamInsightsQueryKey,
+} from "./react-query/getFigJamInsights.gen.js";
 export {
 	getGitLabRepositorySelectionOptions,
 	getGitLabRepositorySelectionQueryKey,
@@ -745,10 +750,15 @@ export {
 } from "./react-query/getReviewTiming.gen.js";
 export { getReviewTraceOptions, getReviewTraceQueryKey } from "./react-query/getReviewTrace.gen.js";
 export {
+	getSlackInsightsOptions,
+	getSlackInsightsQueryKey,
+} from "./react-query/getSlackInsights.gen.js";
+export {
 	getSlackReadersNoticeOptions,
 	getSlackReadersNoticeQueryKey,
 } from "./react-query/getSlackReadersNotice.gen.js";
 export { getSlackScopesOptions, getSlackScopesQueryKey } from "./react-query/getSlackScopes.gen.js";
+export { getSlackThreadOptions, getSlackThreadQueryKey } from "./react-query/getSlackThread.gen.js";
 export {
 	getSlackUserPreferencesOptions,
 	getSlackUserPreferencesQueryKey,
@@ -900,6 +910,12 @@ export {
 	listFeedbackDecisionsOptions,
 	listFeedbackDecisionsQueryKey,
 } from "./react-query/listFeedbackDecisions.gen.js";
+export {
+	listFigJamBoardsInfiniteOptions,
+	listFigJamBoardsInfiniteQueryKey,
+	listFigJamBoardsOptions,
+	listFigJamBoardsQueryKey,
+} from "./react-query/listFigJamBoards.gen.js";
 export {
 	listGitHubInstallationsOptions,
 	listGitHubInstallationsQueryKey,
@@ -1103,6 +1119,10 @@ export {
 	listProductFeedbackNeedsActionQueryKey,
 } from "./react-query/listProductFeedbackNeedsAction.gen.js";
 export {
+	listReadableSlackChannelsOptions,
+	listReadableSlackChannelsQueryKey,
+} from "./react-query/listReadableSlackChannels.gen.js";
+export {
 	listResearchReservedDaysOptions,
 	listResearchReservedDaysQueryKey,
 } from "./react-query/listResearchReservedDays.gen.js";
@@ -1184,13 +1204,33 @@ export {
 	listSlackChannelConsentEventsQueryKey,
 } from "./react-query/listSlackChannelConsentEvents.gen.js";
 export {
+	listSlackChannelMembersOptions,
+	listSlackChannelMembersQueryKey,
+} from "./react-query/listSlackChannelMembers.gen.js";
+export {
 	listSlackChannelsOptions,
 	listSlackChannelsQueryKey,
 } from "./react-query/listSlackChannels.gen.js";
 export {
+	listSlackMembershipsOptions,
+	listSlackMembershipsQueryKey,
+} from "./react-query/listSlackMemberships.gen.js";
+export {
 	listSlackOptOutsOptions,
 	listSlackOptOutsQueryKey,
 } from "./react-query/listSlackOptOuts.gen.js";
+export {
+	listSlackThreadMessagesInfiniteOptions,
+	listSlackThreadMessagesInfiniteQueryKey,
+	listSlackThreadMessagesOptions,
+	listSlackThreadMessagesQueryKey,
+} from "./react-query/listSlackThreadMessages.gen.js";
+export {
+	listSlackThreadsInfiniteOptions,
+	listSlackThreadsInfiniteQueryKey,
+	listSlackThreadsOptions,
+	listSlackThreadsQueryKey,
+} from "./react-query/listSlackThreads.gen.js";
 export {
 	listStartedSetupsOptions,
 	listStartedSetupsQueryKey,
