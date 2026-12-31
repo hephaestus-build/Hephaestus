@@ -28,7 +28,8 @@ BEGIN
         ) job(id)
         WHERE r.state IN ('ERASING', 'FAILED')
     ), source AS (
-        SELECT s.id AS result_id, job.id AS job_id FROM public.result s
+        -- An id in a stored document can have capitals. The server reads it as the same id.
+        SELECT s.id AS result_id, lower(job.id) AS job_id FROM public.result s
         JOIN public.review_item m ON (m.workspace_id, m.review_id, m.practice_id, m.item_id)
             = (s.workspace_id, s.review_id, s.practice_id, s.item_id)
         CROSS JOIN LATERAL (

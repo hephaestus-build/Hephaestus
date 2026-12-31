@@ -243,6 +243,20 @@ class ResultRowsMigrationTest {
         assertThatThrownBy(() -> migrate(database)).hasStackTraceContaining("(person_data_request: " + REQUEST + ")");
     }
 
+    @Test
+    void shouldStopForACopiedJobWhoseIdTheReceiptWritesInCapitals() throws Exception {
+        var database = withAnOpenErasure(
+                "ERASING",
+                "{\"review_job\": {\"rows\": [{\"columns\": {\"id\": \"00000000-0000-4000-8000-0000009817ab\"}}]}}");
+        execute(database, """
+                UPDATE person_evidence_copy
+                SET payload = jsonb_set(payload, '{copiedJobs}', '["00000000-0000-4000-8000-0000009817AB"]')
+                WHERE id = '00000000-0000-4000-8000-000000981791'
+                """);
+
+        assertThatThrownBy(() -> migrate(database)).hasStackTraceContaining("(person_data_request: " + REQUEST + ")");
+    }
+
     /** The erased receipt withholds the result for good, so the open erasure does not stop the upgrade. */
     @Test
     void shouldNotStopForAnErasureWhoseResultStaysWithheldWithoutTheJob() throws Exception {
