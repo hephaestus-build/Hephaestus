@@ -59,7 +59,7 @@ class ResultCommentQueryTest {
         when(snapshot.readable()).thenReturn(true);
         when(basis.read(1, id)).thenReturn(snapshot);
         when(quotes.of(eq(1L), eq(List.of(id)), any()))
-                .thenReturn(Map.of(id, new QuotesInText.Words(true, true, List.of())));
+                .thenReturn(Map.of(id, new QuotesInText.Words(true, List.of(), List.of())));
         when(writer.render(new SummaryComment(copy, "Body", copy.toString(), null)))
                 .thenReturn("Escaped words");
         var preview = query.summary(1, 2, review, 3, result).orElseThrow();
