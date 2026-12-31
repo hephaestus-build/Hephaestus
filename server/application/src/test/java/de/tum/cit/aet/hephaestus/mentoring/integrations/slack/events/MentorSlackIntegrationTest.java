@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
 import static de.tum.cit.aet.hephaestus.testconfig.SlackPostTestSupport.admittedPost;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -59,6 +61,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
@@ -67,6 +70,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -86,6 +92,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.ResourceAccessException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -190,6 +197,9 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private long owner;
     private long account;
     private int messages;
+
+    /** The number of each answer in the session, by the message that it answers. */
+    private final Map<String, Integer> numbers = new LinkedHashMap<>();
 
     @BeforeEach
     void connect() {
@@ -512,6 +522,243 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertNoWordsLeft();
     }
 
+    /** Another person has an answer with the same number, and the person has a later one that rests on nothing deleted. */
+    @Test
+    void shouldNotSendAWaitingAnswerThatTheSessionRemovedButSendTheOthers() throws Exception {
+        String ts = ask(QUESTION);
+        String other = ask(EDITED);
+        refuseToken(true);
+        answer(ts);
+        answer(other);
+        deliver();
+
+        removed(owner, "reply:" + number(other));
+        removed(account, "reply:" + number(ts));
+        removed(account, "reply:" + number(ts));
+        refuseToken(false);
+        deliver();
+
+        assertThat(posts).hasSize(1);
+        assertThat(session.receipts).containsExactly("failed", "confirmed");
+        assertWithdrawn(ts);
+        assertThat(noticeOf(other)).containsEntry("state", "DONE");
+        verifyNothingDeleted();
+    }
+
+    /** The words of the message are gone from the session. Its call that withdraws the answer has not arrived yet. */
+    @Test
+    void shouldNeverSendAnAnswerThatOnlyTheSessionKnowsIsGoneButSendTheOthers() throws Exception {
+        String gone = ask(QUESTION);
+        String other = ask(EDITED);
+        answer(gone);
+        answer(other);
+        session.answers(owner(account)).remove("reply:" + number(gone));
+
+        deliver();
+        deliver();
+        assertThat(posts).isEmpty();
+        assertThat(session.receipts).isEmpty();
+        assertThat(noticeOf(gone)).containsEntry("state", "ADMITTED");
+
+        removed(account, "reply:" + number(gone));
+        deliver();
+        assertThat(posts).hasSize(1);
+        assertThat(session.receipts).containsExactly("failed", "confirmed");
+        assertWithdrawn(gone);
+        verifyNothingDeleted();
+    }
+
+    /** The call of a turn that started again never gets a message in the session, and no removal names it. */
+    @Test
+    void shouldStopWaitingForAnAnswerThatTheSessionNeverStores() throws Exception {
+        String never = ask(QUESTION);
+        String other = ask(EDITED);
+        answer(never);
+        answer(other);
+        session.answers(owner(account)).remove("reply:" + number(never));
+
+        for (int look = 0; look < 10; look++) deliver();
+
+        assertThat(posts).hasSize(1);
+        assertWithdrawn(never);
+        assertThat(noticeOf(other)).containsEntry("state", "DONE");
+    }
+
+    /** The turn lost a source and answered again under the same name. The first call can still wait here. */
+    @Test
+    void shouldSendOnlyTheAnswerThatTheSessionHolds() throws Exception {
+        String ts = ask(QUESTION);
+        answer(ts);
+        session.answers(owner(account)).put("reply:" + number(ts), "Other words");
+        deliver();
+
+        assertThat(posts).isEmpty();
+        assertThat(session.receipts).containsExactly("failed");
+        assertWithdrawn(ts);
+    }
+
+    /** The erasure commits in the session while the server prepares the post, or while the post is on its way. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldNotLeaveAnAnswerInSlackThatGoesDuringItsPost(boolean onItsWay) throws Exception {
+        String ts = ask(QUESTION);
+        answer(ts);
+        String name = "reply:" + number(ts);
+        doAnswer(call -> {
+                    if (!onItsWay) session.answers(owner(account)).remove(name);
+                    return admittedPost(admitted -> {
+                                SlackMessageService.Outgoing post = admitted.getArgument(1);
+                                posts.add(post);
+                                removed(account, name);
+                                return new SlackMessageService.Posted(
+                                        post.channelId(), SlackTs.ofInstant(Instant.now()));
+                            })
+                            .answer(call);
+                })
+                .when(slack)
+                .postAdmitted(eq(workspace), any(), any());
+        deliver();
+
+        if (!onItsWay) {
+            assertThat(posts).isEmpty();
+            verifyNothingDeleted();
+            return;
+        }
+        deliver();
+        assertThat(posts).hasSize(1);
+        verify(slack)
+                .deleteOwnMessage(
+                        eq(workspace), eq(TEAM), eq(DM), eq(answerTs()), eq(ConnectionPurpose.PERSON_ERASURE), any());
+    }
+
+    @Test
+    void shouldSendAnAnswerOnceAfterTheSessionCouldNotBeAsked() throws Exception {
+        String ts = ask(QUESTION);
+        answer(ts);
+        session.silent = true;
+        deliver();
+        assertThat(posts).isEmpty();
+        assertThat(session.receipts).isEmpty();
+
+        session.silent = false;
+        ActionTestSupport.drain(ActionTestSupport.restarted(context), jdbc);
+        deliver();
+        assertThat(posts).hasSize(1);
+        assertThat(session.receipts).containsExactly("confirmed");
+    }
+
+    /** The server that held the answer stopped before it wrote. */
+    @Test
+    void shouldNotSendARemovedAnswerAfterARestart() throws Exception {
+        String ts = ask(QUESTION);
+        answer(ts);
+        String lane = "slack_dm:" + workspace + ":" + DM;
+        assertThat(ActionTestSupport.claimLane(jdbc, mapper, lane, context)).isPresent();
+
+        removed(account, "reply:" + number(ts));
+        assertThat(session.receipts).as("an attempt still holds the answer").isEmpty();
+        ActionTestSupport.expireLease(jdbc, lane);
+        ActionTestSupport.drain(ActionTestSupport.restarted(context), jdbc);
+
+        assertThat(posts).isEmpty();
+        assertThat(session.receipts).containsExactly("failed");
+        assertWithdrawn(ts);
+        verifyNothingDeleted();
+    }
+
+    /** The Mentor of the account that took this person over names the answer by the earlier person. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldTakeARemovedAnswerOutOfSlackOnce(boolean takenOver) throws Exception {
+        String ts = ask(QUESTION);
+        reach(Stage.ANSWER_SENT, ts);
+        String name = "reply:" + (takenOver ? account + ":" : "") + number(ts);
+
+        removed(account, name);
+        removed(account, name);
+        deliver();
+
+        assertThat(posts).hasSize(1);
+        verify(slack)
+                .deleteOwnMessage(
+                        eq(workspace), eq(TEAM), eq(DM), eq(answerTs()), eq(ConnectionPurpose.PERSON_ERASURE), any());
+    }
+
+    /** The session waits 15 seconds for the call that brings the answer, and the call can still arrive after that. */
+    @Test
+    void shouldRefuseAnAnswerThatArrivesAfterItsRemoval() throws Exception {
+        String ts = ask(QUESTION);
+        removed(account, "reply:" + number(ts));
+        removed(account, "reply:" + number(ts));
+
+        assertThat(replyState(ts)).isEqualTo("refused");
+        assertThat(replyState(ts)).isEqualTo("refused");
+        answer(ask(EDITED));
+        deliver();
+
+        assertThat(posts).hasSize(1);
+        assertThat(session.receipts).containsExactly("confirmed");
+        verifyNothingDeleted();
+    }
+
+    @Test
+    void shouldFindAnAnswerWhoseCallStillRunsWhenItsRemovalArrives() throws Exception {
+        String ts = ask(QUESTION);
+        var removal = new AtomicReference<CompletableFuture<Void>>();
+        transactions.executeWithoutResult(status -> {
+            assertThat(replyState(ts)).isEqualTo("pending");
+            var running = CompletableFuture.runAsync(() -> removed(account, "reply:" + number(ts)));
+            removal.set(running);
+            await().atMost(Duration.ofSeconds(20))
+                    .until(() -> running.isDone()
+                            || Boolean.TRUE.equals(jdbc.queryForObject(
+                                    "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted)",
+                                    Boolean.class)));
+        });
+        Objects.requireNonNull(removal.get()).get(20, TimeUnit.SECONDS);
+        deliver();
+
+        assertThat(posts).isEmpty();
+        assertWithdrawn(ts);
+    }
+
+    /** The session says that a message is gone, as its call arrives at the server. */
+    private void removed(long person, String message) {
+        var body = mapper.createObjectNode().put("op", "removed").put("key", "removed/" + message);
+        body.putObject("request")
+                .put("session", "mentor:" + workspace + "/" + person)
+                .put("conversation", "main")
+                .put("message", message)
+                .put("tool", true);
+        session.answers(owner(person)).remove(message);
+        var door = context.getBeansOfType(SessionCallbacks.class).values().stream()
+                .filter(callbacks -> callbacks.kind().equals("mentor"))
+                .findFirst()
+                .orElseThrow();
+        var binding = new SessionCallbacks.Binding(workspace, owner(person), person, 1, "PERSONAL");
+        assertThat(door.invoke(binding, "together", body).path("ok").asBoolean())
+                .isTrue();
+    }
+
+    private int number(String ts) {
+        return numbers.computeIfAbsent(ts, ignored -> numbers.size() + 1);
+    }
+
+    private Map<String, @Nullable Object> noticeOf(String ts) {
+        return jdbc.queryForMap("""
+                SELECT state, stop_reason, payload, readback_ref FROM agent_action
+                WHERE workspace_id = ? AND kind = 'SLACK_NOTICE' AND position(? IN idempotency_key) > 0
+                """, workspace, ts);
+    }
+
+    private void assertWithdrawn(String ts) {
+        assertThat(noticeOf(ts))
+                .containsEntry("state", "CANCELLED")
+                .containsEntry("stop_reason", "WITHDRAWN")
+                .containsEntry("payload", null)
+                .containsEntry("readback_ref", null);
+    }
+
     private String ask(String text) throws GeneralSecurityException {
         String ts = nextTs();
         send("EvAsked" + ts, message(USER, ts, text));
@@ -528,9 +775,16 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** The session answers the message, as its call does in the transaction that holds the person. */
     private void answer(String ts) {
-        var reply = new SessionReplies.Reply("answer-" + ts.replace('.', '-'), TEAM, DM, ts, null, ANSWER);
-        var state = transactions.execute(status -> mentor.reply(workspace, account, reply));
-        assertThat(Objects.requireNonNull(state).path("state").asString()).isEqualTo("pending");
+        assertThat(replyState(ts)).isEqualTo("pending");
+    }
+
+    private String replyState(String ts) {
+        var reply = new SessionReplies.Reply(
+                "reply:" + number(ts), "answer-" + ts.replace('.', '-'), TEAM, DM, ts, null, ANSWER);
+        var answer = transactions.execute(status -> mentor.reply(workspace, account, reply));
+        String state = Objects.requireNonNull(answer).path("state").asString();
+        if (state.equals("pending")) session.answers(owner(account)).put(reply.message(), reply.text());
+        return state;
     }
 
     /** The connection to Slack breaks during the send. {@code shown} is what the direct message holds later. */
@@ -694,10 +948,16 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private final class Session {
         private final Map<String, JsonNode> inputs = new LinkedHashMap<>();
         private final Map<String, Map<String, String>> held = new LinkedHashMap<>();
+        private final Map<String, Map<String, String>> answers = new LinkedHashMap<>();
         private final List<String> receipts = new ArrayList<>();
         private final List<String> erased = new ArrayList<>();
         private final List<String> unreadFiles = new ArrayList<>();
         private int said;
+        private boolean silent;
+
+        Map<String, String> answers(String owner) {
+            return answers.computeIfAbsent(owner, ignored -> new LinkedHashMap<>());
+        }
 
         Map<String, String> messages(String owner) {
             return held.getOrDefault(owner, Map.of());
@@ -754,12 +1014,15 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         private JsonNode page(String owner, String id) {
+            if (silent) throw new ResourceAccessException("The runtime does not answer");
             var reply = mapper.createObjectNode().put("ok", true);
             var found = reply.putObject("value")
                     .putObject("page")
                     .putObject("value")
                     .putArray("messages");
             if (messages(owner).containsKey(id)) found.addObject().put("nativeId", id);
+            String answer = answers(owner).get(id);
+            if (answer != null) found.addObject().put("nativeId", id).put("text", answer);
             return reply;
         }
 

@@ -596,6 +596,47 @@ console.log("ok a direct message, a closed history and erasure");
 		),
 	);
 	assert.deepEqual(await world.answers("6"), ["You said: In the app"]);
+	// The next direct message finds the deleted words nowhere, and also nothing of the app.
+	const looked: string[][] = [];
+	world.script = (view, owner) => {
+		if (view.asked !== "What is left?") {
+			return script(view, owner);
+		}
+		looked.push(view.results);
+		const request = '{"op":"messages","conversation":"main","message":"ts-7","before":9,"after":0}';
+		return (
+			[
+				{ name: "history", arguments: { request: '{"op":"search","query":"the"}' } },
+				{ name: "history", arguments: { request } },
+			][view.results.length] ?? script(view, owner)
+		);
+	};
+	const deleted = world.prompts.length;
+	await accepted(write("ts-8", "What is left?", { surface }));
+	await replies(2);
+	const after = world.prompts.slice(deleted).map(({ raw }) => raw);
+	assert.equal(after.length, 3);
+	for (const raw of after) {
+		assert.doesNotMatch(raw, /In the tool|You said: Again|In the app|in the app again|the audit/u);
+	}
+	const [matches, around] = looked.at(-1) ?? [];
+	assert.deepEqual(matches?.match(/"nativeId":"[^"]+"/gu), ['"nativeId":"ts-7"']);
+	assert.match(around ?? "", /Again in the tool/u);
+	// An answer there rests on nothing that a tool or the app showed, so it outlives the end of such a source.
+	const stands = async () => {
+		const left = await world.answers("6");
+		return left.includes("You said: What is left?");
+	};
+	assert.ok(await stands());
+	await accepted(
+		world.post(noor, "event", "source", {
+			to: noor,
+			at,
+			cause: cause("source", "6"),
+			body: { kind: "uncopy", from: at, to: new Date().toISOString() },
+		}),
+	);
+	assert.ok(await stands());
 	world.script = script;
 }
 console.log("ok a direct message knows only what was said there");

@@ -231,11 +231,25 @@ The Mentor answers in the place where the person wrote.
 The session stores the answer and sends it to the server with its key.
 The server queues one outbox action, and the [outbox](./outbox.mdx) owns the post, its retry and its readback.
 Before the post, `MentorSlack.current` checks the connection, the person and the direct message again.
+
+The server then marks the write, and `MentorSlack.stands` asks the session for the answer.
+The answer goes to Slack only if the session holds it with the same words. If the session cannot be asked, the answer waits.
+A removal after this look finds the mark, so the server takes the answer out of Slack.
 The end of the action returns to the session as a receipt: confirmed, uncertain or failed.
 An answer without a receipt stays uncertain and is never posted again.
 
 An answer that waits in the outbox repeats no work, no result and no feedback, because a turn in a direct message reads none.
 So the erasure of such a source does not withdraw it.
+
+When a message leaves the session, the session sends `removed` with its name to the server.
+It does so for the message and for each answer that could have read it.
+The field `tool` marks an answer that a tool can have or that waits to go there.
+`MentorSlack.removed` finds that answer in the outbox by the number in its name.
+An answer that waits is withdrawn. An answer that Slack can have gets a removal, if it is less than 24 hours old.
+
+The call that brings an answer can arrive after its `removed`.
+So the removal of an unknown answer leaves a cancelled removal in the outbox, and the server refuses that answer later.
+Both calls hold the name of the answer until their transaction ends.
 
 Slack receives no text while a turn runs.
 To stop a turn that was asked in Slack, use the app.

@@ -43,7 +43,6 @@ de/tum/cit/aet/hephaestus/accounts/privacy/spi/PersonCopyIdentity.java SLACK
 de/tum/cit/aet/hephaestus/accounts/privacy/spi/PersonSourceNamespace.java FIGMA | No workspace source namespace exists for a member grant (ADR 0185).
 de/tum/cit/aet/hephaestus/actions/action/DeliveryKeys.java SLACK | The module got its new name; the line is as old as the class.
 de/tum/cit/aet/hephaestus/mentoring/adapter/CopiedIdentityMatch.java OUTLINE | The module got its new name; the line is as old as the name before it.
-de/tum/cit/aet/hephaestus/mentoring/conversation/ConversationEntryDTO.java SLACK | Moved from ConversationEntry, which is gone. The API says where a message was written.
 de/tum/cit/aet/hephaestus/mentoring/feedback/FeedbackQueryRepository.java GITHUB | The module got its new name; the line is as old as the name before it.
 de/tum/cit/aet/hephaestus/mentoring/feedback/FeedbackQueryRepository.java GITLAB | The module got its new name; the line is as old as the name before it.
 de/tum/cit/aet/hephaestus/mentoring/feedback/PinnedInlineAnchors.java scm.pull | Moved from mentor/handler/composition. The anchor must be on a changed line of the pinned diff.

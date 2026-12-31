@@ -183,7 +183,7 @@ class MentorMessagesControllerTest {
                 .satisfies(entry -> {
                     assertThat(entry.position()).isEqualTo(27);
                     assertThat(entry.about()).isNull();
-                    assertThat(entry.surface()).isEqualTo(ConversationEntryDTO.Surface.SLACK);
+                    assertThat(entry.surface()).isEqualTo(ConversationEntryDTO.Surface.TOOL);
                     assertThat(entry.slackDelivery()).isEqualTo(ConversationEntryDTO.SlackDelivery.DELIVERED);
                 });
         assertThatThrownBy(() -> controller.listConversationEntries(workspace, room, "15.0", 5))

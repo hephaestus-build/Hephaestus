@@ -393,7 +393,7 @@ it("leaves the sidebar link unmarked for a question the developer asked in Slack
 	const { acme } = mockConversationPanel(conversationReady());
 	renderRouteAtWithRouter("/w/acme/people");
 	const stream = await openStream(acme);
-	const question = acme.add({ kind: "USER", surface: "SLACK", text: "Asked from Slack" });
+	const question = acme.add({ kind: "USER", surface: "TOOL", text: "Asked from Slack" });
 	await act(async () => {
 		stream.emit("entry", question);
 	});
@@ -426,9 +426,9 @@ it("marks the sidebar link on reconnect for a whole Slack turn that ran while th
 	expect(screen.queryByRole("link", { name: /new answer/u })).toBeNull();
 
 	// Asked and answered in Slack while no event reached this tab.
-	const turn = acme.addTurn({ status: "DONE", surface: "SLACK" });
-	acme.add({ kind: "USER", surface: "SLACK", text: "Asked from Slack", turnId: turn.id });
-	acme.add({ kind: "ANSWER", surface: "SLACK", text: "Answered in Slack.", turnId: turn.id });
+	const turn = acme.addTurn({ status: "DONE", surface: "TOOL" });
+	acme.add({ kind: "USER", surface: "TOOL", text: "Asked from Slack", turnId: turn.id });
+	acme.add({ kind: "ANSWER", surface: "TOOL", text: "Answered in Slack.", turnId: turn.id });
 	act(() => {
 		stream.emit("snapshot", acme.conversation());
 	});

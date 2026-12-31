@@ -955,7 +955,7 @@ export const StreamingKeepsPlace = meta.story({
 const FROM_SLACK = entry({
 	id: "e1000000-0000-4000-8000-000000000021",
 	kind: "USER",
-	surface: "SLACK",
+	surface: "TOOL",
 	text: "A question asked in Slack meanwhile",
 	createdAt: earlierToday(1),
 });

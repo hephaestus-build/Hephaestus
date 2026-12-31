@@ -129,7 +129,7 @@ export const Streaming = meta.story({
 
 /** A turn asked in Slack streams here too. Only the app can stop it. */
 export const SlackTurnRunning = meta.story({
-	args: { turn: { createdAt: minutesBefore(1), status: "RUNNING", surface: "SLACK" } },
+	args: { turn: { createdAt: minutesBefore(1), status: "RUNNING", surface: "TOOL" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Answering in Slack…")).toBeVisible();
 	},

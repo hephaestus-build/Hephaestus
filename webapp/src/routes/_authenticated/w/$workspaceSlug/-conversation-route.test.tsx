@@ -1686,7 +1686,7 @@ it("counts every reply above the open thread and on its message, from Slack and 
 	});
 	const live = fake.add({
 		kind: "ANSWER",
-		surface: "SLACK",
+		surface: "TOOL",
 		text: "A second reply from Slack.",
 		parentEntryId: parent.id,
 	});
@@ -1913,7 +1913,7 @@ it("shows what the live stream reports: Hephaestus's answer as it arrives and a 
 			seq: question.seq + 2,
 			position: fake.position + 4,
 			kind: "USER",
-			surface: "SLACK",
+			surface: "TOOL",
 			text: "Asking from Slack now",
 			createdAt: "2026-10-09T09:20:00Z",
 			deleted: false,
