@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -24,6 +26,8 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -37,6 +41,9 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -123,6 +130,23 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(settings()).containsExactly(staying.getId());
     }
 
+    /** Each still sees the hold of the other when it reads the groups, unless it waits for the other to end. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLeaveNoGroupWhenTheWorkspacesOfAGroupAndItsSubgroupEndTogether(boolean aboveFirst) {
+        Workspace above = holding(500L, course);
+        Workspace below = holding(501L, team);
+        Workspace first = aboveFirst ? above : below;
+        Workspace second = aboveFirst ? below : above;
+
+        var met = meetings.meet(
+                Tx.stopping(() -> disconnect(first), "WITH RECURSIVE above"), Tx.running(() -> disconnect(second)));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(storedGroups()).isEmpty();
+        assertThat(groupsWithMembers()).isEmpty();
+    }
+
     @Test
     void shouldDeleteTheProjectsThatNoOtherWorkspaceReads() {
         Workspace departing = holding(500L, course);
@@ -188,12 +212,13 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
         return workspace;
     }
 
-    private void disconnect(Workspace workspace) {
+    private boolean disconnect(Workspace workspace) {
         var connection = connections
                 .findByIdAndWorkspaceId(WorkspaceTestFixtures.sourceId(workspace.getId()), workspace.getId())
                 .orElseThrow();
         transactions.executeWithoutResult(status -> disconnects.erase(new WorkspaceConnectionRef(
                 connection.getKind(), workspace.getId(), connection.getProviderAccountId(), connection.getId())));
+        return true;
     }
 
     private void hide(Workspace workspace, Group group) {

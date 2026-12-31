@@ -202,6 +202,7 @@ public class Groups {
      */
     @Transactional
     public void delete(long providerId, long nativeId) {
+        groups.lockForRemoval();
         groups.findByProviderIdAndNativeId(providerId, nativeId)
                 .map(Group::getId)
                 .filter(id -> workspaceGroups.findByGroupId(id).isEmpty())
@@ -215,6 +216,7 @@ public class Groups {
     @Transactional
     public int removeUnlistedBelow(long rootGroupId, Collection<Long> listedNativeIds) {
         Long[] listed = listedNativeIds.toArray(Long[]::new);
+        groups.lockForRemoval();
         groups.detachUnlistedHeldBelow(rootGroupId, listed);
         return erasure.delete(groups.findUnlistedBelow(rootGroupId, listed));
     }
