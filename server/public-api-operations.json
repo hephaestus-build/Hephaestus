@@ -2379,16 +2379,16 @@
 	{
 		"operation": "GET /admin/settings/emergency-stop",
 		"access": "public",
-		"callers": ["webapp", "operator"]
+		"callers": ["operator", "webapp"]
 	},
 	{
 		"operation": "PUT /admin/settings/emergency-stop",
 		"access": "public",
-		"callers": ["webapp", "operator"]
+		"callers": ["operator", "webapp"]
 	},
 	{
 		"operation": "DELETE /admin/settings/emergency-stop",
 		"access": "public",
-		"callers": ["webapp", "operator"]
+		"callers": ["operator", "webapp"]
 	}
 ]

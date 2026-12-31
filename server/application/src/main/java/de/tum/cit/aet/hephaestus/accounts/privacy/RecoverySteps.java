@@ -89,11 +89,21 @@ class RecoverySteps {
                         conversation,
                         (String) fact.refs().get("message"),
                         RecoveryOrder.instant(fact, "through"));
-        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_MESSAGE_CHANGED))
-            slackMessages.eraseAgain(
-                    RecoveryOrder.id(fact, "workspaceId"),
-                    RecoveryOrder.id(fact, "messageId"),
-                    "DELETED".equals(fact.refs().get("change")));
+        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_MESSAGE_CHANGED)) {
+            long workspaceId = RecoveryOrder.id(fact, "workspaceId");
+            if (fact.refs().containsKey("messageId"))
+                slackMessages.eraseAgain(
+                        workspaceId,
+                        RecoveryOrder.id(fact, "messageId"),
+                        "DELETED".equals(fact.refs().get("change")));
+            else
+                slackMessages.forgetAgain(
+                        workspaceId,
+                        RecoveryOrder.text(fact, "slackTeamId"),
+                        RecoveryOrder.text(fact, "channelId"),
+                        RecoveryOrder.text(fact, "message"),
+                        RecoveryOrder.instant(fact, "through"));
+        }
     }
 
     /** Whether anybody can sign in after the recovery: it turns off a deleted login provider, also the last one. */

@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackMessageChange
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import java.time.Instant;
 import org.springframework.context.ApplicationEventPublisher;
@@ -12,15 +14,21 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Uses the repository directly, so erasure recovery works while Slack is turned off. */
 @Component
+@ConditionalOnServerRole
 class SlackMessageRecoveryAdapter implements RestoredSlackMessageChanges {
     private final ApplicationEventPublisher events;
     private final SlackMessageRepository messages;
 
     private final SlackThreadRepository threads;
+    private final ToolDisconnects sources;
 
     SlackMessageRecoveryAdapter(
-            SlackMessageRepository messages, SlackThreadRepository threads, ApplicationEventPublisher events) {
+            SlackMessageRepository messages,
+            SlackThreadRepository threads,
+            ToolDisconnects sources,
+            ApplicationEventPublisher events) {
         this.events = events;
+        this.sources = sources;
         this.threads = threads;
         this.messages = messages;
     }
@@ -42,5 +50,12 @@ class SlackMessageRecoveryAdapter implements RestoredSlackMessageChanges {
                             workspaceId, address.getSlackTeamId(), address.getSlackChannelId(), address.getSlackTs())));
         }
         return changed;
+    }
+
+    /** The sessions hear of it after the commit, so this needs its own transaction: recovery has none. */
+    @Override
+    @Transactional
+    public void forgetAgain(long workspaceId, String slackTeamId, String channelId, String message, Instant at) {
+        sources.forgetMessage(workspaceId, slackTeamId, channelId, message, at);
     }
 }

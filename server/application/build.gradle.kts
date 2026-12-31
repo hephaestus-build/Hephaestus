@@ -846,12 +846,6 @@ fun joinedCoverage(taskName: String, floor: String, classes: List<String>) =
 
 val joinedFloors =
     listOf(
-        // When the Mentor's part reaches 0.73, give each part this floor below and delete this one.
-        joinedCoverage(
-            "splitHandlerCoverage",
-            "0.73",
-            listOf("mentor/handler/*", "reviews/handler/*"),
-        ),
         joinedCoverage(
             "outlineConnectionCoverage",
             "0.70",
