@@ -509,7 +509,8 @@ public class WorkReads {
     }
 
     /** The history of a tool since the asked period, or since the equal one before. */
-    History history(long workspaceId, long accountId, IntegrationKind tool, WorkItemQuery query, boolean before) {
+    public History history(
+            long workspaceId, long accountId, IntegrationKind tool, WorkItemQuery query, boolean before) {
         var earlier = before ? previous(query, false) : query;
         return activity.historySince(workspaceId, accountId, tool, start(Objects.requireNonNull(earlier)));
     }
@@ -581,12 +582,12 @@ public class WorkReads {
     }
 
     /** Whether zero can be said of this type: the reader may read such work somewhere. */
-    boolean offers(long workspaceId, long accountId, WorkTypes.Type type) {
+    public boolean offers(long workspaceId, long accountId, WorkTypes.Type type) {
         return !type.stored() || rows.offered(workspaceId, accountId, type.code());
     }
 
     /** A person of the question whom this reader cannot see answers like one who is not there. */
-    void requireSeen(long workspaceId, long accountId, WorkItemQuery query) {
+    public void requireSeen(long workspaceId, long accountId, WorkItemQuery query) {
         var asked = persons(accountId, query);
         if (asked == null || asked.contains(PersonKeys.ofMember(accountId))) return;
         if (!seen(workspaceId, accountId, asked))
