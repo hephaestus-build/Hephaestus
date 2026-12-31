@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.scm;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -11,16 +10,14 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredLineComment;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -39,7 +36,6 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
 /** All that people said on a pull request, as one purpose may read it, and what the mirror does not hold of it. */
@@ -47,9 +43,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ChangeDiscussion {
-    private final PullRequestReviewRepository reviews;
-    private final PullRequestReviewCommentRepository comments;
-    private final IssueCommentRepository generalComments;
+    private final StoredWorkReader stored;
     private final DeliveredPullRequestCommentLookup deliveries;
     private final ItemIndexService index;
     private final ScmItemSourceAccess access;
@@ -121,7 +115,7 @@ public class ChangeDiscussion {
             long authorId,
             Instant submittedAt,
             @Nullable String commitId,
-            PullRequestReview.State state,
+            StoredReview.State state,
             boolean dismissed,
             @Nullable String body,
             @JsonIgnore PersonIdentity writer) {}
@@ -131,8 +125,14 @@ public class ChangeDiscussion {
             String commit,
             @Nullable Integer startLine,
             @Nullable Integer line,
-            PullRequestReviewComment.@Nullable Side startSide,
-            PullRequestReviewComment.@Nullable Side side) {}
+            StoredLineComment.@Nullable Side startSide,
+            StoredLineComment.@Nullable Side side) {}
+
+    /** Whether the people of a thread closed it. */
+    public enum Resolution {
+        RESOLVED,
+        UNRESOLVED
+    }
 
     public record Inline(
             long nativeId,
@@ -141,7 +141,7 @@ public class ChangeDiscussion {
             @Nullable Instant updatedAt,
             String body,
             @Nullable String thread,
-            PullRequestReviewThread.@Nullable State resolution,
+            @Nullable Resolution resolution,
             @Nullable Boolean outdated,
             @Nullable Position position,
             @Nullable Long replyToFeedback,
@@ -150,44 +150,33 @@ public class ChangeDiscussion {
 
     /** The caller has admitted {@code item} and its connection for this purpose. */
     public Said read(
-            ItemRef item,
-            PullRequest pull,
-            IdentityProviderLookup.Provider provider,
-            IntegrationKind kind,
-            SourceUsePurpose purpose) {
-        var posted = deliveries.findForPullRequest(item.workspaceId(), pull.getId(), ScmItemEvents.PULL_REQUEST);
-        boolean submitted = provider.type().submitsReviews();
+            ItemRef item, StoredChange change, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
+        long changeId = change.work().id();
+        var posted = deliveries.findForPullRequest(item.workspaceId(), changeId, ScmItemEvents.PULL_REQUEST);
         Set<Long> related = new LinkedHashSet<>();
         List<Decision> decisions = new ArrayList<>();
         List<String> decisionGaps = new ArrayList<>();
         List<String> discussionGaps = new ArrayList<>();
         // The provider's own paging set this mark. Without it the mirror can hold a part and look whole.
         var limitation =
-                ScmDiscussionSource.limitation(kind, pull.getDiscussionReadWhole(), pull.getDiscussionUnstoredNotes());
+                stored.discussion(changeId).map(StoredDiscussion::limitation).orElse(null);
         if (limitation != null) {
             decisionGaps.add(unread(provider, limitation));
             discussionGaps.add(unread(provider, limitation));
         }
         if (catalog.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) {
-            var recent = reviews.findRecentByPullRequestIdWithAuthor(
-                    pull.getId(), !submitted, Set.of(PullRequestReview.State.PENDING), Pageable.unpaged());
-            // The row of an erased reviewer is used again there, so nobody can say whose decision it was.
-            if (!submitted)
-                recent = recent.stream()
-                        .filter(review -> review.getAuthor() != null)
-                        .toList();
+            var recent = stored.reviewsOf(changeId);
             var admitted = admitted(
                     item,
                     ScmItemEvents.PULL_REQUEST_REVIEW,
                     item.itemId(),
-                    recent.stream().map(PullRequestReview::getId).toList(),
+                    recent.stream().map(StoredReview::id).toList(),
                     purpose);
             int leftOut = 0;
             int unchecked = 0;
             for (var review : recent.reversed()) {
-                if (posted.reviews().contains(review.getNativeId()) || ReviewCommand.matches(review.getBody()))
-                    continue;
-                var target = admitted.get(review.getId());
+                if (posted.reviews().contains(review.nativeId()) || ReviewCommand.matches(review.body())) continue;
+                var target = admitted.get(review.id());
                 Decision value = target == null ? null : decision(review, provider);
                 if (target != null && value != null) {
                     decisions.add(value);
@@ -205,62 +194,51 @@ public class ChangeDiscussion {
         List<Comment> general = List.of();
         if (catalog.isSourceUsePermitted(PullRequestContentSource.COMMENTS, purpose)) {
             int leftOut = 0;
-            for (var comment : comments.findRecentWithContextByPullRequestId(
-                            pull.getId(), kind.name(), Pageable.unpaged())
-                    .reversed()) {
-                if (posted.inline().contains(comment.getNativeId()) || ReviewCommand.matches(comment.getBody()))
-                    continue;
-                var at = comment.getCreatedAt();
-                var body = comment.getBody();
-                var author = comment.getAuthor();
+            for (var comment : stored.lineComments(changeId, Integer.MAX_VALUE).reversed()) {
+                if (posted.inline().contains(comment.nativeId()) || ReviewCommand.matches(comment.body())) continue;
+                var at = comment.createdAt();
+                var body = comment.body();
+                var author = comment.author();
                 var writer = admit(author, provider);
-                if (at == null || body == null || comment.isAuthoredTextErased() || writer == null) {
+                if (at == null || body == null || comment.authoredTextErased() || writer == null) {
                     leftOut++;
                     continue;
                 }
-                var thread = comment.getThread();
-                if (thread != null && !Objects.equals(pull, thread.getPullRequest())) continue;
-                var parent = comment.getInReplyTo();
-                Long reply = parent != null
-                                && Objects.equals(pull, parent.getPullRequest())
-                                && parent.getProviderId().equals(pull.getProviderId())
-                                && posted.inlineFeedback().contains(parent.getNativeId())
-                        ? parent.getNativeId()
+                var thread = comment.thread();
+                var parent = comment.parent();
+                Long reply = parent != null && posted.inlineFeedback().contains(parent.nativeId())
+                        ? parent.nativeId()
                         : null;
                 discussion.add(new Inline(
-                        comment.getNativeId(),
+                        comment.nativeId(),
                         author.getLogin(),
                         at,
-                        comment.getUpdatedAt(),
+                        comment.updatedAt(),
                         body,
-                        thread == null ? null : thread.getNodeId(),
-                        thread == null ? null : thread.getState(),
-                        comment.getOutdated(),
-                        position(comment, kind),
+                        thread == null ? null : thread.key(),
+                        thread == null ? null : thread.resolved() ? Resolution.RESOLVED : Resolution.UNRESOLVED,
+                        comment.outdated(),
+                        position(comment),
                         reply,
                         writer));
             }
             if (leftOut > 0) discussionGaps.add(withheld(leftOut, "line comment"));
             leftOut = 0;
-            List<Comment> stored = new ArrayList<>();
-            for (var comment : generalComments
-                    .findRecentByIssueIdWithAuthor(pull.getId(), Pageable.unpaged())
-                    .reversed()) {
-                if (posted.general().contains(comment.getNativeId()) || ReviewCommand.matches(comment.getBody()))
-                    continue;
-                var at = comment.getCreatedAt();
-                var body = comment.getBody();
-                var author = comment.getAuthor();
+            List<Comment> messages = new ArrayList<>();
+            for (var comment : stored.messages(changeId).reversed()) {
+                if (posted.general().contains(comment.nativeId()) || ReviewCommand.matches(comment.body())) continue;
+                var at = comment.createdAt();
+                var body = comment.body();
+                var author = comment.author();
                 var writer = admit(author, provider);
-                if (at == null || body == null || comment.isAuthoredTextErased() || writer == null) {
+                if (at == null || body == null || comment.authoredTextErased() || writer == null) {
                     leftOut++;
                     continue;
                 }
-                stored.add(new Comment(
-                        comment.getNativeId(), author.getLogin(), at, comment.getUpdatedAt(), body, writer));
+                messages.add(new Comment(comment.nativeId(), author.getLogin(), at, comment.updatedAt(), body, writer));
             }
             if (leftOut > 0) discussionGaps.add(withheld(leftOut, "comment"));
-            general = List.copyOf(stored);
+            general = List.copyOf(messages);
         }
         return new Said(decisions, discussion, general, new Gaps(decisionGaps, discussionGaps), List.copyOf(related));
     }
@@ -285,9 +263,9 @@ public class ChangeDiscussion {
     }
 
     /** A review without words can be only the holder of line comments. Leaving it out loses no decision. */
-    private static boolean decides(PullRequestReview review) {
-        var body = review.getBody();
-        return review.getState() != PullRequestReview.State.COMMENTED || (body != null && !body.isBlank());
+    private static boolean decides(StoredReview review) {
+        var body = review.body();
+        return review.state() != StoredReview.State.COMMENTED || (body != null && !body.isBlank());
     }
 
     /** The items of {@code sources} under {@code parent} that this purpose may read, on the owner's connection. */
@@ -316,31 +294,28 @@ public class ChangeDiscussion {
     }
 
     /** Null for a review that may not be read. */
-    public @Nullable Decision decision(PullRequestReview review, IdentityProviderLookup.Provider provider) {
+    public @Nullable Decision decision(StoredReview review, IdentityProviderLookup.Provider provider) {
         boolean keepsCommit = provider.type().submitsReviews();
-        var submitted = review.getSubmittedAt();
-        var commit = review.getCommitId();
-        var author = review.getAuthor();
+        var submitted = review.submittedAt();
+        var commit = review.commit();
+        var author = review.author();
         var writer = admit(author, provider);
         if (submitted == null
                 || (keepsCommit && (commit == null || commit.isBlank()))
                 || author == null
-                || review.isAuthoredTextErased()
-                || review.getState() == PullRequestReview.State.PENDING
-                || ReviewCommand.matches(review.getBody())
+                || review.authoredTextErased()
+                || review.state() == StoredReview.State.PENDING
+                || ReviewCommand.matches(review.body())
                 || writer == null) return null;
         return new Decision(
-                review.getNativeId(),
+                review.nativeId(),
                 author.getLogin(),
                 author.getNativeId(),
                 submitted,
                 commit,
-                // An approval that changes in place is withdrawn there.
-                !keepsCommit && review.getState() == PullRequestReview.State.DISMISSED
-                        ? PullRequestReview.State.APPROVED
-                        : review.getState(),
-                review.isDismissed() || review.getState() == PullRequestReview.State.DISMISSED,
-                review.getBody(),
+                review.decision(),
+                review.dismissed() || review.state() == StoredReview.State.DISMISSED,
+                review.body(),
                 writer);
     }
 
@@ -349,19 +324,10 @@ public class ChangeDiscussion {
         return new PersonIdentity(provider.id(), Long.toString(author.getNativeId()), null);
     }
 
-    static @Nullable Position position(PullRequestReviewComment comment, IntegrationKind kind) {
-        String revision = comment.reviewedRevision(kind);
-        if (revision == null) return null;
-        boolean original = revision.equals(comment.getOriginalCommitId());
-        int line = original ? comment.getOriginalLine() : comment.getLine();
-        Integer start = original ? comment.getOriginalStartLine() : comment.getStartLine();
-        if (line <= 0 || (start != null && (start <= 0 || start > line))) return null;
-        return new Position(
-                comment.getPath(),
-                revision,
-                start,
-                line,
-                start == null ? null : comment.getStartSide(),
-                comment.getSide());
+    private static @Nullable Position position(StoredLineComment comment) {
+        var at = comment.position();
+        return at == null || comment.commit() == null
+                ? null
+                : new Position(comment.path(), comment.commit(), at.startLine(), at.line(), at.startSide(), at.side());
     }
 }

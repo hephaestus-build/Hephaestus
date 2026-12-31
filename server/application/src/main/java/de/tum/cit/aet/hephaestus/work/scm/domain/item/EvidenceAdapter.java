@@ -2,9 +2,14 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.mentor.together.Place;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.Objects;

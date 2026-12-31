@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -16,7 +15,6 @@ import org.springframework.stereotype.Component;
  * without an author keeps its place: GitHub issued its ID.
  */
 @Component
-@ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ErasedGitLabReviews {
     private static final int BATCH = 1000;

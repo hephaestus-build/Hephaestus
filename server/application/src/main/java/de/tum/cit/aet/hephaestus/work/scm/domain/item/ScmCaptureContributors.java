@@ -9,9 +9,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSourc
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer.PreparedReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -29,7 +26,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -74,12 +70,11 @@ public class ScmCaptureContributors {
 
     /** Commit records are the messages of the diff's change authors, so one refusal keeps all of them out. */
     boolean permitsCommitRecords(
-            Issue work,
-            @Nullable PullRequestReview review,
+            ScmWorkLookup.Work current,
             ScmRangeAuthors.People commitPeople,
             Collection<ScmCaptureConsent.Contributor> retained) {
         try {
-            require(work, review, Set.of(PullRequestContentSource.DIFF), commitPeople, retained);
+            require(current, Set.of(PullRequestContentSource.DIFF), commitPeople, retained);
             return true;
         } catch (ItemCaptureException failure) {
             if (failure.code() != ItemCaptureCode.CONSENT_WITHHELD) throw failure;
@@ -96,49 +91,51 @@ public class ScmCaptureContributors {
      * @return the mirror ids of the people whose own words the capture leaves out
      */
     Set<Long> require(
-            Issue work,
-            @Nullable PullRequestReview review,
+            ScmWorkLookup.Work current,
             Set<SourceKind> selected,
             ScmRangeAuthors.People commitPeople,
             Collection<ScmCaptureConsent.Contributor> retained) {
-        if (work.isAuthoredTextErased() || (review != null && review.isAuthoredTextErased()))
+        var work = current.work();
+        var change = current.change();
+        var review = current.review();
+        if (work.authoredTextErased() || (review != null && review.authoredTextErased()))
             throw ScmCaptureConsent.withheld();
         List<User> subjects = new ArrayList<>();
         List<User> committers = new ArrayList<>();
         List<User> writers = new ArrayList<>();
-        User author = review == null ? work.getAuthor() : review.getAuthor();
+        User author = review == null ? work.author() : review.author();
         if (author != null) subjects.add(author);
         // The reviewed head holds these people's changes, so a tree of it exports their work as the diff does.
-        if (work instanceof PullRequest
+        if (change != null
                 && (selected.contains(PullRequestContentSource.DIFF)
                         || selected.contains(RepositoryTreeContentSource.KIND))) {
             // On a submitted review the pull request's author is a subject of the change only.
-            if (review != null && work.getAuthor() != null) subjects.add(work.getAuthor());
-            var changed = new LinkedHashSet<Long>(stored.usersOf(work.getId(), Part.COMMIT_AUTHOR, Part.COMMITTER));
+            if (review != null && work.author() != null) subjects.add(work.author());
+            var changed = new LinkedHashSet<Long>(stored.usersOf(work.id(), Part.COMMIT_AUTHOR, Part.COMMITTER));
             changed.addAll(commitPeople.userIds());
             var wrote = new HashSet<Long>(commitPeople.userIds());
             wrote.removeAll(commitPeople.onlyCommitted());
-            wrote.addAll(stored.usersOf(work.getId(), Part.COMMIT_AUTHOR));
+            wrote.addAll(stored.usersOf(work.id(), Part.COMMIT_AUTHOR));
             users.findAllById(List.copyOf(changed))
                     .forEach(user -> (wrote.contains(user.getId()) ? writers : committers).add(user));
             subjects.addAll(writers);
         }
-        var named = new ArrayList<User>(work.getAssignees());
-        if (work instanceof PullRequest pull && pull.getMergedBy() != null) named.add(pull.getMergedBy());
+        var named = new ArrayList<User>(work.assignees());
+        if (change != null && change.mergedBy() != null) named.add(change.mergedBy());
         if (selected.contains(ReviewThreadContentSource.KIND))
-            users.findAllById(stored.usersOf(work.getId(), Part.THREAD)).forEach(named::add);
+            users.findAllById(stored.usersOf(work.id(), Part.THREAD)).forEach(named::add);
 
         var commenters = new LinkedHashSet<Long>();
         if (selected.contains(IssueContentSource.COMMENTS) || selected.contains(GeneralReviewCommentContentSource.KIND))
-            commenters.addAll(stored.usersOf(work.getId(), Part.COMMENT));
+            commenters.addAll(stored.usersOf(work.id(), Part.COMMENT));
         if (selected.contains(PullRequestContentSource.COMMENTS))
-            commenters.addAll(stored.usersOf(work.getId(), Part.DIFF_COMMENT));
+            commenters.addAll(stored.usersOf(work.id(), Part.DIFF_COMMENT));
         if (selected.contains(ReviewThreadContentSource.KIND))
-            commenters.addAll(stored.usersOf(work.getId(), Part.REVIEW));
+            commenters.addAll(stored.usersOf(work.id(), Part.REVIEW));
         var others = new ArrayList<User>();
         users.findAllById(List.copyOf(commenters)).forEach(others::add);
         // On a submitted review the pull request's author is no subject, and the title and body are their words.
-        if (review != null && work.getAuthor() != null) others.add(work.getAuthor());
+        if (review != null && work.author() != null) others.add(work.author());
 
         var people = new ArrayList<>(subjects);
         people.addAll(committers);
