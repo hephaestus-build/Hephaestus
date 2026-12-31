@@ -189,7 +189,7 @@ BEGIN
 END $$;
 -- An item ends and comes back only through the functions above.
 REVOKE UPDATE (removed_at) ON public.item FROM hephaestus_app;
-REVOKE ALL ON public.item_stale FROM hephaestus_app;
+REVOKE ALL ON public.item_stale, public.item_roots, public.item_facts, public.item_people FROM hephaestus_app;
 REVOKE ALL ON FUNCTION public.item_connect(bigint, bigint, bigint), public.item_disconnect(bigint, bigint, bigint, timestamp with time zone) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.item_connect(bigint, bigint, bigint), public.item_disconnect(bigint, bigint, bigint, timestamp with time zone) TO hephaestus_app;
 
