@@ -3419,9 +3419,9 @@ tests:
   - name: slow Activity reads burn the budget fast and slow, other routes and a quiet hour do not
     interval: 1m
     input_series:
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity/me",le="1.0"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity/me/by-source",le="1.0"}'
         values: "0+1x420"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity/me",le="+Inf"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity/me/by-source",le="+Inf"}'
         values: "0+10x420"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/team",le="1.0"}'
         values: "0x420"

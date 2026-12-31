@@ -41,10 +41,9 @@ class ActivityBySourceService {
                     var scope = members == null
                             ? filters.all()
                             : ActivityPeopleService.narrow(filters.all(), ids, members.actorIds(), filters);
-                    var facets = filters.facets();
                     return new ActivitySourcePeopleDTO(
                             filters.tool(),
-                            people.aggregate(scope.page(page), scope, range, facets.teams(), facets.repositories()));
+                            people.aggregate(scope.page(page), scope, range, filters.teams(), filters.offered()));
                 })
                 .toList();
     }
