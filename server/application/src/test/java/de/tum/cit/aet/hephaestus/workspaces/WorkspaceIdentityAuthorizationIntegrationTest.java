@@ -198,7 +198,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 .expectBody()
                 .jsonPath("$.content.length()")
                 .isEqualTo(1)
-                .jsonPath("$.content[0].title")
+                .jsonPath("$.content[0].reference.title")
                 .isEqualTo("My issue");
 
         // Who hides the namesake hides nothing of the member with the same login.
@@ -213,7 +213,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                     .expectBody()
                     .jsonPath("$.content.length()")
                     .isEqualTo(1)
-                    .jsonPath("$.content[0].title")
+                    .jsonPath("$.content[0].reference.title")
                     .isEqualTo("My issue");
     }
 
@@ -276,7 +276,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
     private void openIssue(Workspace workspace, IdentityProvider provider, User author, int number, String title) {
         long workspaceId = Objects.requireNonNull(workspace.getId());
         long connectionId = WorkspaceTestFixtures.sourceId(workspaceId);
-        // The provider confirmed the project public, so every member may read it in Activity.
+        // The provider confirmed the place public, so every member may read it in Activity.
         var place = StoredWorkFixtures.place(jdbc, provider, "profile/issues-" + number, 77_000L + number, "PUBLIC");
         if (!place.gitHub()) WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, place.id());
         long connectedId = StoredWorkFixtures.connect(jdbc, workspaceId, connectionId, place);

@@ -14,7 +14,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * What an answer about a repository changes, in the tables of each tool. The statements have GitHub's words, and
@@ -43,13 +45,16 @@ abstract class RepositoryObservationRules {
     }
 
     private final Tool tool;
-    private final JdbcTemplate jdbc;
+    final JdbcTemplate jdbc;
+    private final TransactionTemplate transactions;
 
     RepositoryObservationRules(Tool tool) {
         this.tool = tool;
         var db = PostgreSQLTestContainer.createApplicationDatabase(
                 "observations_" + tool.name().toLowerCase(Locale.ROOT));
-        jdbc = new JdbcTemplate(new DriverManagerDataSource(db.jdbcUrl(), db.username(), db.password()));
+        var source = new DriverManagerDataSource(db.jdbcUrl(), db.username(), db.password());
+        jdbc = new JdbcTemplate(source);
+        transactions = new TransactionTemplate(new DataSourceTransactionManager(source));
     }
 
     @BeforeAll
@@ -180,6 +185,52 @@ abstract class RepositoryObservationRules {
                 AND public_observation_at IS NULL AND visibility_class='UNPROVEN'
                 AND proof_state='PENDING' ORDER BY id
             """), Long.class)).containsExactly(5L, 1L);
+    }
+
+    /** One workspace reads the repository, and the answer is about the repository of all. */
+    @Test
+    void aBoundTransactionStillEndsTheAccessOfEveryWorkspace() {
+        resetState("PUBLIC");
+        inWorkspace(979601, () -> jdbc.queryForObject(tool.sql("""
+                SELECT github.store_repository_observation(
+                    979601, 979601, id, 979619, 979621, 4, '2021-01-01'::timestamptz, 'PRIVATE', 'PRIVATE', NULL,
+                    true, (SELECT repository_access_changed_at FROM connection WHERE id = 979601), false)
+                FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+                """), Long.class));
+        assertThat(jdbc.queryForObject(tool.sql("""
+                SELECT public_observation_at IS NULL FROM github.connected_repository WHERE id = 979622
+                """), Boolean.class)).isTrue();
+
+        resetState("PUBLIC");
+        inWorkspace(979601, () -> jdbc.update(tool.sql("DELETE FROM github.repository WHERE id = 979611")));
+        assertThat(jdbc.queryForObject(tool.sql("""
+                SELECT public_observation_at IS NULL AND proof_generation > 0
+                FROM github.connected_repository WHERE id = 979622
+                """), Boolean.class)).isTrue();
+    }
+
+    @Test
+    void aBoundTransactionStillMovesTheOlderCopyOfThePathInEveryWorkspace() {
+        resetState("PUBLIC");
+        inWorkspace(979601, () -> jdbc.queryForObject(tool.sql("""
+                SELECT github.store_repository_observation(
+                    979601, 979601, id, 979620, NULL, -1, '2021-01-01'::timestamptz, 'PRIVATE', 'PRIVATE',
+                    '{"name_with_owner":"test/old","name":"old","html_url":"https://github.com/test/old"}',
+                    true, (SELECT repository_access_changed_at FROM connection WHERE id = 979601), false)
+                FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+                """), Long.class));
+        assertThat(jdbc.queryForList(tool.sql("""
+                SELECT name_with_owner FROM github.connected_repository WHERE id IN (979621, 979622) ORDER BY id
+                """), String.class))
+                .containsExactly("test/old~979619", "test/old~979619");
+    }
+
+    void inWorkspace(long workspace, Runnable work) {
+        transactions.executeWithoutResult(_ -> {
+            jdbc.queryForObject(
+                    "SELECT set_config('hephaestus.owner_workspace', ?, true)", String.class, Long.toString(workspace));
+            work.run();
+        });
     }
 
     @Test
@@ -344,7 +395,7 @@ abstract class RepositoryObservationRules {
                 (row, number) -> row.getTimestamp(1).toInstant()));
     }
 
-    private void resetState(String beforeB) {
+    void resetState(String beforeB) {
         jdbc.execute(tool.sql("""
                 DELETE FROM github.connected_repository WHERE workspace_id IN (979601, 979602, 979603);
                 DELETE FROM github.repository WHERE native_id IN (979619, 979620);
