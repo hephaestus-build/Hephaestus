@@ -127,6 +127,14 @@ class MigratedErasureHoldIntegrationTest {
                     """.formatted(REQUEST, FROZEN, REQUEST));
             PostgreSQLTestContainer.applyDatabaseRoles(name);
             PostgreSQLTestContainer.runDatabaseMigration(PostgreSQLTestContainer.asOwner(database), "prod");
+            // The rows name a thread that Slack does not hold, so the upgrade removed its item, and a source that no
+            // review reads. Each would withhold both results after the erasure too.
+            PracticeMigrationFixture.execute(database, """
+                    SET session_replication_role = replica;
+                    UPDATE item SET removed_at = NULL, source_tool = 'SLACK' WHERE workspace_id = 981700;
+                    UPDATE result SET source_kinds = '{slack.conversation.thread}' WHERE id = '%s';
+                    RESET session_replication_role;
+                    """.formatted(NAMES_THE_ERASED_PERSON));
             return PostgreSQLTestContainer.asApplication(database);
         } catch (Exception failure) {
             throw new IllegalStateException("The database was not upgraded", failure);
