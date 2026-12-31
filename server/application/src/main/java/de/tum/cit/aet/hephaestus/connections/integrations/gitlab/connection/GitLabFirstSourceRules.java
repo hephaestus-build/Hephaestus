@@ -55,11 +55,6 @@ class GitLabFirstSourceRules implements FirstSourceRules {
     }
 
     @Override
-    public boolean findsAccountById() {
-        return true;
-    }
-
-    @Override
     public boolean choosesRepositories() {
         return true;
     }

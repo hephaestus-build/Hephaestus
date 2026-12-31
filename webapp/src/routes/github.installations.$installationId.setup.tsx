@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import {
 	claimGitHubInstallationMutation,
-	getProvidersOptions,
+	getInstanceToolsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import {
 	GitHubInstallationSetupPage,
@@ -31,7 +31,7 @@ function GitHubInstallationSetupRoute() {
 	const { installationId } = Route.useParams();
 	const { code } = Route.useSearch();
 	const { isAuthenticated, isLoading, isAppAdmin, login } = useAuth();
-	const providers = useQuery({ ...getProvidersOptions(), enabled: !isAuthenticated && !isLoading });
+	const instanceTools = useQuery({ ...getInstanceToolsOptions(), enabled: !isAuthenticated && !isLoading });
 	const navigate = useNavigate();
 	const claim = useMutation({
 		...claimGitHubInstallationMutation(),
@@ -50,13 +50,13 @@ function GitHubInstallationSetupRoute() {
 	let state: GitHubInstallationSetupState;
 	if (!Number.isSafeInteger(id) || id <= 0) {
 		state = { status: "invalid" };
-	} else if (isLoading || (!isAuthenticated && providers.isPending)) {
+	} else if (isLoading || (!isAuthenticated && instanceTools.isPending)) {
 		state = { status: "pending" };
 	} else if (!isAuthenticated) {
 		// Signed out, the page sends nothing: the installation webhook has already told Hephaestus.
 		state = {
 			status: "signed-out",
-			requiresApproval: providers.data?.creationPolicy !== "SELF_SERVICE",
+			requiresApproval: instanceTools.data?.creationPolicy !== "SELF_SERVICE",
 			onSignIn: () => login(),
 		};
 	} else if (code === undefined) {

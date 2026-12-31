@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.ReconnectGitLabRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.http.BlockedAddressException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
@@ -170,11 +170,11 @@ class ScmServerEndpointPolicyTest extends BaseUnitTest {
             context.getBeanFactory().registerSingleton("endpoints", policy(ORIGIN));
             validator.setConstraintValidatorFactory(new SpringConstraintValidatorFactory(context.getBeanFactory()));
             validator.afterPropertiesSet();
-            assertThat(validator.validateValue(CreateWorkspaceRequestDTO.class, "serverUrl", ORIGIN))
+            assertThat(validator.validateValue(ReconnectGitLabRequestDTO.class, "serverUrl", ORIGIN))
                     .isEmpty();
-            assertThat(validator.validateValue(CreateWorkspaceRequestDTO.class, "serverUrl", "http://127.0.0.1:38172"))
+            assertThat(validator.validateValue(ReconnectGitLabRequestDTO.class, "serverUrl", "http://127.0.0.1:38172"))
                     .hasSize(1);
-            assertThat(validator.validateValue(CreateWorkspaceRequestDTO.class, "serverUrl", ""))
+            assertThat(validator.validateValue(ReconnectGitLabRequestDTO.class, "serverUrl", ""))
                     .isEmpty();
         }
     }

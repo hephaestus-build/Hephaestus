@@ -6,15 +6,15 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
 
-@Schema(description = "The providers that a new workspace can start with, and who may create one")
-public record WorkspaceProvidersDTO(
-        @NonNull @Schema(description = "The providers that are available now")
-        List<AvailableWorkspaceProviderDTO> available,
+@Schema(description = "The code hosts that a workspace of this instance can connect, and who may create a workspace")
+public record InstanceToolsDTO(
+        @NonNull @Schema(description = "The code hosts that can be connected now, one entry for each server")
+        List<InstanceToolDTO> available,
 
         @Schema(description = "Who may create workspaces — ADMIN_ONLY restricts creation to instance admins")
         WorkspaceProperties.CreationPolicy creationPolicy) {
-    @Schema(description = "A provider that a new workspace can start with")
-    public record AvailableWorkspaceProviderDTO(
+    @Schema(description = "A code host that a workspace can connect")
+    public record InstanceToolDTO(
             @NonNull IntegrationKind kind,
 
             @NonNull
