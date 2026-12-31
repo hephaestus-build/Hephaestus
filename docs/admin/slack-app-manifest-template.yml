@@ -49,6 +49,7 @@ settings:
       - message.channels
       - message.groups
       - member_joined_channel
+      - member_left_channel
       - channel_archive
       - channel_deleted
       - channel_left

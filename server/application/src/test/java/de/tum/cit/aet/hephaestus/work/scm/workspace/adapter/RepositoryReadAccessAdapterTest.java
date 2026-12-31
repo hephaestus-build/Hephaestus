@@ -20,10 +20,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryVisibilityConfirmations;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryVisibilityConfirmations.AvailableMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.ToolRepositoryAccess;
+import de.tum.cit.aet.hephaestus.work.spi.ToolRepositoryAccess.AvailableMonitor;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,10 +49,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     private RepositoryRepository repositories;
 
     @Mock
-    private RepositoryVisibilityConfirmations confirmations;
-
-    @Mock
-    private RepositoryCollaboratorRepository collaborators;
+    private ToolRepositoryAccess confirmations;
 
     @Mock
     private AccountIdentityQuery identities;
@@ -78,10 +76,9 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
         PublicRepositoryVisibility visibility = mock(PublicRepositoryVisibility.class);
         when(visibility.maxAgeSeconds()).thenReturn((double) Duration.ofDays(2).toSeconds());
         access = new RepositoryReadAccessAdapter(
-                repositories,
-                confirmations,
+                new RepositoryMonitors(List.of(new SharedToolRepositories(mock(), repositories, mock()))),
+                List.of(confirmations),
                 visibility,
-                collaborators,
                 identities,
                 providers,
                 Clock.fixed(NOW, ZoneOffset.UTC));
@@ -148,17 +145,13 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
         when(providers.findById(7L))
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
                         7L, IdentityProviderType.GITLAB, "https://gitlab.example.test")));
-        when(collaborators.findReadByAll(
-                        List.of(5L, 6L),
-                        7L,
-                        Set.of(101L, 102L),
-                        Permission.readingWork(IdentityProviderType.GITLAB),
-                        2L))
-                .thenReturn(List.of(5L));
+        when(confirmations.readByEveryCollaborator(
+                        List.of(5L, 6L), 7L, IdentityProviderType.GITLAB, Set.of(101L, 102L)))
+                .thenReturn(Set.of(5L));
 
         assertThat(access.confirmedForAll(WORKSPACE, List.of(5L, 6L, 8L), () -> List.of(1L, 2L)))
                 .containsExactly(5L);
-        verify(collaborators, never()).findReadByAll(any(), eq(8L), any(), any(), anyLong());
+        verify(confirmations, never()).readByEveryCollaborator(any(), eq(8L), any(), any());
     }
 
     @Test
@@ -209,7 +202,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
                 .thenReturn(List.of(new AvailableMonitor(50, 500, false, 7L, 1L, NOW, NOW, false)));
 
         assertThat(access.confirmedFor(WORKSPACE, 1L)).isEmpty();
-        verify(collaborators, never()).findReadByAll(any(), anyLong(), any(), any(), anyLong());
+        verify(confirmations, never()).readByEveryCollaborator(any(), anyLong(), any(), any());
     }
 
     /** An account without a link to the provider names no user there, so a listing proves nothing about it. */
@@ -224,16 +217,14 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     /** A role that the sync could not read proves neither that the account reads the repository nor that it does not. */
     @Test
     void shouldKnowNothingWhenTheListingNamesTheAccountWithAnUnknownRole() {
-        monitored(new Row(5L, 7L, Visibility.INTERNAL, NOW));
-        when(identities.activeLinksForAccounts(Set.of(1L))).thenReturn(Map.of(1L, List.of(link(7L, "101"))));
-        when(providers.findById(7L))
-                .thenReturn(Optional.of(
-                        new IdentityProviderLookup.Provider(7L, IdentityProviderType.GITHUB, "https://github.com")));
+        RepositoryCollaboratorRepository collaborators = mock();
         when(collaborators.findReadByAll(any(), eq(7L), any(), any(), anyLong()))
                 .thenAnswer(call ->
                         call.<Set<Permission>>getArgument(3).contains(Permission.UNKNOWN) ? List.of(5L) : List.of());
+        var tool = new SharedToolRepositoryAccess(mock(), mock(), collaborators, mock(), mock());
 
-        assertThat(access.confirmedFor(WORKSPACE, 1L)).isEmpty();
+        assertThat(tool.readByEveryCollaborator(List.of(5L), 7L, IdentityProviderType.GITHUB, Set.of(101L)))
+                .isEmpty();
     }
 
     /**
@@ -253,9 +244,8 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
                         new IdentityProviderLookup.Provider(7L, IdentityProviderType.GITHUB, "https://github.com")));
         when(confirmations.listingEveryReader(WORKSPACE, 7L, Set.of(50L, 60L), Set.of(101L)))
                 .thenReturn(Set.of(50L));
-        when(collaborators.findReadByAll(
-                        List.of(8L), 7L, Set.of(101L), Permission.readingWork(IdentityProviderType.GITHUB), 1L))
-                .thenReturn(List.of(8L));
+        when(confirmations.readByEveryCollaborator(List.of(8L), 7L, IdentityProviderType.GITHUB, Set.of(101L)))
+                .thenReturn(Set.of(8L));
 
         assertThat(access.confirmedFor(WORKSPACE, 1L)).containsExactlyInAnyOrder(5L, 8L);
     }
@@ -269,9 +259,8 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
         when(providers.findById(7L))
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
                         7L, IdentityProviderType.GITLAB, "https://gitlab.example.test")));
-        when(collaborators.findReadByAll(
-                        List.of(5L), 7L, Set.of(101L), Permission.readingWork(IdentityProviderType.GITLAB), 1L))
-                .thenReturn(List.of(5L));
+        when(confirmations.readByEveryCollaborator(List.of(5L), 7L, IdentityProviderType.GITLAB, Set.of(101L)))
+                .thenReturn(Set.of(5L));
 
         for (var selected : Feature.values()) {
             var others = EnumSet.complementOf(EnumSet.of(selected));

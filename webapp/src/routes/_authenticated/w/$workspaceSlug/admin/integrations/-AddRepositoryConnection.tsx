@@ -6,7 +6,7 @@ import {
 	getProvidersOptions,
 	getWorkspaceQueryKey,
 	getWorkspaceSetupQueryKey,
-	listQueryKey,
+	listConnectionsQueryKey,
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { CreateConnectionResult } from "@/api/types.gen";
@@ -78,7 +78,7 @@ export function AddRepositoryConnection({
 			}
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: catalogOptions.queryKey }),
-				queryClient.invalidateQueries({ queryKey: listQueryKey({ path }) }),
+				queryClient.invalidateQueries({ queryKey: listConnectionsQueryKey({ path }) }),
 				queryClient.invalidateQueries({ queryKey: getWorkspaceQueryKey({ path }) }),
 				queryClient.invalidateQueries({ queryKey: getWorkspaceSetupQueryKey({ path }) }),
 				queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() }),

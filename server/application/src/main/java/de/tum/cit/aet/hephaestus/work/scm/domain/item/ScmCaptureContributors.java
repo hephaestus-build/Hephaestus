@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople.Part;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -44,7 +46,7 @@ import org.springframework.stereotype.Component;
 public class ScmCaptureContributors {
     private final UserRepository users;
     private final ScmCaptureConsent consent;
-    private final ScmContributorQueryRepository queries;
+    private final WorkPeople stored;
     private final ScmRangeAuthors rangeAuthors;
 
     Function<User, ScmCaptureConsent.Contributor> contributorsFor(Collection<User> people) {
@@ -112,11 +114,11 @@ public class ScmCaptureContributors {
                         || selected.contains(RepositoryTreeContentSource.KIND))) {
             // On a submitted review the pull request's author is a subject of the change only.
             if (review != null && work.getAuthor() != null) subjects.add(work.getAuthor());
-            var changed = new LinkedHashSet<Long>(queries.diffContributors(work.getId()));
+            var changed = new LinkedHashSet<Long>(stored.usersOf(work.getId(), Part.COMMIT_AUTHOR, Part.COMMITTER));
             changed.addAll(commitPeople.userIds());
             var wrote = new HashSet<Long>(commitPeople.userIds());
             wrote.removeAll(commitPeople.onlyCommitted());
-            wrote.addAll(queries.diffAuthors(work.getId()));
+            wrote.addAll(stored.usersOf(work.getId(), Part.COMMIT_AUTHOR));
             users.findAllById(List.copyOf(changed))
                     .forEach(user -> (wrote.contains(user.getId()) ? writers : committers).add(user));
             subjects.addAll(writers);
@@ -124,17 +126,15 @@ public class ScmCaptureContributors {
         var named = new ArrayList<User>(work.getAssignees());
         if (work instanceof PullRequest pull && pull.getMergedBy() != null) named.add(pull.getMergedBy());
         if (selected.contains(ReviewThreadContentSource.KIND))
-            users.findAllById(queries.threadResolvers(work.getId()).stream()
-                            .distinct()
-                            .toList())
-                    .forEach(named::add);
+            users.findAllById(stored.usersOf(work.getId(), Part.THREAD)).forEach(named::add);
 
         var commenters = new LinkedHashSet<Long>();
         if (selected.contains(IssueContentSource.COMMENTS) || selected.contains(GeneralReviewCommentContentSource.KIND))
-            commenters.addAll(queries.issueCommentAuthors(work.getId()));
+            commenters.addAll(stored.usersOf(work.getId(), Part.COMMENT));
         if (selected.contains(PullRequestContentSource.COMMENTS))
-            commenters.addAll(queries.reviewCommentAuthors(work.getId()));
-        if (selected.contains(ReviewThreadContentSource.KIND)) commenters.addAll(queries.reviewAuthors(work.getId()));
+            commenters.addAll(stored.usersOf(work.getId(), Part.DIFF_COMMENT));
+        if (selected.contains(ReviewThreadContentSource.KIND))
+            commenters.addAll(stored.usersOf(work.getId(), Part.REVIEW));
         var others = new ArrayList<User>();
         users.findAllById(List.copyOf(commenters)).forEach(others::add);
         // On a submitted review the pull request's author is no subject, and the title and body are their words.

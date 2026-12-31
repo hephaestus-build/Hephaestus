@@ -369,20 +369,6 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
         """, nativeQuery = true)
     int clearFile(long workspaceId, String teamId, String file);
 
-    interface DetailsRow {
-        String getStamp();
-
-        String getDetails();
-    }
-
-    @Query(value = """
-        SELECT m.slack_ts AS stamp, CAST(m.current_details AS text) AS details
-        FROM slack_message m JOIN slack_monitored_channel c ON c.workspace_id=m.workspace_id AND c.slack_channel_id=m.slack_channel_id
-        WHERE m.workspace_id=:workspaceId AND c.connection_id=:connection AND m.slack_channel_id=:channel
-          AND coalesce(m.slack_thread_ts,m.slack_ts)=:root AND m.current_details IS NOT NULL
-        """ + MESSAGE_READ_GUARD + " ORDER BY m.slack_ts DESC LIMIT 50", nativeQuery = true)
-    List<DetailsRow> details(long workspaceId, long connection, String activeTeamId, String channel, String root);
-
     interface Activity {
         long getThreadId();
 

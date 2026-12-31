@@ -67,7 +67,6 @@ CREATE INDEX idx_pull_request_author ON github.pull_request (author_id);
 CREATE INDEX idx_pull_request_closed_by ON github.pull_request (closed_by_id);
 CREATE INDEX idx_pull_request_merged_by ON github.pull_request (merged_by_id);
 CREATE INDEX idx_pull_request_milestone ON github.pull_request (milestone_id);
-CREATE INDEX idx_pull_request_address_marks ON github.pull_request USING gin (public.address_marks(body)) WHERE strpos(body, '://') > 0;
 CREATE FUNCTION github.work_keeps_authored_text_erased() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
 BEGIN
     IF TG_OP = 'UPDATE' THEN NEW.authored_text_erased := OLD.authored_text_erased OR NEW.authored_text_erased; END IF;
@@ -185,7 +184,7 @@ CREATE TABLE github.renamed AS SELECT * FROM (VALUES
         ('issue_assignee', 'issue_assignee'), ('issue_label', 'issue_label'), ('issue_blocking', 'issue_blocking'), ('issue_comment', 'comment'), ('pull_request_closing_issue', 'pull_request_closing_issue'),
         ('commit_pull_request', 'pull_request_commit'), ('pull_request_requested_reviewers', 'requested_reviewer'), ('pull_request_requested_team', 'requested_team'), ('pull_request_review', 'review'),
         ('pull_request_review_thread', 'review_thread'), ('pull_request_review_comment', 'review_comment'), ('deleted_item', 'deleted_item'), ('repository_to_monitor', 'connected_repository'),
-        ('stopped_repository', 'stopped_repository'), ('repository_path', 'repository_path'), ('resource_reader', 'repository_access'), ('workspace_organization', 'workspace_organization'), ('workspace_team_settings', 'workspace_team'),
+        ('stopped_repository', 'stopped_repository'), ('resource_reader', 'repository_access'), ('workspace_organization', 'workspace_organization'), ('workspace_team_settings', 'workspace_team'),
         ('github_installation', 'installation'), ('github_webhook_redelivery_position', 'webhook_redelivery_position')) AS m(old, name);
 -- Some old names used a short form of the table.
 CREATE FUNCTION github.new_name(was text, old text, new text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
@@ -241,7 +240,6 @@ ALTER FUNCTION public.record_repository_proof_generation_time SET SCHEMA github;
 DROP FUNCTION public.repository_reader_keys(jsonb);  -- it answers with the new name of a column
 ALTER FUNCTION public.settle_repository_proofs SET SCHEMA github;
 ALTER FUNCTION public.store_repository_observation SET SCHEMA github;
-ALTER FUNCTION public.record_repository_path SET SCHEMA github;
 ALTER FUNCTION public.store_repository_readers SET SCHEMA github;
 
 CREATE OR REPLACE FUNCTION github.repository_reader_keys(identities jsonb)
@@ -540,27 +538,6 @@ BEGIN
     RETURN settled;
 END
 $function$;
-CREATE OR REPLACE FUNCTION github.record_repository_path(p_provider bigint, p_repository bigint, p_path text)
- RETURNS void
- LANGUAGE plpgsql
-AS $function$
-BEGIN
-    IF EXISTS (SELECT FROM github.repository_path WHERE repository_id = p_repository AND path = p_path) THEN RETURN; END IF;
-    -- Two repositories that take one path at the same time would each miss the other.
-    PERFORM pg_advisory_xact_lock(hashtextextended('repository-path:' || p_provider || ':' || lower(p_path), 0));
-    INSERT INTO github.repository_path (repository_id, path) VALUES (p_repository, p_path) ON CONFLICT DO NOTHING;
-    IF EXISTS (
-        SELECT FROM github.repository_path AS other JOIN github.repository AS r ON r.id = other.repository_id
-        WHERE lower(other.path) = lower(p_path) AND r.provider_id = p_provider
-            AND (other.repository_id <> p_repository OR other.ambiguous)
-    ) THEN
-        UPDATE github.repository_path AS seen SET ambiguous = true
-        FROM github.repository AS r
-        WHERE lower(seen.path) = lower(p_path) AND NOT seen.ambiguous
-            AND r.id = seen.repository_id AND r.provider_id = p_provider;
-    END IF;
-END
-$function$;
 CREATE OR REPLACE FUNCTION github.store_repository_observation(p_workspace bigint, p_connection bigint, p_provider bigint, p_native bigint, p_monitor bigint, p_generation bigint, p_observed_at timestamp with time zone, p_observation text, p_visibility text, p_patch jsonb, p_current_access boolean, p_access_changed_at timestamp with time zone, p_public_proves_access boolean)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -682,11 +659,6 @@ BEGIN
                     last_sync_at = candidate.last_sync_at,
                     metadata_observed_at = p_observed_at
                 WHERE id = current_row.id RETURNING id INTO written;
-            END IF;
-            IF written IS NOT NULL AND (p_patch ->> 'owned_by_person')::boolean THEN
-                DELETE FROM github.repository_path WHERE repository_id = written;
-            ELSIF written IS NOT NULL AND NOT (p_patch ->> 'owned_by_person')::boolean THEN
-                PERFORM github.record_repository_path(p_provider, written, candidate.name_with_owner);
             END IF;
         EXCEPTION WHEN unique_violation THEN
             GET STACKED DIAGNOSTICS constraint_name = CONSTRAINT_NAME;

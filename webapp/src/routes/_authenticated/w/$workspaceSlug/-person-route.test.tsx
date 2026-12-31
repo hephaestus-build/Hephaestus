@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http } from "msw";
+import { HttpResponse, http, type PathParams } from "msw";
 import { assert, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -156,6 +156,11 @@ it("keeps the person address through a workspace outage and waits for access bef
 });
 
 const member = { id: "87", displayName: "Ada", identities: [], status: "ACTIVE" as const };
+/** Ada as a member, the way a workspace admin reads them by their member key. */
+function memberPerson({ role, roleSource, joinedAt }: ReturnType<typeof ownMembership>) {
+	const membership = { role, roleSource, joinedAt };
+	return { ...person, key: "member.87", member, membership };
+}
 it("keeps a GitHub owner’s workspace role separate and refreshes it after a change", async () => {
 	const user = userEvent.setup();
 	let membership = ownMembership("MEMBER", { account: member });
@@ -164,10 +169,12 @@ it("keeps a GitHub owner’s workspace role separate and refreshes it after a ch
 			HttpResponse.json({ ...workspaceListItem("acme"), hasRoster: false }),
 		),
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("ADMIN"))),
-		http.get("*/workspaces/acme/members/87", () => HttpResponse.json(membership)),
-		http.post("*/workspaces/acme/members/assign", () => {
+		http.get("*/workspaces/acme/people/member.87", () =>
+			HttpResponse.json(memberPerson(membership)),
+		),
+		http.put("*/workspaces/acme/people/member.87/membership", () => {
 			membership = ownMembership("ADMIN", { account: member });
-			return HttpResponse.json(membership);
+			return new HttpResponse(null, { status: 204 });
 		}),
 		http.get("*/workspaces/acme/people", () =>
 			HttpResponse.json({ content: [{ ...person, member, membership }] }),
@@ -194,9 +201,9 @@ function memberDrawer(reader: "MEMBER" | "ADMIN", target: "OWNER" | "MEMBER") {
 			HttpResponse.json({ ...workspaceListItem("acme"), hasRoster: false }),
 		),
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership(reader))),
-		http.get("*/workspaces/acme/members/87", () => {
+		http.get("*/workspaces/acme/people/member.87", () => {
 			read();
-			return HttpResponse.json(ownMembership(target, { account: member }));
+			return HttpResponse.json(memberPerson(ownMembership(target, { account: member })));
 		}),
 		http.get("*/workspaces/acme/people", () =>
 			HttpResponse.json({ content: [{ ...person, member }] }),
@@ -227,13 +234,15 @@ it("keeps removal disabled when a role change outlives the drawer", async () => 
 	let membership = ownMembership("MEMBER", { account: member });
 	memberDrawer("ADMIN", "MEMBER");
 	server.use(
-		http.post("*/workspaces/acme/members/assign", async () => {
+		http.put("*/workspaces/acme/people/member.87/membership", async () => {
 			started.resolve();
 			await change.promise;
 			membership = ownMembership("ADMIN", { account: member });
-			return HttpResponse.json(membership);
+			return new HttpResponse(null, { status: 204 });
 		}),
-		http.get("*/workspaces/acme/members/87", () => HttpResponse.json(membership)),
+		http.get("*/workspaces/acme/people/member.87", () =>
+			HttpResponse.json(memberPerson(membership)),
+		),
 	);
 	try {
 		const panel = within(await screen.findByRole("dialog", { name: "Ada" }, ROUTE_RENDER_WAIT));
@@ -273,4 +282,144 @@ it("does not read workspace access for a regular member", async () => {
 	await panel.findByText("Owner");
 	expect(panel.queryByRole("region", { name: "Workspace access" })).toBeNull();
 	expect(read).not.toHaveBeenCalled();
+});
+
+function unavailable() {
+	return HttpResponse.json({ status: 503 }, { status: 503 });
+}
+
+function sentTo(request: Request) {
+	const { pathname } = new URL(request.url);
+	return pathname.slice(pathname.indexOf("/workspaces/"));
+}
+
+/** A person without a membership, as a workspace admin reads them. */
+function adminDrawer(account: Partial<{ automated: boolean; automatedBy: "TOOL" | "ADMIN" }> = {}) {
+	const current = { ...person, accounts: [{ ...person.accounts[0], ...account }], hidden: false };
+	const writes: { path: string; body: unknown }[] = [];
+	server.use(
+		http.get("*/workspaces/acme", () =>
+			HttpResponse.json({ ...workspaceListItem("acme"), hasRoster: false }),
+		),
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("ADMIN"))),
+		http.get("*/workspaces/acme/people", ({ request }) => {
+			const marked = new URL(request.url).searchParams.get("automated") === "true";
+			const listed = marked && current.accounts.some((each) => each.automated === true);
+			return HttpResponse.json({ content: listed ? [current] : [] });
+		}),
+		http.get("*/workspaces/acme/people/member.7", () => HttpResponse.json(current)),
+		http.patch<PathParams, { automated: boolean }>(
+			"*/workspaces/acme/people/member.7/accounts/actor.8",
+			async ({ request }) => {
+				const body = await request.json();
+				writes.push({ path: sentTo(request), body });
+				const automatedBy = body.automated ? "ADMIN" : undefined;
+				current.accounts = [{ ...person.accounts[0], automated: body.automated, automatedBy }];
+				return new HttpResponse(null, { status: 204 });
+			},
+		),
+		http.patch<PathParams, { hidden: boolean }>(
+			"*/workspaces/acme/people/member.7",
+			async ({ request }) => {
+				const body = await request.json();
+				writes.push({ path: sentTo(request), body });
+				current.hidden = body.hidden;
+				return new HttpResponse(null, { status: 204 });
+			},
+		),
+	);
+	const { router } = renderRouteAtWithRouter("/w/acme/people?detail=person:member.7");
+	return { writes, router };
+}
+
+async function activity() {
+	const panel = within(await screen.findByRole("dialog", { name: "Ada" }, ROUTE_RENDER_WAIT));
+	return within(await panel.findByRole("region", { name: "Activity" }, ROUTE_RENDER_WAIT));
+}
+
+it("marks an account as automation and takes the mark back, with the person still open", async () => {
+	const user = userEvent.setup();
+	const { writes } = adminDrawer();
+	const section = await activity();
+	await user.click(section.getByRole("button", { name: "Treat as automation: GitHub ada-17" }));
+	await user.click(
+		await section.findByRole("button", { name: "Count as a person: GitHub ada-17" }),
+	);
+	await section.findByRole("button", { name: "Treat as automation: GitHub ada-17" });
+	const path = "/workspaces/acme/people/member.7/accounts/actor.8";
+	expect(writes).toStrictEqual([
+		{ path, body: { automated: true } },
+		{ path, body: { automated: false } },
+	]);
+});
+it("lists a marked account in the settings, where it counts as a person again", async () => {
+	const user = userEvent.setup();
+	const { writes, router } = adminDrawer();
+	const section = await activity();
+	// The other sections of the settings are not under test: each says that it could not load.
+	server.use(
+		http.get("*/workspaces/acme/connections", unavailable),
+		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/practices", unavailable),
+		http.get("*/workspaces/acme/practices/feedback-modes", unavailable),
+		http.get("*/workspaces/acme/practices/reviews", unavailable),
+		http.get("*/workspaces/acme/model-assignments", unavailable),
+	);
+	await user.click(section.getByRole("button", { name: "Treat as automation: GitHub ada-17" }));
+	await section.findByRole("button", { name: "Count as a person: GitHub ada-17" });
+	await router.navigate({
+		to: "/w/$workspaceSlug/admin/settings",
+		params: { workspaceSlug: "acme" },
+	});
+	const list = within(
+		await screen.findByRole(
+			"region",
+			{ name: "Accounts counted as automation" },
+			ROUTE_RENDER_WAIT,
+		),
+	);
+	await user.click(await list.findByRole("button", { name: /^Count as a person/u }));
+	await list.findByText("No accounts that you can open are counted as automation.");
+	expect(writes.map((write) => write.body)).toStrictEqual([
+		{ automated: true },
+		{ automated: false },
+	]);
+});
+it("offers no action for an account that its tool calls automated", async () => {
+	adminDrawer({ automated: true, automatedBy: "TOOL" });
+	const section = await activity();
+	section.getByText("GitHub says that this account is automated");
+	expect(section.queryByRole("button", { name: /automation|as a person/u })).toBeNull();
+});
+it("hides a person without a membership and shows them again", async () => {
+	const user = userEvent.setup();
+	const { writes } = adminDrawer();
+	const section = await activity();
+	await user.click(section.getByRole("button", { name: "Hide Ada from workspace activity" }));
+	await user.click(await section.findByRole("button", { name: "Show Ada in workspace activity" }));
+	await section.findByRole("button", { name: "Hide Ada from workspace activity" });
+	expect(writes.map((write) => write.body)).toStrictEqual([{ hidden: true }, { hidden: false }]);
+});
+it("says that the admin can no longer see the person, and not that the change was saved", async () => {
+	const user = userEvent.setup();
+	adminDrawer();
+	const section = await activity();
+	server.use(
+		http.patch("*/workspaces/acme/people/member.7/accounts/actor.8", () =>
+			HttpResponse.json({ status: 404 }, { status: 404 }),
+		),
+		http.get("*/workspaces/acme/people/member.7", () =>
+			HttpResponse.json({ status: 404 }, { status: 404 }),
+		),
+	);
+	await user.click(section.getByRole("button", { name: "Treat as automation: GitHub ada-17" }));
+	await screen.findByText("You can no longer see Ada");
+	expect(screen.queryByText("ada-17 is treated as automation")).toBeNull();
+	await waitFor(() => expect(screen.queryByRole("region", { name: "Activity" })).toBeNull());
+});
+it("shows a member no way to change how somebody counts", async () => {
+	memberDrawer("MEMBER", "MEMBER");
+	const panel = within(await screen.findByRole("dialog", { name: "Ada" }, ROUTE_RENDER_WAIT));
+	await panel.findByText("Owner");
+	expect(panel.queryByRole("region", { name: "Activity" })).toBeNull();
 });

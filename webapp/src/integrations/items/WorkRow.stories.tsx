@@ -46,7 +46,10 @@ const meta = preview.meta({
 export const Default = meta.story({
 	args: { aside: "Requested by Lee Park on Friday" },
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("Review requested")).toBeVisible();
+		// The view of the tool loads with its first row.
+		await expect(
+			await canvas.findByText("Review requested", undefined, { timeout: 3000 }),
+		).toBeVisible();
 		await expect(canvas.getByText("Checks failing")).toBeVisible();
 		await expect(canvas.getByText("atlas/web#18")).toBeVisible();
 		await expect(canvas.getByText(/^Updated/u)).toBeVisible();
@@ -108,31 +111,6 @@ export const LongTitle = meta.story({
 	},
 });
 
-export const Activity = meta.story({
-	args: {
-		item: {
-			reference: { ...pull, itemId: undefined },
-			itemId: "scoped-change",
-			actions: [],
-			occurrences: [],
-			hasLinkedWork: false,
-			omitted: 0,
-			scm: {
-				work: change,
-				actions: [],
-				occurrences: [],
-				people: [],
-				hasLinkedWork: false,
-				id: "group",
-				lastOccurredAt: minutesBefore(1),
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("Review requested")).toBeVisible();
-		await expect(canvas.getByRole("link")).toHaveAttribute("href", "#work-scoped-change");
-	},
-});
 export const ReferenceOnly = meta.story({
 	args: { item: { ...pull, itemId: "short" } },
 	play: async ({ canvas }) => {

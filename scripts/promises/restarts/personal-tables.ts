@@ -63,6 +63,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"outline_collection",
 		"outline_document",
 		"slack_channel_consent_event",
+		"slack_channel_member",
 		"slack_message",
 		"slack_monitored_channel",
 		"slack_participant_consent",

@@ -288,19 +288,6 @@ CREATE INDEX idx_note_issue ON gitlab.note (issue_id);
 CREATE INDEX idx_note_discussion ON gitlab.note (discussion_id);
 CREATE INDEX idx_note_author ON gitlab.note (author_id);
 
--- The texts that contain an address, as the old tables had them.
-CREATE INDEX idx_issue_address_marks ON gitlab.issue USING gin (public.address_marks(description)) WHERE strpos(description, '://') > 0;
-CREATE INDEX idx_merge_request_address_marks ON gitlab.merge_request USING gin (public.address_marks(description)) WHERE strpos(description, '://') > 0;
-CREATE INDEX idx_note_address_marks ON gitlab.note USING gin (public.address_marks(body)) WHERE strpos(body, '://') > 0;
--- The paths at which a project of a group was seen, so that an old address still finds it. A path of two projects finds neither.
--- No path of a personal project is kept.
-CREATE TABLE gitlab.project_path (
-    project_id bigint NOT NULL REFERENCES gitlab.project ON DELETE CASCADE,
-    path varchar(512) NOT NULL,
-    ambiguous boolean NOT NULL DEFAULT false,
-    PRIMARY KEY (project_id, path)
-);
-CREATE INDEX idx_project_path_lower ON gitlab.project_path (lower(path));
 CREATE TABLE gitlab.deleted_item (project_id bigint NOT NULL REFERENCES gitlab.project ON DELETE CASCADE,
     kind varchar(16) NOT NULL CHECK (kind IN ('ISSUE', 'MERGE_REQUEST', 'NOTE')), native_id bigint NOT NULL,
     PRIMARY KEY (project_id, kind, native_id));
@@ -724,25 +711,6 @@ BEGIN
 END
 $$;
 
-CREATE FUNCTION gitlab.record_project_path(p_provider bigint, p_project bigint, p_path text)
-RETURNS void LANGUAGE plpgsql AS $$
-BEGIN
-    IF EXISTS (SELECT FROM gitlab.project_path WHERE project_id = p_project AND path = p_path) THEN RETURN; END IF;
-    -- Two projects that take one path at the same time would each miss the other.
-    PERFORM pg_advisory_xact_lock(hashtextextended('repository-path:' || p_provider || ':' || lower(p_path), 0));
-    INSERT INTO gitlab.project_path (project_id, path) VALUES (p_project, p_path) ON CONFLICT DO NOTHING;
-    IF EXISTS (
-        SELECT FROM gitlab.project_path AS other JOIN gitlab.project AS r ON r.id = other.project_id
-        WHERE lower(other.path) = lower(p_path) AND r.provider_id = p_provider
-            AND (other.project_id <> p_project OR other.ambiguous)
-    ) THEN
-        UPDATE gitlab.project_path AS seen SET ambiguous = true
-        FROM gitlab.project AS r
-        WHERE lower(seen.path) = lower(p_path) AND NOT seen.ambiguous
-            AND r.id = seen.project_id AND r.provider_id = p_provider;
-    END IF;
-END
-$$;
 CREATE FUNCTION gitlab.store_project_observation(p_workspace bigint, p_connection bigint, p_provider bigint, p_native bigint, p_monitor bigint, p_generation bigint, p_observed_at timestamp with time zone, p_observation text, p_visibility text, p_patch jsonb, p_current_access boolean, p_access_changed_at timestamp with time zone, p_public_proves_access boolean)
  RETURNS bigint
  LANGUAGE plpgsql AS $$
@@ -861,11 +829,6 @@ BEGIN
                     last_sync_at = candidate.last_sync_at,
                     metadata_observed_at = p_observed_at
                 WHERE id = current_row.id RETURNING id INTO written;
-            END IF;
-            IF written IS NOT NULL AND (p_patch ->> 'owned_by_person')::boolean THEN
-                DELETE FROM gitlab.project_path WHERE project_id = written;
-            ELSIF written IS NOT NULL AND NOT (p_patch ->> 'owned_by_person')::boolean THEN
-                PERFORM gitlab.record_project_path(p_provider, written, candidate.path_with_namespace);
             END IF;
         EXCEPTION WHEN unique_violation THEN
             GET STACKED DIAGNOSTICS constraint_name = CONSTRAINT_NAME;
@@ -1166,8 +1129,6 @@ ON CONFLICT DO NOTHING;
 UPDATE gitlab.merge_request m SET discussions_read_whole = false
 WHERE EXISTS (SELECT FROM gitlab.note n WHERE n.merge_request_id = m.id AND n.body IS NULL AND NOT n.authored_text_erased);
 
-INSERT INTO gitlab.project_path (project_id, path, ambiguous)
-SELECT r.repository_id, r.path, r.ambiguous FROM repository_path r JOIN gitlab.project p ON p.id = r.repository_id;
 
 -- 5 public points at no tool any more: a chosen repository is its item. A repository that was connected but not read yet gets its item now.
 -- A retired item of the same repository is not its item: it has no tool.
@@ -1435,6 +1396,24 @@ BEGIN
             WHERE (n.item_id, n.user_id, n.role) = (p.item_id, p.user_id, p.role) AND n.since IS NOT DISTINCT FROM p.since)
     )
     INSERT INTO public.item_person (item_id, workspace_id, user_id, role, since) SELECT item_id, workspace_id, user_id, role, since FROM people ON CONFLICT DO NOTHING;
+END $$;
+-- The same choice as before, as three reads that each use an index. One condition with OR read the whole table at each commit.
+CREATE OR REPLACE FUNCTION public.item_refresh_stale() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+DECLARE
+    roots bigint[];
+    works bigint[];
+BEGIN
+    -- The first run took the notes of the others with it.
+    IF NOT EXISTS (SELECT FROM public.item_stale s WHERE (s.xact, s.root, s.source_id) = (NEW.xact, NEW.root, NEW.source_id)) THEN RETURN NULL; END IF;
+    WITH noted AS (DELETE FROM public.item_stale s WHERE s.xact = NEW.xact RETURNING s.root, s.source_id)
+    SELECT array_agg(source_id) FILTER (WHERE root), array_agg(source_id) FILTER (WHERE NOT root) INTO roots, works FROM noted;
+    PERFORM public.item_refresh(ARRAY(
+        SELECT i.id FROM public.item i WHERE i.kind = 'scm.repository' AND i.source_id = ANY (roots) AND i.removed_at IS NULL
+        UNION ALL SELECT i.id FROM public.item i WHERE i.kind IN ('scm.issue', 'scm.pull_request') AND i.source_id = ANY (works) AND i.removed_at IS NULL
+        -- A repository that is stored again is listed again, and with it the work under it that did not change meanwhile.
+        UNION SELECT c.id FROM public.item r JOIN public.item c ON c.workspace_id = r.workspace_id AND c.parent_id = r.id AND c.removed_at IS NULL
+        WHERE r.kind = 'scm.repository' AND r.source_id = ANY (roots) AND r.removed_at IS NULL AND NOT r.listed));
+    RETURN NULL;
 END $$;
 -- A row names the work that it belongs to in up to two columns: a note of GitLab belongs to an issue or to a merge request.
 CREATE OR REPLACE FUNCTION public.item_stale() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$

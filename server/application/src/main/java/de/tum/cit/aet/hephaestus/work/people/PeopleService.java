@@ -23,11 +23,13 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The members of a workspace and the accounts that no member linked, with the memberships that the reader may see. */
+@NamedInterface(name = "people", propagate = false)
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -218,11 +220,15 @@ public class PeopleService {
         return Long.parseLong(member.id());
     }
 
-    /** The accounts that the key names for this reader. Empty for a person that the reader may not see. */
+    /**
+     * The accounts that the key names for this reader, who is {@code me}. Empty for a person that the reader may not
+     * see.
+     */
     public List<Visible> accounts(long workspaceId, long accountId, String key) {
+        String wanted = key.equals("me") ? memberKey(accountId) : key;
         return collected.everybody(places.seen(workspaceId, accountId), false).stream()
                 .map(Listed::person)
-                .filter(person -> person.key().equals(key))
+                .filter(person -> person.key().equals(wanted))
                 .flatMap(person -> person.accounts().stream().map(PersonAccountDTO::reference))
                 .toList();
     }
@@ -252,7 +258,8 @@ public class PeopleService {
         return person.name().toLowerCase(Locale.ROOT);
     }
 
-    static boolean matches(PersonDTO person, String words) {
+    /** Whether a name of the person or of an account of theirs contains these lower-case words. */
+    public static boolean matches(PersonDTO person, String words) {
         return names(person).anyMatch(name -> name.toLowerCase(Locale.ROOT).contains(words));
     }
 

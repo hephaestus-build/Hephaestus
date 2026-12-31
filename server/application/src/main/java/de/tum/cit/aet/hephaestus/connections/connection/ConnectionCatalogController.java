@@ -44,7 +44,7 @@ public class ConnectionCatalogController {
             responseCode = "404",
             description = "The workspace does not exist, or the account cannot open it",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<List<ConnectionDetailDTO>> list(WorkspaceContext workspace) {
+    public ResponseEntity<List<ConnectionDetailDTO>> listConnections(WorkspaceContext workspace) {
         return ResponseEntity.ok(catalog.listForWorkspace(workspace.id()));
     }
 
