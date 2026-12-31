@@ -28869,6 +28869,11 @@ export const WorkOverviewBucketSchema = {
 	required: ["count", "start"],
 } as const;
 
+export const WorkOverviewBucketSizeSchema = {
+	type: "string",
+	enum: ["DAY", "WEEK"],
+} as const;
+
 export const WorkOverviewCountSchema = {
 	type: "object",
 	description:
@@ -28885,7 +28890,7 @@ export const WorkOverviewCountSchema = {
 				"The same for the period of equal length before. Absent means not known, never zero: `total` is absent, or older work of a place that you can read is not imported yet, or the tool cannot say how far back its history goes",
 		},
 		bucket: {
-			$ref: "#/components/schemas/WorkOverviewBucket",
+			$ref: "#/components/schemas/WorkOverviewBucketSize",
 			description: "A day for a period of at most 92 days, otherwise a week from Monday",
 		},
 		buckets: {

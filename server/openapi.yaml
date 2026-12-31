@@ -51377,6 +51377,11 @@ components:
       required:
       - count
       - start
+    WorkOverviewBucketSize:
+      type: string
+      enum:
+      - DAY
+      - WEEK
     WorkOverviewCount:
       type: object
       description: "The items of one type on which one activity happened in the period.\
@@ -51393,7 +51398,7 @@ components:
             \ you can read is not imported yet, or the tool cannot say how far back\
             \ its history goes"
         bucket:
-          $ref: "#/components/schemas/WorkOverviewBucket"
+          $ref: "#/components/schemas/WorkOverviewBucketSize"
           description: "A day for a period of at most 92 days, otherwise a week from\
             \ Monday"
         buckets:
