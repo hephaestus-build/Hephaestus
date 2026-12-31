@@ -15,30 +15,55 @@ work.scm.context.SharedToolOwnWork#comments -> IssueCommentRepository#findRecent
 work.scm.context.SharedToolOwnWork#latestReviews -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the conversation query over the workspace returned the work
 work.integrations.github.GitHubActivity#current -> IssueRepository#findByIdWithRepository | HELD the indexed issue belongs to the repository admitted for this reader
 work.integrations.github.GitHubActivity#current -> PullRequestRepository#findById | HELD the indexed pull request belongs to the repository admitted for this reader
-work.integrations.github.GitHubActivity#current -> PullRequestReviewRepository#findById | HELD the review id comes from the admitted item on the same connection
+work.integrations.github.GitHubActivity#current -> StoredWorkReader#review | HELD the review id comes from the admitted item on the same connection
+work.integrations.github.GitHubActivity#pull -> StoredWorkReader#change | HELD the indexed pull request belongs to the repository admitted for this reader
+work.integrations.gitlab.GitLabChanges#read -> StoredWorkReader#change | HELD the origin query over the workspace returned the merge request
+work.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#discussion | HELD the admitted change names the pull request
+work.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#lineComments | HELD the admitted change names the pull request
+work.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#messages | HELD the admitted change names the pull request
+work.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#reviewsOf | HELD the admitted change names the pull request
+work.integrations.scm.ChangeEvidence#discussion -> StoredWorkReader#discussion | HELD the evidence query over the workspace and its connection returned the change
+work.integrations.scm.LinkedIssues#read -> StoredWorkReader#changesNumbered | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
+work.integrations.scm.LinkedIssues#read -> StoredWorkReader#closedBy | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
+work.integrations.scm.LinkedIssues#read -> StoredWorkReader#issues | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
+work.scm.domain.capture.GeneralReviewCommentContentSource#capture -> StoredWorkReader#change | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.GeneralReviewCommentContentSource#capture -> StoredWorkReader#discussion | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.GeneralReviewCommentContentSource#collect -> StoredWorkReader#messages | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.IssueContentSource#capture -> StoredWorkReader#discussion | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.IssueContentSource#capture -> StoredWorkReader#issue | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.LinkedWorkItemContentSource#capture -> StoredWorkReader#change | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.LinkedWorkItemContentSource#capture -> StoredWorkReader#closedBy | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.LinkedWorkItemContentSource#capture -> StoredWorkReader#issues | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.PullRequestContentSource#capture -> StoredWorkReader#change | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.PullRequestContentSource#capture -> StoredWorkReader#discussion | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.PullRequestContentSource#loadComments -> StoredWorkReader#lineComments | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.ReviewRepositoryPreparer#access -> StoredWorkReader#change | CHECKED the preparer checks that the workspace monitors the repository of the work
+work.scm.domain.capture.ReviewThreadContentSource#capture -> StoredWorkReader#change | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.ReviewThreadContentSource#capture -> StoredWorkReader#discussion | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.ReviewThreadContentSource#collect -> StoredWorkReader#reviewsOf | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.ReviewThreadContentSource#collect -> StoredWorkReader#threads | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#change | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
+work.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#issue | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
+work.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#review | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
+work.scm.domain.item.IssueEvidenceVersion#of -> StoredWorkReader#issue | HELD the version is of an item that the source access admitted
+work.scm.domain.item.IssueEvidenceVersion#reviewedComments -> StoredWorkReader#messages | HELD the version is of an item that the source access admitted
+work.scm.domain.item.PullRequestChecksSource#checks -> StoredWorkReader#change | HELD the source id comes from an item of the workspace
+work.scm.domain.item.ScmItemAccess#work -> StoredWorkReader#revision | HELD the source id comes from an item of the workspace
+work.scm.domain.item.ScmItemMergeTimeQuery#mergedAt -> StoredWorkReader#repositories | HELD the repositories are the containers of items that the workspace holds
+work.scm.domain.item.ScmItemSourceAccess$Direct#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
+work.scm.domain.item.ScmItemSourceAccess$Direct#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source
+work.scm.domain.item.ScmItemSourceAccess$Read#<init> -> StoredWorkReader#repositories | CHECKED the access authorizes the workspace for the repository of the item's source
+work.scm.domain.item.ScmItemSourceAccess$Read#<init> -> StoredWorkReader#reviews | CHECKED the access authorizes the workspace for the repository of the item's source
+work.scm.domain.item.ScmRepositoryAccess#require -> StoredWorkReader#repository | HELD the workspace item or its work names the repository and the caller checks monitoring before use
+work.scm.domain.item.ScmWorkLookup#closedBy -> StoredWorkReader#closedBy | HELD the change is the source of an item of the workspace
+work.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#change | HELD the source id comes from an item of the workspace
+work.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#issue | HELD the source id comes from an item of the workspace
+work.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#review | HELD the source id comes from an item of the workspace
+work.scm.domain.item.ScmWorkLookup#missingDiscussion -> StoredWorkReader#discussion | HELD the source id comes from an item of the workspace
+work.scm.domain.item.ScmWorkLookup#reviews -> StoredWorkReader#reviews | HELD the source ids come from items of the workspace
 work.integrations.gitlab.GitLabChanges#read -> PullRequestRepository#findById | HELD the origin query over the workspace returned the merge request
-work.integrations.scm.ChangeDiscussion#read -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the admitted change names the pull request
-work.integrations.scm.ChangeDiscussion#read -> PullRequestReviewCommentRepository#findRecentWithContextByPullRequestId | HELD the admitted change names the pull request
-work.integrations.scm.ChangeDiscussion#read -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the admitted change names the pull request
 work.integrations.github.GitHubCaptureAccess#admit -> RepositoryRepository#findById | CHECKED the reader grant binds the repository id to this workspace and connection
 work.integrations.scm.CommentErasure#erase -> ScmItemSourceQuery#commentItems | NO_REQUEST the provider deletion event names the repository and native comment
-work.integrations.scm.LinkedIssues#read -> IssueRepository#findAllByRepositoryIdAndNumberIn | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
-work.scm.domain.capture.GeneralReviewCommentContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.GeneralReviewCommentContentSource#collect -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.IssueContentSource#capture -> IssueRepository#countChildrenByParentIssueId | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.IssueContentSource#capture -> IssueRepository#findByIdWithRepository | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.IssueContentSource#commentsComplete -> IssueCommentRepository#countByIssueId | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.LinkedWorkItemContentSource#capture -> IssueRepository#findByRepositoryIdAndNumber | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.LinkedWorkItemContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.LinkedWorkItemContentSource#capture -> PullRequestRepository#findClosingIssuesById | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.LinkedWorkItemContentSource#toItem -> IssueRepository#countChildrenByParentIssueId | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.PullRequestContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.PullRequestContentSource#loadComments -> PullRequestReviewCommentRepository#findRecentWithContextByPullRequestId | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.ReviewRepositoryPreparer#access -> PullRequestRepository#findReviewRepository | CHECKED the preparer checks that the workspace monitors the repository of the work
-work.scm.domain.capture.ReviewThreadContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.ReviewThreadContentSource#collect -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.ReviewThreadContentSource#collect -> PullRequestReviewThreadRepository#findAllByIdWithResolvedBy | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.ReviewThreadContentSource#collect -> PullRequestReviewThreadRepository#findRecentIdsByPullRequestId | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#deleteFileChanges | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#findByShaAndRepositoryId | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#isAuthoredTextErased | NO_REQUEST a sync or webhook writes the row that the provider named
@@ -88,13 +113,6 @@ work.scm.domain.issue.IssueWriter#write -> IssueRepository#findByRepositoryIdAnd
 work.scm.domain.issue.IssueWriter#write -> IssueRepository#upsertCore | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.item.DeletedComments#mark -> ScmItemSourceQuery#commentItems | NO_REQUEST the provider event or the GitLab check names the parent of the deleted comment, and each item carries its workspace
 work.scm.domain.item.DeliveredCommentLookupService#findForIssue -> ScmItemSourceQuery#issueItems | HELD the issue comes from an admitted workspace item or from the provider event, including a deletion
-work.scm.domain.item.EvidenceAdapter#stored -> IssueRepository#findByIdWithAuthorAndRepository | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
-work.scm.domain.item.EvidenceAdapter#stored -> PullRequestRepository#findByIdWithAuthorAndRepository | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
-work.scm.domain.item.EvidenceAdapter#stored -> PullRequestReviewRepository#findById | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
-work.scm.domain.item.IssueEvidenceVersion#of -> IssueRepository#countChildrenByParentIssueId | HELD the version is of an item that the source access admitted
-work.scm.domain.item.IssueEvidenceVersion#of -> IssueRepository#findByIdWithRepository | HELD the version is of an item that the source access admitted
-work.scm.domain.item.IssueEvidenceVersion#reviewedComments -> IssueCommentRepository#findStoredByIssueId | HELD the version is of an item that the source access admitted
-work.scm.domain.item.PullRequestChecksSource#checks -> PullRequestRepository#findById | HELD the source id comes from an item of the workspace
 work.scm.domain.item.ScmItemEventRecorder#claim -> RepositoryRepository#claimForIndex | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
 work.scm.domain.item.ScmItemEventRecorder#claim -> RepositoryRepository#findById | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
 work.scm.domain.item.ScmItemEventRecorder#onDeleted -> IssueRepository#findByIdWithRepository | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
@@ -103,23 +121,13 @@ work.scm.domain.item.ScmItemEventRecorder#onIssue -> IssueRepository#findByIdWit
 work.scm.domain.item.ScmItemEventRecorder#onPullRequestDeleted -> ScmItemSourceQuery#deletedItems | NO_REQUEST the deletion sweep of a sync names the merge request; each item row carries its own workspace
 work.scm.domain.item.ScmItemEventRecorder#onReviewDeleted -> ScmItemSourceQuery#deletedItems | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
 work.scm.domain.item.ScmItemEventRecorder#refresh -> IssueRepository#findById | NO_REQUEST a provider event names the source; the refresh lists it in each workspace that holds it
-work.scm.domain.item.ScmItemMergeTimeQuery#mergedAt -> RepositoryRepository#findAllById | HELD the repositories are the containers of items that the workspace holds
-work.scm.domain.item.ScmItemSourceAccess#review -> PullRequestReviewRepository#findById | CHECKED the access authorizes the workspace for the repository of the item's source
-work.scm.domain.item.ScmItemSourceAccess$Direct#repository -> RepositoryRepository#findById | CHECKED the access authorizes the workspace for the repository of the item's source
-work.scm.domain.item.ScmItemSourceAccess$Read#<init> -> RepositoryRepository#findAllById | CHECKED the access authorizes the workspace for the repository of the item's source
-work.scm.domain.item.ScmItemSourceAccess$Read#repository -> CrudRepository#findById | CHECKED the access authorizes the workspace for the repository of the item's source
 work.scm.domain.item.ScmRangeAuthors#read -> ScmContributorQueryRepository#commitLinks | HELD the preparer returned the range after it checked that the workspace monitors the repository
 work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#addressOwners | HELD the addresses come from the commits of the prepared range; the answer is users of its provider only
 work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#providerOf | HELD the preparer returned the range after it checked that the workspace monitors the repository
-work.scm.domain.item.ScmRepositoryAccess#require -> RepositoryRepository#findById | HELD the workspace item or its work names the repository and the caller checks monitoring before use
 work.scm.domain.item.ScmRepositoryItemLifecycle#index -> RepositoryRepository#claimForIndex | CHECKED the lifecycle checks that the workspace still monitors the repository of the monitoring change
 work.scm.domain.item.ScmRepositoryItemLifecycle#index -> RepositoryRepository#findById | CHECKED the lifecycle checks that the workspace still monitors the repository of the monitoring change
 work.scm.domain.item.ScmRepositoryItemLifecycle#onDeletedInTool -> RepositoryRepository#findByNativeIdAndProviderId | NO_REQUEST the deletion event of the provider names the project; only items of the receiving workspace are removed
 work.scm.domain.item.ScmRepositoryItemLifecycle#stop -> RepositoryRepository#findById | HELD the workspace holds the item of the repository; only the ID at the provider goes into that item
-work.scm.domain.item.ScmWorkLookup#find -> IssueRepository#findByIdWithAuthorAndRepository | HELD the source id comes from an item of the workspace
-work.scm.domain.item.ScmWorkLookup#find -> PullRequestRepository#findByIdWithAuthorAndRepository | HELD the source id comes from an item of the workspace
-work.scm.domain.item.ScmWorkLookup#review -> PullRequestReviewRepository#findById | HELD the source id comes from an item of the workspace
-work.scm.domain.item.ScmWorkLookup#withPullRequestAuthor -> PullRequestReviewRepository#findAllByIdWithPullRequestAuthor | HELD the source ids come from items of the workspace
 work.scm.domain.pullrequest.HeadCheckRunsRecorder#observe -> PullRequestRepository#findAllForUpdateByRepositoryIdAndHeadRefOid | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.pullrequest.PullRequestDiffBase#fillMissing -> PullRequestRepository#findForUpdateByRepositoryIdAndNumber | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.pullrequest.PullRequestWriter#write -> PullRequestRepository#findByRepositoryIdAndNumber | NO_REQUEST a sync or webhook writes the row that the provider named

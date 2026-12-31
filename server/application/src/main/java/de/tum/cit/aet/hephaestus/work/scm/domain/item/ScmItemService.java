@@ -128,10 +128,10 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
             title(current.work().title());
             return Optional.of(issueVersions.of(Objects.requireNonNull(current.issue())));
         }
-        var work = items.work(item.kind(), sourceId).orElseThrow(ScmItemService::gone);
-        if (work.deleted()) throw gone();
+        var work = items.work(item.kind(), sourceId).orElseThrow(ScmItemAccess::gone);
+        if (work.deleted()) throw ScmItemAccess.gone();
         Long repositoryId = work.repositoryId();
-        if (repositoryId == null) throw gone();
+        if (repositoryId == null) throw ScmItemAccess.gone();
         authorize(item, repositories.require(repositoryId));
         String base = objectId(work.base());
         String head = objectId(work.head());
@@ -586,7 +586,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     }
 
     private WorkspaceConnectionRef authorize(ItemRef workItem, StoredWork work) {
-        if (work.deletedAt() != null) throw gone();
+        if (work.deletedAt() != null) throw ScmItemAccess.gone();
         return authorize(workItem, work.repository());
     }
 
@@ -594,9 +594,5 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         ItemRef holder = items.parent(workItem, ScmItemEvents.REPOSITORY);
         if (!Objects.equals(holder.sourceId(), repository.id())) throw ScmItemAccess.invisible();
         return repositories.authorize(workItem.workspaceId(), ScmItemAccess.connectionId(workItem), repository);
-    }
-
-    static ItemCaptureException gone() {
-        return new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "SCM item is unavailable");
     }
 }
