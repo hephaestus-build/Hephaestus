@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.operations.evaluation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationClockStep;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
@@ -11,7 +10,6 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.Map;
@@ -35,12 +33,6 @@ class EvaluationDisabledIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WebTestClient http;
-
-    @Autowired
-    private AccountRepository accounts;
-
-    @Autowired
-    private WorkspaceRepository workspaces;
 
     @DynamicPropertySource
     static void collector(DynamicPropertyRegistry registry) throws IOException {

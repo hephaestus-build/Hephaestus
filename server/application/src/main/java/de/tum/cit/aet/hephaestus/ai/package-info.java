@@ -15,6 +15,7 @@
             "accounts::auth-types",
             "accounts::authority",
             "accounts::person-data",
+            "platform::egress",
             "platform::errors",
             "platform::evaluation",
             "platform::http",

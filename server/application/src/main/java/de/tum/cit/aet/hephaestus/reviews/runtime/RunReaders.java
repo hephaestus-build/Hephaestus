@@ -5,12 +5,14 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess.Reviewed;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.util.HashSet;
@@ -36,10 +38,27 @@ class RunReaders {
     private final SavedTrialInputs trials;
     private final WorkReadAccess work;
     private final PinnedEvidence evidence;
+    private final ReviewRequestTransactions transactions;
+    private final OpenWork open;
 
     /** The review of a run, without an access check. */
     Optional<Review> find(long workspace, UUID run) {
         return runs.review(workspace, run).flatMap(id -> reviews.findByIdAndWorkspaceId(id, workspace));
+    }
+
+    /**
+     * Whether the person behind the request can open the work of the run now. {@link #require} knows only the stored
+     * access. The tool of the work can be asked, so no transaction is open here.
+     */
+    boolean opens(RunHistory.Reader reader, UUID run) {
+        long ws = reader.workspace();
+        long item = transactions.writeOfWorkspace(ws, () -> require(reader, run).getItemId());
+        var act = reader.act();
+        return act != null && open.opens(ws, act, item);
+    }
+
+    void requireOpen(RunHistory.Reader reader, UUID run) {
+        if (!opens(reader, run)) throw missing();
     }
 
     Review require(RunHistory.Reader reader, UUID run) {

@@ -41,7 +41,7 @@ public class ReviewStepsService {
         var state = ReviewContentStates.of(review);
         if (state != ReviewContentState.SHOWN) return new ReviewCallsDTO(reviewId, state, List.of(), List.of());
         var calls = mayOpen(workspaceId, review, readerAccountId)
-                ? ReviewRunDetails.of(review, () -> history.calls(reader(workspaceId, readerAccountId), reviewId))
+                ? ReviewRunDetails.of(review, () -> history.calls(reader(workspaceId), reviewId))
                 : null;
         return calls == null
                 ? new ReviewCallsDTO(reviewId, ReviewContentState.HIDDEN, List.of(), List.of())
@@ -53,14 +53,13 @@ public class ReviewStepsService {
         var review = reviews.requireForTrialReader(workspaceId, reviewId, readerAccountId);
         if (ReviewContentStates.of(review) != ReviewContentState.SHOWN
                 || !mayOpen(workspaceId, review, readerAccountId)) throw unknown(callId);
-        var call =
-                ReviewRunDetails.of(review, () -> history.call(reader(workspaceId, readerAccountId), reviewId, callId));
+        var call = ReviewRunDetails.of(review, () -> history.call(reader(workspaceId), reviewId, callId));
         if (call == null) throw unknown(callId);
         return call.orElseThrow(() -> unknown(callId));
     }
 
-    private static RunHistory.Reader reader(long workspaceId, long accountId) {
-        return new RunHistory.Reader(workspaceId, accountId, null, () -> true);
+    private static RunHistory.Reader reader(long workspaceId) {
+        return RunHistory.Reader.of(workspaceId, PersonAct.fromPrincipal(), null, () -> true);
     }
 
     /** The calls of a trial show lines of the work, and of the issues it links, to the admin who tried the practice. */

@@ -65,7 +65,7 @@ class PointsOnWork {
 
     /** Reads what may be written now. Nothing holds the answer. */
     @Transactional(readOnly = true)
-    Points read(long workspaceId, Collection<EntryKey> keys) {
+    public Points read(long workspaceId, Collection<EntryKey> keys) {
         return decide(workspaceId, keys, findings.newest(workspaceId, problems(keys)), Map.of());
     }
 
@@ -74,7 +74,7 @@ class PointsOnWork {
      * their removal does, then the settings, then the results.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    Points hold(long workspaceId, Collection<EntryKey> keys) {
+    public Points hold(long workspaceId, Collection<EntryKey> keys) {
         removals.holdAccountsBeforeAdmission(new TreeSet<>(
                 keys.stream().map(key -> People.anyAccount(key.person())).toList()));
         var said = findings.newest(workspaceId, problems(keys));
@@ -103,7 +103,7 @@ class PointsOnWork {
 
     /** The newest review of each problem. */
     @Transactional(readOnly = true)
-    Set<UUID> reviews(long workspaceId, Collection<UUID> problems) {
+    public Set<UUID> reviews(long workspaceId, Collection<UUID> problems) {
         return findings.newest(workspaceId, problems).values().stream()
                 .map(Said::reviewId)
                 .collect(Collectors.toSet());

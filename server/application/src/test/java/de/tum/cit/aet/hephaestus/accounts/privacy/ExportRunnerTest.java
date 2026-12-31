@@ -65,7 +65,6 @@ class ExportRunnerTest extends BaseUnitTest {
                         "aiChoice",
                         "notificationPreferences",
                         "passkeys",
-                        "conversationMessages",
                         "feedbackReceived",
                         "feedbackResponses",
                         "mentorProfile",
