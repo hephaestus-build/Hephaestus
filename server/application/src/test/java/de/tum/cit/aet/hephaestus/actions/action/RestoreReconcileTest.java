@@ -292,6 +292,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         String lane = stamp(workspaceId);
         stamps.losesAnswer = true;
         runStamp(lane);
+        // The attempt holds its lease while it waits to read back, and no check starts under a live lease.
+        ActionTestSupport.due(jdbc, lane);
         var backup = StampBackup.of(jdbc, workspaceId);
         stamps.stamps.clear();
 
