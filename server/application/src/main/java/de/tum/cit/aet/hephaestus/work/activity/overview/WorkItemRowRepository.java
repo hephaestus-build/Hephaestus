@@ -76,18 +76,17 @@ class WorkItemRowRepository {
     static final int LATEST = 3;
     private static final String PEOPLE = " FROM item_person p WHERE p.item_id=i.id AND p.workspace_id=i.workspace_id";
     /** The team {@code t} that a request {@code q} asks, if one of the people is in it. A team that is hidden here counts. */
-    private static final String OWN_TEAM = " JOIN team t ON t.id=q.team_id"
-            + " JOIN workspace_organization org ON org.organization_id=t.organization_id AND org.workspace_id=:workspaceId"
-            + " JOIN team_membership held ON held.team_id=t.id AND held.user_id=ANY(CAST(:persons AS bigint[]))"
-            + " AND (held.expires_at IS NULL OR held.expires_at>now())";
-    /** Open work that asks a team of these people, and that is not theirs, does not ask them by name and has no verdict of them. */
+    private static final String OWN_TEAM = " JOIN github.team t ON t.id=q.team_id"
+            + " JOIN github.workspace_organization org ON org.organization_id=t.organization_id AND org.workspace_id=:workspaceId"
+            + " JOIN github.team_member held ON held.team_id=t.id AND held.user_id=ANY(CAST(:persons AS bigint[]))";
+    /** Open work on GitHub that asks a team of these people, and that is not theirs, does not ask them by name and has no verdict of them. */
     private static final String TEAM_REQUESTS =
-            " AND i.kind=" + PULL + " AND i.status NOT IN ('draft','merged','closed')"
-                    + " AND EXISTS (SELECT 1 FROM pull_request_requested_team q" + OWN_TEAM
+            " AND i.source_tool='GITHUB' AND i.kind=" + PULL + " AND i.status NOT IN ('draft','merged','closed')"
+                    + " AND EXISTS (SELECT 1 FROM github.requested_team q" + OWN_TEAM
                     + " WHERE q.pull_request_id=i.source_id)"
                     + " AND NOT EXISTS (SELECT 1" + PEOPLE + " AND p.role IN ('AUTHOR','REQUESTED','REVIEWER')"
                     + " AND p.user_id=ANY(CAST(:persons AS bigint[])))"
-                    + " AND NOT EXISTS (SELECT 1 FROM pull_request_review v WHERE v.pull_request_id=i.source_id"
+                    + " AND NOT EXISTS (SELECT 1 FROM github.review v WHERE v.pull_request_id=i.source_id"
                     + " AND v.author_id=ANY(CAST(:persons AS bigint[])) AND NOT v.is_dismissed"
                     + " AND v.state IN ('APPROVED','CHANGES_REQUESTED'))";
 
@@ -225,8 +224,8 @@ class WorkItemRowRepository {
     private List<WorkItemRowDTO> withTeams(Statement asked, List<WorkItemRowDTO> content) {
         var names = session()
                 .createNativeQuery(
-                        "SELECT DISTINCT i.id,t.name FROM item i JOIN pull_request_requested_team q"
-                                + " ON q.pull_request_id=i.source_id" + OWN_TEAM
+                        "SELECT DISTINCT i.id,t.name FROM item i JOIN github.requested_team q"
+                                + " ON q.pull_request_id=i.source_id AND i.source_tool='GITHUB'" + OWN_TEAM
                                 + " WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:items AS bigint[]))"
                                 + " ORDER BY t.name",
                         Object[].class)
