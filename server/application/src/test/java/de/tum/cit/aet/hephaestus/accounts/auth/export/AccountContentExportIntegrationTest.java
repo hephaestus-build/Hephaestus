@@ -117,9 +117,9 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 """, account, plan, workspace);
 
         var file = export(account);
-        assertThat(file.path("mentorProfile").path("goals")).singleElement().satisfies(goal -> assertThat(
-                        goal.path("words").asString())
-                .isEqualTo("Write tests first"));
+        assertThat(file.path("mentorProfile").path("goals"))
+                .singleElement()
+                .satisfies(goal -> assertThat(goal.path("words").asString()).isEqualTo("Write tests first"));
         assertThat(file.path("slackPersonalContext")).singleElement().satisfies(grant -> {
             assertThat(grant.path("slackTeamId").asString()).isEqualTo("TGRANT");
             assertThat(grant.has("revokedAt")).isFalse();

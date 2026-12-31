@@ -1064,8 +1064,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .isTrue();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             beans.getBean(OwnerScope.class).ofJob(ownerAccount);
-            assertThat(jdbc.queryForList(
-                            "SELECT id FROM learning_goal WHERE account_id = ?", UUID.class, ownerAccount))
+            assertThat(jdbc.queryForList("SELECT id FROM learning_goal WHERE account_id = ?", UUID.class, ownerAccount))
                     .containsExactly(replacement);
         });
     }
