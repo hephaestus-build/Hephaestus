@@ -410,6 +410,7 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldKeepNoTextOfAnErasedPerson() throws Exception {
         String sent = ask(QUESTION);
         reach(Stage.ANSWER_SENT, sent);
+        String answerTs = answerTs();
         String waiting = ask(EDITED);
         answer(waiting);
         long administrator = Objects.requireNonNull(
@@ -419,12 +420,17 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 personData.preview(administrator, account, List.of()).request().getId();
         personData.requestErasure(request, administrator, true, false);
         personData.run(request);
+        // The erasure waits until the sent answer is out of Slack and the waiting one can no longer go there.
+        assertThat(personData.get(request).request().getWaitingFor())
+                .isEqualTo(PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION);
         deliver();
+        personData.run(request);
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(posts).hasSize(1);
         assertThat(session.messages(owner(account))).isEmpty();
         assertThat(session.erased).contains(owner(account));
+        verify(slack).deleteOwnMessage(eq(workspace), eq(TEAM), eq(DM), eq(answerTs), any(), any());
         assertNoWordsLeft();
     }
 
