@@ -34,6 +34,7 @@ public record ActionNote(
     }
 
     /** @throws Malformed with the reason, in words for the caller */
+    @SuppressWarnings("PMD.PreserveStackTrace") // The parser's message quotes the text of the session.
     public static List<ActionNote> read(ObjectMapper mapper, String json) {
         JsonNode list;
         try {
