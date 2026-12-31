@@ -93,7 +93,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                         () -> new HistoryCustody(lookups.permitsRun(result), false, List.of(), List.of(), List.of()));
     }
 
-    static boolean produced(ResultFacts result, ReviewItem assignment) {
+    private static boolean produced(ResultFacts result, ReviewItem assignment) {
         return assignment.getState() == ReviewItemState.JUDGED
                 && assignment.getWorkspaceId() == result.workspaceId()
                 && assignment.getReviewId().equals(result.reviewId())

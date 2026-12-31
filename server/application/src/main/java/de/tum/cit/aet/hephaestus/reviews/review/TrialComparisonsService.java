@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -123,7 +122,7 @@ class TrialComparisonsService implements TrialComparisons {
         var plan = admitted.checkBudget(selection.plan());
         plan.checks().put("savedTrial", true);
         if (experiment != null) plan.checks().set("experiment", experiment);
-        var read = new ReviewSourceReads.UnlockedRead(Map.of(), selection.sources(), Map.of());
+        var read = ReviewSourceReads.UnlockedRead.withoutFingerprints(selection.sources());
         var review = recorder.record(trial, selection.workspace(), selection.pinned(), plan, read, capture.id());
         material.ifPresent(data -> pin(ws, review, data.pin()));
         return review;
