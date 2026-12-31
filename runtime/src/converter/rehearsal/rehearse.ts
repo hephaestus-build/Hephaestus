@@ -642,19 +642,21 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 			async () => {
 				const run = await scenario("slack");
 				try {
-					// Beside the seeded question without a place: one in a channel that is no direct message, and two with one time.
+					// Beside the seeded question without a place: one in a channel that is no direct message, two with one time, and
+					// one with the time of a question that recorded the same direct message.
 					await run.query(`SET session_replication_role = replica;
 					INSERT INTO conversation_entry (id, conversation_id, workspace_id, account_id, created_at, kind, surface, seq, text,
 						search_text, slack_ts, slack_post_team_id, slack_post_channel_id)
 					SELECT ('00000000-0000-4000-8000-0000000098f' || q.n)::uuid, '${id("a3")}', 9801, 9812, '2026-12-05T10:00:00Z', 'USER', 'SLACK',
 						10 + q.n, 'Invented.', 'Invented.', q.native, q.team, q.channel
 					FROM (VALUES (1, '1700000000.000300', 'T0INVENTED', 'C0INVENTED'), (2, '1700000000.000400', NULL, NULL),
-						(3, '1700000000.000400', NULL, NULL)) q(n, native, team, channel);
+						(3, '1700000000.000400', NULL, NULL), (4, '1700000000.000500', 'T0INVENTED', 'D0INVENTED'),
+						(5, '1700000000.000500', NULL, NULL)) q(n, native, team, channel);
 					RESET session_replication_role`);
 					await run.migrate();
 					assert.deepEqual(await run.convert("--transfer-conversations"), {
 						code: 0,
-						report: { owners: 3, records: 23, slackQuestionsWithoutPlace: 3 },
+						report: { owners: 3, records: 25, slackQuestionsWithoutPlace: 4 },
 					});
 					const sent = run.store.stores.get("mentor:9801/9812")?.rows ?? [];
 					assert.deepEqual(
@@ -666,6 +668,8 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 							["1700000000.000300", "T0INVENTED", "C0INVENTED"],
 							["1700000000.000400", null, null],
 							["1700000000.000400", null, null],
+							["1700000000.000500", "T0INVENTED", "D0INVENTED"],
+							["1700000000.000500", null, null],
 						],
 					);
 					// The answer keeps what it recorded itself.
