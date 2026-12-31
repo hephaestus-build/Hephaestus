@@ -57,6 +57,7 @@ class DeclaredActionAdapterTest {
     private DeclaredActionAdapter stamp;
     private DeclaredActionAdapter unstamp;
     private boolean fenceAccepts = true;
+    private boolean fenceBreaks;
     private int fenceAsked;
 
     @BeforeEach
@@ -84,6 +85,29 @@ class DeclaredActionAdapterTest {
         assertThat(stamp.execute(attempt(stampPayload(false), false, false))).isEqualTo(new ActionResult.Abandoned());
 
         assertThat(tool.writes).hasValue(0);
+    }
+
+    @Test
+    void shouldTryLaterWithoutSpendingAnAttemptWhenNobodyCanDecideTheStart() {
+        fenceBreaks = true;
+
+        assertThat(stamp.execute(attempt(stampPayload(false), false, false)))
+                .isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(1)));
+
+        assertThat(tool.writes).hasValue(0);
+        verify(store, never()).note(anyLong(), anyString(), anyString());
+    }
+
+    @Test
+    void shouldPublishNothingAndTryLaterWhenNobodyCanDecideThePublication() {
+        tool.prepares = true;
+        when(store.mayPublish(WORKSPACE, "k")).thenThrow(new IllegalStateException("The workspace is changing now"));
+
+        assertThat(stamp.execute(attempt(stampPayload(false), false, false)))
+                .isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(1)));
+
+        assertThat(tool.writes).hasValue(0);
+        verify(store, never()).note(anyLong(), anyString(), anyString());
     }
 
     @Test
@@ -291,6 +315,7 @@ class DeclaredActionAdapterTest {
                 null,
                 proof -> {
                     fenceAsked++;
+                    if (fenceBreaks) throw new IllegalStateException("The workspace is changing now");
                     return fenceAccepts && proof.getAsBoolean();
                 },
                 null);

@@ -14,12 +14,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.context.annotation.Bean;
@@ -46,6 +48,9 @@ public class StampIntegration {
         /** The next write arrives, and its answer does not. */
         public volatile boolean losesAnswer;
 
+        /** The writes prepare their text first, and ask right before they publish it. */
+        volatile boolean prepares;
+
         /** What the next writes answer without a stamp. */
         volatile ActionPerformer.@Nullable Performed answers;
 
@@ -58,6 +63,7 @@ public class StampIntegration {
             stamps.clear();
             writes.set(0);
             losesAnswer = false;
+            prepares = false;
             answers = null;
             refuses = null;
             forbids = null;
@@ -85,10 +91,16 @@ public class StampIntegration {
     static final class Gate implements ActionGate {
         final Set<String> stopped = ConcurrentHashMap.newKeySet();
         final AtomicInteger asked = new AtomicInteger();
+        /** The next question gets no answer, as while the workspace changes. */
+        volatile boolean undecided;
 
         @Override
         public boolean mayStart(long workspaceId, String key) {
             asked.incrementAndGet();
+            if (undecided) {
+                undecided = false;
+                throw new IllegalStateException("The workspace is changing now");
+            }
             return !stopped.contains(key);
         }
     }
@@ -174,6 +186,13 @@ public class StampIntegration {
         @Override
         public ActionPerformer.Allowed allowed(Target target, Account as) {
             return StampIntegration.allowed(tool);
+        }
+
+        @Override
+        public Performed perform(Call call, BooleanSupplier mayPublish) {
+            return tool.prepares && !mayPublish.getAsBoolean()
+                    ? new Performed.NotNow(Duration.ofMinutes(1))
+                    : perform(call);
         }
 
         @Override
