@@ -57,6 +57,7 @@ public class ConnectedProject {
     private long providerId;
 
     @NonNull
+    @Column(length = 512)
     private String pathWithNamespace;
 
     /**

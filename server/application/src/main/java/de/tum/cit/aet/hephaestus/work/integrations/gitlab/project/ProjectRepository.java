@@ -13,5 +13,7 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 
     List<Project> findAllByProviderIdAndNativeIdIn(long providerId, Collection<Long> nativeIds);
 
+    Optional<Project> findByProviderIdAndPathWithNamespace(long providerId, String pathWithNamespace);
+
     Optional<Project> findByProviderIdAndPathWithNamespaceIgnoreCase(long providerId, String pathWithNamespace);
 }

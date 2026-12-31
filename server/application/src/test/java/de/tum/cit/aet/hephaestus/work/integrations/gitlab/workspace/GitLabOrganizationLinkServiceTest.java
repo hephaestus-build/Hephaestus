@@ -27,6 +27,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.WorkspaceGroup;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.WorkspaceGroupRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -84,7 +90,17 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     @Mock
     private RepositorySourceLocks sourceLocks;
 
+    @Mock
+    private GroupRepository groups;
+
+    @Mock
+    private WorkspaceGroupRepository workspaceGroups;
+
+    @Mock
+    private ConnectedProjectRepository connected;
+
     private GitLabOrganizationLinkService service;
+    private GitLabProjectWriteAccess writeAccess;
     private Organization group;
     private Repository project;
 
@@ -102,6 +118,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
                 locks,
                 sourceLocks,
                 mock());
+        writeAccess = new GitLabProjectWriteAccess(sources, repositorySources, groups, workspaceGroups, connected);
         IdentityProvider gitLab = TestEntities.gitProvider(PROVIDER_ID, IdentityProviderType.GITLAB);
         group = new Organization();
         group.setId(5L);
@@ -161,6 +178,42 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         when(monitors.monitorsOfRepository(OWNER, 701L)).thenReturn(List.of());
 
         assertThat(service.mayWriteRepository(OWNER, project)).isFalse();
+    }
+
+    @Test
+    void shouldLetOnlyTheHolderOfTheGroupWriteAStoredProjectWhenBothConnectIt() {
+        Group held = storedGroup();
+        var stored = storedProject(PROJECT);
+        when(connected.findIdCovering(OWNER, 7L, 701L)).thenReturn(Optional.empty(), Optional.of(70L));
+        when(connected.findIdCovering(SECOND, 7L, 701L)).thenReturn(Optional.of(71L));
+        when(workspaceGroups.findByWorkspaceIdAndConnectionId(OWNER, 7L))
+                .thenReturn(Optional.of(new WorkspaceGroup(5L, OWNER, 7L)));
+        when(workspaceGroups.findByGroupId(5L)).thenReturn(Optional.of(new WorkspaceGroup(5L, OWNER, 7L)));
+        when(groups.findById(5L)).thenReturn(Optional.of(held));
+        when(groups.findByProviderIdAndNativeId(PROVIDER_ID, 42L)).thenReturn(Optional.of(held));
+
+        assertThat(writeAccess.mayWrite(OWNER, stored))
+                .as("a project that the workspace does not connect")
+                .isFalse();
+        assertThat(writeAccess.mayWrite(OWNER, stored)).isTrue();
+        assertThat(writeAccess.mayWrite(SECOND, stored))
+                .as("another workspace holds the group")
+                .isFalse();
+    }
+
+    @Test
+    void shouldLetAWorkspaceWriteBelowItsConnectedPathWhenNobodyHoldsTheGroup() {
+        when(connected.findIdCovering(SECOND, 7L, 701L)).thenReturn(Optional.of(71L));
+
+        assertThat(writeAccess.mayWrite(SECOND, storedProject(PROJECT))).isTrue();
+        assertThat(writeAccess.mayWrite(SECOND, storedProject(GROUP + "-other/project")))
+                .as("a project outside the group")
+                .isFalse();
+        when(repositorySources.providerId(SECOND, IntegrationKind.GITLAB.path()))
+                .thenReturn(Optional.of(PROVIDER_ID + 1));
+        assertThat(writeAccess.mayWrite(SECOND, storedProject(PROJECT)))
+                .as("a project of another GitLab")
+                .isFalse();
     }
 
     @Test
@@ -241,5 +294,22 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         monitor.setNameWithOwner(PROJECT);
         monitor.setNativeId(nativeId);
         return monitor;
+    }
+
+    private static Group storedGroup() {
+        var group = new Group();
+        group.setId(5L);
+        group.setProviderId(PROVIDER_ID);
+        group.setFullPath(GROUP);
+        return group;
+    }
+
+    private static Project storedProject(String path) {
+        var project = new Project();
+        project.setId(701L);
+        project.setNativeId(700L);
+        project.setProviderId(PROVIDER_ID);
+        project.setPathWithNamespace(path);
+        return project;
     }
 }

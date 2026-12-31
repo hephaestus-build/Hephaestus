@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventPreparation.AdmittedRoute;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -130,27 +131,35 @@ public class GitLabRouteWrites {
     }
 
     /**
-     * Whether the admitted workspace may handle work on {@code repository}. Called inside the handler's write
-     * transaction: the connection is held active, the repository must be on the connection's GitLab instance and
+     * Whether the admitted workspace may handle work on {@code project}. Called inside the handler's write
+     * transaction: the connection is held active, the project must be on the connection's GitLab instance and
      * inside its group, and the workspace must monitor it now. A monitor is only ever created where GitLab has just
      * reported the project ({@link #monitorIfAllowed}), so a monitor removed meanwhile, say by a transfer out of the
      * group, is never recreated from the shared row's old path.
      */
+    public boolean admitProject(AdmittedRoute route, Project project) {
+        return admits(route, project.getProviderId(), project.getId(), project.getPathWithNamespace());
+    }
+
+    /** As {@link #admitProject(AdmittedRoute, Project)}, for callers that still read the shared repositories. */
     public boolean admitRepository(AdmittedRoute route, Repository repository) {
+        return admits(route, repository.getProviderId(), repository.getId(), repository.getNameWithOwner());
+    }
+
+    private boolean admits(AdmittedRoute route, Long providerId, long projectId, String path) {
         if (!holdActive(route)) {
             return false;
         }
-        String path = repository.getNameWithOwner();
-        if (!Objects.equals(repository.getProviderId(), route.providerId()) || !route.contains(path)) {
+        if (!Objects.equals(providerId, route.providerId()) || !route.contains(path)) {
             log.warn(
                     "Skipped GitLab delivery: reason=outsideConnectedGroup, connectionId={}, repoId={}",
                     route.connectionId(),
-                    repository.getId());
+                    projectId);
             return false;
         }
         GitLabProjectAdmission.ProjectRead project = GitLabEventPreparation.currentProject();
         return project != null
-                && project.repositoryId() == repository.getId()
+                && project.repositoryId() == projectId
                 && projectAdmission.hold(project)
                 && routeHold.allows(route.groupPath(), path);
     }
@@ -334,7 +343,7 @@ public class GitLabRouteWrites {
             Supplier<Optional<String>> presentGroupPath) {
         if (reportedPath == null || read.originalMonitorsOf(nativeId).isEmpty()) return false;
         String group = presentGroupPath.get().orElse(null);
-        if (group == null || GitLabProjectAdmission.contains(group, reportedPath)) return false;
+        if (group == null || GitLabConnectionReads.contains(group, reportedPath)) return false;
         // The same path before and after the read of the group, so both answers describe one moment.
         return projectSyncService
                 .fetchProjectById(route.workspaceId(), nativeId)
