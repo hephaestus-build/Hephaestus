@@ -31,8 +31,9 @@ class ReviewCommandsTest extends BaseUnitTest {
     private final PullRequestItems items = mock(PullRequestItems.class);
     private final RepositoryMonitors monitors = mock(RepositoryMonitors.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final StoredEvents inbox = mock(StoredEvents.class);
     private final ReviewCommands commands =
-            new ReviewCommands(Optional.of(mock(StoredEvents.class)), mock(Removals.class), items, events, monitors);
+            new ReviewCommands(Optional.of(inbox), mock(Removals.class), items, events, monitors);
 
     @Test
     void shouldAskForTheReviewThatAStoredCommentRequests() {
@@ -52,6 +53,17 @@ class ReviewCommandsTest extends BaseUnitTest {
         commands.onSynced(synced());
 
         verify(events, times(1)).publishEvent(REQUEST);
+    }
+
+    /** The first sync of a repository reads its whole history. */
+    @Test
+    void shouldNotAskWhenASyncFindsACommandInTheHistory() {
+        var command = synced();
+        when(inbox.isTooLateToRespond(command.createdAt())).thenReturn(true);
+
+        commands.onSynced(command);
+
+        verify(events, never()).publishEvent(any(Object.class));
     }
 
     @Test
