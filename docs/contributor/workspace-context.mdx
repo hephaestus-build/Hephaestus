@@ -546,7 +546,7 @@ Integration tests must create a workspace and grant membership before hitting sc
 
 ```java
 @Test
-@WithConversationUser
+@WithMentorUser
 void canListTeams() {
     User user = persistUser("conversation");
     Workspace ws = createWorkspace("test-ws", "Test", "org", AccountType.ORG, user);
