@@ -37,6 +37,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -70,7 +71,7 @@ public class ScmWorkDetail {
         var links = organizations.linked(new Long[] {item.workspaceId()}, new Long[] {connection}).stream()
                 .map(WorkspaceOrganizationRepository.Link::organizationId)
                 .toList();
-        var visible = places.namedOnWork(item.workspaceId(), accountId, connection);
+        var visible = places.namedOnWork(item.workspaceId(), accountId).getOrDefault(connection, Set.of());
         return rows.requestedTeams(Objects.requireNonNull(item.sourceId()), links).stream()
                 .filter(request -> visible.contains(request.id()))
                 .map(request -> new TeamRefDTO(

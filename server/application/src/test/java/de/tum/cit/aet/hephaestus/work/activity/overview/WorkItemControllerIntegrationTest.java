@@ -982,13 +982,19 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         holds(secret, app);
         joins(inside, peer);
         joins(secret, peer);
-
         String ofApp = "repository=" + app.getId();
         for (String base : BOTH) {
             assertThat(titlesOf(workspace, account, base + ofApp))
                     .as(base)
                     .containsExactlyInAnyOrder("Member", "Outsider");
-            // The member is in the team inside, and the repository belongs to the outer one.
+            // The reader can open the repository, but is not in the team, so People does not show it either.
+            for (long unrelated : new long[] {course, inside, secret})
+                nothing(workspace, account, base + "team=" + unrelated);
+        }
+        joins(course, reader);
+        // GitHub lists the members of the teams inside a team as its members.
+        joins(course, peer);
+        for (String base : BOTH) {
             assertThat(titlesOf(workspace, account, base + "team=" + course))
                     .as(base)
                     .containsExactly("Member");
@@ -1003,7 +1009,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(titlesOf(workspace, account, base + "team=" + course + "&" + ofApp))
                     .as(base)
                     .containsExactly("Member");
-            // The inner team has no repository, a place and a team must both hold, and a team that the
+            // The reader is not in the inner team, a place and a team must both hold, and a team that the
             // reader cannot see answers like one that does not exist or that is of the other tool.
             for (String nothing : List.of(
                     "team=" + inside,
@@ -1035,19 +1041,42 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 INSERT INTO pull_request_requested_team(pull_request_id,team_id)
                 SELECT id,? FROM issue WHERE repository_id=? AND number=1
                 """, inside, app.getId());
-        assertThat(asList(as(workspace, account, "/items?" + ofTeams).get("content")))
-                .singleElement()
-                .satisfies(row -> {
-                    assertThat(asMap(asMap(row).get("reference"))).containsEntry("title", "Outsider");
-                    assertThat(asMap(row))
-                            .containsEntry(
-                                    "requestedTeams",
-                                    List.of(Objects.requireNonNull(jdbc.queryForObject(
-                                            "SELECT name FROM team WHERE id=?", String.class, secret))));
-                });
-        assertThat(count(as(workspace, account, "/counts?type=github.pull_request&" + ofTeams)
-                        .get("total")))
-                .isOne();
+        // A request in a repository that the reader cannot open adds no row and no count.
+        Repository closed = repository();
+        monitors.saveAndFlush(
+                WorkspaceTestFixtures.repositoryMonitor(workspace, closed.getNameWithOwner(), closed.getNativeId()));
+        listed(workspace, closed, outsider);
+        pull(workspace, closed, outsider, 4, "Closed", "2026-12-22T09:00:00Z", work -> {});
+        jdbc.update("""
+                INSERT INTO pull_request_requested_team(pull_request_id,team_id)
+                SELECT id,? FROM issue WHERE repository_id=? AND number=4
+                """, secret, closed.getId());
+
+        var name =
+                Objects.requireNonNull(jdbc.queryForObject("SELECT name FROM team WHERE id=?", String.class, secret));
+        for (boolean hidden : new boolean[] {true, false, true}) {
+            jdbc.update(
+                    "UPDATE workspace_team_settings SET hidden=? WHERE workspace_id=? AND team_id=?",
+                    hidden,
+                    workspace.getId(),
+                    secret);
+            assertThat(asList(as(workspace, account, "/items?" + ofTeams).get("content")))
+                    .singleElement()
+                    .satisfies(row -> {
+                        assertThat(asMap(asMap(row).get("reference"))).containsEntry("title", "Outsider");
+                        assertThat(asMap(row)).containsEntry("requestedTeams", hidden ? List.of() : List.of(name));
+                    });
+            assertThat(count(as(workspace, account, "/counts?type=github.pull_request&" + ofTeams)
+                            .get("total")))
+                    .isOne();
+            for (String base : BOTH) {
+                if (hidden) nothing(workspace, account, base + "team=" + secret);
+                else
+                    assertThat(titlesOf(workspace, account, base + "team=" + secret))
+                            .as(base)
+                            .containsExactly("Member");
+            }
+        }
         // The organization of the team is of the first workspace.
         nothing(other, account, ofTeams, true);
         jdbc.update("UPDATE issue SET is_draft=true WHERE id=?", asked);

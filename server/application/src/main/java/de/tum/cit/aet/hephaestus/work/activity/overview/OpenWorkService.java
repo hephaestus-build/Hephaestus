@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
 import java.text.Collator;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -89,7 +90,10 @@ public class OpenWorkService {
                 Stream.of(reviewRequests, teamReviewRequests, pullRequests)
                         .flatMap(slice -> slice.getContent().stream())
                         .toList());
-        Map<Long, List<TeamRefDTO>> requestedTeams = requestedTeams(teamReviewRequests.getContent(), teamIds, page);
+        // A hidden team still asks its members, but nobody is told its name.
+        Set<Long> named = new HashSet<>(teamIds);
+        named.retainAll(places.namedOnWork(workspaceId, accountId).getOrDefault(connectionId, Set.of()));
+        Map<Long, List<TeamRefDTO>> requestedTeams = requestedTeams(teamReviewRequests.getContent(), named, page);
         return new OpenWorkDTO(
                 userId,
                 list(page, reviewRequests, reviewers, Map.of()),
@@ -104,7 +108,7 @@ public class OpenWorkService {
 
     private Map<Long, List<TeamRefDTO>> requestedTeams(
             List<PullRequest> pullRequests, Set<Long> teamIds, ScmReferences.Page page) {
-        if (pullRequests.isEmpty()) {
+        if (pullRequests.isEmpty() || teamIds.isEmpty()) {
             return Map.of();
         }
         return workItems

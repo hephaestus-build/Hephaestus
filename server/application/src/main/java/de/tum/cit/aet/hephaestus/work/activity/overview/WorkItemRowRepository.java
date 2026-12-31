@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ReadableItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Person;
@@ -112,6 +113,7 @@ class WorkItemRowRepository {
     private final ScmItemReferences references;
     private final WorkItemPeople people;
     private final WorkTeams teams;
+    private final ScmPlaces places;
     private final WorkTypes types;
 
     @PersistenceContext
@@ -227,14 +229,16 @@ class WorkItemRowRepository {
                 .collect(Collectors.toMap(row -> Long.valueOf(row.id()), Function.identity()));
     }
 
-    private List<WorkItemRowDTO> withTeams(Statement asked, List<WorkItemRowDTO> content) {
+    /** A hidden team still asks its members, but nobody is told its name. */
+    private List<WorkItemRowDTO> withTeams(Admitted reader, Statement asked, List<WorkItemRowDTO> content) {
+        var shown = places.namedOnWork(reader.workspaceId(), reader.accountId());
         var names = session()
                 .createNativeQuery(
-                        "SELECT DISTINCT i.id,t.name FROM item i"
+                        "SELECT DISTINCT i.id,t.name,org.connection_id,t.id FROM item i"
                                 + " JOIN item root ON root.workspace_id=i.workspace_id AND root.id=i.parent_id"
                                 + " JOIN github.requested_team q ON q.pull_request_id=i.source_id" + OWN_TEAM
                                 + " WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:items AS bigint[]))"
-                                + " ORDER BY t.name",
+                                + " ORDER BY t.name,t.id",
                         Object[].class)
                 .setParameter("workspaceId", asked.values.get("workspaceId"))
                 .setParameter("persons", asked.numbers.get("persons"), Long[].class)
@@ -244,6 +248,8 @@ class WorkItemRowRepository {
                         Long[].class)
                 .getResultList()
                 .stream()
+                .filter(row -> row[2] != null
+                        && shown.getOrDefault(number(row[2]), Set.of()).contains(number(row[3])))
                 .collect(Collectors.groupingBy(
                         row -> String.valueOf(row[0]),
                         Collectors.mapping(row -> (String) row[1], Collectors.toList())));
@@ -292,7 +298,7 @@ class WorkItemRowRepository {
         boolean more = rows.size() > size;
         if (more) rows = rows.subList(0, size);
         var content = items(reader, rows);
-        if (filter.query().ofTeamRequests()) content = withTeams(statement, content);
+        if (filter.query().ofTeamRequests()) content = withTeams(reader, statement, content);
         TimeIdCursor next = null;
         if (more) {
             var last = rows.getLast();

@@ -190,14 +190,14 @@ public class ScmPlaces implements PlaceReader {
     }
 
     /**
-     * The teams on this connection that the tool names to the reader where it shows the work itself, without what an admin
+     * The teams that the tool names to the reader where it shows the work itself, by connection, without what an admin
      * hid. The reader may not see the page of such a team, so it is never offered as a filter.
      */
-    public Set<Long> namedOnWork(long workspaceId, long accountId, long connectionId) {
+    public Map<Long, Set<Long>> namedOnWork(long workspaceId, long accountId) {
         return groups(workspaceId, accountId, false, references.page(workspaceId)).stream()
-                .filter(group -> group.filter() != null && group.connectionId() == connectionId)
-                .map(ToolPlaces.Group::id)
-                .collect(Collectors.toSet());
+                .filter(group -> group.filter() != null)
+                .collect(Collectors.groupingBy(
+                        ToolPlaces.Group::connectionId, Collectors.mapping(ToolPlaces.Group::id, Collectors.toSet())));
     }
 
     /**
