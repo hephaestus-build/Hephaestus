@@ -379,7 +379,16 @@ export class World extends AsyncDisposableStack {
 			response.end(JSON.stringify({ ok: false, reason: "invalid" }));
 			return;
 		}
-		const value = this.java(owner, op, wire.key, wire.body);
+		let value: unknown;
+		try {
+			value = this.java(owner, op, wire.key, wire.body);
+		} catch (error) {
+			if (!(error instanceof Error && error.message.startsWith("Unknown item"))) {
+				throw error;
+			}
+			response.end(JSON.stringify({ ok: false, reason: "invalid" }));
+			return;
+		}
 		if (this.die(`${name}:after`)) {
 			response.destroy();
 			return;

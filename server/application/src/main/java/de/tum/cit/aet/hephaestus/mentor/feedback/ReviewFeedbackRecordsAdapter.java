@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,7 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
     private final ReviewProducerPin producers;
     private final FeedbackOutcomes outcomes;
     private final CommandAnswers answers;
+    private final ApplicationEventPublisher events;
 
     /**
      * The feedback rows of these drafts are stored, each in its own state. The caller holds the review. A person's
@@ -77,9 +79,12 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
         answers.decidedOnWork(workspace, review);
         if (end.forBoard()) {
             // The writer of board feedback ends its own record, also when the review did not complete.
-            if (producers.boardPinned(workspace, review))
-                write(workspace, review, ReviewFeedbackAudience.BOARD, null, ReviewFeedbackState.OPEN, null);
-            else
+            if (producers.boardPinned(workspace, review)) {
+                var opened =
+                        write(workspace, review, ReviewFeedbackAudience.BOARD, null, ReviewFeedbackState.OPEN, null);
+                if (opened != null && opened.getChanged())
+                    events.publishEvent(new BoardFeedbackDue(workspace, review, 1));
+            } else
                 write(
                         workspace,
                         review,

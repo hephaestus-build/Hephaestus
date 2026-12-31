@@ -52,6 +52,7 @@ import { absorption, control, envelope, inspect, stream, type Inspection } from 
 // Raised when the stored shape or the texts below change. A session then opens its
 // conversations again from its memory.
 const form = 2;
+const refusal = z.object({ refused: z.string() });
 const model = z.strictObject({
 	id,
 	digest: id,
@@ -990,7 +991,14 @@ export class Session extends Erasable<Env> {
 			storage.kv.put(known, Math.max(storage.kv.get<number>(known) ?? 0, journal.newest(turn)));
 			// A stop can come while the input is on its way.
 			this.halt();
-			await submission.wait(cx);
+			const settled = await submission.wait(cx);
+			if (settled.reason === "turn_limit" && journal.current(turn)) {
+				// Another try would do the same again.
+				storage.transactionSync(() =>
+					journal.finish(turn, { state: "failed", reason: "The turn used too many steps." }),
+				);
+				return;
+			}
 			again("The turn ended without a decision.");
 		} catch {
 			if (!this.closing) {
@@ -1031,7 +1039,12 @@ export class Session extends Erasable<Env> {
 	private async pay(java: Java) {
 		const { journal } = this;
 		for (const owed of journal.owed()) {
-			await java.owed(owed);
+			// A refusal is an answer: the same call gets it again. Only a call without an answer waits,
+			// because every turn of the session waits with it.
+			const answer = refusal.safeParse(await java.again(owed.op, owed.key, owed.body));
+			if (answer.success) {
+				console.error(`The server refused "${owed.op}" of a session: ${answer.data.refused}`);
+			}
 			journal.paid(owed);
 		}
 	}

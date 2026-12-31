@@ -11,7 +11,7 @@ import org.springframework.data.repository.query.Param;
 
 /** The item's number. Each read of its plan after {@link #lock} sees a state that no other step changes. */
 interface ItemNumberRepository extends Repository<ItemNumber, Long> {
-    /** The item's number starts at zero with its first step. The caller checks that the workspace has it. */
+    /** The item's number starts at zero with its first step. The caller has checked that the workspace has the item. */
     @Modifying
     @NativeQuery("""
             INSERT INTO item_news_head(item_id, workspace_id, n, revision)
@@ -26,4 +26,8 @@ interface ItemNumberRepository extends Repository<ItemNumber, Long> {
 
     @Query("SELECT h FROM ItemNumber h WHERE h.workspaceId = :workspaceId AND h.itemId = :itemId")
     Optional<ItemNumber> find(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+
+    @Modifying
+    @Query("DELETE FROM ItemNumber x WHERE x.workspaceId = :workspaceId")
+    void deleteOf(@Param("workspaceId") long workspaceId);
 }

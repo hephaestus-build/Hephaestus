@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -51,8 +52,7 @@ class PracticeV1ConcurrentResultDatabaseTest {
                         secondSnapshot.countDown();
                         statement.execute(
                                 "DELETE FROM sighting WHERE problem_id='00000000-0000-0000-0000-000000978032'");
-                        connection.commit();
-                        return "committed";
+                        return commit(connection);
                     } catch (SQLException exception) {
                         connection.rollback();
                         return Objects.requireNonNull(exception.getSQLState());
@@ -60,12 +60,24 @@ class PracticeV1ConcurrentResultDatabaseTest {
                 }
             });
             assertThat(secondSnapshot.await(5, TimeUnit.SECONDS)).isTrue();
-            first.commit();
-            assertThat(second.get(10, TimeUnit.SECONDS)).isIn("23514", "40001");
+            // Either transaction can reach its commit first. Only one of them may delete its row.
+            var outcomes = List.of(commit(first), second.get(10, TimeUnit.SECONDS));
+            assertThat(outcomes).containsOnlyOnce("committed");
+            assertThat(outcomes).containsAnyOf("23514", "40001");
         }
         assertThat(PracticeMigrationFixture.column(
                         database,
                         "SELECT count(*)::text FROM sighting WHERE result_id='00000000-0000-0000-0000-000000978021'"))
                 .containsExactly("1");
+    }
+
+    private static String commit(Connection connection) throws SQLException {
+        try {
+            connection.commit();
+            return "committed";
+        } catch (SQLException exception) {
+            connection.rollback();
+            return Objects.requireNonNull(exception.getSQLState());
+        }
     }
 }

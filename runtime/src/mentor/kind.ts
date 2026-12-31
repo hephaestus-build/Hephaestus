@@ -6,6 +6,7 @@ import { profile } from "#src/session/java.ts";
 import type { Link } from "#src/session/timeline.ts";
 import {
 	answered,
+	itemId,
 	keyed,
 	placed,
 	report,
@@ -174,12 +175,13 @@ export function tools(desk: Desk) {
 			execute: async (a, api) => {
 				const { turn } = placed(desk, api);
 				// The token is the key. The end of the turn frees or settles what it holds.
-				const token = await keyed(desk, turn, "take", a, a.item);
+				const item = itemId(a.item);
+				const token = await keyed(desk, turn, "take", a, item);
 				const taken = await java.together(
 					"take",
 					token,
 					sending(desk, turn, token, {
-						item: a.item,
+						item,
 						mentor: java.address,
 						token,
 						entries: a.entries,

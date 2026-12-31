@@ -115,6 +115,15 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
             @Param("audience") ReviewFeedbackAudience audience,
             @Param("state") ReviewFeedbackState state);
 
+    @Query("""
+        SELECT r.reviewId FROM ReviewFeedback r
+        WHERE r.workspaceId = :workspaceId AND r.changedAt < :before
+          AND r.audience = de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackAudience.BOARD
+          AND r.state = de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackState.OPEN
+        ORDER BY r.changedAt
+        """)
+    List<UUID> findOpenBoardsBefore(@Param("workspaceId") long workspaceId, @Param("before") Instant before);
+
     /** The one record of the work or of a board. The caller binds the workspace. */
     Optional<ReviewFeedback> findByWorkspaceIdAndReviewIdAndAudience(
             long workspaceId, UUID reviewId, ReviewFeedbackAudience audience);

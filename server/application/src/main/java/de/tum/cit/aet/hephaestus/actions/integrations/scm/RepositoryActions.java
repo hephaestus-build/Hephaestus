@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer;
 import de.tum.cit.aet.hephaestus.actions.declared.ToolRefusals;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.CommentText;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentFormatter;
+import de.tum.cit.aet.hephaestus.actions.spi.FollowedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.Optional;
@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class RepositoryActions {
     private final ActiveConnections connections;
-    private final RepositoryMonitorQuery repositories;
+    private final FollowedRepositories repositories;
     private final Clock clock;
 
     /**
@@ -94,7 +94,7 @@ public class RepositoryActions {
                 if (!key.matches()) return Optional.empty();
                 int number = Integer.parseInt(key.group(2));
                 return repositories
-                        .monitoredPath(target.workspaceId(), target.connectionId(), Long.parseLong(key.group(1)))
+                        .path(target.workspaceId(), target.connectionId(), Long.parseLong(key.group(1)))
                         .map(path -> located.at(target, path, number));
             }
         };

@@ -38,7 +38,7 @@ interface Session {
 }
 type Owner = Run | Durable | Session;
 type Status = "queued" | "running" | "waiting" | "finished" | "failed" | "canceled";
-/** One model call without tools, sources or a workspace. Only this start uses the scope `instance`. */
+/** One model call without tools or sources, for one workspace or for the scope `instance`. */
 interface TextStart {
 	mode: "text";
 	run: string;
@@ -54,8 +54,8 @@ type ReviewStart = Assignment & {
 	question?: Question;
 } & ({ mode: "official" } | { mode: "trial"; trial: Trial; session?: string });
 type Start = ReviewStart | TextStart;
-/** The one record of a text run. */
-type TextEnd = { run: string; position: 1; kind: "text" } & (
+/** The one record of a text run. `asked` is the digest of the system and the prompt that it answers. */
+type TextEnd = { run: string; position: 1; kind: "text"; asked: string } & (
 	| { state: "finished"; text: string }
 	| { state: "failed"; reason: Reason }
 );

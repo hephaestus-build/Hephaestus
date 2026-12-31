@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.together;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.ReadableWork;
@@ -52,6 +53,7 @@ class Together implements TogetherCalls {
     private static final Set<String> OPERATIONS =
             Arrays.stream(Operation.values()).map(PlanJson::lower).collect(Collectors.toCollection(TreeSet::new));
 
+    private final OwnerScope owners;
     private final ItemPlans plans;
     private final SessionItemReadRepository reads;
     private final SessionPersonRepository appearances;
@@ -76,6 +78,7 @@ class Together implements TogetherCalls {
         if (owner != null && !removals.holdForAccount(owner, Removals.AccountWrite.RECORD)) {
             throw new SecurityException("denied");
         }
+        owners.keepWorkspaceJob(workspaceId);
         return switch (Operation.valueOf(op.toUpperCase(Locale.ROOT))) {
             case INBOX -> inbox(workspaceId, own(session, request, "session"));
             case READ -> read(workspaceId, own(session, request, "session"), request);
@@ -125,6 +128,7 @@ class Together implements TogetherCalls {
                 kept.add(subject);
             }
         }
+        owners.keepWorkspaceJob(workspaceId);
         appearances.add(workspaceId, session, kept.toArray(String[]::new));
     }
 

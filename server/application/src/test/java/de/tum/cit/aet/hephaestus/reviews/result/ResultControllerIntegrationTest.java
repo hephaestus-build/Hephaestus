@@ -53,9 +53,6 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ResultFeedback resultFeedback;
 
-    @Autowired
-    ResultRepository results;
-
     Scenario scenario;
 
     long scenarioAccountId;

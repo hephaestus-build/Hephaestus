@@ -455,6 +455,72 @@ class AgentPersonDataCatalogDatabaseTest {
                 .isEqualByComparingTo("0.25");
     }
 
+    /** A review of the current engine has no job: its calls name the run as their source and the review itself. */
+    @Test
+    void shouldSelectAndDetachTheCallsOfAReviewWithoutAJobAndSettleTheOpenOne() throws Exception {
+        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        var jdbc = new NamedParameterJdbcTemplate(
+                new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
+        var plain = jdbc.getJdbcTemplate();
+        var review = UUID.fromString("00000000-0000-0000-0000-000000992113");
+        var otherReview = UUID.fromString("00000000-0000-0000-0000-000000992112");
+        plain.update("UPDATE review SET requested_by_id=992106 WHERE id=?", review);
+        // One connection: the replica role skips the triggers that tie a job to its run.
+        plain.execute("SET session_replication_role=replica; DELETE FROM review_job WHERE review_id='" + review
+                + "'; RESET session_replication_role");
+        UUID run = UUID.randomUUID();
+        UUID ended = UUID.randomUUID();
+        UUID open = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        plain.update("""
+            INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,source_attempt,review_id,
+                model_kind,runtime_call,call_state,pricing_state,cost_usd,cost_bound_usd,occurred_at,started_at)
+            VALUES (?,992101,'RUNTIME_REVIEW','REVIEW_JOB',?,1,?,'CHAT','first','ENDED','PRICED',0.10,0.30,now(),now()),
+                   (?,992101,'RUNTIME_REVIEW','REVIEW_JOB',?,1,?,'CHAT','second','OPEN','PRICED',0,0.25,now(),now()),
+                   (?,992101,'RUNTIME_REVIEW','REVIEW_JOB',?,1,?,'CHAT','first','OPEN','PRICED',0,0.25,now(),now())
+            """, ended, run, review, open, run, review, other, UUID.randomUUID(), otherReview);
+        var person = new PersonScope(992106L, List.of(), List.of());
+        var ledger = catalog(jdbc, sources(jdbc)).contributors().stream()
+                .filter(store -> store.store().equals("llm_usage_event"))
+                .findFirst()
+                .orElseThrow();
+
+        var selection = ledger.select(person);
+        assertThat(selection.rows())
+                .contains(
+                        new PersonDataSelection.RowKey(Map.of("source_id", run.toString(), "workspace_id", "992101")));
+        assertThat(PersonDataBundles.records(ledger, selection, person)).anySatisfy(source -> {
+            assertThat(source.path("source_id").asString()).isEqualTo(run.toString());
+            assertThat(source.path("calls")
+                            .valueStream()
+                            .map(sent -> sent.path("id").asString()))
+                    .containsExactlyInAnyOrder(ended.toString(), open.toString());
+        });
+        ledger.erase(selection, person);
+
+        assertThat(plain.queryForObject(
+                        "SELECT count(*) FROM llm_usage_event WHERE source_id=? OR review_id=?",
+                        Long.class,
+                        run,
+                        review))
+                .isZero();
+        assertThat(plain.queryForMap("SELECT call_state,cost_usd FROM llm_usage_event WHERE id=?", ended))
+                .containsEntry("call_state", "ENDED")
+                .hasEntrySatisfying(
+                        "cost_usd", cost -> assertThat((BigDecimal) cost).isEqualByComparingTo("0.10"));
+        assertThat(plain.queryForMap(
+                        "SELECT call_state,pricing_state,cost_usd,cost_bound_usd FROM llm_usage_event WHERE id=?",
+                        open))
+                .containsEntry("call_state", "SETTLED")
+                .containsEntry("pricing_state", "UNPRICED")
+                .containsEntry("cost_usd", null)
+                .hasEntrySatisfying(
+                        "cost_bound_usd", cost -> assertThat((BigDecimal) cost).isEqualByComparingTo("0.25"));
+        assertThat(plain.queryForMap("SELECT call_state,review_id FROM llm_usage_event WHERE id=?", other))
+                .containsEntry("call_state", "OPEN")
+                .containsEntry("review_id", otherReview);
+    }
+
     private static AgentPersonDataCatalog catalog(NamedParameterJdbcTemplate jdbc, SourceItems sources) {
         var mapper = JsonMapper.builder().findAndAddModules().build();
         return new AgentPersonDataCatalog(

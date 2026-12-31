@@ -84,11 +84,11 @@ export const AboutWork = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /Save the last stop/u })).toHaveAttribute(
 			"href",
-			`/w/${WORKSPACE_SLUG}/work/items/18`,
+			`/w/${WORKSPACE_SLUG}/work/items/18?type=github.pull_request`,
 		);
 		await expect(canvas.getByRole("link", { name: "policy.ts:42" })).toHaveAttribute(
 			"href",
-			`/w/${WORKSPACE_SLUG}/work/items/18#file:src/retry/policy.ts:NEW:42`,
+			`/w/${WORKSPACE_SLUG}/work/items/18?type=github.pull_request#file:src/retry/policy.ts:NEW:42`,
 		);
 	},
 });

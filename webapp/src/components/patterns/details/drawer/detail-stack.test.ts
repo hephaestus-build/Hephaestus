@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
 	detailEntryState,
+	detailStackKey,
 	detailStackSchema,
 	openInStack,
 	parseDetailStack,
@@ -41,6 +42,26 @@ describe("detailStackSchema", () => {
 
 	it("reads an absent param as a closed stack", () => {
 		expect(parseDetailStack(parse(undefined), KINDS)).toStrictEqual([]);
+	});
+});
+
+describe("a tool's own word in the address", () => {
+	const kinds = ["structure", "person"] as const;
+
+	it("reads as a structure and writes the same address back", () => {
+		const address = ["gitlab.group:sub.group:7"];
+		const levels = parseDetailStack(address, kinds);
+		expect(detailStackSchema(kinds).parse({ detail: address }).detail).toStrictEqual(address);
+		expect(levels).toStrictEqual([{ kind: "structure", id: "gitlab.group.sub.group:7" }]);
+		expect(levels.map(detailStackKey)).toStrictEqual(address);
+	});
+
+	it.each(["structure:github.team.42", "github.team:"])("drops %j", (value) => {
+		expect(parseDetailStack([value], kinds)).toStrictEqual([]);
+	});
+
+	it("is dropped by a page without structures", () => {
+		expect(parse("github.team:42")).toStrictEqual([]);
 	});
 });
 

@@ -167,3 +167,20 @@ console.log("ok a work session that cannot write yet, and one that never ends it
 	assert.doesNotMatch(world.prompts[0]?.raw ?? "", /use brief or send/u);
 }
 console.log("ok a tool that Java does not have is not offered, and a refusal is an answer");
+{
+	await using world = new World(facts);
+	world.script = ({ results }) =>
+		results.length === 0
+			? { name: "take", arguments: { item: "nowhere", entries: ["p1|7|private"] } }
+			: { name: "reply", arguments: { text: "I cannot see it." } };
+	await world.open();
+	await accepted(world.say("7", "What about that one?"));
+	await world.settled("the answer about an item that is not there", world.mentor("7"));
+	assert.ok(world.calls.some(({ op }) => op === "spoken"));
+	world.script = () => ({ name: "reply", arguments: { text: "Yes." } });
+	await accepted(world.say("7", "And now?"));
+	await world.settled("the answer to the next question", world.mentor("7"));
+	const answers = await world.answers("7");
+	assert.equal(answers.at(-1), "Yes.");
+}
+console.log("ok a model that names an item that is not there");
