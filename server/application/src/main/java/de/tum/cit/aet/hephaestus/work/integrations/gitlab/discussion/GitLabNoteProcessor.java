@@ -233,7 +233,9 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
     private void link(Note note, String nativeId) {
         Discussion held = note.getDiscussion();
         if (held != null && nativeId.equals(held.getNativeId())) return;
-        Discussion named = discussions.find(note.getWork().getId(), nativeId).orElse(null);
+        Discussion named = discussions
+                .find(note.getProviderId(), note.getWork().getId(), nativeId)
+                .orElse(null);
         if (named == null) {
             named = held != null && held.getNativeId() == null ? held : Discussion.on(note.getWork());
             named.setNativeId(nativeId);

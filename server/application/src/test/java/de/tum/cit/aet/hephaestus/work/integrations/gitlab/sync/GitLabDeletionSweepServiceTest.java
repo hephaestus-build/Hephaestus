@@ -158,11 +158,9 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         lenient()
                 .when(noteReconciliation.reconcileRepository(anyLong(), any(), any(), any()))
                 .thenReturn(new GitLabNoteReconciliationService.Outcome(0, false, 0));
+        lenient().when(listedItems.applyToIssues(any(), any(), any())).thenAnswer(call -> applied(call.getArgument(1)));
         lenient()
-                .when(listedItems.applyToIssues(anyLong(), any(), any()))
-                .thenAnswer(call -> applied(call.getArgument(1)));
-        lenient()
-                .when(listedItems.applyToMergeRequests(anyLong(), any(), any()))
+                .when(listedItems.applyToMergeRequests(any(), any(), any()))
                 .thenAnswer(call -> applied(call.getArgument(1)));
         service = serviceWithDeadline(Duration.ofSeconds(60));
         // Default: the scope is connected to the repository's instance and may still write it.
@@ -338,26 +336,30 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     /** An issue and a merge request can have the same IID, so each kind has its own write. */
     private void verifyNothingTombstoned() {
         verifyNoIssueHidden();
-        verify(listedItems, never()).applyToMergeRequests(anyLong(), argThat(changes -> hides(changes)), any());
+        verify(listedItems, never()).applyToMergeRequests(any(), argThat(changes -> hides(changes)), any());
     }
 
     private void verifyNoIssueHidden() {
-        verify(listedItems, never()).applyToIssues(anyLong(), argThat(changes -> hides(changes)), any());
+        verify(listedItems, never()).applyToIssues(any(), argThat(changes -> hides(changes)), any());
     }
 
     private static boolean hides(ListedItemChanges changes) {
         return !changes.hide().isEmpty();
     }
 
+    private static Project sweptProject() {
+        return argThat(project -> REPO_ID.equals(project.getId()));
+    }
+
     private ListedItemChanges issueChanges() {
         ArgumentCaptor<ListedItemChanges> changes = ArgumentCaptor.captor();
-        verify(listedItems).applyToIssues(eq(REPO_ID), changes.capture(), any());
+        verify(listedItems).applyToIssues(sweptProject(), changes.capture(), any());
         return changes.getValue();
     }
 
     private ListedItemChanges mergeRequestChanges() {
         ArgumentCaptor<ListedItemChanges> changes = ArgumentCaptor.captor();
-        verify(listedItems).applyToMergeRequests(eq(REPO_ID), changes.capture(), any());
+        verify(listedItems).applyToMergeRequests(sweptProject(), changes.capture(), any());
         return changes.getValue();
     }
 
@@ -382,7 +384,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                     return applied(changes);
                 })
                 .when(listedItems)
-                .applyToIssues(anyLong(), any(), any());
+                .applyToIssues(any(), any(), any());
         Mono<ClientGraphQlResponse> first = Mono.just(issuePage(List.of(1), true, 2));
         var longest = new AtomicReference<>(Duration.ZERO);
         lenient()
@@ -463,7 +465,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
             service.sweepRepository(SCOPE_ID, repository(), handle);
 
-            verify(listedItems, never()).applyToIssues(anyLong(), any(), any());
+            verify(listedItems, never()).applyToIssues(any(), any(), any());
         }
     }
 
@@ -615,9 +617,10 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                     })
                     .thenReturn(mergeRequests);
 
-            service.sweepRepository(SCOPE_ID, repository(), handle);
+            Project project = repository();
+            service.sweepRepository(SCOPE_ID, project, handle);
 
-            verify(listedItems).applyToIssues(REPO_ID, new ListedItemChanges(List.of(2), List.of()), listedAt);
+            verify(listedItems).applyToIssues(project, new ListedItemChanges(List.of(2), List.of()), listedAt);
         }
 
         @Test

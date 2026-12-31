@@ -105,10 +105,14 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT m FROM MergeRequest m
-            WHERE m.project.id = :projectId AND m.iid = :iid AND m.nativeId = :nativeId AND m.deletedAt IS NOT NULL
+            WHERE m.project.id = :projectId AND m.iid = :iid AND m.providerId = :providerId
+                AND m.nativeId = :nativeId AND m.deletedAt IS NOT NULL
             """)
     Optional<MergeRequest> lockHidden(
-            @Param("projectId") long projectId, @Param("iid") int iid, @Param("nativeId") long nativeId);
+            @Param("projectId") long projectId,
+            @Param("iid") int iid,
+            @Param("providerId") long providerId,
+            @Param("nativeId") long nativeId);
 
     /** Two writers can both find an empty number. Only the insert that took it reports a creation. */
     @Modifying
@@ -167,13 +171,15 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT m FROM MergeRequest m
-            WHERE m.project.id = :projectId AND m.nativeId IN :nativeIds AND m.deletedAt <= :before
+            WHERE m.project.id = :projectId AND m.providerId = :providerId
+                AND m.nativeId IN :nativeIds AND m.deletedAt <= :before
                 AND NOT EXISTS (SELECT 1 FROM MergeRequest owner
                     WHERE owner.project.id = :projectId AND owner.iid = m.iid AND owner.deletedAt IS NULL)
             ORDER BY m.id
             """)
     List<MergeRequest> lockHiddenBefore(
             @Param("projectId") long projectId,
+            @Param("providerId") long providerId,
             @Param("nativeIds") Collection<Long> nativeIds,
             @Param("before") Instant before);
 

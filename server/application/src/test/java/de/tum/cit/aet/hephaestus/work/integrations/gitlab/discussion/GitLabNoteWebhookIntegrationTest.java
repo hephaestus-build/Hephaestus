@@ -206,7 +206,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
         if (on == On.CHANGES) read(noteId);
 
         assertThat(rows()).isZero();
-        assertThat(discussions.find(change.getId(), "gid://gitlab/Discussion/" + discussionId))
+        assertThat(discussions.find(providerId, change.getId(), "gid://gitlab/Discussion/" + discussionId))
                 .isEmpty();
     }
 
