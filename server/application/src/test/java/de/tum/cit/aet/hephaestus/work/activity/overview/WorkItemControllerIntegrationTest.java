@@ -780,6 +780,52 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
+    void shouldOpenAMergeRequestOnlyInItsWorkspaceAndOnlyForAReaderOfItsProject() {
+        provider = ensureGitLabProvider();
+        User reader =
+                userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-opener", provider));
+        Workspace workspace = createWorkspace("open-one", "Open one", "open-one", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        Workspace other = createWorkspace("open-one-b", "Open one B", "open-one-b", AccountType.ORG, reader);
+        connectActivitySource(other, provider);
+        Place open = repository();
+        Place closed = repository();
+        for (Place project : List.of(open, closed)) {
+            connect(workspace, project);
+            access(project, "PRIVATE", "PRIVATE", "PRIVATE");
+        }
+        listed(workspace, open, reader);
+        listed(workspace, closed);
+        String shown = pull(workspace, open, reader, 9, "Restore the route");
+        String hidden = pull(workspace, closed, reader, 10, "Rotate the key");
+        User peer = userRepository.save(
+                TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-answering", provider));
+        jdbc.update(
+                "INSERT INTO gitlab.approval(merge_request_id,user_id,approved_at) SELECT source_id,?,? FROM item WHERE id=?",
+                peer.getId(),
+                time("2026-12-23T09:00:00Z"),
+                Long.parseLong(shown));
+        note(shown, peer, "2026-12-24T09:00:00Z");
+        long account = signedIn(reader);
+
+        var detail = as(workspace, account, "/items/" + shown);
+        assertThat(asMap(detail.get("item"))).containsEntry("id", shown);
+        assertThat(detail.get("gitlab")).isNotNull();
+        assertThat(detail.get("github")).isNull();
+        // The reader is a member there too, so each 404 below is about the item.
+        assertThat(asList(as(other, account, "/items?tool=gitlab").get("content")))
+                .isEmpty();
+        for (var refused : List.of(Map.entry(workspace, hidden), Map.entry(other, shown), Map.entry(other, hidden))) {
+            http.get()
+                    .uri(WORK + "/items/" + refused.getValue(), refused.getKey().getWorkspaceSlug())
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                    .exchange()
+                    .expectStatus()
+                    .isNotFound();
+        }
+    }
+
+    @Test
     void shouldReadStoredWorkThroughAllItsPagesInBothOrders() {
         provider = ensureGitHubProvider();
         User reader = persistUser("testuser");
