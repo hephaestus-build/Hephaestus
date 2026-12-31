@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkActivity.Latest;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemRowRepository.Filter;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO.WorkCountBeforeDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO.IncompleteToolDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO.WorkCountGroupDTO;
@@ -23,6 +21,8 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkDurationsDTO.Wor
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService;
+import de.tum.cit.aet.hephaestus.work.api.WorkCountDTO;
+import de.tum.cit.aet.hephaestus.work.api.WorkCountDTO.WorkCountBeforeDTO;
 import de.tum.cit.aet.hephaestus.work.people.PeopleService;
 import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;

@@ -5,7 +5,7 @@ import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows.Reply;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkHistory.Reply;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO.WorkAnchorDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO.WorkReplyDTO;
