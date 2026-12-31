@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -11,12 +12,11 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
@@ -53,7 +53,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
     RepositoryMonitors monitors;
 
     @Autowired
-    RepositoryToMonitorRepository monitorRows;
+    ConnectedRepositoryRepository monitorRows;
 
     @Autowired
     IdentityProviderRepository providers;
@@ -149,11 +149,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
     void shouldRenameOnlyAMonitorOfTheNamedWorkspace() {
         var own = connectedWorkspace();
         var other = connectedWorkspace().getId();
-        var monitor = new RepositoryToMonitor();
-        monitor.setNameWithOwner("acme/" + own.getId());
-        monitor.setNativeId(own.getId() + 900_000L);
-        monitor.setWorkspaceId(own.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(own.getId()));
+        var monitor = connectedRepository(own, "acme/" + own.getId(), own.getId() + 900_000L);
         long monitorId = monitorRows.save(monitor).getId();
         var transaction = new TransactionTemplate(transactions);
 

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -38,6 +39,8 @@ public class GitLabTokenValidationService {
     static final String NEXT_PAGE_HEADER = "X-Next-Page";
     private static final String AUTH_LOST =
             "GitLab does not accept this token. Check that you copied all of it and that it has not expired, then try again.";
+    private static final String CONNECTION_REFUSED =
+            "GitLab does not accept the token of this connection anymore. Connect GitLab with a new token.";
     static final String FORBIDDEN =
             "This token does not have enough rights in GitLab. Create a token with the api scope, then try again.";
     private static final String TOKEN_UNCHECKED = "GitLab did not answer the token check. Try again in a moment.";
@@ -81,7 +84,7 @@ public class GitLabTokenValidationService {
                     .getBody();
             readOnly = GitLabTokenCheck.lacksTheWriteScope(access);
         } catch (RuntimeException e) {
-            throw refusal(e, TOKEN_UNCHECKED, null);
+            throw refusal(e, TOKEN_UNCHECKED, null, AUTH_LOST);
         }
         if (user == null || user.id() == null || user.username() == null) {
             throw unavailable(TOKEN_UNCHECKED, null);
@@ -97,7 +100,8 @@ public class GitLabTokenValidationService {
      */
     public CursorPageDTO<GitLabGroupDTO> listAccessibleGroups(
             String token, @Nullable String serverUrl, @Nullable String cursor, @Nullable String search) {
-        CursorPageDTO<GitLabGroupListItem> page = read(GROUPS, servers.require(serverUrl), token, cursor, search);
+        CursorPageDTO<GitLabGroupListItem> page =
+                read(GROUPS, gitlab.ofToken(servers.require(serverUrl), token), AUTH_LOST, cursor, search);
         List<GitLabGroupDTO> groups = new ArrayList<>();
         for (GitLabGroupListItem item : page.content()) {
             Long id = item.id();
@@ -133,14 +137,32 @@ public class GitLabTokenValidationService {
         if (groupFullPath == null || groupFullPath.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a group to list its projects.");
         }
-        String group = groupFullPath.trim();
+        return listGroupProjects(gitlab.ofToken(resolvedUrl, token), groupFullPath.trim(), AUTH_LOST, cursor, search);
+    }
+
+    /**
+     * The same page through a stored connection.
+     *
+     * @throws ErrorResponseException as {@link #read} says
+     */
+    public CursorPageDTO<GitLabProjectDTO> listGroupProjects(
+            GitLabCalls.Access connection, String groupFullPath, @Nullable String cursor, @Nullable String search) {
+        return listGroupProjects(connection, groupFullPath, CONNECTION_REFUSED, cursor, search);
+    }
+
+    private CursorPageDTO<GitLabProjectDTO> listGroupProjects(
+            GitLabCalls.Access access,
+            String group,
+            String authLost,
+            @Nullable String cursor,
+            @Nullable String search) {
         var listing = new Listing<GitLabProjectItem>(
                 GROUP_PROJECTS_PATH,
                 List.of(group),
                 new ParameterizedTypeReference<>() {},
                 PROJECTS_UNAVAILABLE,
                 "Group " + group + " was not found, or this token cannot read it.");
-        CursorPageDTO<GitLabProjectItem> page = read(listing, resolvedUrl, token, cursor, search);
+        CursorPageDTO<GitLabProjectItem> page = read(listing, access, authLost, cursor, search);
         List<GitLabProjectDTO> projects = new ArrayList<>();
         for (GitLabProjectItem item : page.content()) {
             Long id = item.id();
@@ -163,7 +185,11 @@ public class GitLabTokenValidationService {
      *     pages follow, else as {@link #refusal} says
      */
     private <T> CursorPageDTO<T> read(
-            Listing<T> listing, String serverUrl, String token, @Nullable String cursor, @Nullable String search) {
+            Listing<T> listing,
+            GitLabCalls.Access access,
+            String authLost,
+            @Nullable String cursor,
+            @Nullable String search) {
         int page = pageOf(cursor);
         List<Object> variables = new ArrayList<>(listing.variables());
         variables.add(page);
@@ -175,16 +201,16 @@ public class GitLabTokenValidationService {
 
         ResponseEntity<List<T>> response;
         try {
-            response = gitlab.ofToken(serverUrl, token).read(REQUEST_TIMEOUT, listing.page(), uri, variables.toArray());
+            response = access.read(REQUEST_TIMEOUT, listing.page(), uri, variables.toArray());
         } catch (RuntimeException e) {
-            throw refusal(e, listing.unavailable(), listing.notFound());
+            throw refusal(e, listing.unavailable(), listing.notFound(), authLost);
         }
 
         @Nullable List<T> items = response.getBody();
         // Only GitLab's next-page header proves whether the listing ends here.
         @Nullable String next = response.getHeaders().getFirst(NEXT_PAGE_HEADER);
         if (items == null || next == null) {
-            log.warn("GitLab returned an incomplete page: serverUrl={}, path={}", serverUrl, listing.path());
+            log.warn("GitLab returned an incomplete page: serverUrl={}, path={}", access.serverUrl(), listing.path());
             throw unavailable(listing.unavailable(), null);
         }
         if (next.isBlank()) return new CursorPageDTO<>(items, null);
@@ -227,14 +253,15 @@ public class GitLabTokenValidationService {
      *
      * @param unavailable the sentence for a request without a usable answer
      * @param notFound the sentence for a resource that GitLab does not find, or null if the request names none
+     * @param authLost the sentence for a token that GitLab does not accept
      */
     private static ErrorResponseException refusal(
-            RuntimeException failure, String unavailable, @Nullable String notFound) {
+            RuntimeException failure, String unavailable, @Nullable String notFound, String authLost) {
         Instant now = Instant.now();
         ProviderReply reply = GitLabTokenCheck.replyTo(failure);
         return switch (reply) {
             case ProviderReply.AuthLost _ ->
-                new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, AUTH_LOST, failure);
+                new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, authLost, failure);
             case ProviderReply.Forbidden _ ->
                 new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, FORBIDDEN, failure);
             case ProviderReply.NotFound _
@@ -260,7 +287,7 @@ public class GitLabTokenValidationService {
     }
 
     /** Whether {@code path} lies strictly below {@code group}. GitLab paths compare case-insensitively. */
-    static boolean isInside(String group, String path) {
+    public static boolean isInside(String group, String path) {
         return path.toLowerCase(Locale.ROOT).startsWith(group.toLowerCase(Locale.ROOT) + "/");
     }
 

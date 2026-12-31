@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -13,19 +14,19 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission.ConnectionRead;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 
@@ -48,10 +49,10 @@ class GitLabProjectAdmissionTest extends BaseUnitTest {
     private ActiveGitLabStops stops;
 
     @Mock
-    private RepositoryRepository repositories;
+    private ProjectRepository projects;
 
     @Mock
-    private RepositoryMonitorSources monitors;
+    private ConnectedProjectRepository connected;
 
     @Mock
     private ConnectionLocks locks;
@@ -62,20 +63,36 @@ class GitLabProjectAdmissionTest extends BaseUnitTest {
     @Spy
     private PassThroughTransactionTemplate transactions = new PassThroughTransactionTemplate();
 
-    @InjectMocks
     private GitLabProjectAdmission admission;
+
+    @BeforeEach
+    void setUp() {
+        admission = new GitLabProjectAdmission(
+                locks,
+                fence,
+                stops,
+                projects,
+                connected,
+                mock(),
+                transactions,
+                mock(),
+                mock(),
+                new GitLabConnectionReads(stops, connected));
+    }
 
     @Test
     void shouldKeepTheProjectGrantForEventsAndRepairInsideTheWrite() {
         var connection = START.connection();
         connected(connection.fencingToken());
         when(locks.share(WORKSPACE_ID, connection.fencingToken())).thenReturn(true);
-        var project = new Repository();
-        project.setNameWithOwner("acme/repo");
+        var project = new Project();
+        project.setId(START.repositoryId());
+        project.setPathWithNamespace("acme/repo");
         project.setNativeId(START.nativeId());
         project.setProviderId(connection.providerId());
-        when(repositories.findById(START.repositoryId())).thenReturn(Optional.of(project));
-        when(monitors.sourceRepositoryIds(START.monitorId())).thenReturn(List.of(START.repositoryId()));
+        when(projects.findById(START.repositoryId())).thenReturn(Optional.of(project));
+        when(connected.findIdCovering(WORKSPACE_ID, connection.connectionId(), START.repositoryId()))
+                .thenReturn(Optional.of(START.monitorId()));
 
         doAnswer(invocation -> {
                     var value = invocation.callRealMethod();

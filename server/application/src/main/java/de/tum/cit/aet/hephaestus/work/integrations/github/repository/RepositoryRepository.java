@@ -1,0 +1,228 @@
+package de.tum.cit.aet.hephaestus.work.integrations.github.repository;
+
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.workspace.MonitoredRepositoryScope;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Repository for Repository entities.
+ *
+ * <p>This repository contains only domain-agnostic queries for the work.scm domain.
+ * Scope-filtered queries (those that join with ConnectedRepository or other consuming module
+ * entities) belong in the consuming packages (activity, practices, etc.) to maintain
+ * clean architecture boundaries.
+ *
+ * <p>Workspace-agnostic by design: provider-domain lookups (by native ID, full name) run
+ * during sync flows that resolve the workspace later via {@code github.connected_repository}
+ * joins or {@code WorkspaceContext}. Direct entity load/save SQL is allowed by the
+ * PK-only DML carve-out in {@code WorkspaceStatementInspector}.
+ */
+@org.springframework.stereotype.Repository
+@WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
+public interface RepositoryRepository extends JpaRepository<Repository, Long> {
+    /** Every workspace's repositories. Only tests call it, to check what sync stored; production code reads by scope. */
+    @Override
+    @WorkspaceAgnostic("Reads every workspace's mirror rows; only tests call it, to check what sync stored")
+    long count();
+
+    /** Deletes every workspace's repositories. Only tests call it, to start from an empty mirror. */
+    @Override
+    @WorkspaceAgnostic("Deletes every workspace's mirror rows; only tests call it, to start from an empty mirror")
+    void deleteAll();
+
+    /**
+     * A live workspace root keeps its canonical source until the transaction ends. Shared claims coexist with
+     * other workspaces and ordinary mirror updates. They never wait behind deletion: a provider transaction can
+     * already hold a work row that deletion needs.
+     */
+    @Query(
+            value = "SELECT r.id FROM github.repository r WHERE r.id=:repositoryId FOR KEY SHARE NOWAIT",
+            nativeQuery = true)
+    @Transactional(propagation = Propagation.MANDATORY)
+    Optional<Long> acquireIndexClaim(@Param("repositoryId") long repositoryId);
+
+    /**
+     * Fences source deletion against new workspace roots. NOWAIT also avoids a cycle with a caller's removed item
+     * and an in-flight event that still sees the old monitor. A refused claim rolls the whole removal back.
+     */
+    @Query(
+            value = "SELECT r.id FROM github.repository r WHERE r.id=:repositoryId FOR UPDATE NOWAIT",
+            nativeQuery = true)
+    @Transactional(propagation = Propagation.MANDATORY)
+    Optional<Long> acquireDeletionClaim(@Param("repositoryId") long repositoryId);
+
+    /** A repository by its full name on any provider. Only tests call it; production code also names the provider. */
+    @WorkspaceAgnostic(
+            "Reads a shared mirror row by name on any provider; only tests call it, to check what sync stored")
+    Optional<Repository> findByNameWithOwner(String nameWithOwner);
+
+    @EntityGraph(attributePaths = {"organization"})
+    Optional<Repository> findByNativeIdAndProviderId(Long nativeId, Long providerId);
+
+    @EntityGraph(attributePaths = {"organization"})
+    Optional<Repository> findByNameWithOwnerAndProviderId(String nameWithOwner, Long providerId);
+
+    /**
+     * Finds a repository by ID with the organization eagerly fetched.
+     * Used in backfill operations where the repository is passed across transaction boundaries.
+     *
+     * @param id the repository ID
+     * @return the repository with organization loaded, or empty if not found
+     */
+    @Query("SELECT r FROM Repository r LEFT JOIN FETCH r.organization WHERE r.id = :id")
+    Optional<Repository> findByIdWithOrganization(@Param("id") Long id);
+
+    /**
+     * Finds all repositories on a provider with the given prefix (owner/).
+     * Used during installation operations for org login renames.
+     */
+    List<Repository> findByNameWithOwnerStartingWithIgnoreCaseAndProviderIdOrderByNativeIdAsc(
+            String prefix, Long providerId);
+
+    /**
+     * Updates the last sync timestamp for a repository.
+     * Used after successful issue sync to enable incremental sync on subsequent runs.
+     *
+     * @param id         the repository ID
+     * @param lastSyncAt the timestamp to set
+     */
+    @WorkspaceAgnostic("GitLab sync stamps the shared mirror row of a repository it has just synced")
+    @Transactional
+    @Modifying
+    @Query("UPDATE Repository r SET r.lastSyncAt = :lastSyncAt WHERE r.id = :id")
+    void updateLastSyncAt(@Param("id") Long id, @Param("lastSyncAt") Instant lastSyncAt);
+
+    /** The repository path also names the owner before sync links the organization row. */
+    @Query(value = """
+        SELECT r.native_id FROM github.repository r
+        LEFT JOIN github.organization org ON org.id = r.organization_id AND org.provider_id = r.provider_id
+        WHERE r.provider_id = :providerId
+          AND LOWER(:login) IN (LOWER(org.login), LOWER(split_part(r.name_with_owner, '/', 1)))
+        ORDER BY r.native_id
+        """, nativeQuery = true)
+    List<Long> findNativeIdsByOrganizationLogin(@Param("login") String login, @Param("providerId") Long providerId);
+
+    @Query("""
+        SELECT r FROM Repository r JOIN ConnectedRepository m ON m.nameWithOwner = r.nameWithOwner
+        WHERE m.workspaceId = :workspaceId AND m.connectionId = :connectionId
+            AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
+        ORDER BY r.nameWithOwner
+        """)
+    List<Repository> findMonitoredOnConnection(long workspaceId, long connectionId);
+
+    /** When the oldest issue or pull request that Hephaestus stores was created, for each repository that has one. */
+    @NativeQuery("""
+        SELECT r.id AS "repositoryId", MIN(work.created_at) AS "since"
+        FROM github.connected_repository m
+        JOIN github.repository r ON r.provider_id = m.provider_id AND r.native_id = m.native_id
+        JOIN LATERAL (
+            SELECT i.created_at FROM github.issue i WHERE i.repository_id = r.id AND i.deleted_at IS NULL
+            UNION ALL
+            SELECT p.created_at FROM github.pull_request p WHERE p.repository_id = r.id AND p.deleted_at IS NULL
+        ) work ON work.created_at IS NOT NULL
+        WHERE m.workspace_id = :workspaceId AND m.connection_id = :connectionId
+            AND monitor_covers_repository(m.workspace_id, m.connection_id, m.native_id, m.provider_id, r.native_id, r.provider_id)
+        GROUP BY r.id
+        """)
+    List<OldestWork> findOldestWorkOnConnection(
+            @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
+
+    interface OldestWork {
+        long getRepositoryId();
+
+        Instant getSince();
+    }
+
+    interface MonitoredRepositoryRow {
+        long getMonitorId();
+
+        long getConnectionId();
+
+        long getId();
+
+        long getNativeId();
+
+        long getProviderId();
+
+        String getNameWithOwner();
+
+        @Nullable
+        String getDefaultBranch();
+
+        /** As {@link Repository#isPublicOnProvider}. */
+        boolean getPublicOnProvider();
+
+        /** As {@link Repository#isPrivateOnProvider}. */
+        boolean getPrivateOnProvider();
+
+        @Nullable
+        Instant getReadersListedAt();
+    }
+
+    /** The monitored repositories and the facts needed to check who may read and check out each one. */
+    @Query("""
+        SELECT m.id AS monitorId, m.connectionId AS connectionId, r.id AS id, r.nativeId AS nativeId, r.providerId AS providerId,
+            r.nameWithOwner AS nameWithOwner, r.defaultBranch AS defaultBranch,
+            CASE WHEN r.visibility = de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository.Visibility.PUBLIC
+                AND r.isPrivate = false THEN true ELSE false END AS publicOnProvider,
+            CASE WHEN r.visibility = de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository.Visibility.PRIVATE
+                THEN true ELSE false END AS privateOnProvider,
+            r.readersListedAt AS readersListedAt
+        FROM Repository r JOIN ConnectedRepository m ON m.nameWithOwner = r.nameWithOwner
+            AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
+        WHERE m.workspaceId = :workspaceId
+        """)
+    List<MonitoredRepositoryRow> findMonitoredRepositories(@Param("workspaceId") long workspaceId);
+
+    @Query("""
+        SELECT (COUNT(m) > 0) FROM Repository r JOIN ConnectedRepository m ON m.nameWithOwner=r.nameWithOwner
+        WHERE r.id=:repositoryId AND m.workspaceId=:workspaceId AND m.connectionId=:connectionId
+            AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
+        """)
+    boolean monitors(long workspaceId, long connectionId, long repositoryId);
+
+    /** Requires the workspace monitor's exact path, native identity and configured SCM provider. */
+    @Query("""
+        SELECT (COUNT(r) > 0) FROM Repository r
+        WHERE r.id = :repositoryId AND EXISTS (
+            SELECT 1 FROM ConnectedRepository m
+            WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
+                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
+        )
+        """)
+    boolean isMonitored(@Param("workspaceId") long workspaceId, @Param("repositoryId") long repositoryId);
+
+    /** The sources this workspace holds as active repository items, including stopped GitLab projects. */
+    @Query(value = """
+        SELECT i.source_id FROM item i WHERE i.workspace_id=:workspaceId AND i.kind='scm.repository'
+          AND i.parent_id IS NULL AND i.source_id IS NOT NULL AND i.removed_at IS NULL ORDER BY i.source_id
+        """, nativeQuery = true)
+    List<Long> findIndexedRepositoryIds(@Param("workspaceId") long workspaceId);
+
+    /**
+     * Whether the workspace connects the repository through this connection.
+     *
+     * @param available whether the repository must also be available now, with a current proof of its readers
+     */
+    @NativeQuery("""
+        SELECT EXISTS (
+            SELECT FROM github.repository r JOIN github.connected_repository rtm ON rtm.name_with_owner = r.name_with_owner
+            WHERE r.id = :repositoryId AND rtm.workspace_id = :workspaceId AND rtm.connection_id = :connectionId
+              AND (NOT :available OR (rtm.unavailable_since IS NULL AND EXISTS (
+                  SELECT FROM github.repository_proof proof
+                  WHERE proof.monitor_id = rtm.id AND proof.workspace_id = rtm.workspace_id AND proof.is_current)))
+              AND
+        """ + MonitoredRepositoryScope.NATIVE_RTM_R + ")")
+    boolean isConnected(long workspaceId, long connectionId, long repositoryId, boolean available);
+}

@@ -36,7 +36,7 @@ class FeedbackPublicHistoryTest {
             practices,
             mock(FeedbackCopyRepository.class),
             mock(ProblemIdentityQuery.class),
-            mock(MirroredThreadStateQuery.class),
+            List.of(mock(MirroredThreadStateQuery.class)),
             mock(FeedbackCopiedIdentities.class));
 
     @Test

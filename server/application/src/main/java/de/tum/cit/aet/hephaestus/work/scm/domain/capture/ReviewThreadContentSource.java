@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureContext.OUTPUT_PREFIX;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
@@ -13,13 +12,10 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.ErasedGitLabReviews;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredThread;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
@@ -38,7 +34,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -70,24 +65,13 @@ public class ReviewThreadContentSource {
 
     private final ObjectMapper objectMapper;
     private final DeliveredPullRequestCommentLookup deliveredComments;
-    private final PullRequestRepository pullRequestRepository;
-    private final PullRequestReviewThreadRepository threadRepository;
-    private final PullRequestReviewRepository reviewRepository;
-    private final ErasedGitLabReviews erasedReviews;
+    private final StoredWorkReader stored;
 
     public ReviewThreadContentSource(
-            ObjectMapper objectMapper,
-            PullRequestRepository pullRequestRepository,
-            PullRequestReviewThreadRepository threadRepository,
-            PullRequestReviewRepository reviewRepository,
-            DeliveredPullRequestCommentLookup deliveredComments,
-            ErasedGitLabReviews erasedReviews) {
+            ObjectMapper objectMapper, StoredWorkReader stored, DeliveredPullRequestCommentLookup deliveredComments) {
         this.objectMapper = objectMapper;
+        this.stored = stored;
         this.deliveredComments = deliveredComments;
-        this.pullRequestRepository = pullRequestRepository;
-        this.threadRepository = threadRepository;
-        this.reviewRepository = reviewRepository;
-        this.erasedReviews = erasedReviews;
     }
 
     /**
@@ -97,27 +81,16 @@ public class ReviewThreadContentSource {
      */
     private ObjectNode collect(
             ScmCaptureContext request,
-            long pullRequestId,
+            long changeId,
             ScmCapturedWork metadata,
             @Nullable ObjectNode occasionDecision,
             List<String> missing) {
         long workspaceId = request.workspaceId();
-        var kind = Objects.requireNonNull(request.pinned().integration()).kind();
         try {
-            var posted = deliveredComments.findForPullRequest(workspaceId, pullRequestId, ScmItemEvents.PULL_REQUEST);
-            List<Long> threadIds =
-                    new ArrayList<>(threadRepository.findRecentIdsByPullRequestId(pullRequestId, Pageable.unpaged()));
-            List<PullRequestReviewThread> threads =
-                    threadIds.isEmpty() ? List.of() : threadRepository.findAllByIdWithResolvedBy(threadIds);
-            // An erased reviewer's GitLab review is no one's decision, so it is no decision here (#6209).
-            List<PullRequestReview> reviews =
-                    new ArrayList<>(erasedReviews.without(reviewRepository.findRecentByPullRequestIdWithAuthor(
-                            pullRequestId,
-                            IntegrationKind.GITLAB.equals(kind),
-                            Set.of(PullRequestReview.State.PENDING, PullRequestReview.State.UNKNOWN),
-                            Pageable.unpaged())));
-            reviews.sort(Comparator.comparing(
-                    PullRequestReview::getSubmittedAt, Comparator.nullsLast(Comparator.naturalOrder())));
+            var posted = deliveredComments.findForPullRequest(workspaceId, changeId, ScmItemEvents.PULL_REQUEST);
+            List<StoredReview> reviews = new ArrayList<>(stored.reviewsOf(changeId));
+            reviews.sort(
+                    Comparator.comparing(StoredReview::submittedAt, Comparator.nullsLast(Comparator.naturalOrder())));
 
             ObjectNode root = objectMapper.createObjectNode();
             if (occasionDecision != null) {
@@ -130,11 +103,10 @@ public class ReviewThreadContentSource {
             } else if (metadata.reviewSourceId() != null) {
                 Long reviewId = metadata.reviewSourceId();
                 Long aboutUserId = metadata.reviewerUserId();
-                for (PullRequestReview review : reviews) {
-                    User author = review.getAuthor();
-                    if (reviewId != null
-                            && aboutUserId != null
-                            && reviewId.equals(review.getId())
+                for (StoredReview review : reviews) {
+                    User author = review.author();
+                    if (aboutUserId != null
+                            && reviewId.equals(review.id())
                             && author != null
                             && aboutUserId.equals(author.getId())) {
                         ObjectNode recipient = root.putObject("reviewRecipient");
@@ -146,14 +118,12 @@ public class ReviewThreadContentSource {
             }
 
             ArrayNode threadArray = objectMapper.createArrayNode();
-            for (PullRequestReviewThread t : threads) {
-                if (t == null
-                        || isHephaestusThread(t, posted.inlineFeedback())
-                        || t.getComments().stream()
-                                .filter(comment ->
-                                        IntegrationKind.GITLAB.equals(kind) || submitted(comment, pullRequestId))
-                                .allMatch(comment -> ReviewCommand.matches(comment.getBody())
-                                        || delivered(posted.inline(), comment.getNativeId()))) {
+            for (StoredThread t : stored.threads(changeId)) {
+                if (t.comments().stream()
+                                .anyMatch(comment -> posted.inlineFeedback().contains(comment.nativeId()))
+                        || t.comments().stream()
+                                .allMatch(comment -> ReviewCommand.matches(comment.body())
+                                        || posted.inline().contains(comment.nativeId()))) {
                     continue;
                 }
                 threadArray.add(toThread(t));
@@ -163,21 +133,18 @@ public class ReviewThreadContentSource {
             ArrayNode decisionArray = objectMapper.createArrayNode();
             boolean occasionStaged = occasionDecision == null;
             if (occasionDecision != null) flagMarker(occasionDecision);
-            for (PullRequestReview review : reviews) {
-                if (review == null || review.getState() == null) {
-                    continue;
-                }
-                if (occasionDecision != null && Objects.equals(review.getId(), metadata.reviewSourceId())) {
-                    if (decides(occasionDecision) && !delivered(posted.reviews(), review.getNativeId()))
+            for (StoredReview review : reviews) {
+                if (occasionDecision != null && Objects.equals(review.id(), metadata.reviewSourceId())) {
+                    if (decides(occasionDecision) && !posted.reviews().contains(review.nativeId()))
                         decisionArray.add(occasionDecision);
                     occasionStaged = true;
                     continue;
                 }
-                if (decides(review.getState(), review.getBody())
-                        && !delivered(posted.reviews(), review.getNativeId())) {
-                    CapturedReferences.include(Kind.REVIEW_DECISION, review.getNativeId());
+                if (decides(review.decision(), review.body())
+                        && !posted.reviews().contains(review.nativeId())) {
+                    CapturedReferences.include(Kind.REVIEW_DECISION, review.nativeId());
                     ObjectNode decision = decision(review);
-                    if (request.leftOut(review.getAuthor())) {
+                    if (request.leftOut(review.author())) {
                         leaveOutWords(decision);
                         if (!missing.contains(LeftOutWords.LIMITATION)) missing.add(LeftOutWords.LIMITATION);
                     }
@@ -189,23 +156,13 @@ public class ReviewThreadContentSource {
                     && decides(occasionDecision)
                     && !posted.reviews()
                             .contains(occasionDecision.path("nativeId").asLong())) decisionArray.add(occasionDecision);
-            // GitLab withdraws an approval in place. Its submission time dates the approval, and
-            // the sync time cannot date the withdrawal. A GitHub dismissal can also hide a request.
-            if (IntegrationKind.GITLAB.equals(kind)) {
-                for (var row : decisionArray) {
-                    if (row instanceof ObjectNode decision
-                            && "DISMISSED".equals(decision.path("state").asString())) {
-                        decision.put("state", "APPROVED").put("dismissed", true);
-                    }
-                }
-            }
             root.set("reviewDecisions", decisionArray);
             // A withdrawn or replaced decision may be gone, so this list is no event history.
             root.put("decisionHistoryComplete", false);
 
             log.debug(
                     "ReviewThreads: prId={} threads={} decisions={}",
-                    pullRequestId,
+                    changeId,
                     threadArray.size(),
                     decisionArray.size());
             return root;
@@ -219,22 +176,22 @@ public class ReviewThreadContentSource {
             return CaptureContribution.empty();
         }
         var metadata = request.work();
-        long pullRequestId = metadata.sourceId();
-        var pullRequest = pullRequestRepository.findById(pullRequestId).orElse(null);
-        if (pullRequest == null || pullRequest.getDeletedAt() != null) {
+        long changeId = metadata.sourceId();
+        var change = stored.change(changeId).orElse(null);
+        if (change == null || change.work().deletedAt() != null) {
             return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.NOT_FOUND);
         }
         var occasion = request.occasion();
-        var limitation = request.discussionLimitation(pullRequest);
+        var limitation =
+                stored.discussion(changeId).map(StoredDiscussion::limitation).orElse(null);
         List<String> missing = new ArrayList<>();
         if (limitation != null) missing.add(limitation);
-        ObjectNode root =
-                collect(request, pullRequestId, metadata, occasion == null ? null : occasion.decision(), missing);
+        ObjectNode root = collect(request, changeId, metadata, occasion == null ? null : occasion.decision(), missing);
         if (occasion != null) {
             JsonNode decision = occasion.record().get("review_decision");
             if (decision != null) root.set("review_decision", decision);
-        } else if (pullRequest.getReviewDecision() != null) {
-            root.put("review_decision", pullRequest.getReviewDecision().name());
+        } else if (change.reviewDecision() != null) {
+            root.put("review_decision", change.reviewDecision());
         }
         root.put("truncated", limitation != null);
         boolean empty = root.path("threads").isEmpty()
@@ -260,50 +217,17 @@ public class ReviewThreadContentSource {
                 ScmCitableTexts.files(files, this::sourceKindFor, objectMapper));
     }
 
-    private static boolean delivered(Set<Long> posted, @Nullable Long nativeId) {
-        return nativeId != null && posted.contains(nativeId);
-    }
-
-    private static boolean submitted(PullRequestReviewComment comment, long pullRequestId) {
-        var review = comment.getReview();
-        if (review == null || !Objects.equals(review.getProviderId(), comment.getProviderId())) return false;
-        var pull = review.getPullRequest();
-        return pull != null
-                && Objects.equals(pull.getId(), pullRequestId)
-                && review.getState() != null
-                && review.getState() != PullRequestReview.State.PENDING
-                && review.getState() != PullRequestReview.State.UNKNOWN;
-    }
-
-    private static boolean isHephaestusThread(PullRequestReviewThread thread, Set<Long> posted) {
-        return thread.getComments().stream().anyMatch(comment -> delivered(posted, comment.getNativeId()));
-    }
-
-    private ObjectNode toThread(PullRequestReviewThread t) {
+    private ObjectNode toThread(StoredThread t) {
         ObjectNode node = objectMapper.createObjectNode();
-        if (t.getId() != null) {
-            node.put("id", t.getId());
-        }
-        if (t.getPath() != null) {
-            node.put("path", t.getPath());
-        }
-        if (t.getLine() != null) {
-            node.put("line", t.getLine());
-        }
-        node.put("state", t.getState() == null ? "UNRESOLVED" : t.getState().name());
-        String resolver = login(t.getResolvedBy());
-        if (resolver != null) {
-            node.put("resolvedBy", resolver);
-        }
-        if (t.getResolvedAt() != null) {
-            node.put("resolvedAt", t.getResolvedAt().toString());
-        }
-        if (t.getOutdated() != null) {
-            node.put("outdated", t.getOutdated());
-        }
-        if (t.getCreatedAt() != null) {
-            node.put("createdAt", t.getCreatedAt().toString());
-        }
+        node.put("id", t.id());
+        if (t.path() != null) node.put("path", t.path());
+        if (t.line() != null) node.put("line", t.line());
+        node.put("state", t.resolved() ? "RESOLVED" : "UNRESOLVED");
+        String resolver = t.resolvedBy();
+        if (resolver != null && !resolver.isBlank()) node.put("resolvedBy", resolver);
+        if (t.resolvedAt() != null) node.put("resolvedAt", t.resolvedAt().toString());
+        if (t.outdated() != null) node.put("outdated", t.outdated());
+        if (t.createdAt() != null) node.put("createdAt", t.createdAt().toString());
         return node;
     }
 
@@ -311,60 +235,60 @@ public class ReviewThreadContentSource {
      * A submitted review's decision as {@link #decision} reads it in the transaction that records the review's
      * occasion. {@code observedAt} is when Hephaestus stored it, not a provider time.
      */
-    public static ObjectNode occasionDecision(PullRequestReview review, Instant observedAt) {
+    public static ObjectNode occasionDecision(StoredReview review, Instant observedAt) {
         ObjectNode node = decision(review);
         node.put("observedAt", observedAt.toString());
         return node;
     }
 
     private static boolean decides(ObjectNode decision) {
-        PullRequestReview.State state;
+        StoredReview.State state;
         try {
-            state = PullRequestReview.State.valueOf(decision.path("state").asString(""));
+            state = StoredReview.State.valueOf(decision.path("state").asString(""));
         } catch (IllegalArgumentException unknown) {
             return false;
         }
         return decides(state, decision.path("body").asString(""));
     }
 
-    private static boolean decides(PullRequestReview.State state, @Nullable String body) {
-        if (state == PullRequestReview.State.PENDING || state == PullRequestReview.State.UNKNOWN) return false;
+    private static boolean decides(StoredReview.State state, @Nullable String body) {
+        if (state == StoredReview.State.PENDING || state == StoredReview.State.UNKNOWN) return false;
         // A COMMENTED review with no body is the container of inline comments — GitHub's
         // batch, or the row GitLab's sync makes per discussion and author — and its
         // substance is already in comments.json. Listing it here would be a decision that
         // decided nothing.
-        return state != PullRequestReview.State.COMMENTED || !isBlank(body);
+        return state != StoredReview.State.COMMENTED || !isBlank(body);
     }
 
-    private static ObjectNode decision(PullRequestReview review) {
+    private static ObjectNode decision(StoredReview review) {
         ObjectNode node = JsonNodeFactory.instance.objectNode();
-        node.put("nativeId", review.getNativeId());
-        node.put("state", review.getState().name());
-        if (review.isDismissed()) {
+        node.put("nativeId", review.nativeId());
+        node.put("state", review.decision().name());
+        if (review.dismissed()) {
             node.put("dismissed", true);
         }
-        String author = login(review.getAuthor());
+        String author = login(review.author());
         if (author != null) {
             node.put("author", author);
-            if (review.getAuthor() != null && review.getAuthor().getType() == User.Type.BOT) {
+            if (review.author() != null && review.author().getType() == User.Type.BOT) {
                 node.put("bot", true);
             }
         }
-        if (review.getAuthor() != null) {
-            node.put("authorId", review.getAuthor().getNativeId());
+        if (review.author() != null) {
+            node.put("authorId", review.author().getNativeId());
         }
-        if (review.getCommitId() != null) {
-            node.put("commitId", review.getCommitId());
+        if (review.commit() != null) {
+            node.put("commitId", review.commit());
         }
-        if (review.getUpdatedAt() != null) {
-            node.put("updatedAt", review.getUpdatedAt().toString());
+        if (review.updatedAt() != null) {
+            node.put("updatedAt", review.updatedAt().toString());
         }
         // Keep raw dates so the review can order each reviewer's decisions.
-        if (review.getSubmittedAt() != null) {
-            node.put("submittedAt", review.getSubmittedAt().toString());
+        if (review.submittedAt() != null) {
+            node.put("submittedAt", review.submittedAt().toString());
         }
-        if (!isBlank(review.getBody())) {
-            node.put("body", review.getBody());
+        if (!isBlank(review.body())) {
+            node.put("body", review.body());
             flagMarker(node);
         }
         return node;

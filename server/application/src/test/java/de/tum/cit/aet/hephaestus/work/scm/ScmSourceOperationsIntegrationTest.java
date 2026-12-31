@@ -5,42 +5,38 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
-import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewComment;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewCommentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThread;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThreadRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -59,19 +55,10 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private RepositoryRepository repositories;
-
-    @Autowired
-    private RepositoryToMonitorRepository monitors;
-
-    @Autowired
     private PullRequestRepository pulls;
 
     @Autowired
-    private IssueRepository issues;
-
-    @Autowired
-    private ScmItemSourceQuery itemSources;
+    private MergeRequestRepository mergeRequests;
 
     @Autowired
     private SyncTargetProvider sync;
@@ -97,9 +84,6 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Autowired
     private PullRequestReviewCommentRepository comments;
 
-    @Autowired
-    private IssueCommentRepository generalComments;
-
     @ParameterizedTest
     @EnumSource(
             value = IdentityProviderType.class,
@@ -116,16 +100,21 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         connectActivitySource(workspace, provider);
         long space = workspace.getId();
         long connection = WorkspaceTestFixtures.sourceId(space);
-        var repository = repository(provider);
-        if (gitlab) WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, repository.getId());
-        var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, repository.getNameWithOwner(), repository.getNativeId()));
-        list(monitor, Set.of(author.getNativeId()));
-        long repo = Objects.requireNonNull(repository.getId());
+        var place = StoredWorkFixtures.place(jdbc, provider, "atlas/maps", 872003L, "PRIVATE");
+        if (gitlab) WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, place.id());
+        long connected = StoredWorkFixtures.connect(jdbc, space, connection, place);
+        list(space, connected, place, Set.of(author.getNativeId()));
+        long repo = place.id();
         var root = index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, repo, null), connection);
-        var pull = pull(author, repository, gitlab);
-        if (!gitlab) inline(pull, author);
-        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId()));
+        String description = "Save the route in the URL and restore it when the map opens.";
+        var change =
+                StoredWorkFixtures.work(jdbc, place, true, 42, "Keep the selected route after a reload", description);
+        StoredWorkFixtures.change(jdbc, change, Map.of("author_id", author.getId()));
+        if (!gitlab) {
+            var pull = checked(change.id(), "Route tests", "success", Instant.parse("2026-06-08T11:04:00Z"));
+            inline(pull, author);
+        }
+        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, change.id(), root.itemId()));
         String work = Long.toString(item.itemId());
         var allowed = new SourceOperations.Access(space, accountId(author), "review", "fixture", 1, "PERSONAL");
         var denied = new SourceOperations.Access(space, accountId(other), "review", "fixture", 1, "PERSONAL");
@@ -136,7 +125,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(snapshot.sections())
                 .flatExtracting(SourceOperations.Section::entries)
                 .extracting(SourceOperations.Entry::text)
-                .contains(Objects.requireNonNull(pull.getBody()));
+                .contains(description);
         var admin = new SourceOperations.Access(space, allowed.accountId(), "calibration", "case", 1, "OPERATIONAL");
         var saved = operations.captureCase(admin, work, revision).orElseThrow();
         var paths = snapshot.sections().stream()
@@ -153,27 +142,15 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isFalse();
 
         // A review takes minutes. People go on talking, a check finishes and the list of readers is confirmed again.
-        var later = pulls.findById(pull.getId()).orElseThrow();
         var finished = Instant.parse("2026-06-08T11:20:00Z");
-        later.observeHeadCheckRuns(new HeadCheckRuns(
-                Objects.requireNonNull(later.getHeadRefOid()),
-                List.of(new HeadCheckRuns.Run(
-                        "Map tests", null, "failure", true, null, finished.minusSeconds(90), finished)),
-                true,
-                finished,
-                null));
-        later.setUpdatedAt(finished);
-        later = pulls.saveAndFlush(later);
-        var reply = new IssueComment();
-        reply.setNativeId(872007L);
-        reply.setProviderId(later.getProviderId());
-        reply.setIssue(later);
-        reply.setAuthor(author);
-        reply.setBody("The reload test covers this.");
-        reply.setHtmlUrl(later.getHtmlUrl() + "#note_872007");
-        reply.setCreatedAt(finished);
-        generalComments.saveAndFlush(reply);
-        list(monitor, Set.of(author.getNativeId()));
+        if (gitlab) {
+            var later = mergeRequests.findById(change.id()).orElseThrow();
+            later.observeHeadPipeline(Objects.requireNonNull(later.getHeadSha()), "FAILED", finished);
+            mergeRequests.saveAndFlush(later);
+        } else checked(change.id(), "Map tests", "failure", finished);
+        StoredWorkFixtures.change(jdbc, change, Map.of("updated_at", Timestamp.from(finished)));
+        StoredWorkFixtures.message(jdbc, change, author.getId(), "The reload test covers this.", finished);
+        list(space, connected, place, Set.of(author.getNativeId()));
         assertThat(operations.permits(allowed, work, revision, snapshot.dependencies()))
                 .isTrue();
         assertThat(operations.permits(denied, work, revision, snapshot.dependencies()))
@@ -183,7 +160,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .extracting(SourceOperations.Entry::text)
                 .anyMatch(text -> text.contains("The reload test covers this."));
 
-        list(monitor, Set.of());
+        list(space, connected, place, Set.of());
         assertThat(operations.permits(allowed, work, revision, snapshot.dependencies()))
                 .isFalse();
         assertThat(operations.capture(allowed, work, revision)).isEmpty();
@@ -325,53 +302,20 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         return user;
     }
 
-    private void list(RepositoryToMonitor monitor, Set<Long> readers) {
+    private void list(long workspace, long connected, Place place, Set<Long> readers) {
         sync.recordRepositoryReaders(
-                sync.beginReadersProof(
-                        monitor.getWorkspaceId(), monitor.getId(), monitor.getNativeId(), monitor.getProviderId()),
+                sync.beginReadersProof(workspace, connected, place.nativeId(), place.providerId()),
                 new ReaderListing.Listed(readers));
     }
 
-    private Repository repository(IdentityProvider provider) {
-        var repo = new Repository();
-        repo.setNativeId(872003L);
-        repo.setProviderId(Objects.requireNonNull(provider.getId()));
-        repo.setName("maps");
-        repo.setNameWithOwner("atlas/maps");
-        repo.setHtmlUrl(provider.getServerUrl() + "/atlas/maps");
-        repo.setVisibility(Repository.Visibility.PRIVATE);
-        repo.setPrivate(true);
-        repo.setDefaultBranch("main");
-        return repositories.saveAndFlush(repo);
-    }
-
-    private PullRequest pull(User author, Repository repository, boolean gitlab) {
-        var pull = new PullRequest();
-        pull.setNativeId(872004L);
-        pull.setProviderId(repository.getProviderId());
-        pull.setNumber(42);
-        pull.setTitle("Keep the selected route after a reload");
-        pull.setBody("Save the route in the URL and restore it when the map opens.");
-        pull.setState(Issue.State.OPEN);
-        pull.setHtmlUrl(repository.getHtmlUrl() + (gitlab ? "/-/merge_requests/42" : "/pull/42"));
-        pull.setRepository(repository);
-        pull.setAuthor(author);
-        pull.setCreatedAt(Instant.parse("2026-06-08T11:00:00Z"));
-        pull.setUpdatedAt(pull.getCreatedAt());
-        pull.setBaseRefName("main");
-        pull.setHeadRefName("keep-route");
-        pull.setBaseRefOid("a".repeat(40));
-        pull.setHeadRefOid("b".repeat(40));
-        if (!gitlab) {
-            var finished = Instant.parse("2026-06-08T11:04:00Z");
-            pull.observeHeadCheckRuns(new HeadCheckRuns(
-                    Objects.requireNonNull(pull.getHeadRefOid()),
-                    List.of(new HeadCheckRuns.Run(
-                            "Route tests", null, "success", true, null, finished.minusSeconds(90), finished)),
-                    true,
-                    finished,
-                    null));
-        }
+    private PullRequest checked(long id, String name, String conclusion, Instant finished) {
+        var pull = pulls.findById(id).orElseThrow();
+        pull.observeHeadCheckRuns(new HeadCheckRuns(
+                Objects.requireNonNull(pull.getHeadRefOid()),
+                List.of(new HeadCheckRuns.Run(name, null, conclusion, true, null, finished.minusSeconds(90), finished)),
+                true,
+                finished,
+                null));
         return pulls.saveAndFlush(pull);
     }
 

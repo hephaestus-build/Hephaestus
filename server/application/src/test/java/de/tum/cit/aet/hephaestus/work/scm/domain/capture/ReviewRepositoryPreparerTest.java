@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubApp;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.holds;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.over;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -32,15 +34,16 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemTransactions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSourceFingerprints;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkCapture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchFailures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
@@ -86,6 +89,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     private final ActiveConnections connections = mock(ActiveConnections.class, CALLS_REAL_METHODS);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
     private final GitCredentials credentials = mock(GitCredentials.class);
+    private final StoredWorkReader stored = over(pullRequests, repositories);
     private ScmCaptureContext context;
     private ReviewRepositoryPreparer preparer;
 
@@ -104,9 +108,9 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                         .put("base_ref_oid", "b".repeat(40)),
                 1L,
                 false);
-        when(pullRequests.findReviewRepository(3L))
-                .thenReturn(Optional.of(new PullRequestRepository.ReviewRepository(2L, 4L, "owner/repo")));
-        when(repositories.monitors(1L, ScmCaptureFixtures.CONNECTION_ID, 2L)).thenReturn(true);
+        holds(pullRequests, 3L, pull("owner/repo"));
+        when(repositories.isConnected(1L, ScmCaptureFixtures.CONNECTION_ID, 2L, false))
+                .thenReturn(true);
         when(connections.findActive(1L, ScmCaptureFixtures.CONNECTION_ID))
                 .thenReturn(Optional.of(gitHubToken(ScmCaptureFixtures.CONNECTION_ID, "https://scm.example")));
         when(credentials.find(1L, ScmCaptureFixtures.CONNECTION_ID, IntegrationKind.GITHUB, CLONE_URL))
@@ -115,13 +119,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 .thenReturn(Optional.of(
                         new IdentityProviderLookup.Provider(4L, IdentityProviderType.GITHUB, "https://scm.example")));
         preparer = new ReviewRepositoryPreparer(
-                git,
-                pullRequests,
-                connections,
-                credentials,
-                repositories,
-                new RepositoryMonitors(List.of(tool)),
-                providers);
+                git, stored, connections, credentials, new RepositoryMonitors(List.of(tool)), providers);
     }
 
     @TempDir
@@ -289,21 +287,21 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 GitTransportFixtures.guarded(),
                 new SimpleMeterRegistry());
         var realPreparer = new ReviewRepositoryPreparer(
-                manager,
-                pullRequests,
-                connections,
-                credentials,
-                repositories,
-                new RepositoryMonitors(List.of(tool)),
-                providers);
-        when(pullRequests.findById(3L)).thenReturn(Optional.of(new PullRequest()));
+                manager, stored, connections, credentials, new RepositoryMonitors(List.of(tool)), providers);
         return new PullRequestContentSource(
-                mapper,
-                manager,
-                pullRequests,
-                mock(PullRequestReviewCommentRepository.class),
-                realPreparer,
-                mock(DeliveredPullRequestCommentLookup.class));
+                mapper, manager, stored, realPreparer, mock(DeliveredPullRequestCommentLookup.class));
+    }
+
+    private static PullRequest pull(String path) {
+        var repository = new Repository();
+        repository.setId(2L);
+        repository.setProviderId(4L);
+        repository.setNameWithOwner(path);
+        var pull = new PullRequest();
+        pull.setId(3L);
+        pull.setProviderId(4L);
+        pull.setRepository(repository);
+        return pull;
     }
 
     private ScmCaptureContext context(RevCommit target, RevCommit head) {
@@ -402,7 +400,8 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseWorkOutsideWorkspaceMonitors() {
-        when(repositories.monitors(1L, ScmCaptureFixtures.CONNECTION_ID, 2L)).thenReturn(false);
+        when(repositories.isConnected(1L, ScmCaptureFixtures.CONNECTION_ID, 2L, false))
+                .thenReturn(false);
         assertThatThrownBy(() -> preparer.authorize(context))
                 .isInstanceOf(ItemCaptureException.class)
                 .hasMessageContaining("does not monitor");
@@ -439,8 +438,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     /** A repository that Hephaestus stored with a path that is no provider path is invalid: no retry repairs it. */
     @Test
     void shouldRefuseARepositoryWithAnInvalidProviderPathAsAnInvalidStoredRecord() {
-        when(pullRequests.findReviewRepository(3L))
-                .thenReturn(Optional.of(new PullRequestRepository.ReviewRepository(2L, 4L, "owner/../repo")));
+        holds(pullRequests, 3L, pull("owner/../repo"));
         var invalid = ScmCaptureFixtures.context(
                 new ObjectMapper()
                         .createObjectNode()

@@ -9,10 +9,7 @@ src/main/java/de/tum/cit/aet/hephaestus/connections/integrations/github/installa
 src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java | p.subject = | 0f932495754b2b4c78cf91cf0f4cd77f601a9074c7b3d4df3f28d8e6b369e301
 
 # src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitContributorRepository.java:65 u.native_id =
-src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitContributorRepository.java | u.native_id = | cc89e9970065212e13587a77d3e7d57b6fd10a97eeab682c8ff71b65f202eb05
-
-# src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/issuetype/IssueTypeRepository.java:14 OrganizationIdAndNativeId
-src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/issuetype/IssueTypeRepository.java | OrganizationIdAndNativeId | db186c748f453597a562a5784fe0a2ae01f9a447714690623c9e41816c15697a
+src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitContributorRepository.java | u.native_id = | c654257494a1b4a5e12b0cca66f1659dd4252e11bf0ed85ebeb1d1b849b57ad1
 
 # src/main/java/de/tum/cit/aet/hephaestus/mentoring/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java:50 i.subject=
 src/main/java/de/tum/cit/aet/hephaestus/mentoring/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | fb19e679abe062f9c2e714d7daffaa355b0e0db2da908cc54b4fb8d07dfc72af
@@ -46,3 +43,8 @@ src/main/resources/db/changelog/next/20261231235900-feat-runtime.xml | t.subject
 # src/main/resources/db/changelog/next/20261231235900-feat-runtime.xml:3112 s.subject =
 # The subject is the name of an account in a feedback plan. No provider gives it.
 src/main/resources/db/changelog/next/20261231235900-feat-runtime.xml | s.subject = | 2aee66a5c136ad8a88d6c2922ced3d098bf2e1710aaa14b8b068c5fc0834c234
+
+# src/main/java/de/tum/cit/aet/hephaestus/work/integrations/github/issuetype/IssueTypeRepository.java:14 OrganizationIdAndNativeId
+# The organization id is the key of our own row. That row has one provider, and (organization_id, native_id) is unique.
+src/main/java/de/tum/cit/aet/hephaestus/work/integrations/github/issuetype/IssueTypeRepository.java | OrganizationIdAndNativeId | db186c748f453597a562a5784fe0a2ae01f9a447714690623c9e41816c15697a
+

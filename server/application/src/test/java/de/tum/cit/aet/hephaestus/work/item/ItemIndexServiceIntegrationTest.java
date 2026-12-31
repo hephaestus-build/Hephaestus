@@ -3,16 +3,27 @@ package de.tum.cit.aet.hephaestus.work.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -21,6 +32,8 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.LongStream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
@@ -41,6 +54,9 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private IdentityProviderRepository providers;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -105,9 +121,9 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                 .containsOnlyKeys(kept.itemId(), removed.itemId())
                 .containsEntry(kept.itemId(), kept);
         assertThat(writer.find(workspace, kept.itemId()))
-                .contains(new ItemIndexService.IndexedItem(kept, false, kept.connectionId()));
+                .contains(new ItemIndexService.IndexedItem(kept, false, kept.connectionId(), true));
         assertThat(writer.find(workspace, removed.itemId()))
-                .contains(new ItemIndexService.IndexedItem(removed, true, removed.connectionId()));
+                .contains(new ItemIndexService.IndexedItem(removed, true, removed.connectionId(), true));
         assertThat(writer.find(workspace, other.itemId())).isEmpty();
     }
 
@@ -224,6 +240,103 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(removedAt);
     }
 
+    @Test
+    void shouldReachTheConnectionsOfOneWorkspaceOnlyWhenTheTransactionIsBoundToIt() {
+        long workspace = workspace();
+        long foreign = workspace();
+        var own = imported(workspace, "scm.repository", 1L);
+        var other = imported(foreign, "scm.repository", 1L);
+        var jdbc = new JdbcTemplate(dataSource);
+        String read = "SELECT item_id FROM item_connection WHERE item_id IN (?,?)";
+        // A job of the instance reads one stored source again for the items of every workspace.
+        assertThat(jdbc.queryForList(read, Long.class, own.itemId(), other.itemId()))
+                .containsExactlyInAnyOrder(own.itemId(), other.itemId());
+
+        var end = Timestamp.from(Instant.now());
+        long connection = WorkspaceTestFixtures.sourceId(foreign);
+        for (var change : List.of(
+                new Change("SELECT item_connect(?,?,?)", List.of(foreign, other.itemId(), connection)),
+                new Change("SELECT item_disconnect(?,?,?,?)", List.of(foreign, other.itemId(), connection, end)),
+                new Change("SELECT item_end(?,?,?)", List.of(foreign, other.itemId(), end)),
+                new Change("SELECT item_restore(?,?)", List.of(foreign, other.itemId())))) {
+            transactions.executeWithoutResult(status -> {
+                status.setRollbackOnly();
+                jdbc.queryForObject(
+                        "SELECT set_config('hephaestus.owner_workspace',?,true)",
+                        String.class,
+                        Long.toString(workspace));
+                assertThat(jdbc.queryForList(read, Long.class, own.itemId(), other.itemId()))
+                        .containsExactly(own.itemId());
+                assertThatThrownBy(() -> jdbc.queryForObject(
+                                change.sql(), Boolean.class, change.arguments().toArray()))
+                        .rootCause()
+                        .isInstanceOfSatisfying(
+                                SQLException.class,
+                                failure -> assertThat(failure.getSQLState())
+                                        .as(change.sql())
+                                        .isEqualTo("42501"));
+            });
+        }
+        assertThat(writer.find(foreign, other.itemId()).orElseThrow().removed()).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldActThroughTheChosenConnectionAndThroughTheOtherOneWhenThatImportEnds(IdentityProviderType tool) {
+        long workspaceId = workspaces
+                .save(WorkspaceTestFixtures.activeWorkspace("item-" + UUID.randomUUID()))
+                .getId();
+        long first = connection(workspaceId, tool, 42L);
+        long second = connection(workspaceId, tool, 43L);
+        var jdbc = new JdbcTemplate(dataSource);
+        var provider = providers
+                .findById(WorkspaceTestFixtures.providerOf(workspaceId, first))
+                .orElseThrow();
+        long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        var place = StoredWorkFixtures.place(jdbc, provider, "acting/" + nativeId, nativeId, "PRIVATE");
+        var registration = new ItemRegistration(workspaceId, new ItemKind("scm.repository"), place.id(), null);
+        for (long connection : List.of(first, second)) {
+            StoredWorkFixtures.connect(jdbc, workspaceId, connection, place);
+            writer.importRoot(registration, connection);
+        }
+        long item = writer.importRoot(registration, first).itemId();
+        String acting = "SELECT connection_id FROM item_source WHERE item_id=?";
+        assertThat(jdbc.queryForObject(acting, Long.class, item)).isEqualTo(first);
+
+        jdbc.update(
+                "UPDATE " + place.connectedTable() + " SET chosen_to_act=true WHERE workspace_id=? AND connection_id=?",
+                workspaceId,
+                second);
+        assertThat(jdbc.queryForObject(acting, Long.class, item)).isEqualTo(second);
+
+        jdbc.queryForObject(
+                "SELECT item_disconnect(?,?,?,?)",
+                Boolean.class,
+                workspaceId,
+                item,
+                second,
+                Timestamp.from(Instant.now()));
+        assertThat(jdbc.queryForObject(acting, Long.class, item)).isEqualTo(first);
+        assertThat(writer.find(workspaceId, item).orElseThrow().removed()).isFalse();
+    }
+
+    private long connection(long workspace, IdentityProviderType tool, long account) {
+        var connection = tool == IdentityProviderType.GITHUB
+                ? new Connection(workspace, IntegrationKind.GITHUB, new GitHubAppConfig(workspace + account, null))
+                : new Connection(
+                        workspace,
+                        IntegrationKind.GITLAB,
+                        new GitLabConfig("https://gitlab.example.com", account, null));
+        ConnectionFixtures.confirmRoot(
+                connection, new Connection.Root(account, AccountType.ORG, "acting-" + account, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        return connections.saveAndFlush(connection).getId();
+    }
+
+    private record Change(String sql, List<Object> arguments) {}
+
     private ItemRef imported(long workspace, String kind, long source) {
         return writer.importRoot(
                 new ItemRegistration(workspace, new ItemKind(kind), source, null),
@@ -233,6 +346,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     private long workspace() {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("item-" + UUID.randomUUID()));
         WorkspaceTestFixtures.connectGitLab(connections, workspace, "https://gitlab.example.com");
+        WorkspaceTestFixtures.providerOf(workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()));
         return workspace.getId();
     }
 }

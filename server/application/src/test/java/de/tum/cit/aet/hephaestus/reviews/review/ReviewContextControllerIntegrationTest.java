@@ -79,9 +79,9 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
         context(mirrored.url()).expectStatus().isNotFound().expectBody(Void.class);
 
         syncTargets.reconcileSyncTargetIdentity(
-                mirrored.monitorId(),
-                mirrored.repository().getNativeId(),
-                mirrored.repository().getNameWithOwner());
+                mirrored.connectedId(),
+                mirrored.work().place().nativeId(),
+                mirrored.work().place().path());
 
         context(mirrored.url() + "/diffs")
                 .expectStatus()
@@ -95,9 +95,9 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     void shouldResolveAnAddressOnlyThroughAConnectionOfThisWorkspaceThatStillReadsTheRepository() {
         var workspace = scenario.workspace();
         var mirrored = lookup.mirror(workspace, IdentityProviderType.GITHUB, true);
-        var sibling = lookup.monitorToo(workspace, IdentityProviderType.GITHUB, mirrored, true);
-        var elsewhere = lookup.monitorToo(
-                data.inAnotherWorkspace(scenario).workspace(), IdentityProviderType.GITHUB, mirrored, true);
+        var sibling = lookup.monitorToo(workspace, IdentityProviderType.GITHUB, mirrored);
+        var elsewhere =
+                lookup.monitorToo(data.inAnotherWorkspace(scenario).workspace(), IdentityProviderType.GITHUB, mirrored);
         String path = "/practices/review-context?url=" + mirrored.url() + "&source=";
 
         // Both connections read the repository, and the work is one item.
@@ -111,7 +111,7 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
         get(path + elsewhere.connectionId()).expectStatus().isNotFound();
 
         assertThat(PostgreSQLTestContainer.ownerJdbc()
-                        .update("DELETE FROM repository_to_monitor WHERE id=?", mirrored.monitorId()))
+                        .update("DELETE FROM github.connected_repository WHERE id=?", mirrored.connectedId()))
                 .isOne();
 
         get(path + mirrored.connectionId()).expectStatus().isNotFound();

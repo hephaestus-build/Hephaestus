@@ -64,9 +64,9 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import java.util.ArrayList;
 import java.util.List;
@@ -197,7 +197,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     private CredentialBundleConverter credentialConverter;
 
     @Autowired
-    private RepositoryToMonitorRepository repositoryToMonitorRepository;
+    private ConnectedProjectRepository connectedProjects;
 
     /** {@code hephaestus.integration.gitlab.default-server-url} in the test profile. */
     private static final String DEFAULT_INSTANCE = "https://gitlab.lrz.de";
@@ -363,7 +363,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override
                     public void beforeCommit(boolean readOnly) {
-                        var observed = repositoryToMonitorRepository.findWorkspaceIdsByNameWithOwner(project);
+                        var observed = connectedProjects.findActiveWorkspaceIdsAt(project);
                         if (!observed.contains(activated.workspaceId())) return;
                         followers.addAll(observed);
                         throw new InvalidInputException("The connection fails");
@@ -402,8 +402,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(followers)
                 .as("the project was stored before the transaction failed")
                 .hasSize(1);
-        assertThat(repositoryToMonitorRepository.findWorkspaceIdsByNameWithOwner(project))
-                .isEmpty();
+        assertThat(connectedProjects.findActiveWorkspaceIdsAt(project)).isEmpty();
 
         doAnswer(GitLabWorkspaceCreationIntegrationTest::confirmedGroup)
                 .when(fixtureGitLabGroups)
@@ -649,12 +648,8 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .when(webhookProvider)
                 .deregisterGroupWebhookWithCredentials(
                         eq(DEFAULT_INSTANCE), eq("previous-test-token"), eq(42L), eq(99L), any());
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
-        monitor.setNativeId(12L);
-        monitor.setNameWithOwner("my-group/test-project");
-        repositoryToMonitorRepository.save(monitor);
+        connectedProjects.save(ConnectedProjectFixtures.connected(
+                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), "my-group/test-project", 12L));
         long generation =
                 connectionRepository.findById(previousId).orElseThrow().getLifecycleGeneration();
         webTestClient
@@ -672,8 +667,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(disconnected.getProviderResourceCleanupRequestedAt()).isNotNull();
         // A disconnect keeps the token for the removal of the webhook. No work of the connection gets it.
         assertThatThrownBy(() -> tokenOf(disconnected)).isInstanceOf(ConnectionEndedException.class);
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
-                .isEmpty();
+        assertThat(connectedProjects.findAllByWorkspaceId(workspace.getId())).isEmpty();
 
         assertCredentialRefusal(
                 webTestClient
@@ -842,8 +836,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(tokenOf(source)).isEqualTo(new BearerToken("glpat-test-token-12345", null));
         // A request that names no selection follows every project of the group.
         assertThat(WorkspaceTestFixtures.selectionOf(workspace.getId())).isEqualTo(RepositorySelection.ALL);
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
-                .isEmpty();
+        assertThat(connectedProjects.findAllByWorkspaceId(workspace.getId())).isEmpty();
         assertThat(jdbc.queryForList(
                         "SELECT actor_account_id FROM connection_audit WHERE workspace_id = ?"
                                 + " AND event_type = 'PAT_PROVISIONED' AND actor_kind = 'USER'",

@@ -290,7 +290,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .isEqualTo("peer");
             assertThat(entry.occurrences().getLast().actor()).isNull();
         });
-        var peers = new Team(Set.of(theirs), Set.of(), Set.of());
+        var peers = new Team(Set.of(theirs), Set.of());
         var peerEdits = reader.activity(new Query(space, mine, range, false, source, null, 1, false, peers))
                 .getFirst();
         assertThat(peerEdits.counts()).containsExactlyEntriesOf(Map.of("REVISED", 1));

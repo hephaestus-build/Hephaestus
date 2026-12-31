@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
@@ -66,7 +66,6 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 workspaceRoots,
                 recorded,
                 roots,
-                mock(),
                 mock(),
                 repositoryRepository,
                 mock(RepositoryObservationStore.class),

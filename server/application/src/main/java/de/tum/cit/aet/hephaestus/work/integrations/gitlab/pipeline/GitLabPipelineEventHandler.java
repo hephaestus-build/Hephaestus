@@ -5,13 +5,13 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWebhookContextResolver;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pipeline.dto.GitLabPipelineEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabHeadPipeline;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestHead;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventHandling;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import java.time.Instant;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -24,17 +24,17 @@ public class GitLabPipelineEventHandler extends GitLabEventHandling<GitLabPipeli
     private static final String STEP = "gitlab.pipeline.event";
     private final GitLabCalls gitlab;
     private final GitLabWebhookContextResolver contextResolver;
-    private final PullRequestRepository pullRequestRepository;
+    private final MergeRequestRepository mergeRequests;
     private final TransactionTemplate transactionTemplate;
 
     GitLabPipelineEventHandler(
             GitLabCalls gitlab,
             GitLabWebhookContextResolver contextResolver,
-            PullRequestRepository pullRequestRepository,
+            MergeRequestRepository mergeRequests,
             TransactionTemplate transactionTemplate) {
         this.gitlab = gitlab;
         this.contextResolver = contextResolver;
-        this.pullRequestRepository = pullRequestRepository;
+        this.mergeRequests = mergeRequests;
         this.transactionTemplate = transactionTemplate;
     }
 
@@ -78,7 +78,9 @@ public class GitLabPipelineEventHandler extends GitLabEventHandling<GitLabPipeli
         var state = pipeline.status();
         var sha = pipeline.sha();
         var target = transactionTemplate.execute(status -> {
-            var context = contextResolver.resolve(project.pathWithNamespace(), state, "pipeline");
+            var context = contextResolver
+                    .contextFor(project.pathWithNamespace(), state, "pipeline")
+                    .orElse(null);
             if (context == null) return null;
             return contextResolver
                     .capture(context)
@@ -101,11 +103,10 @@ public class GitLabPipelineEventHandler extends GitLabEventHandling<GitLabPipeli
         if (observation == null) return;
         transactionTemplate.executeWithoutResult(status -> {
             if (!attempt.claim(STEP) || !contextResolver.mayStillWrite(target.context(), target.read())) return;
-            pullRequestRepository
-                    .findForUpdateByRepositoryIdAndNumber(target.read().repositoryId(), named.iid())
-                    .filter(mr -> mr.getDeletedAt() == null
-                            && mr.getNativeId() == named.id()
-                            && selected.sha().equals(mr.getHeadRefOid()))
+            mergeRequests
+                    .lock(target.context().project().getId(), named.iid())
+                    .filter(mr ->
+                            mr.getNativeId() == named.id() && selected.sha().equals(mr.getHeadSha()))
                     .ifPresent(mr -> observation.observeOn(mr, requestedAt));
         });
     }

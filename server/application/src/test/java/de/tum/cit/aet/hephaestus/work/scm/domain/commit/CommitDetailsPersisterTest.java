@@ -28,7 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.time.Instant;
 import java.util.List;
@@ -52,7 +52,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
     private ApplicationEventPublisher eventPublisher;
 
     private CommitDetailsPersister persister;
-    private final Repository repository = TestEntities.repository(1L, "owner/repo", "main");
+    private final RepositoryRef repository = new RepositoryRef(1L, "owner/repo", "main");
     private final CommitDetailsPersister.Origin origin = new CommitDetailsPersister.Origin(
             100L,
             DataSource.WEBHOOK,
@@ -119,7 +119,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
     @Test
     void shouldFitMessageAndFilenamesToTheirColumnsWhenGitReportsLongerValues() {
         Commit commit = TestEntities.commit(1L, SHA);
-        commit.setRepository(repository);
+        commit.setRepositoryId(repository.id());
         when(commitRepository.findByShaAndRepositoryId(SHA, 1L))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(commit));
@@ -159,7 +159,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
     @Test
     void shouldPublishCommitCreatedUnderTheOriginWhenTheRowIsNew() {
         Commit commit = TestEntities.commit(1L, SHA);
-        commit.setRepository(repository);
+        commit.setRepositoryId(repository.id());
         when(commitRepository.findByShaAndRepositoryId(SHA, 1L))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(commit));
@@ -178,7 +178,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
     @Test
     void shouldCompleteAnUncapturedRowWithoutPublishingAnotherCreatedEvent() {
         Commit stub = TestEntities.commit(1L, SHA);
-        stub.setRepository(repository);
+        stub.setRepositoryId(repository.id());
         when(commitRepository.findByShaAndRepositoryId(SHA, 1L)).thenReturn(Optional.of(stub));
 
         assertThat(persister.persist(details("subject", "file"), repository, origin, EventSteps.untracked()))

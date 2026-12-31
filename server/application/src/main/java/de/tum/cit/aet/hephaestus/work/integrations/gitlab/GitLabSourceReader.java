@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSavedFiles;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -53,7 +54,8 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
 
     @Override
     public boolean prepare(Access access, ItemSnapshot pinned) {
-        return items.fetchMissing(pinned);
+        boolean linked = closing.fetchMissing(pinned);
+        return items.fetchMissing(pinned) || linked;
     }
 
     @Override
@@ -80,8 +82,8 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         String key = ScmVersion.ofContentDigest("gitlab", item.toString(), origin.toString())
                 .value();
         var record = mapper.createObjectNode();
-        record.put("title", current.getTitle());
-        record.put("body", current.getBody());
+        record.put("title", current.title());
+        record.put("body", current.body());
         record.put("repository", origin.repository());
         record.put("repositoryId", origin.projectId());
         record.put("number", origin.iid());
@@ -95,12 +97,13 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         if (merge) {
             var parsed = ScmVersion.parse(pinned.version()).orElse(null);
             if (parsed == null
-                    || !parsed.head().equals(current.getHeadRefOid())
-                    || !parsed.base().equals(current.getBaseRefOid())) return List.of();
-            record.put("headBranch", current.getHeadRefName());
+                    || !parsed.head().equals(current.head())
+                    || !parsed.base().equals(current.base())) return List.of();
+            record.put("headBranch", current.sourceBranch());
             record.put("base", parsed.base());
             record.put("commit_sha", parsed.head());
-            if (life.state() == Issue.State.MERGED) {
+            if (life.draft() != null) record.put("is_draft", life.draft());
+            if (life.state() == StoredWork.State.MERGED) {
                 if (life.mergedAt() != null)
                     record.put("mergedAt", life.mergedAt().toString());
                 ChangeSections.mergedByAuthor(record, life.mergedByAuthor());
@@ -120,7 +123,7 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
                 kind,
                 null,
                 writers));
-        String body = current.getBody();
+        String body = current.body();
         if (body != null && !body.isBlank())
             entries.add(new Entry(
                     ScmVersion.ofContentDigest(key, "description").value(),
@@ -140,7 +143,7 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         if (issue != null && issue.said() != null)
             result.add(change.discussion(place, IssueContentSource.COMMENTS, issue.said()));
         var merged = admitted.merge();
-        String head = current.getHeadRefOid();
+        String head = current.head();
         if (merged == null || head == null) return result;
         result.add(change.decisions(place, merged.said()));
         result.add(change.checks(place, merged.checks(), head, "GitLab"));

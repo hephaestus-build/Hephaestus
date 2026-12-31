@@ -11,26 +11,27 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.dto.GitHubPullRequestReviewEventDTO.GitHubReviewDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ToolPersonRows;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -85,7 +86,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
     private IssueRepository issueRows;
 
     @Autowired
-    private ScmPersonDataCatalog catalog;
+    private List<ToolPersonRows> tools;
 
     @Autowired
     private ScmRestrictedIdentitySweep sweep;
@@ -234,7 +235,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAnErasedPullRequestRedactedWhenARefreshNamesAnotherPerson() {
         pullRequests.process(pullRequest(22, FIRST, person(ERASED_ID), null), context());
         long id = itemId(22);
-        erase(userId(ERASED_ID), "issue");
+        erase(userId(ERASED_ID), "github.pull_request");
         assertRedacted(id, "the erasure");
 
         pullRequests.process(pullRequest(22, SECOND, person(OTHER_ID), null), context());
@@ -286,38 +287,20 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * D9': a GitLab write at the same number with another native ID changes nothing, so the old row keeps its text and
-     * its mark state. The insert trigger empties the proposed row of the erased author, and nothing is written.
-     */
-    @Test
-    void shouldLeaveAnotherItemsRowAloneAtTheSameNumber() {
-        long other = user(OTHER_ID);
-        long erased = user(ERASED_ID);
-        assertThat(upsertIssue(31, 962_080_101L, other, "The first item")).isOne();
-        restrict(ERASED_ID);
-
-        assertThat(upsertIssue(31, 962_080_102L, erased, "Another item at the number"))
-                .as("sameItemOnly refuses the other item")
-                .isZero();
-
-        long id = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM issue WHERE repository_id = ? AND number = 31 AND issue_type = 'ISSUE'",
-                Long.class,
-                repository.getId()));
-        assertThat(item(id))
-                .containsEntry("author_id", other)
-                .containsEntry("title", "The first item")
-                .containsEntry("authored_text_erased", false);
-    }
-
-    /**
      * D11: an author row that a write stored before the restriction committed is marked and redacted by one sweep pass.
      * Each case holds the erased person in one item text table only, so that table alone makes them a candidate. The
      * other person's row keeps its author and text.
      */
     @ParameterizedTest(name = "{0}")
     @ValueSource(
-            strings = {"issue", "milestone", "issue_comment", "pull_request_review", "pull_request_review_comment"})
+            strings = {
+                "github.issue",
+                "github.pull_request",
+                "github.milestone",
+                "github.comment",
+                "github.review",
+                "github.review_comment"
+            })
     void shouldMarkTheItemTextOfARacingAuthorWriteInOnePass(String table) {
         long erased = user(ERASED_ID);
         long other = user(OTHER_ID);
@@ -417,7 +400,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 context(),
                 CommentRead.UNCONFIRMED);
 
-        assertTextRow("issue_comment", 962_080_430L);
+        assertTextRow("github.comment", 962_080_430L);
         assertTombstone(ERASED_ID);
     }
 
@@ -442,7 +425,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 itemId(44),
                 context());
 
-        assertTextRow("pull_request_review", 962_080_440L);
+        assertTextRow("github.review", 962_080_440L);
         assertTombstone(ERASED_ID);
     }
 
@@ -477,7 +460,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 pullRequest(45, FIRST, person(OTHER_ID), null),
                 context());
 
-        assertTextRow("pull_request_review_comment", 962_080_450L);
+        assertTextRow("github.review_comment", 962_080_450L);
         assertTombstone(ERASED_ID);
     }
 
@@ -489,14 +472,14 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
     void shouldRedactAnAuthorlessReviewWhenAnUpdateNamesAnErasedAuthor() {
         pullRequests.process(pullRequest(47, FIRST, person(OTHER_ID), null), context());
         reviews.process(review(962_080_470L, 47, null, FIRST), itemId(47), context());
-        assertThat(jdbc.queryForMap("SELECT author_id,body FROM pull_request_review WHERE native_id=?", 962_080_470L))
+        assertThat(jdbc.queryForMap("SELECT author_id,body FROM github.review WHERE native_id=?", 962_080_470L))
                 .containsEntry("author_id", null)
                 .containsEntry("body", BODY);
         restrict(ERASED_ID);
 
         reviews.process(review(962_080_470L, 47, person(ERASED_ID), SECOND), itemId(47), context());
 
-        assertTextRow("pull_request_review", 962_080_470L);
+        assertTextRow("github.review", 962_080_470L);
         assertTombstone(ERASED_ID);
     }
 
@@ -508,15 +491,14 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 reviewComment(962_080_480L, 48, null, FIRST),
                 pullRequest(48, FIRST, person(OTHER_ID), null),
                 context());
-        assertThat(jdbc.queryForMap(
-                        "SELECT author_id,body FROM pull_request_review_comment WHERE native_id=?", 962_080_480L))
+        assertThat(jdbc.queryForMap("SELECT author_id,body FROM github.review_comment WHERE native_id=?", 962_080_480L))
                 .containsEntry("author_id", null)
                 .containsEntry("body", BODY);
         restrict(ERASED_ID);
 
         reviewComments.processEdited(reviewComment(962_080_480L, 48, person(ERASED_ID), SECOND), itemId(48), context());
 
-        assertTextRow("pull_request_review_comment", 962_080_480L);
+        assertTextRow("github.review_comment", 962_080_480L);
         assertTombstone(ERASED_ID);
     }
 
@@ -529,7 +511,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
         reviews.process(review(962_080_490L, 49, person(ERASED_ID), SECOND), itemId(49), context());
 
-        assertLiveTextRow("pull_request_review", 962_080_490L);
+        assertLiveTextRow("github.review", 962_080_490L);
     }
 
     /** The same for an edited review comment. */
@@ -544,7 +526,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
         reviewComments.processEdited(reviewComment(962_080_500L, 50, person(ERASED_ID), SECOND), itemId(50), context());
 
-        assertLiveTextRow("pull_request_review_comment", 962_080_500L);
+        assertLiveTextRow("github.review_comment", 962_080_500L);
     }
 
     /** A marked review takes no author from a payload, such as GitHub's ghost account, so its event names none. */
@@ -553,7 +535,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         pullRequests.process(pullRequest(51, FIRST, person(OTHER_ID), null), context());
         restrict(ERASED_ID);
         reviews.process(review(962_080_510L, 51, person(ERASED_ID), FIRST), itemId(51), context());
-        assertTextRow("pull_request_review", 962_080_510L);
+        assertTextRow("github.review", 962_080_510L);
 
         var updated = reviews.process(review(962_080_510L, 51, person(OTHER_ID), SECOND), itemId(51), context());
 
@@ -563,7 +545,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         assertThat(updated.getBody())
                 .as("the review that the caller gets holds no words either")
                 .isNull();
-        assertTextRow("pull_request_review", 962_080_510L);
+        assertTextRow("github.review", 962_080_510L);
     }
 
     /** The same for a marked comment and a marked review comment. */
@@ -591,8 +573,8 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 .as("the review comment's event is built from it")
                 .isNull();
         assertThat(reviewComment.getBody()).isNull();
-        assertTextRow("issue_comment", 962_080_520L);
-        assertTextRow("pull_request_review_comment", 962_080_530L);
+        assertTextRow("github.comment", 962_080_520L);
+        assertTextRow("github.review_comment", 962_080_530L);
     }
 
     /**
@@ -611,7 +593,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
         assertRedacted(itemId(46), "the stub write");
         assertTombstone(ERASED_ID);
-        assertThat(jdbc.queryForMap("SELECT author_id,body FROM issue_comment WHERE native_id=?", 962_080_460L))
+        assertThat(jdbc.queryForMap("SELECT author_id,body FROM github.comment WHERE native_id=?", 962_080_460L))
                 .as("the live commenter's comment")
                 .containsEntry("author_id", userId(OTHER_ID))
                 .containsEntry("body", BODY);
@@ -624,7 +606,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
         pullRequests.process(pullRequest(48, FIRST, person(OTHER_ID), person(ERASED_ID)), context());
 
-        assertThat(jdbc.queryForObject("SELECT title FROM issue WHERE id=?", String.class, itemId(48)))
+        assertThat(item(itemId(48)).get("title"))
                 .as("the live author's pull request")
                 .isNotEqualTo("Erased work");
         assertThat(users.findByNativeIdAndProviderId(ERASED_ID, Objects.requireNonNull(gitHub.getId())))
@@ -670,19 +652,21 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
     /** The author or creator column of each item text table. */
     private static final Map<String, String> AUTHOR_COLUMNS = Map.of(
-            "issue", "author_id",
-            "milestone", "creator_id",
-            "issue_comment", "author_id",
-            "pull_request_review", "author_id",
-            "pull_request_review_comment", "author_id");
+            "github.issue", "author_id",
+            "github.pull_request", "author_id",
+            "github.milestone", "creator_id",
+            "github.comment", "author_id",
+            "github.review", "author_id",
+            "github.review_comment", "author_id");
 
     /** The authored text column of each item text table that the erasure empties. */
     private static final Map<String, String> TEXT_COLUMNS = Map.of(
-            "issue", "body",
-            "milestone", "description",
-            "issue_comment", "body",
-            "pull_request_review", "body",
-            "pull_request_review_comment", "body");
+            "github.issue", "body",
+            "github.pull_request", "body",
+            "github.milestone", "description",
+            "github.comment", "body",
+            "github.review", "body",
+            "github.review_comment", "body");
 
     /**
      * One row of the item text table for the person, under the replica role so foreign keys are not checked. The person
@@ -693,19 +677,18 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         long repositoryId = Objects.requireNonNull(repository.getId());
         String text = "Text " + id;
         Map<String, Object> row = switch (table) {
-            case "issue" ->
+            case "github.issue", "github.pull_request" ->
                 Map.of(
                         "id", id,
                         "native_id", id,
                         "provider_id", provider,
                         "repository_id", repositoryId,
                         "number", (int) (id % 100_000),
-                        "issue_type", "ISSUE",
                         "state", "OPEN",
                         "title", text,
                         "body", text,
                         "author_id", person);
-            case "milestone" ->
+            case "github.milestone" ->
                 Map.of(
                         "id", id,
                         "native_id", id,
@@ -716,12 +699,21 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                         "title", text,
                         "description", text,
                         "creator_id", person);
-            case "pull_request_review" ->
+            case "github.review" ->
                 Map.of(
                         "id", id,
                         "native_id", id,
                         "provider_id", provider,
                         "state", "COMMENTED",
+                        "body", text,
+                        "author_id", person);
+            // A comment is on an issue or on a pull request, never on none.
+            case "github.comment" ->
+                Map.of(
+                        "id", id,
+                        "native_id", id,
+                        "provider_id", provider,
+                        "issue_id", id,
                         "body", text,
                         "author_id", person);
             default -> Map.of("id", id, "native_id", id, "provider_id", provider, "body", text, "author_id", person);
@@ -751,7 +743,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 "The body of " + title,
                 "OPEN",
                 null,
-                "https://gitlab.example.test/issues/" + nativeId,
+                URL + number,
                 false,
                 null,
                 0,
@@ -764,8 +756,6 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                null,
-                true,
                 null)));
     }
 
@@ -780,7 +770,8 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             restrict(ERASED_ID);
             for (String name : storeNames) {
-                PersonDataContributor store = catalog.contributors().stream()
+                PersonDataContributor store = tools.stream()
+                        .flatMap(tool -> tool.stores().stream())
                         .filter(contributor -> contributor.store().equals(name))
                         .findFirst()
                         .orElseThrow();
@@ -922,7 +913,13 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
     private long itemId(int number) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM issue WHERE repository_id=? AND number=?", Long.class, repository.getId(), number));
+                "SELECT id FROM github.pull_request WHERE repository_id=? AND number=?"
+                        + " UNION ALL SELECT id FROM github.issue WHERE repository_id=? AND number=?",
+                Long.class,
+                repository.getId(),
+                number,
+                repository.getId(),
+                number));
     }
 
     private long userId(long nativeId) {
@@ -933,6 +930,10 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
     private Map<String, @Nullable Object> item(long id) {
         return jdbc.queryForMap(
-                "SELECT author_id,merged_by_id,title,body,html_url,authored_text_erased FROM issue WHERE id=?", id);
+                "SELECT author_id,merged_by_id,title,body,html_url,authored_text_erased FROM github.pull_request"
+                        + " WHERE id=? UNION ALL SELECT author_id,NULL::bigint,title,body,html_url,"
+                        + "authored_text_erased FROM github.issue WHERE id=?",
+                id,
+                id);
     }
 }

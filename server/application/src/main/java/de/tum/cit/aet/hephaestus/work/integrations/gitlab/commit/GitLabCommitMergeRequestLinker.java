@@ -12,13 +12,12 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConst
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabPageInfo;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRouteWrites;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -72,7 +71,7 @@ public class GitLabCommitMergeRequestLinker {
     private static final String GET_MR_COMMITS_DOCUMENT = "GetMergeRequestCommits";
     private static final String GET_MR_ALL_COMMITS_DOCUMENT = "GetMergeRequestAllCommits";
 
-    private final CommitRepository commitRepository;
+    private final MergeRequestCommitRepository commits;
     private final GitLabCommitAuthors commitAuthors;
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
@@ -84,7 +83,7 @@ public class GitLabCommitMergeRequestLinker {
     private final Clock clock;
 
     public GitLabCommitMergeRequestLinker(
-            CommitRepository commitRepository,
+            MergeRequestCommitRepository commits,
             GitLabCommitAuthors commitAuthors,
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
@@ -96,7 +95,7 @@ public class GitLabCommitMergeRequestLinker {
             GitLabProjectAdmission admission) {
         this.clock = clock;
         this.admission = admission;
-        this.commitRepository = commitRepository;
+        this.commits = commits;
         this.commitAuthors = commitAuthors;
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
@@ -125,13 +124,13 @@ public class GitLabCommitMergeRequestLinker {
      * without any update of the merge request, and a review waits for that link.
      */
     public SyncResult linkUnlinkedAuthors(
-            Long scopeId, Repository repository, OffsetDateTime readFrom, GitLabProjectAdmission.ProjectRead read) {
-        var iids = commitRepository.findMergeRequestsWithUnlinkedAuthors(
-                repository.getId(), clock.instant().minus(ledger.pendingLapseAfter()), readFrom.toInstant());
+            Long scopeId, Project project, OffsetDateTime readFrom, GitLabProjectAdmission.ProjectRead read) {
+        var iids = commits.findIidsWithUnlinkedAuthors(
+                project.getId(), clock.instant().minus(ledger.pendingLapseAfter()), readFrom.toInstant());
         var linked = SyncResult.completed(0);
         for (int start = 0; start < iids.size(); start += IIDS_PER_QUERY) {
             var part = iids.subList(start, Math.min(iids.size(), start + IIDS_PER_QUERY));
-            linked = SyncResult.merge(linked, linkCommits(scopeId, repository, null, part, read));
+            linked = SyncResult.merge(linked, linkCommits(scopeId, project, null, part, read));
             if (linked.isAborted()) return linked;
         }
         return linked;
@@ -142,37 +141,37 @@ public class GitLabCommitMergeRequestLinker {
      * {@code updatedAfter} (or all MRs if {@code null}).
      *
      * @param scopeId       workspace scope whose access token is used
-     * @param repository    repository to link commits in
+     * @param project       repository to link commits in
      * @param updatedAfter  only consider MRs updated after this instant; null for a full sweep
      * @return sync result with the number of (commit, MR) pairs inserted; completed with warnings when a merge request
      *     was skipped, so that a caller can read it again
      */
-    public SyncResult linkCommits(Long scopeId, Repository repository, @Nullable OffsetDateTime updatedAfter) {
+    public SyncResult linkCommits(Long scopeId, Project project, @Nullable OffsetDateTime updatedAfter) {
         return admission
-                .capture(scopeId, repository)
-                .map(read -> linkCommits(scopeId, repository, updatedAfter, read))
+                .capture(scopeId, project)
+                .map(read -> linkCommits(scopeId, project, updatedAfter, read))
                 .orElseGet(() -> SyncResult.completed(0));
     }
 
     public SyncResult linkCommits(
             Long scopeId,
-            Repository repository,
+            Project project,
             @Nullable OffsetDateTime updatedAfter,
             GitLabProjectAdmission.ProjectRead read) {
-        return linkCommits(scopeId, repository, updatedAfter, null, read);
+        return linkCommits(scopeId, project, updatedAfter, null, read);
     }
 
     /** @param iids reads only these merge requests; null for all */
     private SyncResult linkCommits(
             Long scopeId,
-            Repository repository,
+            Project project,
             @Nullable OffsetDateTime updatedAfter,
             @Nullable List<String> iids,
             GitLabProjectAdmission.ProjectRead read) {
-        String projectPath = repository.getNameWithOwner();
+        String projectPath = project.getPathWithNamespace();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
-        long repositoryId = repository.getId();
-        Long providerId = Objects.requireNonNull(repository.getProviderId());
+        long repositoryId = project.getId();
+        Long providerId = Objects.requireNonNull(project.getProviderId());
 
         log.info(
                 "Starting commit→MR linking: scopeId={}, projectPath={}, updatedAfter={}",
@@ -266,9 +265,7 @@ public class GitLabCommitMergeRequestLinker {
                         }
                         int inserted = 0;
                         if (!shas.isEmpty()) {
-                            inserted = whileActive(
-                                    pageRead,
-                                    () -> commitRepository.linkPullRequestToCommits(repositoryId, nativeId, shas));
+                            inserted = whileActive(pageRead, () -> commits.link(repositoryId, nativeId, shas));
                             totalLinks += inserted;
                         }
 
@@ -287,10 +284,8 @@ public class GitLabCommitMergeRequestLinker {
                                 for (CommitNode node : fallbackNodes) {
                                     fallbackShas.add(node.sha());
                                 }
-                                int fallbackInserted = whileActive(
-                                        pageRead,
-                                        () -> commitRepository.linkPullRequestToCommits(
-                                                repositoryId, nativeId, fallbackShas));
+                                int fallbackInserted =
+                                        whileActive(pageRead, () -> commits.link(repositoryId, nativeId, fallbackShas));
                                 totalLinks += fallbackInserted;
                                 if (fallbackInserted == 0) {
                                     log.debug(
@@ -382,7 +377,7 @@ public class GitLabCommitMergeRequestLinker {
         var missingAuthors = reported;
         int attributed = whileActive(
                 authorsRead,
-                () -> commitAuthors.attribute(authorEmails, missingAuthors, providerId, repository, safeProjectPath));
+                () -> commitAuthors.attribute(authorEmails, missingAuthors, providerId, project, safeProjectPath));
 
         SyncResult result;
         if (!admission.current(read)) return SyncResult.completed(0);

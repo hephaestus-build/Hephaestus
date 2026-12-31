@@ -5,15 +5,14 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.BackfillTally;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
@@ -60,12 +59,11 @@ public class GitLabHistoricalBackfillService {
     private static final Duration COOLDOWN_NORMAL = Duration.ofMinutes(5);
     private static final Duration COOLDOWN_ERROR = Duration.ofMinutes(15);
 
-    private final ActivityLedgerRepair activityLedgerRepair;
-    private final PullRequestRepository pullRequests;
-    private final IssueRepository issues;
+    private final MergeRequestRepository mergeRequests;
+    private final GitLabIssueRepository issues;
     private final GitLabProjectAdmission admission;
     private final SyncTargetProvider syncTargetProvider;
-    private final RepositoryRepository repositoryRepository;
+    private final ProjectRepository projects;
     private final RepositorySources repositorySources;
     private final @Nullable GitLabIssueSyncService issueSync;
     private final @Nullable GitLabMergeRequestSyncService mrSync;
@@ -81,23 +79,21 @@ public class GitLabHistoricalBackfillService {
 
     public GitLabHistoricalBackfillService(
             SyncTargetProvider syncTargetProvider,
-            RepositoryRepository repositoryRepository,
+            ProjectRepository projects,
             RepositorySources repositorySources,
             @Nullable GitLabIssueSyncService issueSync,
             @Nullable GitLabMergeRequestSyncService mrSync,
             SyncSchedulerProperties syncSchedulerProperties,
-            ActivityLedgerRepair activityLedgerRepair,
-            PullRequestRepository pullRequests,
-            IssueRepository issues,
+            MergeRequestRepository mergeRequests,
+            GitLabIssueRepository issues,
             GitLabProjectAdmission admission) {
         this.syncTargetProvider = syncTargetProvider;
-        this.repositoryRepository = repositoryRepository;
+        this.projects = projects;
         this.repositorySources = repositorySources;
         this.issueSync = issueSync;
         this.mrSync = mrSync;
         this.syncSchedulerProperties = syncSchedulerProperties;
-        this.activityLedgerRepair = activityLedgerRepair;
-        this.pullRequests = pullRequests;
+        this.mergeRequests = mergeRequests;
         this.issues = issues;
         this.admission = admission;
     }
@@ -112,7 +108,7 @@ public class GitLabHistoricalBackfillService {
         return runBackfillPass(null, null);
     }
 
-    /** The explicit admin action rechecks completed history and repairs already stored activity. */
+    /** The explicit admin action rechecks completed history. */
     public void repairCompletedRepositories(long workspaceId, SyncExecutionHandle handle) {
         var session = syncTargetProvider.getSyncSession(workspaceId, IntegrationKind.GITLAB);
         if (session.isEmpty()) return;
@@ -121,28 +117,25 @@ public class GitLabHistoricalBackfillService {
             handle.reportWarnings();
             return;
         }
-        var providers = admission.providersFor(Set.of(providerId));
         for (SyncTarget target : session.get().syncTargets()) {
             if (handle.isCancellationRequested()) return;
             try {
                 if (syncTargetProvider.isRepositoryUnavailable(workspaceId, target.id())) continue;
-                var repo = repositoryRepository
-                        .findByNativeIdAndProviderId(target.nativeId(), providerId)
+                var project = projects.findByProviderIdAndNativeId(providerId, target.nativeId())
                         .orElseThrow(() -> new IllegalStateException("Stored repository not found"));
                 var read = admission
-                        .capture(workspaceId, repo, providers)
+                        .capture(workspaceId, project)
                         .filter(captured -> captured.connection().connectionId()
                                         == session.get().connectionId()
                                 && captured.monitorId() == target.id())
                         .orElse(null);
                 if (read == null) continue;
-                admission.runWrite(read, () -> activityLedgerRepair.reconcileRepository(workspaceId, repo.getId()));
                 if (!target.isPullRequestBackfillComplete()) continue;
                 if (mrSync == null) continue;
                 int total = mrSync.countMergeRequests(workspaceId, target.repositoryNameWithOwner());
-                long stored = pullRequests.countStoredByRepositoryId(repo.getId());
-                boolean incompleteCoverage = pullRequests.existsUnfinishedDiscussionRead(repo.getId())
-                        || issues.existsUnknownCommentCount(workspaceId, repo.getId());
+                long stored = mergeRequests.countByProject_Id(project.getId());
+                boolean incompleteCoverage = mergeRequests.existsUnfinishedDiscussions(project.getId())
+                        || issues.existsByProject_IdAndDeletedAtIsNullAndUserNotesCountIsNull(project.getId());
                 if (!SyncTargetProvider.hasMaterialGap(stored, total) && !incompleteCoverage) continue;
                 var restarted = admission.write(
                         read,
@@ -212,7 +205,6 @@ public class GitLabHistoricalBackfillService {
                     .count();
             int reposDone = 0;
 
-            var providers = admission.providersFor(Set.of(providerId));
             for (SyncTarget target : session.syncTargets()) {
                 if (syncTargetProvider.isRepositoryUnavailable(session.scopeId(), target.id())) {
                     continue;
@@ -228,21 +220,20 @@ public class GitLabHistoricalBackfillService {
                     continue;
                 }
 
-                Optional<Repository> repoOpt =
-                        repositoryRepository.findByNativeIdAndProviderId(target.nativeId(), providerId);
+                Optional<Project> found = projects.findByProviderIdAndNativeId(providerId, target.nativeId());
 
-                if (repoOpt.isEmpty()) continue;
-                Repository repo = repoOpt.get();
+                if (found.isEmpty()) continue;
+                Project project = found.get();
 
                 var read = admission
-                        .capture(session.scopeId(), repo, providers)
+                        .capture(session.scopeId(), project)
                         .filter(captured -> captured.connection().connectionId() == session.connectionId()
                                 && captured.monitorId() == target.id())
                         .orElse(null);
                 if (read == null) continue;
                 boolean worked;
                 try {
-                    worked = backfillRepository(session.scopeId(), repo, target, issueSync, mrSync, batchSize, read);
+                    worked = backfillRepository(session.scopeId(), project, target, issueSync, mrSync, batchSize, read);
                 } catch (ConnectionEndedException ended) {
                     continue;
                 }
@@ -290,14 +281,14 @@ public class GitLabHistoricalBackfillService {
 
     private boolean backfillRepository(
             Long scopeId,
-            Repository repo,
+            Project project,
             SyncTarget target,
             @Nullable GitLabIssueSyncService issueSync,
             @Nullable GitLabMergeRequestSyncService mrSync,
             int batchSize,
             GitLabProjectAdmission.ProjectRead start) {
         if (!admission.current(start)) return false;
-        String safeName = sanitizeForLog(repo.getNameWithOwner());
+        String safeName = sanitizeForLog(project.getPathWithNamespace());
         boolean didWork = false;
         boolean attempted = false;
         boolean retrying = false;
@@ -311,7 +302,11 @@ public class GitLabHistoricalBackfillService {
             retrying = held != null;
             try {
                 BackfillBatchResult result = issueSync.backfillIssues(
-                        scopeId, repo, held != null ? held.nextCursor() : target.issueSyncCursor(), batchSize, start);
+                        scopeId,
+                        project,
+                        held != null ? held.nextCursor() : target.issueSyncCursor(),
+                        batchSize,
+                        start);
 
                 if (!admission.current(start)) return didWork;
                 if (result.aborted()) {
@@ -357,7 +352,7 @@ public class GitLabHistoricalBackfillService {
             try {
                 BackfillBatchResult result = mrSync.backfillMergeRequests(
                         scopeId,
-                        repo,
+                        project,
                         held != null ? held.nextCursor() : target.pullRequestSyncCursor(),
                         batchSize,
                         read);
@@ -399,19 +394,6 @@ public class GitLabHistoricalBackfillService {
 
         if (!admission.current(start)) return didWork;
         var read = admission.renewed(start);
-        if (syncTargetProvider
-                .findSyncTargetById(target.id())
-                .filter(SyncTarget::isBackfillComplete)
-                .isPresent()) {
-            try {
-                admission.runWrite(read, () -> activityLedgerRepair.reconcileRepository(scopeId, repo.getId()));
-            } catch (SyncRunLostException lost) {
-                throw lost;
-            } catch (RuntimeException e) {
-                log.warn("Activity ledger repair failed: workspaceId={}, repositoryId={}", scopeId, repo.getId(), e);
-            }
-        }
-
         if (didWork) {
             admission.runWrite(
                     read,

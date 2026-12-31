@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -17,16 +18,16 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProof;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.DeletedIssues;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueProof;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.time.Instant;
@@ -108,7 +109,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private ConnectionRepository connections;
@@ -167,7 +168,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
                         .withSlug("github-deletion"),
                 INSTALLATION_ID);
         workspaceId = Objects.requireNonNull(workspace.getId());
-        monitors.save(WorkspaceTestFixtures.repositoryMonitor(workspace, REPOSITORY, REPOSITORY_NATIVE_ID));
+        monitors.save(connectedRepository(workspace, REPOSITORY, REPOSITORY_NATIVE_ID));
     }
 
     static Stream<Arguments> itemsAndPauses() {
@@ -204,7 +205,8 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         handleAll();
 
         assertThat(storedWords()).isZero();
-        assertThat(count("SELECT count(*) FROM issue WHERE number = 4711")).isEqualTo(item == Item.REPOSITORY ? 0 : 1);
+        assertThat(count("SELECT count(*) FROM github.issue WHERE number = 4711"))
+                .isEqualTo(item == Item.REPOSITORY ? 0 : 1);
     }
 
     /** The payload of a deletion still has the item, its issue and the people. */
@@ -216,23 +218,29 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         handleAll();
 
         assertThat(state(deleted)).isEqualTo("DONE");
-        assertThat(count("SELECT count(*) FROM issue")).isZero();
-        assertThat(count("SELECT count(*) FROM issue_comment")).isZero();
-        assertThat(count("SELECT count(*) FROM pull_request_review_comment")).isZero();
+        assertThat(count("SELECT (SELECT count(*) FROM github.issue) + (SELECT count(*) FROM github.pull_request)"))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM github.comment")).isZero();
+        assertThat(count("SELECT count(*) FROM github.review_comment")).isZero();
         assertThat(count("SELECT count(*) FROM \"user\"")).isZero();
     }
 
     @Test
     void shouldEraseAnIssueThatAPullRequestCloses() throws IOException {
         receive("issues", change(Item.ISSUE, "opened", WORDS));
-        var another = change(Item.ISSUE, "opened", "words of a pull request");
-        ((ObjectNode) another.path("issue")).put("id", 4711L).put("number", 4711);
-        receive("issues", another);
         handleAll();
         assertThat(jdbc.update("""
-                        INSERT INTO pull_request_closing_issue (pull_request_id, issue_id)
-                        SELECT closing.id, closed.id FROM issue closing, issue closed
-                        WHERE closing.number = 4711 AND closed.number <> 4711
+                        INSERT INTO github.pull_request (provider_id, repository_id, native_id, number, title, body, state,
+                            comments_count, merged, draft, additions, deletions, changed_files, commits, created_at, updated_at)
+                        SELECT provider_id, repository_id, 4711, 4711, 'Closing work', 'words of a pull request', 'OPEN',
+                            0, false, false, 0, 0, 0, 0, now(), now()
+                        FROM github.issue WHERE repository_id = ?
+                        """, repository().getId())).isOne();
+        assertThat(jdbc.update("""
+                        INSERT INTO github.pull_request_closing_issue (pull_request_id, issue_id)
+                        SELECT closing.id, closed.id FROM github.pull_request closing
+                        JOIN github.issue closed ON closed.repository_id = closing.repository_id
+                        WHERE closing.number = 4711
                         """)).isOne();
 
         String deleted = receive("issues", deletion(Item.ISSUE));
@@ -240,7 +248,8 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(state(deleted)).isEqualTo("DONE");
         assertThat(storedWords()).isZero();
-        assertThat(count("SELECT count(*) FROM issue")).isOne();
+        assertThat(count("SELECT (SELECT count(*) FROM github.issue) + (SELECT count(*) FROM github.pull_request)"))
+                .isOne();
     }
 
     /** GitHub sends the event of an installation once. It also counts for a workspace that is connected with a token. */
@@ -254,7 +263,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         receive("repository", deletion(Item.REPOSITORY), 2);
         handleAll();
 
-        assertThat(count("SELECT count(*) FROM repository_to_monitor")).isZero();
+        assertThat(count("SELECT count(*) FROM github.connected_repository")).isZero();
         assertThat(storedWords()).isZero();
         assertThat(liveItems()).isZero();
     }
@@ -321,7 +330,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
                 """, WORDS, workspaceId)).isOne();
         receive("installation_repositories", fixture("installation_repositories", "removed"));
         handleAll();
-        assertThat(count("SELECT count(*) FROM repository_to_monitor WHERE workspace_id = " + workspaceId))
+        assertThat(count("SELECT count(*) FROM github.connected_repository WHERE workspace_id = " + workspaceId))
                 .isZero();
         assertThat(repositories
                         .findByNativeIdAndProviderId(REPOSITORY_NATIVE_ID, providerId)
@@ -366,10 +375,11 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         mark(number);
         assertThat(storedWords()).isEqualTo(2);
         jdbc.update("""
-                INSERT INTO issue_type (native_id, name, color, is_enabled, organization_id, last_sync_at)
-                SELECT 'IT_1', 'Task', 'BLUE', true, id, now() FROM organization
+                INSERT INTO github.issue_type (native_id, name, color, is_enabled, organization_id, last_sync_at)
+                SELECT 'IT_1', 'Task', 'BLUE', true, id, now() FROM github.organization
                 """);
-        jdbc.update("UPDATE issue SET issue_type_id = (SELECT id FROM issue_type WHERE native_id = 'IT_1')");
+        jdbc.update(
+                "UPDATE github.issue SET issue_type_id = (SELECT id FROM github.issue_type WHERE native_id = 'IT_1')");
 
         var found = deletedIssues.findIssues(repositoryId, Set.of(), tool(true), () -> false);
         transactions.executeWithoutResult(status -> deletedIssues.erase(
@@ -384,8 +394,8 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
             assertThat(issue.type()).isEqualTo("Task");
         });
         assertThat(storedWords()).isZero();
-        assertThat(count("SELECT count(*) FROM issue")).isZero();
-        assertThat(count("SELECT count(*) FROM issue_comment")).isZero();
+        assertThat(count("SELECT count(*) FROM github.issue")).isZero();
+        assertThat(count("SELECT count(*) FROM github.comment")).isZero();
         assertThat(liveItems()).isZero();
 
         // An event of the time before the deletion can arrive after it.
@@ -397,9 +407,10 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         receive("issue_comment", lateComment);
         handleAll();
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM issue WHERE repository_id = ?", Long.class, repositoryId))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM github.issue WHERE repository_id = ?", Long.class, repositoryId))
                 .isZero();
-        assertThat(count("SELECT count(*) FROM issue_comment WHERE native_id = 4712"))
+        assertThat(count("SELECT count(*) FROM github.comment WHERE native_id = 4712"))
                 .isZero();
         assertThat(liveItems()).isZero();
     }
@@ -407,7 +418,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldFindAMissingIssueWithoutAnAuthorOrAType() throws IOException {
         int number = receiveACommentedIssue();
-        jdbc.update("UPDATE issue SET author_id = NULL, issue_type_id = NULL");
+        jdbc.update("UPDATE github.issue SET author_id = NULL, issue_type_id = NULL");
 
         assertThat(deletedIssues
                         .findIssues(repository().getId(), Set.of(), tool(true), () -> false)
@@ -510,7 +521,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         connection.setDisplayName(LOGIN);
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.save(connection);
-        monitors.save(WorkspaceTestFixtures.repositoryMonitor(second, REPOSITORY, REPOSITORY_NATIVE_ID));
+        monitors.save(connectedRepository(second, REPOSITORY, REPOSITORY_NATIVE_ID));
     }
 
     /** @return the delivery key of the stored event */
@@ -542,9 +553,10 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     private long storedWords() {
         return count("""
                 SELECT count(*) FROM (
-                    SELECT title || ' ' || COALESCE(body, '') AS words FROM issue
-                    UNION ALL SELECT body FROM issue_comment
-                    UNION ALL SELECT body FROM pull_request_review_comment) stored
+                    SELECT title || ' ' || COALESCE(body, '') AS words FROM github.issue
+                    UNION ALL SELECT title || ' ' || COALESCE(body, '') FROM github.pull_request
+                    UNION ALL SELECT body FROM github.comment
+                    UNION ALL SELECT body FROM github.review_comment) stored
                 WHERE words LIKE '%private words%'
                 """);
     }

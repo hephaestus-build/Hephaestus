@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -13,7 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -63,7 +64,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private ProviderEventReceiver receiver;
@@ -339,9 +340,10 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
                     WorkspaceTestFixtures.installationWorkspace(installation, login)
                             .withSlug("quiet-" + i),
                     installation);
-            monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(added, login + "/app", installation));
+            monitors.saveAndFlush(connectedRepository(added, login + "/app", installation));
         }
-        jdbc.execute("ANALYZE provider_event, workspace, connection, repository_to_monitor");
+        jdbc.execute(
+                "ANALYZE provider_event, workspace, connection, github.connected_repository, gitlab.connected_project");
 
         var starts = new AtomicInteger();
         var quiet = new ConcurrentHashMap<String, SlowHandler.Start>();

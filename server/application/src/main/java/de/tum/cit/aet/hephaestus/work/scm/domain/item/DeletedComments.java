@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.spi.PostedComments;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -14,13 +13,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class DeletedComments {
-    private final ScmItemSourceQuery sources;
+    private final ScmItemRows items;
     private final PostedComments comments;
 
-    public void mark(
-            long repository, IdentityProviderType provider, long parent, boolean nativeParent, List<String> refs) {
-        for (var item : sources.commentItems(repository, provider.name(), parent, nativeParent)) {
-            comments.removed(item.getWorkspaceId(), item.getItemId(), refs);
+    public void mark(long parent, List<String> refs) {
+        for (var item : items.commented(parent)) {
+            comments.removed(item.getWorkspaceId(), item.getId(), refs);
         }
     }
 }

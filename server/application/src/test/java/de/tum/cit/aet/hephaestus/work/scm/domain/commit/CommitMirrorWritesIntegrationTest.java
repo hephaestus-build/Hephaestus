@@ -7,9 +7,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyBypass;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.time.Instant;
@@ -343,7 +343,7 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
 
         assertThat(recorded).isTrue();
         assertThat(jdbc.queryForObject(
-                        "SELECT name_with_owner FROM repository WHERE id = ?", String.class, repository.getId()))
+                        "SELECT name_with_owner FROM github.repository WHERE id = ?", String.class, repository.getId()))
                 .isEqualTo(renamed);
     }
 

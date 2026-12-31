@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -30,6 +31,7 @@ class CommitIdentityResolutionDefaultsTest extends BaseUnitTest {
             .withBean(CommitErasure.class, () -> mock(CommitErasure.class))
             .withBean(IdentityProviderLookup.class, () -> mock(IdentityProviderLookup.class))
             .withBean(RepositoryScopeProvider.class, () -> mock(RepositoryScopeProvider.class))
+            .withBean(StoredWorkReader.class, () -> mock(StoredWorkReader.class))
             .withBean(MeterRegistry.class, SimpleMeterRegistry::new);
 
     @Test

@@ -11,9 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
@@ -23,6 +20,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,8 +41,7 @@ class ConnectionMembers {
     private final SyncConnections connections;
     private final ActiveConnections active;
     private final RepositorySources repositorySources;
-    private final OrganizationRepository organizations;
-    private final WorkspaceOrganizationMembershipAdapter roster;
+    private final List<ToolOrganizationRoster> rosters;
     private final GitProviderRegistry providers;
     private final WorkspaceSyncStates states;
     private final List<SelectedProjectMembers> selectedProjects;
@@ -113,14 +111,13 @@ class ConnectionMembers {
         Long account = source.accountId() == null ? GroupFacts.groupOf(source).orElse(null) : source.accountId();
         Long provider = repositorySources.providerIds(workspaceId).get(source.connectionId());
         if (account == null || provider == null) return Optional.empty();
-        List<PersonIdentity> people = organizations
-                .findByNativeIdAndProviderId(account, provider)
-                .map(Organization::getId)
-                .map(organizationId -> providers.actors(roster.grantedUsers(organizationId)).values().stream()
-                        .filter(GitProviderRegistry.ActorProfile::human)
-                        .map(actor -> new PersonIdentity(actor.providerId(), actor.providerUserKey(), null))
-                        .toList())
-                .orElse(List.of());
+        Set<Long> users = rosters.stream()
+                .flatMap(tool -> tool.people(provider, account).stream())
+                .collect(Collectors.toSet());
+        List<PersonIdentity> people = providers.actors(users).values().stream()
+                .filter(GitProviderRegistry.ActorProfile::human)
+                .map(actor -> new PersonIdentity(actor.providerId(), actor.providerUserKey(), null))
+                .toList();
         // An organization has at least the member who connected it, so an empty list was never read.
         return people.isEmpty() ? Optional.empty() : Optional.of(people);
     }

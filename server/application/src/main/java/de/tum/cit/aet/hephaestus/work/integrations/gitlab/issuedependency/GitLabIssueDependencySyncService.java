@@ -6,12 +6,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabReadTarget;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.common.RepeatedOutage;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Duration;
@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,14 +51,14 @@ public class GitLabIssueDependencySyncService {
     private static final Logger log = LoggerFactory.getLogger(GitLabIssueDependencySyncService.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
-    private final IssueRepository issueRepository;
-    private final RepositoryRepository repositoryRepository;
+    private final GitLabIssueRepository issueRepository;
+    private final ProjectRepository repositoryRepository;
     private final GitLabCalls gitlab;
     private final GitLabProjectAdmission admission;
 
     public GitLabIssueDependencySyncService(
-            IssueRepository issueRepository,
-            RepositoryRepository repositoryRepository,
+            GitLabIssueRepository issueRepository,
+            ProjectRepository repositoryRepository,
             GitLabCalls gitlab,
             GitLabProjectAdmission admission) {
         this.issueRepository = issueRepository;
@@ -67,7 +68,7 @@ public class GitLabIssueDependencySyncService {
     }
 
     /** Syncs the blocking and blocked-by relationships of every issue in {@code repository}. */
-    public SyncResult syncDependenciesForRepository(Long scopeId, Repository repository) {
+    public SyncResult syncDependenciesForRepository(Long scopeId, Project repository) {
         return admission
                 .capture(scopeId, repository)
                 .map(read -> syncDependenciesForRepository(scopeId, repository, read))
@@ -75,17 +76,12 @@ public class GitLabIssueDependencySyncService {
     }
 
     public SyncResult syncDependenciesForRepository(
-            Long scopeId, Repository repository, GitLabProjectAdmission.ProjectRead read) {
-        String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(repository.getNameWithOwner()), "<unknown>");
+            Long scopeId, Project repository, GitLabProjectAdmission.ProjectRead read) {
+        String safeProjectPath =
+                Objects.requireNonNullElse(sanitizeForLog(repository.getPathWithNamespace()), "<unknown>");
 
-        // Issues only: GitLab keeps issue IIDs and merge-request IIDs in separate per-project namespaces
-        // (issue #5 and MR !5 coexist), both under the single-table `issue` table. Iterating the
-        // polymorphic list would call GET /projects/{id}/issues/{iid}/links with a merge request's IID —
-        // fetching the *issue* of that IID and attaching its links to the MR row (cross-contaminating the
-        // dependency graph), plus one wasted rate-limited API call per MR. Issue links are an issue-domain
-        // concept a merge request has no part in.
-        List<Issue> issuesToProcess = issueRepository.findAllIssuesByRepositoryId(repository.getId()).stream()
-                .filter(i -> i.getNumber() > 0)
+        List<GitLabIssue> issuesToProcess = issueRepository.findLive(repository.getId()).stream()
+                .filter(i -> i.getIid() > 0)
                 .toList();
         if (issuesToProcess.isEmpty()) return SyncResult.completed(0);
 
@@ -96,7 +92,7 @@ public class GitLabIssueDependencySyncService {
         int unread = 0;
         var outage = new RepeatedOutage();
 
-        for (Issue issue : RepeatedOutage.inRandomOrder(issuesToProcess)) {
+        for (GitLabIssue issue : RepeatedOutage.inRandomOrder(issuesToProcess)) {
             try {
                 int deps = processIssueDependencies(access, nativeId, issue, repository, admission.renewed(read));
                 totalDeps += deps;
@@ -112,12 +108,14 @@ public class GitLabIssueDependencySyncService {
                 return admission.current(read) ? SyncResult.abortedError(totalDeps) : SyncResult.completed(0);
             } catch (SyncRunLostException lost) {
                 throw lost;
+            } catch (CancellationException cancelled) {
+                throw cancelled;
             } catch (Exception e) {
                 unread++;
                 log.debug(
                         "Failed to fetch issue links for dependencies: project={}, issue=#{}",
                         safeProjectPath,
-                        issue.getNumber(),
+                        issue.getIid(),
                         e);
                 outage.failed(e);
                 if (outage.endsThePass()) {
@@ -149,22 +147,22 @@ public class GitLabIssueDependencySyncService {
     private int processIssueDependencies(
             GitLabCalls.Access access,
             long projectId,
-            Issue issue,
-            Repository repository,
+            GitLabIssue issue,
+            Project repository,
             GitLabProjectAdmission.ProjectRead read) {
         List<Map<String, Object>> links = access.read(
                         REQUEST_TIMEOUT,
                         new ParameterizedTypeReference<List<Map<String, Object>>>() {},
                         "/projects/{project}/issues/{iid}/links",
                         projectId,
-                        issue.getNumber())
+                        issue.getIid())
                 .getBody();
 
         return admission
                 .write(
                         read,
                         () -> issueRepository
-                                .findByIdWithBlockedBy(issue.getId())
+                                .lockById(issue.getId())
                                 .map(current -> applyIssueDependencies(links, current, repository, read))
                                 .orElse(0))
                 .orElse(0);
@@ -172,8 +170,8 @@ public class GitLabIssueDependencySyncService {
 
     private int applyIssueDependencies(
             @Nullable List<Map<String, Object>> links,
-            Issue issue,
-            Repository repository,
+            GitLabIssue issue,
+            Project repository,
             GitLabProjectAdmission.ProjectRead read) {
         // A response without a body says nothing about this issue's links, so no stored edge is removed.
         if (links == null) return 0;
@@ -183,9 +181,6 @@ public class GitLabIssueDependencySyncService {
             return 0;
         }
 
-        // Fetch issue with blockedBy eagerly loaded to avoid lazy loading issues
-        Issue issueWithDeps =
-                issueRepository.findByIdWithBlockedBy(issue.getId()).orElse(issue);
         Set<Long> currentBlockerIds = new HashSet<>();
 
         int depsFound = 0;
@@ -199,26 +194,26 @@ public class GitLabIssueDependencySyncService {
 
             if ("is_blocked_by".equals(linkType)) {
                 // The linked issue blocks this issue
-                Issue blocker = findIssueByLink(link, linkedIid, repository);
-                Repository referenced = blocker != null ? blocker.getRepository() : null;
+                GitLabIssue blocker = findIssueByLink(link, linkedIid, repository);
+                Project referenced = blocker != null ? blocker.getProject() : null;
                 if (blocker != null && referenced != null && admission.allowsReference(read, referenced)) {
                     currentBlockerIds.add(blocker.getId());
-                    if (!issueWithDeps.getBlockedBy().contains(blocker)) {
-                        issueWithDeps.getBlockedBy().add(blocker);
+                    if (!issue.getBlockedBy().contains(blocker)) {
+                        issue.getBlockedBy().add(blocker);
                         depsFound++;
                     }
                 }
             } else if ("blocks".equals(linkType)) {
                 // This issue blocks the linked issue
-                Issue blocked = findIssueByLink(link, linkedIid, repository);
-                Repository referenced = blocked != null ? blocked.getRepository() : null;
+                GitLabIssue blocked = findIssueByLink(link, linkedIid, repository);
+                Project referenced = blocked != null ? blocked.getProject() : null;
                 if (blocked != null && referenced != null && admission.allowsReference(read, referenced)) {
-                    Issue blockedWithDeps = issueRepository
-                            .findByIdWithBlockedBy(blocked.getId())
-                            .orElse(blocked);
-                    if (!blockedWithDeps.getBlockedBy().contains(issueWithDeps)) {
-                        blockedWithDeps.getBlockedBy().add(issueWithDeps);
-                        issueRepository.save(blockedWithDeps);
+                    GitLabIssue blockedWithDeps =
+                            issueRepository.lockById(blocked.getId()).orElse(null);
+                    if (blockedWithDeps == null) continue;
+                    if (!blockedWithDeps.getBlockedBy().contains(issue)) {
+                        blockedWithDeps.getBlockedBy().add(issue);
+                        issueRepository.saveAndFlush(blockedWithDeps);
                         depsFound++;
                     }
                 }
@@ -226,22 +221,20 @@ public class GitLabIssueDependencySyncService {
         }
 
         // Remove stale blockers: issues that no longer block this issue
-        issueWithDeps
-                .getBlockedBy()
+        issue.getBlockedBy()
                 .removeIf(blocker -> !currentBlockerIds.contains(blocker.getId()) && mayChange(read, blocker));
 
-        issueRepository.save(issueWithDeps);
+        issueRepository.saveAndFlush(issue);
         return depsFound;
     }
 
     /**
      * Clears the blockers this read may change for an issue that has no links in GitLab.
      */
-    private void clearBlockersInScope(Issue issue, GitLabProjectAdmission.ProjectRead read) {
-        Issue issueWithDeps =
-                issueRepository.findByIdWithBlockedBy(issue.getId()).orElse(null);
-        if (issueWithDeps != null && issueWithDeps.getBlockedBy().removeIf(blocker -> mayChange(read, blocker))) {
-            issueRepository.save(issueWithDeps);
+    private void clearBlockersInScope(GitLabIssue issue, GitLabProjectAdmission.ProjectRead read) {
+
+        if (issue.getBlockedBy().removeIf(blocker -> mayChange(read, blocker))) {
+            issueRepository.saveAndFlush(issue);
         }
     }
 
@@ -249,8 +242,8 @@ public class GitLabIssueDependencySyncService {
      * Whether this read may change an edge to {@code blocker}. An edge to a project the workspace may not refer to
      * may be used by another workspace. A refusal to read that project does not establish deletion of the edge.
      */
-    private boolean mayChange(GitLabProjectAdmission.ProjectRead read, Issue blocker) {
-        Repository referenced = blocker.getRepository();
+    private boolean mayChange(GitLabProjectAdmission.ProjectRead read, GitLabIssue blocker) {
+        Project referenced = blocker.getProject();
         return referenced != null && admission.allowsReference(read, referenced);
     }
 
@@ -260,22 +253,22 @@ public class GitLabIssueDependencySyncService {
      * project; an unreadable project id names none.
      */
     @Nullable
-    private Issue findIssueByLink(Map<String, Object> link, int linkedIid, Repository repository) {
+    private GitLabIssue findIssueByLink(Map<String, Object> link, int linkedIid, Project repository) {
         Object projectId = link.get("project_id");
-        Repository linkedRepository;
+        Project linkedRepository;
         if (projectId == null
                 || (projectId instanceof Number number && number.longValue() == repository.getNativeId())) {
             linkedRepository = repository;
         } else if (projectId instanceof Number other && other.longValue() > 0) {
             linkedRepository = repositoryRepository
-                    .findByNativeIdAndProviderId(other.longValue(), repository.getProviderId())
+                    .findByProviderIdAndNativeId(repository.getProviderId(), other.longValue())
                     .orElse(null);
         } else {
             linkedRepository = null;
         }
         if (linkedRepository == null) return null;
         return issueRepository
-                .findByRepositoryIdAndNumber(linkedRepository.getId(), linkedIid)
+                .findByProject_IdAndIidAndDeletedAtIsNull(linkedRepository.getId(), linkedIid)
                 .orElse(null);
     }
 

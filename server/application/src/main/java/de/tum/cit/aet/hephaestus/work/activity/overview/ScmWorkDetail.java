@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCommitsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ReviewedDiff;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemTransactions;
@@ -23,8 +22,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows.Account;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryInfoDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
@@ -33,11 +33,15 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestReportDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestSuiteDTO;
-import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceOrganizationRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
+import java.text.Collator;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -48,11 +52,16 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ScmWorkDetail {
     private static final int LIMIT = 100;
+    private static final Collator NAMES = Collator.getInstance(Locale.ROOT);
+    private static final Comparator<ReviewerDTO> LISTED = Comparator.comparing(ReviewerDTO::state)
+            .thenComparing(reviewer -> reviewer.user().displayName(), NAMES)
+            .thenComparing(reviewer -> reviewer.user().login(), NAMES);
+
     private final ScmItemReferences items;
     private final ScmReferences references;
     private final List<ToolWorkRows> tools;
-    private final WorkspaceOrganizationRepository organizations;
-    private final WorkspaceTeamSettingsService teams;
+    private final WorkspaceRoots.Organizations organizations;
+    private final ScmPlaces places;
     private final ReviewedDiff diffs;
     private final ScmItemTransactions transactions;
     private final ScmLinks links;
@@ -66,15 +75,12 @@ public class ScmWorkDetail {
     }
 
     private List<TeamRefDTO> requestedTeams(
-            ToolWorkRows rows, ItemRef item, long connection, long provider, ScmReferences.Page page) {
-        var links = organizations.linked(new Long[] {item.workspaceId()}, new Long[] {connection}).stream()
-                .map(WorkspaceOrganizationRepository.Link::organizationId)
+            ToolWorkRows rows, ItemRef item, long accountId, long connection, long provider, ScmReferences.Page page) {
+        var links = organizations.organizationOf(item.workspaceId(), connection).stream()
                 .toList();
-        var hidden = links.stream()
-                .flatMap(organization -> teams.getExcludedTeamIds(item.workspaceId(), organization, true).stream())
-                .collect(Collectors.toSet());
+        var visible = places.namedOnWork(item.workspaceId(), accountId).getOrDefault(connection, Set.of());
         return rows.requestedTeams(Objects.requireNonNull(item.sourceId()), links).stream()
-                .filter(request -> !hidden.contains(request.id()))
+                .filter(request -> visible.contains(request.id()))
                 .map(request -> new TeamRefDTO(
                         request.id(),
                         page.team(provider, request.id(), request.name(), request.slug()),
@@ -106,7 +112,7 @@ public class ScmWorkDetail {
                         ReviewerDTO.ReviewerState.valueOf(reviewer.standing().name()),
                         reviewer.requestedAt(),
                         user(page, provider, reviewer.requestedBy())))
-                .sorted(OpenWorkService.LISTED)
+                .sorted(LISTED)
                 .toList();
     }
 
@@ -206,7 +212,7 @@ public class ScmWorkDetail {
         var work = new WorkItemDTO(
                 source,
                 pull ? WorkItemDTO.WorkItemType.PULL_REQUEST : WorkItemDTO.WorkItemType.ISSUE,
-                Issue.State.valueOf(row.state()),
+                StoredWork.State.valueOf(row.state()),
                 Boolean.TRUE.equals(row.draft()),
                 row.decision(),
                 // The checks belong to the code.
@@ -221,7 +227,7 @@ public class ScmWorkDetail {
                                 row.providerId(),
                                 rows.reviewers(List.of(source)).getOrDefault(source, List.of()))
                         : null,
-                pull ? requestedTeams(rows, item, connection, row.providerId(), page) : null,
+                pull ? requestedTeams(rows, item, accountId, connection, row.providerId(), page) : null,
                 reference);
         var labels = rows.labels(item.kind(), List.of(source)).getOrDefault(source, List.of()).stream()
                 .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), repository))
@@ -280,7 +286,7 @@ public class ScmWorkDetail {
                 mirror == null ? null : mirror.changes(),
                 pull && files ? commits(rows, source, row, page, reference, mirror) : null,
                 people.getOrDefault(ToolWorkRows.Role.ASSIGNEE, List.of()),
-                work.state() == Issue.State.OPEN ? null : row.closedAt(),
+                work.state() == StoredWork.State.OPEN ? null : row.closedAt(),
                 first(people.get(ToolWorkRows.Role.CLOSED_BY)),
                 pull
                         ? new Merge(

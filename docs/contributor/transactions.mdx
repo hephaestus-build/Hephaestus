@@ -178,6 +178,7 @@ Add it when a transaction takes it together with a lock that is.
 | 8 | The rows of the source: channel, collection, document, or the removal locks of the repositories (`UnusedRepositories.lockForRemoval`) | Exclusive to remove, shared to write below them | A sync, a removal, an erasure |
 | 9 | The workspace's context fence (`ConversationContextFence`) | Exclusive to erase what turns read. A turn and a new review only try it. | An eraser, a turn, a review request |
 | 9a | The filing of a report (`ProductFeedbackFilingRepository`) | Exclusive | The draft of a report, its model calls, its routing, its filing and its follow-up in GitHub, a change by the person who sent it, an admin who resolves or reopens it (`FeedbackService.triage`), an erasure, a purge |
+| 9b | The removal of GitLab groups (`GroupRepository.lockForRemoval`) | Exclusive | The erasure of a connection that lets a group or an organization go, a purge, a group sync that deletes groups, the deletion of a group in GitLab |
 | 10 | The turn, its run | The turn `FOR UPDATE`. The run shared, or exclusive to change it. | A turn, an erasure |
 | 11 | The review and the reviews that reuse its results, the item and its children, the captured versions, the saved captures (`calibration_capture`), the results, the feedback, the feedback copies | `FOR UPDATE`, or shared to cite | Review admission, feedback, a retention, an erasure |
 | 11a | Trials of saved work, then the captures | Lock all linked reviews in UUID order in one query. Lock the captures in ID order before the results in step 11. | Deletion by the owner, retention, workspace purge and person or source erasure |
@@ -242,7 +243,7 @@ The lock of the ID of a deleted item (`DeletedItems`) comes after the connection
 A write that stores the item shares it, and a deletion takes it exclusively.
 A GitLab note webhook, and a read of the threads of a merge request, also hold the row of the parent when they ask for a note.
 
-The monitors of a workspace (`repository_to_monitor`) come after the connection row and before the reviews.
+The connected repositories of a workspace (`github.connected_repository`, `gitlab.connected_project`) come after the connection row and before the reviews.
 `RepositoryProofCleanup` is the first listener of a change of the connection, so it takes them in that place.
 It takes them in the order of the native ID and then the ID.
 An edit of generated paths, a recheck and a removal of a reader take them in the same order.
@@ -286,7 +287,7 @@ A transaction that holds a later lock and needs an earlier one asks without wait
 - **The account row, by a departure.** A sync admits only the people whose keys it holds.
   To end the membership of a person that it does not hold, it share-locks the account row with `SKIP LOCKED`, and keeps that lock until it commits.
   It skips that departure if the row is busy or the person is being erased.
-- **The repository row, by an index run.** A transaction that indexes a repository claims the repository row and its monitors without a wait (`ScmItemSourceQuery#claimMonitoringWorkspaces`).
+- **The repository row, by an index run.** A transaction that indexes a repository claims the repository row and its monitors without a wait (`ToolStoredRepositories#claimReaders`).
   A removal that starts later waits for it, and then removes what it indexed.
   If a removal runs already, the claim fails and the caller tries again.
 - **The workspace row, by the review intake pass.** The pass tries the board event's workspace row in share mode.

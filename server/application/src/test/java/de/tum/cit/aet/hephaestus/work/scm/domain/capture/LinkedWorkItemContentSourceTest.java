@@ -1,10 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.complete;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.holds;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.over;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.stored;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -30,14 +34,14 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.Label;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.CommitSignature;
@@ -49,10 +53,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
@@ -89,14 +93,17 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
 
     private final ScmCaptureConsent consent = mock(ScmCaptureConsent.class);
 
+    /** The issues of the repository that the reader finds by number. */
+    private final List<Issue> mirrored = new ArrayList<>();
+
+    private boolean everyNumberIsAnIssue;
     private LinkedWorkItemContentSource provider;
 
     @BeforeEach
     void setUp() {
         provider = new LinkedWorkItemContentSource(
                 objectMapper,
-                pullRequestRepository,
-                issueRepository,
+                over(pullRequestRepository, issueRepository),
                 gitRepositoryManager,
                 repositoryPreparer,
                 consent);
@@ -106,6 +113,28 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         lenient().when(repositoryPreparer.authorize(any())).thenReturn(KEY);
         // Git disabled by default; the commit-message scan must no-op. Individual tests enable it.
         lenient().when(gitRepositoryManager.isEnabled()).thenReturn(false);
+        lenient()
+                .when(issueRepository.countChildrenByParentIssueId(anyLong(), any()))
+                .thenReturn(new Rollup(0, 0));
+        lenient()
+                .when(issueRepository.findAllByRepositoryIdAndNumberIn(eq(REPO_ID), any()))
+                .thenAnswer(invocation -> {
+                    Collection<Integer> numbers = invocation.getArgument(1);
+                    if (everyNumberIsAnIssue)
+                        return numbers.stream()
+                                .map(number -> issue(number, "Issue", ""))
+                                .toList();
+                    return mirrored.stream()
+                            .filter(issue -> numbers.contains(issue.getNumber()))
+                            .toList();
+                });
+    }
+
+    private void reviewed(PullRequest change) {
+        var repository = new Repository();
+        repository.setId(REPO_ID);
+        change.setRepository(repository);
+        holds(pullRequestRepository, PR_ID, change);
     }
 
     private ObjectNode sampleMetadata() {
@@ -174,8 +203,8 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
                 "<!-- #7 --> See #7 and #7. See group/sub/api#7 and [this](https://scm.example/owner/repo/-/issues/7). "
                         + "Compare https://other.example/owner/repo/issues/7 and #99.";
         pr.setBody(body);
-        when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(pr));
-        when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 7)).thenReturn(Optional.of(issue(7, "Title", "")));
+        reviewed(pr);
+        mirrored.add(issue(7, "Title", ""));
         commitMessages("Fixes #7");
         var metadata = sampleMetadata().put("source_branch", "feature/7-fix");
 
@@ -226,7 +255,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         change.setAuthor(author);
         change.setTitle("Fix #12");
         change.setBody("Also team/docs#5");
-        when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(change));
+        reviewed(change);
 
         var capture = provider.capture(ScmCaptureFixtures.leavingOut(request(sampleMetadata()), 41L), Set.of(KIND));
         var root = objectMapper.readTree(capture.files().get(LinkedWorkItemContentSource.OUTPUT_FILE));
@@ -264,7 +293,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         issue.setBody(body);
         issue.setState(Issue.State.OPEN);
         issue.setHtmlUrl("https://example.com/issues/" + number);
-        return issue;
+        return complete(issue);
     }
 
     @Test
@@ -275,8 +304,8 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         Issue refused = issue(18, "Acceptance criteria", "Confirm the repair.");
         refused.setAuthor(author);
         Issue kept = issue(19, "Release check", "Verify the release.");
-        when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 18)).thenReturn(Optional.of(refused));
-        when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 19)).thenReturn(Optional.of(kept));
+        mirrored.add(refused);
+        mirrored.add(kept);
         when(consent.contributorsFor(List.of(author))).thenReturn(user -> contributor);
         when(consent.admits(contributor)).thenReturn(false);
         pullRequestWithBody("See #18 and #19.");
@@ -311,10 +340,10 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         pr.setHeadRefOid(HEAD);
         pr.setTitle("Closes #18");
         Issue linked = issue(18, "Acceptance criteria", "- [x] Confirm repair");
-        assertThat(LinkedWorkItemContentSource.currentClosingMaterialVersion(pr, List.of(linked)))
+        assertThat(LinkedWorkItemContentSource.currentClosingMaterialVersion(stored(pr), List.of(stored(linked))))
                 .isPresent();
         linked.setDeletedAt(Instant.now());
-        assertThat(LinkedWorkItemContentSource.currentClosingMaterialVersion(pr, List.of(linked)))
+        assertThat(LinkedWorkItemContentSource.currentClosingMaterialVersion(stored(pr), List.of(stored(linked))))
                 .isEmpty();
     }
 
@@ -325,19 +354,19 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         var captured = closingManifest(List.of(first, second));
 
         assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(
-                        captured, REPO_ID, List.of(second, first)))
+                        captured, REPO_ID, List.of(stored(second), stored(first))))
                 .contains(true);
         second.setBody("- [ ] Verify release");
         assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(
-                        captured, REPO_ID, List.of(first, second)))
+                        captured, REPO_ID, List.of(stored(first), stored(second))))
                 .contains(false);
         second.setBody("- [x] Verify release");
         assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(
-                        closingManifest(List.of(first)), REPO_ID, List.of(first, second)))
+                        closingManifest(List.of(first)), REPO_ID, List.of(stored(first), stored(second))))
                 .isEmpty();
         first.setDeletedAt(Instant.now());
         assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(
-                        captured, REPO_ID, List.of(first, second)))
+                        captured, REPO_ID, List.of(stored(first), stored(second))))
                 .isEmpty();
     }
 
@@ -355,8 +384,8 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
                         .map(issue -> new CapturedSource(
                                 LinkedWorkItemContentSource.ITEMS_PREFIX + issue.getNumber() + ".md",
                                 "text/markdown",
-                                ScmVersion.contentHash(LinkedWorkItemContentSource.asText(issue)),
-                                LinkedWorkItemContentSource.asText(issue).length))
+                                ScmVersion.contentHash(LinkedWorkItemContentSource.asText(stored(issue))),
+                                LinkedWorkItemContentSource.asText(stored(issue)).length))
                         .toList()));
         return List.copyOf(sources);
     }
@@ -365,7 +394,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         var pr = new PullRequest();
         pr.setBody(body);
         pr.setHeadRefName("feature/auth-fix");
-        when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(pr));
+        reviewed(pr);
     }
 
     private void commitMessages(String... messages) {
@@ -420,7 +449,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             linked.setLabels(Set.of(backend));
             linked.setSubIssuesTotal(3);
             linked.setSubIssuesCompleted(1);
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 42)).thenReturn(Optional.of(linked));
+            mirrored.add(linked);
 
             JsonNode root = payload(sampleMetadata());
 
@@ -465,7 +494,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             pullRequestWithBody("Closes #42");
             Issue epic = issue(42, "Auth epic", "");
             epic.setId(4200L);
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 42)).thenReturn(Optional.of(epic));
+            mirrored.add(epic);
             when(issueRepository.countChildrenByParentIssueId(4200L, Issue.State.CLOSED))
                     .thenReturn(new Rollup(3, 1));
 
@@ -481,7 +510,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             pullRequestWithBody("Closes #42");
             Issue plain = issue(42, "Standalone", "");
             plain.setId(4201L);
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 42)).thenReturn(Optional.of(plain));
+            mirrored.add(plain);
             when(issueRepository.countChildrenByParentIssueId(4201L, Issue.State.CLOSED))
                     .thenReturn(new Rollup(0, 0));
 
@@ -500,7 +529,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             mr.setMerged(false);
             mr.setTitle("#1: Add a short demo learner introduction");
             mr.setBody("Closes #1");
-            when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(mr));
+            reviewed(mr);
             when(pullRequestRepository.findClosingIssuesById(PR_ID))
                     .thenReturn(List.of(issue(1, "Add a short demo learner introduction", "")));
 
@@ -525,10 +554,9 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             var pr = new PullRequest();
             pr.setId(PR_ID);
             pr.setBody("Closes #42, see also #7");
-            when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(pr));
+            reviewed(pr);
             when(pullRequestRepository.findClosingIssuesById(PR_ID)).thenReturn(List.of(issue(42, "Closed one", "")));
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 7))
-                    .thenReturn(Optional.of(issue(7, "Mentioned one", "")));
+            mirrored.add(issue(7, "Mentioned one", ""));
 
             JsonNode root = payload(sampleMetadata());
 
@@ -539,38 +567,30 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldCaptureBothIssuesWhenAClosingIssueSharesTheNumberOfALocalMention() throws Exception {
+        void shouldReadTheLocalIssueWhenAClosingIssueOfAnotherRepositoryHasItsNumber() throws Exception {
             var pr = new PullRequest();
             pr.setId(PR_ID);
             pr.setBody("See #42");
-            when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(pr));
+            reviewed(pr);
             var other = issue(42, "Foreign closing issue", "Foreign text");
-            other.requireRepository().setId(456L);
+            other.getRepository().setId(456L);
             when(pullRequestRepository.findClosingIssuesById(PR_ID)).thenReturn(List.of(other));
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 42))
-                    .thenReturn(Optional.of(issue(42, "Local mention", "Local text")));
+            mirrored.add(issue(42, "Local mention", "Local text"));
 
             var captured = provider.capture(request(sampleMetadata()), Set.of(KIND));
             var root = objectMapper.readTree(captured.files().get(LinkedWorkItemContentSource.OUTPUT_FILE));
-            var items = root.path("workItems");
-            assertThat(items.path(0).path("local").asBoolean(true)).isFalse();
-            assertThat(items.path(1).path("local").asBoolean()).isTrue();
-            assertThat(items.valueStream().map(item -> item.path("how").asString()))
-                    .containsExactly("closesOnMerge", "mentions");
-            assertThat(new String(
-                            captured.files().get(items.path(0).path("path").asString()), StandardCharsets.UTF_8))
-                    .contains("Foreign text");
-            assertThat(new String(
-                            captured.files().get(items.path(1).path("path").asString()), StandardCharsets.UTF_8))
-                    .contains("Local text");
+            assertThat(root.path("workItems")).singleElement().satisfies(item -> {
+                assertThat(item.path("local").asBoolean()).isTrue();
+                assertThat(item.path("how").asString()).isEqualTo("mentions");
+                assertThat(item.path("body").asString()).isEqualTo("Local text");
+            });
         }
 
         @Test
         void shouldWriteEachResolvedIssueAsTextForQuoting() {
             pullRequestWithBody("Closes #42 and mentions #999");
             Issue linked = issue(42, "Add token refresh", "## Acceptance criteria\n- [ ] refreshes silently\n");
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 42)).thenReturn(Optional.of(linked));
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 999)).thenReturn(Optional.empty());
+            mirrored.add(linked);
 
             linked.setCreatedAt(Instant.parse("2026-04-01T09:00:00Z"));
             linked.setClosedAt(Instant.parse("2026-04-03T12:00:00Z"));
@@ -599,8 +619,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         void shouldWriteTheWholeIssueBodyRatherThanAnExcerpt() throws Exception {
             pullRequestWithBody("Fixes #5");
             String longBody = "x".repeat(2000);
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 5))
-                    .thenReturn(Optional.of(issue(5, "Big", longBody)));
+            mirrored.add(issue(5, "Big", longBody));
 
             JsonNode root = payload(sampleMetadata());
 
@@ -610,9 +629,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         @Test
         void shouldListUnresolvedNumbersRatherThanClaimingTheyAreIssues() throws Exception {
             pullRequestWithBody("Closes #999 and relates to #42");
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 999)).thenReturn(Optional.empty());
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 42))
-                    .thenReturn(Optional.of(issue(42, "Known", "")));
+            mirrored.add(issue(42, "Known", ""));
 
             JsonNode root = payload(sampleMetadata());
 
@@ -631,11 +648,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
                 Implemented the requested fix: `Closes #42`.
                 Related to #7 — see context.\
                 """);
-            when(issueRepository.findByRepositoryIdAndNumber(eq(REPO_ID), anyInt()))
-                    .thenAnswer(inv -> {
-                        int number = inv.getArgument(1);
-                        return Optional.of(issue(number, "Issue", ""));
-                    });
+            everyNumberIsAnIssue = true;
 
             JsonNode root = payload(sampleMetadata());
 
@@ -648,11 +661,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             pullRequestWithBody("<!-- MR title format: #<IssueNumber>: <Short description> — Example: #12: Add"
                     + " login -->\n"
                     + "Closes #7");
-            when(issueRepository.findByRepositoryIdAndNumber(eq(REPO_ID), anyInt()))
-                    .thenAnswer(inv -> {
-                        int number = inv.getArgument(1);
-                        return Optional.of(issue(number, "Issue", ""));
-                    });
+            everyNumberIsAnIssue = true;
 
             JsonNode root = payload(sampleMetadata());
 
@@ -663,11 +672,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         void shouldKeepASentencePeriodAndRejectAVersionAColourAndAUnit() throws Exception {
             pullRequestWithBody(
                     "This work relates to #42. It bumps version #1.2, uses colour #1a2b and a #42px" + " margin.");
-            when(issueRepository.findByRepositoryIdAndNumber(eq(REPO_ID), anyInt()))
-                    .thenAnswer(inv -> {
-                        int number = inv.getArgument(1);
-                        return Optional.of(issue(number, "Issue", ""));
-                    });
+            everyNumberIsAnIssue = true;
 
             JsonNode root = payload(sampleMetadata());
 
@@ -679,11 +684,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         void shouldNotResolveANumberThatBelongsToAnotherRepositoryAVersionOrATrackerKey() throws Exception {
             pullRequestWithBody("Follows other/repo#12 and group/project#13, tested against v1.2#3; see GH-14. "
                     + "Also issue#15 is unrelated. Closes #42");
-            when(issueRepository.findByRepositoryIdAndNumber(eq(REPO_ID), anyInt()))
-                    .thenAnswer(inv -> {
-                        int number = inv.getArgument(1);
-                        return Optional.of(issue(number, "Issue", ""));
-                    });
+            everyNumberIsAnIssue = true;
 
             JsonNode root = payload(sampleMetadata());
 
@@ -695,9 +696,8 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             var pr = new PullRequest();
             pr.setTitle("#18: Improve logging");
             pr.setBody("Implementation only.");
-            when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(pr));
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 18))
-                    .thenReturn(Optional.of(issue(18, "Improve logging", "criteria")));
+            reviewed(pr);
+            mirrored.add(issue(18, "Improve logging", "criteria"));
 
             JsonNode root = payload(sampleMetadata());
 
@@ -707,8 +707,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         @Test
         void shouldReadTheIssueNumberOpeningABranchSegment() throws Exception {
             pullRequestWithBody("No references in body.");
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 18))
-                    .thenReturn(Optional.of(issue(18, "Improve logging", "criteria")));
+            mirrored.add(issue(18, "Improve logging", "criteria"));
             ObjectNode metadata = sampleMetadata();
             metadata.put("source_branch", "feat/18-improve-logging");
 
@@ -721,8 +720,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         void shouldReadCommitMessagesWhenGitIsEnabled() throws Exception {
             pullRequestWithBody("Implementation only.");
             commitMessages("fix: resolve crash, fixes #77");
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 77))
-                    .thenReturn(Optional.of(issue(77, "Crash on launch", "criteria")));
+            mirrored.add(issue(77, "Crash on launch", "criteria"));
 
             JsonNode root = payload(sampleMetadata());
 
@@ -733,8 +731,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         void shouldReadAReferenceInACommitBodyNotOnlyItsSubject() throws Exception {
             pullRequestWithBody("Implementation only.");
             commitMessages("fix: resolve crash\n\nThe launcher read a stale config.\n\nFixes #77\n");
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 77))
-                    .thenReturn(Optional.of(issue(77, "Crash on launch", "criteria")));
+            mirrored.add(issue(77, "Crash on launch", "criteria"));
 
             JsonNode root = payload(sampleMetadata());
 
@@ -748,8 +745,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             Arrays.fill(messages, "ordinary change");
             messages[501] = "Fixes #77";
             commitMessages(messages);
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 77))
-                    .thenReturn(Optional.of(issue(77, "Crash", "criteria")));
+            mirrored.add(issue(77, "Crash", "criteria"));
 
             JsonNode root = payload(sampleMetadata());
 
@@ -765,11 +761,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             StringBuilder body = new StringBuilder();
             for (int i = 1; i <= 20; i++) body.append("Closes #").append(i).append(' ');
             pullRequestWithBody(body.toString());
-            when(issueRepository.findByRepositoryIdAndNumber(eq(REPO_ID), anyInt()))
-                    .thenAnswer(inv -> {
-                        int number = inv.getArgument(1);
-                        return Optional.of(issue(number, "Issue", ""));
-                    });
+            everyNumberIsAnIssue = true;
 
             JsonNode root = payload(sampleMetadata());
 
@@ -795,7 +787,6 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         @Test
         void shouldReportEmptyWhenTheOnlyReferenceIsUnresolved() throws Exception {
             pullRequestWithBody("Closes #999");
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 999)).thenReturn(Optional.empty());
 
             var captured = provider.capture(request(sampleMetadata()), Set.of(KIND));
 
@@ -836,8 +827,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         @Test
         void shouldReportNonEmptyWhenAnItemResolves() {
             pullRequestWithBody("Closes #42");
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 42))
-                    .thenReturn(Optional.of(issue(42, "Known", "")));
+            mirrored.add(issue(42, "Known", ""));
 
             var captured = provider.capture(request(sampleMetadata()), Set.of(KIND));
 
@@ -859,7 +849,8 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         void shouldPropagateProgrammingFailuresWithoutRecordingCaptureRefusals() {
             pullRequestWithBody("Closes #42");
             var failure = new NullPointerException("Invalid issue mapping");
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 42)).thenThrow(failure);
+            when(issueRepository.findAllByRepositoryIdAndNumberIn(eq(REPO_ID), any()))
+                    .thenThrow(failure);
 
             Map<String, byte[]> files = new LinkedHashMap<>();
             assertThatExceptionOfType(NullPointerException.class)
@@ -907,8 +898,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             doThrow(StreamWriteException.class).when(failing).createArrayNode();
             var source = new LinkedWorkItemContentSource(
                     failing,
-                    pullRequestRepository,
-                    issueRepository,
+                    over(pullRequestRepository, issueRepository),
                     gitRepositoryManager,
                     repositoryPreparer,
                     mock(ScmCaptureConsent.class));

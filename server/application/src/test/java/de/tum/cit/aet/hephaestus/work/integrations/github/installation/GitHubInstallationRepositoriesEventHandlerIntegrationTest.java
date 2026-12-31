@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.installation;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -16,15 +17,15 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.dto.GitHubInstallationRepositoriesEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.dto.GitHubRepositoryRefDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -64,7 +65,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private RepositoryToMonitorRepository monitorRepository;
+    private ConnectedRepositoryRepository monitorRepository;
 
     @Autowired
     private RepositoryRepository repositoryRepository;
@@ -172,7 +173,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
         handle(handler, event, observations.databaseTime());
 
         assertThat(monitorRepository.findByWorkspaceId(workspace.getId()))
-                .extracting(RepositoryToMonitor::getNativeId)
+                .extracting(ConnectedRepository::getNativeId)
                 .containsExactlyInAnyOrderElementsOf(required(event.repositoriesAdded()).stream()
                         .map(GitHubRepositoryRefDTO::id)
                         .toList());
@@ -197,7 +198,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
         handle(handler, event);
 
         assertThat(monitorRepository.findByWorkspaceId(workspace.getId()))
-                .extracting(RepositoryToMonitor::getNativeId)
+                .extracting(ConnectedRepository::getNativeId)
                 .containsExactlyInAnyOrderElementsOf(monitored);
     }
 
@@ -209,8 +210,8 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
         Workspace workspace = setupTestWorkspace(installation.id(), "HephaestusTest");
         Repository added = mirrored("added", 910_001L);
         Repository removed = mirrored("removed", 910_002L);
-        monitorRepository.save(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, removed.getNameWithOwner(), required(removed.getNativeId())));
+        monitorRepository.save(
+                connectedRepository(workspace, removed.getNameWithOwner(), required(removed.getNativeId())));
         var event = new GitHubInstallationRepositoriesEventDTO(
                 "added", installation, List.of(reference(added)), List.of(reference(removed)), null);
         long addedId = required(added.getId());
@@ -224,14 +225,14 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
             removal.commitAfter(delivery, () -> {
                 assertThat(delivery).isNotDone();
                 assertThat(jdbc.queryForObject(
-                                "SELECT id FROM repository WHERE id = ? FOR UPDATE NOWAIT", Long.class, addedId))
+                                "SELECT id FROM github.repository WHERE id = ? FOR UPDATE NOWAIT", Long.class, addedId))
                         .isEqualTo(addedId);
             });
             delivery.get(20, TimeUnit.SECONDS);
         }
 
         assertThat(monitorRepository.findByWorkspaceId(workspace.getId()))
-                .extracting(RepositoryToMonitor::getNativeId)
+                .extracting(ConnectedRepository::getNativeId)
                 .containsExactly(added.getNativeId());
         assertThat(repositoryRepository.findById(removedId)).isEmpty();
     }
@@ -268,8 +269,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
     private List<Long> monitorRemovedRepositories(Workspace workspace, GitHubInstallationRepositoriesEventDTO event) {
         return required(event.repositoriesRemoved()).stream()
                 .map(repository -> monitorRepository
-                        .save(WorkspaceTestFixtures.repositoryMonitor(
-                                workspace, repository.fullName(), required(repository.id())))
+                        .save(connectedRepository(workspace, repository.fullName(), required(repository.id())))
                         .getNativeId())
                 .toList();
     }

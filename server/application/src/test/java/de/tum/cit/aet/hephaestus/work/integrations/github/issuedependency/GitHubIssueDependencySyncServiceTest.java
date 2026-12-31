@@ -18,9 +18,9 @@ import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncMetadata;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
@@ -41,7 +41,7 @@ class GitHubIssueDependencySyncServiceTest {
         var targets = mock(SyncTargetProvider.class);
         var content = mock(GitHubContent.class);
         when(targets.getSyncMetadata(eq(1L), any()))
-                .thenReturn(Optional.of(new SyncMetadata(1L, "Workspace", "owner", null, null, null, null)));
+                .thenReturn(Optional.of(new SyncMetadata(1L, "Workspace", "owner", null, null, null)));
         when(targets.getSyncTargetsForScope(1L, IntegrationKind.GITHUB))
                 .thenReturn(List.of(mock(SyncTargetProvider.SyncTarget.class)));
         when(providers.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL))

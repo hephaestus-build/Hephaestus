@@ -4,20 +4,19 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceQuery;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemRows;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Comments have no workspace item of their own. A deletion names the native pull request and comment. */
+/** Comments have no workspace item of their own. A deletion names our row of the pull request, and the comment by the number of its tool. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class CommentErasure {
-    private final ScmItemSourceQuery items;
+    private final ScmItemRows items;
     private final ApplicationEventPublisher events;
 
     public static String key(long workspace, long item, long comment) {
@@ -38,23 +37,17 @@ public class CommentErasure {
     }
 
     /**
-     * @param parent the pull request that held the comment
-     * @param nativeParent whether {@code parent} is the number of the provider, not of our row
+     * @param parent our row of the pull request that held the comment
      * @param comment the number that the provider gave the comment
      * @param inline whether the comment was on a line
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void erase(EventContext context, long parent, boolean nativeParent, long comment, boolean inline) {
-        var repository = context.repository();
-        var provider = context.providerType();
-        if (repository == null || provider == null) return;
-        for (var item : items.commentItems(repository.id(), provider.name(), parent, nativeParent)) {
+    public void erase(long parent, long comment, boolean inline) {
+        for (var item : items.commented(parent)) {
             long workspace = item.getWorkspaceId();
             events.publishEvent(new SourceErased(
                     workspace,
-                    inline
-                            ? key(workspace, item.getItemId(), comment)
-                            : generalKey(workspace, item.getItemId(), comment)));
+                    inline ? key(workspace, item.getId(), comment) : generalKey(workspace, item.getId(), comment)));
         }
     }
 }

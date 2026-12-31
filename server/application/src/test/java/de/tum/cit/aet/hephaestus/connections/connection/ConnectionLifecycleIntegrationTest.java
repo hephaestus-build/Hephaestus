@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -23,13 +24,13 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.Out
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -100,7 +101,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private EndedConnections endedConnections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private PlatformTransactionManager transactions;
@@ -540,19 +541,12 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
     }
 
-    private RepositoryToMonitor monitor(Connection connection, String suffix) {
-        var monitor = new RepositoryToMonitor();
-        monitor.setWorkspaceId(
-                workspaces.findById(connection.getWorkspaceId()).orElseThrow().getId());
-        WorkspaceTestFixtures.bindMonitor(
-                monitor,
-                WorkspaceTestFixtures.sourceId(workspaces
-                        .findById(connection.getWorkspaceId())
-                        .orElseThrow()
-                        .getId()));
-        monitor.setNameWithOwner("course/" + suffix);
-        monitor.setNativeId(suffix.equals("before") ? 1L : 2L);
-        return monitors.saveAndFlush(monitor);
+    private ConnectedRepository monitor(Connection connection, String suffix) {
+        return monitors.saveAndFlush(connectedRepository(
+                connection.getWorkspaceId(),
+                WorkspaceTestFixtures.sourceId(connection.getWorkspaceId()),
+                "course/" + suffix,
+                suffix.equals("before") ? 1L : 2L));
     }
 
     private static Cause cause(String event, @Nullable String correlation, String reason) {

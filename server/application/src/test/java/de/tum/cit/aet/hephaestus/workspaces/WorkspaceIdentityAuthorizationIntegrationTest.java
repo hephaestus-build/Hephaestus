@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -11,22 +10,16 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.PersonSettings;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -60,19 +53,10 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private IssueRepository issues;
-
-    @Autowired
     private ItemIndexService index;
 
     @Autowired
     private PersonSettings settings;
-
-    @Autowired
-    private RepositoryRepository repositories;
-
-    @Autowired
-    private RepositoryToMonitorRepository monitoredRepositories;
 
     @Test
     void shouldHideAnActiveLinkedProfileInAWorkspaceWithoutItsSource() {
@@ -290,45 +274,22 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
     }
 
     private void openIssue(Workspace workspace, IdentityProvider provider, User author, int number, String title) {
-        long nativeId = 77_000L + number;
-        Repository repository = new Repository();
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        repository.setNativeId(nativeId);
-        repository.setName("issues-" + number);
-        repository.setNameWithOwner("profile/" + repository.getName());
-        repository.setHtmlUrl("https://example.com/" + repository.getNameWithOwner());
-        repository.setDefaultBranch("main");
-        repository = repositories.save(repository);
-        long repositoryId = Objects.requireNonNull(repository.getId());
         long workspaceId = Objects.requireNonNull(workspace.getId());
         long connectionId = WorkspaceTestFixtures.sourceId(workspaceId);
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setWorkspaceId(workspaceId);
-        WorkspaceTestFixtures.bindMonitor(monitor, connectionId);
-        monitor.setNameWithOwner(repository.getNameWithOwner());
-        monitor.setNativeId(nativeId);
-        monitor = monitoredRepositories.save(monitor);
-        // The provider confirmed the repository public, so every member may read it in Activity.
-        jdbc.update("UPDATE repository SET visibility = 'PUBLIC', is_private = false WHERE id = ?", repositoryId);
-        if (provider.getType() == IdentityProviderType.GITLAB)
-            WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, repositoryId);
+        // The provider confirmed the place public, so every member may read it in Activity.
+        var place = StoredWorkFixtures.place(jdbc, provider, "profile/issues-" + number, 77_000L + number, "PUBLIC");
+        if (!place.gitHub()) WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, place.id());
+        long connectedId = StoredWorkFixtures.connect(jdbc, workspaceId, connectionId, place);
         jdbc.update(
-                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = now(), public_observation_at = now(), "
-                        + WITH_CURRENT_ACCESS + " WHERE id = ?",
-                monitor.getId());
+                "UPDATE " + place.connectedTable()
+                        + " SET repository_visibility_confirmed_at = now(), public_observation_at = now(), "
+                        + WorkspaceTestFixtures.withCurrentAccess(place.connectedTable()) + " WHERE id = ?",
+                connectedId);
         var root = index.importRoot(
-                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repositoryId, null), connectionId);
-        Issue issue = new Issue();
-        issue.setNativeId(nativeId);
-        issue.setProviderId(repository.getProviderId());
-        issue.setRepository(repository);
-        issue.setAuthor(author);
-        issue.setNumber(number);
-        issue.setTitle(title);
-        issue.setState(Issue.State.OPEN);
-        issue.setCreatedAt(Instant.parse("2026-03-04T12:00:00Z"));
-        issue.setUpdatedAt(Instant.parse("2026-03-04T12:00:00Z"));
-        long issueId = Objects.requireNonNull(issues.saveAndFlush(issue).getId());
+                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, place.id(), null), connectionId);
+        long issueId = StoredWorkFixtures.work(
+                        jdbc, place, false, number, title, null, author.getId(), Instant.parse("2026-03-04T12:00:00Z"))
+                .id();
         index.upsert(new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issueId, root.itemId()));
     }
 }

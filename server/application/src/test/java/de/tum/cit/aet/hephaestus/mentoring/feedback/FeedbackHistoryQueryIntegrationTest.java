@@ -57,7 +57,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.JsonNode;
 
 class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTest {
-    @MockitoBean
+    @MockitoBean(name = "scmMirroredThreadStateQuery")
     MirroredThreadStateQuery mirroredThreads;
 
     @Autowired

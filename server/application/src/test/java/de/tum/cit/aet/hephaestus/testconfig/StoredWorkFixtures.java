@@ -1,0 +1,184 @@
+package de.tum.cit.aet.hephaestus.testconfig;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ThreadLocalRandom;
+import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * Work of GitHub or GitLab as a sync stores it, in the tables of its tool. It is for a test that must hold for both
+ * tools. A test of one tool stores that tool's entities.
+ */
+public final class StoredWorkFixtures {
+    private StoredWorkFixtures() {}
+
+    /** A repository of GitHub or a project of GitLab. */
+    public record Place(boolean gitHub, long id, long providerId, long nativeId, String path, String url) {
+        public String table() {
+            return gitHub ? "github.repository" : "gitlab.project";
+        }
+
+        public String connectedTable() {
+            return gitHub ? "github.connected_repository" : "gitlab.connected_project";
+        }
+
+        String workUrl(boolean change, int number) {
+            String route = gitHub ? (change ? "/pull/" : "/issues/") : (change ? "/-/merge_requests/" : "/-/issues/");
+            return url + route + number;
+        }
+    }
+
+    /** An issue, or with {@code change} a pull request or merge request. */
+    public record Work(Place place, boolean change, long id, long nativeId, int number, String url) {
+        public String table() {
+            return workTable(place.gitHub(), change);
+        }
+    }
+
+    public static String workTable(boolean gitHub, boolean change) {
+        if (gitHub) return change ? "github.pull_request" : "github.issue";
+        return change ? "gitlab.merge_request" : "gitlab.issue";
+    }
+
+    /** The table that holds the work with this id. One sequence gives the ids of all four tables. */
+    public static String workTable(JdbcTemplate jdbc, long workId) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT 'github.issue' FROM github.issue WHERE id = ?1
+                UNION ALL SELECT 'github.pull_request' FROM github.pull_request WHERE id = ?1
+                UNION ALL SELECT 'gitlab.issue' FROM gitlab.issue WHERE id = ?1
+                UNION ALL SELECT 'gitlab.merge_request' FROM gitlab.merge_request WHERE id = ?1
+                """.replace("?1", Long.toString(workId)), String.class));
+    }
+
+    public static String workUrl(JdbcTemplate jdbc, long workId) {
+        String table = workTable(jdbc, workId);
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT " + (table.startsWith("github.") ? "html_url" : "web_url") + " FROM " + table + " WHERE id = ?",
+                String.class,
+                workId));
+    }
+
+    /** @param visibility {@code PUBLIC} or {@code PRIVATE} */
+    public static Place place(
+            JdbcTemplate jdbc, IdentityProvider provider, String path, long nativeId, String visibility) {
+        boolean gitHub = provider.getType() == IdentityProviderType.GITHUB;
+        long providerId = Objects.requireNonNull(provider.getId());
+        String url = provider.getServerUrl() + "/" + path;
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        long id = gitHub
+                ? inserted(jdbc, """
+                        INSERT INTO github.repository (provider_id, native_id, name, name_with_owner, html_url,
+                            default_branch, visibility, is_private, is_archived, is_disabled, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, 'main', ?, ?, false, false, now(), now()) RETURNING id
+                        """, providerId, nativeId, name, path, url, visibility, !visibility.equals("PUBLIC"))
+                : inserted(jdbc, """
+                        INSERT INTO gitlab.project (provider_id, native_id, name, path_with_namespace, web_url,
+                            default_branch, visibility, archived, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, 'main', ?, false, now(), now()) RETURNING id
+                        """, providerId, nativeId, name, path, url, visibility);
+        return new Place(gitHub, id, providerId, nativeId, path, url);
+    }
+
+    /** The workspace takes the place through this connection. */
+    public static long connect(JdbcTemplate jdbc, long workspaceId, long connectionId, Place place) {
+        return inserted(
+                jdbc,
+                "INSERT INTO " + place.connectedTable() + " (workspace_id, connection_id, provider_id, native_id, "
+                        + (place.gitHub() ? "name_with_owner" : "path_with_namespace")
+                        + ", generated_paths) VALUES (?, ?, ?, ?, ?, '[]') RETURNING id",
+                workspaceId,
+                connectionId,
+                place.providerId(),
+                place.nativeId(),
+                place.path());
+    }
+
+    /** Open work with a title and a description. A change has a base and a head commit. */
+    public static Work work(
+            JdbcTemplate jdbc, Place place, boolean change, int number, String title, @Nullable String body) {
+        return work(jdbc, place, change, number, title, body, null, Instant.now());
+    }
+
+    /** As above, by an author who can be erased: the database then keeps neither the author nor the words. */
+    public static Work work(
+            JdbcTemplate jdbc,
+            Place place,
+            boolean change,
+            int number,
+            String title,
+            @Nullable String body,
+            @Nullable Long authorId,
+            Instant at) {
+        long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        String url = place.workUrl(change, number);
+        boolean gitHub = place.gitHub();
+        var values = new LinkedHashMap<String, @Nullable Object>();
+        values.put("provider_id", place.providerId());
+        values.put("native_id", nativeId);
+        values.put(gitHub ? "repository_id" : "project_id", place.id());
+        values.put(gitHub ? "number" : "iid", number);
+        values.put("title", title);
+        values.put(gitHub ? "body" : "description", body);
+        values.put(gitHub ? "html_url" : "web_url", url);
+        values.put("author_id", authorId);
+        values.put("created_at", Timestamp.from(at));
+        values.put("updated_at", Timestamp.from(at));
+        values.put("state", gitHub ? "OPEN" : "opened");
+        if (change) {
+            values.put("base_sha", "a".repeat(40));
+            values.put("head_sha", "b".repeat(40));
+            values.put(gitHub ? "base_ref_name" : "target_branch", "main");
+            values.put(gitHub ? "head_ref_name" : "source_branch", "topic");
+            values.put("draft", false);
+            if (gitHub) values.put("merged", false);
+            for (String size : new String[] {"additions", "deletions", "changed_files", "commits"}) values.put(size, 0);
+        }
+        String table = workTable(gitHub, change);
+        long id = inserted(
+                jdbc,
+                "INSERT INTO " + table + " (" + String.join(", ", values.keySet()) + ") VALUES (?"
+                        + ", ?".repeat(values.size() - 1) + ") RETURNING id",
+                values.values().toArray());
+        return new Work(place, change, id, nativeId, number, url);
+    }
+
+    /** A message on the work itself, on no line of a change. Returns the id that the tool gave it. */
+    public static long message(JdbcTemplate jdbc, Work work, @Nullable Long authorId, String body, Instant createdAt) {
+        long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        boolean gitHub = work.place().gitHub();
+        String owner = !work.change() ? "issue_id" : gitHub ? "pull_request_id" : "merge_request_id";
+        jdbc.update(
+                "INSERT INTO " + (gitHub ? "github.comment" : "gitlab.note") + " (provider_id, native_id, " + owner
+                        + ", author_id, body, " + (gitHub ? "html_url" : "web_url")
+                        + ", created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                work.place().providerId(),
+                nativeId,
+                work.id(),
+                authorId,
+                body,
+                work.url() + "#message-" + nativeId,
+                Timestamp.from(createdAt),
+                Timestamp.from(createdAt));
+        return nativeId;
+    }
+
+    /** Changes columns of the stored work, named as its table names them. */
+    public static void change(JdbcTemplate jdbc, Work work, Map<String, ? extends @Nullable Object> values) {
+        var arguments = new ArrayList<@Nullable Object>(values.values());
+        arguments.add(work.id());
+        jdbc.update(
+                "UPDATE " + work.table() + " SET " + String.join(" = ?, ", values.keySet()) + " = ? WHERE id = ?",
+                arguments.toArray());
+    }
+
+    private static long inserted(JdbcTemplate jdbc, String sql, @Nullable Object... values) {
+        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, values));
+    }
+}

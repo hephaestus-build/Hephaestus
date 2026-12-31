@@ -259,6 +259,13 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/connections/{connectionId}/channels/{nativeId}/consent-events",
                     "A Slack channel's consent events; no review content."),
             Map.entry(W + "/connections/{connectionId}/opt-outs", "Senders who opted out; no review content."),
+            Map.entry(W + "/connections/{connectionId}/projects", "Project paths and states; no review content."),
+            Map.entry(
+                    W + "/connections/{connectionId}/projects/available",
+                    "Projects that GitLab shows; no review content."),
+            Map.entry(
+                    W + "/connections/{connectionId}/projects/{nativeId}",
+                    "The path and state of a project; no review content."),
             Map.entry(
                     W + "/connections/{connectionId}/repositories", "Repository names and states; no review content."),
             Map.entry(
@@ -1394,7 +1401,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 course, accounts.findById(plain).orElseThrow(), base.practice(), base.item()));
         long connectionId = Objects.requireNonNull(work.item().getConnectionId());
         jdbc.update(
-                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
                         + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
                 ws,
                 connectionId);

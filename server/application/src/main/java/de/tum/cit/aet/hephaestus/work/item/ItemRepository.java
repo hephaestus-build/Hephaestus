@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.item;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -16,9 +17,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ItemRepository extends JpaRepository<Item, Long> {
-    /** An item in a native query. "SELECT i.*" lacks the connection, because it is no column of the table. */
+    /** An item in a native query. "SELECT i.*" lacks the connection and its state: they are no columns of the table. */
     String ITEM = """
-            SELECT i.*, (SELECT own.connection_id FROM item_source own WHERE own.item_id=i.id) AS "connectionId"
+            SELECT i.*, (SELECT own.connection_id FROM item_source own WHERE own.item_id=i.id) AS "connectionId",
+                EXISTS (SELECT 1 FROM item_source own JOIN workspace_source_provider active
+                    ON active.connection_id=own.connection_id WHERE own.item_id=i.id) AS "connected"
             FROM item i
             """;
 
@@ -141,6 +144,15 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             """, nativeQuery = true)
     List<Long> findWorkspaceIdsHoldingSources(@Param("kind") String kind, @Param("sourceIds") Long[] sourceIds);
 
+    boolean existsByWorkspaceIdAndKindAndSourceIdAndRemovedAtIsNull(long workspaceId, ItemKind kind, long sourceId);
+
+    @WorkspaceAgnostic("A stored source outlives one workspace while another workspace still indexes it")
+    @Query(
+            value = "SELECT EXISTS (SELECT 1 FROM item i WHERE i.kind = :kind AND i.source_id = :sourceId"
+                    + " AND i.removed_at IS NULL)",
+            nativeQuery = true)
+    boolean isIndexed(@Param("kind") String kind, @Param("sourceId") long sourceId);
+
     @WorkspaceAgnostic(
             "A person's erasure finds the workspaces of the person's sources; their source ids bound the read")
     @Query(
@@ -194,11 +206,4 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             SELECT count(item_refresh(ARRAY(SELECT i.id FROM item i WHERE i.workspace_id = :workspaceId AND i.id = :itemId)))
             """)
     long refresh(long workspaceId, long itemId);
-
-    @WorkspaceAgnostic("One stored source has an item in each workspace that imports it, and each shows the same words")
-    @NativeQuery("""
-            SELECT count(item_refresh(ARRAY(SELECT i.id FROM item i WHERE i.kind = :kind
-              AND i.source_id = ANY(CAST(:sourceIds AS bigint[])) AND i.removed_at IS NULL)))
-            """)
-    long refreshSources(String kind, Long[] sourceIds);
 }

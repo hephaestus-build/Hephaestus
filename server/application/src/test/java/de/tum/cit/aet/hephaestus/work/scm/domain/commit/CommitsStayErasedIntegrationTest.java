@@ -13,11 +13,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmPersonDataCatalog;
 import java.time.Duration;
 import java.time.Instant;
@@ -81,9 +82,6 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     private CommitDetailsPersister persister;
 
     @Autowired
-    private RepositoryRepository repositories;
-
-    @Autowired
     private ScmPersonDataCatalog catalog;
 
     @Autowired
@@ -104,15 +102,10 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void aRepository() {
         databaseTestUtils.cleanDatabase();
-        provider = Objects.requireNonNull(
-                IdentityProviderFixtures.gitHub(providers).getId());
-        repository = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
-                  html_url,visibility)
-                VALUES (961930101,?,'repo','commits-stay/erased',false,false,false,'https://example.com/repo',
-                  'PUBLIC')
-                RETURNING id
-                """, Long.class, provider));
+        var gitHub = IdentityProviderFixtures.gitHub(providers);
+        provider = Objects.requireNonNull(gitHub.getId());
+        repository = StoredWorkFixtures.place(jdbc, gitHub, "commits-stay/erased", 961_930_101L, "PUBLIC")
+                .id();
     }
 
     @ParameterizedTest
@@ -766,7 +759,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 sha -> "https://example.com/" + sha,
                 userIdByEmail);
         return persister.persist(
-                details, repositories.findById(repository).orElseThrow(), origin, EventSteps.untracked());
+                details, new RepositoryRef(repository, "commits-stay/erased", "main"), origin, EventSteps.untracked());
     }
 
     private List<@Nullable String> filesOf(long commit) {

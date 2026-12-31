@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ReadableItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ToolPlaces;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Person;
@@ -27,6 +29,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -70,29 +73,27 @@ class WorkItemRowRepository {
     /** The repository or project of the work, with its tool: both tools can give it the same number. */
     private static final String PLACE = "(root.source_tool||':'||root.source_id)";
 
-    private static final String OF_TEAMS = "EXISTS (SELECT 1 FROM team_repository_permission held"
-            + " WHERE held.repository_id=root.source_id AND held.team_id=ANY(CAST(:teams AS bigint[])))";
-    /** Something that is no repository can have the same number. */
-    private static final String IN_GROUPS =
-            "(root.kind='" + ScmItemEvents.REPOSITORY.value() + "' AND root.source_id=ANY(CAST(:groups AS bigint[])))";
+    /**
+     * The repository is one of those of the chosen teams or groups. No two tools give a repository the same number, but
+     * something that is no repository can have it.
+     */
+    private static final String OF_TEAMS =
+            "(root.kind='" + ScmItemEvents.REPOSITORY.value() + "' AND root.source_id=ANY(CAST(:%s AS bigint[])))";
 
     static final int LATEST = 3;
     private static final String PEOPLE = " FROM item_person p WHERE p.item_id=i.id AND p.workspace_id=i.workspace_id";
-    /** The team {@code t} that a request {@code q} asks, if one of the people is in it. A team that is hidden here counts. */
-    private static final String OWN_TEAM = " JOIN team t ON t.id=q.team_id"
-            + " JOIN workspace_organization org ON org.organization_id=t.organization_id AND org.workspace_id=:workspaceId"
-            + " JOIN team_membership held ON held.team_id=t.id AND held.user_id=ANY(CAST(:persons AS bigint[]))"
-            + " AND (held.expires_at IS NULL OR held.expires_at>now())";
-    /** Open work that asks a team of these people, and that is not theirs, does not ask them by name and has no verdict of them. */
+    /**
+     * The requests to a team, which the tool gave. Two tools can give their work the same number, but not their
+     * repositories.
+     */
+    private static final String ASKED = "unnest(CAST(:askedRepositories AS bigint[]),CAST(:askedWork AS bigint[]))";
+    /** Open work that asks a team of these people, that is not theirs and that does not ask them by name. */
     private static final String TEAM_REQUESTS =
             " AND i.kind=" + PULL + " AND i.status NOT IN ('draft','merged','closed')"
-                    + " AND EXISTS (SELECT 1 FROM pull_request_requested_team q" + OWN_TEAM
-                    + " WHERE q.pull_request_id=i.source_id)"
+                    + " AND EXISTS (SELECT 1 FROM " + ASKED + " AS asked(repository,work)"
+                    + " WHERE asked.repository=root.source_id AND asked.work=i.source_id)"
                     + " AND NOT EXISTS (SELECT 1" + PEOPLE + " AND p.role IN ('AUTHOR','REQUESTED','REVIEWER')"
-                    + " AND p.user_id=ANY(CAST(:persons AS bigint[])))"
-                    + " AND NOT EXISTS (SELECT 1 FROM pull_request_review v WHERE v.pull_request_id=i.source_id"
-                    + " AND v.author_id=ANY(CAST(:persons AS bigint[])) AND NOT v.is_dismissed"
-                    + " AND v.state IN ('APPROVED','CHANGES_REQUESTED'))";
+                    + " AND p.user_id=ANY(CAST(:persons AS bigint[])))";
 
     /** The submitted reviews by somebody else than the author. If the author is not known, nobody can say that. */
     private static final String REVIEWS = " FROM item_person v JOIN item_person author ON author.item_id=v.item_id"
@@ -110,6 +111,7 @@ class WorkItemRowRepository {
     private final ScmItemReferences references;
     private final WorkItemPeople people;
     private final WorkTeams teams;
+    private final ScmPlaces places;
     private final WorkTypes types;
 
     @PersistenceContext
@@ -225,27 +227,38 @@ class WorkItemRowRepository {
                 .collect(Collectors.toMap(row -> Long.valueOf(row.id()), Function.identity()));
     }
 
-    private List<WorkItemRowDTO> withTeams(Statement asked, List<WorkItemRowDTO> content) {
-        var names = session()
+    /** A hidden team still asks its members, but nobody is told its name. */
+    private List<WorkItemRowDTO> withTeams(Admitted reader, Statement asked, List<WorkItemRowDTO> content) {
+        var shown = places.namedOnWork(reader.workspaceId(), reader.accountId());
+        // By the team: two connections can reach the same one.
+        var names = new HashMap<String, Map<Long, String>>();
+        // The tool gave the requests by the name of the team, and the position keeps that order.
+        for (var row : session()
                 .createNativeQuery(
-                        "SELECT DISTINCT i.id,t.name FROM item i JOIN pull_request_requested_team q"
-                                + " ON q.pull_request_id=i.source_id" + OWN_TEAM
+                        "SELECT i.id,asked.position FROM item i"
+                                + " JOIN item root ON root.workspace_id=i.workspace_id AND root.id=i.parent_id"
+                                + " JOIN " + ASKED + " WITH ORDINALITY AS asked(repository,work,position)"
+                                + " ON asked.repository=root.source_id AND asked.work=i.source_id"
                                 + " WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:items AS bigint[]))"
-                                + " ORDER BY t.name",
+                                + " AND i.kind=" + PULL + " ORDER BY asked.position",
                         Object[].class)
                 .setParameter("workspaceId", asked.values.get("workspaceId"))
-                .setParameter("persons", asked.numbers.get("persons"), Long[].class)
+                .setParameter("askedRepositories", asked.numbers.get("askedRepositories"), Long[].class)
+                .setParameter("askedWork", asked.numbers.get("askedWork"), Long[].class)
                 .setParameter(
                         "items",
                         content.stream().map(row -> Long.valueOf(row.id())).toArray(Long[]::new),
                         Long[].class)
-                .getResultList()
-                .stream()
-                .collect(Collectors.groupingBy(
-                        row -> String.valueOf(row[0]),
-                        Collectors.mapping(row -> (String) row[1], Collectors.toList())));
+                .getResultList()) {
+            var request = asked.requests.get(Math.toIntExact(number(row[1]) - 1));
+            if (request.connectionId() != null
+                    && shown.getOrDefault(request.connectionId(), Set.of()).contains(request.teamId()))
+                names.computeIfAbsent(String.valueOf(row[0]), ignored -> new LinkedHashMap<>())
+                        .putIfAbsent(request.teamId(), request.team());
+        }
         return content.stream()
-                .map(row -> row.withRequestedTeams(names.getOrDefault(row.id(), List.of())))
+                .map(row -> row.withRequestedTeams(
+                        List.copyOf(names.getOrDefault(row.id(), Map.of()).values())))
                 .toList();
     }
 
@@ -289,7 +302,7 @@ class WorkItemRowRepository {
         boolean more = rows.size() > size;
         if (more) rows = rows.subList(0, size);
         var content = items(reader, rows);
-        if (filter.query().ofTeamRequests()) content = withTeams(statement, content);
+        if (filter.query().ofTeamRequests()) content = withTeams(reader, statement, content);
         TimeIdCursor next = null;
         if (more) {
             var last = rows.getLast();
@@ -661,6 +674,9 @@ class WorkItemRowRepository {
         private final Map<String, Object> values = new HashMap<>();
         private final Map<String, Long[]> numbers = new HashMap<>();
         private final Map<String, String[]> words = new HashMap<>();
+        /** The requests to teams that the question is about, in the order of their arrays in {@link #numbers}. */
+        private List<ToolPlaces.TeamRequest> requests = List.of();
+
         private final WorkItemQuery query;
         private final boolean period;
         private final boolean changes;
@@ -688,7 +704,10 @@ class WorkItemRowRepository {
             }
             var chosen = filter.teams();
             if (chosen != null) {
-                text.append(" AND (").append(IN_GROUPS).append(" OR (").append(OF_TEAMS);
+                text.append(" AND (")
+                        .append(OF_TEAMS.formatted("groups"))
+                        .append(" OR (")
+                        .append(OF_TEAMS.formatted("teams"));
                 if (chosen.members() != null) {
                     text.append(" AND EXISTS (SELECT 1")
                             .append(PEOPLE)
@@ -706,8 +725,20 @@ class WorkItemRowRepository {
             }
             if (filter.persons() != null) {
                 var resolved = Objects.requireNonNull(filter.users());
-                if (query.ofTeamRequests()) text.append(TEAM_REQUESTS);
-                else
+                if (query.ofTeamRequests()) {
+                    requests = WorkItemRowRepository.this.places.teamRequests(reader.workspaceId(), resolved);
+                    text.append(TEAM_REQUESTS);
+                    numbers.put(
+                            "askedRepositories",
+                            requests.stream()
+                                    .map(ToolPlaces.TeamRequest::repositoryId)
+                                    .toArray(Long[]::new));
+                    numbers.put(
+                            "askedWork",
+                            requests.stream()
+                                    .map(ToolPlaces.TeamRequest::workId)
+                                    .toArray(Long[]::new));
+                } else
                     text.append(" AND EXISTS (SELECT 1")
                             .append(PEOPLE)
                             .append(" AND p.user_id=ANY(CAST(:persons AS bigint[]))")
@@ -801,8 +832,8 @@ class WorkItemRowRepository {
                     + " WHERE (CAST(:types AS text[]) IS NULL"
                     + " OR (root.source_tool||':'||granted.kind)=ANY(CAST(:types AS text[])))"
                     + " AND (CAST(:places AS text[]) IS NULL OR " + PLACE + "=ANY(CAST(:places AS text[])))"
-                    + " AND (CAST(:teams AS bigint[]) IS NULL OR " + OF_TEAMS
-                    + " OR " + IN_GROUPS + ")"
+                    + " AND (CAST(:teams AS bigint[]) IS NULL OR " + OF_TEAMS.formatted("teams")
+                    + " OR " + OF_TEAMS.formatted("groups") + ")"
                     + " AND (NOT :onlyChanges OR granted.kind=" + PULL + ")"
                     // Without the files it is not known that the checks failed, so that is not zero.
                     + " AND (NOT :checks OR granted.level=2)";

@@ -1,13 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.dto.GitHubPullRequestReviewThreadEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.util.Objects;
@@ -70,9 +67,9 @@ public class GitHubPullRequestReviewThreadProcessor {
                         thread.setResolvedBy(resolvedBy);
                     }
                     thread = threadRepository.save(thread);
-                    ScmEventPayload.ReviewThreadData.from(thread)
+                    GitHubPayloads.reviewThreadData(thread)
                             .ifPresent(threadData -> eventPublisher.publishEvent(
-                                    new ScmDomainEvent.ReviewThreadResolved(threadData, EventContext.from(context))));
+                                    new ScmDomainEvent.ReviewThreadResolved(threadData, context.event())));
                     log.info(
                             "Resolved thread: nodeId={}, resolvedById={}",
                             event.nodeId(),
@@ -110,9 +107,9 @@ public class GitHubPullRequestReviewThreadProcessor {
                     thread.setResolvedAt(null);
                     thread.setResolutionChangedAt(eventAt);
                     thread = threadRepository.save(thread);
-                    ScmEventPayload.ReviewThreadData.from(thread)
+                    GitHubPayloads.reviewThreadData(thread)
                             .ifPresent(threadData -> eventPublisher.publishEvent(
-                                    new ScmDomainEvent.ReviewThreadUnresolved(threadData, EventContext.from(context))));
+                                    new ScmDomainEvent.ReviewThreadUnresolved(threadData, context.event())));
                     log.info("Unresolved thread: nodeId={}", event.nodeId());
                     return true;
                 })

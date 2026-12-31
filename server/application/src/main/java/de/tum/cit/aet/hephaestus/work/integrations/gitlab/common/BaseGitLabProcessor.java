@@ -1,13 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.common;
 
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookLabel;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.LabelIdUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.PostgresStringUtils;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.time.Instant;
@@ -16,27 +11,15 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoField;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Base class for GitLab entity processors with shared helper methods.
- * <p>
- * Provides common functionality for finding or creating related entities
- * (users, labels) that is shared across GitLab Issue, MR, and Note processors.
- * <p>
- * GitLab entity IDs are stored as {@code nativeId} values alongside a
- * {@code provider_id} FK to the git_provider table, preventing cross-provider
- * collisions. Synthetic label IDs use negative deterministic hashes to avoid
- * colliding with real provider-assigned IDs.
- */
+/** What the writers of issues, merge requests and notes share: who a person is, and how GitLab writes a time. */
 public abstract class BaseGitLabProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(BaseGitLabProcessor.class);
@@ -59,13 +42,10 @@ public abstract class BaseGitLabProcessor {
 
     protected final GitLabUserService gitLabUserService;
     protected final UserRepository userRepository;
-    protected final LabelRepository labelRepository;
 
-    protected BaseGitLabProcessor(
-            GitLabUserService gitLabUserService, UserRepository userRepository, LabelRepository labelRepository) {
+    protected BaseGitLabProcessor(GitLabUserService gitLabUserService, UserRepository userRepository) {
         this.gitLabUserService = gitLabUserService;
         this.userRepository = userRepository;
-        this.labelRepository = labelRepository;
     }
 
     // User Resolution
@@ -172,69 +152,6 @@ public abstract class BaseGitLabProcessor {
         return gitLabUserService.isErased(lookup, providerId);
     }
 
-    // Label Resolution
-
-    /**
-     * Finds or creates a label from webhook data.
-     */
-    @Nullable
-    protected Label findOrCreateLabel(@Nullable GitLabWebhookLabel dto, Repository repository) {
-        if (dto == null || dto.title() == null || dto.title().isBlank()) {
-            return null;
-        }
-
-        Optional<Label> existing = labelRepository.findByRepositoryIdAndName(repository.getId(), dto.title());
-        if (existing.isPresent()) {
-            return existing.get();
-        }
-
-        long nativeId = dto.id() != null
-                ? GitLabSyncConstants.toEntityId(dto.id())
-                : generateDeterministicLabelId(repository.getId(), dto.title());
-        Long providerId = repository.getProviderId();
-
-        labelRepository.insertIfAbsent(
-                nativeId, Objects.requireNonNull(providerId), dto.title(), dto.color(), repository.getId());
-        return labelRepository
-                .findByRepositoryIdAndName(repository.getId(), dto.title())
-                .orElse(null);
-    }
-
-    /**
-     * Finds or creates a label from GraphQL data (title, color).
-     * <p>
-     * Public because sync services need to resolve labels from GraphQL response data.
-     * Uses deterministic composite IDs based on (repositoryId, labelName) rather than
-     * GitLab global IDs. GitLab group-level labels share the same global ID across all
-     * projects, but labels are stored per-repository in the database. Using the GitLab
-     * global ID would cause primary key collisions when the same label appears in
-     * multiple projects.
-     */
-    @Nullable
-    public Label findOrCreateLabel(@Nullable String title, @Nullable String color, Repository repository) {
-        if (title == null || title.isBlank()) {
-            return null;
-        }
-
-        Optional<Label> existing = labelRepository.findByRepositoryIdAndName(repository.getId(), title);
-        if (existing.isPresent()) {
-            return existing.get();
-        }
-
-        long nativeId = generateDeterministicLabelId(repository.getId(), title);
-        Long providerId = repository.getProviderId();
-
-        labelRepository.insertIfAbsent(nativeId, Objects.requireNonNull(providerId), title, color, repository.getId());
-        return labelRepository
-                .findByRepositoryIdAndName(repository.getId(), title)
-                .orElse(null);
-    }
-
-    /** Produces a negative deterministic ID from (repositoryId, labelName) to avoid collisions with real label IDs. */
-    private Long generateDeterministicLabelId(Long repositoryId, String labelName) {
-        return LabelIdUtils.generateDeterministicId(repositoryId, labelName);
-    }
-
     // Relationship Updates
 
     /**
@@ -258,46 +175,6 @@ public abstract class BaseGitLabProcessor {
             return true;
         }
         return false;
-    }
-
-    /**
-     * Updates labels collection from webhook label list.
-     */
-    protected boolean updateLabels(
-            @Nullable List<GitLabWebhookLabel> labelDtos, Collection<Label> currentLabels, Repository repository) {
-        if (labelDtos == null) {
-            return false;
-        }
-
-        Set<Label> newLabels = new HashSet<>();
-        for (GitLabWebhookLabel dto : labelDtos) {
-            Label label = findOrCreateLabel(dto, repository);
-            if (label != null) {
-                newLabels.add(label);
-            }
-        }
-
-        if (!new HashSet<>(currentLabels).equals(newLabels)) {
-            currentLabels.clear();
-            currentLabels.addAll(newLabels);
-            return true;
-        }
-        return false;
-    }
-
-    /** Replaces the labels of an item with those a sync read. Null means that the list is unknown, so it stays. */
-    protected boolean updateSyncLabels(
-            @Nullable List<SyncLabelData> labels, Collection<Label> currentLabels, Repository repository) {
-        if (labels == null) return false;
-        Set<Label> newLabels = new HashSet<>();
-        for (SyncLabelData data : labels) {
-            Label label = findOrCreateLabel(data.title(), data.color(), repository);
-            if (label != null) newLabels.add(label);
-        }
-        if (new HashSet<>(currentLabels).equals(newLabels)) return false;
-        currentLabels.clear();
-        currentLabels.addAll(newLabels);
-        return true;
     }
 
     /** Replaces the assignees of an item with those a sync read. Null means that the list is unknown, so it stays. */
@@ -338,7 +215,7 @@ public abstract class BaseGitLabProcessor {
                 // Try webhook format
                 return OffsetDateTime.parse(timestamp, GITLAB_WEBHOOK_TIMESTAMP).toInstant();
             } catch (DateTimeParseException e2) {
-                log.warn("Could not parse GitLab timestamp: value={}", timestamp);
+                log.warn("Could not parse GitLab timestamp: length={}", timestamp.length());
                 return null;
             }
         }

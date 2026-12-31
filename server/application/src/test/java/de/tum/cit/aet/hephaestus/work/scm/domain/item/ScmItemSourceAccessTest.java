@@ -21,14 +21,15 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -65,7 +66,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     void shouldRejectRemovedOrForeignCanonicalItems() {
         var fixture = fixture();
         when(fixture.index().find(ROOT.workspaceId(), ROOT.itemId()))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ROOT, true, GRANT.connectionId())));
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ROOT, true, GRANT.connectionId(), true)));
         assertThat(fixture.service().permits(ROOT, PURPOSE)).isFalse();
         var foreign = new ItemRef(9, ROOT.itemId(), ROOT.kind(), ROOT.sourceId(), ROOT.parentId());
         assertThat(fixture.service().permits(foreign, PURPOSE)).isFalse();
@@ -121,7 +122,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var ref = pull(5, 6L);
         fixture.store(ref);
         var pull = stored(ROOT.sourceId(), false);
-        when(fixture.queries().work(ScmItemEvents.PULL_REQUEST.value(), 6L)).thenReturn(Optional.of(pull));
+        when(fixture.stored().revision(6L)).thenReturn(Optional.of(pull));
         assertThat(fixture.service().permits(ref, PURPOSE)).isTrue();
 
         when(fixture.sources().isSuppressed(1, "scm.pull_request", 6L)).thenReturn(true);
@@ -135,7 +136,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var ref = pull(5, 6L);
         fixture.store(ref);
         var pull = stored(ROOT.sourceId(), false);
-        when(fixture.queries().work(ScmItemEvents.PULL_REQUEST.value(), 6L)).thenReturn(Optional.of(pull));
+        when(fixture.stored().revision(6L)).thenReturn(Optional.of(pull));
         when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 6))
                 .thenReturn(List.of(new PersonIdentity(7, "author", null), new PersonIdentity(7, "coauthor", null)));
         when(fixture.removals().isRemoved(7, "author", null)).thenReturn(false);
@@ -230,10 +231,11 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var pullRequest = new PullRequest();
         pullRequest.setId(11L);
         var stored = stored(ROOT.sourceId(), false);
-        when(fixture.queries().work(ScmItemEvents.PULL_REQUEST.value(), 11L)).thenReturn(Optional.of(stored));
+        when(fixture.stored().revision(11L)).thenReturn(Optional.of(stored));
         var review = new PullRequestReview();
         review.setPullRequest(pullRequest);
-        when(fixture.reviews().findById(13L)).thenReturn(Optional.of(review));
+        var submitted = GitHubStoredWorkFixtures.stored(review);
+        when(fixture.stored().review(13L)).thenReturn(Optional.of(submitted));
         when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 11))
                 .thenReturn(List.of(new PersonIdentity(7, "author", null)));
         when(fixture.contributors().subjectsForSource(1, ScmItemEvents.PULL_REQUEST_REVIEW.value(), 13))
@@ -332,7 +334,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var ref = pull(5, 6L);
         fixture.store(ref);
         var pull = stored(ROOT.sourceId(), false);
-        when(fixture.queries().work(ScmItemEvents.PULL_REQUEST.value(), 6L)).thenReturn(Optional.of(pull));
+        when(fixture.stored().revision(6L)).thenReturn(Optional.of(pull));
         when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 6))
                 .thenReturn(List.of(new PersonIdentity(7, "author", null), new PersonIdentity(7, "coauthor", null)));
         when(fixture.identities().accountFor(new PersonIdentity(7L, "author", null)))
@@ -354,23 +356,20 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var ref = pull(5, 6L);
         fixture.store(ref);
         var deleted = stored(ROOT.sourceId(), true);
+        var issue = new StoredRevision(6L, false, ROOT.sourceId(), false, null, null, null, null, null);
         var elsewhere = stored(4L, false);
         var unfiled = stored(null, false);
-        when(fixture.queries().work(ScmItemEvents.PULL_REQUEST.value(), 6L))
+        when(fixture.stored().revision(6L))
                 .thenReturn(Optional.of(deleted))
-                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(issue))
                 .thenReturn(Optional.of(elsewhere))
                 .thenReturn(Optional.of(unfiled));
         for (int read = 0; read < 4; read++)
             assertThat(fixture.service().permits(ref, PURPOSE)).isFalse();
     }
 
-    /** The stored relation facts of one issue or pull request; Mockito leaves every other fact empty. */
-    private static ScmItemQueryRepository.WorkFacts stored(@Nullable Long repositoryId, boolean deleted) {
-        var facts = mock(ScmItemQueryRepository.WorkFacts.class);
-        lenient().when(facts.getRepositoryId()).thenReturn(repositoryId);
-        lenient().when(facts.getDeleted()).thenReturn(deleted);
-        return facts;
+    private static StoredRevision stored(@Nullable Long repositoryId, boolean deleted) {
+        return new StoredRevision(6L, true, repositoryId, deleted, null, null, null, null, null);
     }
 
     private static ItemRef pull(long itemId, long sourceId) {
@@ -386,56 +385,43 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
 
     private Fixture fixture() {
         var index = mock(ItemIndexService.class);
-        var queries = mock(ScmItemQueryRepository.class);
-        var items = new ScmItemAccess(index, queries, ScmLabelFixtures.manifests(), ScmLabelFixtures.descriptors());
-        var repositories = mock(RepositoryRepository.class);
-        var reviews = mock(PullRequestReviewRepository.class);
+        var stored = mock(StoredWorkReader.class);
+        var items = new ScmItemAccess(
+                index, mock(ScmItemRows.class), stored, ScmLabelFixtures.manifests(), ScmLabelFixtures.descriptors());
         var access = mock(ScmRepositoryAccess.class);
         var contributors = mock(ScmPersonSourceIdentityContributor.class);
         var removals = mock(Removals.class);
         var sources = mock(SourceSuppressions.class);
         var identities = mock(PersonIdentityResolver.class);
         var accounts = mock(People.class);
-        var repository = new Repository();
-        repository.setId(3L);
+        var repository = new StoredRepository(3L, 7L, 3L, "owner/repo", null, null);
         lenient()
                 .when(index.find(ROOT.workspaceId(), ROOT.itemId()))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ROOT, false, GRANT.connectionId())));
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ROOT, false, GRANT.connectionId(), true)));
         lenient()
                 .when(access.authorize(eq(1L), eq(41L), same(repository), any()))
                 .thenReturn(GRANT);
-        lenient().when(repositories.findById(3L)).thenReturn(Optional.of(repository));
+        lenient().when(stored.repository(3L)).thenReturn(Optional.of(repository));
         var service = new ScmItemSourceAccess(
-                items, index, repositories, reviews, access, contributors, removals, sources, identities, accounts);
+                items, index, stored, access, contributors, removals, sources, identities, accounts);
         return new Fixture(
-                service,
-                index,
-                queries,
-                reviews,
-                access,
-                contributors,
-                removals,
-                sources,
-                identities,
-                accounts,
-                repository);
+                service, index, stored, access, contributors, removals, sources, identities, accounts, repository);
     }
 
     private record Fixture(
             ScmItemSourceAccess service,
             ItemIndexService index,
-            ScmItemQueryRepository queries,
-            PullRequestReviewRepository reviews,
+            StoredWorkReader stored,
             ScmRepositoryAccess access,
             ScmPersonSourceIdentityContributor contributors,
             Removals removals,
             SourceSuppressions sources,
             PersonIdentityResolver identities,
             People accounts,
-            Repository repository) {
+            StoredRepository repository) {
         void store(ItemRef item) {
             when(index.find(item.workspaceId(), item.itemId()))
-                    .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false, GRANT.connectionId())));
+                    .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false, GRANT.connectionId(), true)));
         }
     }
 }

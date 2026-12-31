@@ -12,14 +12,11 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProgress;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -34,6 +31,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -79,22 +78,19 @@ public class LinkedWorkItemContentSource {
                     + " when any line of it was written.";
 
     private final ObjectMapper objectMapper;
-    private final PullRequestRepository pullRequestRepository;
-    private final IssueRepository issueRepository;
+    private final StoredWorkReader stored;
     private final GitRepositoryManager gitRepositoryManager;
     private final ReviewRepositoryPreparer repositoryPreparer;
     private final ScmCaptureConsent consent;
 
     public LinkedWorkItemContentSource(
             ObjectMapper objectMapper,
-            PullRequestRepository pullRequestRepository,
-            IssueRepository issueRepository,
+            StoredWorkReader stored,
             GitRepositoryManager gitRepositoryManager,
             ReviewRepositoryPreparer repositoryPreparer,
             ScmCaptureConsent consent) {
         this.objectMapper = objectMapper;
-        this.pullRequestRepository = pullRequestRepository;
-        this.issueRepository = issueRepository;
+        this.stored = stored;
         this.gitRepositoryManager = gitRepositoryManager;
         this.repositoryPreparer = repositoryPreparer;
         this.consent = consent;
@@ -123,24 +119,26 @@ public class LinkedWorkItemContentSource {
             }
             ScmCapturedWork m = capture.work();
             long repositoryId = m.repositoryId();
-            long pullRequestId = m.sourceId();
-            PullRequest pullRequest =
-                    pullRequestRepository.findById(pullRequestId).orElse(null);
+            StoredChange change = stored.change(m.sourceId()).orElse(null);
 
             // The provider's closing candidates before what the text mentions: a link made in the
-            // provider's UI matches no `#N`.
-            Map<IssueKey, Issue> closing = new LinkedHashMap<>();
-            if (pullRequest != null) {
-                List<Issue> closingIssues = pullRequestRepository.findClosingIssuesById(pullRequest.getId());
-                for (Issue issue : closingIssues) {
-                    closing.put(key(issue), issue);
-                }
+            // provider's UI matches no `#N`. A review names a candidate by its bare number, which only an issue of this
+            // repository can own.
+            Map<IssueKey, StoredIssue> closing = new LinkedHashMap<>();
+            if (change != null) {
+                long own = change.work().repository().id();
+                for (var issue : stored.closedBy(change.work().id()))
+                    if (issue.work().repository().id() == own) closing.put(key(issue), issue);
             }
             // An event review reads references from the words its occasion retained. The linked issues themselves are
             // read now, so they are used only while their material is still the one the occasion recorded.
             var occasion = capture.occasion();
-            String title = occasion != null ? m.title() : pullRequest == null ? null : pullRequest.getTitle();
-            String body = occasion != null ? m.body() : pullRequest == null ? null : pullRequest.getBody();
+            String title = occasion != null
+                    ? m.title()
+                    : change == null ? null : change.work().title();
+            String body = occasion != null
+                    ? m.body()
+                    : change == null ? null : change.work().body();
             if (occasion != null
                     && !Objects.equals(
                             occasion.linkedContextVersion(),
@@ -150,14 +148,14 @@ public class LinkedWorkItemContentSource {
                                     .orElse(null)))
                 return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE);
             var references = new IssueReferences(capture.work());
-            boolean authorLeftOut = (pullRequest != null && capture.leftOut(pullRequest.getAuthor()))
-                    || (occasion != null && occasion.authorLeftOut());
+            boolean authorLeftOut =
+                    (change != null && capture.leftOut(change.work().author()))
+                            || (occasion != null && occasion.authorLeftOut());
             if (!authorLeftOut) {
                 references.collect("title", title);
                 references.collect("body", body);
             }
-            references.branch(
-                    firstNonBlank(m.sourceBranch(), pullRequest == null ? null : pullRequest.getHeadRefName()));
+            references.branch(firstNonBlank(m.sourceBranch(), change == null ? null : change.sourceBranch()));
             // A review on an older commit attests none of the commits up to the occasion's head.
             if (prepared != null && (occasion == null || occasion.pairAttested())) {
                 // Resolve candidates here, but keep the occurrences only with the permitted commit record.
@@ -167,32 +165,36 @@ public class LinkedWorkItemContentSource {
             ArrayNode items = objectMapper.createArrayNode();
             List<Integer> unresolved = new ArrayList<>();
             Map<String, byte[]> files = new LinkedHashMap<>();
-            Map<IssueKey, Issue> linked = new LinkedHashMap<>(closing);
-            for (int number : references.numbers()) {
-                var key = new IssueKey(repositoryId, number);
-                if (linked.containsKey(key)) continue;
-                var resolved = issueRepository.findByRepositoryIdAndNumber(repositoryId, number);
-                if (resolved.isEmpty()) {
+            Map<IssueKey, StoredIssue> linked = new LinkedHashMap<>(closing);
+            var named = references.numbers().stream()
+                    .filter(number -> !closing.containsKey(new IssueKey(repositoryId, number)))
+                    .toList();
+            Map<Integer, StoredIssue> found = stored.issues(repositoryId, named).stream()
+                    .collect(Collectors.toMap(issue -> issue.work().number(), Function.identity()));
+            for (int number : named) {
+                var resolved = found.get(number);
+                if (resolved == null) {
                     // Found, and pointing at an issue this repository does not mirror: another
                     // repository or an external tracker.
                     unresolved.add(number);
                     continue;
                 }
-                linked.put(key, resolved.get());
+                linked.put(new IssueKey(repositoryId, number), resolved);
             }
             var contributor = consent.contributorsFor(linked.values().stream()
-                    .map(Issue::getAuthor)
+                    .map(issue -> issue.work().author())
                     .filter(Objects::nonNull)
                     .toList());
             boolean wordsLeftOut = false;
             for (var entry : linked.entrySet()) {
                 var issue = entry.getValue();
                 if (CapturedReferences.recording()) {
-                    CapturedReferences.include(Kind.LINKED_ISSUE, issue.getId());
-                    CapturedReferences.repository(issue.requireRepository().getId());
+                    CapturedReferences.include(Kind.LINKED_ISSUE, issue.work().id());
+                    CapturedReferences.repository(issue.work().repository().id());
                 }
                 // A linked issue's author is no subject of this review: their refusal leaves out its text only.
-                boolean leftOut = issue.getAuthor() != null && !consent.admits(contributor.apply(issue.getAuthor()));
+                var author = issue.work().author();
+                boolean leftOut = author != null && !consent.admits(contributor.apply(author));
                 wordsLeftOut |= leftOut;
                 String path = path(entry.getKey(), repositoryId);
                 var item = toItem(issue, closing.containsKey(entry.getKey()) ? "closesOnMerge" : "mentions", leftOut);
@@ -256,18 +258,14 @@ public class LinkedWorkItemContentSource {
                 commit -> references.collect(null, PullRequestContentSource.withoutTrailerAddresses(commit.message())));
     }
 
-    /** The same context from the pull request's closing issues as it stores them now. */
-    public static Optional<ItemVersion> currentClosingMaterialVersion(PullRequest pullRequest) {
-        return currentClosingMaterialVersion(pullRequest, List.copyOf(pullRequest.getClosingIssues()));
-    }
-
+    /** The same context from a change and the issues that it closes, as stored now. */
     public static Optional<ItemVersion> currentClosingMaterialVersion(
-            PullRequest pullRequest, List<Issue> closingIssues) {
+            StoredChange change, List<StoredIssue> closingIssues) {
         return currentClosingMaterialVersion(
-                pullRequest.requireRepository().getId(),
-                pullRequest.getHeadRefOid(),
-                pullRequest.getTitle(),
-                pullRequest.getBody(),
+                change.work().repository().id(),
+                change.head(),
+                change.work().title(),
+                change.work().body(),
                 closingIssues);
     }
 
@@ -277,8 +275,9 @@ public class LinkedWorkItemContentSource {
             @Nullable String head,
             @Nullable String title,
             @Nullable String body,
-            List<Issue> closingIssues) {
-        if (closingIssues.isEmpty() || closingIssues.stream().anyMatch(issue -> issue.getDeletedAt() != null)) {
+            List<StoredIssue> closingIssues) {
+        if (closingIssues.isEmpty()
+                || closingIssues.stream().anyMatch(issue -> issue.work().deletedAt() != null)) {
             return Optional.empty();
         }
         List<@Nullable String> parts = new ArrayList<>();
@@ -286,14 +285,15 @@ public class LinkedWorkItemContentSource {
         parts.add(title);
         parts.add(body);
         closingIssues.stream()
-                .sorted(Comparator.comparingLong((Issue issue) -> key(issue).repositoryId())
-                        .thenComparingInt(Issue::getNumber))
+                .sorted(Comparator.comparingLong(
+                                (StoredIssue issue) -> key(issue).repositoryId())
+                        .thenComparingInt(issue -> key(issue).number()))
                 .forEach(issue -> {
-                    long linkedRepository = key(issue).repositoryId();
+                    var linked = key(issue);
                     parts.add(
-                            linkedRepository == repositoryId
-                                    ? Integer.toString(issue.getNumber())
-                                    : linkedRepository + "#" + issue.getNumber());
+                            linked.repositoryId() == repositoryId
+                                    ? Integer.toString(linked.number())
+                                    : linked.repositoryId() + "#" + linked.number());
                     parts.add(text(issue));
                 });
         return Optional.of(ScmVersion.ofContentDigest(parts.toArray(String[]::new)));
@@ -301,8 +301,8 @@ public class LinkedWorkItemContentSource {
 
     private record IssueKey(long repositoryId, int number) {}
 
-    private static IssueKey key(Issue issue) {
-        return new IssueKey(issue.requireRepository().getId(), issue.getNumber());
+    private static IssueKey key(StoredIssue issue) {
+        return new IssueKey(issue.work().repository().id(), issue.work().number());
     }
 
     private static String path(IssueKey issue, long repositoryId) {
@@ -310,20 +310,20 @@ public class LinkedWorkItemContentSource {
         return ITEMS_PREFIX + prefix + issue.number() + ".md";
     }
 
-    public static byte[] asText(Issue issue) {
+    public static byte[] asText(StoredIssue issue) {
         return text(issue).getBytes(StandardCharsets.UTF_8);
     }
 
     public static Optional<Boolean> capturedClosingMaterialMatches(
-            List<SourceCapture> sources, long repositoryId, List<Issue> closingIssues) {
+            List<SourceCapture> sources, long repositoryId, List<StoredIssue> closingIssues) {
         var capture = sources.stream()
                 .filter(source -> KIND.equals(source.kind()) && source.state() instanceof SourceCaptureState.Available)
                 .findFirst()
                 .orElse(null);
         if (capture == null
                 || closingIssues.isEmpty()
-                || closingIssues.stream().anyMatch(issue -> issue.getDeletedAt() != null)) return Optional.empty();
-        for (Issue issue : closingIssues) {
+                || closingIssues.stream().anyMatch(issue -> issue.work().deletedAt() != null)) return Optional.empty();
+        for (var issue : closingIssues) {
             String path = path(key(issue), repositoryId);
             var file = capture.files().stream()
                     .filter(candidate -> path.equals(candidate.path()))
@@ -335,44 +335,40 @@ public class LinkedWorkItemContentSource {
         return Optional.of(true);
     }
 
-    private static String text(Issue issue) {
+    private static String text(StoredIssue issue) {
+        var work = issue.work();
         // Dates need quotable text so the review can cite when the issue opened or closed.
         String dates = "Opened "
-                + (issue.getCreatedAt() == null ? "at an unknown time" : issue.getCreatedAt())
-                + (issue.getClosedAt() == null ? "" : ", closed " + issue.getClosedAt())
-                + (issue.getState() == null ? "" : ", state " + issue.getState().name())
+                + (work.createdAt() == null ? "at an unknown time" : work.createdAt())
+                + (work.closedAt() == null ? "" : ", closed " + work.closedAt())
+                + (work.state() == null ? "" : ", state " + work.state().name())
                 + ".";
-        return "# " + issue.getTitle() + "\n\n" + dates + "\n" + BODY_PROVENANCE + "\n\n"
-                + (issue.getBody() == null ? "" : issue.getBody());
+        return "# " + work.title() + "\n\n" + dates + "\n" + BODY_PROVENANCE + "\n\n"
+                + (work.body() == null ? "" : work.body());
     }
 
-    private ObjectNode toItem(Issue issue, String how, boolean leftOut) {
+    private ObjectNode toItem(StoredIssue issue, String how, boolean leftOut) {
+        var work = issue.work();
         ObjectNode node = objectMapper.createObjectNode();
-        node.put("number", issue.getNumber());
+        node.put("number", work.number());
         node.put("how", how);
-        node.put("title", leftOut ? LeftOutWords.MARKER : issue.getTitle());
-        if (issue.getState() != null) node.put("state", issue.getState().name());
-        node.put("body", leftOut ? LeftOutWords.MARKER : issue.getBody());
+        node.put("title", leftOut ? LeftOutWords.MARKER : work.title());
+        if (work.state() != null) node.put("state", work.state().name());
+        node.put("body", leftOut ? LeftOutWords.MARKER : work.body());
         // The address and the dates of a left-out item lead to its author.
         if (!leftOut) {
-            node.put("url", issue.getHtmlUrl());
-            if (issue.getCreatedAt() != null)
-                node.put("createdAt", issue.getCreatedAt().toString());
-            if (issue.getClosedAt() != null)
-                node.put("closedAt", issue.getClosedAt().toString());
+            node.put("url", work.url());
+            if (work.createdAt() != null) node.put("createdAt", work.createdAt().toString());
+            if (work.closedAt() != null) node.put("closedAt", work.closedAt().toString());
         }
         ArrayNode labels = node.putArray("labels");
         // A set has no order, and the source fingerprint reads the rendered order.
-        issue.getLabels().stream().map(Label::getName).sorted().forEach(labels::add);
-        IssueRepository.ChildRollup children =
-                (issue.getSubIssuesTotal() == null || issue.getSubIssuesCompleted() == null) && issue.getId() != null
-                        ? issueRepository.countChildrenByParentIssueId(issue.getId(), Issue.State.CLOSED)
-                        : null;
-        var progress = IssueProgress.of(issue, children);
-        if (progress.source() != null) {
-            node.put("subIssuesTotal", progress.total());
-            node.put("subIssuesCompleted", progress.completed());
-            node.put("subIssuesSource", progress.source());
+        work.labels().stream().sorted().forEach(labels::add);
+        var children = issue.children();
+        if (children != null) {
+            node.put("subIssuesTotal", children.total());
+            node.put("subIssuesCompleted", children.completed());
+            node.put("subIssuesSource", children.source());
         }
         return node;
     }

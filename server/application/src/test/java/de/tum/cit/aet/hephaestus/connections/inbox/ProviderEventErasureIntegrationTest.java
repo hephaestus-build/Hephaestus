@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -28,7 +29,9 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -99,7 +102,10 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
+
+    @Autowired
+    private ConnectedProjectRepository gitLabProjects;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -163,7 +169,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
             await(finishPreparation);
             transactions.executeWithoutResult(status -> {
                 if (namedStep && !attempt.claim("persist")) return;
-                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, derivedCopy, 42));
+                monitors.saveAndFlush(connectedRepository(target, derivedCopy, 42));
             });
         });
         var registry = new SimpleMeterRegistry();
@@ -193,7 +199,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 }
                 handling.get(20, TimeUnit.SECONDS);
                 assertThat(jdbc.queryForObject(
-                                "SELECT count(*) FROM repository_to_monitor WHERE workspace_id=? AND name_with_owner=?",
+                                "SELECT count(*) FROM github.connected_repository WHERE workspace_id=? AND name_with_owner=?",
                                 Long.class,
                                 target.getId(),
                                 derivedCopy))
@@ -274,7 +280,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(race.secondWaited()).isFalse();
         assertThat(race.second()).isEqualTo(ConnectionErasures.Outcome.DONE);
         assertThat(race.first()).isFalse();
-        assertThat(monitors.findByWorkspaceId(id)).isEmpty();
+        assertThat(gitLabProjects.findAllByWorkspaceId(id)).isEmpty();
     }
 
     private boolean finishWrite(Workspace workspace, long held, boolean namedStep) {
@@ -291,8 +297,11 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                                 attempt.claim("persist");
                                 throw new AssertionError("The handler reached its write");
                             }
-                            monitors.saveAndFlush(
-                                    WorkspaceTestFixtures.repositoryMonitor(workspace, "late/project", 42));
+                            gitLabProjects.saveAndFlush(ConnectedProjectFixtures.connected(
+                                    Objects.requireNonNull(workspace.getId()),
+                                    WorkspaceTestFixtures.sourceId(workspace.getId()),
+                                    "late/project",
+                                    42));
                         })))
                 .isInstanceOf(ProviderEventFenceException.class)
                 .hasMessage("lease-lost");
@@ -312,13 +321,12 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                         Instant.now(),
                         attempt -> transactions.executeWithoutResult(status -> {
                             attempt.claim("persist");
-                            monitors.saveAndFlush(
-                                    WorkspaceTestFixtures.repositoryMonitor(workspace, "must/not-exist", 42));
+                            monitors.saveAndFlush(connectedRepository(workspace, "must/not-exist", 42));
                         })))
                 .isInstanceOf(ProviderEventFenceException.class)
                 .hasMessage("lease-lost");
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM repository_to_monitor WHERE workspace_id=?",
+                        "SELECT count(*) FROM github.connected_repository WHERE workspace_id=?",
                         Long.class,
                         workspace.getId()))
                 .isZero();
@@ -338,11 +346,11 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 Instant.now(),
                 attempt -> transactions.executeWithoutResult(status -> {
                     assertThat(attempt.claim("outer")).isTrue();
-                    requiresNew.executeWithoutResult(inner -> monitors.saveAndFlush(
-                            WorkspaceTestFixtures.repositoryMonitor(workspace, "survives/nested", 42)));
+                    requiresNew.executeWithoutResult(
+                            inner -> monitors.saveAndFlush(connectedRepository(workspace, "survives/nested", 42)));
                 }));
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM repository_to_monitor WHERE workspace_id=?",
+                        "SELECT count(*) FROM github.connected_repository WHERE workspace_id=?",
                         Long.class,
                         workspace.getId()))
                 .isEqualTo(1);
@@ -365,14 +373,13 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                             Instant.now(),
                             attempt -> transactions.executeWithoutResult(status -> {
                                 if (namedStep) attempt.claim("persist");
-                                monitors.saveAndFlush(
-                                        WorkspaceTestFixtures.repositoryMonitor(workspace, "must/not-exist", 42));
+                                monitors.saveAndFlush(connectedRepository(workspace, "must/not-exist", 42));
                             })))
                     .isInstanceOf(TransientDataAccessResourceException.class));
             writing.get(10, TimeUnit.SECONDS);
         }
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM repository_to_monitor WHERE workspace_id=?",
+                        "SELECT count(*) FROM github.connected_repository WHERE workspace_id=?",
                         Long.class,
                         workspace.getId()))
                 .isZero();
@@ -455,8 +462,8 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE provider_event SET lease_epoch=2 WHERE id=?", event.id());
         assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, event.id(), 1, Instant.now(), attempt -> {
                     try {
-                        transactions.executeWithoutResult(status -> monitors.saveAndFlush(
-                                WorkspaceTestFixtures.repositoryMonitor(workspace, "must/not-exist", 42)));
+                        transactions.executeWithoutResult(
+                                status -> monitors.saveAndFlush(connectedRepository(workspace, "must/not-exist", 42)));
                     } catch (RuntimeException ignored) {
                         // A provider handler may catch an enrichment failure. It must not hide a failed inbox fence.
                     }
@@ -464,7 +471,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(ProviderEventFenceException.class)
                 .hasMessage("lease-lost");
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM repository_to_monitor WHERE workspace_id=?",
+                        "SELECT count(*) FROM github.connected_repository WHERE workspace_id=?",
                         Long.class,
                         workspace.getId()))
                 .isZero();
@@ -560,7 +567,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                     Instant.now(),
                     attempt -> transactions.executeWithoutResult(status -> {
                         attempt.claim("persist");
-                        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, "must/not-exist", 42));
+                        monitors.saveAndFlush(connectedRepository(workspace, "must/not-exist", 42));
                         writing.countDown();
                         await(finish);
                     })));
@@ -578,7 +585,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         }
         assertThat(store.hasStep(event.id(), "persist")).isFalse();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM repository_to_monitor WHERE workspace_id=?",
+                        "SELECT count(*) FROM github.connected_repository WHERE workspace_id=?",
                         Long.class,
                         workspace.getId()))
                 .isZero();

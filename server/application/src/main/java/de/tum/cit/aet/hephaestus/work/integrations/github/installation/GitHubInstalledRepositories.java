@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.FirstRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.InstalledAccount;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.InstallationRepositoryListing.InstallationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.InstalledRepositories;
@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -39,6 +40,11 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
     private final ErasedScmPeople erased;
     private final WorkspaceRepositoryMonitorService monitors;
     private final WorkspaceScopeFilter scopeFilter;
+
+    @Override
+    public Optional<Long> organizationId(long providerId, long accountId) {
+        return organizations.findId(accountId, providerId);
+    }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)

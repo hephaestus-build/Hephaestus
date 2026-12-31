@@ -14,9 +14,9 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule;
@@ -72,8 +72,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
     private final ScmItemAccess items;
     private final ItemIndexService index;
-    private final RepositoryRepository repositories;
-    private final PullRequestReviewRepository reviews;
+    private final StoredWorkReader stored;
     private final ScmRepositoryAccess access;
     private final ScmPersonSourceIdentityContributor contributors;
     private final Removals removals;
@@ -276,7 +275,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         // A transfer can commit between checks of two items in the same read.
         return parentRepository(item, facts)
                 .flatMap(parent -> items.work(item.kind(), Objects.requireNonNull(item.sourceId()))
-                        .map(row -> new WorkRow(source, parent, row.getDeleted(), row.getRepositoryId())))
+                        .map(row -> new WorkRow(source, parent, row.deleted(), row.repositoryId())))
                 .filter(row -> READS.workRefusal(row).isEmpty());
     }
 
@@ -286,11 +285,8 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         if (READS.sourceRefusal(parent, Kind.PULL_REQUEST).isPresent()) return Optional.empty();
         // The parent contributes its current row, not its authors.
         return work(parent, facts)
-                .flatMap(pull -> reviews.findById(Objects.requireNonNull(item.sourceId()))
-                        .map(review -> {
-                            var request = review.getPullRequest();
-                            return new ItemReadRule.ReviewRow(source, pull, request == null ? null : request.getId());
-                        }))
+                .flatMap(pull -> facts.review(Objects.requireNonNull(item.sourceId()))
+                        .map(review -> new ItemReadRule.ReviewRow(source, pull, review.changeId())))
                 .filter(row -> READS.reviewRefusal(row).isEmpty())
                 .map(row -> new ItemReadRule.Review(row, writers(item, audience, facts)));
     }
@@ -303,9 +299,11 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
         abstract boolean sourceSuppressed(long workspaceId, ItemKind kind, long source);
 
-        abstract Optional<Repository> repository(long id);
+        abstract Optional<StoredRepository> repository(long id);
 
-        abstract IdentityProviderLookup.Provider provider(Repository repository);
+        abstract Optional<StoredReview> review(long id);
+
+        abstract IdentityProviderLookup.Provider provider(StoredRepository repository);
 
         abstract List<PersonIdentity> subjects(long workspaceId, ItemKind kind, long source);
 
@@ -336,12 +334,17 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         }
 
         @Override
-        public Optional<Repository> repository(long id) {
-            return repositories.findById(id);
+        public Optional<StoredRepository> repository(long id) {
+            return stored.repository(id);
         }
 
         @Override
-        public IdentityProviderLookup.Provider provider(Repository repository) {
+        public Optional<StoredReview> review(long id) {
+            return stored.review(id);
+        }
+
+        @Override
+        public IdentityProviderLookup.Provider provider(StoredRepository repository) {
             return access.provider(repository);
         }
 
@@ -378,11 +381,12 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
      */
     private final class Read extends Facts {
         private final long workspaceId;
-        private final Map<Long, ItemIndexService.IndexedItem> stored = new HashMap<>();
+        private final Map<Long, ItemIndexService.IndexedItem> indexed = new HashMap<>();
         private final Map<ItemKind, Set<Long>> sources = new HashMap<>();
         private final BySource<Boolean> suppressedSources;
         private final BySource<List<PersonIdentity>> people;
-        private final Map<Long, Optional<Repository>> repositoryRows = new HashMap<>();
+        private final Map<Long, Optional<StoredRepository>> repositoryRows = new HashMap<>();
+        private final Map<Long, Optional<StoredReview>> reviewRows = new HashMap<>();
         private final Map<Long, IdentityProviderLookup.Provider> providerRows = new HashMap<>();
         private final Map<PersonIdentity, Boolean> suppressedPeople = new HashMap<>();
         private final Map<PersonIdentity, Outcome<Optional<Long>>> owners = new HashMap<>();
@@ -401,41 +405,45 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
             // An item, its parent and a review's pull request's repository: at most three levels.
             Set<Long> wanted = refs.stream().map(ItemRef::itemId).collect(Collectors.toSet());
             for (int level = 0; level < 3 && !wanted.isEmpty(); level++) {
-                stored.putAll(index.findAllIndexed(workspaceId, wanted));
+                indexed.putAll(index.findAllIndexed(workspaceId, wanted));
                 wanted = wanted.stream()
-                        .map(stored::get)
+                        .map(indexed::get)
                         .filter(Objects::nonNull)
                         .map(row -> row.ref().parentId())
                         .filter(Objects::nonNull)
-                        .filter(id -> !stored.containsKey(id))
+                        .filter(id -> !indexed.containsKey(id))
                         .collect(Collectors.toSet());
             }
-            for (var row : stored.values()) {
+            for (var row : indexed.values()) {
                 var ref = row.ref();
                 sources.computeIfAbsent(ref.kind(), ignored -> new HashSet<>()).add(ref.sourceId());
             }
             var repositoryIds = sources.getOrDefault(ScmItemEvents.REPOSITORY, Set.of());
             if (!repositoryIds.isEmpty()) {
-                var found = repositories.findAllById(repositoryIds).stream()
-                        .collect(Collectors.toMap(Repository::getId, Function.identity()));
+                var found = stored.repositories(repositoryIds).stream()
+                        .collect(Collectors.toMap(StoredRepository::id, Function.identity()));
                 repositoryIds.forEach(id -> repositoryRows.put(id, Optional.ofNullable(found.get(id))));
             }
+            var reviewIds = sources.getOrDefault(ScmItemEvents.PULL_REQUEST_REVIEW, Set.of());
+            var reviews = stored.reviews(reviewIds).stream()
+                    .collect(Collectors.toMap(review -> Objects.requireNonNull(review.id()), Function.identity()));
+            reviewIds.forEach(id -> reviewRows.put(id, Optional.ofNullable(reviews.get(id))));
         }
 
-        private Optional<ItemIndexService.IndexedItem> stored(long itemId) {
-            return Optional.ofNullable(stored.get(itemId));
+        private Optional<ItemIndexService.IndexedItem> indexed(long itemId) {
+            return Optional.ofNullable(indexed.get(itemId));
         }
 
         @Override
         public void require(ItemRef item) {
             checkWorkspace(item.workspaceId());
-            items.require(item, this::stored);
+            items.require(item, this::indexed);
         }
 
         @Override
         public ItemRef parent(ItemRef item, ItemKind kind) {
             checkWorkspace(item.workspaceId());
-            return items.parent(item, kind, this::stored);
+            return items.parent(item, kind, this::indexed);
         }
 
         @Override
@@ -445,13 +453,18 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         }
 
         @Override
-        public Optional<Repository> repository(long id) {
-            return repositoryRows.computeIfAbsent(id, repositories::findById);
+        public Optional<StoredRepository> repository(long id) {
+            return repositoryRows.computeIfAbsent(id, stored::repository);
         }
 
         @Override
-        public IdentityProviderLookup.Provider provider(Repository repository) {
-            return providerRows.computeIfAbsent(repository.getProviderId(), id -> access.provider(repository));
+        public Optional<StoredReview> review(long id) {
+            return reviewRows.computeIfAbsent(id, stored::review);
+        }
+
+        @Override
+        public IdentityProviderLookup.Provider provider(StoredRepository repository) {
+            return providerRows.computeIfAbsent(repository.providerId(), id -> access.provider(repository));
         }
 
         @Override

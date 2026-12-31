@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.Objects;
@@ -30,6 +32,9 @@ class ProxyAwareEntityEqualityIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private CommitRepository commitRepository;
 
+    @Autowired
+    private RepositoryRepository repositories;
+
     private IdentityProvider provider;
     private Repository repository;
 
@@ -45,7 +50,7 @@ class ProxyAwareEntityEqualityIntegrationTest extends BaseIntegrationTest {
         repository.setNameWithOwner("owner/proxy-equality-" + UUID.randomUUID());
         repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
         repository.setDefaultBranch("main");
-        entityManager.persist(repository);
+        repository = repositories.saveAndFlush(repository);
         entityManager.flush();
     }
 
@@ -60,11 +65,11 @@ class ProxyAwareEntityEqualityIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldEqualTheLoadedPullRequestWhenReferencedAsAnIssue() {
+    void shouldEqualTheLoadedPullRequestWhenComparedWithAnUninitializedReference() {
         long id = persist(new PullRequest(), 2).getId();
 
         PullRequest loaded = loadDetached(PullRequest.class, id);
-        Issue reference = entityManager.getReference(Issue.class, id);
+        PullRequest reference = entityManager.getReference(PullRequest.class, id);
 
         assertSameRow(loaded, reference);
     }
@@ -131,13 +136,13 @@ class ProxyAwareEntityEqualityIntegrationTest extends BaseIntegrationTest {
         assertThat(reference.hashCode()).isEqualTo(loaded.hashCode());
     }
 
-    private <T extends Issue> T persist(T issue, int number) {
+    private <T extends GitHubWork> T persist(T issue, int number) {
         issue.setNativeId(randomNativeId());
         issue.setProviderId(Objects.requireNonNull(provider.getId()));
         issue.setRepository(repository);
         issue.setNumber(number);
         issue.setTitle("Proxy equality");
-        issue.setState(Issue.State.OPEN);
+        issue.setState(GitHubWork.State.OPEN);
         issue.setCreatedAt(Instant.now());
         issue.setUpdatedAt(Instant.now());
         entityManager.persist(issue);

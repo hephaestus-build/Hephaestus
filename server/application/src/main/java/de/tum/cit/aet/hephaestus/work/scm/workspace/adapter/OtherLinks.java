@@ -13,14 +13,14 @@ import org.springframework.stereotype.Component;
 /** Finds the other provider users that belong to the same person. */
 @Component
 @RequiredArgsConstructor
-class OtherLinks {
+public class OtherLinks {
     private final GitProviderRegistry providers;
     private final UserRepository users;
     // PeopleRegistryService exists in the server role only, so the lookup reads it when it needs it.
     private final ObjectProvider<PeopleRegistry> people;
 
     /** The person's other human users at the provider of {@code userId}, from disconnected links too. */
-    List<Long> find(long userId) {
+    public List<Long> find(long userId) {
         var actor = Optional.ofNullable(providers.actors(List.of(userId)).get(userId))
                 .filter(GitProviderRegistry.ActorProfile::human);
         if (actor.isEmpty()) return List.of();

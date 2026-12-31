@@ -77,7 +77,7 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
             UNION ALL SELECT repository_id, committer_email FROM git_commit WHERE committer_id IS NULL
             UNION ALL SELECT c.repository_id, cc.email FROM commit_contributor cc JOIN git_commit c ON c.id = cc.commit_id
                 WHERE cc.user_id IS NULL
-        ) held JOIN repository r ON r.id = held.repository_id
+        ) held JOIN git_repository r ON r.id = held.repository_id
         WHERE r.provider_id = :providerId AND held.address <> ''
         """, nativeQuery = true)
     List<String> unlinkedAddresses(@Param("providerId") long providerId);
@@ -85,7 +85,7 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
     /** Commits after {@code after} from which an erasure takes the email. */
     @WorkspaceAgnostic("An erasure removes one person's email from the shared commits of one provider")
     @Query(value = """
-        SELECT c.id FROM git_commit c JOIN repository r ON r.id = c.repository_id
+        SELECT c.id FROM git_commit c JOIN git_repository r ON r.id = c.repository_id
         WHERE r.provider_id = :providerId AND c.id > :after AND c.id <> :except
           AND (lower(c.author_email) = lower(:email) OR lower(c.committer_email) = lower(:email)
                OR c.id IN (SELECT cc.commit_id FROM commit_contributor cc WHERE lower(cc.email) = lower(:email)))
@@ -103,7 +103,7 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
     /** Those of the commits from which an erasure still takes the email. Ask after the commits are locked. */
     @WorkspaceAgnostic("Keyed read of commits that an erasure has locked")
     @Query(value = """
-        SELECT c.id FROM git_commit c JOIN repository r ON r.id = c.repository_id
+        SELECT c.id FROM git_commit c JOIN git_repository r ON r.id = c.repository_id
         WHERE r.provider_id = :providerId AND c.id IN (:commitIds)
           AND (lower(c.author_email) = lower(:email) OR lower(c.committer_email) = lower(:email)
                OR EXISTS (SELECT 1 FROM commit_contributor cc

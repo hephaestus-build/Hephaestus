@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
@@ -55,11 +54,11 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
@@ -69,8 +68,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -100,7 +97,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             "sync_job",
             "connection_activity",
             "activity_automation",
-            "workspace_team_settings",
+            "github.workspace_team",
+            "gitlab.workspace_group_settings",
             "slack.channel_consent_event",
             "work_copy_generation",
             "review_feedback",
@@ -161,16 +159,13 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private RepositoryMonitors repositoryMonitors;
 
     @Autowired
-    private RepositoryToMonitorRepository repositoryToMonitorRepository;
+    private ConnectedProjectRepository connectedProjects;
 
     @Autowired
     private WorkspaceSlugHistoryRepository workspaceSlugHistoryRepository;
 
     @Autowired
-    private ActivityEventRepository activityEventRepository;
-
-    @Autowired
-    private OrganizationRepository organizationRepository;
+    private GroupRepository groups;
 
     @Autowired
     private SlackMessageRepository slackMessageRepository;
@@ -225,13 +220,9 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace workspace =
                 createGitLabTokenWorkspace(slug, "Purge Test " + slug, slug + "-group", "glpat-purge-" + slug, owner);
 
-        // Add a monitored repository (saved directly — purge reloads workspace with EAGER fetch)
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setNativeId(1L);
-        monitor.setNameWithOwner(slug + "-group/my-repo");
-        monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
-        repositoryToMonitorRepository.save(monitor);
+        // A connected project
+        connectedProjects.save(ConnectedProjectFixtures.connected(
+                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), slug + "-group/my-repo", 1L));
 
         // Add slug history entry
         WorkspaceSlugHistory slugHistory = new WorkspaceSlugHistory();
@@ -240,30 +231,14 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         slugHistory.setChangedAt(Instant.now());
         workspaceSlugHistoryRepository.save(slugHistory);
 
-        // Add an activity event
-        activityEventRepository.insertIfAbsent(
-                UUID.randomUUID(),
-                "test:1:" + System.currentTimeMillis(),
-                ActivityEventType.REVIEW_COMMENTED.name(),
-                Instant.now(),
-                owner.getId(),
-                workspace.getId(),
-                null,
-                "pull_request",
-                1L);
-
-        // Link organization
         IdentityProvider provider = ensureGitLabProvider();
-        Organization org = new Organization();
-        org.setNativeId(workspace.getId());
-        org.setProviderId(Objects.requireNonNull(provider.getId()));
-        org.setLogin(slug + "-group");
-        org.setName("Test Org " + slug);
-        org.setCreatedAt(Instant.now());
-        org.setUpdatedAt(Instant.now());
-        org = organizationRepository.save(org);
+        var group = new Group();
+        group.setNativeId(workspace.getId());
+        group.setProviderId(Objects.requireNonNull(provider.getId()));
+        group.setFullPath(slug + "-group");
+        group = groups.save(group);
         workspace = workspaceRepository.save(workspace);
-        WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
+        WorkspaceTestFixtures.linkGroup(workspace, group.getId());
 
         // Ensure OWNER membership for the "admin" test user (for HTTP endpoint tests)
         ensureOwnerMembership(workspace);
@@ -422,7 +397,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             jdbcTemplate.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", removed.getId());
         });
         owner.update(
-                "INSERT INTO stopped_repository (workspace_id, connection_id, provider_id, native_id) VALUES (?, ?, ?, 7001)",
+                "INSERT INTO gitlab.stopped_project (workspace_id, connection_id, provider_id, native_id) VALUES (?, ?, ?, 7001)",
                 removed.getId(),
                 WorkspaceTestFixtures.sourceId(removed.getId()),
                 ensureGitLabProvider().getId());
@@ -462,7 +437,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         Workspace stoppedFirst = createGitLabWorkspaceWithData("stop-then-purge");
         var purgeWaits = meetings.meet(
-                Tx.stopping(() -> stopProject(stoppedFirst), "INSERT INTO stopped_repository"),
+                Tx.stopping(() -> stopProject(stoppedFirst), "INSERT INTO gitlab.stopped_project"),
                 Tx.running(() -> workspaceLifecycleService.purgeWorkspace(stoppedFirst.getWorkspaceSlug())));
 
         assertThat(purgeWaits.secondWaited()).isTrue();
@@ -474,7 +449,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var stopWaits = meetings.meet(
                 Tx.stopping(
                         () -> workspaceLifecycleService.purgeWorkspace(purgedFirst.getWorkspaceSlug()),
-                        "delete from stopped_repository sr1_0 where"),
+                        "delete from gitlab.stopped_project sp1_0 where"),
                 Tx.running(() -> stopProject(purgedFirst)));
 
         assertThat(stopWaits.secondWaited()).isTrue();
@@ -486,26 +461,24 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldLeaveNoFollowedRepositoryWhenAPurgeAndASyncMeet() {
         Workspace syncedFirst = createGitLabWorkspaceWithData("sync-then-purge");
         var purgeWaits = meetings.meet(
-                Tx.stopping(() -> followAsASyncDoes(syncedFirst), "insert into repository_to_monitor"),
+                Tx.stopping(() -> followAsASyncDoes(syncedFirst), "insert into gitlab.connected_project"),
                 Tx.running(() -> workspaceLifecycleService.purgeWorkspace(syncedFirst.getWorkspaceSlug())));
 
         assertThat(purgeWaits.secondWaited()).isTrue();
         assertThat(purgeWaits.first()).isTrue();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(syncedFirst.getId()))
-                .isEmpty();
+        assertThat(connectedProjects.findAllByWorkspaceId(syncedFirst.getId())).isEmpty();
 
         Workspace purgedFirst = createGitLabWorkspaceWithData("purge-then-sync");
         var syncWaits = meetings.meet(
                 Tx.stopping(
                         () -> workspaceLifecycleService.purgeWorkspace(purgedFirst.getWorkspaceSlug()),
-                        "delete from stopped_repository sr1_0 where"),
+                        "delete from gitlab.stopped_project sp1_0 where"),
                 Tx.running(() -> followAsASyncDoes(purgedFirst)));
 
         // A sync does not wait for a purge that holds the workspace. It gives up and follows nothing.
         assertThat(syncWaits.secondWaited()).isFalse();
         assertThat(syncWaits.second()).isFalse();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(purgedFirst.getId()))
-                .isEmpty();
+        assertThat(connectedProjects.findAllByWorkspaceId(purgedFirst.getId())).isEmpty();
     }
 
     private boolean stopProject(Workspace workspace) {
@@ -530,7 +503,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static List<@Nullable Long> stoppedBy(JdbcTemplate owner, Workspace workspace) {
         return owner.queryForList(
-                "SELECT native_id FROM stopped_repository WHERE workspace_id = ?", Long.class, workspace.getId());
+                "SELECT native_id FROM gitlab.stopped_project WHERE workspace_id = ?", Long.class, workspace.getId());
     }
 
     private void insertMessage(Long workspaceId, String slackTs, String slackThreadTs, Instant ingestedAt) {
@@ -665,15 +638,22 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User user = persistUser("automation-" + workspaceId);
         jdbcTemplate.update(
                 "INSERT INTO activity_automation(workspace_id, user_id) VALUES (?, ?)", workspaceId, user.getId());
-        // Leave the team outside the workspace mirror so its deletion cannot clear the setting.
-        jdbcTemplate.update("""
+        // No connection of the workspace holds the team or the group, so only the purge itself reaches the settings.
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
                 WITH t AS (
-                    INSERT INTO team(provider_id, native_id, name, organization_missing_since)
+                    INSERT INTO github.team(provider_id, native_id, name, organization_missing_since)
                     VALUES (?, ?, 'team', now()) RETURNING id
                 )
-                INSERT INTO workspace_team_settings(workspace_id, team_id, hidden)
-                SELECT ?, t.id, true FROM t
+                INSERT INTO github.workspace_team(workspace_id, team_id, hidden) SELECT ?, t.id, true FROM t
                 """, user.getProviderId(), user.getNativeId(), workspaceId);
+        owner.update("""
+                WITH g AS (
+                    INSERT INTO gitlab."group"(provider_id, native_id, full_path) VALUES (?, ?, 'settings-of-a-group')
+                    ON CONFLICT (provider_id, native_id) DO UPDATE SET full_path = excluded.full_path RETURNING id
+                )
+                INSERT INTO gitlab.workspace_group_settings(workspace_id, group_id, hidden) SELECT ?, g.id, true FROM g
+                """, ensureGitLabProvider().getId(), user.getNativeId(), workspaceId);
     }
 
     private void recordActivity(long workspaceId, long connectionId) {
@@ -711,7 +691,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace,
                 Objects.requireNonNull(persistAccount("Rollback owner").getId()));
         assertThat(storesWithHistory(workspaceId)).containsExactlyElementsOf(HISTORY_STORES);
-        assertThat(activityEventRepository.countByWorkspaceId(workspaceId)).isPositive();
 
         lateFailingContributor.setFail(true);
         try {
@@ -725,7 +704,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace reloaded = workspaceRepository.findById(workspaceId).orElseThrow();
         assertThat(storesWithHistory(workspaceId)).containsExactlyElementsOf(HISTORY_STORES);
         assertThat(reloaded.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-        assertThat(activityEventRepository.countByWorkspaceId(workspaceId)).isPositive();
         assertThat(connectionRepository.findByWorkspaceId(workspaceId))
                 .singleElement()
                 .satisfies(connection -> {
@@ -758,14 +736,9 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     "cleanup-ws", "Cleanup Test", "cleanup-group", "glpat-cleanup-token", owner);
             Long workspaceId = workspace.getId();
 
-            // Add a monitored repository (saved directly — purge reloads workspace with EAGER
-            // fetch)
-            RepositoryToMonitor monitor = new RepositoryToMonitor();
-            monitor.setNativeId(1L);
-            monitor.setNameWithOwner("cleanup-group/repo");
-            monitor.setWorkspaceId(workspace.getId());
-            WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
-            repositoryToMonitorRepository.save(monitor);
+            // A connected project
+            connectedProjects.save(ConnectedProjectFixtures.connected(
+                    workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), "cleanup-group/repo", 1L));
 
             // Add slug history
             WorkspaceSlugHistory slugHistory = new WorkspaceSlugHistory();
@@ -773,18 +746,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             slugHistory.setOldSlug("old-cleanup");
             slugHistory.setChangedAt(Instant.now());
             workspaceSlugHistoryRepository.save(slugHistory);
-
-            // Add activity event
-            activityEventRepository.insertIfAbsent(
-                    UUID.randomUUID(),
-                    "test:cleanup:" + System.currentTimeMillis(),
-                    ActivityEventType.REVIEW_COMMENTED.name(),
-                    Instant.now(),
-                    owner.getId(),
-                    workspaceId,
-                    null,
-                    "pull_request",
-                    1L);
 
             // Purge
             workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
@@ -797,13 +758,11 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             workspaceId.toString()))
                     .containsExactly("WORKSPACE_PURGED");
 
-            assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspaceId))
-                    .isEmpty();
+            assertThat(connectedProjects.findAllByWorkspaceId(workspaceId)).isEmpty();
             assertThat(workspaceSlugHistoryRepository.findByWorkspaceOrderByChangedAtDesc(purged))
                     .isEmpty();
             assertThat(workspaceMembershipRepository.findByWorkspace_Id(workspaceId))
                     .isEmpty();
-            assertThat(activityEventRepository.countByWorkspaceId(workspaceId)).isZero();
         }
     }
 
@@ -895,22 +854,22 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Nested
     class SharedEntityProtection {
+        private static final String LINKED = "SELECT group_id FROM gitlab.workspace_group WHERE workspace_id = ?";
 
         @Test
-        void purgePreservesOrganization() {
+        void purgeKeepsTheGitLabGroup() {
             Workspace workspace = createGitLabWorkspaceWithData("org-protect");
             Long workspaceId = workspace.getId();
-            Long orgId = WorkspaceTestFixtures.organizationOf(workspace);
-            assertNotNull(orgId);
+            var owner = PostgreSQLTestContainer.ownerJdbc();
+            assertThat(owner.queryForList(LINKED, Long.class, workspaceId)).hasSize(1);
 
             workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
 
-            // Workspace org link cleared
-            Workspace purged = workspaceRepository.findById(workspaceId).orElseThrow();
-            assertThat(WorkspaceTestFixtures.organizationOf(purged)).isNull();
-
-            // Organization entity still exists
-            assertThat(organizationRepository.findById(orgId)).isPresent();
+            assertThat(owner.queryForList(LINKED, Long.class, workspaceId)).isEmpty();
+            assertThat(owner.queryForList(
+                            "SELECT id FROM gitlab.\"group\" WHERE full_path = 'org-protect-group'", Long.class))
+                    .as("the group itself stays")
+                    .hasSize(1);
         }
     }
 

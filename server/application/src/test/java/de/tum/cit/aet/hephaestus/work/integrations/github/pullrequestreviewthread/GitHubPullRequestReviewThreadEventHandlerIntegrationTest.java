@@ -9,20 +9,18 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.dto.GitHubPullRequestReviewThreadEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -74,7 +72,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
     private ItemRepository items;
 
     @Autowired
-    private MirroredThreadStateQuery states;
+    private ScmMirroredThreadStateQuery states;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -138,7 +136,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         testPullRequest.setNativeId(prId);
         testPullRequest.setNumber(number);
         testPullRequest.setTitle("Test Pull Request");
-        testPullRequest.setState(PullRequest.State.OPEN);
+        testPullRequest.setState(GitHubWork.State.OPEN);
         testPullRequest.setRepository(testRepository);
         testPullRequest.setCreatedAt(Instant.now());
         testPullRequest.setUpdatedAt(Instant.now());
@@ -220,7 +218,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         handleIn(workspace.getId(), handler, event);
 
         assertThat(jdbc.queryForMap(
-                        "SELECT state, resolved_by_id FROM pull_request_review_thread WHERE id = ?", thread.getId()))
+                        "SELECT state, resolved_by_id FROM github.review_thread WHERE id = ?", thread.getId()))
                 .containsEntry("state", "RESOLVED")
                 .containsEntry("resolved_by_id", null);
         assertThat(publications.stream(
@@ -378,7 +376,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         thread.setPullRequest(testPullRequest);
         threadRepository.saveAndFlush(thread);
         jdbc.update("""
-                INSERT INTO pull_request_review_comment(native_id,provider_id,pull_request_id,thread_id,line,original_line)
+                INSERT INTO github.review_comment(native_id,provider_id,pull_request_id,thread_id,line,original_line)
                 VALUES (?,?,?,?,1,1)
                 """, replyId, copy.getProviderId(), testPullRequest.getId(), thread.getId());
         Item item = new Item();

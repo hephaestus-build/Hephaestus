@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.holds;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.messages;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.over;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -17,11 +19,11 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueComment;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -34,7 +36,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -73,12 +74,10 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
         lenient()
                 .when(deliveredCommentLookup.findForPullRequest(anyLong(), anyLong(), eq(ScmItemEvents.PULL_REQUEST)))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(), Set.of()));
-        lenient().when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(pull));
+        holds(pullRequestRepository, PR_ID, pull);
         provider = new GeneralReviewCommentContentSource(
-                objectMapper, issueCommentRepository, pullRequestRepository, deliveredCommentLookup);
-        lenient()
-                .when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any()))
-                .thenReturn(List.of());
+                objectMapper, over(issueCommentRepository, pullRequestRepository), deliveredCommentLookup);
+        lenient().when(issueCommentRepository.findMessages(PR_ID)).thenReturn(messages(List.of()));
     }
 
     private ObjectNode metadataWithPr() {
@@ -114,8 +113,7 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
         IssueComment unknownId = comment("other-reviewer", advice, Instant.parse("2025-06-01T11:00:00Z"));
         when(deliveredCommentLookup.findForPullRequest(99L, PR_ID, ScmItemEvents.PULL_REQUEST))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(81L), Set.of(82L), Set.of()));
-        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any()))
-                .thenReturn(List.of(own, human, unknownId));
+        when(issueCommentRepository.findMessages(PR_ID)).thenReturn(messages(List.of(own, human, unknownId)));
 
         var capture = provider.capture(request(metadataWithPr()), provider.sourceKinds());
         JsonNode comments = objectMapper.readTree(capture.files().get(FILE_KEY)).path("comments");
@@ -132,7 +130,7 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
         IssueComment copy =
                 comment("reviewer", "Advice <!-- hephaestus-diff-note -->", Instant.parse("2025-06-01T09:00:00Z"));
         copy.setNativeId(81L);
-        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any())).thenReturn(List.of(copy));
+        when(issueCommentRepository.findMessages(PR_ID)).thenReturn(messages(List.of(copy)));
         when(deliveredCommentLookup.findForPullRequest(100L, PR_ID, ScmItemEvents.PULL_REQUEST))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(81L), Set.of(), Set.of()));
         var other = provider.capture(request(metadataWithPr()), provider.sourceKinds());
@@ -152,7 +150,7 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
         own.setNativeId(81L);
         when(deliveredCommentLookup.findForPullRequest(99L, PR_ID, ScmItemEvents.PULL_REQUEST))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(81L), Set.of(), Set.of()));
-        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any())).thenReturn(List.of(own));
+        when(issueCommentRepository.findMessages(PR_ID)).thenReturn(messages(List.of(own)));
 
         var capture = provider.capture(request(metadataWithPr()), provider.sourceKinds());
 
@@ -169,7 +167,7 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
         IssueComment refused = comment("refusing", "The timer is wrong.", Instant.parse("2025-06-01T09:00:00Z"));
         Objects.requireNonNull(refused.getAuthor()).setId(22L);
         IssueComment kept = comment("reviewer", "Explain the timer.", Instant.parse("2025-06-01T10:00:00Z"));
-        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any())).thenReturn(List.of(refused, kept));
+        when(issueCommentRepository.findMessages(PR_ID)).thenReturn(messages(List.of(refused, kept)));
 
         var capture =
                 provider.capture(ScmCaptureFixtures.leavingOut(request(metadataWithPr()), 22L), provider.sourceKinds());
@@ -191,7 +189,7 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
     void shouldOmitAReviewCommandBeforeLeavingOutItsAuthorsWords() throws Exception {
         var command = comment("refusing", " /Hephaestus REVIEW ", Instant.parse("2025-06-01T09:00:00Z"));
         Objects.requireNonNull(command.getAuthor()).setId(22L);
-        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any())).thenReturn(List.of(command));
+        when(issueCommentRepository.findMessages(PR_ID)).thenReturn(messages(List.of(command)));
 
         var captured =
                 provider.capture(ScmCaptureFixtures.leavingOut(request(metadataWithPr()), 22L), provider.sourceKinds());
@@ -218,9 +216,9 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
         IssueComment automated =
                 comment("group_12_bot_9f3a", "Pipeline passed.", Instant.parse("2025-06-01T10:00:00Z"));
         automated.getAuthor().setType(User.Type.BOT);
-        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any()))
-                .thenReturn(List.of(
-                        automated, comment("reviewer-a", "Looks right.", Instant.parse("2025-06-01T11:00:00Z"))));
+        when(issueCommentRepository.findMessages(PR_ID))
+                .thenReturn(messages(List.of(
+                        automated, comment("reviewer-a", "Looks right.", Instant.parse("2025-06-01T11:00:00Z")))));
 
         Map<String, byte[]> files = new HashMap<>();
         files.putAll(provider.capture(request(metadataWithPr()), provider.sourceKinds())
@@ -240,13 +238,13 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
         recorded.setNativeId(81L);
         recorded.getAuthor().setNativeId(82L);
         recorded.setUpdatedAt(Instant.parse("2025-06-01T10:30:00Z"));
-        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any()))
-                .thenReturn(List.of(
+        when(issueCommentRepository.findMessages(PR_ID))
+                .thenReturn(messages(List.of(
                         recorded,
                         comment(
                                 "author-x",
                                 "added confidence scoring to address this",
-                                Instant.parse("2025-06-01T11:00:00Z"))));
+                                Instant.parse("2025-06-01T11:00:00Z")))));
 
         Map<String, byte[]> files = new HashMap<>();
         files.putAll(provider.capture(request(metadataWithPr()), provider.sourceKinds())
@@ -273,13 +271,13 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
         posted.setNativeId(83L);
         when(deliveredCommentLookup.findForPullRequest(99L, PR_ID, ScmItemEvents.PULL_REQUEST))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(83L), Set.of(), Set.of()));
-        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any()))
-                .thenReturn(List.of(
+        when(issueCommentRepository.findMessages(PR_ID))
+                .thenReturn(messages(List.of(
                         posted,
                         comment(
                                 "reviewer-b",
                                 "Nit: split persistence out so each unit is testable",
-                                Instant.parse("2025-06-01T10:00:00Z"))));
+                                Instant.parse("2025-06-01T10:00:00Z")))));
 
         Map<String, byte[]> files = new HashMap<>();
         files.putAll(provider.capture(request(metadataWithPr()), provider.sourceKinds())
@@ -292,11 +290,11 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
 
     @Test
     void contribute_emptyDiscussion_stagesAnEmptyCommentList() {
-        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any()))
-                .thenReturn(List.of(comment(
+        when(issueCommentRepository.findMessages(PR_ID))
+                .thenReturn(messages(List.of(comment(
                         "bot",
                         "<!-- hephaestus:practice-review:abc --> summary",
-                        Instant.parse("2025-06-01T09:00:00Z"))));
+                        Instant.parse("2025-06-01T09:00:00Z")))));
 
         Map<String, byte[]> files = new HashMap<>();
         files.putAll(provider.capture(request(metadataWithPr()), provider.sourceKinds())
@@ -314,7 +312,7 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
         var failing = spy(objectMapper);
         doThrow(StreamWriteException.class).when(failing).createArrayNode();
         var source = new GeneralReviewCommentContentSource(
-                failing, issueCommentRepository, pullRequestRepository, deliveredCommentLookup);
+                failing, over(issueCommentRepository, pullRequestRepository), deliveredCommentLookup);
 
         assertThatThrownBy(() -> source.capture(request(metadataWithPr()), source.sourceKinds()))
                 .isInstanceOfSatisfying(
@@ -325,7 +323,7 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
     @Test
     void shouldPropagateDatabaseFailureWithoutCallingItACaptureRefusal() {
         var failure = new DataAccessResourceFailureException("Database unavailable");
-        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any())).thenThrow(failure);
+        when(issueCommentRepository.findMessages(PR_ID)).thenThrow(failure);
 
         Map<String, byte[]> files = new HashMap<>();
         assertThatThrownBy(() -> files.putAll(provider.capture(request(metadataWithPr()), provider.sourceKinds())
@@ -343,7 +341,7 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
             comments.add(comment("reviewer-" + i, "comment-" + i, base.plusSeconds(i)));
         }
         Collections.reverse(comments);
-        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any())).thenReturn(comments);
+        when(issueCommentRepository.findMessages(PR_ID)).thenReturn(messages(comments));
 
         Map<String, byte[]> files = new HashMap<>();
         files.putAll(provider.capture(request(metadataWithPr()), provider.sourceKinds())
@@ -359,8 +357,9 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
 
     @Test
     void contribute_underCap_flagsNotTruncated() throws Exception {
-        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any()))
-                .thenReturn(List.of(comment("reviewer-a", "looks good", Instant.parse("2025-06-01T10:00:00Z"))));
+        when(issueCommentRepository.findMessages(PR_ID))
+                .thenReturn(
+                        messages(List.of(comment("reviewer-a", "looks good", Instant.parse("2025-06-01T10:00:00Z")))));
 
         Map<String, byte[]> files = new HashMap<>();
         files.putAll(provider.capture(request(metadataWithPr()), provider.sourceKinds())
@@ -372,8 +371,8 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
 
     @Test
     void contribute_nullAuthor_omitsAuthorKey() throws Exception {
-        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any()))
-                .thenReturn(List.of(comment(null, "anonymous note", Instant.parse("2025-06-01T10:00:00Z"))));
+        when(issueCommentRepository.findMessages(PR_ID))
+                .thenReturn(messages(List.of(comment(null, "anonymous note", Instant.parse("2025-06-01T10:00:00Z")))));
 
         Map<String, byte[]> files = new HashMap<>();
         files.putAll(provider.capture(request(metadataWithPr()), provider.sourceKinds())
@@ -388,8 +387,8 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
 
     @Test
     void contribute_nullCreatedAt_omitsCreatedAtKey() throws Exception {
-        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any()))
-                .thenReturn(List.of(comment("reviewer-a", "no timestamp", null)));
+        when(issueCommentRepository.findMessages(PR_ID))
+                .thenReturn(messages(List.of(comment("reviewer-a", "no timestamp", null))));
 
         Map<String, byte[]> files = new HashMap<>();
         files.putAll(provider.capture(request(metadataWithPr()), provider.sourceKinds())
@@ -403,10 +402,10 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
 
     @Test
     void contribute_blankBody_isSkipped() throws Exception {
-        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any()))
-                .thenReturn(List.of(
+        when(issueCommentRepository.findMessages(PR_ID))
+                .thenReturn(messages(List.of(
                         comment("reviewer-a", "   ", Instant.parse("2025-06-01T09:00:00Z")),
-                        comment("reviewer-b", "real feedback", Instant.parse("2025-06-01T10:00:00Z"))));
+                        comment("reviewer-b", "real feedback", Instant.parse("2025-06-01T10:00:00Z")))));
 
         Map<String, byte[]> files = new HashMap<>();
         files.putAll(provider.capture(request(metadataWithPr()), provider.sourceKinds())
@@ -420,8 +419,8 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"<!-- hephaestus-diff-note -->", "<!-- hephaestus-request-answer -->"})
     void shouldKeepAQuotedFeedbackOrStatusMarkerWithoutADeliveryReceipt(String marker) throws Exception {
-        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any()))
-                .thenReturn(List.of(
+        when(issueCommentRepository.findMessages(PR_ID))
+                .thenReturn(messages(List.of(
                         comment(
                                 "group_328643_bot_1",
                                 "**`App/WeatherViewModel.swift:13`**\n\n"
@@ -432,7 +431,7 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
                         comment(
                                 "reviewer-a",
                                 "could you resolve the merge conflicts",
-                                Instant.parse("2025-06-01T10:00:00Z"))));
+                                Instant.parse("2025-06-01T10:00:00Z")))));
 
         Map<String, byte[]> files = new HashMap<>();
         files.putAll(provider.capture(request(metadataWithPr()), provider.sourceKinds())
@@ -449,13 +448,13 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseUnavailableDiscussionAndAllowItWhenTheParentReturns() {
-        when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.empty());
+        holds(pullRequestRepository, PR_ID, null);
         var captured = provider.capture(request(metadataWithPr()), provider.sourceKinds());
         assertThat(captured.files()).isEmpty();
         assertThat(captured.stateOverrides())
                 .containsValue(new SourceCaptureState.Unavailable(SourceAbsenceReason.NOT_FOUND));
         verifyNoInteractions(issueCommentRepository);
-        when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(new PullRequest()));
+        holds(pullRequestRepository, PR_ID, new PullRequest());
         var restored = provider.capture(request(metadataWithPr()), provider.sourceKinds());
         assertThat(restored.stateOverrides()).isEmpty();
         assertThat(restored.files()).isNotEmpty();

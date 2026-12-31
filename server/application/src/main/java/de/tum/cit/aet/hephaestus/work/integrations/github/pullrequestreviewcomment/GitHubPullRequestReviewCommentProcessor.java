@@ -1,27 +1,20 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment;
 
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubMisfiledWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItems;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestParents;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThread;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -58,7 +51,7 @@ public class GitHubPullRequestReviewCommentProcessor {
     private final PullRequestReviewThreadRepository threadRepository;
     private final GitHubUserProcessor userProcessor;
     private final ApplicationEventPublisher eventPublisher;
-    private final GitHubMisfiledWork misfiledWork;
+    private final GitHubPullRequestParents pullRequestParents;
     private final DeletedItems deletedItems;
 
     public GitHubPullRequestReviewCommentProcessor(
@@ -68,7 +61,7 @@ public class GitHubPullRequestReviewCommentProcessor {
             PullRequestReviewThreadRepository threadRepository,
             GitHubUserProcessor userProcessor,
             ApplicationEventPublisher eventPublisher,
-            GitHubMisfiledWork misfiledWork,
+            GitHubPullRequestParents pullRequestParents,
             DeletedItems deletedItems) {
         this.commentRepository = commentRepository;
         this.prRepository = prRepository;
@@ -76,7 +69,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         this.threadRepository = threadRepository;
         this.userProcessor = userProcessor;
         this.eventPublisher = eventPublisher;
-        this.misfiledWork = misfiledWork;
+        this.pullRequestParents = pullRequestParents;
         this.deletedItems = deletedItems;
     }
 
@@ -120,40 +113,13 @@ public class GitHubPullRequestReviewCommentProcessor {
             return null;
         }
 
-        // Try to find existing parent entity using repository ID and PR number (not database ID)
-        // This avoids inconsistencies between GraphQL and webhook database IDs
-        Repository repository = Objects.requireNonNull(context.repository());
-        PullRequest pr = prRepository
-                .findByRepositoryIdAndNumber(repository.getId(), prDto.number())
-                .orElse(null);
-
-        // A row filed under another repository holds the pull request's id; a stub here would collide with it.
-        Long prId = prDto.getDatabaseId();
-        if (pr == null && prId != null) {
-            var relocation = misfiledWork.relocate(
-                    repository,
-                    Objects.requireNonNull(context.providerId()),
-                    prId,
-                    prDto.number(),
-                    "PULL_REQUEST",
-                    ScmItemEvents.PULL_REQUEST);
-            if (relocation == GitHubMisfiledWork.Outcome.SKIPPED) return null;
-            if (relocation == GitHubMisfiledWork.Outcome.MOVED)
-                pr = prRepository
-                        .findByRepositoryIdAndNumber(repository.getId(), prDto.number())
-                        .orElse(null);
-        }
-
-        // If parent doesn't exist, create a minimal entity from webhook data
+        PullRequest pr = pullRequestParents.store(prDto, context);
         if (pr == null) {
-            pr = createMinimalPullRequest(prDto, context);
-            if (pr == null) {
-                log.warn(
-                        "Skipped review comment processing: reason=failedToCreateParent, prNumber={}, commentId={}",
-                        prDto.number(),
-                        dto.id());
-                return null;
-            }
+            log.warn(
+                    "Skipped review comment processing: reason=noParent, prNumber={}, commentId={}",
+                    prDto.number(),
+                    dto.id());
+            return null;
         }
 
         return processCreatedInternal(dto, pr, null, context);
@@ -196,7 +162,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         if (syncedThread == null && comment.getReview() == null) prRepository.recordDiscussionRead(pr.getId(), false);
         PullRequestReviewComment saved = commentRepository.save(comment);
         eventPublisher.publishEvent(new ScmDomainEvent.ReviewCommentCreated(
-                ScmEventPayload.ReviewCommentData.from(saved), pr.getId(), EventContext.from(context)));
+                GitHubPayloads.reviewCommentData(saved), pr.getId(), context.event()));
         log.debug("Created review comment: commentId={}, threadId={}", dto.id(), thread.getId());
         return saved;
     }
@@ -239,18 +205,17 @@ public class GitHubPullRequestReviewCommentProcessor {
 
     /** Deletes the comment and remembers its ID, so no later delivery stores the comment again. */
     @Transactional
-    public void processDeleted(Long commentId, Long prId, @Nullable String nodeId, @NonNull ProcessingContext context) {
+    public void processDeleted(Long commentId, @Nullable String nodeId, @NonNull ProcessingContext context) {
         deletedItems.add(
                 Objects.requireNonNull(context.repository()).getId(),
                 DeletedItemKind.REVIEW_COMMENT,
                 List.of(commentId));
-        int deleted = commentRepository.deleteByNativeIdAndProviderId(
-                commentId, Objects.requireNonNull(context.providerId()));
-        if (deleted > 0) {
-            eventPublisher.publishEvent(
-                    new ScmDomainEvent.ReviewCommentDeleted(commentId, prId, nodeId, EventContext.from(context)));
-            log.debug("Deleted review comment: commentId={}", commentId);
-        }
+        long providerId = Objects.requireNonNull(context.providerId());
+        var pullRequest = commentRepository.findPullRequestId(commentId, providerId);
+        if (commentRepository.deleteByNativeIdAndProviderId(commentId, providerId) == 0) return;
+        pullRequest.ifPresent(id -> eventPublisher.publishEvent(
+                new ScmDomainEvent.ReviewCommentDeleted(commentId, id, nodeId, context.event())));
+        log.debug("Deleted review comment: commentId={}", commentId);
     }
 
     /** A comment can arrive before the review. A later delivery can supply the link without replacing the text. */
@@ -271,7 +236,7 @@ public class GitHubPullRequestReviewCommentProcessor {
             PullRequestReviewThread thread) {
         PullRequestReviewComment comment = new PullRequestReviewComment();
         comment.setNativeId(dto.id());
-        comment.setProviderId(pr.requireRepository().getProviderId());
+        comment.setProviderId(pr.getRepository().getProviderId());
         comment.setBody(dto.body());
         comment.setDiffHunk(dto.diffHunk());
         comment.setPath(dto.path());
@@ -322,7 +287,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         // Link author if present - ensure user exists (create if needed)
         if (dto.author() != null) {
             User author = userProcessor.findOrCreateAuthor(
-                    dto.author(), pr.requireRepository().getProviderId());
+                    dto.author(), pr.getRepository().getProviderId());
             if (author != null) {
                 comment.setAuthor(author);
             }
@@ -332,7 +297,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         if (dto.inReplyToId() != null) {
             commentRepository
                     .findByNativeIdAndProviderId(
-                            dto.inReplyToId(), pr.requireRepository().getProviderId())
+                            dto.inReplyToId(), pr.getRepository().getProviderId())
                     .ifPresent(comment::setInReplyTo);
         }
 
@@ -355,7 +320,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         // If this is a reply, use the parent comment's thread
         if (dto.inReplyToId() != null) {
             // First try to get the thread from the existing parent comment
-            Long providerId = pr.requireRepository().getProviderId();
+            Long providerId = pr.getRepository().getProviderId();
             var parentThread = commentRepository
                     .findByNativeIdAndProviderId(dto.inReplyToId(), providerId)
                     .map(PullRequestReviewComment::getThread)
@@ -386,13 +351,13 @@ public class GitHubPullRequestReviewCommentProcessor {
      */
     private PullRequestReviewThread findOrCreateThreadForParent(
             Long parentCommentId, GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO dto, PullRequest pr) {
-        Long providerId = pr.requireRepository().getProviderId();
+        Long providerId = pr.getRepository().getProviderId();
         return threadRepository
                 .findByNativeIdAndProviderId(parentCommentId, providerId)
                 .orElseGet(() -> {
                     PullRequestReviewThread thread = new PullRequestReviewThread();
                     thread.setNativeId(parentCommentId); // Use parent's ID, not this comment's ID
-                    thread.setProviderId(pr.requireRepository().getProviderId());
+                    thread.setProviderId(pr.getRepository().getProviderId());
                     thread.setPullRequest(pr);
                     thread.setPath(dto.path()); // Use reply's path as best guess
                     thread.setLine(dto.line());
@@ -411,13 +376,13 @@ public class GitHubPullRequestReviewCommentProcessor {
      */
     private PullRequestReviewThread createSyntheticThread(
             GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO dto, PullRequest pr) {
-        Long providerId = pr.requireRepository().getProviderId();
+        Long providerId = pr.getRepository().getProviderId();
         return threadRepository
                 .findByNativeIdAndProviderId(dto.id(), providerId)
                 .orElseGet(() -> {
                     PullRequestReviewThread thread = new PullRequestReviewThread();
                     thread.setNativeId(dto.id());
-                    thread.setProviderId(pr.requireRepository().getProviderId());
+                    thread.setProviderId(pr.getRepository().getProviderId());
                     thread.setPullRequest(pr);
                     thread.setPath(dto.path());
                     thread.setLine(dto.line());
@@ -444,119 +409,6 @@ public class GitHubPullRequestReviewCommentProcessor {
             default -> {
                 log.debug("Unknown comment side '{}', using UNKNOWN", value);
                 yield PullRequestReviewComment.Side.UNKNOWN;
-            }
-        };
-    }
-
-    // Private Helper Methods
-
-    /**
-     * Creates a minimal PullRequest entity from webhook data.
-     * <p>
-     * This method is called when a review comment webhook arrives before the parent PR exists.
-     * We create a "stub" entity with the data available in the webhook payload. The full
-     * entity will be populated later by the proper PR webhook or GraphQL sync.
-     * <p>
-     * <b>Hydration Strategy:</b> Stubs rely on natural hydration through:
-     * <ol>
-     *   <li>The pull_request webhook (typically arrives within seconds)</li>
-     *   <li>The scheduled GraphQL sync (safety net for missed webhooks)</li>
-     * </ol>
-     *
-     * @param dto the PR DTO from the webhook payload
-     * @param context the processing context with repository information
-     * @return the created PullRequest entity, or null if creation failed
-     */
-    @Nullable
-    private PullRequest createMinimalPullRequest(GitHubPullRequestDTO dto, ProcessingContext context) {
-        Repository repository = context.repository();
-        if (repository == null) {
-            log.warn("Cannot create parent PR: reason=noRepository, prId={}", dto.getDatabaseId());
-            return null;
-        }
-
-        Long prId = dto.getDatabaseId();
-        if (prId == null) {
-            return null;
-        }
-
-        PullRequest pr = new PullRequest();
-        pr.setNativeId(prId);
-        pr.setProviderId(Objects.requireNonNull(context.providerId()));
-        pr.setNumber(dto.number());
-        pr.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
-        pr.setBody(sanitize(dto.body()));
-        pr.setState(convertState(Objects.requireNonNullElse(dto.state(), "OPEN")));
-        pr.observeNativeState(dto.state(), Instant.now());
-        pr.setHtmlUrl(dto.htmlUrl());
-        pr.setCreatedAt(dto.createdAt());
-        pr.setUpdatedAt(dto.updatedAt());
-        pr.setClosedAt(dto.closedAt());
-        pr.setMergedAt(dto.mergedAt());
-        pr.setDraft(dto.isDraft());
-        pr.setMerged(dto.isMerged());
-        pr.setLocked(dto.locked());
-        // The payload of a review comment has no counts: PullRequest#countsKnown stays false until a sync or an event
-        // of the pull request brings them.
-        pr.setCommentsCount(dto.commentsCount());
-        pr.setRepository(repository);
-        pr.setLastSyncAt(Instant.now());
-
-        // Head/base branch references
-        if (dto.head() != null) {
-            pr.setHeadRefName(dto.head().ref());
-            pr.setHeadRefOid(dto.head().sha());
-        }
-        if (dto.base() != null) {
-            pr.setBaseRefName(dto.base().ref());
-            pr.setBaseRefOid(dto.base().sha());
-        }
-
-        // Link author
-        if (dto.author() != null) {
-            User author = userProcessor.findOrCreateAuthor(dto.author(), repository.getProviderId());
-            pr.setAuthor(author);
-        }
-
-        PullRequest saved = prRepository.save(pr);
-        log.info(
-                "Created stub PullRequest from review comment webhook (will be hydrated by PR webhook or sync): prId={}, prNumber={}, repoName={}",
-                saved.getId(),
-                saved.getNumber(),
-                repository.getNameWithOwner());
-        return saved;
-    }
-
-    /**
-     * Sanitizes a string for safe storage.
-     */
-    @Nullable
-    private String sanitize(@Nullable String value) {
-        if (value == null) {
-            return null;
-        }
-        // Replace null bytes which can cause issues with PostgreSQL
-        return value.replace("\u0000", "");
-    }
-
-    /**
-     * Converts a GitHub API state string to Issue.State enum.
-     */
-    private Issue.State convertState(String state) {
-        if (state == null) {
-            log.warn(
-                    "PR state is null when creating stub from review comment webhook, defaulting to OPEN. This may indicate missing data in webhook payload.");
-            return Issue.State.OPEN;
-        }
-        return switch (state.toUpperCase(Locale.ROOT)) {
-            case "OPEN" -> Issue.State.OPEN;
-            case "CLOSED" -> Issue.State.CLOSED;
-            case "MERGED" -> Issue.State.MERGED;
-            default -> {
-                log.warn(
-                        "Unknown PR state '{}' when creating stub from review comment webhook, defaulting to OPEN",
-                        state);
-                yield Issue.State.OPEN;
             }
         };
     }

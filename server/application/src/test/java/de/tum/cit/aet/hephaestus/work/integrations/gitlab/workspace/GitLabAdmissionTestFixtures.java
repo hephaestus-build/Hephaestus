@@ -1,17 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.RepositoryReads;
 import java.time.Instant;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -67,33 +65,22 @@ public final class GitLabAdmissionTestFixtures {
     }
 
     public static GitLabProjectAdmission.ProjectRead permit(
-            GitLabProjectAdmission admission, long workspaceId, Repository repository, long monitorId) {
-        Long suppliedNativeId = repository.getNativeId();
-        long nativeId = suppliedNativeId == null ? repository.getId() : suppliedNativeId;
-        long repositoryId = repository.getId();
-        String path = repository.getNameWithOwner();
-        var connection = new GitLabProjectAdmission.ConnectionRead(
-                new ConnectionFencingToken(1L, IntegrationKind.GITLAB, 0L, 0L),
-                workspaceId,
-                1L,
-                "https://gitlab.example",
-                path.split("/", -1)[0],
-                Map.of("id:" + nativeId, Set.of(monitorId)));
-        var read = new GitLabProjectAdmission.ProjectRead(connection, repositoryId, nativeId, monitorId);
+            GitLabProjectAdmission admission, long workspaceId, Project project, long connectedProjectId) {
+        String path = project.getPathWithNamespace();
+        var read = new GitLabProjectAdmission.ProjectRead(
+                new GitLabProjectAdmission.ConnectionRead(
+                        new ConnectionFencingToken(1L, IntegrationKind.GITLAB, 0L, 0L),
+                        workspaceId,
+                        1L,
+                        "https://gitlab.example",
+                        path.split("/", -1)[0],
+                        Map.of("id:" + project.getNativeId(), Set.of(connectedProjectId))),
+                project.getId(),
+                project.getNativeId(),
+                connectedProjectId);
+        lenient().when(admission.capture(workspaceId, project)).thenReturn(Optional.of(read));
         lenient()
-                .when(admission.capture(
-                        eq(workspaceId),
-                        argThat(candidate -> candidate != null
-                                && candidate.getId() == repositoryId
-                                && Objects.equals(candidate.getNameWithOwner(), path))))
-                .thenReturn(Optional.of(read));
-        lenient()
-                .when(admission.capture(
-                        eq(workspaceId),
-                        argThat(candidate -> candidate != null
-                                && candidate.getId() == repositoryId
-                                && Objects.equals(candidate.getNameWithOwner(), path)),
-                        any()))
+                .when(admission.capture(eq(workspaceId), eq(project.getId().longValue()), any()))
                 .thenReturn(Optional.of(read));
         grant(admission, read);
         return read;

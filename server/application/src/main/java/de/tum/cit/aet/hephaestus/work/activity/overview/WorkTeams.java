@@ -1,12 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemRowRepository.Admitted;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityTeamDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
-import java.util.ArrayDeque;
-import java.util.HashSet;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ToolPlaces;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -19,15 +16,13 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class WorkTeams {
-    private final ActivityPeopleService teams;
-    private final ActivityPeopleQueryRepository queries;
-    private final WorkItemPeople people;
     private final ScmPlaces places;
+    private final WorkItemPeople people;
 
     /**
-     * @param teams GitHub teams: work of a member in a repository of the team
+     * @param teams the repositories of the chosen GitHub teams: work of a member in one of them counts
      * @param groups the projects in the chosen GitLab groups: all work in them counts
-     * @param members the stored accounts of the members of {@code teams}; null if the work need not be of a member
+     * @param members the stored accounts of the members of the teams; null if the work need not be of a member
      * @param keys the members as the reader sees them
      */
     record Chosen(
@@ -43,37 +38,28 @@ class WorkTeams {
 
     /** A hidden or secret team is not in the list that this asks, so it answers like a number that no team has. */
     Chosen chosen(Admitted reader, WorkItemQuery query) {
-        var ofTeams =
-                query.has("team") ? within(teams.filters(reader.workspaceId()).teams(), query) : Set.<Long>of();
-        var users = ofTeams.isEmpty()
-                ? Set.<Long>of()
-                : ActivityTeamAccess.members(queries, reader.workspaceId(), ofTeams)
-                        .actorIds();
+        long workspace = reader.workspaceId();
+        var visible = places.selectable(workspace, reader.accountId());
+        // A team narrows work to that of its members. The answer tells who they are, so the reader must be allowed to
+        // know.
+        var withPeople =
+                visible.stream().filter(ScmPlaces.Selectable::peopleReadable).toList();
+        var ofTeams = places.within(workspace, named(withPeople, "team", query));
         // A member whom the reader cannot see is not told as somebody of the team either.
-        var keys = people.keysOf(reader, people.of(reader, users));
-        var ofGroups = query.has("group")
-                ? places.repositoriesInGroups(reader.workspaceId(), reader.accountId(), Set.copyOf(query.all("group")))
-                : Set.<Long>of();
-        return new Chosen(ofTeams, ofGroups, Set.copyOf(keys.keySet()), Set.copyOf(keys.values()));
+        var keys = people.keysOf(reader, people.of(reader, ofTeams.users()));
+        return new Chosen(
+                ofTeams.repositories(),
+                places.repositories(workspace, named(visible, "group", query)),
+                Set.copyOf(keys.keySet()),
+                Set.copyOf(keys.values()));
     }
 
-    private static Set<Long> within(List<ActivityTeamDTO> visible, WorkItemQuery query) {
-        var asked = query.all("team");
-        var pending = visible.stream()
-                .filter(team -> team.reference() instanceof ProviderReference.Visible shown
-                        && shown.noun().one().equals("team")
-                        && asked.contains(Long.toString(team.id())))
-                .map(ActivityTeamDTO::id)
-                .collect(Collectors.toCollection(ArrayDeque::new));
-        var found = new HashSet<Long>();
-        while (!pending.isEmpty()) {
-            long next = pending.pop();
-            if (found.add(next))
-                pending.addAll(visible.stream()
-                        .filter(team -> team.parentId() != null && team.parentId() == next)
-                        .map(ActivityTeamDTO::id)
-                        .toList());
-        }
-        return found;
+    private static Set<String> named(List<ScmPlaces.Selectable> visible, String word, WorkItemQuery query) {
+        var groups = visible.stream().map(ScmPlaces.Selectable::group).toList();
+        var keys = groups.stream()
+                .filter(group -> query.all(word).stream().anyMatch(number -> group.named(word, number)))
+                .map(ToolPlaces.Group::key)
+                .collect(Collectors.toSet());
+        return ToolPlaces.Group.withDescendants(groups, keys);
     }
 }

@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
 import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixtures.confirm;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
+import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures.connected;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -14,7 +16,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetrics;
@@ -58,7 +64,10 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
     private RepositoryObservationStore observations;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
+
+    @Autowired
+    private ConnectedProjectRepository projects;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -88,25 +97,33 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
     private MeterRegistry meterRegistry;
 
     /** A monitor of {@link #REPOSITORY} in a new workspace whose GitHub connection reads it. */
-    private RepositoryToMonitor monitor(String slug) {
+    private ConnectedRepository monitor(String slug) {
         long installation = ThreadLocalRandom.current().nextLong(1_000_000L, Long.MAX_VALUE / 2);
         Workspace workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaces, connections, WorkspaceTestFixtures.installationWorkspace(installation, slug), installation);
         jdbc.update("""
-                INSERT INTO repository(provider_id, native_id, name, name_with_owner, html_url,
+                INSERT INTO github.repository(provider_id, native_id, name, name_with_owner, html_url,
                     visibility, is_archived, is_disabled, is_private)
                 VALUES (?, ?, 'project', 'course/project', 'https://github.com/course/project',
                     'UNKNOWN', false, false, false) ON CONFLICT DO NOTHING
                 """, gitHub(), REPOSITORY);
-        return monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, "course/" + slug, REPOSITORY));
+        return monitors.saveAndFlush(connectedRepository(workspace, "course/" + slug, REPOSITORY));
     }
 
-    private String proof(RepositoryToMonitor monitor) {
+    private String proof(ConnectedRepository monitor) {
+        return proof("github.repository_proof", monitor.getId());
+    }
+
+    private String proof(ConnectedProject project) {
+        return proof("gitlab.project_proof", project.getId());
+    }
+
+    private String proof(String view, long id) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT visibility_class || ' ' || proof_state || ' ' || proof_reason FROM repository_proof"
+                "SELECT visibility_class || ' ' || proof_state || ' ' || proof_reason FROM " + view
                         + " WHERE monitor_id = ?",
                 String.class,
-                monitor.getId()));
+                id));
     }
 
     private Instant databaseTime() {
@@ -118,12 +135,12 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         return Objects.requireNonNull(ensureGitHubProvider().getId());
     }
 
-    private long scope(RepositoryToMonitor monitor) {
+    private long scope(ConnectedRepository monitor) {
         return monitor.getWorkspaceId();
     }
 
     /** A read of the monitored repository that begins now, as the GitHub sync begins one before it asks GitHub. */
-    private ReadersRead read(RepositoryToMonitor monitor) {
+    private ReadersRead read(ConnectedRepository monitor) {
         return provider.beginReadersProof(scope(monitor), monitor.getId(), REPOSITORY, gitHub());
     }
 
@@ -211,7 +228,8 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
     void shouldNotProveAMonitorThatNamesAnotherRepositoryThanTheRead() {
         var monitor = monitor("identity-moved");
         ReadersRead readOfTheOldRepository = read(monitor);
-        jdbc.update("UPDATE repository_to_monitor SET native_id = ? WHERE id = ?", REPOSITORY + 1, monitor.getId());
+        jdbc.update(
+                "UPDATE github.connected_repository SET native_id = ? WHERE id = ?", REPOSITORY + 1, monitor.getId());
 
         confirm(observations, readOfTheOldRepository, true);
 
@@ -242,9 +260,9 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         var release = new CountDownLatch(1);
         var otherReplica = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
             jdbc.queryForObject(
-                    "SELECT id FROM repository_to_monitor WHERE id = ? FOR UPDATE", Long.class, monitor.getId());
+                    "SELECT id FROM github.connected_repository WHERE id = ? FOR UPDATE", Long.class, monitor.getId());
             jdbc.update(
-                    "UPDATE repository_to_monitor SET proof_generation = proof_generation + 1 WHERE id = ?",
+                    "UPDATE github.connected_repository SET proof_generation = proof_generation + 1 WHERE id = ?",
                     monitor.getId());
             holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
             awaitLatch(release);
@@ -306,7 +324,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         meter.measure();
 
         long waiting = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM repository_proof WHERE visibility_class = 'UNPROVEN'"
+                "SELECT count(*) FROM github.repository_proof WHERE visibility_class = 'UNPROVEN'"
                         + " AND proof_reason = 'AWAITING_READERS'",
                 Long.class));
         assertThat(waiting).isPositive();
@@ -334,9 +352,9 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
                 connections,
                 WorkspaceTestFixtures.gitLabPatWorkspace("paused-readers"),
                 source.getServerUrl());
-        var monitor =
-                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, "lab/project", REPOSITORY));
-        long scope = scope(monitor);
+        long scope = Objects.requireNonNull(workspace.getId());
+        var monitor = projects.saveAndFlush(
+                connected(scope, WorkspaceTestFixtures.sourceId(scope), "lab/project", REPOSITORY));
         long connection = connections
                 .findActive(scope, IntegrationKind.GITLAB)
                 .orElseThrow()
@@ -358,7 +376,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
                         connections.findActive(scope, IntegrationKind.GITLAB).orElseThrow()))
                 .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED, ConnectionProblemType.CREDENTIAL_EXPIRING);
 
-        assertFailedOutsideWaitingGauge(monitor, ProofReason.CREDENTIAL_REVOKED);
+        assertFailedOutsideWaitingGauge("gitlab.connected_project", monitor.getId(), ProofReason.CREDENTIAL_REVOKED);
 
         ConnectionFixtures.storeToken(tokenReplacement, connections, scope, IntegrationKind.GITLAB, "replacement");
         assertThat(provider.getSyncSession(scope, IntegrationKind.GITLAB)).isPresent();
@@ -377,12 +395,12 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
                 .isEmpty();
     }
 
-    private List<Long> readers(RepositoryToMonitor monitor) {
+    private static List<Long> readers(ConnectedProject project) {
         return PostgreSQLTestContainer.ownerJdbc()
                 .queryForList(
-                        "SELECT reader_native_id FROM resource_reader WHERE repository_to_monitor_id = ? ORDER BY 1",
+                        "SELECT reader_native_id FROM gitlab.project_access WHERE connected_project_id = ? ORDER BY 1",
                         Long.class,
-                        monitor.getId())
+                        project.getId())
                 .stream()
                 .map(Objects::requireNonNull)
                 .toList();
@@ -409,7 +427,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(repaired.getUnavailableRetryAt()).isEqualTo(reserved.getUnavailableRetryAt());
         assertThat(provider.deferUnavailableRepository(workspace, id)).isTrue();
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED RESOURCE_UNAVAILABLE");
-        assertFailedOutsideWaitingGauge(monitor, ProofReason.RESOURCE_UNAVAILABLE);
+        assertFailedOutsideWaitingGauge("github.connected_repository", id, ProofReason.RESOURCE_UNAVAILABLE);
 
         provider.retryUnavailableRepository(workspace, id);
         assertThat(provider.deferUnavailableRepository(workspace, id)).isFalse();
@@ -420,18 +438,20 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(proof(monitor)).isEqualTo("WORKSPACE PROVEN PUBLIC_ON_PROVIDER");
     }
 
-    private void waitSince(RepositoryToMonitor monitor, int days) {
-        jdbc.update(
-                "UPDATE repository_to_monitor SET proof_changed_at = now() - make_interval(days => ?) WHERE id = ?",
-                days,
-                monitor.getId());
+    private void waitSince(ConnectedRepository monitor, int days) {
+        waitSince("github.connected_repository", monitor.getId(), days);
     }
 
-    private void assertFailedOutsideWaitingGauge(RepositoryToMonitor monitor, ProofReason reason) {
+    private void waitSince(String table, long id, int days) {
+        jdbc.update(
+                "UPDATE " + table + " SET proof_changed_at = now() - make_interval(days => ?) WHERE id = ?", days, id);
+    }
+
+    private void assertFailedOutsideWaitingGauge(String table, long id, ProofReason reason) {
         // Give both monitors distinct ages after the proof-change trigger has stamped the failure.
         var waitingMonitor = monitor("waiting-control");
         waitSince(waitingMonitor, 2);
-        waitSince(monitor, 3);
+        waitSince(table, id, 3);
         meter.measure();
         assertThat(meterRegistry
                         .get(MonitoredRepositoryMetrics.MONITORED_REPOSITORY_READERS)
@@ -491,7 +511,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         var monitor = monitor("meter-unrenewed");
         confirm(observations, read(monitor), true);
         jdbc.update(
-                "UPDATE repository_to_monitor SET readers_synced_at = now() - interval '400 days' WHERE id = ?",
+                "UPDATE github.connected_repository SET readers_synced_at = now() - interval '400 days' WHERE id = ?",
                 monitor.getId());
 
         meter.measure();

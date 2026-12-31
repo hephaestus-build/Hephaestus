@@ -33,7 +33,7 @@ class DefinerFunctionAllowlistDatabaseTest {
 
     /** Every definer function the application role may call, each a narrow job that crosses a boundary on purpose. */
     private static final Set<String> ALLOWED = Set.of(
-            "public.any_workspace_awaits_team_sync(workspaces bigint[], since timestamp with time zone, provider bigint)",
+            "github.any_workspace_awaits_team_sync(workspaces bigint[], since timestamp with time zone, provider bigint)",
             "public.calibration_owners()",
             "public.calibration_reviews(captures uuid[])",
             "public.person_calibration_captures(person_account bigint, people jsonb, repositories bigint[], roles jsonb)",
@@ -85,8 +85,15 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.workspace_feedback_sending(p_workspace bigint)",
             "public.workspace_review_scope(p_workspace bigint)",
             "public.llm_workspace_budgets(p_workspace bigint, lock_purse text)",
-            "public.repository_reader_keys(identities jsonb)",
-            "public.erase_repository_readers(identities jsonb)",
+            "github.repository_reader_keys(identities jsonb)",
+            "gitlab.project_reader_keys(identities jsonb)",
+            "gitlab.erase_project_readers(identities jsonb)",
+            "gitlab.connections_of_project(p_provider bigint, p_native bigint)",
+            "gitlab.forget_project_readers(p_provider bigint, p_projects bigint[], p_readers bigint[])",
+            "gitlab.move_connected_projects(p_provider bigint, p_native bigint, p_from text)",
+            "gitlab.narrow_connected_projects(p_provider_id bigint, p_native_id bigint)",
+            "gitlab.any_workspace_awaits_group_sync(workspaces bigint[], since timestamp with time zone, provider bigint)",
+            "github.erase_repository_readers(identities jsonb)",
             "public.connection_webhook_holders(p_target text, p_native_id text)",
             "public.connection_webhook_recorded()",
             "public.erase_person_mentoring_plans()",

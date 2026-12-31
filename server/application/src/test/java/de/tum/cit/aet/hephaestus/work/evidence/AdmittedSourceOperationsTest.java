@@ -130,7 +130,7 @@ class AdmittedSourceOperationsTest {
         when(manifest.submittedKinds()).thenReturn(Set.of(board.kind()));
         when(manifest.reader(board.kind()))
                 .thenReturn(Optional.of(new FigmaReviewReader(facts, contents, mock(BoardReviewGate.class))));
-        when(items.find(1, 9)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(board, false, null)));
+        when(items.find(1, 9)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(board, false, null, false)));
         when(contents.expiry(1, fact)).thenReturn(Optional.of(NOW.plusSeconds(30)));
         var operations = service(new CapturedBoardDescriptor(), stored, stored, List.of(manifest));
         assertThat(operations.capture(REVIEW, "9", version.toString())).isEmpty();
@@ -218,8 +218,8 @@ class AdmittedSourceOperationsTest {
                 descriptor.evidence().recordSource(),
                 null,
                 List.of());
-        when(items.find(1, 8)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(change, false, 31L)));
-        when(items.find(1, 7)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(repo, false, 31L)));
+        when(items.find(1, 8)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(change, false, 31L, true)));
+        when(items.find(1, 7)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(repo, false, 31L, true)));
         var operations =
                 imported(descriptor, tool, snapshot, new Section("record", "complete", List.of(entry), List.of()));
         var keys = operations.capture(REVIEW, "9", null).orElseThrow().dependencies();
@@ -231,8 +231,8 @@ class AdmittedSourceOperationsTest {
                         SourceDependencies.connection(1, 31, tool.name()));
         assertThat(operations.permits(RUN, "9", "v2", keys)).isTrue();
         when(items.find(1, 7))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(sibling, false, 32L)))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(repo, true, 31L)))
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(sibling, false, 32L, true)))
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(repo, true, 31L, true)))
                 .thenReturn(Optional.empty());
         assertThat(operations.permits(RUN, "9", "v2", keys)).isFalse();
         assertThat(operations.permits(RUN, "9", "v2", keys)).isFalse();
@@ -266,9 +266,9 @@ class AdmittedSourceOperationsTest {
         var unbound = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null);
         var foreign = new ItemRef(2, 9, DOCUMENT.kind(), 101L, null, 31L, TOOL.name());
         when(items.find(1, 9))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(other, false, 32L)))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(unbound, false, null)))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(foreign, false, 31L)));
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(other, false, 32L, true)))
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(unbound, false, null, false)))
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(foreign, false, 31L, true)));
         for (int attempt = 0; attempt < 3; attempt++)
             assertThat(operations.permits(RUN, "9", "v2", snapshot.dependencies()))
                     .isFalse();
@@ -311,7 +311,7 @@ class AdmittedSourceOperationsTest {
         assertThat(operations.capture(REVIEW, "9", "old")).isEmpty();
         when(source.pin(ITEM, null)).thenReturn(pinned(32));
         assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
-        when(items.find(1, 9)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(ITEM, true, 31L)));
+        when(items.find(1, 9)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(ITEM, true, 31L, true)));
         assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
         verify(reader, never()).read(any(), any());
     }
@@ -494,7 +494,7 @@ class AdmittedSourceOperationsTest {
         var item = pin.item();
         when(members.mayServe(any())).thenReturn(ALLOWED);
         when(items.find(item.workspaceId(), item.itemId()))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false, item.connectionId())));
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false, item.connectionId(), true)));
         when(connections.tools())
                 .thenReturn(Map.of(
                         tool.path(), new Connections.Tool(true, tool.family().name(), tool.displayName())));

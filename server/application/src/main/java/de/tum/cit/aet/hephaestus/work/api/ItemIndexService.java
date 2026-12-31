@@ -123,21 +123,23 @@ public class ItemIndexService {
         var found = new HashMap<Long, IndexedItem>();
         repository
                 .findByWorkspaceIdAndIdIn(workspaceId, List.copyOf(itemIds))
-                .forEach(item -> found.put(
-                        item.getId(), new IndexedItem(ref(item), item.getRemovedAt() != null, item.getConnectionId())));
+                .forEach(item -> found.put(item.getId(), indexed(item)));
         return Map.copyOf(found);
     }
 
     /** The workspace's item, removed or not. */
     @Transactional(readOnly = true)
     public Optional<IndexedItem> find(long workspaceId, long itemId) {
-        return repository
-                .findByIdAndWorkspaceId(itemId, workspaceId)
-                .map(item -> new IndexedItem(ref(item), item.getRemovedAt() != null, item.getConnectionId()));
+        return repository.findByIdAndWorkspaceId(itemId, workspaceId).map(ItemIndexService::indexed);
     }
 
+    /** @param connected whether {@code connectionId} is active and reads repositories */
     public record IndexedItem(
-            ItemRef ref, boolean removed, @Nullable Long connectionId) {}
+            ItemRef ref, boolean removed, @Nullable Long connectionId, boolean connected) {}
+
+    private static IndexedItem indexed(Item item) {
+        return new IndexedItem(ref(item), item.getRemovedAt() != null, item.getConnectionId(), item.isConnected());
+    }
 
     /** The ids of the workspace's items directly below {@code parentId}, removed or not. */
     @Transactional(readOnly = true)
@@ -155,6 +157,20 @@ public class ItemIndexService {
         return sourceIds.isEmpty()
                 ? List.of()
                 : repository.findWorkspaceIdsHoldingSources(kind, sourceIds.toArray(Long[]::new));
+    }
+
+    /** Whether this workspace has a live item of exactly this source, through any connection. */
+    @Transactional(readOnly = true)
+    public boolean isIndexed(long workspaceId, String kind, long sourceId) {
+        return repository.existsByWorkspaceIdAndKindAndSourceIdAndRemovedAtIsNull(
+                workspaceId, new ItemKind(kind), sourceId);
+    }
+
+    /** Whether any workspace has a live item of exactly this source. */
+    @WorkspaceAgnostic("A stored source outlives one workspace while another workspace still indexes it")
+    @Transactional(readOnly = true)
+    public boolean isIndexed(String kind, long sourceId) {
+        return repository.isIndexed(kind, sourceId);
     }
 
     /** Workspaces with an item of one of these kinds and sources, also a removed one. */
@@ -258,16 +274,6 @@ public class ItemIndexService {
         // A removed item keeps its occasions' audit facts, not the words and people they retained.
         if (removed) events.forgetEvidence(workspaceId, itemId);
         return removed;
-    }
-
-    /**
-     * Brings the items of these sources up to date in each workspace: what lists show of them, and their people. A tool
-     * calls it after each change of its stored work, in the same transaction and before {@link #lock}.
-     */
-    @WorkspaceAgnostic("One stored source has an item in each workspace that imports it, and each shows the same words")
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void refresh(ItemKind kind, Collection<Long> sourceIds) {
-        if (!sourceIds.isEmpty()) repository.refreshSources(kind.value(), sourceIds.toArray(Long[]::new));
     }
 
     /** Keeps the source's ID in its tool with the item, for {@link #idsOfNativeSource} once the source row is gone. */

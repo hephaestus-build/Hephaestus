@@ -17,13 +17,14 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions.Occurrence;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -35,44 +36,45 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 class LinkedIssuesTest extends BaseUnitTest {
+    private static final long CHANGE = 3;
+    private static final long REPOSITORY = 7;
     private static final ItemRef ITEM = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 5L, "TOOL");
     private static final ItemSnapshot PINNED =
             new ItemSnapshot(ITEM, new ItemVersion("revision", null), null, Map.of(), List.of(), mock());
     private static final SourceUsePurpose PURPOSE = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
 
-    private final IssueRepository issues = mock(IssueRepository.class);
+    private final StoredWorkReader stored = mock(StoredWorkReader.class);
     private final ChangeDiscussion discussions = mock(ChangeDiscussion.class);
     private final ScmItemService items = mock(ScmItemService.class);
     private final ScmCaptureConsent consent = mock(ScmCaptureConsent.class);
-    private final LinkedIssues linked = new LinkedIssues(issues, discussions, items, consent);
-    private final Repository repository = new Repository();
-    private final PullRequest pull = new PullRequest();
+    private final LinkedIssues linked = new LinkedIssues(stored, discussions, items, consent);
     private final User ada = user(55);
+    private @Nullable Integer listed;
     private final User declined = user(56);
 
     @BeforeEach
     void setUp() {
-        repository.setId(7L);
-        pull.setRepository(repository);
         when(consent.mayRead(eq(ada), any())).thenReturn(true);
     }
 
     @Test
     void readsWhatEachIssueSaysAndNamesWhatIsNotKnown() {
-        pull.getClosingIssues().add(issue(12, "Read a file twice", ada));
+        var closed = issue(12, "Read a file twice", ada);
+        when(stored.closedBy(CHANGE)).thenReturn(List.of(closed));
         var branch = new Occurrence("source_branch", 0, 3, 12, true);
         names(new IssueMentions(
                 numbers(12, 20, 30, 40),
                 List.of(branch),
                 List.of(new IssueMentions.Elsewhere("acme/docs#4", false)),
                 true));
-        when(issues.findAllByRepositoryIdAndNumberIn(7, List.of(20, 30, 40), false))
-                .thenReturn(List.of(issue(20, "Private words", declined), issue(30, "Confidential", ada)));
+        var mentioned = List.of(issue(20, "Private words", declined), issue(30, "Confidential", ada));
+        when(stored.issues(REPOSITORY, List.of(20, 30, 40))).thenReturn(mentioned);
         admits(ScmItemEvents.ISSUE, 12, 20);
 
         var read = read(IdentityProviderType.GITLAB, true, true);
@@ -97,8 +99,31 @@ class LinkedIssuesTest extends BaseUnitTest {
     }
 
     @Test
+    void countsWhatTheProviderListsAndTheRecordDoesNotHave() {
+        names(new IssueMentions(Set.of(), List.of(), List.of(), true));
+        listed = 0;
+        assertThat(read(IdentityProviderType.GITLAB, true, true).gaps()).isEmpty();
+
+        var readable = issue(12, "Read a file twice", ada);
+        when(stored.closedBy(CHANGE)).thenReturn(List.of(readable));
+        admits(ScmItemEvents.ISSUE, 12);
+        listed = 1;
+        assertThat(read(IdentityProviderType.GITLAB, true, true).gaps()).isEmpty();
+        listed = 3;
+        var unstored = read(IdentityProviderType.GITLAB, true, true);
+        assertThat(unstored.gaps())
+                .containsExactly("2 issues that GitLab links to this change and that Hephaestus has not read");
+
+        // The third issue is stored now, but this purpose may not read it.
+        var refused = issue(13, "Confidential", ada);
+        when(stored.closedBy(CHANGE)).thenReturn(List.of(readable, refused));
+        assertThat(read(IdentityProviderType.GITLAB, true, true)).isEqualTo(unstored);
+        assertThat(read(IdentityProviderType.GITLAB, false, true).gaps()).noneMatch(gap -> gap.contains("3"));
+    }
+
+    @Test
     void looksUpNoIssueForAReaderWhoMayNotReadIssues() {
-        pull.getClosingIssues().add(issue(12, "Read a file twice", ada));
+        when(stored.closedBy(CHANGE)).thenReturn(List.of(issue(12, "Read a file twice", ada)));
         names(new IssueMentions(numbers(20), List.of(), List.of(), true));
 
         var read = read(IdentityProviderType.GITLAB, false, true);
@@ -109,14 +134,13 @@ class LinkedIssuesTest extends BaseUnitTest {
         assertThat(read.gaps())
                 .contains("The issues of this repository, which this reader may not read on GitLab")
                 .noneMatch(gap -> gap.contains("12"));
-        verifyNoInteractions(issues);
+        verifyNoInteractions(stored);
     }
 
     @Test
     void knowsThatANumberIsAPullRequestWhereBothShareOneSequence() {
         names(new IssueMentions(numbers(12), List.of(), List.of(), true));
-        when(issues.findAllByRepositoryIdAndNumberIn(7, List.of(12), true))
-                .thenReturn(List.of(issue(12, "Another change", ada)));
+        when(stored.changesNumbered(REPOSITORY, List.of(12))).thenReturn(Map.of(12, 112L));
         admits(ScmItemEvents.PULL_REQUEST, 12);
 
         var read = read(IdentityProviderType.GITHUB, true, true);
@@ -130,17 +154,32 @@ class LinkedIssuesTest extends BaseUnitTest {
     }
 
     @Test
-    void namesNothingOnlyWhenAllWordsWereRead() {
+    void dropsOnlyTheUnreadListOfTheProviderOnceItIsConfirmed() {
         names(new IssueMentions(Set.of(), List.of(), List.of(), true));
-        assertThat(read(IdentityProviderType.GITHUB, true, true).namesNothing()).isTrue();
+        var unread = read(IdentityProviderType.GITHUB, true, true);
+        assertThat(unread.gaps())
+                .containsExactly("Issues that GitHub links to this change and that Hephaestus has not read");
+        assertThat(unread.closing()).isEmpty();
+        assertThat(unread.withClosingConfirmed().gaps()).isEmpty();
+
+        // The provider cannot confirm for a reader who may not read issues.
+        var refused = read(IdentityProviderType.GITHUB, false, true);
+        assertThat(refused.listUnread()).isFalse();
+        assertThat(refused.withClosingConfirmed()).isEqualTo(refused);
 
         // The mirror lost the commits, so the messages are not known.
         when(items.issueMentions(PINNED, true)).thenReturn(Optional.empty());
         when(items.issueMentions(PINNED, false))
                 .thenReturn(Optional.of(new IssueMentions(Set.of(), List.of(), List.of(), false)));
         var withoutCommits = read(IdentityProviderType.GITHUB, true, true);
-        assertThat(withoutCommits.namesNothing()).isFalse();
-        assertThat(withoutCommits.gaps()).contains("Issues that only the commit messages name");
+        assertThat(withoutCommits.withClosingConfirmed().gaps())
+                .containsExactly("Issues that only the commit messages name");
+        // A list that sync read leaves nothing to confirm, so no other gap may go in its place.
+        listed = 0;
+        var synced = read(IdentityProviderType.GITLAB, true, true);
+        assertThat(synced.gaps()).containsExactly("Issues that only the commit messages name");
+        assertThat(synced.withClosingConfirmed()).isEqualTo(synced);
+        listed = null;
 
         when(items.issueMentions(PINNED, false)).thenReturn(Optional.empty());
         assertThat(read(IdentityProviderType.GITHUB, true, true).gaps())
@@ -149,7 +188,7 @@ class LinkedIssuesTest extends BaseUnitTest {
 
     private LinkedIssues.Linked read(IdentityProviderType type, boolean issuesReadable, boolean codeReadable) {
         var provider = new IdentityProviderLookup.Provider(8, type, "https://code.example.test");
-        return linked.read(PINNED, pull, provider, PURPOSE, issuesReadable, codeReadable);
+        return linked.read(PINNED, change(), provider, PURPOSE, issuesReadable, codeReadable);
     }
 
     private void names(IssueMentions mentions) {
@@ -171,15 +210,48 @@ class LinkedIssuesTest extends BaseUnitTest {
         return new LinkedHashSet<>(List.of(numbers));
     }
 
-    private Issue issue(int number, String title, User author) {
-        var issue = new Issue();
-        issue.setId(100L + number);
-        issue.setNumber(number);
-        issue.setTitle(title);
-        issue.setBody("It fails.");
-        issue.setAuthor(author);
-        issue.setRepository(repository);
-        return issue;
+    private StoredChange change() {
+        return new StoredChange(
+                work(CHANGE, 1, "Close files", StoredWork.State.OPEN, ada),
+                null,
+                null,
+                null,
+                null,
+                false,
+                false,
+                null,
+                null,
+                null,
+                null,
+                listed,
+                List.of());
+    }
+
+    private static StoredIssue issue(int number, String title, User author) {
+        return new StoredIssue(
+                work(100L + number, number, title, StoredWork.State.OPEN, author), null, null, false, null, null);
+    }
+
+    private static StoredWork work(long id, int number, String title, StoredWork.State state, User author) {
+        return new StoredWork(
+                id,
+                id,
+                new StoredRepository(REPOSITORY, 8, 90, "acme/app", null, null),
+                number,
+                null,
+                title,
+                "It fails.",
+                state,
+                author,
+                List.of(),
+                List.of(),
+                null,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null);
     }
 
     private static User user(long nativeId) {

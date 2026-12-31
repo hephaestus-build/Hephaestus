@@ -10,11 +10,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore.Observation;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
@@ -41,8 +40,7 @@ public class GitHubInstallationLifecycle {
 
     private final RecordedConnections recorded;
     private final WorkspaceLocks workspaceLocks;
-    private final WorkspaceRepositoryMonitors monitors;
-    private final RepositoryMonitorCommands monitorCommands;
+    private final ConnectedRepositoryRepository connected;
     private final RepositoryRepository repositoryRepository;
     private final RepositoryObservationStore observations;
     private final IdentityProviderLookup identityProviders;
@@ -54,8 +52,7 @@ public class GitHubInstallationLifecycle {
             WorkspaceRoots workspaces,
             RecordedConnections recorded,
             WorkspaceLocks workspaceLocks,
-            WorkspaceRepositoryMonitors monitors,
-            RepositoryMonitorCommands monitorCommands,
+            ConnectedRepositoryRepository connected,
             RepositoryRepository repositoryRepository,
             RepositoryObservationStore observations,
             IdentityProviderLookup identityProviders,
@@ -64,8 +61,7 @@ public class GitHubInstallationLifecycle {
         this.workspaces = workspaces;
         this.recorded = recorded;
         this.workspaceLocks = workspaceLocks;
-        this.monitors = monitors;
-        this.monitorCommands = monitorCommands;
+        this.connected = connected;
         this.repositoryRepository = repositoryRepository;
         this.observations = observations;
         this.identityProviders = identityProviders;
@@ -112,9 +108,7 @@ public class GitHubInstallationLifecycle {
         }
 
         String prefixLower = (oldLogin + "/").toLowerCase(Locale.ENGLISH);
-        var existing = monitors.monitors(workspace.id()).stream()
-                .filter(monitor -> monitor.getConnectionId() == connectionId)
-                .toList();
+        var existing = connected.findByWorkspaceIdAndConnectionId(workspace.id(), connectionId);
         existing.forEach(monitor -> {
             String current = monitor.getNameWithOwner();
             if (current == null || stale.contains(current.toLowerCase(Locale.ENGLISH))) {
@@ -140,7 +134,8 @@ public class GitHubInstallationLifecycle {
                         monitor.getId());
                 return;
             }
-            monitorCommands.rename(workspace.id(), monitor.getId(), target);
+            monitor.setNameWithOwner(target);
+            connected.saveAndFlush(monitor);
         });
     }
 

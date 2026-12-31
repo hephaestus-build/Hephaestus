@@ -69,7 +69,7 @@ class ResultReadersIntegrationTest extends BaseIntegrationTest {
         workspace = scenario.workspace().getId();
         colleague = Objects.requireNonNull(data.member(workspace).getId());
         assertThat(jdbc.sql("""
-                UPDATE repository_to_monitor SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
+                UPDATE github.connected_repository SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
                     proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
                     public_observation_at = statement_timestamp(), %s
                 WHERE workspace_id = :ws
@@ -303,9 +303,10 @@ class ResultReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     private void closeTheRepository() {
-        assertThat(jdbc.sql("UPDATE repository_to_monitor SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',"
-                                + " proof_reason = 'LISTING_INCOMPLETE', repository_visibility_confirmed_at = NULL,"
-                                + " public_observation_at = NULL WHERE workspace_id = :ws")
+        assertThat(jdbc.sql(
+                                "UPDATE github.connected_repository SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',"
+                                        + " proof_reason = 'LISTING_INCOMPLETE', repository_visibility_confirmed_at = NULL,"
+                                        + " public_observation_at = NULL WHERE workspace_id = :ws")
                         .param("ws", workspace)
                         .update())
                 .isOne();

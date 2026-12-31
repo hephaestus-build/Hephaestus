@@ -32,14 +32,12 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -60,15 +58,14 @@ class SourceWriterReadTest extends BaseUnitTest {
     private final PersonIdentityResolver identities = mock();
     private final People accounts = mock();
     private final ScmItemAccess items = mock();
-    private final RepositoryRepository repositories = mock();
-    private final PullRequestReviewRepository reviews = mock();
+    private final StoredWorkReader stored = mock();
     private final ScmPersonSourceIdentityContributor people = mock();
     private final ItemIndexService index = mock();
     private final ActiveConnections connections = mock();
     private final IdentityProviderLookup origins = mock();
-    private final ScmRepositoryAccess access = new ScmRepositoryAccess(connections, repositories, origins);
-    private final ScmItemSourceAccess scm = new ScmItemSourceAccess(
-            items, index, repositories, reviews, access, people, removals, mock(), identities, accounts);
+    private final ScmRepositoryAccess access = new ScmRepositoryAccess(connections, stored, origins);
+    private final ScmItemSourceAccess scm =
+            new ScmItemSourceAccess(items, index, stored, access, people, removals, mock(), identities, accounts);
     private final OutlineDocumentRepository documents = mock();
     private final Outline history = mock();
     private final GitProviderRegistry providers = mock();
@@ -83,19 +80,15 @@ class SourceWriterReadTest extends BaseUnitTest {
         store(PULL);
         store(ROOT);
         when(items.parent(PULL, ScmItemEvents.REPOSITORY)).thenReturn(ROOT);
-        var repository = new Repository();
-        repository.setId(3L);
-        repository.setProviderId(7L);
-        when(repositories.findById(3L)).thenReturn(Optional.of(repository));
-        when(repositories.monitors(1L, CONNECTION_ID, 3L)).thenReturn(true);
+        when(stored.repository(3L)).thenReturn(Optional.of(new StoredRepository(3L, 7L, 3L, "owner/repo", null, null)));
+        when(stored.monitors(1L, CONNECTION_ID, 3L, false)).thenReturn(true);
         var origin = "https://github.com";
         when(origins.findById(7L))
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(7L, IdentityProviderType.GITHUB, origin)));
         when(connections.findActive(1L, CONNECTION_ID))
                 .thenReturn(Optional.of(ActiveConnectionFixtures.gitHubToken(CONNECTION_ID, origin)));
-        ScmItemQueryRepository.WorkFacts work = mock();
-        when(items.work(PULL.kind(), 5L)).thenReturn(Optional.of(work));
-        when(work.getRepositoryId()).thenReturn(3L);
+        when(items.work(PULL.kind(), 5L))
+                .thenReturn(Optional.of(new StoredRevision(5L, true, 3L, false, null, null, null, null, null)));
     }
 
     private void document() {
@@ -166,7 +159,7 @@ class SourceWriterReadTest extends BaseUnitTest {
         order.verify(items).require(PULL);
         order.verify(items).parent(PULL, ROOT.kind());
         order.verify(items).require(ROOT);
-        verifyNoInteractions(repositories, people);
+        verifyNoInteractions(stored, people);
     }
 
     @Test
@@ -185,15 +178,22 @@ class SourceWriterReadTest extends BaseUnitTest {
                 1, 6, ScmItemEvents.PULL_REQUEST_REVIEW, 7L, 4L, CONNECTION_ID, IntegrationKind.GITHUB.name());
         store(review);
         when(items.parent(review, PULL.kind())).thenReturn(PULL);
-        var other = new PullRequest();
-        other.setId(9L);
-        var elsewhere = new PullRequestReview();
-        elsewhere.setPullRequest(other);
-        when(reviews.findById(7L))
-                .thenReturn(Optional.empty())
-                .thenReturn(Optional.of(new PullRequestReview()))
-                .thenReturn(Optional.of(elsewhere));
-        assertThat(scm.permits(review, PURPOSE)).isFalse();
+        var elsewhere = new StoredReview(
+                7L,
+                7L,
+                9L,
+                null,
+                null,
+                StoredReview.State.COMMENTED,
+                StoredReview.State.COMMENTED,
+                false,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null);
+        when(stored.review(7L)).thenReturn(Optional.empty()).thenReturn(Optional.of(elsewhere));
         assertThat(scm.permits(review, PURPOSE)).isFalse();
         assertThat(scm.permits(review, PURPOSE)).isFalse();
         verifyNoInteractions(people);
@@ -207,9 +207,9 @@ class SourceWriterReadTest extends BaseUnitTest {
         var nested = new ItemRef(1, 2, ROOT.kind(), 3L, 4L);
         store(nested);
         assertThat(scm.permits(nested, PURPOSE)).isFalse();
-        verifyNoInteractions(repositories, people);
+        verifyNoInteractions(stored, people);
         store(ROOT);
         assertThat(scm.permits(ROOT, PURPOSE)).isFalse();
-        verify(repositories).findById(3L);
+        verify(stored).repository(3L);
     }
 }

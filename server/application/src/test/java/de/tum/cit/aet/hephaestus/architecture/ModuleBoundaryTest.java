@@ -154,7 +154,8 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("..work.scm.sync..")
-                    .because("The activity ledger records through its SPI; it does not drive or read the sync engine");
+                    .because(
+                            "Activity counts what the tables of a tool hold; it does not drive or read the sync engine");
             rule.check(classes);
         }
 

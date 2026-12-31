@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.subissue;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
@@ -24,21 +25,22 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -110,7 +112,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private SyncTargetProvider syncTargets;
@@ -148,8 +150,8 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 workspaces, connections, WorkspaceTestFixtures.installationWorkspace(nativeId, owner), nativeId);
         String targetPath = owner + "/target";
         String siblingPath = owner + "/sibling";
-        monitors.save(WorkspaceTestFixtures.repositoryMonitor(workspace, targetPath, nativeId + 1));
-        monitors.save(WorkspaceTestFixtures.repositoryMonitor(workspace, siblingPath, nativeId + 3));
+        monitors.save(connectedRepository(workspace, targetPath, nativeId + 1));
+        monitors.save(connectedRepository(workspace, siblingPath, nativeId + 3));
         var foreign = repository(gitlab, nativeId + 1, targetPath);
         var foreignIssue = issue(foreign, nativeId + 2, 7);
         var sibling = repository(github, nativeId + 3, siblingPath);
@@ -238,7 +240,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         var workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaces, connections, WorkspaceTestFixtures.installationWorkspace(nativeId, owner), nativeId);
         var repository = repository(github, nativeId + 1, path);
-        var monitor = WorkspaceTestFixtures.repositoryMonitor(workspace, path, repository.getNativeId());
+        var monitor = connectedRepository(workspace, path, repository.getNativeId());
         monitors.saveAndFlush(monitor);
         var parent = issue(repository, nativeId + 2, 7);
         var holder = itemIndex.importRoot(
@@ -370,7 +372,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         issue.setRepository(repository);
         issue.setNumber(number);
         issue.setTitle("Retained issue");
-        issue.setState(Issue.State.OPEN);
+        issue.setState(GitHubWork.State.OPEN);
         issue.setSubIssuesTotal(7);
         return issues.save(issue);
     }

@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
@@ -131,7 +131,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         Workspace workspace = persistedWorkspace(event);
         assertThat(jdbc.queryForList(
-                        "SELECT name_with_owner FROM repository_to_monitor WHERE workspace_id = ?",
+                        "SELECT name_with_owner FROM github.connected_repository WHERE workspace_id = ?",
                         String.class,
                         workspace.getId()))
                 .containsExactlyInAnyOrder("choice/one", "choice/two");
@@ -350,7 +350,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         transactionTemplate.executeWithoutResult(status -> installations.recordPending(
                 installation.id(), account.id(), account.login(), GitHubAccountType.ORGANIZATION));
         jdbc.update(
-                "UPDATE github_installation SET status = 'DECLINED', decided_at = now() WHERE installation_id = ?",
+                "UPDATE github.installation SET status = 'DECLINED', decided_at = now() WHERE installation_id = ?",
                 installation.id());
 
         handle(handler, event);

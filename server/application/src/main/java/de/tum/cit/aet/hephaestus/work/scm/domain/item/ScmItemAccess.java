@@ -5,7 +5,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -26,12 +27,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ScmItemAccess {
     private final ItemIndexService items;
-    public static final ScmItemQueryRepository.KindNames KINDS = new ScmItemQueryRepository.KindNames(
-            ScmItemEvents.REPOSITORY.value(),
-            ScmItemEvents.PULL_REQUEST_REVIEW.value(),
-            ScmItemEvents.PULL_REQUEST.value(),
-            ScmItemEvents.ISSUE.value());
-    private final ScmItemQueryRepository queries;
+    private final ScmItemRows rows;
+    private final StoredWorkReader stored;
     private final IntegrationManifestRegistry manifests;
     private final ItemDescriptorRegistry descriptors;
 
@@ -46,30 +43,34 @@ public class ScmItemAccess {
     }
 
     /**
-     * The stored facts of an issue or a pull request of {@code kind} that its version and source relation read,
-     * without loading the work; empty for another kind or a row of another type.
+     * The version fields of an issue or a pull request of {@code kind}, without loading the work; empty for another kind
+     * or a row of another type.
      */
-    public Optional<ScmItemQueryRepository.WorkFacts> work(ItemKind kind, long sourceId) {
-        return queries.work(kind.value(), sourceId);
+    public Optional<StoredRevision> work(ItemKind kind, long sourceId) {
+        if (!kind.equals(ScmItemEvents.PULL_REQUEST) && !kind.equals(ScmItemEvents.ISSUE)) return Optional.empty();
+        return stored.revision(sourceId).filter(work -> work.change() == kind.equals(ScmItemEvents.PULL_REQUEST));
     }
 
-    public List<Issue> closingIssues(long pullRequestId) {
-        return queries.closingIssues(pullRequestId);
-    }
-
+    /**
+     * The item as the index has it. An item of another workspace, a removed one, and one whose connection has ended are
+     * not visible, and no stored work is read for them. {@link ScmRepositoryAccess} decides about the repository.
+     */
     public ItemRef require(ItemRef item) {
         return require(item, stored(item.workspaceId()));
     }
 
     /** {@link #require} against {@code stored}, which answers as {@link ItemIndexService#find} of the workspace does. */
     public ItemRef require(ItemRef item, LongFunction<Optional<ItemIndexService.IndexedItem>> stored) {
-        ItemRef canonical = find(item.itemId(), stored)
+        var indexed = stored.apply(item.itemId())
+                .filter(found -> !found.removed())
                 .orElseThrow(() -> new ItemCaptureException(
                         ItemCaptureCode.ITEM_NOT_VISIBLE, "Item is unavailable in this workspace"));
-        if (!canonical.equals(item))
+        if (!indexed.ref().equals(item))
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Item reference does not match its workspace identity");
-        return canonical;
+        if (!indexed.connected())
+            throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM connection is unavailable");
+        return indexed.ref();
     }
 
     public Optional<ItemRef> find(long workspaceId, long itemId) {
@@ -128,23 +129,28 @@ public class ScmItemAccess {
 
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<Long> ids) {
         if (ids.isEmpty()) return Map.of();
-        var providers = manifests.registeredKinds().stream()
-                .filter(kind -> ScmManifest.find(manifests, kind).isPresent())
-                .map(IntegrationKind::name)
-                .toList();
-        if (providers.isEmpty()) return Map.of();
         Map<Long, ItemLabel> labels = new HashMap<>();
-        for (var row : queries.labels(workspaceId, List.copyOf(ids), KINDS, providers)) {
+        for (var row : rows.findConnected(workspaceId, List.copyOf(ids))) {
+            var tool = IntegrationKind.fromName(row.provider().type().name());
+            var kind = new ItemKind(row.item().getKind());
+            var manifest = ScmManifest.find(manifests, tool);
+            if (manifest.isEmpty()) continue;
+            var work = row.work();
+            String path = row.repository().path();
+            boolean gone = row.item().getRemoved() || (work != null && work.deleted());
+            String title = path;
+            if (work != null)
+                title = work.title() != null ? work.title() : manifest.get().nativeNumber(kind, work.number());
             labels.put(
-                    row.getId(),
+                    row.item().getId(),
                     label(
-                            row.getId(),
-                            IntegrationKind.fromName(row.getProviderType()),
-                            new ItemKind(row.getKind()),
-                            row.getNumber(),
-                            row.getTitle(),
-                            row.getContainer(),
-                            row.getUrl()));
+                            row.item().getId(),
+                            tool,
+                            kind,
+                            work == null ? null : work.number(),
+                            title,
+                            path,
+                            gone ? null : work == null ? row.repository().url() : work.url()));
         }
         return Map.copyOf(labels);
     }
@@ -190,5 +196,9 @@ public class ScmItemAccess {
     static ItemCaptureException invisible() {
         return new ItemCaptureException(
                 ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM item does not belong to this workspace reference");
+    }
+
+    static ItemCaptureException gone() {
+        return new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "SCM item is unavailable");
     }
 }

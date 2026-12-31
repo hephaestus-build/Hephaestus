@@ -27,12 +27,14 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     private static final String SHARED_POLICY = "(workspace_id = COALESCE(current_owner_workspace(), workspace_id))";
     // Comment addresses can name the repository owner. A thread actor can be a personal provider account.
     // practice_version_use has no names. evidence, problem and sighting are read with result, which has no policy.
+    // The path of a connected project can name its owner. One answer of GitLab changes the rows of every workspace.
     // tool_action has only ids of the tool. A sync and an erasure reach the people of an item in every workspace.
     // item_connection names no person, and one stored source is read again for the items of every workspace.
     private static final Set<String> SHARED_WORKSPACE_TABLES = Set.of(
             "captured_work",
             "comment_placement",
             "evidence",
+            "gitlab.connected_project",
             "item_connection",
             "item_person",
             "practice_version_use",
@@ -132,13 +134,17 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     }
 
     private void assertWorkspaceSecurity(String table) {
-        if (table.equals("workspace_organization")) {
-            // An installation must resolve the exclusive holder before it can bind the workspace.
+        if (table.equals("github.workspace_organization") || table.equals("gitlab.workspace_group")) {
+            // A connection must resolve the exclusive holder of its organization or group before it can bind the
+            // workspace. So the row says only who holds it.
             assertThat(jdbc.queryForList("""
-                    SELECT attname FROM pg_attribute WHERE attrelid = 'workspace_organization'::regclass
+                    SELECT attname FROM pg_attribute WHERE attrelid = to_regclass(?)
                         AND attnum > 0 AND NOT attisdropped
-                    """, String.class))
-                    .containsExactlyInAnyOrder("organization_id", "workspace_id", "connection_id");
+                    """, String.class, table))
+                    .containsExactlyInAnyOrder(
+                            table.startsWith("github") ? "organization_id" : "group_id",
+                            "workspace_id",
+                            "connection_id");
             assertPolicies(
                     table, List.of(new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY), new Policy("r", "true", null)));
             assertInvokerViews(table);
@@ -283,16 +289,11 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 WHERE i.indrelid = to_regclass(?) AND a.attname = 'account_id'
                     AND i.indisvalid AND i.indpred IS NULL
             )
-            """, Boolean.class, relation(table)))
+            """, Boolean.class, qualified(table)))
                 .as("%s owner index", table)
                 .isTrue();
 
         assertInvokerViews(table);
-    }
-
-    /** A table outside {@code public} names its schema. */
-    private static String relation(String table) {
-        return table.contains(".") ? table : "public." + table;
     }
 
     private void assertPolicies(String table, List<Policy> expected) {
@@ -311,7 +312,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                                 Objects.requireNonNull(row.getString("command")),
                                 row.getString("qual"),
                                 row.getString("check_expression")),
-                        relation(table)))
+                        qualified(table)))
                 .as("%s owner policy", table)
                 .containsExactlyInAnyOrderElementsOf(expected);
     }
@@ -332,9 +333,14 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 SELECT FROM pg_options_to_table(v.reloptions)
                 WHERE option_name = 'security_invoker' AND CAST(option_value AS boolean)
             ))
-            """, String.class, relation(table)))
+            """, String.class, qualified(table)))
                 .as("%s dependent views can bypass the owner policy", table)
                 .isEmpty();
+    }
+
+    /** The tables of a tool are named with its schema. */
+    private static String qualified(String table) {
+        return table.contains(".") ? table : "public." + table;
     }
 
     private record Policy(

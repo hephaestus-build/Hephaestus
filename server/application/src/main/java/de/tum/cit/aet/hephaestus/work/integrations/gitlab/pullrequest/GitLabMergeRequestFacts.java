@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreview.GitLabReviewReconciler;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.GitLabReviewDecisions;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -272,9 +272,9 @@ public final class GitLabMergeRequestFacts {
                     || author == null
                     || createdAt == null) return Optional.empty();
             Decision kind = switch (body.strip()) {
-                case GitLabReviewReconciler.APPROVED_SYSTEM_NOTE -> Decision.APPROVAL_NOTE;
-                case GitLabReviewReconciler.UNAPPROVED_SYSTEM_NOTE -> Decision.WITHDRAWAL_NOTE;
-                case GitLabReviewReconciler.REQUESTED_CHANGES_SYSTEM_NOTE -> Decision.CHANGES_REQUESTED_NOTE;
+                case GitLabReviewDecisions.APPROVED -> Decision.APPROVAL_NOTE;
+                case GitLabReviewDecisions.UNAPPROVED -> Decision.WITHDRAWAL_NOTE;
+                case GitLabReviewDecisions.REQUESTED_CHANGES -> Decision.CHANGES_REQUESTED_NOTE;
                 default -> null;
             };
             return kind == null ? Optional.empty() : Optional.of(new DecisionNote(id, author.id(), kind, createdAt));

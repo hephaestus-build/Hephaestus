@@ -1059,7 +1059,7 @@ for ((taskName, command) in
                     ),
             )
         }
-        if (command != "update") args("public,slack,outline")
+        if (command != "update") args("public,slack,outline,gitlab,github")
         args(
             "--search-path=${file("src/main/resources")}",
             command,
@@ -1090,7 +1090,7 @@ for ((taskName, command) in
                 // predicates.
                 // workspace_source_provider is the view that Connections offers to the SQL of
                 // other modules.
-                // repository_proof is the view of Work that says which proofs of repository access
+                // repository_proof and project_proof are the views of Work that say which proofs of access
                 // count.
                 // Workspaces offers workspace_standing and member_view to the SQL of other modules.
                 // person_view, account_view, identity_provider_view and standing_link_view are the
@@ -1104,7 +1104,9 @@ for ((taskName, command) in
                 // item. item_stale holds rows only inside a transaction. Only the database
                 // functions of
                 // the item read them.
-                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:restore_barrier,table:review_history,table:review_person,table:artifact,table:artifact_dependency,index:uk_review_target_subject,index:uk_review_target_result,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version,view:item_reader,view:item_actor,view:item_source,view:item_roots,view:item_facts,view:item_people,table:item_connection,table:item_stale,table:channel_member",
+                // GitHub writes pull_request_commit and workspace_team with SQL alone, so they have no
+                // entity. Only an upgrade writes stopped_repository, and native queries read it.
+                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:project_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:git_repository,table:restore_barrier,table:review_history,table:review_person,table:artifact,table:artifact_dependency,index:uk_review_target_subject,index:uk_review_target_result,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:uq_issued_jwt_live_successor,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version,view:item_reader,view:item_actor,view:item_source,view:item_roots,view:item_facts,view:item_people,table:item_connection,table:item_stale,table:channel_member,table:pull_request_commit,table:workspace_team,table:stopped_repository",
             )
         }
     }

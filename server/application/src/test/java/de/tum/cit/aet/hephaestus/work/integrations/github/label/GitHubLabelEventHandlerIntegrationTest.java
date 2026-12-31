@@ -10,17 +10,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceScopedTables;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.dto.GitHubRepositoryRefDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -411,7 +410,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
             issue.setNativeId(12345L);
             issue.setNumber(1);
             issue.setTitle("Test Issue");
-            issue.setState(Issue.State.OPEN);
+            issue.setState(GitHubWork.State.OPEN);
             issue.setRepository(testRepository);
             issue.setCreatedAt(Instant.now());
             issue.setUpdatedAt(Instant.now());
@@ -448,8 +447,9 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         // Hibernate unlinks the label with "delete from issue_label where issue_id=? and
         // label_id=?", the one statement the inspector allows on a declared join table. This runs
         // against the real mapping metamodel and the enforcement mode the tests boot with.
-        assertThat(workspaceScopedTables.isManyToManyJoinTable("issue_label")).isTrue();
-        assertThat(workspaceScopedTables.isManyToManyJoinTable("issue")).isFalse();
+        assertThat(workspaceScopedTables.isManyToManyJoinTable("github.issue_label"))
+                .isTrue();
+        assertThat(workspaceScopedTables.isManyToManyJoinTable("github.issue")).isFalse();
 
         handleIn(workspaceId, handler, loadPayload("label.created"));
         Label label = labelRepository
@@ -472,7 +472,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         issue.setNativeId(67890L);
         issue.setNumber(2);
         issue.setTitle("Labelled, then less so");
-        issue.setState(Issue.State.OPEN);
+        issue.setState(GitHubWork.State.OPEN);
         issue.setRepository(testRepository);
         issue.setCreatedAt(Instant.now());
         issue.setUpdatedAt(Instant.now());

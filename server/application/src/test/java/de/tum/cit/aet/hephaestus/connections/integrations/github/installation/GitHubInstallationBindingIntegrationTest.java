@@ -29,7 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
@@ -137,7 +137,7 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
         var reported = binding.report(installation(first, second));
 
         assertThat(jdbc.queryForList(
-                        "SELECT name_with_owner FROM repository_to_monitor WHERE workspace_id = ?",
+                        "SELECT name_with_owner FROM github.connected_repository WHERE workspace_id = ?",
                         String.class,
                         reported.workspaceId()))
                 .containsExactlyInAnyOrder(first.nameWithOwner(), second.nameWithOwner());

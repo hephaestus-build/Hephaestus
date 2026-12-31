@@ -4,12 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSyncResult;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabSyncResult;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabSyncReports;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -34,7 +34,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>The token and the webhooks are not part of it: Connection looks after both from the start of the connection.
  *
- * @see de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupSyncService
+ * @see de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupSyncService
  */
 @Service
 public class GitLabInitializationService {
@@ -151,7 +151,7 @@ public class GitLabInitializationService {
             }
             GitLabSyncResult discovery =
                     credentialRefused ? null : discoverGroupProjects(workspace, accountLogin, source.serverUrl());
-            List<Repository> syncedRepos = discovery == null ? List.of() : discovery.synced();
+            List<Project> syncedRepos = discovery == null ? List.of() : discovery.synced();
             SyncResult discoveryResult = discovery == null
                     ? SyncResult.abortedError(0)
                     : switch (discovery.status()) {
@@ -215,7 +215,7 @@ public class GitLabInitializationService {
         }
     }
 
-    public void linkWorkspaceToOrganization(Workspace workspace) {
+    private void linkWorkspaceToOrganization(Workspace workspace) {
         organizationLinkService.link(workspace);
     }
 

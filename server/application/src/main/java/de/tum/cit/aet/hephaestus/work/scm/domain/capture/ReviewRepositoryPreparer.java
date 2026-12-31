@@ -8,8 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
@@ -40,10 +39,9 @@ public class ReviewRepositoryPreparer {
     private static final String NO_RANGE = "Pinned review diff range is unavailable";
 
     private final GitRepositoryManager git;
-    private final PullRequestRepository pullRequests;
+    private final StoredWorkReader stored;
     private final ActiveConnections connections;
     private final GitCredentials credentials;
-    private final RepositoryRepository repositories;
     private final RepositoryMonitors monitors;
     private final IdentityProviderLookup providers;
     /** One authorization per piece of work and connection in a snapshot read: every source of a capture asks again. */
@@ -133,13 +131,14 @@ public class ReviewRepositoryPreparer {
     private Access access(ItemSnapshot pinned, ScmCapturedWork work) {
         long workspaceId = pinned.item().workspaceId();
         var integration = scmIntegration(pinned);
-        var repository = pullRequests
-                .findReviewRepository(work.sourceId())
+        var repository = stored.change(work.sourceId())
+                .filter(change -> change.work().deletedAt() == null)
+                .map(change -> change.work().repository())
                 .orElseThrow(() ->
                         new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "Reviewed pull request is unavailable"));
-        if (!Objects.equals(repository.id(), work.repositoryId())
+        if (repository.id() != work.repositoryId()
                 || !work.repositoryPath().equals(repository.path())
-                || !repositories.monitors(workspaceId, integration.connectionId(), work.repositoryId()))
+                || !stored.monitors(workspaceId, integration.connectionId(), work.repositoryId(), false))
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Workspace does not monitor the pinned repository");
         var connection = connections
@@ -149,7 +148,7 @@ public class ReviewRepositoryPreparer {
         if (!integration.kind().equals(connection.kind()) || integration.connectionId() != connection.connectionId())
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM connection changed");
         var provider = providers
-                .findById(Objects.requireNonNull(repository.providerId()))
+                .findById(repository.providerId())
                 .orElseThrow(() -> new ItemCaptureException(
                         ItemCaptureCode.STORED_RECORD_INVALID, "Repository provider is missing"));
         if (!integration.kind().equals(IntegrationKind.of(provider.type())) || !connection.isAt(provider.serverUrl()))

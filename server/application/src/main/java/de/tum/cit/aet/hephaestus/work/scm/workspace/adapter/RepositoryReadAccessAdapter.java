@@ -3,9 +3,10 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Monitor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Proof;
@@ -309,10 +310,15 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
                                         provider.getKey(),
                                         accounts,
                                         provider.getValue().keySet(),
-                                        !Permission.readingWork(found.type()).isEmpty()),
+                                        hasRepositories(found.type())),
                                 found.type(),
                                 Set.copyOf(provider.getValue().values()))))
                 .filter(reader -> ItemReadRule.readerRefusal(reader.links()).isEmpty())
                 .toList();
+    }
+
+    private static boolean hasRepositories(IdentityProviderType provider) {
+        var tool = IntegrationKind.of(provider);
+        return tool != null && tool.family() == IntegrationFamily.SCM;
     }
 }

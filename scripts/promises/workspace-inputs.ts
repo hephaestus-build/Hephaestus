@@ -48,7 +48,7 @@ const KIND: Readonly<Record<string, string>> = {
 	slugs: "group",
 	source: "source",
 	sourceKey: "source",
-	team: "teamNameAtProvider",
+	team: "placeKey",
 	trialId: "trial",
 	turnId: "turn",
 	url: "address",
@@ -61,7 +61,7 @@ const KIND: Readonly<Record<string, string>> = {
 const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = [
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
 	[/^\/work\/gitlab\/groups\//u, { id: "groupAtProvider" }],
-	[/^\/work\/github\//u, { id: "teamAtProvider" }],
+	[/^\/work\/github\//u, { id: "groupAtProvider" }],
 	[
 		/^\/work\/(?:items|counts)$/u,
 		{
@@ -69,11 +69,11 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 			group: "teamAtProvider",
 			project: "projectRow",
 			repository: "projectRow",
-			team: "teamAtProvider",
+			team: "groupAtProvider",
 		},
 	],
 	[/^\/connections$/u, { connectionId: "reconnect" }],
-	[/^\/connections\//u, { id: "connection" }],
+	[/^\/connections\//u, { id: "connection", groupId: "groupAtProvider" }],
 	[/^\/conversations\//u, { id: "conversation" }],
 	[/^\/calibration\/setting$/u, { id: "caseRef" }],
 	[
@@ -112,7 +112,7 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 		},
 	],
 	[/^\/practices\/\{practiceSlug\}\/(?:workflow|use)$/u, { versionId: "practiceVersion" }],
-	[/^\/members$/u, { team: "teamAtProvider" }],
+	[/^\/members$/u, { team: "groupAtProvider" }],
 	[
 		/^\/host\//u,
 		{
@@ -217,6 +217,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"DELETE /admin/mentoring-plans/{planId} revision",
 		"DELETE /connections/{connectionId}/channels/{nativeId} version",
 		"DELETE /connections/{connectionId}/collections/{nativeId} version",
+		"DELETE /connections/{connectionId}/projects/{nativeId} version",
 		"DELETE /connections/{connectionId}/repositories/{nativeId} version",
 		"DELETE /admin/mentoring-plans/{planId}/contact revision",
 		"PATCH /admin/mentoring-plans/{planId}/status revision",
@@ -312,7 +313,6 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 		/^GET \/workspaces\/\{workspaceSlug\}\/(?:my-reviews\/\{review\}\/)?runs\/\{run\}\/(?:events path (?:run|review)|steps\/\{path\} path path|evidence\/\{id\} path id)$/u,
 	"No workspace here has a workflow package, so no saved case has a test.":
 		/\/calibration\/(?:cases\/\{caseId\}\/reports query practiceVersion|tests query cases)$/u,
-	"The person has no activity at the provider.": /\/activity\/people\/\{userId\}\S* path userId$/u,
 	"The workspace has no Outline connection or document revisions.":
 		/\/work\/outline\/documents\/\{itemId\}(?:\/comparison)? path itemId$/u,
 	"The connection of the workspace is to another tool, and only the tool of the address answers there.":

@@ -17,15 +17,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
@@ -62,12 +60,6 @@ class GitHubBackfillRepairTest extends BaseUnitTest {
     private SyncTargetProvider state;
 
     @Mock
-    private ActivityLedgerRepair ledger;
-
-    @Mock
-    private GitHubIssueCommentSyncService comments;
-
-    @Mock
     private RepositorySources repositorySources;
 
     @Mock
@@ -94,10 +86,8 @@ class GitHubBackfillRepairTest extends BaseUnitTest {
                 clients,
                 properties,
                 state,
-                ledger,
                 repositorySources,
-                SourceWritesFixture.over(new PassThroughTransactionTemplate()),
-                comments);
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()));
         target = SyncTargetTestBuilder.syncTarget()
                 .id(7L)
                 .scopeId(3L)
@@ -234,10 +224,9 @@ class GitHubBackfillRepairTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRepairStoredLedgerOnAdminActionEvenWithoutAProviderGap() {
+    void shouldLeaveCompletedStateUnchangedOnAdminActionWithoutAProviderGap() {
         when(field.toEntity(Integer.class)).thenReturn(100);
-        repair.inspect(target, true);
-        verify(ledger).reconcileRepository(3, 8);
+        assertThat(repair.inspect(target, true)).isEqualTo(target);
         verify(state, never()).restartCompletedBackfill(eq(3L), eq(7L), anyInt(), anyLong(), anyBoolean());
     }
 }

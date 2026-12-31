@@ -121,14 +121,6 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAddressTheMergeRequestAndTheCommentsDiscussion() {
-        assertThat(GitLabCommentReplySink.address(7L, "abc123")).isEqualTo(ADDRESS);
-        assertThat(GitLabCommentReplySink.address(null, "abc123")).isNull();
-        assertThat(GitLabCommentReplySink.address(7L, null)).isNull();
-        assertThat(GitLabCommentReplySink.address(7L, "not a discussion")).isNull();
-    }
-
-    @Test
     void shouldAnswerInTheDiscussion() {
         var client = mock(HttpGraphQlClient.class);
         var spec = mock(GraphQlClient.RequestSpec.class);

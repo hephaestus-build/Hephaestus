@@ -11,28 +11,34 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 @TestPropertySource(
         properties = {"hephaestus.integration.slack.enabled=false", "hephaestus.integration.outline.enabled=false"})
 class DisabledIntegrationHistoryIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    JdbcTemplate jdbc;
+
     @Autowired
     ReviewIntegrationData data;
 
@@ -50,9 +56,6 @@ class DisabledIntegrationHistoryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ProductItemQuery items;
-
-    @Autowired
-    PullRequestRepository pulls;
 
     @Autowired
     ReviewTimingFactsQuery timing;
@@ -116,10 +119,7 @@ class DisabledIntegrationHistoryIntegrationTest extends BaseIntegrationTest {
             names = {"GITHUB", "GITLAB"})
     void shouldKeepMergeTimeUnknownWhenAMergedPullRequestHasNoTimestamp(IdentityProviderType provider) {
         var ref = lookup.work(scenario.workspace(), provider, true);
-        var pull = pulls.findById(Objects.requireNonNull(ref.sourceId())).orElseThrow();
-        pull.setMerged(true);
-        pull.setMergedAt(null);
-        pulls.saveAndFlush(pull);
+        merged(ref, null);
         var at = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MICROS);
         var result = data.result(history(ref), ResultOutcome.MET, at);
         assertThat(timing.timelines(ref.workspaceId(), List.of(result.getReviewId()))
@@ -135,8 +135,7 @@ class DisabledIntegrationHistoryIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.finishedAfterMerge")
                 .isEqualTo(0);
-        pull.setMergedAt(at.minusSeconds(30));
-        pulls.saveAndFlush(pull);
+        merged(ref, at.minusSeconds(30));
         assertThat(timing.timelines(ref.workspaceId(), List.of(result.getReviewId()))
                         .getFirst()
                         .mergedAt())
@@ -146,15 +145,22 @@ class DisabledIntegrationHistoryIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(result.getReviewId());
     }
 
+    private void merged(ItemRef ref, @Nullable Instant at) {
+        long work = Objects.requireNonNull(ref.sourceId());
+        String table = StoredWorkFixtures.workTable(jdbc, work);
+        jdbc.update(
+                "UPDATE " + table + " SET " + (table.startsWith("github.") ? "merged = true" : "state = 'merged'")
+                        + ", merged_at = ? WHERE id = ?",
+                at == null ? null : at.atOffset(ZoneOffset.UTC),
+                work);
+    }
+
     /** Work without merge facts keeps an unknown merge time, and the timing route still measures the other work. */
     @Test
     void shouldMeasureTheTimingOfMergedWorkWhenOtherWorkHasNoMergeFacts() {
         var at = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MICROS);
         var ref = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
-        var pull = pulls.findById(Objects.requireNonNull(ref.sourceId())).orElseThrow();
-        pull.setMerged(true);
-        pull.setMergedAt(at.minusSeconds(30));
-        pulls.saveAndFlush(pull);
+        merged(ref, at.minusSeconds(30));
         data.result(history(ref), ResultOutcome.MET, at);
         // The scenario's pull request item has no pull request row, so it has no merge facts.
         data.result(scenario, ResultOutcome.MET, at);

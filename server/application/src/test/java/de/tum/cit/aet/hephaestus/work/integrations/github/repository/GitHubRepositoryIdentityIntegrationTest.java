@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.repository;
 
-import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixtures.confirm;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubTestEntities.confirm;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -12,20 +13,14 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.contract.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.dto.GitHubRepositoryEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.dto.GitHubRepositoryRefDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -66,7 +61,7 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private SyncTargetProvider syncTargets;
@@ -75,18 +70,13 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
     private JdbcTemplate jdbc;
 
     @Test
-    void shouldChangeOnlyTheAttestedProvidersRepositoryAcrossArchiveAndVisibilityReverseStates() {
+    void shouldFollowTheArchiveAndKeepAPublicizedRepositoryPrivateUntilTheNextSync() {
         Repository github = repository(ensureGitHubProvider(), OLD_ID);
-        Repository gitlab = repository(ensureGitLabProvider(), OLD_ID);
         deliver(event("archived", OLD_ID));
         deliver(event("privatized", OLD_ID));
         assertThat(repositories.findById(github.getId()).orElseThrow()).satisfies(row -> {
             assertThat(row.isArchived()).isTrue();
             assertThat(row.getVisibility()).isEqualTo(Repository.Visibility.PRIVATE);
-        });
-        assertThat(repositories.findById(gitlab.getId()).orElseThrow()).satisfies(row -> {
-            assertThat(row.isArchived()).isFalse();
-            assertThat(row.getVisibility()).isEqualTo(Repository.Visibility.PUBLIC);
         });
         deliver(event("unarchived", OLD_ID));
         deliver(event("publicized", OLD_ID));
@@ -114,12 +104,10 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
-    void shouldDeleteOnlyTheExactProviderRepositoryWhenTheInstallationIsNotInThePayload() {
+    void shouldDeleteTheRepositoryWhenTheInstallationIsNotInThePayload() {
         Repository github = repository(ensureGitHubProvider(), OLD_ID);
-        Repository gitlab = repository(ensureGitLabProvider(), OLD_ID);
         deliver(event("deleted", OLD_ID));
         assertThat(repositories.findById(github.getId())).isEmpty();
-        assertThat(repositories.findById(gitlab.getId())).isPresent();
     }
 
     @Test
@@ -127,32 +115,15 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
         repository(ensureGitHubProvider(), OLD_ID);
         long first = publicMonitor("privatized-first");
         long second = publicMonitor("privatized-second");
-        IdentityProvider gitLab = ensureGitLabProvider();
-        repository(gitLab, OLD_ID);
-        long foreign = gitLabMonitor("privatized-foreign", gitLab);
-        confirm(
-                observations,
-                syncTargets.beginReadersProof(
-                        monitorScope(foreign), foreign, OLD_ID, Objects.requireNonNull(gitLab.getId())),
-                true);
-        long foreignGeneration = proofGeneration(foreign);
         assertThat(List.of(proof(first), proof(second))).containsOnly("WORKSPACE PROVEN PUBLIC_ON_PROVIDER");
-        assertThat(monitors.findById(foreign).orElseThrow().getPublicObservationAt())
-                .isNotNull();
-
         deliver(event("privatized", OLD_ID));
 
         assertThat(List.of(proof(first), proof(second)))
                 .as("GitHub's event narrows every workspace that monitors the repository before its next sync")
                 .containsOnly("UNPROVEN PENDING AWAITING_READERS");
-        assertThat(proofGeneration(foreign)).isEqualTo(foreignGeneration);
         assertThat(List.of(contextChanges(first), contextChanges(second)))
                 .as("The running answers of both workspaces end")
                 .containsOnly(1);
-        assertThat(monitors.findById(foreign).orElseThrow().getPublicObservationAt())
-                .isNotNull();
-        assertThat(contextChanges(foreign)).isZero();
-
         deliver(event("privatized", OLD_ID));
 
         assertThat(List.of(contextChanges(first), contextChanges(second)))
@@ -173,7 +144,11 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private int contextChanges(long monitorId) {
-        return events.of(AgentContextChangedEvent.class, AgentContextChangedEvent::workspaceId, monitorScope(monitorId))
+        return contextChangesIn(monitorScope(monitorId));
+    }
+
+    private int contextChangesIn(long workspaceId) {
+        return events.of(AgentContextChangedEvent.class, AgentContextChangedEvent::workspaceId, workspaceId)
                 .size();
     }
 
@@ -204,52 +179,6 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
 
         assertThat(List.of(proof(reader), proof(other))).containsOnly("UNPROVEN PENDING AWAITING_READERS");
         assertThat(proof(unavailable)).isEqualTo("UNPROVEN FAILED RESOURCE_UNAVAILABLE");
-    }
-
-    @Test
-    void shouldRefreshPrivateMirrorsConcurrentlyWhenProvidersShareANativeId() throws Exception {
-        var github = repository(ensureGitHubProvider(), OLD_ID);
-        var gitLabProvider = ensureGitLabProvider();
-        var gitlab = repository(gitLabProvider, OLD_ID);
-        long githubMonitor = publicMonitor("concurrent-private-github");
-        long gitlabMonitor = gitLabMonitor("concurrent-private-gitlab", gitLabProvider);
-        long githubGeneration = proofGeneration(githubMonitor);
-        long gitlabGeneration = proofGeneration(gitlabMonitor);
-        var monitorsLocked = new CountDownLatch(2);
-
-        var first = CompletableFuture.runAsync(() -> refreshPrivate(github, githubMonitor, monitorsLocked));
-        var second = CompletableFuture.runAsync(() -> refreshPrivate(gitlab, gitlabMonitor, monitorsLocked));
-        CompletableFuture.allOf(first, second).get(30, TimeUnit.SECONDS);
-
-        for (Repository mirror : List.of(github, gitlab)) {
-            assertThat(repositories.findById(mirror.getId()).orElseThrow().getVisibility())
-                    .isEqualTo(Repository.Visibility.PRIVATE);
-        }
-        assertThat(proof(githubMonitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
-        assertThat(proofGeneration(githubMonitor)).isEqualTo(githubGeneration + 1);
-        assertThat(proofGeneration(gitlabMonitor)).isEqualTo(gitlabGeneration + 1);
-    }
-
-    private void refreshPrivate(Repository mirror, long monitor, CountDownLatch monitorsLocked) {
-        transactions.executeWithoutResult(status -> {
-            // Metadata persistence holds its own monitor before the mirror write fires the trigger.
-            jdbc.queryForObject("SELECT id FROM repository_to_monitor WHERE id = ? FOR UPDATE", Long.class, monitor);
-            monitorsLocked.countDown();
-            try {
-                assertThat(monitorsLocked.await(15, TimeUnit.SECONDS)).isTrue();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new AssertionError(e);
-            }
-            jdbc.update("UPDATE repository SET visibility = 'PRIVATE', is_private = true WHERE id = ?", mirror.getId());
-        });
-    }
-
-    private long gitLabMonitor(String slug, IdentityProvider provider) {
-        var workspace = createWorkspace(slug, slug, slug, AccountType.ORG, persistUser(slug + "-owner"));
-        connectActivitySource(workspace, provider);
-        return monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, NAME, OLD_ID))
-                .getId();
     }
 
     @Test
@@ -331,7 +260,7 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
             removal.commitAfter(delivery, () -> {
                 assertThat(delivery).isNotDone();
                 assertThat(jdbc.queryForObject(
-                                "SELECT id FROM repository WHERE id = ? FOR UPDATE NOWAIT", Long.class, stored))
+                                "SELECT id FROM github.repository WHERE id = ? FOR UPDATE NOWAIT", Long.class, stored))
                         .isEqualTo(stored);
             });
             delivery.get(20, TimeUnit.SECONDS);
@@ -404,9 +333,8 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
     private long publicMonitor(String slug, long installation, String nameWithOwner) {
         Workspace workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaces, connections, WorkspaceTestFixtures.installationWorkspace(installation, slug), installation);
-        long id = Objects.requireNonNull(
-                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, nameWithOwner, OLD_ID))
-                        .getId());
+        long id = Objects.requireNonNull(monitors.saveAndFlush(connectedRepository(workspace, nameWithOwner, OLD_ID))
+                .getId());
         confirm(
                 observations,
                 syncTargets.beginReadersProof(
@@ -428,15 +356,10 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
 
     private String proof(long monitorId) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT visibility_class || ' ' || proof_state || ' ' || proof_reason FROM repository_proof"
+                "SELECT visibility_class || ' ' || proof_state || ' ' || proof_reason FROM github.repository_proof"
                         + " WHERE monitor_id = ?",
                 String.class,
                 monitorId));
-    }
-
-    private long proofGeneration(long monitorId) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT proof_generation FROM repository_to_monitor WHERE id = ?", Long.class, monitorId));
     }
 
     private Repository repository(IdentityProvider provider, long nativeId) {

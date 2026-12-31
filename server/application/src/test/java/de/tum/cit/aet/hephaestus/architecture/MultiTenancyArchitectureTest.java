@@ -640,7 +640,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         // (published from ConnectionLifecycle; consumed by vendor adapters).
                                         "Activated",
                                         "Deactivated",
-                                        "RepositoryAboutToBeDeletedEvent", // Carries repositoryId → workspace via FK
                                         "ScmMirrorErasedEvent", // Carries workspaceId directly (SCM disconnect/purge
                                         // erase; derived-row listeners in practices + activity)
                                         "ApplicationReadyEvent", // Spring lifecycle, no workspace needed
@@ -706,9 +705,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
          * Workspace context is preserved via entity relationships in the event payload (e.g., Comment ->
          * PullRequest -> Repository -> Organization -> workspaceId).
          */
-        static final Set<String> ASYNC_LISTENERS_WITH_PAYLOAD_CONTEXT = Set.of(
-                // ActivityEventListener handles CommentCreated, ReviewSubmitted events which carry full entity graphs
-                "ActivityEventListener");
+        static final Set<String> ASYNC_LISTENERS_WITH_PAYLOAD_CONTEXT = Set.of();
 
         @Test
         void shouldNameOnlyExistingClassesInAsyncListenersWithPayloadContext() {

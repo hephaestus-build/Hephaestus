@@ -1,7 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-The search for the first date of Activity, which "All time" and "History since" use, no longer gets slower as the stored activity grows.
-
-The update replaces one index of the activity table with a larger one. No operator action is necessary.
+This change is not in the release. Activity now counts the stored work itself, and `activity-from-the-work-itself.md` tells what changes.

@@ -11,42 +11,27 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlErrorUtils;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestConnection;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.EmbeddedCommentsDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.IssueWithComments;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssuePages;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.DiscussionReads;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubClosingIssueClient;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.EmbeddedReviewThreadsDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.EmbeddedReviewsDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.PullRequestWithReviewThreads;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestPages;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
@@ -60,8 +45,6 @@ import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.io.Serial;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -160,19 +143,13 @@ public class GitHubHistoricalBackfillService {
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final GitHubSyncProperties syncProperties;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
-    private final GitHubExceptionClassifier exceptionClassifier;
-    private final GitHubIssueProcessor issueProcessor;
-    private final GitHubTimelineRecorder timelines;
-    private final GitHubIssueCommentProcessor issueCommentProcessor;
-    private final GitHubPullRequestProcessor prProcessor;
-    private final GitHubClosingIssueClient closingIssueClient;
-    private final GitHubPullRequestReviewProcessor reviewProcessor;
+    private final GitHubIssuePages issuePages;
+    private final GitHubPullRequestPages pullRequestPages;
     private final GitHubPullRequestReviewSyncService reviewSyncService;
     private final GitHubPullRequestReviewCommentSyncService reviewCommentSyncService;
     private final GitHubIssueCommentSyncService issueCommentSyncService;
     private final PullRequestRepository pullRequestRepository;
     private final RepositoryRepository repositoryRepository;
-    private final ActivityLedgerRepair activityLedgerRepair;
     private final GitHubBackfillRepair backfillRepair;
     private final SourceWrites sourceWrites;
     private final Executor monitoringExecutor;
@@ -182,12 +159,8 @@ public class GitHubHistoricalBackfillService {
             SyncSchedulerProperties syncSchedulerProperties,
             GitHubSyncProperties syncProperties,
             GitHubGraphQlClientProvider graphQlClientProvider,
-            GitHubExceptionClassifier exceptionClassifier,
-            GitHubIssueProcessor issueProcessor,
-            GitHubIssueCommentProcessor issueCommentProcessor,
-            GitHubPullRequestProcessor prProcessor,
-            GitHubClosingIssueClient closingIssueClient,
-            GitHubPullRequestReviewProcessor reviewProcessor,
+            GitHubIssuePages issuePages,
+            GitHubPullRequestPages pullRequestPages,
             GitHubPullRequestReviewSyncService reviewSyncService,
             GitHubPullRequestReviewCommentSyncService reviewCommentSyncService,
             GitHubIssueCommentSyncService issueCommentSyncService,
@@ -195,20 +168,13 @@ public class GitHubHistoricalBackfillService {
             RepositoryRepository repositoryRepository,
             SourceWrites sourceWrites,
             @Qualifier("monitoringExecutor") Executor monitoringExecutor,
-            ActivityLedgerRepair activityLedgerRepair,
-            GitHubBackfillRepair backfillRepair,
-            GitHubTimelineRecorder timelines) {
+            GitHubBackfillRepair backfillRepair) {
         this.syncTargetProvider = syncTargetProvider;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.syncProperties = syncProperties;
         this.graphQlClientProvider = graphQlClientProvider;
-        this.exceptionClassifier = exceptionClassifier;
-        this.issueProcessor = issueProcessor;
-        this.timelines = timelines;
-        this.issueCommentProcessor = issueCommentProcessor;
-        this.prProcessor = prProcessor;
-        this.closingIssueClient = closingIssueClient;
-        this.reviewProcessor = reviewProcessor;
+        this.issuePages = issuePages;
+        this.pullRequestPages = pullRequestPages;
         this.reviewSyncService = reviewSyncService;
         this.reviewCommentSyncService = reviewCommentSyncService;
         this.issueCommentSyncService = issueCommentSyncService;
@@ -216,7 +182,6 @@ public class GitHubHistoricalBackfillService {
         this.repositoryRepository = repositoryRepository;
         this.sourceWrites = sourceWrites;
         this.monitoringExecutor = monitoringExecutor;
-        this.activityLedgerRepair = activityLedgerRepair;
         this.backfillRepair = backfillRepair;
     }
 
@@ -630,16 +595,6 @@ public class GitHubHistoricalBackfillService {
                         Instant.now());
             }
         }
-        if (issuesComplete && pullRequestsComplete) {
-            try {
-                activityLedgerRepair.reconcileRepository(scopeId, repositoryId);
-            } catch (ConnectionEndedException | SyncRunLostException e) {
-                throw e;
-            } catch (RuntimeException e) {
-                log.warn("Activity ledger repair failed: workspaceId={}, repositoryId={}", scopeId, repositoryId, e);
-            }
-        }
-
         log.info(
                 "Backfill batch: repo={}, issues={}, pullRequestsProcessed={}, issuesComplete={}, pullRequestsComplete={}",
                 safeRepoName,
@@ -682,7 +637,7 @@ public class GitHubHistoricalBackfillService {
         if (threads.status() != SyncResult.Status.COMPLETED) return threads.status();
         if (!canReadDiscussion(scopeId)) return SyncResult.Status.ABORTED_RATE_LIMIT;
         return issueCommentSyncService
-                .syncRemainingComments(scopeId, pull, null)
+                .syncRemainingComments(scopeId, pull, null, false)
                 .status();
     }
 
@@ -804,7 +759,7 @@ public class GitHubHistoricalBackfillService {
                 // This ensures that if processing succeeds but cursor save fails (or vice versa),
                 // both are rolled back together, preventing duplicate processing on restart.
                 // Pass repositoryId, not the entity, to avoid LazyInitializationException.
-                IssuePageResult pageResult = processIssuesPage(
+                GitHubIssuePages.Stored stored = storeIssuePage(
                         pageGrant,
                         connection,
                         scopeId,
@@ -812,12 +767,12 @@ public class GitHubHistoricalBackfillService {
                         syncTargetId,
                         hasMore ? nextCursor : null,
                         fetchedAt);
-                totalIssuesSynced += pageResult.issueCount();
-                totalCommentsSynced += pageResult.commentCount();
+                totalIssuesSynced += stored.issues();
+                totalCommentsSynced += stored.comments();
                 // Track min/max across pages (sync goes newest to oldest by CREATED_AT DESC)
-                if (pageResult.issueCount() > 0) {
-                    batchMinNumber = Math.min(batchMinNumber, pageResult.minNumber());
-                    batchMaxNumber = Math.max(batchMaxNumber, pageResult.maxNumber());
+                if (stored.issues() > 0) {
+                    batchMinNumber = Math.min(batchMinNumber, stored.lowest());
+                    batchMaxNumber = Math.max(batchMaxNumber, stored.highest());
                 }
 
                 // Report the page. This is the whole point of threading the observer down here: a batch
@@ -912,17 +867,13 @@ public class GitHubHistoricalBackfillService {
             BackfillPageObserver observer) {
         String cursor = startCursor;
         int totalPRsSynced = 0;
-        int totalReviewsSynced = 0;
-        int totalReviewCommentsSynced = 0;
-        int totalCommentsSynced = 0;
+        int totalEntriesSynced = 0;
         int batchMinNumber = Integer.MAX_VALUE;
         int batchMaxNumber = Integer.MIN_VALUE;
         boolean hasMore = true;
         int pageCount = 0;
         int reportedTotalCount = -1;
-        List<PullRequestWithReviewCursor> allPrsNeedingReviewPagination = new ArrayList<>();
-        List<ListToFinish> listsToFinish = new ArrayList<>();
-        DiscussionReads discussionReads = new DiscussionReads();
+        var pass = GitHubPullRequestPages.Pass.ofHistory();
 
         while (hasMore && pageCount < maxPages) {
             pageCount++;
@@ -975,7 +926,6 @@ public class GitHubHistoricalBackfillService {
                     hasMore = false;
                     break;
                 }
-                GitHubPullRequestSyncService.omitUnansweredRollups(connection, response);
                 if (reportedTotalCount < 0) {
                     reportedTotalCount = connection.getTotalCount();
                 }
@@ -1004,28 +954,22 @@ public class GitHubHistoricalBackfillService {
                 // This ensures that if processing succeeds but cursor save fails (or vice versa),
                 // both are rolled back together, preventing duplicate processing on restart.
                 // Pass repositoryId, not the entity, to avoid LazyInitializationException.
-                PullRequestPageResult pageResult = processPullRequestsPage(
+                GitHubPullRequestPages.Stored stored = storePullRequestPage(
                         pageGrant,
-                        connection,
+                        pullRequestPages.complete(scopeId, connection, response),
                         scopeId,
                         repositoryId,
                         syncTargetId,
                         hasMore ? nextCursor : null,
                         fetchedAt,
-                        discussionReads);
-                totalPRsSynced += pageResult.prCount();
-                totalReviewsSynced += pageResult.reviewCount();
-                totalReviewCommentsSynced += pageResult.reviewCommentCount();
-                totalCommentsSynced += pageResult.commentCount();
+                        pass);
+                totalPRsSynced += stored.pullRequests();
+                totalEntriesSynced += stored.entries();
                 // Track min/max across pages (sync goes newest to oldest by CREATED_AT DESC)
-                if (pageResult.prCount() > 0) {
-                    batchMinNumber = Math.min(batchMinNumber, pageResult.minNumber());
-                    batchMaxNumber = Math.max(batchMaxNumber, pageResult.maxNumber());
+                if (stored.pullRequests() > 0) {
+                    batchMinNumber = Math.min(batchMinNumber, stored.lowest());
+                    batchMaxNumber = Math.max(batchMaxNumber, stored.highest());
                 }
-
-                // Collect PRs that need additional review pagination (more than 50 reviews)
-                allPrsNeedingReviewPagination.addAll(pageResult.prsNeedingReviewPagination());
-                listsToFinish.addAll(pageResult.listsToFinish());
 
                 // See backfillIssues: report every page, not once per batch.
                 notifyPage(
@@ -1068,79 +1012,9 @@ public class GitHubHistoricalBackfillService {
         // No completeness check: see the issues batch above — per-batch count vs whole-connection
         // totalCount is meaningless for a resumable bounded backfill.
 
-        // Fetch remaining reviews for PRs with >50 reviews (using cursor for efficient continuation)
-        // This happens OUTSIDE the transaction to avoid long-running transactions during API calls
-        if (!allPrsNeedingReviewPagination.isEmpty()) {
-            log.debug(
-                    "Fetching additional reviews for PRs with pagination: repo={}, prCount={}",
-                    sanitizeForLog(repoNameForLog),
-                    allPrsNeedingReviewPagination.size());
-            int processedPrs = 0;
-            for (PullRequestWithReviewCursor prWithCursor : allPrsNeedingReviewPagination) {
-                if (discussionReads.rateLimited()) break;
-                // Check for interrupt (e.g., during application shutdown)
-                if (Thread.interrupted()) {
-                    log.info(
-                            "Review pagination interrupted (shutdown requested): repo={}, processed={}/{}, preserving"
-                                    + " interrupt status",
-                            sanitizeForLog(repoNameForLog),
-                            processedPrs,
-                            allPrsNeedingReviewPagination.size());
-                    Thread.currentThread().interrupt();
-                    break;
-                }
-                processedPrs++;
-                try {
-                    SyncResult read = reviewSyncService.syncRemainingReviews(
-                            scopeId, prWithCursor.pullRequest(), prWithCursor.reviewCursor());
-                    totalReviewsSynced += read.count();
-                    discussionReads.record(
-                            Objects.requireNonNull(prWithCursor.pullRequest().getId()), read);
-                    if (read.count() > 0) {
-                        log.debug(
-                                "Fetched additional reviews: prNumber={}, additionalReviews={}",
-                                prWithCursor.pullRequest().getNumber(),
-                                read.count());
-                    }
-                } catch (Exception e) {
-                    stopDiscussionIfNeeded(e, grant, discussionReads);
-                    log.warn(
-                            "Failed to fetch additional reviews for PR #{}: {}",
-                            prWithCursor.pullRequest().getNumber(),
-                            e.getClass().getSimpleName());
-                    discussionReads.record(
-                            Objects.requireNonNull(prWithCursor.pullRequest().getId()),
-                            SyncResult.completedWithWarnings(0));
-                }
-            }
-        }
-
-        // The lists past their first page, outside the page's transaction. The scan's cursor has moved on, so a list
-        // that stops here stays recorded as not read whole, and capture says so.
-        for (ListToFinish list : listsToFinish) {
-            if (Thread.currentThread().isInterrupted() || discussionReads.rateLimited()) break;
-            PullRequest pr = pullRequestRepository
-                    .findByIdWithRepository(list.pullRequestId())
-                    .orElse(null);
-            if (pr == null) continue;
-            try {
-                SyncResult read = list.threads()
-                        ? reviewCommentSyncService.syncRemainingThreads(scopeId, pr, list.cursor())
-                        : issueCommentSyncService.syncRemainingComments(scopeId, pr, list.cursor());
-                if (list.threads()) totalReviewCommentsSynced += read.count();
-                else totalCommentsSynced += read.count();
-                discussionReads.record(list.pullRequestId(), read);
-            } catch (Exception e) {
-                stopDiscussionIfNeeded(e, grant, discussionReads);
-                exceptionClassifier.recordFailure(e);
-                log.warn(
-                        "Failed to finish a list of PR #{}: {}",
-                        pr.getNumber(),
-                        e.getClass().getSimpleName());
-                discussionReads.record(list.pullRequestId(), SyncResult.completedWithWarnings(0));
-            }
-        }
-        settle(grant, discussionReads);
+        // The scan's cursor has moved on, so a list that stops here stays recorded as not read whole, and capture
+        // says so.
+        totalEntriesSynced += pullRequestPages.finish(grant, pass);
 
         // Normalize min/max if no items were processed
         if (totalPRsSynced == 0) {
@@ -1150,63 +1024,25 @@ public class GitHubHistoricalBackfillService {
 
         if (totalPRsSynced > 0) {
             log.debug(
-                    "Backfill PRs batch complete: repo={}, prs={}, reviews={}, reviewComments={}, comments={},"
-                            + " numberRange=[#{}..#{}], prsWithReviewPagination={}",
+                    "Backfill PRs batch complete: repo={}, prs={}, entries={}, numberRange=[#{}..#{}]",
                     sanitizeForLog(repoNameForLog),
                     totalPRsSynced,
-                    totalReviewsSynced,
-                    totalReviewCommentsSynced,
-                    totalCommentsSynced,
+                    totalEntriesSynced,
                     batchMinNumber,
-                    batchMaxNumber,
-                    allPrsNeedingReviewPagination.size());
+                    batchMaxNumber);
         }
 
-        return new BackfillBatchResult(
-                totalPRsSynced,
-                totalReviewsSynced + totalReviewCommentsSynced + totalCommentsSynced,
-                hasMore,
-                batchMinNumber,
-                batchMaxNumber);
-    }
-
-    private void stopDiscussionIfNeeded(Exception failure, SourceGrant grant, DiscussionReads reads) {
-        try {
-            rethrowIfStopped(failure);
-        } catch (InstallationNotFoundException | InstallationRefusedException stop) {
-            settle(grant, reads);
-            throw stop;
-        }
-    }
-
-    private void settle(SourceGrant grant, DiscussionReads reads) {
-        sourceWrites.write(grant, () -> {
-            reads.settle(pullRequestRepository);
-            return null;
-        });
+        return new BackfillBatchResult(totalPRsSynced, totalEntriesSynced, hasMore, batchMinNumber, batchMaxNumber);
     }
 
     /**
-     * Processes a page of issues and their embedded comments within a transaction.
-     * <p>
-     * Accepts repositoryId rather than a Repository entity to avoid LazyInitializationException: the
-     * Repository is fetched inside the transaction with its organization eagerly loaded, so it stays
-     * attached to the persistence context when the processor accesses lazy associations.
-     * <p>
-     * Cursor persistence is also done inside this transaction to ensure atomicity.
-     * If data processing succeeds but cursor update fails (or vice versa), both are rolled back.
-     * This prevents duplicate processing on restart.
+     * Stores a page of issues and the cursor after it in one transaction, so that a restart repeats no stored page and
+     * skips none that failed. An issue keeps only the comments of the page: the sync reads the later ones when the
+     * issue changes.
      *
-     * @param grant        the connection that authorized the page
-     * @param connection   the GraphQL connection with issue nodes
-     * @param scopeId      the scope ID for processing context
-     * @param repositoryId the repository ID (NOT the entity, to avoid detached entity issues)
-     * @param syncTargetId the sync target ID for cursor persistence
-     * @param nextCursor   the cursor to persist (null to clear cursor when page is complete)
-     * @param fetchedAt    when the page was asked for
-     * @return result containing counts of issues and comments processed
+     * @param nextCursor null after the last page
      */
-    private IssuePageResult processIssuesPage(
+    private GitHubIssuePages.Stored storeIssuePage(
             SourceGrant grant,
             GHIssueConnection connection,
             Long scopeId,
@@ -1215,198 +1051,27 @@ public class GitHubHistoricalBackfillService {
             @Nullable String nextCursor,
             Instant fetchedAt) {
         return sourceWrites.write(grant, () -> {
-            // Fetch repository INSIDE the transaction with organization eagerly loaded.
-            // This ensures the entity is attached and lazy associations can be accessed.
-            Repository repository = repositoryRepository
-                    .findByIdWithOrganization(repositoryId)
-                    .orElseThrow(() -> new IllegalStateException(
-                            "Repository not found during backfill processing: id=" + repositoryId));
-
-            ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB)
-                    .withObservedAt(fetchedAt);
-            int issueCount = 0;
-            int commentCount = 0;
-            int minNumber = Integer.MAX_VALUE;
-            int maxNumber = Integer.MIN_VALUE;
-
-            for (var node : connection.getNodes()) {
-                IssueWithComments issueData = IssueWithComments.fromIssue(node);
-                if (issueData != null && issueData.issue() != null) {
-                    Issue processed = issueProcessor.process(issueData.issue(), context);
-                    if (processed != null) {
-                        timelines.record(processed, issueData.timeline(), context);
-                        issueCount++;
-                        // Track min/max for progress visibility
-                        int number = processed.getNumber();
-                        minNumber = Math.min(minNumber, number);
-                        maxNumber = Math.max(maxNumber, number);
-
-                        EmbeddedCommentsDTO embeddedComments = issueData.embeddedComments();
-                        for (var commentDto : embeddedComments.comments()) {
-                            if (issueCommentProcessor.process(
-                                            commentDto, processed.getNumber(), context, CommentRead.UNCONFIRMED)
-                                    != null) {
-                                commentCount++;
-                            }
-                        }
-
-                        // Note: Historical backfill fetches first 10 comments per issue.
-                        // If an issue has more than 10 comments (needsPagination() returns true),
-                        // those additional comments will be synced during the regular incremental
-                        // sync which runs more frequently. This is an acceptable tradeoff to keep
-                        // backfill simple and avoid additional API calls during historical sync.
-                    }
-                }
-            }
-
-            // Persist cursor INSIDE the same transaction as data processing.
-            // This ensures atomicity: either both data AND cursor are saved, or neither.
+            var stored = issuePages.store(connection, historyContext(scopeId, repositoryId, fetchedAt));
             syncTargetProvider.updateSyncCursor(syncTargetId, SyncCursorKind.ISSUE, nextCursor);
-
-            // Normalize min/max if no items were processed
-            if (issueCount == 0) {
-                minNumber = 0;
-                maxNumber = 0;
-            }
-
-            return new IssuePageResult(issueCount, commentCount, minNumber, maxNumber);
+            return stored;
         });
     }
 
     /**
-     * Processes a page of pull requests and their embedded reviews/comments within a transaction.
-     * <p>
-     * Accepts repositoryId rather than a Repository entity to avoid LazyInitializationException: the
-     * Repository is fetched inside the transaction with its organization eagerly loaded, so it stays
-     * attached to the persistence context when the processor accesses lazy associations.
-     * <p>
-     * Cursor persistence is also done inside this transaction to ensure atomicity.
-     * If data processing succeeds but cursor update fails (or vice versa), both are rolled back.
-     * This prevents duplicate processing on restart.
-     *
-     * @param grant        the connection that authorized the page
-     * @param connection   the GraphQL connection with PR nodes
-     * @param scopeId      the scope ID for processing context
-     * @param repositoryId the repository ID (NOT the entity, to avoid detached entity issues)
-     * @param syncTargetId the sync target ID for cursor persistence
-     * @param nextCursor   the cursor to persist (null to clear cursor when page is complete)
-     * @param fetchedAt    when the page was asked for
-     * @return result containing counts of PRs, reviews, and review comments processed
+     * Stores a page of pull requests and the cursor after it in one transaction, as {@link #storeIssuePage} does. After
+     * the last page the cursor names the discussions that are still partial.
      */
-    private PullRequestPageResult processPullRequestsPage(
+    private GitHubPullRequestPages.Stored storePullRequestPage(
             SourceGrant grant,
-            GHPullRequestConnection connection,
+            GitHubPullRequestPages.Page page,
             Long scopeId,
             Long repositoryId,
             Long syncTargetId,
             @Nullable String nextCursor,
             Instant fetchedAt,
-            DiscussionReads discussionReads) {
-        // The remaining comments of every embedded thread are read from GitHub before the page's transaction opens,
-        // so that transaction only writes the page and its cursor.
-        List<PullRequestWithReviewThreads> pullRequests = new ArrayList<>();
-        Map<String, SyncResult.Status> threadReads = new HashMap<>();
-        for (var node : connection.getNodes()) {
-            closingIssueClient.completeReferences(scopeId, node);
-            PullRequestWithReviewThreads prData = PullRequestWithReviewThreads.fromPullRequest(node);
-            if (prData == null || prData.pullRequest() == null) {
-                continue;
-            }
-            pullRequests.add(prData);
-            for (var thread : prData.embeddedReviewThreads().threads()) {
-                threadReads.put(thread.nodeId(), reviewCommentSyncService.completeThreadComments(thread, scopeId));
-            }
-        }
+            GitHubPullRequestPages.Pass pass) {
         return sourceWrites.write(grant, () -> {
-            // Fetch repository INSIDE the transaction with organization eagerly loaded.
-            // This ensures the entity is attached and lazy associations can be accessed.
-            Repository repository = repositoryRepository
-                    .findByIdWithOrganization(repositoryId)
-                    .orElseThrow(() -> new IllegalStateException(
-                            "Repository not found during backfill processing: id=" + repositoryId));
-
-            ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB)
-                    .withObservedAt(fetchedAt);
-            int prCount = 0;
-            int reviewCount = 0;
-            int reviewCommentCount = 0;
-            int commentCount = 0;
-            int minNumber = Integer.MAX_VALUE;
-            int maxNumber = Integer.MIN_VALUE;
-            List<PullRequestWithReviewCursor> prsNeedingReviewPagination = new ArrayList<>();
-            List<ListToFinish> listsToFinish = new ArrayList<>();
-
-            for (PullRequestWithReviewThreads prData : pullRequests) {
-                {
-                    PullRequest processed = prProcessor.process(prData.pullRequest(), context);
-                    if (processed != null) {
-                        timelines.record(processed, prData.timeline(), context);
-                        prCount++;
-                        // Track min/max for progress visibility
-                        int number = processed.getNumber();
-                        minNumber = Math.min(minNumber, number);
-                        maxNumber = Math.max(maxNumber, number);
-
-                        // Process embedded conversation comments (first 10 per PR in historical query).
-                        // Same IssueComment entity and processor as issue comments — repository.issues
-                        // excludes PRs, so backfill is the only place a backfilled repo can pick these up.
-                        EmbeddedCommentsDTO embeddedComments = prData.embeddedComments();
-                        for (var commentDto : embeddedComments.comments()) {
-                            if (issueCommentProcessor.process(
-                                            commentDto, processed.getNumber(), context, CommentRead.UNCONFIRMED)
-                                    != null) {
-                                commentCount++;
-                            }
-                        }
-
-                        if (embeddedComments.needsPagination()) {
-                            listsToFinish.add(new ListToFinish(
-                                    processed.getId(), Objects.requireNonNull(embeddedComments.endCursor()), false));
-                        }
-
-                        // Process embedded reviews (first 50 per PR in historical query)
-                        // Pass context to enable activity event creation
-                        EmbeddedReviewsDTO embeddedReviews = prData.embeddedReviews();
-                        for (var reviewDto : embeddedReviews.reviews()) {
-                            if (reviewProcessor.process(reviewDto, processed.getId(), context) != null) {
-                                reviewCount++;
-                            }
-                        }
-
-                        // Track PRs that need additional review pagination (with cursor for efficient continuation)
-                        if (embeddedReviews.needsPagination()) {
-                            prsNeedingReviewPagination.add(new PullRequestWithReviewCursor(
-                                    processed, Objects.requireNonNull(embeddedReviews.endCursor())));
-                        }
-
-                        // Process embedded review threads and their comments
-                        EmbeddedReviewThreadsDTO embeddedThreads = prData.embeddedReviewThreads();
-                        boolean threadsWhole = true;
-                        for (var thread : embeddedThreads.threads()) {
-                            var read = reviewCommentSyncService.processThread(
-                                    thread,
-                                    processed,
-                                    scopeId,
-                                    threadReads.getOrDefault(thread.nodeId(), SyncResult.Status.COMPLETED));
-                            reviewCommentCount += read.comments();
-                            threadsWhole &= read.whole();
-                            if (!read.whole()) discussionReads.stop(processed.getId(), read.read());
-                        }
-                        if (embeddedThreads.needsPagination()) {
-                            listsToFinish.add(new ListToFinish(
-                                    processed.getId(), Objects.requireNonNull(embeddedThreads.endCursor()), true));
-                        }
-                        discussionReads.start(
-                                pullRequestRepository,
-                                processed.getId(),
-                                threadsWhole,
-                                embeddedComments.needsPagination(),
-                                embeddedReviews.needsPagination(),
-                                embeddedThreads.needsPagination());
-                    }
-                }
-            }
-
+            var stored = pullRequestPages.store(grant, page, historyContext(scopeId, repositoryId, fetchedAt), pass);
             // The token can be refused before the follow-up reads return. Resume at the discussion
             // phase even if the caller never gets to save its batch result.
             int pending = nextCursor == null ? nextDiscussion(repositoryId) : 0;
@@ -1416,23 +1081,18 @@ public class GitHubHistoricalBackfillService {
             }
             syncTargetProvider.updateSyncCursor(
                     syncTargetId, SyncCursorKind.PULL_REQUEST, pending > 0 ? DISCUSSIONS : nextCursor);
-
-            // Normalize min/max if no items were processed
-            if (prCount == 0) {
-                minNumber = 0;
-                maxNumber = 0;
-            }
-
-            return new PullRequestPageResult(
-                    prCount,
-                    reviewCount,
-                    reviewCommentCount,
-                    commentCount,
-                    prsNeedingReviewPagination,
-                    listsToFinish,
-                    minNumber,
-                    maxNumber);
+            return stored;
         });
+    }
+
+    private ProcessingContext historyContext(Long scopeId, Long repositoryId, Instant fetchedAt) {
+        // Read in the page's transaction, with its organization, so that the processors can follow both.
+        Repository repository = repositoryRepository
+                .findByIdWithOrganization(repositoryId)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Repository not found during backfill processing: id=" + repositoryId));
+        return ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB)
+                .withObservedAt(fetchedAt);
     }
 
     /**
@@ -1446,7 +1106,7 @@ public class GitHubHistoricalBackfillService {
         return syncTargetProvider.findSyncTargetById(syncTargetId).map(BackfillProgress::fromSyncTarget);
     }
 
-    /** Repairs ledger gaps and reopens provider-confirmed gaps through the existing admin backfill action. */
+    /** Reopens provider-confirmed gaps through the existing admin backfill action. */
     public void repairCompletedRepositories(long workspaceId, SyncExecutionHandle handle) {
         for (SyncTarget target : syncTargetProvider.getSyncTargetsForScope(workspaceId, IntegrationKind.GITHUB)) {
             if (handle.isCancellationRequested()) return;
@@ -1554,44 +1214,6 @@ public class GitHubHistoricalBackfillService {
             int itemsSynced, int nestedItemsSynced, boolean hasMore, int minNumber, int maxNumber) {}
 
     /**
-     * Result of processing a page of issues with embedded comments.
-     *
-     * @param issueCount   number of issues processed
-     * @param commentCount number of comments processed
-     * @param minNumber    lowest issue number in this page
-     * @param maxNumber    highest issue number in this page
-     */
-    private record IssuePageResult(int issueCount, int commentCount, int minNumber, int maxNumber) {}
-
-    /**
-     * Container for PRs that need additional review pagination.
-     */
-    private record PullRequestWithReviewCursor(PullRequest pullRequest, String reviewCursor) {}
-
-    /**
-     * Result of processing a page of pull requests with embedded reviews and comments.
-     *
-     * @param prCount                      number of PRs processed
-     * @param reviewCount                  number of reviews processed
-     * @param reviewCommentCount           number of review comments processed
-     * @param prsNeedingReviewPagination   PRs that have more reviews to fetch
-     * @param minNumber                    lowest PR number in this page
-     * @param maxNumber                    highest PR number in this page
-     */
-    private record PullRequestPageResult(
-            int prCount,
-            int reviewCount,
-            int reviewCommentCount,
-            int commentCount,
-            List<PullRequestWithReviewCursor> prsNeedingReviewPagination,
-            List<ListToFinish> listsToFinish,
-            int minNumber,
-            int maxNumber) {}
-
-    /** A work item's threads or conversation comments past their embedded first page. */
-    private record ListToFinish(long pullRequestId, String cursor, boolean threads) {}
-
-    /**
      * Represents the backfill progress for a repository.
      *
      * @param itemsRemaining issues + pull requests still to backfill (0 if not initialized)
@@ -1647,7 +1269,7 @@ public class GitHubHistoricalBackfillService {
          * Static so callers with the raw fields in hand but no {@link SyncTarget}/{@link
          * BackfillProgress} instance can share the same math — e.g. {@code
          * GitHubConnectionSyncStateProvider} computing a per-resource percent straight from a {@code
-         * RepositoryToMonitor} entity's mirrored fields, without an extra {@link #getProgress} lookup.
+         * ConnectedRepository} entity's mirrored fields, without an extra {@link #getProgress} lookup.
          */
         @Nullable
         public static Integer percentComplete(boolean initialized, int itemsRemaining, int itemsTotal) {

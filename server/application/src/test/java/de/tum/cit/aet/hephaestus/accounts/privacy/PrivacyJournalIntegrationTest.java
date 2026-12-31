@@ -520,7 +520,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         Map<String, Long> before = new TreeMap<>();
         for (var sequence : JournalIdSequence.values()) {
             before.put(
-                    sequence.table(),
+                    sequence.mark(),
                     Objects.requireNonNull(
                             jdbc.queryForObject("SELECT last_value FROM " + sequence.sequence(), Long.class)));
         }

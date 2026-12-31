@@ -28,7 +28,7 @@ import org.springframework.stereotype.Service;
  * Reads one merge request's merge readiness from GitLab: its head, merge status, head pipeline, reviewers and
  * approvers. A webhook stores what it carries and none of these, so the message handler reads them after the event,
  * outside its transaction, and the readiness bean applies them only while they still describe the stored head
- * ({@link GitLabMergeRequestReadiness#applyReadiness}). The ledger also reads the paired diff refs for a pending
+ * ({@link GitLabMergeRequestReadiness#applyReadiness}). The paired diff refs are also read for a pending
  * occasion.
  */
 @Service

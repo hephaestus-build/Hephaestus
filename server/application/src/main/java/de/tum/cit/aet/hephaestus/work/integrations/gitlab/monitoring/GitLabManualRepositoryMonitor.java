@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ManualMonitorGrants;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
@@ -10,7 +11,6 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryExcludedFromWorksp
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryProviderNotConnectedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositorySelectionChangedException;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.util.Objects;
@@ -30,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class GitLabManualRepositoryMonitor {
     private final ManualMonitorGrants grants;
     private final WorkspaceScopeFilter scope;
-    private final WorkspaceRepositoryMonitors monitors;
+    private final ConnectedProjectRepository connected;
     private final ActiveGitLabStops stops;
     private final GitLabRepositorySelectionService selection;
     private final TransactionTemplate transactionTemplate;
@@ -42,7 +42,7 @@ public class GitLabManualRepositoryMonitor {
         var stoppedBefore = stops.find(workspaceId, source.connectionId());
         boolean selected =
                 selection.storedSelection(workspaceId, source.connectionId()) == RepositorySelection.SELECTED;
-        if (monitors.monitorsPath(workspaceId, source.connectionId(), nameWithOwner)) {
+        if (connectsPath(workspaceId, source, nameWithOwner)) {
             throw new RepositoryAlreadyMonitoredException(nameWithOwner);
         }
         // Resolve an explicit Add against GitLab before taking the write lock. The id always comes from GitLab: a path
@@ -74,13 +74,20 @@ public class GitLabManualRepositoryMonitor {
             if (!stops.include(workspaceId, source.connectionId(), nativeId)) {
                 throw new RepositoryProviderNotConnectedException(workspace.slug());
             }
-            if (monitors.monitorsPath(workspaceId, source.connectionId(), nameWithOwner)
-                    || !monitors.monitorsOf(workspaceId, source.connectionId(), nativeId)
-                            .isEmpty()) {
+            if (connectsPath(workspaceId, source, nameWithOwner)
+                    || connected.existsByWorkspaceIdAndConnectionIdAndNativeId(
+                            workspaceId, source.connectionId(), nativeId)) {
                 throw new RepositoryAlreadyMonitoredException(nameWithOwner);
             }
             return grants.grant(workspaceId, source.connectionId(), nameWithOwner, nativeId);
         });
         return Objects.requireNonNull(monitor);
+    }
+
+    private boolean connectsPath(long workspaceId, ActiveConnection source, String path) {
+        return connected
+                .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
+                        workspaceId, source.connectionId(), path)
+                .isPresent();
     }
 }

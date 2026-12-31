@@ -13,34 +13,21 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -58,8 +45,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
@@ -96,27 +83,6 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private JdbcTemplate jdbc;
 
     @Autowired
-    private RepositoryRepository repositoryRepository;
-
-    @Autowired
-    private RepositoryToMonitorRepository monitorRepository;
-
-    @Autowired
-    private PullRequestRepository pullRequestRepository;
-
-    @Autowired
-    private PullRequestReviewRepository reviewRepository;
-
-    @Autowired
-    private IssueRepository issueRepository;
-
-    @Autowired
-    private IssueCommentRepository commentRepository;
-
-    @Autowired
-    private CommitRepository commitRepository;
-
-    @Autowired
     private ConnectionRepository connectionRepository;
 
     private final AtomicLong nativeIds = new AtomicLong(140_000);
@@ -124,8 +90,8 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     private IdentityProvider instance;
     private Workspace workspace;
-    private Repository course;
-    private Repository unmonitored;
+    private Place course;
+    private Place unmonitored;
     private User student;
     private User tutor;
 
@@ -149,23 +115,16 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     void shouldGiveThePullRequestsReviewersCommitsAndFileTotalsAndSayWhenFilesWereNotCaptured() {
-        PullRequest pr = pullRequest(course, 3, student);
+        Work pr = pullRequest(course, 3, student);
         User mentor = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "mentor", instance));
-        Map<User, RequestedReviewer.@Nullable ReviewState> reviewers = new HashMap<>();
-        reviewers.put(tutor, RequestedReviewer.ReviewState.UNREVIEWED);
-        reviewers.put(mentor, RequestedReviewer.ReviewState.APPROVED);
-        pr.replaceRequestedReviewers(reviewers, yesterday);
-        pr.setCommits(2);
-        pr = pullRequestRepository.save(pr);
-        Commit first = commit(course, student, "Add the parser", yesterday.minusSeconds(60), pr);
-        first.setGitDetailsCapturedAt(yesterday);
-        first.getFileChanges().add(fileChange(first, "src/Parser.java", 40, 2));
-        first.getFileChanges().add(fileChange(first, "README.md", 3, 0));
-        commitRepository.save(first);
+        reviewer(pr, tutor, "UNREVIEWED");
+        reviewer(pr, mentor, "APPROVED");
+        change(pr, Map.of("commits", 2));
+        long first = commit(course, student, "Add the parser", yesterday.minusSeconds(60), pr);
+        capture(first, Map.of("src/Parser.java", List.of(40, 2), "README.md", List.of(3, 0)));
         commit(course, student, "Fix the parser test", yesterday, pr);
-        PullRequest bare = pullRequest(course, 4, student);
-        bare.setCommits(1);
-        bare = pullRequestRepository.save(bare);
+        Work bare = pullRequest(course, 4, student);
+        change(bare, Map.of("commits", 1));
         commit(course, student, "Start the feature", yesterday, bare);
 
         JsonNode change = inspect(pr);
@@ -183,7 +142,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                         .map(c -> c.path("headline").asString()))
                 .containsExactly("Add the parser", "Fix the parser test");
         assertThat(change.path("commits").get(0).path("url").asString())
-                .isEqualTo(first.getHtmlUrl())
+                .isEqualTo(jdbc.queryForObject("SELECT html_url FROM git_commit WHERE id = ?", String.class, first))
                 .startsWith(INSTANCE + "/context/course/-/commit/");
         assertThat(change.path("files")
                         .valueStream()
@@ -200,17 +159,12 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     void shouldGiveNoCountAndNoWholeFileListWhileTheCountsOfAPullRequestAreUnknown() {
-        PullRequest pr = pullRequest(course, 5, student);
-        Commit commit = commit(course, student, "Add the parser", yesterday, pr);
-        commit.setGitDetailsCapturedAt(yesterday);
-        commit.getFileChanges().add(fileChange(commit, "src/Parser.java", 40, 2));
-        commitRepository.save(commit);
+        Work pr = pullRequest(course, 5, student);
+        long commit = commit(course, student, "Add the parser", yesterday, pr);
+        capture(commit, Map.of("src/Parser.java", List.of(40, 2)));
 
         JsonNode unknown = inspect(pr);
-        pr.setReadWholeAt(yesterday);
-        pr.setCommits(1);
-        pr.setChangedFiles(1);
-        pullRequestRepository.save(pr);
+        change(pr, Map.of("commits", 1, "changed_files", 1));
         JsonNode known = inspect(pr);
 
         assertThat(unknown.path("files")).hasSize(1);
@@ -224,13 +178,14 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     void shouldSayWhetherClosedWorkIsMergedOnlyWhenThatIsStored() {
-        PullRequest commentedOnly = pullRequest(course, 6, student);
-        commentedOnly.setState(PullRequest.State.CLOSED);
-        commentedOnly = pullRequestRepository.save(commentedOnly);
-        PullRequest merged = pullRequest(course, 7, student);
-        merged.setState(PullRequest.State.CLOSED);
-        merged.setMergedAt(yesterday);
-        merged = pullRequestRepository.save(merged);
+        // A row without a head was only named by another item.
+        Work commentedOnly = pullRequest(course, 6, student);
+        var named = new HashMap<String, @Nullable Object>();
+        named.put("state", "closed");
+        named.put("head_sha", null);
+        change(commentedOnly, named);
+        Work merged = pullRequest(course, 7, student);
+        change(merged, Map.of("state", "merged", "merged_at", Timestamp.from(yesterday)));
 
         assertThat(inspect(commentedOnly).has("isMerged")).isFalse();
         assertThat(inspect(merged).path("isMerged").asBoolean()).isTrue();
@@ -238,18 +193,17 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     void shouldGiveAnAssignedIssueWithItsDiscussionAndNoIssueTheDeveloperDoesNotOwnOrCannotSee() {
-        Issue assigned = issue(course, 11, tutor, "Write the setup guide.");
-        assigned.addAssignee(student);
-        assigned = issueRepository.save(assigned);
+        Work assigned = issue(course, 11, tutor, "Write the setup guide.");
+        assign(assigned, student);
         comment(assigned, tutor, "Start with the install steps.");
-        Issue others = issue(course, 12, tutor, "Someone else's task.");
-        Issue inUnmonitoredRepository = issue(unmonitored, 13, student, "Unmonitored work.");
+        Work others = issue(course, 12, tutor, "Someone else's task.");
+        Work inUnmonitoredRepository = issue(unmonitored, 13, student, "Unmonitored work.");
 
         JsonNode found = issueDetail
                 .read(
                         workspace.getId(),
                         accountId(student),
-                        IssueDetailSource.resourceOf(assigned.getId()),
+                        IssueDetailSource.resourceOf(assigned.id()),
                         ConversationContextRequest.Sources.NONE)
                 .orElseThrow();
 
@@ -261,31 +215,28 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(issue.path("commentsTotal").isNull()).isTrue();
         assertThat(issue.path("commentsStatus").asString()).isEqualTo("PARTIAL");
         assertThat(issue.path("comments").get(0).path("body").asString()).isEqualTo("Start with the install steps.");
-        assertThat(issue.path("comments").get(0).path("url").asString()).startsWith(assigned.getHtmlUrl() + "#note_");
-        for (Issue unreadable : List.of(others, inUnmonitoredRepository)) {
+        assertThat(issue.path("comments").get(0).path("url").asString()).startsWith(assigned.url() + "#message-");
+        for (Work unreadable : List.of(others, inUnmonitoredRepository)) {
             assertThat(issueDetail
-                            .inspect(workspace.getId(), accountId(student), unreadable.getId())
+                            .inspect(workspace.getId(), accountId(student), unreadable.id())
                             .path("status")
                             .asString())
-                    .as("issue #%d", unreadable.getNumber())
+                    .as("issue #%d", unreadable.number())
                     .isEqualTo("NOT_FOUND");
         }
     }
 
     @ParameterizedTest
     @NullSource
-    @EnumSource(
-            value = UnstoredNotes.class,
-            names = {"INTERNAL", "REFUSED"})
-    void shouldKeepLinkedIssueCommentsPartialWithoutProofOfStorage(@Nullable UnstoredNotes notes) {
+    @ValueSource(strings = {"INTERNAL", "REFUSED"})
+    void shouldKeepLinkedIssueCommentsPartialWithoutProofOfStorage(@Nullable String unstored) {
         var work = issue(course, 14, student, "Work");
-        work.setCommentsCount(0);
-        issueRepository.saveAndFlush(work);
-        if (notes != null)
-            assertThat(issueRepository.recordIssueDiscussion(workspace.getId(), work.getId(), 0, 0, notes, null))
-                    .isOne();
+        var discussion = new HashMap<String, @Nullable Object>();
+        discussion.put("user_notes_count", 0);
+        discussion.put("discussions_unstored_notes", unstored);
+        change(work, discussion);
         var detail = issueDetail
-                .inspect(workspace.getId(), accountId(student), work.getId())
+                .inspect(workspace.getId(), accountId(student), work.id())
                 .path("issue");
         assertThat(detail.path("commentsStatus").asString()).isEqualTo("PARTIAL");
     }
@@ -293,21 +244,16 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldDistinguishKnownEmptyIssueCommentsFromAStoredCountGap() {
         var work = issue(course, 14, student, "Work");
-        work.setCommentsCount(0);
-        issueRepository.saveAndFlush(work);
-        assertThat(issueRepository.recordIssueDiscussion(
-                        workspace.getId(), work.getId(), 0, 0, UnstoredNotes.NONE, null))
-                .isOne();
+        change(work, Map.of("user_notes_count", 0, "discussions_unstored_notes", "NONE"));
         var empty = issueDetail
-                .inspect(workspace.getId(), accountId(student), work.getId())
+                .inspect(workspace.getId(), accountId(student), work.id())
                 .path("issue");
         assertThat(empty.path("commentsStatus").asString()).isEqualTo("COMPLETE");
         assertThat(empty.path("commentsTotal").asInt()).isZero();
 
-        work.setCommentsCount(1);
-        issueRepository.saveAndFlush(work);
+        change(work, Map.of("user_notes_count", 1));
         var gap = issueDetail
-                .inspect(workspace.getId(), accountId(student), work.getId())
+                .inspect(workspace.getId(), accountId(student), work.id())
                 .path("issue");
         assertThat(gap.path("commentsStatus").asString()).isEqualTo("PARTIAL");
         assertThat(gap.path("commentsTotal").asInt()).isEqualTo(1);
@@ -317,17 +263,14 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     @CsvSource({"2, true", "3, false"})
     void shouldCountClosedSubIssuesOnlyWhenEveryChildOfTheIssueIsStored(int total, boolean known) {
         var parent = issue(course, 14, student, "Work");
-        parent.setSubIssuesTotal(total);
-        issueRepository.saveAndFlush(parent);
+        change(parent, Map.of("child_items_total", total));
         for (int number : List.of(15, 16)) {
             var child = issue(course, number, student, "Part");
-            child.setParentIssue(parent);
-            if (number == 15) child.setState(Issue.State.CLOSED);
-            issueRepository.saveAndFlush(child);
+            change(child, Map.of("parent_issue_id", parent.id(), "state", number == 15 ? "closed" : "opened"));
         }
 
         var subIssues = issueDetail
-                .inspect(workspace.getId(), accountId(student), parent.getId())
+                .inspect(workspace.getId(), accountId(student), parent.id())
                 .path("issue")
                 .path("subIssues");
 
@@ -338,36 +281,34 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     void shouldNameNoRelatedWorkOrClosingPullRequestOutsideTheScopeTheIssueWasReadIn() {
-        Issue assigned = issue(course, 61, tutor, "Ship the guide.");
-        Issue unmonitoredParent = issue(unmonitored, 62, tutor, "UNMONITORED-PARENT");
-        assigned.setParentIssue(unmonitoredParent);
-        assigned.addAssignee(student);
-        Issue unmonitoredBlocker = issue(unmonitored, 63, tutor, "UNMONITORED-BLOCKER");
-        assigned.getBlockedBy().add(unmonitoredBlocker);
-        assigned = issueRepository.save(assigned);
+        Work assigned = issue(course, 61, tutor, "Ship the guide.");
+        Work unmonitoredParent = issue(unmonitored, 62, tutor, "UNMONITORED-PARENT");
+        change(assigned, Map.of("parent_issue_id", unmonitoredParent.id()));
+        assign(assigned, student);
+        Work unmonitoredBlocker = issue(unmonitored, 63, tutor, "UNMONITORED-BLOCKER");
+        block(assigned, unmonitoredBlocker);
         // Monitored only by another workspace on the same instance.
         Workspace other = createWorkspace("other-context", "Other", "other-context", AccountType.ORG, tutor);
         WorkspaceTestFixtures.connectGitLab(connectionRepository, other, INSTANCE);
-        Repository foreign = repository(instance, "context/foreign");
+        Place foreign = repository(instance, "context/foreign");
         monitor(other, foreign);
         listed(foreign, student);
-        Issue foreignSub = issue(foreign, 64, tutor, "FOREIGN-SUB");
-        foreignSub.setParentIssue(assigned);
-        issueRepository.save(foreignSub);
-        Issue visibleSub = issue(course, 65, tutor, "Visible sub-issue.");
-        visibleSub.setParentIssue(assigned);
-        issueRepository.save(visibleSub);
-        Issue visibleBlocked = issue(course, 66, tutor, "Visible blocked issue.");
-        visibleBlocked.getBlockedBy().add(assigned);
-        issueRepository.save(visibleBlocked);
-        for (Repository repository : List.of(unmonitored, foreign, course)) {
-            PullRequest closing = pullRequest(repository, 70 + (int) (repository.getId() % 20), tutor);
-            closing.getClosingIssues().add(assigned);
-            pullRequestRepository.save(closing);
+        Work foreignSub = issue(foreign, 64, tutor, "FOREIGN-SUB");
+        change(foreignSub, Map.of("parent_issue_id", assigned.id()));
+        Work visibleSub = issue(course, 65, tutor, "Visible sub-issue.");
+        change(visibleSub, Map.of("parent_issue_id", assigned.id()));
+        Work visibleBlocked = issue(course, 66, tutor, "Visible blocked issue.");
+        block(visibleBlocked, assigned);
+        for (Place repository : List.of(unmonitored, foreign, course)) {
+            Work closing = pullRequest(repository, 70 + (int) (repository.id() % 20), tutor);
+            jdbc.update(
+                    "INSERT INTO gitlab.merge_request_closing_issue (merge_request_id, issue_id) VALUES (?, ?)",
+                    closing.id(),
+                    assigned.id());
         }
 
         JsonNode issue = issueDetail
-                .inspect(workspace.getId(), accountId(student), assigned.getId())
+                .inspect(workspace.getId(), accountId(student), assigned.id())
                 .path("issue");
 
         assertThat(issue.has("parentIssue")).isFalse();
@@ -405,20 +346,16 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         User former = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "former", previous));
         User colleague =
                 userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "colleague", previous));
-        Repository samePath = repository(previous, "context/course");
+        Place samePath = repository(previous, "context/course");
         listed(samePath, former);
-        PullRequest own = pullRequest(samePath, 81, former);
+        Work own = pullRequest(samePath, 81, former);
         review(own, colleague, "PREVIOUS-INSTANCE-REVIEW-RECEIVED");
         review(pullRequest(samePath, 82, colleague), former, "PREVIOUS-INSTANCE-REVIEW");
         issue(samePath, 83, former, "PREVIOUS-INSTANCE-ISSUE");
-        Issue assigned = issue(samePath, 84, colleague, "PREVIOUS-INSTANCE-ASSIGNED");
-        assigned.addAssignee(former);
-        issueRepository.save(assigned);
-        PullRequest asking = pullRequest(samePath, 85, colleague);
-        Map<User, RequestedReviewer.@Nullable ReviewState> reviewers = new HashMap<>();
-        reviewers.put(former, RequestedReviewer.ReviewState.UNREVIEWED);
-        asking.replaceRequestedReviewers(reviewers, yesterday);
-        pullRequestRepository.save(asking);
+        Work assigned = issue(samePath, 84, colleague, "PREVIOUS-INSTANCE-ASSIGNED");
+        assign(assigned, former);
+        Work asking = pullRequest(samePath, 85, colleague);
+        reviewer(asking, former, "UNREVIEWED");
         commit(samePath, former, "PREVIOUS-INSTANCE-COMMIT", yesterday, null);
         long account = accountId(student);
         Identity previousIdentity = new Identity();
@@ -452,10 +389,10 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     void shouldDateTheDevelopersOwnReviewsCommentsAndCommitsAndLeaveOutUnmonitoredRepositories() {
-        PullRequest theirs = pullRequest(course, 21, tutor);
+        Work theirs = pullRequest(course, 21, tutor);
         review(theirs, student, "Please add a test for the empty input.");
         review(theirs, tutor, "Not the developer's review.");
-        PullRequest unmonitoredWork = pullRequest(unmonitored, 22, tutor);
+        Work unmonitoredWork = pullRequest(unmonitored, 22, tutor);
         review(unmonitoredWork, student, "Unmonitored review.");
         comment(issue(course, 23, tutor, "A question."), student, "I can take this one.");
         commit(course, student, "Add the empty-input test", yesterday, null);
@@ -468,8 +405,11 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(given.path("pullRequest").path("number").asInt()).isEqualTo(21);
         assertThat(given.path("pullRequest").path("author").asString()).isEqualTo("coach");
         assertThat(given.path("submittedAt").asString()).isEqualTo(yesterday.toString());
-        assertThat(given.path("words").asString()).isEqualTo("Please add a test for the empty input.");
         assertThat(given.path("url").asString()).isEqualTo(INSTANCE + "/context/course/-/merge_requests/21#review");
+        assertThat(payload.path("inlineComments")
+                        .valueStream()
+                        .map(c -> c.path("words").asString()))
+                .containsExactly("Please add a test for the empty input.");
         assertThat(payload.path("comments")
                         .valueStream()
                         .map(c -> c.path("words").asString()))
@@ -500,14 +440,14 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldLeaveAPullRequestInAnUnmonitoredRepositoryOutOfTheListAndItsDetail() {
         pullRequest(course, 41, student);
-        PullRequest inUnmonitoredRepository = pullRequest(unmonitored, 42, student);
+        Work inUnmonitoredRepository = pullRequest(unmonitored, 42, student);
 
         JsonNode payload = read(mergeReadiness, MergeReadinessContentSource.OUTPUT_KEY);
         JsonNode detail = mergeReadiness
                 .read(
                         workspace.getId(),
                         accountId(student),
-                        MergeReadinessContentSource.resourceOf(inUnmonitoredRepository.getId()),
+                        MergeReadinessContentSource.resourceOf(inUnmonitoredRepository.id()),
                         ConversationContextRequest.Sources.NONE)
                 .orElseThrow();
 
@@ -526,12 +466,11 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
      */
     @Test
     void shouldReportTheRepositoryOfEveryItemThatAnIssueDocumentNames() {
-        Repository planning = monitored("context/planning");
-        Issue parent = issue(planning, 61, tutor, "Plan the course.");
-        Issue authored = issue(course, 62, student, "Write the parser.");
-        authored.setParentIssue(parent);
-        authored = issueRepository.save(authored);
-        Issue unreadable = issue(course, 63, tutor, "Someone else's task.");
+        Place planning = monitored("context/planning");
+        Work parent = issue(planning, 61, tutor, "Plan the course.");
+        Work authored = issue(course, 62, student, "Write the parser.");
+        change(authored, Map.of("parent_issue_id", parent.id()));
+        Work unreadable = issue(course, 63, tutor, "Someone else's task.");
         Set<Long> heard = new TreeSet<>();
         Set<Long> items = new TreeSet<>();
         var sources = new ConversationContextRequest.Sources() {
@@ -547,18 +486,17 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         };
 
         JsonNode found = issueDetail
-                .read(workspace.getId(), accountId(student), IssueDetailSource.resourceOf(authored.getId()), sources)
+                .read(workspace.getId(), accountId(student), IssueDetailSource.resourceOf(authored.id()), sources)
                 .orElseThrow();
 
         assertThat(found.path("issue").path("parentIssue").path("number").asInt())
                 .isEqualTo(61);
-        assertThat(heard).containsExactlyInAnyOrder(course.getId(), planning.getId());
-        assertThat(items).containsExactlyInAnyOrder(authored.getId(), parent.getId());
+        assertThat(heard).containsExactlyInAnyOrder(course.id(), planning.id());
+        assertThat(items).containsExactlyInAnyOrder(authored.id(), parent.id());
 
         heard.clear();
         items.clear();
-        issueDetail.read(
-                workspace.getId(), accountId(student), IssueDetailSource.resourceOf(unreadable.getId()), sources);
+        issueDetail.read(workspace.getId(), accountId(student), IssueDetailSource.resourceOf(unreadable.id()), sources);
         assertThat(heard).isEmpty();
         assertThat(items).isEmpty();
     }
@@ -566,7 +504,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     /** #5277: a pull request's merge readiness document reports the pull request's repository. */
     @Test
     void shouldReportThePullRequestsRepositoryForItsMergeReadiness() {
-        PullRequest authored = pullRequest(course, 64, student);
+        Work authored = pullRequest(course, 64, student);
         Set<Long> heard = new TreeSet<>();
         Set<Long> items = new TreeSet<>();
         var sources = new ConversationContextRequest.Sources() {
@@ -584,22 +522,22 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(mergeReadiness.read(
                         workspace.getId(),
                         accountId(student),
-                        MergeReadinessContentSource.resourceOf(authored.getId()),
+                        MergeReadinessContentSource.resourceOf(authored.id()),
                         sources))
                 .isPresent();
 
-        assertThat(heard).containsExactly(course.getId());
-        assertThat(items).containsExactly(authored.getId());
+        assertThat(heard).containsExactly(course.id());
+        assertThat(items).containsExactly(authored.id());
     }
 
     @Test
     void shouldAnswerOnlyItsOwnItemPaths() {
-        Issue authored = issue(course, 51, student, "My own task.");
+        Work authored = issue(course, 51, student, "My own task.");
 
         assertThat(issueDetail.read(
                         workspace.getId(),
                         accountId(student),
-                        ConversationContextPaths.issue(authored.getId()),
+                        ConversationContextPaths.issue(authored.id()),
                         ConversationContextRequest.Sources.NONE))
                 .get()
                 .extracting(found ->
@@ -608,13 +546,13 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(issueDetail.read(
                         workspace.getId(),
                         accountId(student),
-                        ConversationContextPaths.mergeReadiness(authored.getId()),
+                        ConversationContextPaths.mergeReadiness(authored.id()),
                         ConversationContextRequest.Sources.NONE))
                 .isEmpty();
         assertThat(mergeReadiness.read(
                         workspace.getId(),
                         accountId(student),
-                        ConversationContextPaths.issue(authored.getId()),
+                        ConversationContextPaths.issue(authored.id()),
                         ConversationContextRequest.Sources.NONE))
                 .isEmpty();
         assertThat(issueDetail.supports(new ConversationContextRequest(
@@ -658,9 +596,9 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         });
     }
 
-    private JsonNode inspect(PullRequest pr) {
+    private JsonNode inspect(Work pr) {
         return mergeReadiness
-                .inspect(workspace.getId(), accountId(student), pr.getId())
+                .inspect(workspace.getId(), accountId(student), pr.id())
                 .path("pullRequests")
                 .get(0);
     }
@@ -679,127 +617,133 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         return objectMapper.readTree(Objects.requireNonNull(files.get(key)));
     }
 
-    private Repository monitored(String path) {
-        Repository repository = repository(instance, path);
+    private Place monitored(String path) {
+        Place repository = repository(instance, path);
         monitor(workspace, repository);
         listed(repository, student);
         return repository;
     }
 
     /** The repository's last complete listing names {@code reader}, so only the other scope rules decide here. */
-    private void listed(Repository repository, User reader) {
-        WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, repository.getId());
+    private void listed(Place repository, User reader) {
+        WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, repository.id());
         WorkspaceTestFixtures.completeListing(
-                jdbc,
-                repository.getId(),
-                Duration.ZERO,
-                Map.of(reader.getId(), RepositoryCollaborator.Permission.WRITE));
+                jdbc, repository.id(), Duration.ZERO, Map.of(reader.getId(), RepositoryCollaborator.Permission.WRITE));
     }
 
-    private void monitor(Workspace target, Repository repository) {
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setWorkspaceId(target.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(target.getId()));
-        monitor.setNameWithOwner(repository.getNameWithOwner());
-        monitor.setNativeId(repository.getNativeId());
-        monitorRepository.save(monitor);
+    private void monitor(Workspace target, Place project) {
+        StoredWorkFixtures.connect(jdbc, target.getId(), WorkspaceTestFixtures.sourceId(target.getId()), project);
     }
 
-    private Repository repository(IdentityProvider provider, String path) {
-        Repository repository = new Repository();
-        repository.setNativeId(nativeIds.incrementAndGet());
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        repository.setName(path.substring(path.indexOf('/') + 1));
-        repository.setNameWithOwner(path);
-        repository.setHtmlUrl(provider.getServerUrl() + "/" + path);
-        repository.setVisibility(Repository.Visibility.PRIVATE);
-        repository.setDefaultBranch("main");
-        repository.setCreatedAt(yesterday);
-        repository.setUpdatedAt(yesterday);
-        return repositoryRepository.save(repository);
+    private Place repository(IdentityProvider provider, String path) {
+        return StoredWorkFixtures.place(jdbc, provider, path, nativeIds.incrementAndGet(), "PRIVATE");
     }
 
-    private PullRequest pullRequest(Repository repository, int number, User author) {
-        PullRequest pr = new PullRequest();
-        pr.setNativeId(nativeIds.incrementAndGet());
-        pr.setProviderId(repository.getProviderId());
-        pr.setRepository(repository);
-        pr.setNumber(number);
-        pr.setTitle("MR !" + number);
-        pr.setState(PullRequest.State.OPEN);
-        pr.setHtmlUrl(repository.getHtmlUrl() + "/-/merge_requests/" + number);
-        pr.setAuthor(author);
-        pr.setHeadRefName("feature-" + number);
-        pr.setBaseRefName("main");
-        pr.setCreatedAt(yesterday);
-        pr.setUpdatedAt(yesterday);
-        return pullRequestRepository.save(pr);
-    }
-
-    private Issue issue(Repository repository, int number, User author, String body) {
-        Issue issue = new Issue();
-        issue.setNativeId(nativeIds.incrementAndGet());
-        issue.setProviderId(repository.getProviderId());
-        issue.setRepository(repository);
-        issue.setNumber(number);
-        issue.setTitle("Issue " + number);
-        issue.setBody(body);
-        issue.setState(Issue.State.OPEN);
-        issue.setHtmlUrl(repository.getHtmlUrl() + "/-/issues/" + number);
-        issue.setAuthor(author);
-        issue.setCreatedAt(yesterday);
-        issue.setUpdatedAt(yesterday);
-        return issueRepository.save(issue);
-    }
-
-    private void comment(Issue issue, User author, String body) {
-        IssueComment comment = new IssueComment();
-        comment.setNativeId(nativeIds.incrementAndGet());
-        comment.setProviderId(issue.getProviderId());
-        comment.setIssue(issue);
-        comment.setAuthor(author);
-        comment.setBody(body);
-        comment.setHtmlUrl(issue.getHtmlUrl() + "#note_" + comment.getNativeId());
-        comment.setCreatedAt(yesterday);
-        commentRepository.save(comment);
-    }
-
-    private void review(PullRequest pr, User reviewer, String body) {
-        PullRequestReview review = new PullRequestReview();
-        review.setNativeId(nativeIds.incrementAndGet());
-        review.setProviderId(pr.getProviderId());
-        review.setPullRequest(pr);
-        review.setAuthor(reviewer);
-        review.setState(PullRequestReview.State.COMMENTED);
-        review.setBody(body);
-        review.setHtmlUrl(pr.getHtmlUrl() + "#review");
-        review.setSubmittedAt(yesterday);
-        reviewRepository.save(review);
-    }
-
-    private Commit commit(Repository repository, User author, String message, Instant at, @Nullable PullRequest of) {
-        Commit commit = new Commit();
-        commit.setSha(String.format(Locale.ROOT, "%040x", nativeIds.incrementAndGet()));
-        commit.setMessage(message);
-        commit.setHtmlUrl(repository.getHtmlUrl() + "/-/commit/" + commit.getSha());
-        commit.setAuthoredAt(at);
-        commit.setCommittedAt(at);
-        commit.setRepository(repository);
-        commit.setAuthor(author);
-        if (of != null) {
-            commit.getAssociatedPullRequests().add(of);
-        }
-        return commitRepository.save(commit);
-    }
-
-    private static CommitFileChange fileChange(Commit commit, String path, int additions, int deletions) {
-        CommitFileChange change = new CommitFileChange();
-        change.setCommit(commit);
-        change.setFilename(path);
-        change.setChangeType(CommitFileChange.ChangeType.MODIFIED);
-        change.setAdditions(additions);
-        change.setDeletions(deletions);
-        change.setChanges(additions + deletions);
+    /** A merge request whose numbers of commits and changed files GitLab did not say. */
+    private Work pullRequest(Place project, int number, User author) {
+        Work change = StoredWorkFixtures.work(jdbc, project, true, number, "MR !" + number, null);
+        jdbc.update("""
+                UPDATE gitlab.merge_request SET author_id = ?, created_at = ?, updated_at = ?, commits = NULL,
+                    changed_files = NULL WHERE id = ?
+                """, author.getId(), Timestamp.from(yesterday), Timestamp.from(yesterday), change.id());
         return change;
+    }
+
+    private Work issue(Place project, int number, User author, String body) {
+        Work issue = StoredWorkFixtures.work(jdbc, project, false, number, "Issue " + number, body);
+        change(
+                issue,
+                Map.of(
+                        "author_id",
+                        author.getId(),
+                        "created_at",
+                        Timestamp.from(yesterday),
+                        "updated_at",
+                        Timestamp.from(yesterday)));
+        return issue;
+    }
+
+    private void change(Work work, Map<String, ? extends @Nullable Object> values) {
+        StoredWorkFixtures.change(jdbc, work, values);
+    }
+
+    private void assign(Work issue, User user) {
+        jdbc.update("INSERT INTO gitlab.issue_assignee (issue_id, user_id) VALUES (?, ?)", issue.id(), user.getId());
+    }
+
+    private void block(Work blocked, Work blocking) {
+        jdbc.update(
+                "INSERT INTO gitlab.issue_blocking (blocked_issue_id, blocking_issue_id) VALUES (?, ?)",
+                blocked.id(),
+                blocking.id());
+    }
+
+    private void reviewer(Work change, User user, String state) {
+        jdbc.update(
+                "INSERT INTO gitlab.reviewer (merge_request_id, user_id, state) VALUES (?, ?, ?)",
+                change.id(),
+                user.getId(),
+                state);
+    }
+
+    private void comment(Work issue, User author, String body) {
+        StoredWorkFixtures.message(jdbc, issue, author.getId(), body, yesterday);
+    }
+
+    /** GitLab has no review of its own: the first note of a discussion on the code is one. */
+    private void review(Work change, User reviewer, String body) {
+        jdbc.update(
+                """
+                WITH started AS (
+                    INSERT INTO gitlab.discussion (provider_id, native_id, merge_request_id, resolved, created_at)
+                    VALUES (?, ?, ?, false, ?) RETURNING id, provider_id, merge_request_id, created_at)
+                INSERT INTO gitlab.note (provider_id, native_id, merge_request_id, discussion_id, author_id, body, web_url,
+                    new_path, new_line, created_at)
+                SELECT provider_id, ?, merge_request_id, id, ?, ?, ?, 'src/Parser.java', 3, created_at FROM started
+                """,
+                change.place().providerId(),
+                "discussion-" + nativeIds.incrementAndGet(),
+                change.id(),
+                Timestamp.from(yesterday),
+                nativeIds.incrementAndGet(),
+                reviewer.getId(),
+                body,
+                change.url() + "#review");
+    }
+
+    private long commit(Place project, User author, String message, Instant at, @Nullable Work of) {
+        String sha = String.format(Locale.ROOT, "%040x", nativeIds.incrementAndGet());
+        long commit = Objects.requireNonNull(jdbc.queryForObject(
+                """
+                INSERT INTO git_commit (sha, message, html_url, authored_at, committed_at, repository_id, author_id,
+                    additions, deletions, changed_files)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0) RETURNING id
+                """,
+                Long.class,
+                sha,
+                message,
+                project.url() + "/-/commit/" + sha,
+                Timestamp.from(at),
+                Timestamp.from(at),
+                project.id(),
+                author.getId()));
+        if (of != null) {
+            jdbc.update(
+                    "INSERT INTO gitlab.merge_request_commit (merge_request_id, commit_id) VALUES (?, ?)",
+                    of.id(),
+                    commit);
+        }
+        return commit;
+    }
+
+    /** @param files the added and the deleted lines of each file */
+    private void capture(long commit, Map<String, List<Integer>> files) {
+        jdbc.update(
+                "UPDATE git_commit SET git_details_captured_at = ? WHERE id = ?", Timestamp.from(yesterday), commit);
+        files.forEach((path, lines) ->
+                jdbc.update("""
+                INSERT INTO commit_file_change (commit_id, filename, change_type, additions, deletions, changes)
+                VALUES (?, ?, 'MODIFIED', ?, ?, ?)
+                """, commit, path, lines.get(0), lines.get(1), lines.get(0) + lines.get(1)));
     }
 }

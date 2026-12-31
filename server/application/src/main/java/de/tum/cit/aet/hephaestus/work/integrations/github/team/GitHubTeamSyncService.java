@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPageInfo;
@@ -17,21 +18,18 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHTeamMe
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHTeamPrivacy;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHTeamRepositoryEdge;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHUser;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.dto.GitHubTeamEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembership;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead;
@@ -360,10 +358,7 @@ public class GitHubTeamSyncService {
                 TeamMembership existingMembership = existingMemberships.get(user.getId());
                 if (existingMembership != null) {
                     // Update role if changed
-                    if (existingMembership.getRole() != role
-                            || !Objects.equals(
-                                    existingMembership.getNativeRole(),
-                                    graphQlRole == null ? null : graphQlRole.name())) {
+                    if (existingMembership.getRole() != role) {
                         log.debug(
                                 "Updated team membership role: userId={}, teamName={}, oldRole={}, newRole={}",
                                 user.getId(),
@@ -371,13 +366,11 @@ public class GitHubTeamSyncService {
                                 existingMembership.getRole(),
                                 role);
                         existingMembership.setRole(role);
-                        existingMembership.setNativeRole(graphQlRole == null ? null : graphQlRole.name());
                         teamMembershipRepository.save(existingMembership);
                     }
                 } else {
                     // Create new membership
                     TeamMembership membership = new TeamMembership(team, user, role);
-                    membership.setNativeRole(graphQlRole == null ? null : graphQlRole.name());
                     teamMembershipRepository.save(membership);
                     log.debug(
                             "Created team membership: userId={}, teamName={}, role={}",

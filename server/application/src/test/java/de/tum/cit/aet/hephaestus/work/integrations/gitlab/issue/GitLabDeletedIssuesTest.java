@@ -14,6 +14,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
@@ -21,12 +25,20 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.DiscussionRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ApprovalRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItem;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItems;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectWriteAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ProvenDeletions;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -43,6 +55,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mock;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mock.http.client.reactive.MockClientHttpRequest;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ExchangeStrategies;
@@ -58,11 +72,49 @@ class GitLabDeletedIssuesTest extends BaseUnitTest {
 
     private static final Answer API = Answer.of(200, "{\"scopes\":[\"api\",\"self_rotate\"]}");
 
+    private static final long STORED_PROJECT = 7L;
+    private static final long ISSUE = 20L;
+    private static final long MERGE_REQUEST = 30L;
+
+    /** Only its answers: the rows are GitLab's own. */
     private final DeletedIssuesFixture fixture = new DeletedIssuesFixture();
 
+    @Mock
+    private GitLabIssueRepository issues;
+
+    @Mock
+    private MergeRequestRepository mergeRequests;
+
+    @Mock
+    private ApprovalRepository approvals;
+
+    @Mock
+    private DiscussionRepository discussions;
+
+    @Mock
+    private GitLabDeletedItems deletedItems;
+
+    @Mock
+    private ApplicationEventPublisher events;
+
     @BeforeEach
-    void giveTheTokenItsScope() {
+    void storeBothItemsAndGiveTheTokenItsScope() {
+        missing(AUTHOR_NATIVE_ID, "Issue", null);
+        lenient().when(issues.existsById(ISSUE)).thenReturn(true);
+        lenient().when(mergeRequests.existsById(MERGE_REQUEST)).thenReturn(true);
         fixture.answer(TOKEN, API);
+    }
+
+    /** The lists of GitLab name neither item. Issue 1 is on the list. */
+    private void missing(@Nullable Long author, @Nullable String type, @Nullable Instant writtenAt) {
+        lenient()
+                .when(issues.findToProve(STORED_PROJECT))
+                .thenReturn(List.of(
+                        new StoredIssue(ISSUE - 1, ITEM_NATIVE_ID - 1, 1, AUTHOR_NATIVE_ID, "Issue", null),
+                        new StoredIssue(ISSUE, ITEM_NATIVE_ID, NUMBER, author, type, writtenAt)));
+        lenient()
+                .when(mergeRequests.findToProve(STORED_PROJECT))
+                .thenReturn(List.of(new StoredIssue(MERGE_REQUEST, ITEM_NATIVE_ID, NUMBER, author, null, writtenAt)));
     }
 
     private enum Item {
@@ -118,7 +170,7 @@ class GitLabDeletedIssuesTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({"ISSUE, 599, false", "ISSUE, 600, true", "MERGE_REQUEST, 599, false", "MERGE_REQUEST, 600, true"})
     void shouldEraseAnAbsentItemOnlyWhenItsLastWriteIsTenMinutesOld(Item item, long seconds, boolean erased) {
-        fixture.writtenAt(NOW.minusSeconds(seconds));
+        missing(AUTHOR_NATIVE_ID, "Issue", NOW.minusSeconds(seconds));
         fixture.answer(PROJECT, item.shown());
         fixture.answer(item.question(), ABSENT);
 
@@ -139,7 +191,7 @@ class GitLabDeletedIssuesTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"Issue", "Incident", "TASK"})
     void shouldEraseAnAbsentIssueOfATypeThatGitLabShows(String type) {
-        fixture.missing(AUTHOR_NATIVE_ID, type);
+        missing(AUTHOR_NATIVE_ID, type, null);
         fixture.answer(PROJECT, Item.ISSUE.shown());
         fixture.answer(Item.ISSUE.question(), ABSENT);
 
@@ -158,7 +210,7 @@ class GitLabDeletedIssuesTest extends BaseUnitTest {
             MERGE_REQUEST, none, none
             """)
     void shouldEraseNothingWhenGitLabCanHideTheItem(Item item, @Nullable Long author, @Nullable String type) {
-        fixture.missing(author, type);
+        missing(author, type, null);
         fixture.answer(PROJECT, item.shown());
         fixture.answer(item.question(), ABSENT);
 
@@ -317,18 +369,35 @@ class GitLabDeletedIssuesTest extends BaseUnitTest {
     }
 
     private void verifyErased(Item item, boolean erased) {
-        switch (item) {
-            case ISSUE -> fixture.verifyErased(erased);
-            case MERGE_REQUEST -> fixture.verifyPullRequestErased(erased);
+        boolean issue = item == Item.ISSUE;
+        verify(deletedItems, erased ? times(1) : never())
+                .add(
+                        STORED_PROJECT,
+                        issue ? GitLabDeletedItem.Kind.ISSUE : GitLabDeletedItem.Kind.MERGE_REQUEST,
+                        List.of(ITEM_NATIVE_ID));
+        verify(issues, erased && issue ? times(1) : never()).deleteById(any());
+        verify(mergeRequests, erased && !issue ? times(1) : never()).deleteById(any());
+        if (!erased) {
+            verifyNoInteractions(events);
+        } else if (issue) {
+            verify(issues).deleteById(ISSUE);
+            verify(events).publishEvent(any(ScmDomainEvent.IssueDeleted.class));
+        } else {
+            verify(mergeRequests).deleteById(MERGE_REQUEST);
+            verify(events).publishEvent(any(ScmDomainEvent.PullRequestDeleted.class));
         }
     }
 
     private ProvenDeletions erase(Item item, boolean cancelled, boolean mayWrite) {
-        var repository = fixture.repository();
+        var project = new Project();
+        project.setId(STORED_PROJECT);
+        project.setProviderId(3L);
+        project.setNativeId(NATIVE_ID);
+        project.setPathWithNamespace(NAME);
         var admission = mock(GitLabProjectAdmission.class);
-        var read = GitLabAdmissionTestFixtures.permit(admission, WORKSPACE, repository, 3L);
-        var links = mock(GitLabOrganizationLinkService.class);
-        lenient().when(links.mayWriteRepository(eq(WORKSPACE), any())).thenReturn(mayWrite);
+        var read = GitLabAdmissionTestFixtures.permit(admission, WORKSPACE, project, 3L);
+        var writeAccess = mock(GitLabProjectWriteAccess.class);
+        lenient().when(writeAccess.mayWrite(eq(WORKSPACE), any())).thenReturn(mayWrite);
         var credentials = new ConnectedWorkspaces();
         credentials.connect(
                 WORKSPACE,
@@ -338,10 +407,20 @@ class GitLabDeletedIssuesTest extends BaseUnitTest {
                 credentials, request -> question(request).flatMap(fixture::answerTo));
         var properties = new GitLabSyncProperties(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ZERO);
         var deleted = new GitLabDeletedIssues(
-                gitlab, properties, fixture.deletedIssues(), admission, links, Clock.fixed(NOW, ZoneOffset.UTC));
+                gitlab,
+                properties,
+                issues,
+                mergeRequests,
+                approvals,
+                discussions,
+                deletedItems,
+                events,
+                admission,
+                writeAccess,
+                Clock.fixed(NOW, ZoneOffset.UTC));
         return switch (item) {
-            case ISSUE -> deleted.eraseIssues(read, repository, Set.of(1), () -> cancelled);
-            case MERGE_REQUEST -> deleted.eraseMergeRequests(read, repository, Set.of(1), () -> cancelled);
+            case ISSUE -> deleted.eraseIssues(read, project, Set.of(1), () -> cancelled);
+            case MERGE_REQUEST -> deleted.eraseMergeRequests(read, project, Set.of(1), () -> cancelled);
         };
     }
 

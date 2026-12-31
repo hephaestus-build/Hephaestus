@@ -56,6 +56,11 @@ public class Item {
     @Formula("(SELECT own.connection_id FROM item_source own WHERE own.item_id=id)")
     private @Nullable Long connectionId;
 
+    /** Whether that connection is active and reads repositories. */
+    @Formula("EXISTS (SELECT 1 FROM item_source own JOIN workspace_source_provider active"
+            + " ON active.connection_id=own.connection_id WHERE own.item_id=id)")
+    private boolean connected;
+
     /** The original tool stays known even if the adapter leaves the installation. */
     @Column(length = 48, updatable = false)
     private @Nullable String sourceTool;

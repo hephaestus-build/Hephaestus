@@ -71,12 +71,12 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
         otherWorkspace = workspace();
         databaseTestUtils.erase(provider, "42", "");
         seed.insert(
-                "repository",
+                "github.repository",
                 Map.of("id", repository, "provider_id", provider, "native_id", repository, "name", "source"));
-        work(erasedIssue, "ISSUE", erased);
-        work(otherIssue, "ISSUE", other);
-        work(erasedPull, "PULL_REQUEST", erased);
-        work(otherPull, "PULL_REQUEST", other);
+        work(erasedIssue, false, erased);
+        work(otherIssue, false, other);
+        work(erasedPull, true, erased);
+        work(otherPull, true, other);
         review(reviewOfErasedPull, erasedPull, other);
         review(erasedReview, otherPull, erased);
         review(otherReview, otherPull, other);
@@ -85,7 +85,8 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldWithholdEachKindOfWorkWhoseAuthorAnErasureTookOff() {
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM issue WHERE author_id IS NULL AND id IN (?, ?)",
+                        "SELECT (SELECT count(*) FROM github.issue WHERE author_id IS NULL AND id = ?)"
+                                + " + (SELECT count(*) FROM github.pull_request WHERE author_id IS NULL AND id = ?)",
                         Integer.class,
                         erasedIssue,
                         erasedPull))
@@ -152,7 +153,7 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, serverUrl)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, serverUrl)));
         seed.insert(
-                "repository_to_monitor",
+                "github.connected_repository",
                 Map.of(
                         "id",
                         base + workspaceId,
@@ -164,6 +165,8 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                         Objects.requireNonNull(namespace.getId()),
                         "connection_id",
                         base + workspaceId,
+                        "name_with_owner",
+                        "source/" + workspaceId,
                         "generated_paths",
                         "[]"));
     }
@@ -174,9 +177,9 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                 .getId());
     }
 
-    private void work(long id, String type, long author) {
+    private void work(long id, boolean pullRequest, long author) {
         seed.insert(
-                "issue",
+                pullRequest ? "github.pull_request" : "github.issue",
                 Map.of(
                         "id",
                         id,
@@ -188,18 +191,16 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                         repository,
                         "author_id",
                         author,
-                        "issue_type",
-                        type,
                         "number",
                         id - base,
                         "state",
                         "OPEN"));
-        hold(type.equals("ISSUE") ? "scm.issue" : "scm.pull_request", id);
+        hold(pullRequest ? "scm.pull_request" : "scm.issue", id);
     }
 
     private void review(long id, long pull, long author) {
         seed.insert(
-                "pull_request_review",
+                "github.review",
                 Map.of(
                         "id",
                         id,

@@ -113,8 +113,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
         @Test
         void beansHaveLimitedBusinessMethods() {
             Set<String> singleJobExceptions = Set.of(
-                    // One handler for each SCM event that is an act, each writing that act the same way.
-                    "ActivityEventListener",
                     // The one store of the outbox: every claim, lease, write fence and settlement of an agent_action
                     // goes through it.
                     "ActionStore",
@@ -149,18 +147,14 @@ class CodeQualityTest extends HephaestusArchitectureTest {
         @Test
         void methodsHaveLimitedParameters() {
             Set<String> allowedMethods = Set.of(
-                    // Activity writes carry the event identity and its context.
-                    "ActivityEventService.record",
                     // OAuth protocol endpoints bind each RFC 6749 parameter by its registered snake_case name.
-                    "McpAuthorizationController.authorize",
-                    "McpAuthorizationController.token");
+                    "McpAuthorizationController.authorize", "McpAuthorizationController.token");
 
             // Repository native SQL methods require individual @Param annotations and cannot use
             // parameter objects. These are atomic upsert operations that map directly to DB columns.
             Set<String> nativeSqlRepositoryMethods = Set.of(
                     "AgentActionRepository.insertAdmitted",
                     "AgentActionRepository.insertExecuting",
-                    "ActivityEventRepository.insertIfAbsent",
                     "IssueRepository.upsertCore",
                     "PullRequestRepository.upsertCore",
                     "MilestoneRepository.insertIfAbsent",

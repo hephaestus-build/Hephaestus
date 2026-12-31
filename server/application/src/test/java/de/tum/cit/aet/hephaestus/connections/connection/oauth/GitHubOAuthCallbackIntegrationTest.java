@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection.oauth;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -28,9 +29,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.Gi
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.InstallationData;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -94,7 +95,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private OrganizationService organizations;
@@ -166,11 +167,11 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace workspace = workspaceOwnedBy(admin, "Acme");
         givenOwnedByTheAuthorizingPerson();
         assertThat(installed(state(workspace, admin), installationId)).hasParameter("status", "success");
-        long monitor = Objects.requireNonNull(monitors.saveAndFlush(
-                        WorkspaceTestFixtures.repositoryMonitor(workspace, login + "/private", organization))
-                .getId());
+        long monitor = Objects.requireNonNull(
+                monitors.saveAndFlush(connectedRepository(workspace, login + "/private", organization))
+                        .getId());
         jdbc.update("""
-                UPDATE repository_to_monitor SET visibility_class = 'RESTRICTED', proof_state = 'PROVEN',
+                UPDATE github.connected_repository SET visibility_class = 'RESTRICTED', proof_state = 'PROVEN',
                     proof_reason = 'READERS_LISTED', readers_synced_at = now(), %s
                 WHERE id = ?
                 """.formatted(WorkspaceTestFixtures.WITH_CURRENT_ACCESS), monitor);
@@ -179,13 +180,13 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                 workspace.getId(),
                 bound -> bound.update(
                         """
-                        INSERT INTO resource_reader(workspace_id, repository_to_monitor_id, provider_id, reader_native_id)
+                        INSERT INTO github.repository_access(workspace_id, connected_repository_id, provider_id, reader_native_id)
                         VALUES (?, ?, ?, 7)
                         """, workspace.getId(), monitor, ensureGitHubProvider().getId()));
 
         assertThat(installed(state(workspace, admin), installationId)).hasParameter("status", "success");
         assertThat(jdbc.queryForObject(
-                        "SELECT visibility_class || ' ' || proof_reason FROM repository_proof WHERE monitor_id = ?",
+                        "SELECT visibility_class || ' ' || proof_reason FROM github.repository_proof WHERE monitor_id = ?",
                         String.class,
                         monitor))
                 .isEqualTo("UNPROVEN AWAITING_READERS");
@@ -193,7 +194,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                 jdbc,
                 workspace.getId(),
                 bound -> assertThat(bound.queryForList(
-                                "SELECT reader_native_id FROM resource_reader WHERE repository_to_monitor_id = ?",
+                                "SELECT reader_native_id FROM github.repository_access WHERE connected_repository_id = ?",
                                 Long.class,
                                 monitor))
                         .isEmpty());
@@ -612,7 +613,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     /** What a bound installation leaves after its disconnect. */
     private void recordAccountOf(Workspace workspace) {
         jdbc.update(
-                "INSERT INTO github_installation(installation_id, account_id, account_type, status, received_at, workspace_id)"
+                "INSERT INTO github.installation(installation_id, account_id, account_type, status, received_at, workspace_id)"
                         + " VALUES (?, ?, 'ORGANIZATION', 'ADOPTED', now(), ?)",
                 installationId,
                 organization,
@@ -642,7 +643,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     private List<Long> recordedWorkspace() {
         return jdbc
                 .queryForList(
-                        "SELECT workspace_id FROM github_installation WHERE installation_id = ?",
+                        "SELECT workspace_id FROM github.installation WHERE installation_id = ?",
                         Long.class,
                         installationId)
                 .stream()

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.FirstRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.InstalledAccount;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.contract.SelectedRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.InstalledRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
@@ -28,7 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConnectedRepositoriesAdapter implements ConnectedRepositories {
     private final RepositoryMonitors monitors;
     private final WorkspaceScopeFilter scopeFilter;
-    private final OrganizationService organizations;
     private final InstalledRepositories installed;
     private final WorkspaceSummaryQuery workspaces;
     private final WorkspaceSyncStates states;
@@ -71,7 +69,7 @@ public class ConnectedRepositoriesAdapter implements ConnectedRepositories {
 
     @Override
     public Optional<Long> organizationId(long providerId, long accountId) {
-        return organizations.findId(accountId, providerId);
+        return installed.organizationId(providerId, accountId);
     }
 
     @Override

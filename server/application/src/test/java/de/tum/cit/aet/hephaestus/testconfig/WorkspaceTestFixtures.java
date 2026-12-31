@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -23,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -159,121 +156,212 @@ public final class WorkspaceTestFixtures {
         }
     }
 
+    /** The tables of one tool that say who reads a repository or project. */
+    private enum Listed {
+        GITHUB(
+                "github.repository",
+                "name_with_owner",
+                "github.connected_repository",
+                "github.repository_access",
+                "connected_repository_id"),
+        GITLAB(
+                "gitlab.project",
+                "path_with_namespace",
+                "gitlab.connected_project",
+                "gitlab.project_access",
+                "connected_project_id");
+
+        private final String place;
+        private final String path;
+        private final String connected;
+        private final String access;
+        private final String connectedId;
+
+        Listed(String place, String path, String connected, String access, String connectedId) {
+            this.place = place;
+            this.path = path;
+            this.connected = connected;
+            this.access = access;
+            this.connectedId = connectedId;
+        }
+
+        /** The ids of repositories and projects come from one sequence, so an id names one tool. */
+        static Listed of(JdbcTemplate jdbc, long placeId) {
+            return Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT EXISTS (SELECT 1 FROM gitlab.project WHERE id = ?)", Boolean.class, placeId))
+                    ? GITLAB
+                    : GITHUB;
+        }
+
+        String covered() {
+            return " FROM %s m JOIN %s r ON r.%s = m.%s AND r.native_id = m.native_id AND r.provider_id = m.provider_id "
+                    .formatted(connected, place, path, path);
+        }
+
+        /** Stores a person of the place with the role that this tool has for the permission. */
+        void store(JdbcTemplate jdbc, long placeId, long userId, String permission) {
+            if (this == GITHUB)
+                jdbc.update(
+                        "INSERT INTO github.repository_collaborator (repository_id, user_id, permission) VALUES (?, ?, ?)",
+                        placeId,
+                        userId,
+                        permission);
+            else
+                jdbc.update(
+                        "INSERT INTO gitlab.project_member (project_id, user_id, origin, access_level)"
+                                + " VALUES (?, ?, 'DIRECT', ?)",
+                        placeId,
+                        userId,
+                        switch (permission) {
+                            case "READ" -> "GUEST";
+                            case "TRIAGE" -> "REPORTER";
+                            case "WRITE" -> "DEVELOPER";
+                            case "MAINTAIN" -> "MAINTAINER";
+                            default -> "OWNER";
+                        });
+        }
+
+        /** The stored people of the place whose role reads the work. */
+        String readers() {
+            return this == GITHUB
+                    ? " FROM github.repository_collaborator c JOIN \"user\" u ON u.id = c.user_id WHERE c.repository_id = ?"
+                    : " FROM gitlab.project_member c JOIN \"user\" u ON u.id = c.user_id WHERE c.project_id = ?"
+                            + " AND c.access_level IN ('REPORTER', 'DEVELOPER', 'MAINTAINER', 'OWNER')";
+        }
+    }
+
     /**
-     * Records a complete collaborator listing of every repository the workspace monitors, except {@code restricted},
-     * that names each current member with a role that reads code: Reporter on GitLab, read on GitHub. Member Activity
-     * reads only the repositories that every member may read (ADR 0093 decision 1). A member without an identity on a
-     * repository's provider gets no row, as at the provider. The test owns the rows and listing time of
-     * {@code restricted}.
+     * Records a complete list of the people of every repository and project the workspace takes, except
+     * {@code restricted}, that names each current member with a role that reads code: Reporter on GitLab, read on
+     * GitHub. Member Activity reads only the repositories that every member may read (ADR 0093 decision 1). A member
+     * without an identity on a repository's provider gets no row, as at the provider. The test owns the rows and
+     * listing time of {@code restricted}.
      */
     public static void everyMemberReads(JdbcTemplate jdbc, long workspaceId, Collection<Long> restricted) {
-        String excluded = restricted.stream().map(String::valueOf).collect(Collectors.joining(",", "{", "}"));
-        jdbc.update("""
-                INSERT INTO repository_collaborator (repository_id, user_id, permission)
-                SELECT DISTINCT r.id, u.id, CASE p.type WHEN 'GITLAB' THEN 'TRIAGE' ELSE 'READ' END
-                FROM repository_to_monitor m
-                JOIN repository r ON r.name_with_owner = m.name_with_owner AND r.native_id = m.native_id
-                JOIN identity_provider p ON p.id = r.provider_id
-                JOIN membership reader ON reader.workspace_id = m.workspace_id AND reader.left_at IS NULL
-                JOIN identity i ON i.account_id = reader.account_id AND i.provider_team_id = '' AND i.disabled_at IS NULL
-                    AND i.provider_id = r.provider_id
-                JOIN "user" u ON u.provider_id = i.provider_id AND CAST(u.native_id AS text) = i.provider_user_key
-                WHERE m.workspace_id = ? AND NOT (r.id = ANY (CAST(? AS bigint[])))
-                ON CONFLICT DO NOTHING
-                """, workspaceId, excluded);
-        jdbc.update("""
-                UPDATE repository r SET readers_listed_at = statement_timestamp()
-                FROM repository_to_monitor m
-                WHERE m.workspace_id = ? AND r.name_with_owner = m.name_with_owner AND r.native_id = m.native_id
-                  AND NOT (r.id = ANY (CAST(? AS bigint[])))
-                """, workspaceId, excluded);
-        listReaders(jdbc, jdbc.query("""
-                        SELECT r.id FROM repository_to_monitor m
-                        JOIN repository r ON r.name_with_owner = m.name_with_owner AND r.native_id = m.native_id
-                        WHERE m.workspace_id = ? AND NOT (r.id = ANY (CAST(? AS bigint[])))
-                        """, (row, index) -> row.getLong(1), workspaceId, excluded), Duration.ZERO);
+        for (var tool : Listed.values()) {
+            var places = jdbc.query(
+                    "SELECT DISTINCT r.id" + tool.covered() + "WHERE m.workspace_id = ?",
+                    (row, number) -> row.getLong(1),
+                    workspaceId);
+            for (long place : places) {
+                if (restricted.contains(place)) continue;
+                var members = jdbc.query(
+                        """
+                        SELECT DISTINCT u.id FROM %s r
+                        JOIN membership reader ON reader.workspace_id = ? AND reader.left_at IS NULL
+                        JOIN identity i ON i.account_id = reader.account_id AND i.provider_team_id = ''
+                            AND i.disabled_at IS NULL AND i.provider_id = r.provider_id
+                        JOIN "user" u ON u.provider_id = i.provider_id
+                            AND CAST(u.native_id AS text) = i.provider_user_key
+                        WHERE r.id = ? AND NOT EXISTS (
+                            SELECT 1 FROM %s)
+                        """.formatted(
+                                        tool.place,
+                                        tool == Listed.GITHUB
+                                                ? "github.repository_collaborator c WHERE c.repository_id = r.id AND c.user_id = u.id"
+                                                : "gitlab.project_member c WHERE c.project_id = r.id AND c.user_id = u.id"),
+                        (row, number) -> row.getLong(1),
+                        workspaceId,
+                        place);
+                for (long member : members) tool.store(jdbc, place, member, tool == Listed.GITHUB ? "READ" : "TRIAGE");
+                jdbc.update(
+                        "UPDATE " + tool.place + " SET readers_listed_at = statement_timestamp() WHERE id = ?", place);
+                listReaders(jdbc, List.of(place), Duration.ZERO);
+            }
+        }
     }
 
     /** A project whose latest sync observed all three GitLab features enabled. */
-    public static void enabledGitLabFeatures(JdbcTemplate jdbc, long repositoryId) {
+    public static void enabledGitLabFeatures(JdbcTemplate jdbc, long projectId) {
         jdbc.update("""
-                UPDATE repository SET issues_access = 'ENABLED', merge_requests_access = 'ENABLED',
+                UPDATE gitlab.project SET issues_access = 'ENABLED', merge_requests_access = 'ENABLED',
                     repository_access = 'ENABLED', feature_access_read_at = statement_timestamp() WHERE id = ?
-                """, repositoryId);
+                """, projectId);
     }
 
     /**
-     * Records a complete collaborator listing of one repository, as a sync stores it for every monitor: it ended {@code age} ago, it
-     * replaced every stored collaborator, and it named exactly {@code roles}, by mirrored user id.
+     * Records a complete list of the people of one repository or project, as a sync stores it for every workspace: it
+     * ended {@code age} ago, it replaced every stored person, and it named exactly {@code roles}, by stored user id. The
+     * roles have GitHub's words, and a project gets the nearest role of GitLab.
      */
     public static void completeListing(
-            JdbcTemplate jdbc, long repositoryId, Duration age, Map<Long, RepositoryCollaborator.Permission> roles) {
-        jdbc.update("DELETE FROM repository_collaborator WHERE repository_id = ?", repositoryId);
-        roles.forEach((user, role) -> jdbc.update(
-                "INSERT INTO repository_collaborator (repository_id, user_id, permission) VALUES (?, ?, ?)",
-                repositoryId,
-                user,
-                role.name()));
+            JdbcTemplate jdbc, long placeId, Duration age, Map<Long, ? extends Enum<?>> roles) {
+        var tool = Listed.of(jdbc, placeId);
         jdbc.update(
-                "UPDATE repository SET readers_listed_at = statement_timestamp() - make_interval(secs => ?) WHERE id = ?",
+                tool == Listed.GITHUB
+                        ? "DELETE FROM github.repository_collaborator WHERE repository_id = ?"
+                        : "DELETE FROM gitlab.project_member WHERE project_id = ?",
+                placeId);
+        roles.forEach((user, role) -> tool.store(jdbc, placeId, user, role.name()));
+        jdbc.update(
+                "UPDATE " + tool.place
+                        + " SET readers_listed_at = statement_timestamp() - make_interval(secs => ?) WHERE id = ?",
                 (double) age.toSeconds(),
-                repositoryId);
-        listReaders(jdbc, List.of(repositoryId), age);
+                placeId);
+        listReaders(jdbc, List.of(placeId), age);
     }
 
     /**
-     * The part of an {@code UPDATE repository_to_monitor SET} that gives a proof the access that the workspace has now.
-     * Without it, the proof that the statement writes does not count.
+     * The part of an {@code UPDATE} of {@code connected}, a table with its schema, that gives a proof the access that the
+     * workspace has now. Without it, the proof that the statement writes does not count.
      */
-    public static final String WITH_CURRENT_ACCESS = """
-            (proof_connection_id, proof_access_generation) = (
-                SELECT source.connection_id, source.repository_access_generation FROM workspace_source_provider source
-                WHERE source.workspace_id = repository_to_monitor.workspace_id AND source.connection_id=repository_to_monitor.connection_id)\
-            """;
+    public static String withCurrentAccess(String connected) {
+        return """
+                (proof_connection_id, proof_access_generation) = (
+                    SELECT source.connection_id, source.repository_access_generation FROM workspace_source_provider source
+                    WHERE source.workspace_id = %1$s.workspace_id AND source.connection_id = %1$s.connection_id)\
+                """.formatted(connected.substring(connected.indexOf('.') + 1));
+    }
+
+    /** As {@link #withCurrentAccess}, for {@code github.connected_repository}. */
+    public static final String WITH_CURRENT_ACCESS = withCurrentAccess("github.connected_repository");
 
     /**
-     * The listing of one repository stopped before its end: the stored collaborators stay and prove nothing, and the
-     * monitors drop their readers and wait.
+     * The list of one repository or project stopped before its end: the stored people stay and prove nothing, and each
+     * workspace drops its readers and waits.
      */
-    public static void stoppedListing(JdbcTemplate jdbc, long repositoryId) {
-        jdbc.update("UPDATE repository SET readers_listed_at = NULL WHERE id = ?", repositoryId);
+    public static void stoppedListing(JdbcTemplate jdbc, long placeId) {
+        var tool = Listed.of(jdbc, placeId);
+        jdbc.update("UPDATE " + tool.place + " SET readers_listed_at = NULL WHERE id = ?", placeId);
         jdbc.update("""
-                UPDATE repository_to_monitor SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',
+                UPDATE %s SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',
                     proof_reason = 'LISTING_INCOMPLETE', %s
-                WHERE native_id = (SELECT native_id FROM repository WHERE id = ?)
-                """.formatted(WITH_CURRENT_ACCESS), repositoryId);
+                WHERE (provider_id, native_id) = (SELECT provider_id, native_id FROM %s WHERE id = ?)
+                """.formatted(tool.connected, withCurrentAccess(tool.connected), tool.place), placeId);
     }
 
     /**
-     * Records for every monitor of these private repositories that the provider listed, {@code age} ago, each stored
-     * collaborator with a role that reads the work. {@code resource_reader} is under row security and these rows may be
-     * part of the test's open transaction, so the same connection binds each workspace and restores the one before.
+     * Records for every workspace of these private repositories or projects that the provider listed, {@code age} ago,
+     * each stored person with a role that reads the work. The tables of readers are under row security and these rows
+     * may be part of the test's open transaction, so the same connection binds each workspace and restores the one
+     * before.
      */
-    public static void listReaders(JdbcTemplate jdbc, Collection<Long> repositoryIds, Duration age) {
-        for (Long repositoryId : repositoryIds) {
-            for (Map<String, Object> monitor : jdbc.queryForList("""
-                    SELECT m.id, m.workspace_id FROM repository_to_monitor m
-                    JOIN repository r ON r.native_id = m.native_id AND r.name_with_owner = m.name_with_owner
-                    WHERE r.id = ? AND r.visibility = 'PRIVATE'
-                    """, repositoryId)) {
-                jdbc.update("""
-                        UPDATE repository_to_monitor SET visibility_class = 'RESTRICTED', proof_state = 'PROVEN',
+    public static void listReaders(JdbcTemplate jdbc, Collection<Long> placeIds, Duration age) {
+        for (Long placeId : placeIds) {
+            var tool = Listed.of(jdbc, placeId);
+            for (Map<String, Object> connected : jdbc.queryForList(
+                    "SELECT m.id, m.workspace_id" + tool.covered() + "WHERE r.id = ? AND r.visibility = 'PRIVATE'",
+                    placeId)) {
+                jdbc.update(
+                        """
+                        UPDATE %s SET visibility_class = 'RESTRICTED', proof_state = 'PROVEN',
                             proof_reason = 'READERS_LISTED',
                             readers_synced_at = statement_timestamp() - make_interval(secs => ?), %s
                         WHERE id = ?
-                        """.formatted(WITH_CURRENT_ACCESS), (double) age.toSeconds(), monitor.get("id"));
-                inWorkspace(jdbc, Objects.requireNonNull(monitor.get("workspace_id")), bound -> {
-                    bound.update("DELETE FROM resource_reader WHERE repository_to_monitor_id = ?", monitor.get("id"));
-                    bound.update("""
-                            INSERT INTO resource_reader
-                                (workspace_id, repository_to_monitor_id, provider_id, reader_native_id)
-                            SELECT ?, ?, u.provider_id, u.native_id
-                            FROM repository_collaborator c
-                            JOIN "user" u ON u.id = c.user_id
-                            JOIN identity_provider p ON p.id = u.provider_id
-                            WHERE c.repository_id = ? AND (c.permission IN ('TRIAGE', 'WRITE', 'MAINTAIN', 'ADMIN')
-                                OR (p.type = 'GITHUB' AND c.permission = 'READ'))
-                            """, monitor.get("workspace_id"), monitor.get("id"), repositoryId);
+                        """.formatted(tool.connected, withCurrentAccess(tool.connected)),
+                        (double) age.toSeconds(),
+                        connected.get("id"));
+                inWorkspace(jdbc, Objects.requireNonNull(connected.get("workspace_id")), bound -> {
+                    bound.update(
+                            "DELETE FROM " + tool.access + " WHERE " + tool.connectedId + " = ?", connected.get("id"));
+                    bound.update(
+                            "INSERT INTO " + tool.access + " (workspace_id, " + tool.connectedId
+                                    + ", provider_id, reader_native_id)"
+                                    + " SELECT DISTINCT CAST(? AS bigint), CAST(? AS bigint), u.provider_id, u.native_id"
+                                    + tool.readers(),
+                            connected.get("workspace_id"),
+                            connected.get("id"),
+                            placeId);
                 });
             }
         }
@@ -323,7 +411,7 @@ public final class WorkspaceTestFixtures {
                 """, Long.class, workspaceId));
     }
 
-    /** Seeds the exclusive link after its workspace and source have committed. */
+    /** Links an organization of GitHub. Seeds the exclusive link after its workspace and source have committed. */
     public static void linkOrganization(Workspace workspace, long organizationId) {
         var jdbc = PostgreSQLTestContainer.ownerJdbc();
         var sources = jdbc.queryForList("""
@@ -333,14 +421,34 @@ public final class WorkspaceTestFixtures {
         long connectionId = sources.isEmpty() ? retainedSource(workspace.getId()) : sources.getFirst();
         designate(workspace, connectionId);
         jdbc.update("""
-                INSERT INTO workspace_organization(workspace_id,connection_id,organization_id) VALUES (?,?,?)
+                INSERT INTO github.workspace_organization AS stored(workspace_id,connection_id,organization_id) VALUES (?,?,?)
                 ON CONFLICT(workspace_id,connection_id) DO UPDATE SET organization_id=excluded.organization_id
                 """, workspace.getId(), connectionId, organizationId);
     }
 
     public static @Nullable Long organizationOf(Workspace workspace) {
         return PostgreSQLTestContainer.ownerJdbc().queryForObject("""
-                SELECT s.organization_id FROM workspace w LEFT JOIN workspace_organization s
+                SELECT s.organization_id FROM workspace w LEFT JOIN github.workspace_organization s
+                  ON s.workspace_id=w.id AND s.connection_id=w.membership_connection_id WHERE w.id=?
+                """, Long.class, workspace.getId());
+    }
+
+    /** As {@link #linkOrganization}, for the GitLab group that the workspace holds. */
+    public static void linkGroup(Workspace workspace, long groupId) {
+        long connectionId = sourceId(workspace.getId());
+        designate(workspace, connectionId);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO gitlab.workspace_group (workspace_id, connection_id, group_id) VALUES (?,?,?)",
+                        workspace.getId(),
+                        connectionId,
+                        groupId);
+    }
+
+    /** The GitLab group that the workspace holds through the connection whose people join it. */
+    public static @Nullable Long groupOf(Workspace workspace) {
+        return PostgreSQLTestContainer.ownerJdbc().queryForObject("""
+                SELECT s.group_id FROM workspace w LEFT JOIN gitlab.workspace_group s
                   ON s.workspace_id=w.id AND s.connection_id=w.membership_connection_id WHERE w.id=?
                 """, Long.class, workspace.getId());
     }
@@ -363,21 +471,26 @@ public final class WorkspaceTestFixtures {
                 """, Long.class, workspaceId));
     }
 
-    /** Binds both parts of a source, including for monitors that outlive a disconnect. */
-    public static void bindMonitor(RepositoryToMonitor monitor, long connectionId) {
+    /** The host that this connection reads from. */
+    public static long providerOf(long workspaceId, long connectionId) {
         var jdbc = monitorJdbc();
         // Fixtures that save a connection directly skip the namespace registration at activation.
         jdbc.update("""
                 INSERT INTO identity_provider(type,server_url)
                 SELECT kind,server_url FROM connection WHERE id=? AND workspace_id=?
                 ON CONFLICT (type,server_url) DO NOTHING
-                """, connectionId, monitor.getWorkspaceId());
-        monitor.setConnectionId(connectionId);
-        monitor.setProviderId(
-                Objects.requireNonNull(jdbc.queryForObject("""
+                """, connectionId, workspaceId);
+        return Objects.requireNonNull(jdbc.queryForObject("""
                 SELECT p.id FROM connection c JOIN identity_provider p ON p.type=c.kind AND p.server_url=c.server_url
                 WHERE c.id=? AND c.workspace_id=?
-                """, Long.class, connectionId, monitor.getWorkspaceId())));
+                """, Long.class, connectionId, workspaceId));
+    }
+
+    /** The connection that the workspace reads its members from, or its only one. */
+    public static long connectionOf(Workspace workspace) {
+        return workspace.getMembershipConnectionId() == null
+                ? sourceId(workspace.getId())
+                : workspace.getMembershipConnectionId();
     }
 
     /** Stores which repositories a committed workspace follows. */
@@ -400,29 +513,6 @@ public final class WorkspaceTestFixtures {
                 .stream()
                 .findFirst()
                 .orElse(null);
-    }
-
-    /**
-     * Creates an unsaved repository monitor.
-     */
-    public static RepositoryToMonitor repositoryMonitor(Workspace workspace, String nameWithOwner, long nativeId) {
-        return repositoryMonitor(
-                workspace,
-                workspace.getMembershipConnectionId() == null
-                        ? sourceId(workspace.getId())
-                        : workspace.getMembershipConnectionId(),
-                nameWithOwner,
-                nativeId);
-    }
-
-    public static RepositoryToMonitor repositoryMonitor(
-            Workspace workspace, long connectionId, String nameWithOwner, long nativeId) {
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setWorkspaceId(workspace.getId());
-        bindMonitor(monitor, connectionId);
-        monitor.setNameWithOwner(nameWithOwner);
-        monitor.setNativeId(nativeId);
-        return monitor;
     }
 
     /**

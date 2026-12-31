@@ -74,9 +74,6 @@ const valueOf = (values: Values, operation: Operation, input: Input) => {
 const actorOf =
 	(one: Awaited<ReturnType<typeof everyRecordWithClient>>) =>
 	({ route }: Operation) => {
-		if (route.startsWith(`${HERE}/work/activity`)) {
-			return one.people.developer;
-		}
 		if (route.startsWith(`${HERE}/host/`)) {
 			return one.editor;
 		}
@@ -132,10 +129,6 @@ function controlFor({ route }: Operation, kind: string, values: Values): Values 
 	// Only a connection to GitHub answers there. The connection of the workspace is to GitLab.
 	if (kind === "connection" && route === `${HERE}/connections/{connectionId}/repositories`) {
 		return { connection: values.reconnect ?? "" };
-	}
-	// The developer submitted a board. The probes use the connection of the workspace.
-	if (kind === "source" && route.startsWith(`${HERE}/work/activity`)) {
-		return { source: "submission:FIGMA" };
 	}
 	// The developer asked in the main conversation. The probes use their second one, which is empty.
 	if (kind === "conversation" && route === `${HERE}/conversation/entries`) {

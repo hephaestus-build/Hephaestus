@@ -5,47 +5,43 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doReturn;
 
+import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
+import de.tum.cit.aet.hephaestus.testconfig.ToolRows.Tool;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySourcePeopleDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembership;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.AopTestUtils;
@@ -69,10 +65,10 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     private JdbcTemplate jdbc;
 
     @Autowired
-    private ResultRepository practiceResultRepository;
+    private ItemIndexService itemIndex;
 
     @Autowired
-    private ActivityEventRepository activityEventRepository;
+    private ResultRepository practiceResultRepository;
 
     @Autowired
     private TeamRepository teamRepository;
@@ -85,14 +81,6 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
-
-    @Autowired
-    private RepositoryRepository repositoryRepository;
-
-    @Autowired
-    private RepositoryToMonitorRepository monitorRepository;
-
-    private static final AtomicLong repositoryIds = new AtomicLong(9700000);
 
     private User overlapUser;
     private User bobOnlyB;
@@ -139,17 +127,17 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private Organization linkSyncedOrg(Workspace ws, IdentityProvider provider) {
-        Organization org = storeOrganization(800_000L + ws.getId(), provider);
+        Organization org = storeOrganization(SHARED_LOGIN, 800_000L + ws.getId(), provider);
         workspaceRepository.save(ws);
         WorkspaceTestFixtures.linkOrganization(ws, org.getId());
         return org;
     }
 
-    private Organization storeOrganization(long nativeId, IdentityProvider provider) {
+    private Organization storeOrganization(String login, long nativeId, IdentityProvider provider) {
         Organization org = new Organization();
         org.setNativeId(nativeId);
-        org.setLogin(SHARED_LOGIN);
-        org.setHtmlUrl("https://example.com/" + SHARED_LOGIN);
+        org.setLogin(login);
+        org.setHtmlUrl("https://example.com/" + login);
         org.setProviderId(Objects.requireNonNull(provider.getId()));
         return organizationRepository.save(org);
     }
@@ -412,54 +400,6 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Nested
-    @DisplayName("Workspace activity roster")
-    class WorkspaceActivity {
-
-        @BeforeEach
-        void connectActivitySources() {
-            connectActivitySource(workspaceA, ensureGitHubProvider());
-            connectActivitySource(workspaceB, ensureGitHubProvider());
-        }
-
-        @Test
-        @WithMentorUser
-        void shouldListOnlyWorkspaceContributorsWhenOrganizationsOverlap() {
-            Team sharedTeam = seedTeam("shared-team", 900_100L, linkSyncedOrg(workspaceB, ensureGitHubProvider()));
-            teamMembershipRepository.save(new TeamMembership(sharedTeam, bobOnlyB, TeamMembership.Role.MEMBER));
-
-            seedActivity(
-                    workspaceA,
-                    userRepository
-                            .findByLoginAndProviderId(
-                                    "alice-only-a",
-                                    Objects.requireNonNull(
-                                            ensureGitHubProvider().getId()))
-                            .orElseThrow(),
-                    1);
-            seedActivity(workspaceB, bobOnlyB, 1);
-            List<String> logins = memberActivity(workspaceA).stream()
-                    .map(member -> member.person().login())
-                    .toList();
-
-            assertThat(logins).contains("alice-only-a").doesNotContain("bob-only-b");
-        }
-
-        @Test
-        @WithMentorUser
-        void countsOnlyOwnWorkspaceActivity() {
-            seedActivity(workspaceA, overlapUser, 1);
-            seedActivity(workspaceB, overlapUser, 3);
-
-            ActivityPersonDTO conversation = memberActivity(workspaceA).stream()
-                    .filter(member -> member.person().login().equals("mentor"))
-                    .findFirst()
-                    .orElseThrow();
-
-            assertThat(conversation.counts().issuesOpened()).isEqualTo(1);
-        }
-    }
-
-    @Nested
     @DisplayName("Member activity")
     class MemberActivity {
         @BeforeEach
@@ -468,12 +408,14 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         }
 
         @Test
-        void shouldReadOpenWorkOnlyInTheCallersWorkspace() {
+        void shouldReadTheOverviewOnlyInTheCallersWorkspace() {
             CrossTenantIsolationIntegrationTest.this.connectActivitySource(workspaceB, ensureGitHubProvider());
             String token = "mock-jwt-member-" + accountId(bobOnlyB);
             webTestClient
                     .get()
-                    .uri("/workspaces/{slug}/activity/me/by-source", workspaceB.getWorkspaceSlug())
+                    .uri(
+                            "/workspaces/{slug}/work/overview?from=2026-12-01&to=2026-12-08",
+                            workspaceB.getWorkspaceSlug())
                     .headers(headers -> headers.setBearerAuth(token))
                     .exchange()
                     .expectStatus()
@@ -481,7 +423,9 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .expectBody(Void.class);
             webTestClient
                     .get()
-                    .uri("/workspaces/{slug}/activity/me/by-source", workspaceA.getWorkspaceSlug())
+                    .uri(
+                            "/workspaces/{slug}/work/overview?from=2026-12-01&to=2026-12-08",
+                            workspaceA.getWorkspaceSlug())
                     .headers(headers -> headers.setBearerAuth(token))
                     .exchange()
                     .expectStatus()
@@ -503,7 +447,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         void shouldShowNeitherTeamsNorPeopleOfTheOtherWorkspace() {
             connectActivitySource(workspaceB, ensureGitHubProvider());
             Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
-            Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
+            Organization foreign = storeOrganization("elsewhere", 800_999L, ensureGitHubProvider());
             Team ownTeam = seedTeam("own-team", 900_600L, own);
             Team foreignTeam = seedTeam("foreign-team", 900_601L, foreign);
             teamMembershipRepository.save(new TeamMembership(foreignTeam, bobOnlyB, TeamMembership.Role.MEMBER));
@@ -547,7 +491,9 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                             foreignTeam.getId().toString())
                     .isNotFound()
                     .expectBody(Void.class);
-            expectDetailStatus("/work/gitlab/groups/{key}/members", "subgroup-" + foreignTeam.getId())
+            expectDetailStatus(
+                            "/work/gitlab/groups/{key}/members",
+                            foreignTeam.getId().toString())
                     .isNotFound()
                     .expectBody(Void.class);
         }
@@ -556,7 +502,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @WithMentorUser
         void shouldNameOnlyTheTeamsOfTheWorkspaceAmongTheMembershipsOfAPerson() {
             Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
-            Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
+            Organization foreign = storeOrganization("elsewhere", 800_999L, ensureGitHubProvider());
             Team ownTeam = seedTeam("own-team", 900_400L, own);
             Team foreignTeam = seedTeam("foreign-team", 900_401L, foreign);
             teamMembershipRepository.save(new TeamMembership(ownTeam, overlapUser, TeamMembership.Role.MEMBER));
@@ -579,12 +525,122 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         void visibilityWriteIsScopedToWorkspaceProvider() {
             ensureAdminMembership(workspaceA);
             Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
-            Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
+            Organization foreign = storeOrganization("elsewhere", 800_999L, ensureGitHubProvider());
             Team ownTeam = seedTeam("own-team", 900_300L, own);
             Team foreignTeam = seedTeam("foreign-team", 900_301L, foreign);
 
             expectVisibilityWriteStatus(ownTeam.getId()).isNoContent().expectBody(Void.class);
             expectVisibilityWriteStatus(foreignTeam.getId()).isNotFound().expectBody(Void.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Work")
+    class Work {
+        private static final String PERIOD = "from=2026-12-14&to=2026-12-28";
+
+        private static final String CHANGES = "type=github.pull_request";
+
+        /** Both workspaces import from one provider, and the reader can open the repository of each. */
+        @BeforeEach
+        void importWorkOfBothWorkspaces() {
+            importWork(workspaceA, overlapUser, overlapUser);
+            importWork(workspaceB, bobOnlyB, overlapUser, bobOnlyB, overlapUser);
+        }
+
+        @Test
+        void shouldShowAndCountOnlyTheWorkOfTheWorkspaceToAReaderOfBoth() {
+            long reader = signedIn(overlapUser);
+            showsOnly(workspaceA, reader, "tenant-a 1");
+            showsOnly(workspaceB, reader, "tenant-b 1", "tenant-b 2", "tenant-b 3");
+        }
+
+        @Test
+        void shouldAnswerNotFoundToAReaderWhoIsAMemberOfTheOtherWorkspaceOnly() {
+            long bob = signedIn(bobOnlyB);
+            for (String read : List.of("/items?" + CHANGES, "/counts?" + CHANGES, "/overview?" + PERIOD)) {
+                work(workspaceB, bob, read).isOk().expectBody(Void.class);
+                work(workspaceA, bob, read).isNotFound().expectBody(Void.class);
+            }
+        }
+
+        private void showsOnly(Workspace workspace, long reader, String... titles) {
+            for (String filter : List.of("", "of=activity&" + PERIOD + "&")) {
+                assertThat(find(workspace, reader, "/items?" + filter + CHANGES, "$.content[*].reference.title"))
+                        .asInstanceOf(InstanceOfAssertFactories.LIST)
+                        .containsExactlyInAnyOrder((Object[]) titles);
+                assertThat(find(workspace, reader, "/counts?" + filter + CHANGES, "$.total.count"))
+                        .isEqualTo(titles.length);
+            }
+            String overview = "/overview?" + PERIOD;
+            assertThat(find(workspace, reader, overview, "$.items.content[*].reference.title"))
+                    .asInstanceOf(InstanceOfAssertFactories.LIST)
+                    .containsExactlyInAnyOrder((Object[]) titles);
+            assertThat(find(
+                            workspace,
+                            reader,
+                            overview,
+                            "$.tools[*].counts[?(@.activity == 'PULL_REQUEST_OPENED')].total"))
+                    .asInstanceOf(InstanceOfAssertFactories.LIST)
+                    .containsExactly(titles.length);
+            assertThat(find(workspace, reader, overview, "$.tools[*].open[?(@.type == 'github.pull_request')].total"))
+                    .asInstanceOf(InstanceOfAssertFactories.LIST)
+                    .containsExactly(titles.length);
+        }
+
+        private Object find(Workspace workspace, long reader, String read, String path) {
+            return JsonPath.read(
+                    Objects.requireNonNull(work(workspace, reader, read)
+                            .isOk()
+                            .expectBody(String.class)
+                            .returnResult()
+                            .getResponseBody()),
+                    path);
+        }
+
+        private StatusAssertions work(Workspace workspace, long reader, String read) {
+            return webTestClient
+                    .get()
+                    .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/work" + read)
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + reader))
+                    .exchange()
+                    .expectStatus();
+        }
+
+        /** Imports one repository, which {@code reader} and the overlapping person can open, with work of each author. */
+        private void importWork(Workspace workspace, User reader, User... authors) {
+            var rows = new ToolRows(jdbc);
+            long id = Objects.requireNonNull(workspace.getId());
+            connectActivitySource(workspace, ensureGitHubProvider());
+            long connection = WorkspaceTestFixtures.sourceId(id);
+            long repository = rows.gitHubRepository(
+                    Objects.requireNonNull(ensureGitHubProvider().getId()),
+                    SHARED_LOGIN + "/" + workspace.getWorkspaceSlug());
+            rows.connect(
+                    Tool.GITHUB,
+                    id,
+                    connection,
+                    repository,
+                    Stream.of(reader, overlapUser).distinct().toArray(User[]::new));
+            var root = itemIndex.importRoot(
+                    new ItemRegistration(id, ScmItemEvents.REPOSITORY, repository, null), connection);
+            for (int number = 1; number <= authors.length; number++) {
+                long change = rows.gitHubPullRequest(
+                        repository,
+                        number,
+                        workspace.getWorkspaceSlug() + " " + number,
+                        authors[number - 1],
+                        "2026-12-22T09:00:00Z");
+                itemIndex.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, change, root.itemId()));
+            }
+        }
+
+        /** An account from an import opens nothing until its person signs in. */
+        private long signedIn(User user) {
+            var account = accountRepository.findById(accountId(user)).orElseThrow();
+            account.claim();
+            return Objects.requireNonNull(
+                    accountRepository.saveAndFlush(account).getId());
         }
     }
 
@@ -637,57 +693,5 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .bodyValue(Map.of("hidden", true))
                 .exchange()
                 .expectStatus();
-    }
-
-    private void seedActivity(Workspace ws, User actor, int count) {
-        var repository = new Repository();
-        long nativeId = repositoryIds.incrementAndGet();
-        repository.setNativeId(nativeId);
-        repository.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
-        repository.setName("activity-" + nativeId);
-        repository.setNameWithOwner(SHARED_LOGIN + "/activity-" + nativeId);
-        repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
-        repository = repositoryRepository.save(repository);
-        var monitor = new RepositoryToMonitor();
-        monitor.setWorkspaceId(ws.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(ws.getId()));
-        monitor.setNameWithOwner(repository.getNameWithOwner());
-        monitor.setNativeId(repository.getNativeId());
-        monitorRepository.saveAndFlush(monitor);
-        jdbc.update(
-                "UPDATE repository_to_monitor SET " + WorkspaceTestFixtures.WITH_CURRENT_ACCESS
-                        + " WHERE workspace_id=? AND id=?",
-                ws.getId(),
-                monitor.getId());
-        for (int i = 0; i < count; i++) {
-            UUID id = UUID.randomUUID();
-            activityEventRepository.insertIfAbsent(
-                    id,
-                    "evt-" + id,
-                    ActivityEventType.ISSUE_CREATED.name(),
-                    Instant.now().minusSeconds(60),
-                    actor.getId(),
-                    ws.getId(),
-                    repository.getId(),
-                    "issue",
-                    (long) i);
-        }
-    }
-
-    private List<ActivityPersonDTO> memberActivity(Workspace workspace) {
-        WorkspaceTestFixtures.everyMemberReads(jdbc, Objects.requireNonNull(workspace.getId()), Set.of());
-        var response = webTestClient
-                .get()
-                .uri("/workspaces/{slug}/activity/by-source", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(new ParameterizedTypeReference<List<ActivitySourcePeopleDTO>>() {})
-                .returnResult()
-                .getResponseBody();
-        return Objects.requireNonNull(response).stream()
-                .flatMap(source -> source.people().people().stream())
-                .toList();
     }
 }

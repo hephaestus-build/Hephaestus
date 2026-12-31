@@ -85,7 +85,11 @@ public class ScmWorkspaceController {
     @RequireAtLeastWorkspaceAdmin
     public ResponseEntity<List<GitLabStoppedProjectDTO>> getStoppedGitLabProjects(
             WorkspaceContext workspaceContext, @RequestParam long connectionId) {
-        return ResponseEntity.ok(gitLabStoppedProjectService.getStoppedProjects(workspaceContext.id(), connectionId));
+        return ResponseEntity.ok(
+                gitLabStoppedProjectService.getStoppedProjects(workspaceContext.id(), connectionId).stream()
+                        .map(kept ->
+                                new GitLabStoppedProjectDTO(String.valueOf(kept.itemId()), kept.path(), kept.receipt()))
+                        .toList());
     }
 
     @RecentSignInExempt(reason = "a workspace admin can add the project again, and the next sync restores its work")
@@ -99,7 +103,7 @@ public class ScmWorkspaceController {
             @RequestParam long connectionId,
             @PathVariable long repositoryItemId,
             @RequestParam UUID stopReceipt) {
-        gitLabStoppedProjectService.removeStoppedProject(
+        gitLabStoppedProjectService.removeStoppedProjectOfItem(
                 workspaceContext.id(), connectionId, repositoryItemId, stopReceipt);
     }
 

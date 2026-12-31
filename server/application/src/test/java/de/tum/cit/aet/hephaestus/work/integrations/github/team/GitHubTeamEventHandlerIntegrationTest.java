@@ -20,23 +20,21 @@ import de.tum.cit.aet.hephaestus.connections.inbox.InterruptedDelivery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubAccessReader;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryAccessRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.dto.GitHubTeamEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.permission.TeamRepositoryPermission;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.permission.TeamRepositoryPermissionRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermissionRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -107,7 +105,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     // The handler checks GitHub before its write transaction. A plain mock answers for GitHub.
     private final GitHubAccessReader accessReader = mock(GitHubAccessReader.class);
-    private final SyncTargetProvider readers = mock(SyncTargetProvider.class);
+    private final RepositoryAccessRepository readers = mock(RepositoryAccessRepository.class);
 
     @Autowired
     private IdentityProviderLookup providerLookup;
@@ -395,7 +393,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         asking.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         asking.setNumber(990);
         asking.setTitle("Asks the team");
-        asking.setState(Issue.State.OPEN);
+        asking.setState(GitHubWork.State.OPEN);
         asking.setHtmlUrl("https://github.com/HephaestusTest/TestRepository/pull/990");
         asking.setRepository(repositoryRepository
                 .findByNameWithOwner("HephaestusTest/TestRepository")
@@ -550,7 +548,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         handleIn(workspaceId, handler, loadPayload("team.repo.removed_from_repository"));
 
         assertThat(storedPermission(previous)).isEmpty();
-        verify(readers).recordRepositoryReadersStale(required(gitProvider.getId()), 998279771L);
+        verify(readers).endListings(required(gitProvider.getId()), 998279771L);
     }
 
     @Test
@@ -588,7 +586,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         handleIn(workspaceId, handler, loadPayload("team.repo.removed_from_repository"));
 
         assertThat(storedPermission(team)).isEmpty();
-        verify(readers).recordRepositoryReadersStale(required(gitProvider.getId()), 998279771L);
+        verify(readers).endListings(required(gitProvider.getId()), 998279771L);
     }
 
     @Test

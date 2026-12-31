@@ -1,13 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.milestone;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.dto.GitHubMilestoneDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
@@ -38,15 +35,10 @@ public class GitHubMilestoneProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitHubMilestoneProcessor.class);
 
     private final MilestoneRepository milestoneRepository;
-    private final IssueRepository issueRepository;
     private final GitHubUserProcessor gitHubUserProcessor;
 
-    public GitHubMilestoneProcessor(
-            MilestoneRepository milestoneRepository,
-            IssueRepository issueRepository,
-            GitHubUserProcessor gitHubUserProcessor) {
+    public GitHubMilestoneProcessor(MilestoneRepository milestoneRepository, GitHubUserProcessor gitHubUserProcessor) {
         this.milestoneRepository = milestoneRepository;
-        this.issueRepository = issueRepository;
         this.gitHubUserProcessor = gitHubUserProcessor;
     }
 
@@ -94,19 +86,10 @@ public class GitHubMilestoneProcessor {
 
         Milestone milestone = existingOpt.orElseGet(Milestone::new);
 
-        // Handle nativeId assignment:
-        // - If we have the real GitHub databaseId (from webhooks), use it as nativeId
-        // - If existing milestone has a different nativeId (e.g., generated deterministic value),
-        //   update it in place (PK is auto-generated, so no migration needed)
-        // - For new milestones without databaseId (GraphQL), generate a deterministic nativeId
+        // GraphQL gives no database id for a milestone. Only a webhook supplies it.
         if (dto.id() != null) {
-            // We have the real GitHub databaseId - use it as nativeId
             milestone.setNativeId(dto.id());
-        } else if (isNew) {
-            // New milestone from GraphQL (no databaseId) - generate deterministic nativeId
-            milestone.setNativeId(generateDeterministicId(repository.getId(), dto.number()));
         }
-        // else: existing milestone, keep its current nativeId (whether real or generated)
 
         Instant incomingUpdatedAt = ProviderStateVersion.atStoredPrecision(dto.updatedAt());
         // A late delivery would restore an older title, state or due date (sync-lifecycle.mdx).
@@ -185,55 +168,17 @@ public class GitHubMilestoneProcessor {
     }
 
     /**
-     * Generates a deterministic ID for milestones synced via GraphQL.
-     * GitHub's GraphQL API doesn't expose databaseId for milestones, so we generate
-     * a consistent ID based on the repository ID and milestone number.
-     * <p>
-     * The generated ID is negative to avoid collision with actual GitHub databaseIds.
-     *
-     * @param repositoryId the repository's database ID
-     * @param milestoneNumber the milestone's number
-     * @return a deterministic negative Long ID
-     */
-    private Long generateDeterministicId(Long repositoryId, int milestoneNumber) {
-        // Multiplication by 31 can give different repository/milestone pairs the same fallback ID.
-        long combined = (repositoryId << 32) | (milestoneNumber & 0xFFFFFFFFL);
-        return -combined;
-    }
-
-    /**
-     * Delete a milestone by its ID.
-     * <p>
-     * IMPORTANT: Nullifies the milestone reference on all associated issues
-     * before deletion to maintain data integrity and prevent orphaned references.
-     * Uses direct database UPDATE to ensure ALL references are cleared, not just
-     * those loaded in the in-memory collection.
-     *
-     * @param nativeId the milestone's native provider ID
-     * @param context processing context with scope information
+     * Deletes a milestone. The number in its repository finds it: GitHub's lists give no database id for a milestone,
+     * so a stored milestone can be without one.
      */
     @Transactional
-    public void delete(@Nullable Long nativeId, ProcessingContext context) {
-        if (nativeId == null) {
-            return;
-        }
-
-        milestoneRepository
-                .findByNativeIdAndProviderId(nativeId, Objects.requireNonNull(context.providerId()))
-                .ifPresent(milestone -> {
-                    Long milestoneId = milestone.getId();
-                    // The in-memory collection can omit issue references that the database still holds.
-                    int clearedCount = issueRepository.clearMilestoneReferences(milestoneId);
-                    if (clearedCount > 0) {
-                        log.debug("Cleared milestone references from {} issues before deletion", clearedCount);
-                    }
-
-                    milestoneRepository.delete(milestone);
-                    log.info(
-                            "Deleted milestone: milestoneId={}, milestoneNumber={}",
-                            milestoneId,
-                            milestone.getNumber());
-                });
+    public void delete(long repositoryId, int number) {
+        milestoneRepository.findByNumberAndRepositoryId(number, repositoryId).ifPresent(milestone -> {
+            Long milestoneId = milestone.getId();
+            milestoneRepository.takeOffWork(milestoneId);
+            milestoneRepository.deleteById(milestoneId);
+            log.info("Deleted milestone: milestoneId={}, milestoneNumber={}", milestoneId, number);
+        });
     }
 
     /**

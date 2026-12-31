@@ -8,21 +8,18 @@ import static org.mockito.Mockito.lenient;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuedependency.GitLabIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
@@ -63,28 +60,27 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
     private GitLabLabelProcessor labels;
 
     @Mock
-    private LabelRepository labelRepository;
+    private GitLabIssueRepository issueRepository;
 
     @Mock
-    private IssueRepository issueRepository;
-
-    @Mock
-    private RepositoryRepository repositories;
+    private ProjectRepository projects;
 
     @Mock
     private GitLabProjectAdmission admission;
 
-    private final Repository project = TestEntities.repository(5L, "acme/widgets");
+    private final Project project = new Project();
     private final MockWebServer server = new MockWebServer();
 
     @BeforeEach
     void setUp() throws IOException {
         server.start();
+        project.setId(5L);
         project.setNativeId(4242L);
+        project.setPathWithNamespace("acme/widgets");
         GitLabAdmissionTestFixtures.permit(admission, WORKSPACE, project, 7L);
-        lenient().when(labels.process(any(), any(), any())).thenReturn(new Label());
-        lenient().when(issueRepository.findAllIssuesByRepositoryId(5L)).thenReturn(issues());
-        lenient().when(issueRepository.findByIdWithBlockedBy(anyLong())).thenReturn(Optional.empty());
+        lenient().when(labels.process(any(), any(), any())).thenReturn(true);
+        lenient().when(issueRepository.findLive(5L)).thenReturn(issues());
+        lenient().when(issueRepository.lockById(anyLong())).thenReturn(Optional.empty());
     }
 
     @AfterEach
@@ -143,7 +139,7 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
         var timeout = Duration.ofSeconds(1);
         var began = Instant.now();
 
-        var result = labelSync(calls(), timeout).syncLabelsForRepository(WORKSPACE, project);
+        var result = labelSync(calls(), timeout).syncLabels(WORKSPACE, project);
 
         assertThat(gitlab.counts()).as("the page is not asked again").isEqualTo(new Counts(4, 0, 0));
         assertThat(result).isEqualTo(SyncResult.abortedError(3));
@@ -155,9 +151,9 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
     private List<SyncResult> sync(CountingGitLab gitlab, Duration timeout) {
         server.setDispatcher(gitlab);
         var calls = calls();
-        var links = new GitLabIssueDependencySyncService(issueRepository, repositories, calls, admission);
+        var links = new GitLabIssueDependencySyncService(issueRepository, projects, calls, admission);
         return List.of(
-                labelSync(calls, timeout).syncLabelsForRepository(WORKSPACE, project),
+                labelSync(calls, timeout).syncLabels(WORKSPACE, project),
                 links.syncDependenciesForRepository(WORKSPACE, project));
     }
 
@@ -173,7 +169,6 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
                         new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
                         new GitLabSyncProperties(timeout, timeout, Duration.ZERO)),
                 labels,
-                labelRepository,
                 admission);
     }
 
@@ -181,13 +176,13 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
         return "http://127.0.0.1:" + server.getPort();
     }
 
-    private List<Issue> issues() {
+    private List<GitLabIssue> issues() {
         return IntStream.rangeClosed(1, ISSUES)
                 .mapToObj(number -> {
-                    var issue = new Issue();
+                    var issue = new GitLabIssue();
                     issue.setId(1000L + number);
-                    issue.setNumber(number);
-                    issue.setRepository(project);
+                    issue.setIid(number);
+                    issue.setProject(project);
                     return issue;
                 })
                 .toList();

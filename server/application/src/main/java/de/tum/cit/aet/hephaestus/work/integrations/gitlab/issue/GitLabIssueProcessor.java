@@ -5,25 +5,18 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdent
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.SyncLabelData;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.events.GitLabPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.dto.GitLabIssueEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestone;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItem;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItems;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItems;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.WorkActors;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
@@ -31,7 +24,9 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -49,7 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Processor for GitLab issues.
  * <p>
- * Handles conversion of GitLab issue data (from webhooks and GraphQL sync) to Issue entities.
+ * Handles conversion of GitLab issue data (from webhooks and GraphQL sync) to GitLabIssue entities.
  * Follows the same patterns as {@link de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor}.
  * <p>
  * Confidential issues are skipped entirely (not stored in the database).
@@ -60,50 +55,44 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabIssueProcessor.class);
 
-    private final IssueRepository issueRepository;
-    private final IssueWriter issueWriter;
+    private final GitLabIssueRepository issueRepository;
     private final GitLabMilestoneProcessor milestones;
-    private final IssueTypeRepository issueTypeRepository;
+    private final EntityManager entityManager;
     private final ApplicationEventPublisher eventPublisher;
     private final GitLabItemIdentity identity;
-    private final DeletedItems deletedItems;
-    private final WorkActors actors;
+    private final GitLabDeletedItems deletedItems;
+    private final GitLabLabelProcessor labels;
 
     public GitLabIssueProcessor(
             GitLabUserService gitLabUserService,
-            IssueRepository issueRepository,
-            IssueWriter issueWriter,
+            GitLabIssueRepository issueRepository,
             GitLabMilestoneProcessor milestones,
-            IssueTypeRepository issueTypeRepository,
+            EntityManager entityManager,
             UserRepository userRepository,
-            LabelRepository labelRepository,
             ApplicationEventPublisher eventPublisher,
             GitLabItemIdentity identity,
-            DeletedItems deletedItems,
-            WorkActors actors) {
-        super(gitLabUserService, userRepository, labelRepository);
+            GitLabDeletedItems deletedItems,
+            GitLabLabelProcessor labels) {
+        super(gitLabUserService, userRepository);
         this.issueRepository = issueRepository;
-        this.issueWriter = issueWriter;
         this.milestones = milestones;
-        this.issueTypeRepository = issueTypeRepository;
+        this.entityManager = entityManager;
         this.eventPublisher = eventPublisher;
         this.identity = identity;
         this.deletedItems = deletedItems;
-        this.actors = actors;
+        this.labels = labels;
     }
 
     @Transactional
     @Nullable
-    public Issue process(GitLabIssueEventDTO event, ProcessingContext context) {
+    public GitLabIssue process(GitLabIssueEventDTO event, ProcessingContext context) {
         Processed processed = processInternal(event, context);
         if (processed == null) return null;
-        Issue issue = processed.issue();
-        boolean opening =
-                "open".equals(context.webhookAction()) && (processed.superseded() || processed.previous() != null);
-        if (opening && issue.getState() == Issue.State.OPEN && issue.getDeletedAt() == null) {
+        GitLabIssue issue = processed.issue();
+        boolean opening = "open".equals(context.webhookAction()) && processed.previous() != null;
+        if (opening && issue.getState() == GitLabIssue.State.OPENED && issue.getDeletedAt() == null) {
             eventPublisher.publishEvent(new ScmDomainEvent.IssueCreated(
-                    ScmEventPayload.IssueData.from(issue),
-                    EventContext.from(context).withoutReport()));
+                    payload(issue), context.event().withoutReport()));
         }
         return issue;
     }
@@ -113,7 +102,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
      *
      * @param previous the issue as stored before this webhook, read under its lock; null when none was stored
      */
-    private record Processed(Issue issue, boolean superseded, ScmEventPayload.@Nullable IssueData previous) {}
+    private record Processed(GitLabIssue issue, boolean superseded, ScmEventPayload.@Nullable IssueData previous) {}
 
     /** Null when the webhook is skipped, or refused because its number holds another issue. */
     @Nullable
@@ -127,84 +116,81 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             log.debug("Skipped confidential issue: iid={}", attrs.iid());
             return null;
         }
-        long repositoryId = Objects.requireNonNull(context.repository()).getId();
-        if (deletedItems.contains(repositoryId, DeletedItemKind.ISSUE, attrs.id())) {
+        long repositoryId = context.project().getId();
+        if (deletedItems.contains(repositoryId, GitLabDeletedItem.Kind.ISSUE, attrs.id())) {
             log.debug("Skipped issue event: reason=deletedOnGitLab, iid={}", attrs.iid());
             return null;
         }
         // An older webhook would restore older work (sync-lifecycle.mdx). The row lock makes the compare and the write
         // after it one step.
-        issueRepository.lockByRepositoryIdAndNumber(repositoryId, attrs.iid());
-        Issue stored = issueRepository
-                .findByRepositoryIdAndNumber(repositoryId, attrs.iid())
-                .orElse(null);
-        // Identity before version: a webhook about another issue is never compared with this one.
-        if (stored != null
-                && identity.refuses(
-                        GitLabItemIdentity.Path.ISSUE_WEBHOOK,
-                        repositoryId,
-                        attrs.iid(),
-                        stored.getNativeId(),
-                        attrs.id())) {
-            return null;
-        }
-        if (stored != null
-                && stored.getDeletedAt() != null
-                && !stored.isHiddenAsConfidential()
-                && ListedItems.keepsHidden(stored.getDeletedAt(), parseGitLabTimestamp(attrs.updatedAt()))) {
-            log.debug("Skipped webhook of a deleted issue: iid={}, eventUpdatedAt={}", attrs.iid(), attrs.updatedAt());
-            return null;
-        }
-        if (stored != null
-                && ProviderStateVersion.cannotReplace(parseGitLabTimestamp(attrs.updatedAt()), stored.getUpdatedAt())) {
-            log.debug(
-                    "Skipped stale issue webhook: iid={}, existingUpdatedAt={}, eventUpdatedAt={}",
-                    attrs.iid(),
-                    stored.getUpdatedAt(),
-                    attrs.updatedAt());
-            return stored.isHiddenAsConfidential() ? null : new Processed(stored, true, null);
-        }
-        ScmEventPayload.@Nullable IssueData previous = stored == null ? null : ScmEventPayload.IssueData.from(stored);
 
-        User author = findAuthor(attrs.authorId(), event.user(), Objects.requireNonNull(context.providerId()));
-        Long milestoneId = milestones.storedId(attrs.milestoneId(), Objects.requireNonNull(context.repository()));
-        Issue.State issueState = convertState(attrs.state());
-        // Webhook and sync must resolve both version inputs identically.
-        // Otherwise an unchanged issue appears edited.
-        String stateReason = resolveStateReason(issueState, attrs.duplicatedToId() != null);
-        Long issueTypeId = resolveIssueTypeId(attrs.type(), Objects.requireNonNull(context.repository()));
-        Issue issue = upsertIssue(
+        var row = claim(context, attrs.iid(), attrs.id());
+        GitLabIssue stored = row.issue().orElse(null);
+        if (stored == null) return null;
+        // Identity before version: a webhook about another issue is never compared with this one.
+        if (identity.refuses(
+                GitLabItemIdentity.Path.ISSUE_WEBHOOK, repositoryId, attrs.iid(), stored.getNativeId(), attrs.id())) {
+            return null;
+        }
+
+        Instant incoming = ProviderStateVersion.atStoredPrecision(parseGitLabTimestamp(attrs.updatedAt()));
+        if (stored.getDeletedAt() != null
+                && (incoming == null
+                        || (!stored.isConfidential()
+                                && ProviderStateVersion.cannotReplace(
+                                        incoming.truncatedTo(ChronoUnit.SECONDS), stored.getDeletedAt())))) return null;
+        boolean filling = !row.created() && stored.getTitle() == null;
+        if (ProviderStateVersion.isOlder(incoming, stored.getUpdatedAt())
+                || ((!filling || stored.isConfidential())
+                        && ProviderStateVersion.cannotReplace(incoming, stored.getUpdatedAt()))) {
+            return stored.getDeletedAt() != null || filling ? null : new Processed(stored, true, payload(stored));
+        }
+        var previous = row.created() || filling ? null : payload(stored);
+        User author = findAuthor(attrs.authorId(), event.user(), context.providerId());
+
+        GitLabIssue issue = stored;
+        apply(
+                issue,
+                context,
                 attrs.id(),
                 attrs.iid(),
                 attrs.title(),
                 attrs.description(),
-                attrs.state(),
-                issueState,
-                stateReason,
-                issueTypeId,
                 attrs.url(),
-                attrs.createdAt(),
-                attrs.updatedAt(),
-                attrs.closedAt(),
+                attrs.type(),
+                attrs.state(),
+                attrs.duplicatedToId() != null,
+                parseGitLabTimestamp(attrs.createdAt()),
+                incoming,
+                parseGitLabTimestamp(attrs.closedAt()),
                 author,
-                milestoneId,
-                Objects.requireNonNull(context.repository()),
-                context,
-                stored == null);
-
-        if (issue == null) return null;
-
-        // Update relationships
-        boolean changed = updateLabels(event.labels(), issue.getLabels(), Objects.requireNonNull(context.repository()));
-        changed |= updateAssignees(
-                event.currentAssignees(), issue.getAssignees(), Objects.requireNonNull(context.providerId()));
-        if (changed) {
-            issue = issueRepository.save(issue);
-        }
-
-        return new Processed(issue, false, previous);
+                milestones.stored(attrs.milestoneId(), context.project()));
+        labels.replace(
+                issue.getLabels(),
+                event.labels() == null
+                        ? null
+                        : event.labels().stream().map(SyncLabelData::from).toList(),
+                context.project());
+        updateAssignees(event.currentAssignees(), issue.getAssignees(), context.providerId());
+        issue = store(issue);
+        if (row.created())
+            eventPublisher.publishEvent(new ScmDomainEvent.IssueCreated(payload(issue), context.event()));
+        return new Processed(issue, filling, previous);
     }
 
+    private record Claim(Optional<GitLabIssue> issue, boolean created) {}
+
+    private Claim claim(ProcessingContext context, int iid, long nativeId) {
+        long projectId = context.project().getId();
+        var existing = locked(projectId, iid, nativeId);
+        if (existing.isPresent()) return new Claim(existing, false);
+        boolean created = issueRepository.insertIfAbsent(context.providerId(), nativeId, projectId, iid) == 1;
+        return new Claim(locked(projectId, iid, nativeId), created);
+    }
+
+    private Optional<GitLabIssue> locked(long projectId, int iid, long nativeId) {
+        return issueRepository.lock(projectId, iid).or(() -> issueRepository.lockHidden(projectId, iid, nativeId));
+    }
     /** Hides the former public copy of the issue. A sync also applies this change if GitLab missed the webhook. */
     @Transactional
     public boolean purgeConfidential(GitLabIssueEventDTO event, ProcessingContext context) {
@@ -214,13 +200,13 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         }
         int number = attrs.iid();
         long nativeId = attrs.id();
-        long repositoryId = Objects.requireNonNull(context.repository()).getId();
-        long providerId = Objects.requireNonNull(context.providerId());
+        long repositoryId = context.project().getId();
+        long providerId = context.providerId();
         if (hideConfidential(repositoryId, number, providerId, nativeId, parseGitLabTimestamp(attrs.updatedAt()))) {
             return true;
         }
         issueRepository
-                .findByRepositoryIdAndNumber(repositoryId, number)
+                .findByProject_IdAndIidAndDeletedAtIsNull(repositoryId, number)
                 .ifPresent(stored -> identity.refuses(
                         GitLabItemIdentity.Path.CONFIDENTIAL_HOOK,
                         repositoryId,
@@ -236,12 +222,19 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
      */
     private boolean hideConfidential(
             long repositoryId, int number, long providerId, long nativeId, @Nullable Instant updatedAt) {
-        // Issue-typed tombstone: a confidential-issue IID must never touch a live merge request
-        // that happens to share the IID — GitLab issues and MRs are separate per-project
-        // namespaces. The native ID keeps it off another issue that GitLab created at the same IID.
-        int hidden = issueRepository.tombstoneConfidentialIssue(
-                repositoryId, number, providerId, nativeId, updatedAt, Instant.now());
-        if (hidden == 0) return false;
+
+        var issue = locked(repositoryId, number, nativeId).orElse(null);
+        if (issue == null
+                || issue.getNativeId() != nativeId
+                || issue.getProviderId() != providerId
+                || (updatedAt != null && ProviderStateVersion.isOlder(updatedAt, issue.getUpdatedAt()))
+                || (issue.isConfidential()
+                        && (updatedAt == null || ProviderStateVersion.cannotReplace(updatedAt, issue.getUpdatedAt()))))
+            return false;
+        if (issue.getDeletedAt() == null) issue.setDeletedAt(Instant.now());
+        issue.setConfidential(true);
+        if (updatedAt != null) issue.setUpdatedAt(updatedAt);
+        store(issue);
         log.info(
                 "Tombstoned public snapshot of now-confidential issue: reason=confidential, repositoryId={}, iid={}",
                 repositoryId,
@@ -258,20 +251,20 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
      */
     @Transactional
     @Nullable
-    public Issue processUpdated(GitLabIssueEventDTO event, ProcessingContext context) {
+    public GitLabIssue processUpdated(GitLabIssueEventDTO event, ProcessingContext context) {
         Set<String> changedFields = new HashSet<>(event.changedFields());
         Processed processed = processInternal(event, context);
         if (processed == null) return null;
-        Issue issue = processed.issue();
+        GitLabIssue issue = processed.issue();
         if (processed.superseded()) return issue;
         // GitLab's diff names no date; the stored row says whether this delivery refined one.
         ScmEventPayload.IssueData previous = processed.previous();
         if (previous != null) {
-            changedFields.addAll(changedDates(previous, ScmEventPayload.IssueData.from(issue)));
+            changedFields.addAll(changedDates(previous, payload(issue)));
         }
         if (!changedFields.isEmpty()) {
-            eventPublisher.publishEvent(new ScmDomainEvent.IssueUpdated(
-                    ScmEventPayload.IssueData.from(issue), changedFields, actorContext(event, context)));
+            eventPublisher.publishEvent(
+                    new ScmDomainEvent.IssueUpdated(payload(issue), changedFields, actorContext(event, context)));
         }
         return issue;
     }
@@ -311,8 +304,8 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
      * transaction boundary to avoid detached-entity issues.
      */
     @Transactional
-    public GitLabItemWrite<Issue> processFromSync(SyncIssueData data, ProcessingContext context) {
-        Repository repository = Objects.requireNonNull(context.repository());
+    public GitLabItemWrite<GitLabIssue> processFromSync(SyncIssueData data, ProcessingContext context) {
+        Project repository = context.project();
         if (data.globalId() == null
                 || data.iid() == null
                 || (!data.confidential() && (data.title() == null || data.state() == null))) {
@@ -338,29 +331,21 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
 
         Long providerId = repository.getProviderId();
 
-        if (deletedItems.contains(repository.getId(), DeletedItemKind.ISSUE, nativeId)) {
+        if (deletedItems.contains(repository.getId(), GitLabDeletedItem.Kind.ISSUE, nativeId)) {
             log.debug("Skipped issue processing: reason=deletedOnGitLab, iid={}", data.iid());
             return new GitLabItemWrite.Skipped<>();
         }
 
         // Serialize the version check with webhook writes of this issue.
-        var locked = issueRepository.lockByRepositoryIdAndNumber(repository.getId(), issueNumber);
-        Optional<Issue> existingOpt = issueRepository.findByRepositoryIdAndNumber(repository.getId(), issueNumber);
-        if (!data.confidential()
-                && existingOpt.isPresent()
-                && locked.isPresent()
-                && locked.get().equals(existingOpt.get().getId())
-                && GitLabItemIdentity.retireIfReplaced(issueRepository, existingOpt.get(), providerId, nativeId)) {
-            existingOpt = Optional.empty();
-        }
+
+        var row = data.confidential()
+                ? new Claim(locked(repository.getId(), issueNumber, nativeId), false)
+                : claim(context, issueNumber, nativeId);
+        var issue = row.issue().orElse(null);
+        if (issue == null) return new GitLabItemWrite.Skipped<>();
         // Identity before version: a read of another issue is never compared with this one.
-        if (existingOpt.isPresent()
-                && identity.refuses(
-                        GitLabItemIdentity.Path.ISSUE_SYNC,
-                        repository.getId(),
-                        issueNumber,
-                        existingOpt.get().getNativeId(),
-                        nativeId)) {
+        if (identity.refuses(
+                GitLabItemIdentity.Path.ISSUE_SYNC, repository.getId(), issueNumber, issue.getNativeId(), nativeId)) {
             return new GitLabItemWrite.HeldByAnother<>();
         }
         Instant updatedAt = ProviderStateVersion.atStoredPrecision(parseGitLabTimestamp(data.updatedAt()));
@@ -369,26 +354,21 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             return new GitLabItemWrite.Skipped<>();
         }
         // A stored result also starts a read of the notes. Keep a hidden issue out of that path.
-        if (existingOpt.isPresent()
-                && existingOpt.get().isHiddenAsConfidential()
-                && (updatedAt == null
-                        || ProviderStateVersion.cannotReplace(
-                                updatedAt, existingOpt.get().getUpdatedAt()))) {
+        if (issue.isConfidential()
+                && (updatedAt == null || ProviderStateVersion.cannotReplace(updatedAt, issue.getUpdatedAt()))) {
             return new GitLabItemWrite.Skipped<>();
         }
-        if (existingOpt.isPresent()
-                && ProviderStateVersion.refuses(
-                        updatedAt,
-                        existingOpt.get().getUpdatedAt(),
-                        true,
-                        context.observedAt(),
-                        existingOpt.get().getLastSyncAt())) {
-            return new GitLabItemWrite.Stored<>(existingOpt.get());
-        }
-        boolean isNew = existingOpt.isEmpty();
-        ScmEventPayload.@Nullable IssueData previous =
-                existingOpt.map(ScmEventPayload.IssueData::from).orElse(null);
 
+        boolean filling = !row.created() && issue.getTitle() == null;
+        if (filling && ProviderStateVersion.isOlder(updatedAt, issue.getUpdatedAt()))
+            return new GitLabItemWrite.Skipped<>();
+        if (!filling
+                && ProviderStateVersion.refuses(
+                        updatedAt, issue.getUpdatedAt(), true, context.observedAt(), issue.getLastSyncAt())) {
+            return new GitLabItemWrite.Stored<>(issue);
+        }
+        boolean isNew = row.created();
+        var previous = isNew || filling ? null : payload(issue);
         // Resolve author
         User author = findOrCreateAuthor(
                 GitLabUserLookup.of(
@@ -400,89 +380,49 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                         data.authorBot()),
                 providerId);
 
-        // State mapping
-        Issue.State issueState = convertState(data.state());
-
-        Milestone milestone = milestones.findOrCreate(data.milestone(), repository);
-        Long milestoneId = milestone == null ? null : milestone.getId();
-
-        String duplicateOfGid = data.closedAsDuplicateOfGid();
-        String stateReason = resolveStateReason(issueState, duplicateOfGid != null && !duplicateOfGid.isBlank());
-        Long issueTypeId = resolveIssueTypeId(data.typeName(), repository);
-
-        Instant now = Instant.now();
-        var write = issueWriter.writeReusableNumber(new IssueWriter.Snapshot(
+        String duplicate = data.closedAsDuplicateOfGid();
+        apply(
+                issue,
+                context,
                 nativeId,
-                repository,
                 issueNumber,
-                Objects.requireNonNullElse(sanitize(data.title()), ""),
-                sanitize(data.description()),
-                issueState,
-                data.state(),
-                stateReason,
+                data.title(),
+                data.description(),
                 data.webUrl(),
-                null, // GitLab omits locking; null preserves the stored value through COALESCE.
-                parseGitLabTimestamp(data.closedAt()),
-                data.commentsCount(),
-                now,
+                data.typeName(),
+                data.state(),
+                duplicate != null && !duplicate.isBlank(),
                 parseGitLabTimestamp(data.createdAt()),
                 updatedAt,
-                author != null ? author.getId() : null,
-                milestoneId,
-                issueTypeId));
-
-        Issue issue = write.stored().orElse(null);
-
-        if (issue == null) {
-            return new GitLabItemWrite.Skipped<>();
-        }
-
-        if (!write.applied()) {
-            // Another issue can have taken the empty number since the lock found none; the guarded write refused it.
-            if (identity.refuses(
-                    GitLabItemIdentity.Path.ISSUE_SYNC,
-                    repository.getId(),
-                    issueNumber,
-                    issue.getNativeId(),
-                    nativeId)) {
-                return new GitLabItemWrite.HeldByAnother<>();
-            }
-            return issue.isHiddenAsConfidential()
-                    ? new GitLabItemWrite.Skipped<>()
-                    : new GitLabItemWrite.Stored<>(issue);
-        }
-        issue.setProviderId(repository.getProviderId());
-
-        // Resolve and persist labels/assignees within this transaction
-        boolean changed = updateSyncLabels(data.syncLabels(), issue.getLabels(), repository);
-        changed |= updateSyncAssignees(data.syncAssignees(), issue.getAssignees(), providerId);
-        if (changed) {
-            issue = issueRepository.save(issue);
-        }
-
+                parseGitLabTimestamp(data.closedAt()),
+                author,
+                milestones.findOrCreate(data.milestone(), repository));
+        if (data.commentsCount() != null) issue.setUserNotesCount(data.commentsCount());
+        issue.setReadWholeAt(context.observedAt());
+        labels.replace(issue.getLabels(), data.syncLabels(), repository);
+        updateSyncAssignees(data.syncAssignees(), issue.getAssignees(), providerId);
+        issue = store(issue);
+        if (filling) return new GitLabItemWrite.Stored<>(issue);
+        var issueState = issue.getState();
+        String stateReason = resolveStateReason(issueState, issue.isClosedAsDuplicate());
         if (isNew) {
-            eventPublisher.publishEvent(
-                    new ScmDomainEvent.IssueCreated(ScmEventPayload.IssueData.from(issue), EventContext.from(context)));
+            eventPublisher.publishEvent(new ScmDomainEvent.IssueCreated(payload(issue), context.event()));
             log.debug("Created issue from sync: issueId={}, iid={}", nativeId, data.iid());
         } else if (previous != null) {
-            ScmEventPayload.IssueData current = ScmEventPayload.IssueData.from(issue);
+            ScmEventPayload.IssueData current = payload(issue);
             Set<String> changedFields = changedReviewFields(previous, current);
             if (!changedFields.isEmpty()) {
-                eventPublisher.publishEvent(
-                        new ScmDomainEvent.IssueUpdated(current, changedFields, EventContext.from(context)));
+                eventPublisher.publishEvent(new ScmDomainEvent.IssueUpdated(current, changedFields, context.event()));
             }
         }
 
-        // A sync reports a close only when it stores one; re-reading a closed issue is no event. The ledger repair
-        // backfills the activity of a close that no event reported.
-        if (issueState == Issue.State.CLOSED
+        // A sync reports a close only when it stores one; re-reading a closed issue is no event.
+        if (issueState == GitLabIssue.State.CLOSED
                 && (previous == null
-                        || previous.state() != Issue.State.CLOSED
+                        || !previous.state().name().equals("CLOSED")
                         || !Objects.equals(previous.closedAt(), issue.getClosedAt()))) {
             eventPublisher.publishEvent(new ScmDomainEvent.IssueClosed(
-                    ScmEventPayload.IssueData.from(issue),
-                    stateReason != null ? stateReason : "completed",
-                    EventContext.from(context)));
+                    payload(issue), stateReason != null ? stateReason : "completed", context.event()));
         }
 
         return new GitLabItemWrite.Stored<>(issue);
@@ -515,201 +455,129 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
 
     @Transactional
     @Nullable
-    public Issue processClosed(GitLabIssueEventDTO event, ProcessingContext context) {
+    public GitLabIssue processClosed(GitLabIssueEventDTO event, ProcessingContext context) {
         Processed processed = processInternal(event, context);
         if (processed == null) return null;
-        Issue issue = processed.issue();
+        GitLabIssue issue = processed.issue();
         recordCloser(event, issue, context);
-        if (!processed.superseded() && issue.getState() == Issue.State.CLOSED) {
-            eventPublisher.publishEvent(new ScmDomainEvent.IssueClosed(
-                    ScmEventPayload.IssueData.from(issue), "completed", EventContext.from(context)));
+        if (!processed.superseded() && issue.getState() == GitLabIssue.State.CLOSED) {
+            eventPublisher.publishEvent(new ScmDomainEvent.IssueClosed(payload(issue), "completed", context.event()));
             log.debug("Closed issue: issueId={}", issue.getId());
         }
         return issue;
     }
 
     /** The user of a close webhook closed the work. No GitLab sync read names them. */
-    private void recordCloser(GitLabIssueEventDTO event, Issue work, ProcessingContext context) {
+    private void recordCloser(GitLabIssueEventDTO event, GitLabIssue work, ProcessingContext context) {
         var attrs = event.objectAttributes();
         if (attrs == null || event.user() == null) return;
         Instant at = parseGitLabTimestamp(attrs.closedAt());
-        User by = at == null ? null : findOrCreateUser(event.user(), Objects.requireNonNull(context.providerId()));
-        if (at != null && by != null) actors.closed(work.getId(), at, by.getId());
+        User by = at == null ? null : findOrCreateUser(event.user(), context.providerId());
+        if (at != null
+                && by != null
+                && sameClose(at, work.getClosedAt())
+                && work.getState() == GitLabIssue.State.CLOSED) {
+            work.setClosedBy(by);
+            store(work);
+        }
     }
 
     @Transactional
     @Nullable
-    public Issue processReopened(GitLabIssueEventDTO event, ProcessingContext context) {
+    public GitLabIssue processReopened(GitLabIssueEventDTO event, ProcessingContext context) {
         Processed processed = processInternal(event, context);
         if (processed == null) return null;
-        Issue issue = processed.issue();
-        if (!processed.superseded() && issue.getState() == Issue.State.OPEN) {
-            ScmEventPayload.IssueData issueData = ScmEventPayload.IssueData.from(issue);
+        GitLabIssue issue = processed.issue();
+        if (!processed.superseded() && issue.getState() == GitLabIssue.State.OPENED) {
+            ScmEventPayload.IssueData issueData = payload(issue);
             eventPublisher.publishEvent(new ScmDomainEvent.IssueUpdated(
                     issueData, Set.of("state"), reopened(event, issue, actorContext(event, context))));
             eventPublisher.publishEvent(
-                    new ScmDomainEvent.IssueReopened(issueData, reopened(event, issue, EventContext.from(context))));
+                    new ScmDomainEvent.IssueReopened(issueData, reopened(event, issue, context.event())));
             log.debug("Reopened issue: issueId={}", issue.getId());
         }
         return issue;
     }
 
     /** {@code context} under the identity of this reopen, which the webhook dates. */
-    private EventContext reopened(GitLabIssueEventDTO event, Issue issue, EventContext context) {
+    private EventContext reopened(GitLabIssueEventDTO event, GitLabIssue issue, EventContext context) {
         var attrs = event.objectAttributes();
         return context.withSourceKey(ScmEventIdentity.transition(
                 issue.getId(), "reopened", attrs == null ? null : parseGitLabTimestamp(attrs.updatedAt())));
     }
 
     private EventContext actorContext(GitLabIssueEventDTO event, ProcessingContext context) {
-        User actor = event.user() != null && context.providerId() != null
-                ? findOrCreateUser(event.user(), context.providerId())
-                : null;
-        return EventContext.from(context.withActorUserId(actor != null ? actor.getId() : null));
+        User actor = event.user() != null ? findOrCreateUser(event.user(), context.providerId()) : null;
+        return context.withActorUserId(actor != null ? actor.getId() : null).event();
     }
 
-    @Nullable
-    private Issue upsertIssue(
-            Long rawId,
-            Integer iid,
+    private void apply(
+            GitLabIssue issue,
+            ProcessingContext context,
+            long nativeId,
+            int iid,
             @Nullable String title,
             @Nullable String description,
-            @Nullable String nativeState,
-            Issue.State issueState,
-            @Nullable String stateReason,
-            @Nullable Long issueTypeId,
-            @Nullable String htmlUrl,
-            @Nullable String createdAt,
-            @Nullable String updatedAt,
-            @Nullable String closedAt,
+            @Nullable String url,
+            @Nullable String type,
+            @Nullable String state,
+            boolean duplicate,
+            @Nullable Instant created,
+            @Nullable Instant updated,
+            @Nullable Instant closed,
             @Nullable User author,
-            @Nullable Long milestoneId,
-            Repository repository,
-            ProcessingContext context,
-            boolean isNew) {
-        if (rawId == null || iid == null) {
-            log.warn("Skipped issue processing: reason=missingIdOrIid");
-            return null;
+            @Nullable GitLabMilestone milestone) {
+        issue.setProject(context.project());
+        issue.setProviderId(context.providerId());
+        issue.setNativeId(nativeId);
+        issue.setIid(iid);
+        if (!issue.isAuthoredTextErased()) {
+            issue.setTitle(Objects.requireNonNullElse(sanitize(title), ""));
+            issue.setDescription(sanitize(description));
+            issue.setWebUrl(url);
+            if (author != null) issue.setAuthor(author);
         }
-
-        long nativeId = rawId;
-        int issueNumber = iid;
-
-        Instant now = Instant.now();
-        var write = issueWriter.writeReusableNumber(new IssueWriter.Snapshot(
-                nativeId,
-                repository,
-                issueNumber,
-                Objects.requireNonNullElse(sanitize(title), ""),
-                sanitize(description),
-                issueState,
-                nativeState,
-                stateReason,
-                htmlUrl,
-                null, // locked — not in webhook, null lets COALESCE preserve existing or default
-                parseGitLabTimestamp(closedAt),
-                null, // Webhooks omit comment counts; null preserves the stored value through COALESCE.
-                now,
-                parseGitLabTimestamp(createdAt),
-                parseGitLabTimestamp(updatedAt),
-                author != null ? author.getId() : null,
-                milestoneId,
-                issueTypeId));
-
-        Issue issue = write.stored().orElse(null);
-
-        if (issue != null) {
-            // Another issue can have taken the empty number since the lock found none; the guarded write refused it.
-            if (!write.applied()) {
-                identity.refuses(
-                        GitLabItemIdentity.Path.ISSUE_WEBHOOK,
-                        repository.getId(),
-                        issueNumber,
-                        issue.getNativeId(),
-                        nativeId);
-                return null;
-            }
-            issue.setProviderId(repository.getProviderId());
-
-            if (isNew) {
-                eventPublisher.publishEvent(new ScmDomainEvent.IssueCreated(
-                        ScmEventPayload.IssueData.from(issue), EventContext.from(context)));
-                log.debug("Created issue: nativeId={}, iid={}", nativeId, issueNumber);
-            }
-        }
-
-        return issue;
+        if (type != null && !type.isBlank())
+            issue.setType(
+                    type.contains("_") || type.equals(type.toUpperCase(Locale.ROOT)) ? humaniseTypeName(type) : type);
+        issue.setState(GitLabIssue.State.of(state));
+        issue.setStateObservedAt(context.observedAt());
+        issue.setClosedAsDuplicate(duplicate);
+        if (!sameClose(closed, issue.getClosedAt())) issue.setClosedBy(null);
+        issue.setClosedAt(closed);
+        issue.setMilestone(milestone);
+        if (issue.getCreatedAt() == null) issue.setCreatedAt(created);
+        issue.setUpdatedAt(updated);
+        issue.setLastSyncAt(Instant.now());
+        issue.setDeletedAt(null);
+        issue.setConfidential(false);
     }
 
-    /**
-     * Maps GitLab issue state string to Issue.State enum.
-     */
-    private static Issue.State convertState(@Nullable String state) {
-        if (state == null) {
-            return Issue.State.OPEN;
-        }
-        return switch (state.toLowerCase(Locale.ROOT)) {
-            case "opened" -> Issue.State.OPEN;
-            case "closed" -> Issue.State.CLOSED;
-            default -> {
-                log.warn("Unknown GitLab issue state '{}', defaulting to OPEN", state);
-                yield Issue.State.OPEN;
-            }
-        };
+    private static boolean sameClose(@Nullable Instant first, @Nullable Instant second) {
+        return first != null && second != null && first.getEpochSecond() == second.getEpochSecond();
     }
 
-    /**
-     * Maps a GitLab issue state + duplicate marker ({@code closedAsDuplicateOf} in GraphQL,
-     * {@code duplicated_to_id} in webhooks) to the denormalized {@code issue.state_reason} column.
-     * <p>
-     * Returns {@code null} for open issues.
-     */
+    private GitLabIssue store(GitLabIssue issue) {
+        var saved = issueRepository.saveAndFlush(issue);
+        entityManager.refresh(saved);
+        return saved;
+    }
+
+    private static ScmEventPayload.IssueData payload(GitLabIssue issue) {
+        return GitLabPayloads.issue(issue);
+    }
+
     @Nullable
-    private static String resolveStateReason(Issue.State state, boolean duplicate) {
-        if (state != Issue.State.CLOSED) {
+    private static String resolveStateReason(GitLabIssue.@Nullable State state, boolean duplicate) {
+        if (state != GitLabIssue.State.CLOSED) {
             return null;
         }
         return duplicate ? "DUPLICATE" : "COMPLETED";
     }
 
     /**
-     * Resolves the GitLab issue type — the GraphQL {@code Issue.type} enum ({@code ISSUE}, {@code TASK}, …)
-     * or the webhook's {@code object_attributes.type} ({@code Issue}, {@code Task}, …) — to an
-     * {@code issue_type_id} FK for the repository's owning organization.
-     * <p>
-     * GitLab's GraphQL enum uses {@code SCREAMING_SNAKE_CASE}; the {@code IssueType}
-     * name column stores the human-readable form ({@code "Test Case"}). This method
-     * humanises the enum ({@code TEST_CASE} → {@code "Test Case"}) before a
-     * case-insensitive lookup. Returns {@code null} when the repository has no
-     * organization or when no matching issue type exists — the upsert COALESCE
-     * preserves any previously set FK.
-     */
-    @Nullable
-    private Long resolveIssueTypeId(@Nullable String typeName, Repository repository) {
-        if (typeName == null || typeName.isBlank()) {
-            return null;
-        }
-        String humanised = humaniseTypeName(typeName);
-        Organization organization = repository.getOrganization();
-        if (organization == null || organization.getId() == null) {
-            return null;
-        }
-        Optional<IssueType> orgScoped =
-                issueTypeRepository.findByOrganizationIdAndNameIgnoreCase(organization.getId(), humanised);
-        if (orgScoped.isPresent()) {
-            return orgScoped.get().getId();
-        }
-        // A subgroup is its own Organization row without issue types of its own: it takes its nearest parent
-        // group's type, never a sibling group's or another instance's.
-        return issueTypeRepository
-                .findInNearestParentGroupByName(organization.getId(), humanised)
-                .map(IssueType::getId)
-                .orElse(null);
-    }
-
-    /**
      * Converts a GitLab GraphQL {@code IssueType} enum value ({@code TEST_CASE})
-     * to the human-readable form stored in {@code issue_type.name} ({@code "Test Case"}).
+     * to the human-readable form stored on the issue ({@code "Test Case"}).
      */
     private static String humaniseTypeName(String enumValue) {
         String[] parts = enumValue.split("_", -1);

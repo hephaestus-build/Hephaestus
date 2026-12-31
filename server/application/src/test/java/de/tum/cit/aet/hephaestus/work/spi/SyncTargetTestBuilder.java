@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
 import java.time.Instant;
@@ -10,8 +9,7 @@ public final class SyncTargetTestBuilder {
 
     private Long id = 1L;
     private Long scopeId = 1L;
-    private @Nullable Long installationId;
-    private AuthMode authMode = AuthMode.INSTALLATION_APP;
+    private Long connectionId = 1L;
     private String repositoryNameWithOwner = "owner/repository";
     private @Nullable Instant lastLabelsSyncedAt;
     private @Nullable Instant lastMilestonesSyncedAt;
@@ -46,13 +44,8 @@ public final class SyncTargetTestBuilder {
         return this;
     }
 
-    public SyncTargetTestBuilder installationId(@Nullable Long value) {
-        this.installationId = value;
-        return this;
-    }
-
-    public SyncTargetTestBuilder authMode(AuthMode value) {
-        this.authMode = value;
+    public SyncTargetTestBuilder connectionId(Long value) {
+        this.connectionId = value;
         return this;
     }
 
@@ -145,8 +138,8 @@ public final class SyncTargetTestBuilder {
         return new SyncTarget(
                 id,
                 scopeId,
-                installationId,
-                authMode,
+                connectionId,
+                nativeId,
                 repositoryNameWithOwner,
                 lastLabelsSyncedAt,
                 lastMilestonesSyncedAt,
@@ -154,6 +147,7 @@ public final class SyncTargetTestBuilder {
                 lastPullRequestsSyncedAt,
                 lastCollaboratorsSyncedAt,
                 lastFullSyncAt,
+                null,
                 null,
                 issueBackfillHighWaterMark,
                 issueBackfillCheckpoint,
@@ -163,7 +157,6 @@ public final class SyncTargetTestBuilder {
                 issueSyncCursor,
                 pullRequestSyncCursor,
                 issueRecentWindow,
-                pullRequestRecentWindow,
-                nativeId);
+                pullRequestRecentWindow);
     }
 }

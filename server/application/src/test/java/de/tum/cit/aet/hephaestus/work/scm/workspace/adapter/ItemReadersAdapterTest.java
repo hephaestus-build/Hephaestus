@@ -15,10 +15,11 @@ import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems.Stored;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.MonitorCandidate;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -62,7 +63,7 @@ class ItemReadersAdapterTest extends BaseUnitTest {
     private RepositoryReadAccess access;
 
     @Mock
-    private RepositoryRepository repositories;
+    private StoredWorkReader storedWork;
 
     @Mock
     private IdentityProviderLookup providers;
@@ -74,7 +75,7 @@ class ItemReadersAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        readers = new ItemReadersAdapter(work, access, repositories, providers, sources);
+        readers = new ItemReadersAdapter(work, access, storedWork, providers, sources);
         var stored = Map.ofEntries(
                 repository(PRIVATE),
                 repository(OTHER_PRIVATE),
@@ -119,14 +120,16 @@ class ItemReadersAdapterTest extends BaseUnitTest {
                     .filter(asked::contains)
                     .collect(Collectors.toSet());
         });
-        lenient().when(repositories.findMonitorCandidates(any())).thenAnswer(call -> {
-            List<Long> ids = call.getArgument(0);
+        lenient().when(storedWork.repositories(any())).thenAnswer(call -> {
+            Collection<Long> ids = call.getArgument(0);
             return ids.stream()
-                    .map(id -> new MonitorCandidate(
-                            id,
+                    .map(id -> new StoredRepository(
                             id,
                             id == source(PUBLIC_GITLAB) || id == source(PRIVATE_GITLAB) ? GITLAB : GITHUB,
-                            "team/app"))
+                            id,
+                            "team/app",
+                            null,
+                            null))
                     .toList();
         });
         lenient()

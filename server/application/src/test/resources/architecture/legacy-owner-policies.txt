@@ -1,7 +1,6 @@
 account_feature
 account_public_activity_hidden_by_default
 activity_automation
-activity_event
 agent_action
 agent_run
 agent_sandbox
@@ -41,7 +40,7 @@ product_feedback
 product_feedback_consent
 provider_credential_pause
 provider_event
-repository_to_monitor
+github.connected_repository
 research_disclosure
 research_disclosure_subject
 restore_target_read
@@ -68,4 +67,4 @@ workspace_llm_model
 workspace_model_assignment
 workspace_namespace_erasure_connection
 workspace_onboarding_settings
-workspace_team_settings
+github.workspace_team

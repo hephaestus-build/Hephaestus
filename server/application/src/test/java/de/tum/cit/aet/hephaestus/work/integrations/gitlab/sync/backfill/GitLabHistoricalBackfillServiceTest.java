@@ -16,28 +16,26 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncSession;
@@ -78,7 +76,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
     private SyncTargetProvider syncTargetProvider;
 
     @Mock
-    private RepositoryRepository repositoryRepository;
+    private ProjectRepository repositoryRepository;
 
     @Mock
     private RepositorySources repositorySources;
@@ -90,13 +88,10 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
     private SyncExecutionHandle handle;
 
     @Mock
-    private ActivityLedgerRepair ledger;
+    private MergeRequestRepository pullRequests;
 
     @Mock
-    private PullRequestRepository pullRequests;
-
-    @Mock
-    private IssueRepository issues;
+    private GitLabIssueRepository issues;
 
     @Mock
     private GitLabMergeRequestSyncService mergeRequests;
@@ -109,15 +104,17 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         // Merge-request backfill is out of scope here; issues alone exercise the cooldown.
         service = service(null);
 
-        Repository repository = new Repository();
+        Project repository = new Project();
         repository.setId(42L);
-        repository.setNameWithOwner(REPO);
+        repository.setNativeId(1L);
+        repository.setProviderId(20L);
+        repository.setPathWithNamespace(REPO);
         originalPermit = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, SYNC_TARGET_ID);
         lenient()
                 .when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB.path()))
                 .thenReturn(Optional.of(20L));
         lenient()
-                .when(repositoryRepository.findByNativeIdAndProviderId(1L, 20L))
+                .when(repositoryRepository.findByProviderIdAndNativeId(20L, 1L))
                 .thenReturn(Optional.of(repository));
 
         lenient()
@@ -141,7 +138,6 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
                         15,
                         new BackfillProperties(true, 50, 100, 60),
                         new FilterProperties(Set.of(), Set.of())),
-                ledger,
                 pullRequests,
                 issues,
                 projectAdmission);
@@ -153,7 +149,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.empty());
         service.repairCompletedRepositories(SCOPE_ID, handle);
         verify(handle).reportWarnings();
-        verify(ledger, never()).reconcileRepository(anyLong(), anyLong());
+        verifyNoInteractions(repositoryRepository);
     }
 
     @ParameterizedTest
@@ -161,10 +157,9 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
     void shouldRestartCompletedHistoryForAMaterialGapWhenDiscussionsAreWhole(long stored, int total, boolean restart) {
         var target = completedTarget(7L);
         prepareAdminRepair(List.of(target));
-        when(pullRequests.countStoredByRepositoryId(42L)).thenReturn(stored);
+        when(pullRequests.countByProject_Id(42L)).thenReturn(stored);
         when(mergeRequests.countMergeRequests(SCOPE_ID, REPO)).thenReturn(total);
         service.repairCompletedRepositories(SCOPE_ID, handle);
-        verify(ledger).reconcileRepository(SCOPE_ID, 42L);
         if (restart) verify(syncTargetProvider).restartCompletedBackfill(SCOPE_ID, 7L, total, stored, false);
         else
             verify(syncTargetProvider, never())
@@ -174,9 +169,10 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
     @Test
     void shouldReopenGitLabHistoryForUnknownIssueCountsWithoutAMergeRequestGap() {
         prepareAdminRepair(List.of(completedTarget(7L)));
-        when(pullRequests.countStoredByRepositoryId(42L)).thenReturn(100L);
+        when(pullRequests.countByProject_Id(42L)).thenReturn(100L);
         when(mergeRequests.countMergeRequests(SCOPE_ID, REPO)).thenReturn(100);
-        when(issues.existsUnknownCommentCount(SCOPE_ID, 42L)).thenReturn(true);
+        when(issues.existsByProject_IdAndDeletedAtIsNullAndUserNotesCountIsNull(42L))
+                .thenReturn(true);
 
         service.repairCompletedRepositories(SCOPE_ID, handle);
 
@@ -186,9 +182,10 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
     @Test
     void shouldWarnWhenTheUnknownIssueCountRepairRestartIsRefused() {
         prepareAdminRepair(List.of(completedTarget(7L)));
-        when(pullRequests.countStoredByRepositoryId(42L)).thenReturn(100L);
+        when(pullRequests.countByProject_Id(42L)).thenReturn(100L);
         when(mergeRequests.countMergeRequests(SCOPE_ID, REPO)).thenReturn(100);
-        when(issues.existsUnknownCommentCount(SCOPE_ID, 42L)).thenReturn(true);
+        when(issues.existsByProject_IdAndDeletedAtIsNullAndUserNotesCountIsNull(42L))
+                .thenReturn(true);
         when(syncTargetProvider.restartCompletedBackfill(SCOPE_ID, 7L, 100, 100L, true))
                 .thenReturn(Optional.empty());
 
@@ -200,7 +197,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
     @Test
     void shouldWarnWhenTheTokenIsRenewedBeforeTheRepairReopensTheHistory() {
         prepareAdminRepair(List.of(completedTarget(7L)));
-        when(pullRequests.countStoredByRepositoryId(42L)).thenReturn(10L);
+        when(pullRequests.countByProject_Id(42L)).thenReturn(10L);
         when(mergeRequests.countMergeRequests(SCOPE_ID, REPO)).thenAnswer(call -> {
             GitLabAdmissionTestFixtures.renew(projectAdmission, originalPermit);
             return 100;
@@ -216,9 +213,9 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
     @Test
     void shouldRestartCompletedHistoryForAnUnreadDiscussionWithoutARowGap() {
         prepareAdminRepair(List.of(completedTarget(7L)));
-        when(pullRequests.countStoredByRepositoryId(42L)).thenReturn(100L);
+        when(pullRequests.countByProject_Id(42L)).thenReturn(100L);
         when(mergeRequests.countMergeRequests(SCOPE_ID, REPO)).thenReturn(100);
-        when(pullRequests.existsUnfinishedDiscussionRead(42L)).thenReturn(true);
+        when(pullRequests.existsUnfinishedDiscussions(42L)).thenReturn(true);
 
         service.repairCompletedRepositories(SCOPE_ID, handle);
 
@@ -228,9 +225,9 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
     @Test
     void shouldWarnWhenAnUnreadDiscussionRepairRestartIsRefused() {
         prepareAdminRepair(List.of(completedTarget(7L)));
-        when(pullRequests.countStoredByRepositoryId(42L)).thenReturn(100L);
+        when(pullRequests.countByProject_Id(42L)).thenReturn(100L);
         when(mergeRequests.countMergeRequests(SCOPE_ID, REPO)).thenReturn(100);
-        when(pullRequests.existsUnfinishedDiscussionRead(42L)).thenReturn(true);
+        when(pullRequests.existsUnfinishedDiscussions(42L)).thenReturn(true);
         when(syncTargetProvider.restartCompletedBackfill(SCOPE_ID, 7L, 100, 100L, true))
                 .thenReturn(Optional.empty());
 
@@ -250,27 +247,31 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
                 .pullRequestBackfillCheckpoint(0)
                 .build();
         prepareAdminRepair(List.of(completedTarget(7L), good));
-        var other = new Repository();
+        var other = new Project();
         other.setId(43L);
-        other.setNameWithOwner("acme/other");
+        other.setNativeId(2L);
+        other.setProviderId(20L);
+        other.setPathWithNamespace("acme/other");
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, other, 8L);
-        when(repositoryRepository.findByNativeIdAndProviderId(2L, 20L)).thenReturn(Optional.of(other));
-        when(ledger.reconcileRepository(SCOPE_ID, 42L)).thenThrow(new IllegalStateException("Database unavailable"));
+        when(repositoryRepository.findByProviderIdAndNativeId(20L, 2L)).thenReturn(Optional.of(other));
+        when(mergeRequests.countMergeRequests(SCOPE_ID, REPO))
+                .thenThrow(new IllegalStateException("GitLab unavailable"));
         when(mergeRequests.countMergeRequests(SCOPE_ID, "acme/other")).thenReturn(100);
-        when(pullRequests.countStoredByRepositoryId(43L)).thenReturn(100L);
+        when(pullRequests.countByProject_Id(43L)).thenReturn(100L);
         service.repairCompletedRepositories(SCOPE_ID, handle);
         verify(handle).reportWarnings();
-        verify(ledger).reconcileRepository(SCOPE_ID, 42L);
-        verify(ledger).reconcileRepository(SCOPE_ID, 43L);
+        verify(mergeRequests).countMergeRequests(SCOPE_ID, REPO);
         verify(mergeRequests).countMergeRequests(SCOPE_ID, "acme/other");
     }
 
     private void prepareAdminRepair(List<SyncTarget> targets) {
-        var repository = new Repository();
+        var repository = new Project();
         repository.setId(42L);
-        repository.setNameWithOwner(REPO);
+        repository.setNativeId(1L);
+        repository.setProviderId(20L);
+        repository.setPathWithNamespace(REPO);
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, SYNC_TARGET_ID);
-        when(repositoryRepository.findByNativeIdAndProviderId(1L, 20L)).thenReturn(Optional.of(repository));
+        when(repositoryRepository.findByProviderIdAndNativeId(20L, 1L)).thenReturn(Optional.of(repository));
         when(syncTargetProvider.getSyncSession(SCOPE_ID, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(new SyncSession(
                         SCOPE_ID,
@@ -456,16 +457,6 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         verify(syncTargetProvider, never()).updateSyncError(eq(SYNC_TARGET_ID), any(), any());
     }
 
-    @Test
-    void shouldRepairTheActivityWhenTheTokenIsRenewedDuringTheIssues() {
-        renewTheTokenDuringTheIssues();
-        firstRepositoryCompleted();
-
-        service.runBackfillPass(SCOPE_ID, handle);
-
-        verify(ledger).reconcileRepository(SCOPE_ID, 42L);
-    }
-
     /** The issue history came through before, and the next batch reads this page of merge requests again. */
     @Test
     void shouldNotRecordTheMergeRequestsWhenTheTokenIsRenewedDuringThem() {
@@ -515,32 +506,6 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         verify(syncTargetProvider).updateSyncCursor(8L, SyncCursorKind.ISSUE, "cursor-2");
     }
 
-    @Test
-    void shouldStopBeforeTheNextRepositoryWhenTheRunIsLostDuringLedgerRepair() {
-        useTwoTargets();
-        when(issueSyncService.backfillIssues(eq(SCOPE_ID), any(), any(), anyInt(), eq(originalPermit)))
-                .thenReturn(new BackfillBatchResult(25, 1, 25, null, true, false));
-        firstRepositoryCompleted();
-        when(ledger.reconcileRepository(SCOPE_ID, 42L)).thenThrow(SyncRunLostException.class);
-
-        assertThatThrownBy(() -> service.runBackfillPass(SCOPE_ID, handle)).isInstanceOf(SyncRunLostException.class);
-
-        verify(ledger).reconcileRepository(SCOPE_ID, 42L);
-        verify(syncTargetProvider, never()).isRepositoryUnavailable(SCOPE_ID, 8L);
-        verify(repositoryRepository, never()).findByNativeIdAndProviderId(2L, 20L);
-    }
-
-    private void firstRepositoryCompleted() {
-        when(syncTargetProvider.findSyncTargetById(SYNC_TARGET_ID))
-                .thenReturn(Optional.of(SyncTargetTestBuilder.syncTarget()
-                        .id(SYNC_TARGET_ID)
-                        .issueBackfillHighWaterMark(500)
-                        .issueBackfillCheckpoint(0)
-                        .pullRequestBackfillHighWaterMark(1000)
-                        .pullRequestBackfillCheckpoint(0)
-                        .build()));
-    }
-
     private void useTwoTargets() {
         var otherTarget = SyncTargetTestBuilder.syncTarget()
                 .id(8L)
@@ -568,11 +533,13 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
 
     private GitLabProjectAdmission.ProjectRead addAnotherProject() {
         useTwoTargets();
-        var other = new Repository();
+        var other = new Project();
         other.setId(43L);
-        other.setNameWithOwner("acme/other");
+        other.setNativeId(2L);
+        other.setProviderId(20L);
+        other.setPathWithNamespace("acme/other");
         var permit = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, other, 8L);
-        when(repositoryRepository.findByNativeIdAndProviderId(2L, 20L)).thenReturn(Optional.of(other));
+        when(repositoryRepository.findByProviderIdAndNativeId(20L, 2L)).thenReturn(Optional.of(other));
         return permit;
     }
 
@@ -602,7 +569,6 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         return SyncTargetTestBuilder.syncTarget()
                 .id(SYNC_TARGET_ID)
                 .scopeId(SCOPE_ID)
-                .authMode(AuthMode.ACCESS_TOKEN)
                 .repositoryNameWithOwner(REPO)
                 .lastIssuesSyncedAt(Instant.now()) // initial sync done, so backfill is allowed
                 .issueBackfillHighWaterMark(500) // initialized

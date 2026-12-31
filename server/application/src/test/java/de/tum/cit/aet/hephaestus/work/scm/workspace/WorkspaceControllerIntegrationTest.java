@@ -23,18 +23,20 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -47,7 +49,6 @@ import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceFeaturesRequestDT
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceStatusRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -89,7 +90,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
-    private RepositoryToMonitorRepository repositoryToMonitorRepository;
+    private ConnectedRepositoryRepository connectedRepositories;
+
+    @Autowired
+    private ConnectedProjectRepository connectedProjects;
 
     @Autowired
     private WorkspaceLifecycleService workspaceLifecycleService;
@@ -104,7 +108,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
-    private RepositoryRepository repositoryRepository;
+    private ProjectRepository projects;
 
     @Autowired
     private ItemRepository itemRepository;
@@ -401,12 +405,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         TokenConnections.connect(beans, workspaceAlpha.getId(), new GitHubPatConfig(null), "alpha", "test-token");
         TokenConnections.connect(beans, workspaceBeta.getId(), new GitHubPatConfig(null), "beta", "test-token");
 
-        RepositoryToMonitor repository = new RepositoryToMonitor();
-        repository.setNativeId(12345L);
-        repository.setNameWithOwner("acme/unsynced-repo");
-        repository.setWorkspaceId(workspaceAlpha.getId());
-        WorkspaceTestFixtures.bindMonitor(repository, WorkspaceTestFixtures.sourceId(workspaceAlpha.getId()));
-        repositoryToMonitorRepository.save(repository);
+        var repository = connectedRepositories.save(ConnectedRepositoryFixtures.connectedRepository(
+                workspaceAlpha.getId(),
+                WorkspaceTestFixtures.sourceId(workspaceAlpha.getId()),
+                "acme/unsynced-repo",
+                12345L));
 
         for (String invalid : List.of("", "?connectionId=wrong", "?connectionId=9223372036854775808")) {
             webTestClient
@@ -519,9 +522,9 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isNoContent()
                 .expectBody(Void.class);
 
-        assertThat(repositoryToMonitorRepository.findById(repository.getId())).isEmpty();
+        assertThat(connectedRepositories.findById(repository.getId())).isEmpty();
 
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspaceAlpha.getId()))
+        assertThat(connectedRepositories.findByWorkspaceId(workspaceAlpha.getId()))
                 .isEmpty();
     }
 
@@ -594,12 +597,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         TokenConnections.connect(
                 beans, workspace.getId(), new GitHubPatConfig(null), "repo-conflict", "ghp_dummy_token_for_test");
 
-        RepositoryToMonitor repository = new RepositoryToMonitor();
-        repository.setNativeId(12345L);
-        repository.setNameWithOwner("acme/test-repo");
-        repository.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(repository, WorkspaceTestFixtures.sourceId(workspace.getId()));
-        repositoryToMonitorRepository.save(repository);
+        connectedRepositories.save(ConnectedRepositoryFixtures.connectedRepository(
+                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), "acme/test-repo", 12345L));
 
         ProblemDetail problem = webTestClient
                 .post()
@@ -633,12 +632,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
         long second = connectionRepository.saveAndFlush(other).getId();
         String path = "two-hosts/kept-project";
-        var peer = new RepositoryToMonitor();
-        peer.setNameWithOwner(path);
-        peer.setNativeId(7101L);
-        peer.setWorkspaceId(id);
-        WorkspaceTestFixtures.bindMonitor(peer, second);
-        repositoryToMonitorRepository.saveAndFlush(peer);
+        connectedProjects.saveAndFlush(ConnectedProjectFixtures.connected(id, second, path, 7101L));
 
         String selection = "/workspaces/two-hosts/repositories/selection?connectionId={connectionId}";
         webTestClient
@@ -672,11 +666,9 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .expectStatus()
                 .isNoContent()
                 .expectBody(Void.class);
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
-                        id, first, path))
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(id, first, path))
                 .isEmpty();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
-                        id, second, path))
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(id, second, path))
                 .isPresent();
     }
 
@@ -704,8 +696,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @WithAdminUser
     void shouldKeepCurrentMonitorsWhenAnOwnerSwitchesAGitLabWorkspaceToSelectedProjects() {
         Workspace workspace = seedActiveGitLabWorkspace("selection-narrow", 7201L);
-        RepositoryToMonitor monitor = repositoryToMonitorRepository
-                .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        var monitor = connectedProjects
+                .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspace.getId(),
                         WorkspaceTestFixtures.sourceId(workspace.getId()),
                         "selection-narrow/kept-project")
@@ -744,9 +736,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace narrowed = workspaceRepository.findById(workspace.getId()).orElseThrow();
         assertThat(WorkspaceTestFixtures.selectionOf(narrowed.getId())).isEqualTo(RepositorySelection.SELECTED);
 
-        RepositoryToMonitor kept =
-                repositoryToMonitorRepository.findById(monitor.getId()).orElseThrow();
-        assertThat(kept.getNameWithOwner()).isEqualTo("selection-narrow/kept-project");
+        var kept = connectedProjects.findById(monitor.getId()).orElseThrow();
+        assertThat(kept.getPathWithNamespace()).isEqualTo("selection-narrow/kept-project");
         assertThat(kept.getNativeId()).isEqualTo(7201L);
 
         String[] monitored = webTestClient
@@ -804,7 +795,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .jsonPath("$.repositorySelection")
                 .isEqualTo("ALL");
         assertThat(WorkspaceTestFixtures.selectionOf(workspace.getId())).isEqualTo(RepositorySelection.ALL);
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspace.getId(),
                         WorkspaceTestFixtures.sourceId(workspace.getId()),
                         "selection-audit/kept-project"))
@@ -1039,7 +1030,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         UUID joinedReceipt = gitLabStoppedProjectService
                 .getStoppedProjects(joined.getId(), WorkspaceTestFixtures.sourceId(joined.getId()))
                 .getFirst()
-                .stopReceipt();
+                .receipt();
 
         webTestClient
                 .get()
@@ -1142,7 +1133,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
             var claim = executor.submit(() -> transactions.executeWithoutResult(status -> {
-                assertThat(repositoryRepository.acquireIndexClaim(repositoryId)).contains(repositoryId);
+                assertThat(projects.acquireIndexClaim(repositoryId)).contains(repositoryId);
                 claimed.countDown();
                 try {
                     assertThat(release.await(20, TimeUnit.SECONDS)).isTrue();
@@ -1174,7 +1165,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
             assertThat(problem.getDetail()).isEqualTo("Another request is changing this data. Reload and try again.");
             assertThat(kept(workspace, root)).isTrue();
             assertThat(listedReceipt(workspace, root)).isEqualTo(receipt);
-            assertThat(repositoryRepository.findById(repositoryId)).isPresent();
+            assertThat(projects.findById(repositoryId)).isPresent();
             assertThat(stoppedProjectRemovals(workspace)).isEmpty();
             release.countDown();
             claim.get(20, TimeUnit.SECONDS);
@@ -1201,31 +1192,17 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(stoppedProjectRemovals(workspace)).hasSize(1);
     }
 
-    /** Indexes the seeded project through its monitor, then stops it, so the workspace keeps its repository item. */
+    /** Indexes the seeded project, then stops it, so the workspace keeps the item of the project. */
     private long stopKeptProject(Workspace workspace, long nativeId) {
         String name = workspace.getWorkspaceSlug() + "/kept-project";
-        Repository repository = new Repository();
-        repository.setNativeId(nativeId);
-        repository.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
-        repository.setName("kept-project");
-        repository.setNameWithOwner(name);
-        repository.setHtmlUrl("https://gitlab.com/" + name);
-        repository.setDefaultBranch("main");
-        repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setCreatedAt(Instant.now());
-        repository.setUpdatedAt(Instant.now());
-        repository = repositoryRepository.saveAndFlush(repository);
-        RepositoryToMonitor monitor = repositoryToMonitorRepository
-                .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+        var project = StoredWorkFixtures.place(jdbc, ensureGitLabProvider(), name, nativeId, "PUBLIC");
+        var monitor = connectedProjects
+                .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), name)
                 .orElseThrow();
         syncTargetProvider.reconcileSyncTargetIdentity(monitor.getId(), nativeId, name);
         long root = itemRepository
-                .findOnConnection(
-                        workspace.getId(),
-                        "scm.repository",
-                        Objects.requireNonNull(repository.getId()),
-                        monitor.getConnectionId())
+                .findOnConnection(workspace.getId(), "scm.repository", project.id(), monitor.getConnectionId())
                 .orElseThrow()
                 .getId();
         workspaceRepositoryMonitorService.removeRepositoryFromMonitor(
@@ -1245,10 +1222,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         return gitLabStoppedProjectService
                 .getStoppedProjects(workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .stream()
-                .filter(project -> project.repositoryItemId().equals(String.valueOf(root)))
+                .filter(project -> project.itemId() == root)
                 .findFirst()
                 .orElseThrow()
-                .stopReceipt();
+                .receipt();
     }
 
     private List<ConfigAuditRows.Row> stoppedProjectRemovals(Workspace workspace) {
@@ -1267,12 +1244,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         connectActivitySource(workspace, ensureGitLabProvider());
         WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.ALL);
 
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setNameWithOwner(slug + "/kept-project");
-        monitor.setNativeId(projectNativeId);
-        monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
-        repositoryToMonitorRepository.save(monitor);
+        connectedProjects.save(ConnectedProjectFixtures.connected(
+                workspace.getId(),
+                WorkspaceTestFixtures.sourceId(workspace.getId()),
+                slug + "/kept-project",
+                projectNativeId));
         workspaceRepository.save(workspace);
 
         return workspace;

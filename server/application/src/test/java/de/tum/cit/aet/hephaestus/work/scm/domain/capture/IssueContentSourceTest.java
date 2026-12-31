@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.holds;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.over;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -20,18 +22,18 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository.StoredComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.IssueType;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.Label;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.Milestone;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -42,7 +44,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -74,18 +75,16 @@ class IssueContentSourceTest extends BaseUnitTest {
     @Mock
     private IssueCommentRepository issueCommentRepository;
 
+    private StoredWorkReader stored;
     private IssueContentSource provider;
 
     @BeforeEach
     void setUp() {
+        stored = over(issueRepository, issueCommentRepository);
         provider = new IssueContentSource(
-                objectMapper,
-                issueRepository,
-                issueCommentRepository,
-                new IssueEvidenceVersion(
-                        issueCommentRepository, mock(DeliveredIssueCommentLookup.class), issueRepository));
-        lenient().when(issueCommentRepository.countByIssueId(ISSUE_ID)).thenReturn(0L);
-        lenient().when(issueCommentRepository.findStoredByIssueId(ISSUE_ID)).thenReturn(List.of());
+                objectMapper, stored, new IssueEvidenceVersion(stored, mock(DeliveredIssueCommentLookup.class)));
+        lenient().when(issueCommentRepository.countByIssue_Id(ISSUE_ID)).thenReturn(0L);
+        lenient().when(issueCommentRepository.findMessages(ISSUE_ID)).thenReturn(List.of());
     }
 
     /**
@@ -96,12 +95,12 @@ class IssueContentSourceTest extends BaseUnitTest {
     void shouldRefuseARecordThatCannotBeWrittenAsAnInvalidStoredRecord() {
         Issue issue = richIssue();
         stubComments(List.of(comment("bob", "first", Instant.parse("2025-06-01T10:00:00Z"))));
-        when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+        holds(issueRepository, ISSUE_ID, issue);
         var failing = spy(objectMapper);
         var writer = mock(ObjectWriter.class);
         when(writer.writeValueAsBytes(any())).thenThrow(StreamWriteException.class);
         doReturn(writer).when(failing).writerWithDefaultPrettyPrinter();
-        var source = new IssueContentSource(failing, issueRepository, issueCommentRepository, versions());
+        var source = new IssueContentSource(failing, stored, versions());
 
         assertThatThrownBy(() -> source.capture(request(sampleMetadata(), issue), Set.of(COMMENTS)))
                 .isInstanceOfSatisfying(ItemCaptureException.class, failure -> {
@@ -114,7 +113,7 @@ class IssueContentSourceTest extends BaseUnitTest {
     void shouldReportTheDiscussionPartialWhenTheProviderCountsMoreCommentsThanTheMirrorHolds() {
         Issue issue = richIssue();
         stubComments(List.of(comment("bob", "first", Instant.parse("2025-06-01T10:00:00Z"))));
-        when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+        holds(issueRepository, ISSUE_ID, issue);
 
         var captured = provider.capture(request(sampleMetadata(), issue), Set.of(COMMENTS));
 
@@ -126,8 +125,9 @@ class IssueContentSourceTest extends BaseUnitTest {
     void shouldKeepAnUnknownProviderCountPartialEvenWhenCommentsAreStored() {
         Issue issue = richIssue();
         issue.setCommentsCount(null);
-        stubComments(List.of(comment("bob", "first", Instant.parse("2025-06-01T10:00:00Z"))));
-        when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+        when(issueCommentRepository.findMessages(ISSUE_ID))
+                .thenReturn(List.of(comment("bob", "first", Instant.parse("2025-06-01T10:00:00Z"))));
+        holds(issueRepository, ISSUE_ID, issue);
 
         var captured = provider.capture(request(sampleMetadata(), issue), Set.of(COMMENTS));
 
@@ -140,7 +140,7 @@ class IssueContentSourceTest extends BaseUnitTest {
     void shouldCaptureAnEmptyCompleteDiscussionWhenTheProviderExplicitlyCountsZero() {
         Issue issue = richIssue();
         issue.setCommentsCount(0);
-        when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+        holds(issueRepository, ISSUE_ID, issue);
 
         var captured = provider.capture(request(sampleMetadata(), issue), Set.of(COMMENTS));
 
@@ -152,11 +152,11 @@ class IssueContentSourceTest extends BaseUnitTest {
     @Test
     void shouldCaptureAnEmptyCompleteDiscussionWhenTheProviderCountsOnlyHephaestusOwnFeedback() throws Exception {
         Issue issue = richIssue();
-        StoredComment firstFeedback =
+        StoredMessage firstFeedback =
                 comment("hephaestus", "Feedback on this issue.", Instant.parse("2025-06-01T10:00:00Z"));
-        StoredComment secondFeedback = comment("hephaestus", "More feedback.", Instant.parse("2025-06-02T10:00:00Z"));
+        StoredMessage secondFeedback = comment("hephaestus", "More feedback.", Instant.parse("2025-06-02T10:00:00Z"));
         stubComments(List.of(firstFeedback, secondFeedback));
-        when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+        holds(issueRepository, ISSUE_ID, issue);
 
         var captured = excludingDelivered(firstFeedback, secondFeedback)
                 .capture(request(sampleMetadata(), issue, firstFeedback, secondFeedback), Set.of(CORE, COMMENTS));
@@ -174,13 +174,13 @@ class IssueContentSourceTest extends BaseUnitTest {
     void shouldCaptureOnlyThePersonsCommentWhenHephaestusOwnFeedbackSurroundsIt() throws Exception {
         Issue issue = richIssue();
         issue.setCommentsCount(3);
-        StoredComment firstFeedback =
+        StoredMessage firstFeedback =
                 comment("hephaestus", "Feedback on this issue.", Instant.parse("2025-06-01T10:00:00Z"));
-        StoredComment human =
+        StoredMessage human =
                 comment("bob", "The export should cover archived items too.", Instant.parse("2025-06-02T10:00:00Z"));
-        StoredComment secondFeedback = comment("hephaestus", "More feedback.", Instant.parse("2025-06-03T10:00:00Z"));
+        StoredMessage secondFeedback = comment("hephaestus", "More feedback.", Instant.parse("2025-06-03T10:00:00Z"));
         stubComments(List.of(firstFeedback, human, secondFeedback));
-        when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+        holds(issueRepository, ISSUE_ID, issue);
 
         var captured = excludingDelivered(firstFeedback, secondFeedback)
                 .capture(request(sampleMetadata(), issue, firstFeedback, secondFeedback), Set.of(CORE, COMMENTS));
@@ -204,7 +204,7 @@ class IssueContentSourceTest extends BaseUnitTest {
         stubComments(List.of(
                 comment(22L, "refusing", "The export is slow.", Instant.parse("2025-06-01T10:00:00Z")),
                 comment(33L, "bob", "Archived items too.", Instant.parse("2025-06-02T10:00:00Z"))));
-        when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+        holds(issueRepository, ISSUE_ID, issue);
 
         var captured = provider.capture(
                 ScmCaptureFixtures.leavingOut(request(sampleMetadata(), issue), 22L), Set.of(CORE, COMMENTS));
@@ -226,19 +226,19 @@ class IssueContentSourceTest extends BaseUnitTest {
         return deliveries;
     }
 
-    private IssueContentSource excludingDelivered(StoredComment... delivered) {
-        return new IssueContentSource(objectMapper, issueRepository, issueCommentRepository, versions(delivered));
+    private IssueContentSource excludingDelivered(StoredMessage... delivered) {
+        return new IssueContentSource(objectMapper, stored, versions(delivered));
     }
 
-    private IssueEvidenceVersion versions(StoredComment... delivered) {
-        var notes = Arrays.stream(delivered).map(StoredComment::getNativeId).collect(Collectors.toSet());
-        return new IssueEvidenceVersion(issueCommentRepository, deliveries(notes), issueRepository);
+    private IssueEvidenceVersion versions(StoredMessage... delivered) {
+        var notes = Arrays.stream(delivered).map(StoredMessage::nativeId).collect(Collectors.toSet());
+        return new IssueEvidenceVersion(stored, deliveries(notes));
     }
 
     @Test
     void shouldReportUnavailableRatherThanCaptureChangedMetadataUnderTheAdmittedRevision() {
         Issue issue = richIssue();
-        when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+        holds(issueRepository, ISSUE_ID, issue);
         ObjectNode metadata = sampleMetadata();
         metadata.put("itemVersion", "digest~old");
 
@@ -257,10 +257,10 @@ class IssueContentSourceTest extends BaseUnitTest {
         return metadata;
     }
 
-    private ScmCaptureContext request(ObjectNode metadata, @Nullable Issue pinned, StoredComment... delivered) {
+    private ScmCaptureContext request(ObjectNode metadata, @Nullable Issue pinned, StoredMessage... delivered) {
         var context = ScmCaptureFixtures.context(metadata, 1L, true);
         if (metadata.has("itemVersion") || pinned == null) return context;
-        return ScmCaptureFixtures.withVersion(context, versions(delivered).of(ScmEventPayload.IssueData.from(pinned)));
+        return ScmCaptureFixtures.withVersion(context, versions(delivered).of(pinned.getId()));
     }
 
     private User user(String login) {
@@ -275,63 +275,24 @@ class IssueContentSourceTest extends BaseUnitTest {
         return l;
     }
 
-    private StoredComment comment(@Nullable String authorLogin, String body, Instant createdAt) {
+    private StoredMessage comment(@Nullable String authorLogin, String body, Instant createdAt) {
         return comment(null, authorLogin, body, createdAt);
     }
 
-    private StoredComment comment(
+    private StoredMessage comment(
             @Nullable Long authorUserId, @Nullable String authorLogin, String body, Instant createdAt) {
-        return new StoredComment() {
-            @Override
-            public Long getId() {
-                return createdAt.toEpochMilli();
-            }
-
-            @Override
-            public Long getNativeId() {
-                return createdAt.toEpochMilli();
-            }
-
-            @Override
-            public @Nullable Long getAuthorUserId() {
-                return authorUserId;
-            }
-
-            @Override
-            public @Nullable String getAuthorLogin() {
-                return authorLogin;
-            }
-
-            @Override
-            public @Nullable Long getAuthorNativeId() {
-                return authorLogin == null ? null : 71L;
-            }
-
-            @Override
-            public User.@Nullable Type getAuthorType() {
-                return authorLogin == null ? null : User.Type.USER;
-            }
-
-            @Override
-            public Instant getCreatedAt() {
-                return createdAt;
-            }
-
-            @Override
-            public Instant getUpdatedAt() {
-                return createdAt;
-            }
-
-            @Override
-            public String getBody() {
-                return body;
-            }
-        };
+        User author = null;
+        if (authorLogin != null) {
+            author = user(authorLogin);
+            author.setId(authorUserId == null ? 71L : authorUserId);
+            author.setNativeId(71L);
+        }
+        return new StoredMessage(createdAt.toEpochMilli(), author, body, false, createdAt, createdAt);
     }
 
-    private void stubComments(List<StoredComment> chronological) {
-        when(issueCommentRepository.countByIssueId(ISSUE_ID)).thenReturn((long) chronological.size());
-        when(issueCommentRepository.findStoredByIssueId(ISSUE_ID)).thenReturn(chronological);
+    private void stubComments(List<StoredMessage> chronological) {
+        when(issueCommentRepository.countByIssue_Id(ISSUE_ID)).thenReturn((long) chronological.size());
+        when(issueCommentRepository.findMessages(ISSUE_ID)).thenReturn(chronological.reversed());
     }
 
     private Issue richIssue() {
@@ -382,7 +343,7 @@ class IssueContentSourceTest extends BaseUnitTest {
         @Test
         void writesIssueMetadataFields() throws Exception {
             var issue = richIssue();
-            when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+            holds(issueRepository, ISSUE_ID, issue);
 
             Map<String, byte[]> files = new LinkedHashMap<>();
             files.putAll(provider.capture(request(sampleMetadata(), issue), provider.sourceKinds())
@@ -410,7 +371,7 @@ class IssueContentSourceTest extends BaseUnitTest {
             var repository = issue.getRepository();
             assertThat(repository).isNotNull();
             repository.setId(3L);
-            when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+            holds(issueRepository, ISSUE_ID, issue);
             JsonNode meta = objectMapper.readTree(provider.capture(request(sampleMetadata(), issue), Set.of(CORE))
                     .files()
                     .get(METADATA_KEY));
@@ -421,7 +382,7 @@ class IssueContentSourceTest extends BaseUnitTest {
         @Test
         void rollsUpSubIssueCounts() throws Exception {
             var issue = richIssue();
-            when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+            holds(issueRepository, ISSUE_ID, issue);
 
             Map<String, byte[]> files = new LinkedHashMap<>();
             files.putAll(provider.capture(request(sampleMetadata(), issue), provider.sourceKinds())
@@ -439,7 +400,7 @@ class IssueContentSourceTest extends BaseUnitTest {
             Issue issue = richIssue();
             issue.setSubIssuesTotal(total);
             issue.setSubIssuesCompleted(0);
-            when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+            holds(issueRepository, ISSUE_ID, issue);
 
             JsonNode meta = objectMapper.readTree(provider.capture(request(sampleMetadata(), issue), Set.of(CORE))
                     .files()
@@ -454,7 +415,7 @@ class IssueContentSourceTest extends BaseUnitTest {
         @ValueSource(strings = {"total", "completed", "both"})
         void shouldCapturePositiveStoredChildrenWhenTheProviderPairIsIncomplete(String missing) throws Exception {
             Issue issue = richIssue("completed".equals(missing) ? 4 : null, "total".equals(missing) ? 3 : null);
-            when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+            holds(issueRepository, ISSUE_ID, issue);
             IssueRepository.ChildRollup children = mock(IssueRepository.ChildRollup.class);
             when(children.getTotal()).thenReturn(2L);
             when(children.getCompleted()).thenReturn(1L);
@@ -475,7 +436,7 @@ class IssueContentSourceTest extends BaseUnitTest {
         void shouldLeaveTheCountUnknownWhenAnIncompleteProviderPairHasNoStoredChildren(String missing)
                 throws Exception {
             Issue issue = richIssue("completed".equals(missing) ? 0 : null, "total".equals(missing) ? 0 : null);
-            when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+            holds(issueRepository, ISSUE_ID, issue);
             IssueRepository.ChildRollup children = mock(IssueRepository.ChildRollup.class);
             when(children.getTotal()).thenReturn(0L);
             when(issueRepository.countChildrenByParentIssueId(ISSUE_ID, Issue.State.CLOSED))
@@ -493,7 +454,7 @@ class IssueContentSourceTest extends BaseUnitTest {
         @Test
         void sortsLabelsAlphabetically() throws Exception {
             var issue = richIssue();
-            when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+            holds(issueRepository, ISSUE_ID, issue);
 
             Map<String, byte[]> files = new LinkedHashMap<>();
             files.putAll(provider.capture(request(sampleMetadata(), issue), provider.sourceKinds())
@@ -508,7 +469,7 @@ class IssueContentSourceTest extends BaseUnitTest {
         @Test
         void sortsAssigneeLoginsAlphabetically() throws Exception {
             var issue = richIssue();
-            when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+            holds(issueRepository, ISSUE_ID, issue);
 
             Map<String, byte[]> files = new LinkedHashMap<>();
             files.putAll(provider.capture(request(sampleMetadata(), issue), provider.sourceKinds())
@@ -524,7 +485,7 @@ class IssueContentSourceTest extends BaseUnitTest {
         void emitsNullStateReasonWhenUnset() throws Exception {
             Issue issue = richIssue();
             issue.setStateReason(null);
-            when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+            holds(issueRepository, ISSUE_ID, issue);
 
             Map<String, byte[]> files = new LinkedHashMap<>();
             files.putAll(provider.capture(request(sampleMetadata(), issue), provider.sourceKinds())
@@ -543,7 +504,7 @@ class IssueContentSourceTest extends BaseUnitTest {
         void emitsNullAuthorWhenCommentHasNoAuthor() throws Exception {
             Issue issue = richIssue();
             stubComments(List.of(comment(null, "anon", Instant.parse("2025-06-01T10:00:00Z"))));
-            when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+            holds(issueRepository, ISSUE_ID, issue);
 
             Map<String, byte[]> files = new LinkedHashMap<>();
             files.putAll(provider.capture(request(sampleMetadata(), issue), provider.sourceKinds())
@@ -565,7 +526,7 @@ class IssueContentSourceTest extends BaseUnitTest {
         void stagesAnEmptyBodyAsAnEmptyString() {
             Issue issue = richIssue();
             issue.setBody(null);
-            when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+            holds(issueRepository, ISSUE_ID, issue);
 
             Map<String, byte[]> files = new LinkedHashMap<>();
             files.putAll(provider.capture(request(sampleMetadata(), issue), provider.sourceKinds())

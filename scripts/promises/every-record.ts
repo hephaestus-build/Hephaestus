@@ -21,7 +21,7 @@ import {
 	stoppedProject,
 	storedCall,
 	storedRun,
-	teamAtProvider,
+	groupAtProvider,
 	type TeamWorkspace,
 } from "./state.ts";
 
@@ -187,17 +187,13 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	const workReview = await finishedWorkReview(ids.reviewId, SOURCE);
 	const own = await storedRun(ids.resultId, "Personal review.");
 	const operational = await storedRun(workReview.resultId, "Work review.");
-	const atProvider = await teamAtProvider(workspace, developer);
+	const atProvider = await groupAtProvider(workspace, developer);
 	const directory = asRecord(await owner.json("GET", `${place}/people`), "people");
 	const person = asArray(directory.content, "people")
 		.map((row) => asRecord(row, "person"))
 		.find((row) => row.member != null && asRecord(row.member, "member").id === ids.accountId);
 	assert.ok(person, "the developer is in the workspace directory");
 	const [linked] = asArray(person.accounts, "accounts");
-	const visibleGroup = asRecord(
-		asArray(await owner.json("GET", `${place}/work/gitlab/groups`), "visible groups")[0],
-		"visible group",
-	);
 
 	await owner.json("PUT", `${place}/practices/${ids.practiceSlug}/group`, {
 		groupSlug: idOf(group, "slug"),
@@ -265,7 +261,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		feedbackOnPage: review.privateIds[0] ?? "",
 		address: `${gitlab}/${workspace.project}/-/merge_requests/${mergeRequest.provider.number}`,
 		group: idOf(group, "slug"),
-		groupAtProvider: idOf(visibleGroup),
+		groupAtProvider: atProvider.id,
 		item: ids.itemId,
 		job: idOf(job),
 		login: ids.login,
@@ -275,7 +271,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		onboardingRevision: idOf(asRecord(onboarding, "onboarding settings"), "revision"),
 		owner: await accountOf(owner),
 		personKey: asString(person.key, "person key"),
-		placeKey: `gitlab.root.${idOf(visibleGroup)}`,
+		placeKey: `gitlab.group.${atProvider.id}`,
 		plan,
 		practice: ids.practiceSlug,
 		practiceId: idOf(practice),
@@ -293,8 +289,6 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		practiceSettingsEtag: idOf(asRecord(practiceSettings, "practice settings"), "etag"),
 		schedule: idOf(schedule),
 		source: workspace.connectionId,
-		teamAtProvider: atProvider.id,
-		teamNameAtProvider: atProvider.name,
 		trial: idOf(trial),
 		turn: base.turnId,
 		user: ids.userId,

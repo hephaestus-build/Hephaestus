@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.contract.RepositoryMonitorReplacement;
 import de.tum.cit.aet.hephaestus.work.contract.ReviewedMonitors;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
@@ -143,7 +142,6 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             assertThat(app).hasSingleBean(PracticeReviewCoverageService.class);
             assertThat(app).hasSingleBean(ReviewedMonitors.class);
             assertThat(app).hasSingleBean(MemberReviewScope.class);
-            assertThat(app).hasSingleBean(RepositoryMonitorReplacement.class);
             assertThat(app).doesNotHaveBean(ReviewServiceImpl.class);
         });
     }

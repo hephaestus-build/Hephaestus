@@ -22,10 +22,11 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LiveGitLabTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -87,10 +88,10 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
     private GitLabProjectSyncService projects;
 
     @Autowired
-    private RepositoryRepository repositories;
+    private ProjectRepository projectRows;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedProjectRepository connected;
 
     @Autowired
     private ProviderEventConsumer consumer;
@@ -108,7 +109,7 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
     private int port;
 
     private @Nullable Long workspaceId;
-    private @Nullable Long repositoryId;
+    private @Nullable Long projectId;
 
     @Test
     void shouldMirrorTheIssueAndMergeRequestThatGitLabDeliversToTheConnectionRoute() throws Exception {
@@ -117,7 +118,7 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
             fixture.create();
             assertThat(gitlab.require(null)).isEqualTo(fixture.server());
             long connectionId = connect(fixture);
-            long repository = Objects.requireNonNull(repositoryId);
+            long project = Objects.requireNonNull(projectId);
             long workspace = Objects.requireNonNull(workspaceId);
             UUID registration = UUID.randomUUID();
             UUID hook = UUID.randomUUID();
@@ -142,17 +143,17 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
             String subjectPrefix = "gitlab.?connection." + connectionId + ".";
 
             String issueTitle = "Webhook proof issue " + fixture.groupPath();
-            assertThat(title(repository, "ISSUE", 1))
+            assertThat(title(project, "issue", 1))
                     .as("absent before GitLab sends it")
                     .isNull();
             var issue = fixture.issue(issueTitle);
-            awaitMirrored(repository, "ISSUE", issue.iid(), issueTitle);
+            awaitMirrored(project, "issue", issue.iid(), issueTitle);
             assertDelivered(fixture, workspace, hook, subjectPrefix + "issue", "Issue Hook", issue.id());
 
             var mergeRequest = fixture.mergeRequest("Webhook proof merge request");
             String retitled = "Webhook proof merge request, retitled";
             fixture.retitleMergeRequest(mergeRequest.iid(), retitled);
-            awaitMirrored(repository, "PULL_REQUEST", mergeRequest.iid(), retitled);
+            awaitMirrored(project, "merge_request", mergeRequest.iid(), retitled);
             assertDelivered(
                     fixture, workspace, hook, subjectPrefix + "merge_request", "Merge Request Hook", mergeRequest.id());
 
@@ -182,34 +183,32 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
         connection.setCredentials(new BearerToken(fixture.token(), null), converter);
         connection = connections.saveAndFlush(connection);
         ConnectionFixtures.connect(connectionLifecycle, connection);
-        Repository repository = projects.syncProject(workspace.getId(), fixture.server(), fixture.projectPath())
+        Project project = projects.syncProject(workspace.getId(), fixture.server(), fixture.projectPath())
                 .orElseThrow();
-        repositoryId = repository.getId();
-        monitors.saveAndFlush(
-                WorkspaceTestFixtures.repositoryMonitor(workspace, repository.getNameWithOwner(), fixture.projectId()));
+        projectId = project.getId();
+        connected.saveAndFlush(ConnectedProjectFixtures.connected(workspace.getId(), project));
         return Objects.requireNonNull(connection.getId());
     }
 
     /** Claims stored events as a running server does, until the mirror holds the work under {@code title}. */
-    private void awaitMirrored(long repository, String type, int number, String title) {
+    private void awaitMirrored(long project, String table, int iid, String title) {
         await().atMost(Duration.ofSeconds(120))
                 .pollInterval(Duration.ofSeconds(1))
                 .untilAsserted(() -> {
                     while (consumer.claimAndHandle()) {
                         // Handle what is due before the next look.
                     }
-                    assertThat(title(repository, type, number)).isEqualTo(title);
+                    assertThat(title(project, table, iid)).isEqualTo(title);
                 });
     }
 
-    private @Nullable String title(long repository, String type, int number) {
+    private @Nullable String title(long project, String table, int iid) {
         return jdbc
                 .query(
-                        "SELECT title FROM issue WHERE repository_id = ? AND issue_type = ? AND number = ?",
+                        "SELECT title FROM gitlab.%s WHERE project_id = ? AND iid = ?".formatted(table),
                         (row, index) -> row.getString(1),
-                        repository,
-                        type,
-                        number)
+                        project,
+                        iid)
                 .stream()
                 .findFirst()
                 .orElse(null);
@@ -259,7 +258,7 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
         if (workspace != null)
             lifecycle.purgeWorkspace(
                     workspaces.findById(workspace).orElseThrow().getWorkspaceSlug());
-        Long repository = repositoryId;
-        if (repository != null) repositories.deleteById(repository);
+        Long project = projectId;
+        if (project != null) projectRows.deleteById(project);
     }
 }

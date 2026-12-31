@@ -178,7 +178,10 @@ public final class ScmDomainEvent {
             ScmEventPayload.ReviewCommentData comment, Long pullRequestId, EventContext context)
             implements Event, ContextualEvent {}
 
-    /** providerCommentId is GitHub's node_id or GitLab's decimal note ID, or null if the event did not record it. */
+    /**
+     * @param pullRequestId our row of the pull request
+     * @param providerCommentId GitHub's node_id or GitLab's decimal note ID, or null if the event did not record it
+     */
     public record ReviewCommentDeleted(
             Long commentId, Long pullRequestId, @Nullable String providerCommentId, EventContext context)
             implements Event, ContextualEvent {}

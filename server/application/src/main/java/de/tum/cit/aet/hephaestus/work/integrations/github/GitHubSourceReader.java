@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSavedFiles;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -137,7 +138,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
         var result = new ArrayList<>(facts);
         var check = current.closingCheck();
         var linked = pull.issues();
-        if (check != null && linked != null && inventory.empty(current.origin(), pull, check)) {
+        if (check != null && linked != null && inventory.confirms(current.origin(), pull, check)) {
             result.removeIf(section -> section.scope().equals("issues"));
             result.add(change.issues(place(current), linked.withClosingConfirmed()));
         }
@@ -201,7 +202,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
             if (pull.mergedAt() != null) {
                 // GitHub's event of a merge says closed. Without this the record would say that the change never
                 // merged.
-                record.put("state", Issue.State.MERGED.name());
+                record.put("state", StoredWork.State.MERGED.name());
                 record.put("mergedAt", pull.mergedAt().toString());
                 ChangeSections.mergedByAuthor(record, pull.mergedByAuthor());
             }

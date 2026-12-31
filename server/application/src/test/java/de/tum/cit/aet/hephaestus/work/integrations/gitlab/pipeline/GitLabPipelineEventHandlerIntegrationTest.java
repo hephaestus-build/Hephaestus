@@ -23,21 +23,19 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWebhookContextResolver;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pipeline.dto.GitLabPipelineEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectVisibility;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestFacts;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestHead;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabTestReport;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRouteTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -82,13 +80,10 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
     private GitLabPipelineEventHandler handler;
 
     @Autowired
-    private PullRequestRepository pullRequestRepository;
+    private MergeRequestRepository pullRequestRepository;
 
     @Autowired
-    private OrganizationRepository organizationRepository;
-
-    @Autowired
-    private RepositoryRepository repositoryRepository;
+    private ProjectRepository repositoryRepository;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -100,7 +95,7 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedProjectRepository monitors;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -109,7 +104,7 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactionTemplate;
 
     private IdentityProvider provider;
-    private Repository repository;
+    private Project repository;
 
     @BeforeEach
     void setUp() {
@@ -119,26 +114,15 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")
                 .orElseGet(() -> gitProviderRepository.save(
                         new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
-        Organization org = new Organization();
-        org.setNativeId(1L);
-        org.setLogin("hephaestustest");
-        org.setCreatedAt(Instant.now());
-        org.setUpdatedAt(Instant.now());
-        org.setName("HephaestusTest");
-        org.setAvatarUrl("");
-        org.setHtmlUrl("https://gitlab.lrz.de/hephaestustest");
-        org.setProviderId(Objects.requireNonNull(provider.getId()));
-        org = organizationRepository.save(org);
-        repository = new Repository();
+        repository = new Project();
         repository.setNativeId(246765L);
         repository.setName("demo-repository");
-        repository.setNameWithOwner("hephaestustest/demo-repository");
-        repository.setHtmlUrl("https://gitlab.lrz.de/hephaestustest/demo-repository");
-        repository.setVisibility(Repository.Visibility.PRIVATE);
+        repository.setPathWithNamespace("hephaestustest/demo-repository");
+        repository.setWebUrl("https://gitlab.lrz.de/hephaestustest/demo-repository");
+        repository.setVisibility(ProjectVisibility.PRIVATE);
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setOrganization(org);
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository = repositoryRepository.save(repository);
         Workspace workspace = new Workspace();
@@ -156,11 +140,11 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
                 new Connection.Root(42L, AccountType.ORG, Objects.requireNonNull(workspace.getAccountLogin()), null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
-        WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
-        var monitor = new RepositoryToMonitor();
+        var monitor = new ConnectedProject();
         monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
-        monitor.setNameWithOwner(repository.getNameWithOwner());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        monitor.setProviderId(repository.getProviderId());
+        monitor.setPathWithNamespace(repository.getPathWithNamespace());
         monitor.setNativeId(repository.getNativeId());
         monitors.saveAndFlush(monitor);
     }
@@ -228,13 +212,13 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void delayedHookUsesTheSelectedPipelinesCurrentStatusAfterRetry() throws IOException {
-        PullRequest mr = persistMergeRequest(11);
+        MergeRequest mr = persistMergeRequest(11);
         selected(31, "failed");
         receive(pipeline("success"));
         var checked = pullRequestRepository.findById(mr.getId()).orElseThrow();
-        assertThat(checked.getHeadCheckState()).isEqualTo(CheckState.FAILURE);
-        assertThat(checked.getHeadCheckSha()).isEqualTo(PIPELINE_SHA);
-        var jobs = Objects.requireNonNull(checked.getHeadPipelineDetails());
+        assertThat(checked.getHeadPipelineStatus()).isEqualTo("failed");
+        assertThat(checked.getHeadPipelineSha()).isEqualTo(PIPELINE_SHA);
+        var jobs = Objects.requireNonNull(checked.getHeadPipeline());
         assertThat(jobs.path()).isEqualTo("/hephaestustest/demo-repository/-/pipelines/31");
         assertThat(jobs.jobs()).singleElement().satisfies(job -> {
             assertThat(job.path()).isEqualTo("/hephaestustest/demo-repository/-/jobs/101");
@@ -248,26 +232,26 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
         selected(31, "success");
         receive(pipeline("failed"));
         var retried = pullRequestRepository.findById(mr.getId()).orElseThrow();
-        assertThat(retried.getHeadCheckState()).isEqualTo(CheckState.SUCCESS);
-        var latest = Objects.requireNonNull(retried.getHeadPipelineDetails());
+        assertThat(retried.getHeadPipelineStatus()).isEqualTo("success");
+        var latest = Objects.requireNonNull(retried.getHeadPipeline());
         assertThat(Objects.requireNonNull(latest.testReport()).counts().failed())
                 .isZero();
     }
 
     @Test
     void ignoresBranchAndSupersededPipelinesOnTheSameCommit() throws IOException {
-        PullRequest mr = persistMergeRequest(11);
+        MergeRequest mr = persistMergeRequest(11);
         var event = pipeline("failed");
         selected(32, "success");
         receive(event);
         receive(new GitLabPipelineEventDTO(event.objectKind(), event.project(), event.objectAttributes(), null));
-        assertThat(pullRequestRepository.findById(mr.getId()).orElseThrow().getHeadCheckState())
+        assertThat(pullRequestRepository.findById(mr.getId()).orElseThrow().getHeadPipelineStatus())
                 .isNull();
     }
 
     @Test
     void shouldIgnoreAPipelineForAnEarlierMergeRequestWithTheSameNumberAndHead() throws IOException {
-        PullRequest current = persistMergeRequest(11);
+        MergeRequest current = persistMergeRequest(11);
         GitLabPipelineEventDTO event = pipeline("failed");
         selected(31, "failed");
         receive(new GitLabPipelineEventDTO(
@@ -275,7 +259,7 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
                 event.project(),
                 event.objectAttributes(),
                 new GitLabPipelineEventDTO.MergeRequestRef(343217L, 11)));
-        assertThat(pullRequestRepository.findById(current.getId()).orElseThrow().getHeadCheckState())
+        assertThat(pullRequestRepository.findById(current.getId()).orElseThrow().getHeadPipelineStatus())
                 .isNull();
     }
 
@@ -294,14 +278,14 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
         return objectMapper.treeToValue(payload, GitLabPipelineEventDTO.class);
     }
 
-    private PullRequest persistMergeRequest(int iid) {
-        PullRequest pr = new PullRequest();
+    private MergeRequest persistMergeRequest(int iid) {
+        MergeRequest pr = new MergeRequest();
         pr.setNativeId(343218L);
-        pr.setNumber(iid);
+        pr.setIid(iid);
         pr.setTitle("Add fixture feature");
-        pr.setState(PullRequest.State.OPEN);
-        pr.setRepository(repository);
-        pr.setHeadRefOid(PIPELINE_SHA);
+        pr.setState(MergeRequest.State.OPENED);
+        pr.setProject(repository);
+        pr.setHeadSha(PIPELINE_SHA);
         pr.setCreatedAt(Instant.now());
         pr.setUpdatedAt(Instant.now());
         pr.setProviderId(Objects.requireNonNull(provider.getId()));

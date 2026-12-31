@@ -64,7 +64,8 @@ public final class SchemaRowSeeder {
                 .reduce((left, right) -> left + ", " + right)
                 .orElseThrow(() -> new IllegalArgumentException("Nothing to insert into " + table));
         jdbcTemplate.update(
-                "INSERT INTO " + table + " (" + String.join(", ", values.keySet()) + ") VALUES (" + placeholders + ")",
+                "INSERT INTO \"" + table.replace(".", "\".\"") + "\" (" + String.join(", ", values.keySet())
+                        + ") VALUES (" + placeholders + ")",
                 values.values().toArray());
     }
 

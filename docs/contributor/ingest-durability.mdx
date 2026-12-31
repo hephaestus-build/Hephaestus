@@ -389,12 +389,11 @@ Do not carry an inbox step into a later job by thread-local context.
 | Listener | Boundary and retry decision |
 | --- | --- |
 | `ScmItemEventRecorder`, `ScmRepositoryItemLifecycle`, `ConnectionProblemService` and `ConnectionResultErasure.onAccessEnded` | Synchronous or `BEFORE_COMMIT` writes join the publisher's transaction and inbox step. Item event identities also prevent duplicate occasions. |
-| `ActivityEventListener` | Its `BEFORE_COMMIT` methods write the act in the publisher's transaction and inbox step. A failed write rolls both back. The inbox or the sync then handles it as a change that was not stored. A missing workspace, a repository that the workspace does not follow and an erased person get no act and no failure. |
-| `GitHubReviewCommands` and `GitLabReviewCommands` | Work stores a comment and publishes `ReviewCommandStored`. These `BEFORE_COMMIT` listeners of the Mentor request the review in the same transaction and inbox step. If one fails, the comment is not stored either, and the inbox runs the event again. Without the Mentor, Work stores the comment and no review starts. |
+| `ReviewCommands` | Work stores a comment and publishes `ReviewCommandStored`. These `BEFORE_COMMIT` listeners of the Mentor request the review in the same transaction and inbox step. If one fails, the comment is not stored either, and the inbox runs the event again. Without the Mentor, Work stores the comment and no review starts. |
 | `CommitEnrichmentEventListener` | Async work has no inbox scope. It reads [commit metadata](./sync-lifecycle.mdx#github-commit-metadata). The next repository sync retries a missed read. |
 | `ConnectionUpkeep.onActivated` and `SlackChannelSyncRequest` | Check webhooks or start a sync after commit. Scheduled checks and syncs cover a missed change. |
 | `ConnectionActivityRecorder` | Invalidates local lookups after commit. This effect does not write provider state. |
-| `ActivityScmMirrorErasureListener` and `ItemEventEvidenceErasure` | Synchronous erasure joins its publisher's transaction. Repeated scoped deletes or evidence removal retain the erased state. |
+| `ItemEventEvidenceErasure` | Synchronous erasure joins its publisher's transaction. Repeated evidence removal retains the erased state. |
 
 Startup listeners and scheduled sweepers do not claim provider events.
 They retain their own job and lifecycle rules.

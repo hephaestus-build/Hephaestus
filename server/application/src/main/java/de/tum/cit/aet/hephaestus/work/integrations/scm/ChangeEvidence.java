@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.work.spi.EvidencePiece.UNAVAILABLE;
 import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -15,8 +14,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
@@ -24,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
@@ -64,6 +62,7 @@ class ChangeEvidence implements EvidenceReader.Local {
     private final ScmCaptureConsent consent;
     private final ObjectMapper json;
     private final ScmLinks links;
+    private final StoredWorkReader stored;
 
     @Override
     public boolean supports(ItemKind kind) {
@@ -326,18 +325,14 @@ class ChangeEvidence implements EvidenceReader.Local {
     private EvidencePiece discussion(Request request, ToolChangeEvidence.Work work, Visible source, Citation citation) {
         long ws = request.item().workspaceId();
         var provider = providers.findById(work.providerId()).orElse(null);
-        var kind = provider == null ? null : IntegrationKind.of(provider.type());
-        String notes = work.notes();
-        if ((notes != null && !"NONE".equals(notes))
-                || provider == null
-                || kind == null
-                || ScmDiscussionSource.limitation(
-                                kind, work.whole(), notes == null ? null : Issue.UnstoredNotes.valueOf(notes))
-                        != null
+        if (provider == null
+                || stored.discussion(work.id())
+                        .filter(discussion -> discussion.limitation() == null)
+                        .isEmpty()
                 || request.item().connectionId() == null
                 || !boundedComments(ws, request.item().connectionId(), work.id())) return UNAVAILABLE;
         var writers = new HashMap<Long, Long>();
-        var record = comments.commentsForRead(work.id(), kind, user -> {
+        var record = comments.commentsForRead(work.id(), user -> {
             if (user == null || user.getId() == null || !consent.mayRead(user, provider)) return true;
             writers.put(user.getNativeId(), user.getId());
             return false;

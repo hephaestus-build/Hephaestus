@@ -59,7 +59,6 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
             INSTANCE,
             List.of(
                     "ActionExecutor.adapters",
-                    "ActivityEventService.eventTypeTimers",
                     "AuthSecurityConfig",
                     "CacheConfig",
                     "ContributorService.pages",

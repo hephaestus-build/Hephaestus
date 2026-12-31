@@ -17,7 +17,7 @@ public interface WorkspaceSyncStates {
     /** Stores the choice in the caller's transaction. The caller holds the row of the workspace. */
     void select(long workspaceId, long connectionId, RepositorySelection selection);
 
-    /** The organization and last sync times of this source. {@link #anyAwaitsTeamSync} is about the teams. */
+    /** The last sync times of this source. {@link #anyAwaitsTeamSync} is about the teams. */
     Times times(long workspaceId, ConnectionFencingToken source);
 
     /** Records when a sync last read this part. It locks the workspace and stores nothing if that is gone or purged. */
@@ -27,11 +27,10 @@ public interface WorkspaceSyncStates {
     boolean anyAwaitsTeamSync(Collection<Long> workspaceIds, long providerId, Instant since);
 
     record Times(
-            @Nullable Long organizationId,
             @Nullable Instant issueTypes,
             @Nullable Instant issueDependencies,
             @Nullable Instant subIssues) {
-        public static final Times NEVER = new Times(null, null, null, null);
+        public static final Times NEVER = new Times(null, null, null);
     }
 
     enum Part {

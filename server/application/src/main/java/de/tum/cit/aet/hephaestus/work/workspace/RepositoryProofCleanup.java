@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Deletes the stored readers of repositories in the transaction that ends the access which proved them. It decides about
- * no access: a proof of an earlier access already does not count in {@code repository_proof}. It is the first
+ * no access: a proof of an earlier access already does not count in the proof view of its tool. It is the first
  * listener, because the others lock reviews and sandboxes, and a transaction that ends a public proof locks the monitor
  * before them.
  */

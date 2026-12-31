@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.github.installation;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
@@ -48,8 +49,8 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle.GitHubClosedWorkspaceErasure;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
@@ -172,7 +173,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     private ObjectMapper objectMapper;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private ProviderEventConsumer consumer;
@@ -425,7 +426,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
         assertThat(jdbc.queryForObject(
                         "SELECT w.closing_at IS NULL AND NOT EXISTS"
-                                + " (SELECT 1 FROM workspace_organization o WHERE o.workspace_id = w.id)"
+                                + " (SELECT 1 FROM github.workspace_organization o WHERE o.workspace_id = w.id)"
                                 + " FROM workspace w WHERE w.id = ?",
                         Boolean.class,
                         workspace.getId()))
@@ -572,8 +573,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
             throws Exception {
         long installationId = newInstallationId();
         Workspace workspace = installedWorkspace(installationId);
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, workspace.getAccountLogin() + "/app", installationId));
+        monitors.saveAndFlush(connectedRepository(workspace, workspace.getAccountLogin() + "/app", installationId));
         long monitored = monitoredRepositories(workspace);
         Connection otherTool = outlineConnection(workspace, "subscription-" + UUID.randomUUID());
         if (pausedByGitHub) {
@@ -753,7 +753,9 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     private long monitoredRepositories(Workspace workspace) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM repository_to_monitor WHERE workspace_id = ?", Long.class, workspace.getId()));
+                "SELECT count(*) FROM github.connected_repository WHERE workspace_id = ?",
+                Long.class,
+                workspace.getId()));
     }
 
     private GitHubClosedWorkspaceErasure erasure() {

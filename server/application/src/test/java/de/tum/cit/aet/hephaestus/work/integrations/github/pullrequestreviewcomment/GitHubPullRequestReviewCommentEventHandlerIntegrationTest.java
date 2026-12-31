@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -13,20 +14,19 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRe
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewCommentConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewCommentState;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubReviewThreadDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThread;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThreadRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -45,7 +45,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Limit;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -155,7 +155,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         testPullRequest.setNativeId(prId);
         testPullRequest.setNumber(number);
         testPullRequest.setTitle("Test Pull Request");
-        testPullRequest.setState(PullRequest.State.OPEN);
+        testPullRequest.setState(GitHubWork.State.OPEN);
         testPullRequest.setRepository(testRepository);
         testPullRequest.setCreatedAt(Instant.now());
         testPullRequest.setUpdatedAt(Instant.now());
@@ -185,7 +185,9 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         handleIn(workspaceId, handler, event);
 
         assertThat(jdbc.queryForObject(
-                        "SELECT discussion_read_whole FROM issue WHERE id = ?", Boolean.class, testPullRequest.getId()))
+                        "SELECT discussion_read_whole FROM github.pull_request WHERE id = ?",
+                        Boolean.class,
+                        testPullRequest.getId()))
                 .isFalse();
         assertThat(visibleReplies(required(event.comment().id()))).isZero();
         // Then - verify comment is created with required fields
@@ -276,8 +278,11 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         // The redelivered delete finds no comment and announces nothing.
         var deleted = publications.inRepository(ScmDomainEvent.ReviewCommentDeleted.class, testRepository.getId());
         assertThat(deleted)
-                .extracting(ScmDomainEvent.ReviewCommentDeleted::providerCommentId)
-                .containsExactly(deleteEvent.comment().nodeId());
+                .extracting(
+                        ScmDomainEvent.ReviewCommentDeleted::pullRequestId,
+                        ScmDomainEvent.ReviewCommentDeleted::providerCommentId)
+                .containsExactly(
+                        tuple(testPullRequest.getId(), deleteEvent.comment().nodeId()));
 
         ObjectNode previous = objectMapper.valueToTree(deleted.getFirst());
         previous.remove("providerCommentId");
@@ -310,7 +315,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
 
     private long storedThreads() {
         return required(jdbc.queryForObject(
-                "SELECT count(*) FROM pull_request_review_thread t JOIN issue i ON i.id = t.pull_request_id"
+                "SELECT count(*) FROM github.review_thread t JOIN github.pull_request i ON i.id = t.pull_request_id"
                         + " WHERE i.repository_id = ?",
                 Long.class,
                 testRepository.getId()));
@@ -445,17 +450,14 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
     }
 
     private long visibleReplies(long replyId) {
-        return commentRepository
-                .findRecentWithContextByPullRequestId(
-                        testPullRequest.getId(), IdentityProviderType.GITHUB.name(), Pageable.unpaged())
-                .stream()
+        return commentRepository.findSubmittedByPullRequestId(testPullRequest.getId(), Limit.unlimited()).stream()
                 .filter(comment -> Objects.equals(comment.getNativeId(), replyId))
                 .count();
     }
 
     private long storedReplies(long replyId) {
         return required(jdbc.queryForObject(
-                "SELECT count(*) FROM pull_request_review_comment WHERE native_id = ? AND provider_id = ?",
+                "SELECT count(*) FROM github.review_comment WHERE native_id = ? AND provider_id = ?",
                 Long.class,
                 replyId,
                 testRepository.getProviderId()));
@@ -489,7 +491,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
     void shouldClearBothOptionalLinksWhenTheDatabaseDeletesTheRoot() throws Exception {
         var thread = persistThreadWithRootAndReply();
 
-        assertThat(jdbc.update("DELETE FROM pull_request_review_comment WHERE id = ?", thread.rootId()))
+        assertThat(jdbc.update("DELETE FROM github.review_comment WHERE id = ?", thread.rootId()))
                 .isEqualTo(1);
 
         assertRootDeletedAndReplyKept(thread);

@@ -65,26 +65,22 @@ SELECT workspace_id, 'GITLAB', 'https://gitlab.example.test:', 'ACTIVE', 'https:
 FROM (VALUES (20), (21)) AS workspaces(workspace_id)
 WHERE NOT EXISTS (SELECT 1 FROM connection existing WHERE existing.workspace_id = workspaces.workspace_id);
 
-INSERT INTO repository (id, created_at, updated_at, html_url, is_archived, is_disabled, is_private, name,
-  name_with_owner, visibility, native_id, provider_id, issues_access, merge_requests_access, repository_access,
-  feature_access_read_at)
-SELECT r.id, now(), now(), r.html_url, false, false, false, r.name, r.name_with_owner, 'PUBLIC', r.id, p.id,
-  'ENABLED', 'ENABLED', 'ENABLED', statement_timestamp()
-FROM (VALUES
-  (920001, 'https://gitlab.example.test/ext/demo', 'demo', 'ext/demo'),
-  (922001, 'https://gitlab.example.test/ext/choice', 'choice', 'ext/choice')
-) AS r(id, html_url, name, name_with_owner)
+INSERT INTO gitlab.project (id, provider_id, native_id, path_with_namespace, name, web_url, visibility, archived,
+  issues_access, merge_requests_access, repository_access, feature_access_read_at, created_at, updated_at)
+SELECT r.id, p.id, r.id, 'ext/' || r.name, r.name, 'https://gitlab.example.test/ext/' || r.name, 'PUBLIC', false,
+  'ENABLED', 'ENABLED', 'ENABLED', statement_timestamp(), now(), now()
+FROM (VALUES (920001, 'demo'), (922001, 'choice')) AS r(id, name)
 JOIN identity_provider p ON p.type = 'GITLAB' AND p.server_url = 'https://gitlab.example.test'
 ON CONFLICT (id) DO UPDATE SET issues_access = EXCLUDED.issues_access,
   merge_requests_access = EXCLUDED.merge_requests_access, repository_access = EXCLUDED.repository_access,
   feature_access_read_at = EXCLUDED.feature_access_read_at;
 
-INSERT INTO repository_to_monitor (id, name_with_owner, workspace_id, connection_id, provider_id, native_id, generated_paths,
-  repository_visibility_confirmed_at, public_observation_at, proof_connection_id, proof_access_generation)
-SELECT m.id, r.name_with_owner, m.workspace_id, c.id, r.provider_id, r.native_id, '[]'::jsonb,
+INSERT INTO gitlab.connected_project (id, path_with_namespace, workspace_id, connection_id, provider_id, native_id,
+  generated_paths, repository_visibility_confirmed_at, public_observation_at, proof_connection_id, proof_access_generation)
+SELECT m.id, r.path_with_namespace, m.workspace_id, c.id, r.provider_id, r.native_id, '[]'::jsonb,
   statement_timestamp(), statement_timestamp(), c.id, c.repository_access_generation
-FROM (VALUES (920001, 20, 920001), (922001, 20, 922001), (922002, 21, 922001)) AS m(id, workspace_id, repository_id)
-JOIN repository r ON r.id = m.repository_id
+FROM (VALUES (920001, 20, 920001), (922001, 20, 922001), (922002, 21, 922001)) AS m(id, workspace_id, project_id)
+JOIN gitlab.project r ON r.id = m.project_id
 JOIN connection c ON c.workspace_id = m.workspace_id AND c.kind = 'GITLAB' AND c.gitlab_group_id = 920000
 ON CONFLICT (id) DO NOTHING;
 
@@ -99,30 +95,29 @@ FROM (VALUES
 JOIN identity_provider p ON p.type = u.provider_type AND p.server_url = u.server_url
 ON CONFLICT (id) DO NOTHING;
 
--- Pull requests carry the refs their version is derived from; without them the work does not resolve.
-INSERT INTO issue (issue_type, id, created_at, updated_at, comments_count, html_url, is_locked, number, state, title,
-  is_draft, is_merged, commits, additions, deletions, changed_files, base_ref_name, base_ref_oid, head_ref_name,
-  head_ref_oid, author_id, repository_id, native_id, provider_id)
-SELECT 'PULL_REQUEST', w.id, now(), now(), 0, 'https://gitlab.example.test/ext/demo/-/merge_requests/' || w.number, false,
-  w.number, 'OPEN', w.title, false, false, 1, w.additions, w.deletions, w.changed_files, 'main',
-  pg_temp.object_id('e2e0', w.number), 'e2e-' || w.number, pg_temp.object_id('e2e1', w.number), w.author_id, 920001,
-  w.id, p.id
+-- Merge requests carry the commits their version is derived from; without them the work does not resolve.
+INSERT INTO gitlab.merge_request (id, provider_id, native_id, project_id, iid, title, web_url, state, draft,
+  source_branch, target_branch, head_sha, base_sha, author_id, additions, deletions, changed_files, commits,
+  user_notes_count, created_at, updated_at)
+SELECT w.id, p.id, w.id, 920001, w.iid, w.title, 'https://gitlab.example.test/ext/demo/-/merge_requests/' || w.iid,
+  'opened', false, 'e2e-' || w.iid, 'main', pg_temp.object_id('e2e1', w.iid), pg_temp.object_id('e2e0', w.iid),
+  w.author_id, w.additions, w.deletions, w.changed_files, 1, 0, now(), now()
 FROM (VALUES
   (920010, 4, 'Add the login screen', 12, 3, 2, 920002),
   (920012, 5, 'Add the settings page', 8, 1, 1, 920002),
   (920013, 6, 'Tidy the README', 2, 2, 1, 920003)
-) AS w(id, number, title, additions, deletions, changed_files, author_id)
+) AS w(id, iid, title, additions, deletions, changed_files, author_id)
 JOIN identity_provider p ON p.type = 'GITLAB' AND p.server_url = 'https://gitlab.example.test'
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO issue (issue_type, id, created_at, updated_at, comments_count, html_url, is_locked, number, state, title,
-  author_id, repository_id, native_id, provider_id)
-SELECT 'ISSUE', w.id, now(), now(), 0, w.html_url, false, w.number, 'OPEN', w.title, 920002, w.repository_id, w.id, p.id
+INSERT INTO gitlab.issue (id, provider_id, native_id, project_id, iid, title, web_url, state, author_id,
+  user_notes_count, created_at, updated_at)
+SELECT w.id, r.provider_id, w.id, r.id, w.iid, w.title, r.web_url || '/-/issues/' || w.iid, 'opened', 920002, 0, now(), now()
 FROM (VALUES
-  (920011, 'https://gitlab.example.test/ext/demo/-/issues/4', 4, 'Login screen is missing', 920001),
-  (922010, 'https://gitlab.example.test/ext/choice/-/issues/1', 1, 'Shared workspace context', 922001)
-) AS w(id, html_url, number, title, repository_id)
-JOIN identity_provider p ON p.type = 'GITLAB' AND p.server_url = 'https://gitlab.example.test'
+  (920011, 4, 'Login screen is missing', 920001),
+  (922010, 1, 'Shared workspace context', 922001)
+) AS w(id, iid, title, project_id)
+JOIN gitlab.project r ON r.id = w.project_id
 ON CONFLICT (id) DO NOTHING;
 
 -- ext-author has never signed in: a roster account, so another developer's feedback has an owner.

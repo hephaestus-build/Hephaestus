@@ -31,6 +31,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.LongStream;
@@ -116,7 +117,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         tx = new TransactionTemplate(transactions);
         provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://receipts.example.test"));
+                new IdentityProvider(IdentityProviderType.GITHUB, "https://receipts.example.test"));
         users.saveAndFlush(TestUserFactory.createUser(42L, "person", provider));
         var person = accounts.saveAndFlush(new Account("Person"));
         personId = Objects.requireNonNull(person.getId());
@@ -233,7 +234,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         long other = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(43L, "other", provider))
                 .getId());
         for (String table : ITEM_TEXT.keySet()) seedItemText(table, 1L, person);
-        seedItemText("issue_comment", 2L, person);
+        seedItemText("github.comment", 2L, person);
         var items = itemTextErasure();
         UUID id = Objects.requireNonNull(tx.execute(status -> items.preview(adminId, personId, List.of())))
                 .request()
@@ -249,7 +250,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         for (String table : ITEM_TEXT.keySet()) assertItemText(table, 1L, null, null, true);
         // A release before the trigger wrote each row back; the second comment now names another author.
         for (String table : ITEM_TEXT.keySet()) restoreItemText(table, 1L, person);
-        restoreItemText("issue_comment", 2L, other);
+        restoreItemText("github.comment", 2L, other);
 
         resume(items, id);
         failLast.set(false);
@@ -262,7 +263,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                     .as("the receipt of %s keeps its count and time", table)
                     .isEqualTo(before.get(table));
         }
-        assertItemText("issue_comment", 2L, other, "Text 2", false);
+        assertItemText("github.comment", 2L, other, "Text 2", false);
     }
 
     @Test
@@ -271,7 +272,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(users.findByNativeIdAndProviderId(42L, Objects.requireNonNull(provider.getId()))
                         .orElseThrow()
                         .getId());
-        seedItemText("issue_comment", 1L, person);
+        seedItemText("github.comment", 1L, person);
         var items = itemTextErasure();
         UUID id = Objects.requireNonNull(tx.execute(status -> items.preview(adminId, personId, List.of())))
                 .request()
@@ -280,20 +281,20 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         failLast.set(true);
         items.run(id);
         assertFailed(id);
-        assertThat(receipt(id, "issue_comment")).isOne();
+        assertThat(receipt(id, "github.comment")).isOne();
 
-        restoreItemText("issue_comment", 1L, person);
-        seedItemText("issue_comment", 2L, person);
+        restoreItemText("github.comment", 1L, person);
+        seedItemText("github.comment", 2L, person);
         // The trigger already redacts a new comment of a restricted author, also under the replica role.
-        restoreItemText("issue_comment", 2L, person);
+        restoreItemText("github.comment", 2L, person);
         resume(items, id);
         failLast.set(false);
         items.run(id);
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertItemText("issue_comment", 1L, null, null, true);
-        assertItemText("issue_comment", 2L, null, null, true);
-        assertThat(receipt(id, "issue_comment")).isEqualTo(2);
+        assertItemText("github.comment", 1L, null, null, true);
+        assertItemText("github.comment", 2L, null, null, true);
+        assertThat(receipt(id, "github.comment")).isEqualTo(2);
     }
 
     /**
@@ -309,31 +310,32 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                         .getId());
         long other = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(43L, "other", provider))
                 .getId());
-        seedItemText("issue_comment", 1L, person);
-        seedItemText("issue_comment", 2L, person);
+        seedItemText("github.comment", 1L, person);
+        seedItemText("github.comment", 2L, person);
         var items = itemTextErasure();
         UUID id = Objects.requireNonNull(tx.execute(status -> items.preview(adminId, personId, List.of())))
                 .request()
                 .getId();
         resume(items, id);
-        tx.executeWithoutResult(status -> jdbc.update("UPDATE issue_comment SET author_id = ? WHERE id = 2", other));
+        tx.executeWithoutResult(status -> jdbc.update("UPDATE github.comment SET author_id = ? WHERE id = 2", other));
 
         items.run(id);
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertItemText("issue_comment", 1L, null, null, true);
-        assertItemText("issue_comment", 2L, other, "Text 2", false);
-        assertThat(Objects.requireNonNull(receipts(id).get("issue_comment")).count())
+        assertItemText("github.comment", 1L, null, null, true);
+        assertItemText("github.comment", 2L, other, "Text 2", false);
+        assertThat(Objects.requireNonNull(receipts(id).get("github.comment")).count())
                 .isOne();
     }
 
     /** The author and text column of each item text table, keyed by its store. */
     private static final Map<String, String[]> ITEM_TEXT = Map.of(
-            "issue", new String[] {"author_id", "body"},
-            "milestone", new String[] {"creator_id", "description"},
-            "issue_comment", new String[] {"author_id", "body"},
-            "pull_request_review", new String[] {"author_id", "body"},
-            "pull_request_review_comment", new String[] {"author_id", "body"});
+            "github.issue", new String[] {"author_id", "body"},
+            "github.pull_request", new String[] {"author_id", "body"},
+            "github.milestone", new String[] {"creator_id", "description"},
+            "github.comment", new String[] {"author_id", "body"},
+            "github.review", new String[] {"author_id", "body"},
+            "github.review_comment", new String[] {"author_id", "body"});
 
     /** One row under the replica role, so foreign keys are not checked. */
     private void seedItemText(String table, long id, long author) {
@@ -342,13 +344,14 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                 Map.of("id", id, "native_id", id, "provider_id", Objects.requireNonNull(provider.getId())));
         row.put(columns[0], author);
         row.put(columns[1], "Text " + id);
-        if (table.equals("issue") || table.equals("milestone")) {
-            row.put("number", (int) id);
+        if (Set.of("github.issue", "github.pull_request", "github.milestone").contains(table)) {
+            // An issue and a pull request of one repository share no number.
+            row.put("number", (int) id + (table.equals("github.pull_request") ? 100 : 0));
             row.put("title", "Text " + id);
             row.put("state", "OPEN");
         }
-        if (table.equals("issue")) row.put("issue_type", "ISSUE");
-        if (table.equals("pull_request_review")) row.put("state", "COMMENTED");
+        if (table.equals("github.comment")) row.put("issue_id", id);
+        if (table.equals("github.review")) row.put("state", "COMMENTED");
         tx.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
             new SchemaRowSeeder(jdbc).insert(table, row);
@@ -361,25 +364,25 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
      */
     private void restoreItemText(String table, long id, long author) {
         String[] columns = Objects.requireNonNull(ITEM_TEXT.get(table));
-        String trigger = "trg_" + table + "_keeps_authored_text_erased";
+        String trigger = "trg_" + table.substring("github.".length()) + "_keeps_authored_text_erased";
         var owner = PostgreSQLTestContainer.ownerJdbc();
         var ownerTx =
                 new TransactionTemplate(new JdbcTransactionManager(Objects.requireNonNull(owner.getDataSource())));
         ownerTx.executeWithoutResult(status -> {
-            owner.execute("ALTER TABLE public." + table + " DISABLE TRIGGER " + trigger);
+            owner.execute("ALTER TABLE " + table + " DISABLE TRIGGER " + trigger);
             owner.update(
-                    "UPDATE public." + table + " SET " + columns[0] + " = ?, " + columns[1]
+                    "UPDATE " + table + " SET " + columns[0] + " = ?, " + columns[1]
                             + " = ?, authored_text_erased = false WHERE id = ?",
                     author,
                     "Text " + id,
                     id);
-            owner.execute("ALTER TABLE public." + table + " ENABLE ALWAYS TRIGGER " + trigger);
+            owner.execute("ALTER TABLE " + table + " ENABLE ALWAYS TRIGGER " + trigger);
         });
         assertItemText(table, id, author, "Text " + id, false);
         assertThat(jdbc.queryForObject(
                         "SELECT tgenabled::text FROM pg_trigger WHERE tgrelid = ?::regclass AND tgname = ?",
                         String.class,
-                        "public." + table,
+                        table,
                         trigger))
                 .as("%s fires always again", trigger)
                 .isEqualTo("A");

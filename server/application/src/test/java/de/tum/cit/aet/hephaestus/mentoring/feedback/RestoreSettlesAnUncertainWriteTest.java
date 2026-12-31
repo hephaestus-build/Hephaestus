@@ -39,12 +39,9 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.FeedbackSendAdapter
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -75,12 +72,6 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
 
     @Autowired
     private CredentialBundleConverter credentials;
-
-    @Autowired
-    private RepositoryRepository repositories;
-
-    @Autowired
-    private RepositoryToMonitorRepository monitors;
 
     @Autowired
     private ScriptedGitHub github;
@@ -289,16 +280,8 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
 
         String name = "restore-" + number;
         String project = owner + "/" + name;
-        var repository = new Repository();
-        repository.setNativeId((long) number);
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        repository.setName(name);
-        repository.setNameWithOwner(project);
-        repository.setHtmlUrl(origin + "/" + project);
-        repository.setDefaultBranch("main");
-        repository.setVisibility(Repository.Visibility.PUBLIC);
-        repositories.saveAndFlush(repository);
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, project, number));
+        var place = StoredWorkFixtures.place(jdbc, provider, project, number, "PUBLIC");
+        StoredWorkFixtures.connect(jdbc, workspace.getId(), connection.getId(), place);
         return new Project(project, connection.getId());
     }
 

@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.AppInstallationCredential;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.RecentWindow;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -27,7 +29,7 @@ class RecentSyncWindowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private SyncTargetProvider syncTargets;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private ConnectionRepository connections;
@@ -64,11 +66,12 @@ class RecentSyncWindowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         github.setCredentials(new AppInstallationCredential(installationId, "app"), credentials);
         ConnectionFixtures.reachState(github, ConnectionState.ACTIVE);
         connections.save(github);
-        var monitor = new RepositoryToMonitor();
+        var monitor = new ConnectedRepository();
         monitor.setNativeId(1L);
         monitor.setNameWithOwner(workspace.getAccountLogin() + "/recent-window");
         monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        monitor.setProviderId(WorkspaceTestFixtures.providerOf(workspace.getId(), monitor.getConnectionId()));
         return Objects.requireNonNull(monitors.save(monitor).getId());
     }
 }

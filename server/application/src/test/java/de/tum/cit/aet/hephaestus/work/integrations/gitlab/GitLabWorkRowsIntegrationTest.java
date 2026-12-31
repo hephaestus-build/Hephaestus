@@ -1,0 +1,182 @@
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Discussion;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkHistory;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/** The page of an issue or a merge request reads GitLab's own rows. */
+class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
+    @Autowired
+    private GitLabWorkRows rows;
+
+    @Test
+    void shouldShowAMergeRequestAndCountItsFilesOnlyAfterItWasReadWhole() {
+        var change = mergeRequest(7, true);
+        jdbc.update(
+                "UPDATE gitlab.merge_request SET additions = 0, deletions = 0, changed_files = 0, commits = 0,"
+                        + " head_pipeline_sha = head_sha, head_pipeline_status = 'failed', detailed_merge_status = 'conflict'"
+                        + " WHERE id = ?",
+                change.getId());
+
+        var unread = rows.work(ScmItemEvents.PULL_REQUEST, change.getId()).orElseThrow();
+        jdbc.update("UPDATE gitlab.merge_request SET read_whole_at = now() WHERE id = ?", change.getId());
+        var read = rows.work(ScmItemEvents.PULL_REQUEST, change.getId()).orElseThrow();
+
+        assertThat(unread.changedFiles()).isNull();
+        assertThat(read.changedFiles()).isZero();
+        assertThat(read)
+                .extracting(
+                        ToolWorkRows.Work::path,
+                        ToolWorkRows.Work::state,
+                        ToolWorkRows.Work::head,
+                        ToolWorkRows.Work::base,
+                        ToolWorkRows.Work::mergeStatus)
+                .containsExactly(project.getPathWithNamespace(), "OPEN", "topic", "main", "conflict");
+        assertThat(read.currentChecks()).hasToString("FAILURE");
+        assertThat(rows.work(ScmItemEvents.ISSUE, change.getId())).isEmpty();
+    }
+
+    @Test
+    void shouldShowNoWorkThatIsConfidentialDeletedOrOfAnErasedPerson() {
+        var confidential = issue(1, 0);
+        jdbc.update("UPDATE gitlab.issue SET confidential = TRUE WHERE id = ?", confidential.getId());
+        var deleted = mergeRequest(2, true);
+        jdbc.update("UPDATE gitlab.merge_request SET deleted_at = now() WHERE id = ?", deleted.getId());
+        var shown = issue(3, 0);
+
+        assertThat(rows.work(ScmItemEvents.ISSUE, confidential.getId())).isEmpty();
+        assertThat(rows.work(ScmItemEvents.PULL_REQUEST, deleted.getId())).isEmpty();
+        assertThat(rows.work(ScmItemEvents.ISSUE, shown.getId())).isPresent();
+
+        erase(author);
+
+        assertThat(rows.work(ScmItemEvents.ISSUE, shown.getId())).isEmpty();
+        assertThat(rows.people(ScmItemEvents.ISSUE, shown.getId())).isEmpty();
+    }
+
+    @Test
+    void shouldNameEachReviewerOnceWithWhereTheirReviewStands() {
+        var change = mergeRequest(7, true);
+        var asked = person();
+        var approver = person();
+        var refuses = person();
+        var erased = person();
+        reviewer(change, asked, null);
+        reviewer(change, refuses, "REQUESTED_CHANGES");
+        reviewer(change, erased, "APPROVED");
+        approve(change, approver);
+        note(change, discussion(change), approver, "One more thing.");
+        note(change, discussion(change), reviewer, "This name says nothing.");
+        note(change, discussion(change), author, "A note to myself.");
+        erase(erased);
+
+        assertThat(rows.reviewers(List.of(change.getId())).get(change.getId()))
+                .extracting(found -> found.account().id(), ToolWorkRows.Reviewer::standing)
+                .containsExactlyInAnyOrder(
+                        tuple(asked.getId(), ToolWorkRows.Standing.REQUESTED),
+                        tuple(approver.getId(), ToolWorkRows.Standing.APPROVED),
+                        tuple(refuses.getId(), ToolWorkRows.Standing.CHANGES_REQUESTED),
+                        tuple(reviewer.getId(), ToolWorkRows.Standing.COMMENTED));
+        assertThat(rows.requestedTeams(change.getId(), List.of(1L))).isEmpty();
+    }
+
+    @Test
+    void shouldTellWhatHappenedWithoutTheWordsOfAnErasedPerson() {
+        var change = mergeRequest(7, true);
+        var erased = person();
+        var theirs = discussion(change);
+        note(change, null, reviewer, "Please look at the names.");
+        note(change, theirs, reviewer, "This name says nothing.");
+        note(change, null, erased, "Words of an erased person.");
+        approve(change, reviewer);
+        jdbc.update("UPDATE gitlab.approval SET withdrawn_at = now() WHERE merge_request_id = ?", change.getId());
+        erase(erased);
+
+        var history = rows.happened().history(ScmItemEvents.PULL_REQUEST, change.getId(), 50);
+
+        assertThat(history)
+                .extracting(ToolWorkHistory.Event::kind, ToolWorkHistory.Event::body, ToolWorkHistory.Event::decision)
+                .containsExactlyInAnyOrder(
+                        tuple("PULL_REQUEST_OPENED", null, null),
+                        tuple("COMMENTED", "Please look at the names.", null),
+                        tuple("CODE_COMMENTED", "This name says nothing.", null),
+                        tuple("REVIEW_COMMENTED", null, "COMMENTED"),
+                        tuple("REVIEW_APPROVED", null, null));
+        assertThat(history)
+                .filteredOn(event -> event.kind().equals("CODE_COMMENTED"))
+                .extracting(ToolWorkHistory.Event::threadId)
+                .containsExactly(theirs.getNativeId());
+        assertThat(rows.happened().history(ScmItemEvents.PULL_REQUEST, change.getId(), 2))
+                .isEqualTo(history.subList(0, 2));
+    }
+
+    @Test
+    void shouldShowTheCommentsOnLinesLatestFirstWithTheirDiscussion() {
+        var change = mergeRequest(7, true);
+        Discussion theirs = discussion(change);
+        note(change, theirs, reviewer, "Why not reuse the reader?");
+        note(change, theirs, author, "I shall.");
+        note(change, null, reviewer, "Not on a line.");
+        jdbc.update(
+                "UPDATE gitlab.note SET created_at = created_at - interval '1 hour' WHERE discussion_id = ? AND author_id = ?",
+                theirs.getId(),
+                reviewer.getId());
+
+        var replies = rows.happened().replies(change.getId(), 50);
+
+        assertThat(replies)
+                .extracting(ToolWorkHistory.Reply::body, ToolWorkHistory.Reply::root, ToolWorkHistory.Reply::threadId)
+                .containsExactly(
+                        tuple("I shall.", false, theirs.getNativeId()),
+                        tuple("Why not reuse the reader?", true, theirs.getNativeId()));
+        assertThat(replies.getFirst())
+                .extracting(ToolWorkHistory.Reply::path, ToolWorkHistory.Reply::side, ToolWorkHistory.Reply::line)
+                .containsExactly("Files.java", "RIGHT", 3);
+        assertThat(replies.getFirst().outdated()).isFalse();
+    }
+
+    private User person() {
+        return users.saveAndFlush(TestUserFactory.createUser(
+                nativeId(),
+                "person-" + UUID.randomUUID(),
+                providers.findById(providerId).orElseThrow()));
+    }
+
+    private void approve(MergeRequest change, User person) {
+        var approval = new Approval();
+        approval.setMergeRequest(change);
+        approval.setUser(person);
+        approval.setApprovedAt(Instant.now());
+        approvals.saveAndFlush(approval);
+    }
+
+    private void reviewer(MergeRequest change, User person, @Nullable String state) {
+        jdbc.update(
+                "INSERT INTO gitlab.reviewer (merge_request_id, user_id, state) VALUES (?, ?, ?)",
+                change.getId(),
+                person.getId(),
+                state);
+    }
+
+    private void erase(User person) {
+        jdbc.update(
+                "INSERT INTO identity_restriction (id, kind, provider_id, provider_user_key, provider_team_id)"
+                        + " VALUES (gen_random_uuid(), 'ERASED', ?, ?, '')",
+                providerId,
+                Long.toString(person.getNativeId()));
+    }
+}

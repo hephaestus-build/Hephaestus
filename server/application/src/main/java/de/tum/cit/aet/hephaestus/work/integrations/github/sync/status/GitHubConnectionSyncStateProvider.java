@@ -7,21 +7,20 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubHistoricalBackfillService.BackfillProgress;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmBackfillRollup;
-import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader;
-import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader.ScmResourceCounts;
+import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCounts;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepoBackfillProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.sync.CronSchedules;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Clock;
 import java.time.Duration;
@@ -47,9 +46,9 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     private final RecordedConnections recorded;
     private final GitHubCalls gitHub;
     private final SyncSchedulerProperties syncSchedulerProperties;
-    private final WorkspaceRepositoryMonitors monitors;
+    private final ConnectedRepositoryRepository connected;
     private final RepositoryRepository repositoryRepository;
-    private final ScmResourceCountReader countReader;
+    private final RepositoryCounts counts;
     private final Clock clock;
 
     public GitHubConnectionSyncStateProvider(
@@ -57,17 +56,17 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
             RecordedConnections recorded,
             GitHubCalls gitHub,
             SyncSchedulerProperties syncSchedulerProperties,
-            WorkspaceRepositoryMonitors monitors,
+            ConnectedRepositoryRepository connected,
             RepositoryRepository repositoryRepository,
-            ScmResourceCountReader countReader,
+            RepositoryCounts counts,
             Clock clock) {
         this.sources = sources;
         this.recorded = recorded;
         this.gitHub = gitHub;
         this.syncSchedulerProperties = syncSchedulerProperties;
-        this.monitors = monitors;
+        this.connected = connected;
         this.repositoryRepository = repositoryRepository;
-        this.countReader = countReader;
+        this.counts = counts;
         this.clock = clock;
     }
 
@@ -108,8 +107,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
                 gitHub.limitOf(workspaceId, connectionId).orElse(null),
                 ScmBackfillRollup.summarize(
                         syncSchedulerProperties.backfill().enabled(),
-                        monitors.monitors(workspaceId).stream()
-                                .filter(m -> m.getConnectionId() == connectionId)
+                        connected.findByWorkspaceIdAndConnectionId(workspaceId, connectionId).stream()
                                 .map(GitHubConnectionSyncStateProvider::toBackfillProgress)
                                 .toList()),
                 vendorHealthDegraded);
@@ -118,21 +116,18 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     @Override
     public List<SyncResourceState> resources(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
-        List<RepositoryToMonitor> monitored = monitors.monitors(workspaceId).stream()
-                .filter(m -> m.getConnectionId() == connectionId)
-                .toList();
+        List<ConnectedRepository> monitored = connected.findByWorkspaceIdAndConnectionId(workspaceId, connectionId);
         if (monitored.isEmpty()) {
             return List.of();
         }
 
-        // Batch-resolve nameWithOwner -> local Repository id in one query, then one fixed set of
-        // grouped per-entity-class count queries — avoids an N+1 per monitored repository.
+        // Batch-resolve nameWithOwner -> local Repository id in one query, then all counts in
+        // one query — avoids an N+1 per monitored repository.
         Map<String, Long> repositoryIdByName =
                 repositoryRepository.findMonitoredOnConnection(workspaceId, connectionId).stream()
                         .collect(Collectors.toMap(Repository::getNameWithOwner, Repository::getId, (a, b) -> a));
 
-        Map<Long, ScmResourceCounts> countsByRepositoryId =
-                countReader.countsByRepositoryId(repositoryIdByName.values());
+        Map<Long, ScmResourceCounts> countsByRepositoryId = counts.of(repositoryIdByName.values());
 
         return monitored.stream()
                 .map(monitor -> toResourceState(monitor, repositoryIdByName, countsByRepositoryId))
@@ -140,7 +135,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     }
 
     private SyncResourceState toResourceState(
-            RepositoryToMonitor monitor,
+            ConnectedRepository monitor,
             Map<String, Long> repositoryIdByName,
             Map<Long, ScmResourceCounts> countsByRepositoryId) {
         Long repositoryId = repositoryIdByName.get(monitor.getNameWithOwner());
@@ -200,7 +195,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     }
 
     /** Projects a monitored-repository row into {@link ScmBackfillRollup}'s vendor-neutral input. */
-    private static RepoBackfillProgress toBackfillProgress(RepositoryToMonitor monitor) {
+    private static RepoBackfillProgress toBackfillProgress(ConnectedRepository monitor) {
         return new RepoBackfillProgress(
                 monitor.isBackfillInitialized(),
                 monitor.isBackfillComplete(),

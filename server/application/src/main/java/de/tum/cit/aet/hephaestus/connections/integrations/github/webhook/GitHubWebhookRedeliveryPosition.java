@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
  * workspace owns the row.
  */
 @Entity
-@Table(name = "github_webhook_redelivery_position")
+@Table(name = "webhook_redelivery_position", schema = "github")
 @Getter
 @AllArgsConstructor
 @NoArgsConstructor

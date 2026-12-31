@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -10,43 +9,39 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHActor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestState;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHReviewRequestConnection;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.Label;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.dto.GitHubMilestoneDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.MergeStateStatus;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigInteger;
 import java.net.URI;
 import java.time.Duration;
@@ -64,7 +59,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
@@ -113,9 +107,6 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IssueRepository issueRepository;
-
-    @Autowired
-    private MeterRegistry meters;
 
     @Autowired
     private TeamRepository teamRepository;
@@ -422,66 +413,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Nested
-    class IssueTypePromotion {
-
-        @Test
-        void shouldPromoteIssueToPullRequestWhenPREventArrives() {
-            Long entityId = FIXTURE_PR_ID;
-            int number = 26;
-            Instant now = Instant.now();
-
-            issueRepository.upsertCore(
-                    entityId,
-                    providerId(),
-                    number,
-                    "Original Issue Title",
-                    "Original issue body",
-                    "OPEN",
-                    null, // stateReason
-                    "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/issues/" + number,
-                    false, // isLocked
-                    null, // closedAt
-                    0, // commentsCount
-                    now, // lastSyncAt
-                    now, // createdAt
-                    now, // updatedAt
-                    null, // authorId
-                    testRepository.getId(), // use synthetic PK, not native ID
-                    null, // milestoneId
-                    null, // issueTypeId
-                    null, // parentIssueId
-                    null, // subIssuesTotal
-                    null, // subIssuesCompleted
-                    /* sameItemOnly= */ false,
-                    null);
-
-            // Verify entity exists as an Issue but NOT as a PullRequest
-            assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), number))
-                    .isPresent();
-            assertThat(pullRequestRepository.findByRepositoryIdAndNumber(testRepository.getId(), number))
-                    .isEmpty();
-
-            GitHubPullRequestDTO dto = createBasicPullRequestDto(entityId, number);
-            assertThat(now).isAfter(Objects.requireNonNull(dto.updatedAt()));
-            PullRequest result = processor.process(dto, createContext());
-
-            assertNotNull(result);
-            assertThat(result.getNativeId()).isEqualTo(entityId);
-            assertThat(result.getNumber()).isEqualTo(number);
-            assertThat(result.getTitle()).isEqualTo("Test PR #" + number);
-
-            // Verify it's now findable as a PullRequest
-            assertThat(pullRequestRepository.findByRepositoryIdAndNumber(testRepository.getId(), number))
-                    .isPresent();
-
-            // Verify Created event was published (treated as new from PR perspective)
-            assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestCreated.class, testRepository.getId()))
-                    .hasSize(1);
-        }
-    }
-
-    @Nested
-    class CanonicalNativeId {
+    class KeyIsRepositoryAndNumber {
 
         private static final long ISSUE_RESOURCE_ID = 880_001L;
         private static final long PULL_REQUEST_ID = 990_001L;
@@ -540,13 +472,14 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
 
         @ParameterizedTest
         @ValueSource(longs = {-60, 0, 60})
-        void shouldAdoptThePullRequestIdAtAnyAgeAndKeepTheRowAndItsNewerContent(long seconds) {
+        void shouldSupplyTheIdOfGitHubAtAnyAgeAndKeepTheRowAndItsNewerContent(long seconds) {
             PullRequest stubbed = stub(30);
+            assertThat(stubbed.getNativeId()).isNull();
             Long commentId = Objects.requireNonNull(commentRepository
                     .findByNativeIdAndProviderId(770_030L, providerId())
                     .orElseThrow()
                     .getId());
-            stubbed.setState(Issue.State.CLOSED);
+            stubbed.setState(GitHubWork.State.CLOSED);
             stubbed.setHeadRefOid("a".repeat(40));
             pullRequestRepository.saveAndFlush(stubbed);
             eventListener.clear();
@@ -563,14 +496,13 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
                     .findByNativeIdAndProviderId(770_030L, providerId())
                     .orElseThrow();
             assertThat(retainedComment.getId()).isEqualTo(commentId);
-            assertThat(Objects.requireNonNull(retainedComment.getIssue()).getId())
-                    .isEqualTo(stubbed.getId());
+            assertThat(retainedComment.getWork().getId()).isEqualTo(stubbed.getId());
             assertThat(stored(30).getNativeId()).isEqualTo(PULL_REQUEST_ID);
-            // An older read repairs the id and leaves the content that it would have overwritten. A sync read at the
+            // An older read supplies the id and leaves the content that it would have overwritten. A sync read at the
             // stored version began after the stored write, so it replaces the content.
             assertThat(hydrated.getBody()).isEqualTo(seconds >= 0 ? "full body" : "stub body");
             assertThat(hydrated.getTitle()).isEqualTo(seconds >= 0 ? "Test PR #30" : "Comment-first title");
-            assertThat(hydrated.getState()).isEqualTo(seconds >= 0 ? Issue.State.OPEN : Issue.State.CLOSED);
+            assertThat(hydrated.getState()).isEqualTo(seconds >= 0 ? GitHubWork.State.OPEN : GitHubWork.State.CLOSED);
             assertThat(hydrated.getHeadRefOid()).isEqualTo("a".repeat(40));
             assertThat(hydrated.getUpdatedAt())
                     .isEqualTo(seconds >= 0 ? stubUpdatedAt.plusSeconds(seconds) : stubUpdatedAt);
@@ -578,112 +510,6 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
                 assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestUpdated.class, testRepository.getId()))
                         .isEmpty();
             }
-        }
-
-        @Test
-        void shouldKeepAPromotedIssueRowWhenItsPullRequestIdDiffers() {
-            Instant now = Instant.now();
-            issueRepository.upsertCore(
-                    ISSUE_RESOURCE_ID,
-                    providerId(),
-                    31,
-                    "Issue first",
-                    "Issue body",
-                    "OPEN",
-                    null,
-                    "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/issues/31",
-                    false,
-                    null,
-                    0,
-                    now,
-                    now,
-                    now,
-                    null,
-                    testRepository.getId(),
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    /* sameItemOnly= */ false,
-                    null);
-            Long issueRowId = Objects.requireNonNull(issueRepository
-                    .findByRepositoryIdAndNumber(testRepository.getId(), 31)
-                    .orElseThrow()
-                    .getId());
-
-            var originalComment = Objects.requireNonNull(
-                    commentProcessor.process(comment(31), 31, createContext(), CommentRead.UNCONFIRMED));
-            processor.process(createBasicPullRequestDto(PULL_REQUEST_ID, 31), createContext());
-
-            PullRequest promoted = stored(31);
-            assertThat(promoted.getId()).isEqualTo(issueRowId);
-            assertThat(promoted.getNativeId()).isEqualTo(PULL_REQUEST_ID);
-            var retainedComment = commentRepository
-                    .findById(Objects.requireNonNull(originalComment.getId()))
-                    .orElseThrow();
-            assertThat(Objects.requireNonNull(retainedComment.getIssue()).getId())
-                    .isEqualTo(issueRowId);
-        }
-
-        @Test
-        void shouldKeepTheSameNumericIdOwnedByAnotherProviderSeparate() {
-            IdentityProvider otherProvider = gitProviderRepository.save(
-                    new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com"));
-            Repository otherRepository = new Repository();
-            otherRepository.setProviderId(Objects.requireNonNull(otherProvider.getId()));
-            otherRepository.setNativeId(730_001L);
-            otherRepository.setName("OtherRepository");
-            otherRepository.setNameWithOwner("other/OtherRepository");
-            otherRepository.setHtmlUrl("https://gitlab.example.com/other/OtherRepository");
-            otherRepository.setVisibility(Repository.Visibility.PUBLIC);
-            otherRepository = repositoryRepository.save(otherRepository);
-            Issue otherIssue = new Issue();
-            otherIssue.setProviderId(Objects.requireNonNull(otherProvider.getId()));
-            otherIssue.setNativeId(PULL_REQUEST_ID);
-            otherIssue.setRepository(otherRepository);
-            otherIssue.setNumber(30);
-            otherIssue.setTitle("Other provider issue");
-            otherIssue.setState(Issue.State.OPEN);
-            otherIssue.setHtmlUrl("https://gitlab.example.com/other/OtherRepository/-/issues/30");
-            otherIssue = issueRepository.saveAndFlush(otherIssue);
-            PullRequest stubbed = stub(30);
-
-            processor.process(createBasicPullRequestDto(PULL_REQUEST_ID, 30), createContext());
-
-            assertThat(stored(30).getId()).isEqualTo(stubbed.getId());
-            assertThat(stored(30).getNativeId()).isEqualTo(PULL_REQUEST_ID);
-            assertThat(issueRepository
-                            .findById(Objects.requireNonNull(otherIssue.getId()))
-                            .orElseThrow()
-                            .getNativeId())
-                    .isEqualTo(PULL_REQUEST_ID);
-            assertThat(stored(30).getProviderId()).isEqualTo(providerId());
-        }
-
-        @Test
-        void shouldRefuseAPullRequestIdAnotherRowOfTheProviderOwns() {
-            PullRequest owner = Objects.requireNonNull(
-                    processor.process(createBasicPullRequestDto(PULL_REQUEST_ID, 32), createContext()));
-            PullRequest stubbed = stub(33);
-
-            assertThatThrownBy(() -> processor.process(
-                            createBasicPullRequestDto(PULL_REQUEST_ID, 33, "full body", stubUpdatedAt.plusSeconds(60)),
-                            createContext()))
-                    .isInstanceOf(DataIntegrityViolationException.class);
-
-            assertThat(stored(32).getId()).isEqualTo(owner.getId());
-            assertThat(stored(32).getNativeId()).isEqualTo(PULL_REQUEST_ID);
-            assertThat(stored(33).getId()).isEqualTo(stubbed.getId());
-            assertThat(stored(33).getNativeId()).isEqualTo(ISSUE_RESOURCE_ID + 33);
-            assertThat(stored(33).getBody()).isEqualTo("stub body");
-            assertThat(commentRepository
-                            .findByNativeIdAndProviderId(770_033L, providerId())
-                            .orElseThrow()
-                            .getIssue())
-                    .isNotNull()
-                    .extracting(Issue::getId)
-                    .isEqualTo(stubbed.getId());
         }
 
         private Repository staleRepository() {
@@ -702,63 +528,24 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
         }
 
         @Test
-        void shouldMoveAPullRequestFiledUnderAStaleRepositoryNameToTheRepositoryGitHubReports() {
+        void shouldGiveTheRepositoryThatGitHubReportsItsOwnRowAndLeaveTheRowUnderTheStaleName() {
             Repository stale = staleRepository();
-            double moved = misfiledCount("moved", "none");
             PullRequest misfiled = Objects.requireNonNull(processor.process(
                     createBasicPullRequestDto(PULL_REQUEST_ID, 40),
                     ProcessingContext.forSync(testWorkspace.getId(), stale, IdentityProviderType.GITHUB)));
-            misfiled.setHeadRefOid("a".repeat(40));
-            misfiled.setCommitsReadHead(misfiled.getHeadRefOid());
-            misfiled.setCommitsUnlistedHead(misfiled.getHeadRefOid());
-            pullRequestRepository.saveAndFlush(misfiled);
 
-            PullRequest synced = processor.process(
-                    createBasicPullRequestDto(PULL_REQUEST_ID, 40, "synced body", stubUpdatedAt), createContext());
+            PullRequest synced = Objects.requireNonNull(processor.process(
+                    createBasicPullRequestDto(PULL_REQUEST_ID, 40, "synced body", stubUpdatedAt), createContext()));
 
-            assertThat(synced).isNotNull().extracting(PullRequest::getId).isEqualTo(misfiled.getId());
-            assertThat(stored(40).getId()).isEqualTo(misfiled.getId());
+            assertThat(synced.getId()).isNotEqualTo(misfiled.getId());
+            assertThat(stored(40).getId()).isEqualTo(synced.getId());
             assertThat(stored(40).getNativeId()).isEqualTo(PULL_REQUEST_ID);
             assertThat(stored(40).getBody()).isEqualTo("synced body");
-            assertThat(stored(40).getHeadRefOid()).isEqualTo(misfiled.getHeadRefOid());
-            assertThat(stored(40).getCommitsReadHead()).isNull();
-            assertThat(stored(40).getCommitsUnlistedHead()).isNull();
-            assertThat(pullRequestRepository.findByRepositoryIdAndNumber(stale.getId(), 40))
-                    .isEmpty();
-            assertThat(misfiledCount("moved", "none")).isEqualTo(moved + 1);
-        }
-
-        @Test
-        void shouldSkipOnlyThatPullRequestWhenItsRepositoryAlreadyHasARowForTheNumber() {
-            Repository stale = staleRepository();
-            double skipped = misfiledCount("skipped", "idHeldByAnotherRepository");
-            PullRequest misfiled = Objects.requireNonNull(processor.process(
-                    createBasicPullRequestDto(PULL_REQUEST_ID, 41),
-                    ProcessingContext.forSync(testWorkspace.getId(), stale, IdentityProviderType.GITHUB)));
-            PullRequest stubbed = stub(41);
-
-            assertThat(processor.process(
-                            createBasicPullRequestDto(PULL_REQUEST_ID, 41, "synced body", stubUpdatedAt),
-                            createContext()))
-                    .isNull();
-
             assertThat(pullRequestRepository
-                            .findByRepositoryIdAndNumber(stale.getId(), 41)
+                            .findByRepositoryIdAndNumber(stale.getId(), 40)
                             .orElseThrow()
                             .getId())
                     .isEqualTo(misfiled.getId());
-            assertThat(stored(41).getId()).isEqualTo(stubbed.getId());
-            assertThat(stored(41).getBody()).isEqualTo("stub body");
-            assertThat(misfiledCount("skipped", "idHeldByAnotherRepository")).isEqualTo(skipped + 1);
-        }
-
-        private double misfiledCount(String outcome, String reason) {
-            var counter = meters.find("github.misfiled.work")
-                    .tag("type", "pull_request")
-                    .tag("outcome", outcome)
-                    .tag("reason", reason)
-                    .counter();
-            return counter == null ? 0 : counter.count();
         }
     }
 
@@ -815,7 +602,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             closed.setNativeId(9_100L);
             closed.setNumber(3);
             closed.setTitle("Issue #3");
-            closed.setState(Issue.State.OPEN);
+            closed.setState(GitHubWork.State.OPEN);
             closed.setRepository(testRepository);
             closed.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             closed = issueRepository.save(closed);
@@ -1042,10 +829,10 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(result.getNativeId()).isEqualTo(FIXTURE_PR_ID);
             assertThat(result.getNumber()).isEqualTo(26);
             assertThat(result.getTitle()).isEqualTo("Test PR #26");
-            assertThat(result.getState()).isEqualTo(PullRequest.State.OPEN);
+            assertThat(result.getState()).isEqualTo(GitHubWork.State.OPEN);
             assertThat(result.isDraft()).isFalse();
             assertThat(result.isMerged()).isFalse();
-            assertThat(result.requireRepository().getNativeId()).isEqualTo(FIXTURE_REPO_ID);
+            assertThat(result.getRepository().getNativeId()).isEqualTo(FIXTURE_REPO_ID);
 
             assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestCreated.class, testRepository.getId()))
                     .hasSize(1);
@@ -1250,7 +1037,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             PullRequest result = processor.processClosed(closedDto, createContext());
             assertNotNull(result);
 
-            assertThat(result.getState()).isEqualTo(PullRequest.State.CLOSED);
+            assertThat(result.getState()).isEqualTo(GitHubWork.State.CLOSED);
             assertThat(result.isMerged()).isFalse();
             assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestClosed.class, testRepository.getId()))
                     .hasSize(1);
@@ -1310,7 +1097,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             PullRequest result = processor.processClosed(mergedDto, createContext());
             assertNotNull(result);
 
-            assertThat(result.getState()).isEqualTo(PullRequest.State.CLOSED);
+            assertThat(result.getState()).isEqualTo(GitHubWork.State.CLOSED);
             assertThat(result.isMerged()).isTrue();
             assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestClosed.class, testRepository.getId()))
                     .hasSize(1);

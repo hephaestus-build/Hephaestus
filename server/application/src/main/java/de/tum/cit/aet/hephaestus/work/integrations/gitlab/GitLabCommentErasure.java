@@ -32,6 +32,6 @@ class GitLabCommentErasure {
 
     private void erase(EventContext context, @Nullable Long parent, @Nullable String note, boolean inline) {
         if (!context.isGitLab() || parent == null || note == null || !note.matches("[0-9]{1,18}")) return;
-        copies.erase(context, parent, false, Long.parseLong(note), inline);
+        copies.erase(parent, Long.parseLong(note), inline);
     }
 }

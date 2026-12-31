@@ -33,7 +33,7 @@ class StoredRefusalDatabaseTest {
     private static final String MONITORED_REPOSITORY = """
             INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
             VALUES(978120,978001,'GITHUB','978120','DISCONNECTED','https://github.com','https://github.com',978120,'{"mode":"GITHUB_APP"}');
-            INSERT INTO repository_to_monitor(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
+            INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
             VALUES(978120,978001,978120,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/repo',978120);
             """;
 
@@ -55,12 +55,26 @@ class StoredRefusalDatabaseTest {
                 'proof-action','work:v1:proof-action','UNCERTAIN',1,3,now(),'WRITE_UNCONFIRMED',now(),now(),now(),now(), 'PRESENT', 'UNKNOWN');
             """;
 
-    private static final String GITLAB_REVIEW = """
-            INSERT INTO identity_provider(id,type,server_url) VALUES(978170,'GITLAB','https://gitlab-978170.test');
-            INSERT INTO "user"(id,native_id,provider_id,login,avatar_url,html_url,type)
-            VALUES(978171,978171,978170,'reviewer','a','h','USER');
-            INSERT INTO pull_request_review(id,native_id,provider_id,author_id,state,is_dismissed)
-            VALUES(978172,978172,978170,978171,'COMMENTED',false);
+    private static final String FROZEN_ROUTE = """
+            INSERT INTO captured_work(id,workspace_id,kind,source_key,created_at)
+            VALUES(978160,978001,'design.board',gen_random_uuid(),now());
+            INSERT INTO mentor_request(id,kind,event_id,review_id,workspace_id,version,state,opened_at,
+                deadline,board_id)
+            VALUES('00000000-0000-0000-0000-000000978160','REVIEW',gen_random_uuid(),'%s',978001,1,'OPEN',now(),
+                now(),978160);
+            INSERT INTO mentor_attempt(id,request_id,request_version,work_class,state,claims,lease_epoch,
+                due_at,deadline,created_at,board_id,workspace_id,route_workspace_id,
+                route_model_catalog,route_model_id,route_connection_id)
+            VALUES('00000000-0000-0000-0000-000000978161','00000000-0000-0000-0000-000000978160',1,'BACKGROUND',
+                'QUEUED',0,0,now(),now(),now(),978160,978001,978001,'INSTANCE',1,1);
+            """.formatted(REVIEW);
+
+    private static final String NUMBERED_ISSUE = """
+            INSERT INTO github.repository(id,native_id,provider_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
+            SELECT 978170,978170,id,'numbers','course/numbers','https://github.com/course/numbers',false,false,false,'PUBLIC'
+            FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com';
+            INSERT INTO github.issue(provider_id,repository_id,number,state,created_at,comments_count)
+            SELECT provider_id,id,7,'OPEN',now(),0 FROM github.repository WHERE id=978170;
             """;
 
     private static final String MENTORING_PLAN_VERSION = """
@@ -87,18 +101,18 @@ class StoredRefusalDatabaseTest {
                     "a repository that is visible to the workspace without a proof",
                     MONITORED_REPOSITORY,
                     """
-                    UPDATE repository_to_monitor
+                    UPDATE github.connected_repository
                     SET visibility_class='WORKSPACE',proof_connection_id=978120,proof_access_generation=1 WHERE id=978120""",
-                    "ck_repository_to_monitor_readers_proof"),
+                    "ck_connected_repository_readers_proof"),
             new Refusal(
                     "a repository with a collection's team access proof",
                     MONITORED_REPOSITORY,
                     """
-                    UPDATE repository_to_monitor
+                    UPDATE github.connected_repository
                     SET visibility_class='PROVIDER_TEAM',proof_state='PROVEN',proof_reason='OPEN_TO_TEAM',
                         readers_synced_at=now(),proof_connection_id=978120,proof_access_generation=1
                     WHERE id=978120""",
-                    "ck_repository_to_monitor_readers_proof"),
+                    "ck_connected_repository_readers_proof"),
             new Refusal(
                     "a channel with a collection's team access proof",
                     """
@@ -113,31 +127,31 @@ class StoredRefusalDatabaseTest {
             new Refusal(
                     "a proven repository with the reason of a failed proof",
                     MONITORED_REPOSITORY,
-                    "UPDATE repository_to_monitor SET proof_state='PROVEN',proof_reason='RATE_LIMITED' WHERE id=978120",
-                    "ck_repository_to_monitor_readers_proof"),
+                    "UPDATE github.connected_repository SET proof_state='PROVEN',proof_reason='RATE_LIMITED' WHERE id=978120",
+                    "ck_connected_repository_readers_proof"),
             new Refusal(
                     "a proof of repository access without the access that gave it",
                     MONITORED_REPOSITORY,
                     """
-                    UPDATE repository_to_monitor
+                    UPDATE github.connected_repository
                     SET visibility_class='RESTRICTED',proof_state='PROVEN',proof_reason='READERS_LISTED' WHERE id=978120""",
-                    "ck_repository_to_monitor_proof_key"),
+                    "ck_connected_repository_proof_key"),
             new Refusal(
                     "a reader of a repository that another workspace monitors",
                     MONITORED_REPOSITORY
                             + "INSERT INTO identity_provider(id,type,server_url)"
                             + " VALUES(978121,'GITHUB','https://github-978121.test')",
                     """
-                    INSERT INTO resource_reader(workspace_id,repository_to_monitor_id,provider_id,reader_native_id)
+                    INSERT INTO github.repository_access(workspace_id,connected_repository_id,provider_id,reader_native_id)
                     VALUES(978002,978120,978121,1)""",
-                    "fk_resource_reader_repository_to_monitor"),
+                    "fk_repository_access_connected_repository"),
             new Refusal(
                     "a second monitor of one repository name in a workspace",
                     MONITORED_REPOSITORY,
                     """
-                    INSERT INTO repository_to_monitor(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
+                    INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
                     VALUES(978122,978001,978120,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/repo',978122)""",
-                    "uk_monitor_path"),
+                    "uk_connected_repository_path"),
             new Refusal(
                     "a failure time without its failure",
                     LEDGER_CALL,
@@ -187,14 +201,9 @@ class StoredRefusalDatabaseTest {
                     "",
                     "UPDATE result SET summary='other' WHERE id='" + RESULT + "'",
                     "result facts are immutable"),
-            new Refusal(
-                    "a GitLab review without its author",
-                    GITLAB_REVIEW,
-                    "UPDATE pull_request_review SET author_id=NULL WHERE id=978172",
-                    "requires a resolved author"),
-            new Refusal("a new GitLab review without an author", GITLAB_REVIEW, """
-                    INSERT INTO pull_request_review(id,native_id,provider_id,state,is_dismissed)
-                    VALUES(978173,978173,978170,'COMMENTED',false)""", "requires a resolved author"),
+            new Refusal("a pull request with the number of an issue", NUMBERED_ISSUE, """
+                    INSERT INTO github.pull_request(provider_id,repository_id,number,state,created_at)
+                    SELECT provider_id,id,7,'OPEN',now() FROM github.repository WHERE id=978170""", "already has this number"),
             new Refusal(
                     "a changed version of a Mentoring Plan",
                     MENTORING_PLAN_VERSION,

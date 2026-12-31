@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
@@ -35,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
     private final RepositoryMonitors monitors;
-    private final RepositoryRepository repositories;
+    private final StoredWorkReader work;
     private final ItemIndexService items;
     private final UnusedRepositories unusedRepositories;
     private final ActiveGitLabStops stops;
@@ -63,8 +63,8 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
             long itemId,
             @Nullable Long recordedNativeId,
             @Nullable Long recordedConnectionId) {
-        var repository = repositories.findById(repositoryId).orElse(null);
-        Long nativeId = repository == null ? recordedNativeId : repository.getNativeId();
+        var repository = work.repository(repositoryId).orElse(null);
+        Long nativeId = repository == null ? recordedNativeId : Long.valueOf(repository.nativeId());
         if (recordedNativeId != null && !recordedNativeId.equals(nativeId))
             throw new IllegalStateException("The restored repository has a different project ID");
 
@@ -76,14 +76,14 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
                 .filter(source -> repository == null
                         || providers
                                 .findId(IdentityProviderType.GITLAB, source.serverUrl())
-                                .filter(repository.getProviderId()::equals)
+                                .filter(providerId -> providerId == repository.providerId())
                                 .isPresent())
                 .toList();
         if (nativeId == null
                 || candidates.size() != 1
                 || (connectionId == null && candidates.getFirst().state() != ConnectionState.ACTIVE)) {
             // A skipped stop is recorded as replayed. A restored monitor could then grant access on its next sync.
-            if (repositories.isIndexedByWorkspace(workspaceId, repositoryId))
+            if (items.isIndexed(workspaceId, ScmItemEvents.REPOSITORY.value(), repositoryId))
                 throw new IllegalStateException("The workspace still indexes a project with an unresolved stop");
             if (nativeId != null) {
                 for (var source : candidates) {

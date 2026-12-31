@@ -4,13 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
@@ -19,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import java.time.Instant;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -42,31 +36,29 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Organizations, groups, teams and repositories of the source-control tools. The manifest names each kind. */
+/**
+ * Organizations, groups, teams and repositories of the source-control tools. Each tool reads its own groups and people
+ * ({@link ToolPlaces}). Who may see them is decided here once.
+ */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class ScmPlaces implements PlaceReader {
-    static final String ROOT = "root";
-    static final String TEAM = "team";
     public static final String ACCOUNT = "account";
     private static final String REPOSITORY = "repository";
 
-    private final WorkspaceMirror mirror;
     private final ScmReferences references;
     private final RepositoryReadAccess access;
     private final RepositoryMonitors monitors;
-    private final TeamRepository teams;
-    private final WorkspaceTeamSettingsService settings;
     private final WorkspaceAccessService authorization;
     private final ScmMemberRepository members;
-    private final ScmPlaceRepository places;
-    private final List<ScmManifest> manifests;
+    private final StoredAccountRepository accounts;
+    private final List<ToolPlaces> tools;
 
     @Override
     public Set<IntegrationKind> kinds() {
-        return manifests.stream().map(ScmManifest::kind).collect(Collectors.toSet());
+        return tools.stream().map(ToolPlaces::tool).collect(Collectors.toSet());
     }
 
     /** One place while its connections and the work below it are collected. */
@@ -110,41 +102,41 @@ public class ScmPlaces implements PlaceReader {
     public List<Place> places(long workspaceId, long accountId) {
         boolean admin = authorization.isAdminWithoutElevation();
         var page = references.page(workspaceId);
-        var mine = places.placesOf(workspaceId, accountId);
-        var myRoots = ids(mine, true);
-        var myTeams = ids(mine, false);
+        var nodes = nodes(workspaceId, accountId, page, groups(workspaceId, accountId, page));
+        return nodes.values().stream()
+                .filter(node -> node.shown)
+                .map(node -> place(node, admin, nodes))
+                .toList();
+    }
+
+    /** The one decision about which places a reader sees: {@code shown} says it for each node. */
+    private Map<String, Node> nodes(
+            long workspaceId, long accountId, ScmReferences.Page page, List<ToolPlaces.Group> groups) {
+        boolean admin = authorization.isAdminWithoutElevation();
         var nodes = new LinkedHashMap<String, Node>();
         // A path is unique on its server only, so each lookup by path stays within one provider.
         var byPath = new HashMap<Long, Map<String, Node>>();
 
-        for (var root : mirror.roots(workspaceId)) {
-            var organization = root.organization();
-            long providerId = organization.getProviderId();
-            var source = Objects.requireNonNull(root.page().sources().get(providerId));
-            var manifest = source.manifest();
-            var login = organization.getLogin();
-            var paths = byPath.computeIfAbsent(providerId, ignored -> new HashMap<>());
-            Node top = null;
-            if (authorization.isAdmin()
-                    || !manifest.rootIsTeam()
-                    || !teams.isHiddenRoot(workspaceId, organization.getId(), providerId, organization.getNativeId())) {
-                top = nodes.computeIfAbsent(
-                        PlaceReader.key(source.kind(), ROOT, organization.getId()),
-                        key -> new Node(
-                                source,
-                                key,
-                                manifest.rootPlace(login),
-                                manifest.rootReferenceKind(),
-                                organization.getNativeId().toString(),
-                                organization.getName(),
-                                login,
-                                source.pageUrl(login)));
-                top.connections.add(source.origin());
-                top.avatarUrl = organization.getAvatarUrl();
-                top.mine |= myRoots.contains(organization.getId());
-                paths.put(path(login), top);
-            }
-            addTeams(workspaceId, root, source, top, myTeams, nodes, paths);
+        for (var group : groups) {
+            var source = Objects.requireNonNull(
+                    page.onConnection(group.connectionId()).sources().get(group.providerId()));
+            var node = nodes.computeIfAbsent(
+                    group.key(),
+                    key -> new Node(
+                            source,
+                            key,
+                            group.kind(),
+                            group.referenceKind(),
+                            group.referenceId(),
+                            group.name(),
+                            group.path(),
+                            source.pageUrl(group.address())));
+            node.connections.add(source.origin());
+            node.avatarUrl = group.avatarUrl();
+            node.parent = group.parentKey();
+            node.mine |= group.mine();
+            byPath.computeIfAbsent(group.providerId(), ignored -> new HashMap<>())
+                    .put(path(group.path()), node);
         }
         addRepositories(workspaceId, accountId, page, nodes, byPath);
 
@@ -158,55 +150,94 @@ public class ScmPlaces implements PlaceReader {
                     at.coverage.addAll(node.coverage);
             }
         }
-        return nodes.values().stream()
-                .filter(node -> node.shown)
-                .map(node -> place(node, admin, nodes))
+        return nodes;
+    }
+
+    /**
+     * The groups of every tool as this reader may know them. An admin can show a hidden group again, so they also get
+     * the hidden ones.
+     */
+    private List<ToolPlaces.Group> groups(long workspaceId, long accountId, ScmReferences.Page page) {
+        return groups(workspaceId, accountId, authorization.isAdmin(), page);
+    }
+
+    private List<ToolPlaces.Group> groups(
+            long workspaceId, long accountId, boolean hiddenToo, ScmReferences.Page page) {
+        return tools.stream()
+                .flatMap(tool -> tool.groups(workspaceId, accountId, hiddenToo).stream())
+                .filter(group ->
+                        page.onConnection(group.connectionId()).sources().containsKey(group.providerId()))
                 .toList();
     }
 
-    private void addTeams(
-            long workspaceId,
-            WorkspaceMirror.ConnectedRoot root,
-            ScmReferences.Source source,
-            @Nullable Node top,
-            Set<Long> mine,
-            Map<String, Node> nodes,
-            Map<String, Node> paths) {
-        var organization = root.organization();
-        var manifest = source.manifest();
-        // An admin can show a hidden team again. A secret team is only for whom the tool shows it to.
-        var excluded = authorization.isAdmin()
-                ? settings.getSecretTeamIds(workspaceId, organization.getId())
-                : settings.getExcludedTeamIds(workspaceId, organization.getId(), true);
-        var found = teams.findAllByOrganizationIdAndProviderId(organization.getId(), organization.getProviderId());
-        // GitLab keeps the connected group as a team too. Its place is the root.
-        var twin = found.stream()
-                .filter(team -> team.getNativeId().equals(organization.getNativeId()))
-                .map(Team::getId)
+    /** @param peopleReadable whether the reader may learn who is in it, also from whose work is in an answer */
+    public record Selectable(ToolPlaces.Group group, boolean peopleReadable) {}
+
+    /**
+     * The groups and teams that this reader can narrow work to: those that {@link #places} shows them, without what an
+     * admin hid.
+     */
+    public List<Selectable> selectable(long workspaceId, long accountId) {
+        boolean admin = authorization.isAdminWithoutElevation();
+        var page = references.page(workspaceId);
+        var groups = groups(workspaceId, accountId, false, page);
+        var nodes = nodes(workspaceId, accountId, page, groups);
+        return groups.stream()
+                .filter(group -> group.filter() != null && Objects.requireNonNull(nodes.get(group.key())).shown)
+                .map(group ->
+                        new Selectable(group, peopleReadable(Objects.requireNonNull(nodes.get(group.key())), admin)))
+                .toList();
+    }
+
+    /**
+     * The teams that the tool names to the reader where it shows the work itself, by connection, without what an admin
+     * hid. The reader may not see the page of such a team, so it is never offered as a filter.
+     */
+    public Map<Long, Set<Long>> namedOnWork(long workspaceId, long accountId) {
+        return groups(workspaceId, accountId, false, references.page(workspaceId)).stream()
+                .filter(group -> group.filter() != null)
+                .collect(Collectors.groupingBy(
+                        ToolPlaces.Group::connectionId, Collectors.mapping(ToolPlaces.Group::id, Collectors.toSet())));
+    }
+
+    /** The open work that asks a team of these stored users, as {@link ToolPlaces#teamRequests} says it. */
+    public List<ToolPlaces.TeamRequest> teamRequests(long workspaceId, Set<Long> users) {
+        return tools.stream()
+                .flatMap(tool -> tool.teamRequests(workspaceId, users).stream())
+                .toList();
+    }
+
+    /**
+     * What belongs to groups that the caller read with {@link #selectable}, and whose people the reader may learn.
+     *
+     * @param repositories the repositories in them
+     * @param members the stored users who are in them
+     * @param accounts the current members of the workspace who linked one of {@code members}
+     * @param users {@code members}, and every other stored user that {@code accounts} linked
+     */
+    public record Within(Set<Long> repositories, Set<Long> members, Set<Long> accounts, Set<Long> users) {}
+
+    /** The repositories in groups that the caller read with {@link #selectable}. */
+    public Set<Long> repositories(long workspaceId, Set<String> keys) {
+        return tools.stream()
+                .flatMap(tool -> tool.repositories(workspaceId, keys).stream())
                 .collect(Collectors.toSet());
-        var visible = found.stream()
-                .filter(team -> !twin.contains(team.getId()) && !excluded.contains(team.getId()))
-                .collect(Collectors.toMap(Team::getId, Function.identity()));
-        for (var team : visible.values()) {
-            var page = manifest.teamPage(organization.getLogin(), team.getSlug());
-            var node = nodes.computeIfAbsent(
-                    PlaceReader.key(source.kind(), TEAM, team.getId()),
-                    key -> new Node(
-                            source,
-                            key,
-                            manifest.placeCodes().team(),
-                            "scm.team",
-                            team.getId().toString(),
-                            team.getName(),
-                            page.path(),
-                            source.pageUrl(page.address())));
-            node.connections.add(source.origin());
-            node.mine |= mine.contains(team.getId());
-            var parent = team.getParentId();
-            if (parent == null || twin.contains(parent)) node.parent = top == null ? null : top.key;
-            else if (visible.containsKey(parent)) node.parent = PlaceReader.key(source.kind(), TEAM, parent);
-            if (manifest.rootIsTeam()) paths.put(path(page.path()), node);
+    }
+
+    public Within within(long workspaceId, Set<String> keys) {
+        var direct = new HashSet<Long>();
+        for (var tool : tools) {
+            direct.addAll(tool.ownMembers(workspaceId, keys));
         }
+        var users = new HashSet<>(direct);
+        var linked = new HashSet<Long>();
+        if (!direct.isEmpty()) {
+            for (var peer : accounts.peers(workspaceId, direct.toArray(Long[]::new))) {
+                linked.add(peer.getAccountId());
+                if (peer.getUserId() != null) users.add(peer.getUserId());
+            }
+        }
+        return new Within(repositories(workspaceId, keys), direct, linked, users);
     }
 
     private void addRepositories(
@@ -245,49 +276,6 @@ public class ScmPlaces implements PlaceReader {
                             .get(path(full.substring(0, Math.max(0, full.lastIndexOf('/')))));
                     node.parent = parent == null ? null : parent.key;
                 });
-    }
-
-    /**
-     * The id of a group in the addresses and filters of its tool. A connected group and a subgroup are rows of two
-     * tables, so the same number can stand for one of each.
-     */
-    public static String groupId(String key) {
-        var stored = key.substring(key.lastIndexOf('.') + 1);
-        return key.contains("." + TEAM + ".") ? "subgroup-" + stored : stored;
-    }
-
-    /**
-     * The repositories in these groups and in all that is inside them, as far as this reader sees the groups and may
-     * read the repositories. A tool of organizations and teams has no groups.
-     *
-     * @param ids each as {@link #groupId} gives it
-     */
-    public Set<Long> repositoriesInGroups(long workspaceId, long accountId, Set<String> ids) {
-        var seen = places(workspaceId, accountId);
-        var found = new HashSet<Long>();
-        for (var manifest : manifests) {
-            if (!manifest.rootIsTeam()) continue;
-            var tool = manifest.kind().path() + ".";
-            var repository = PlaceReader.key(manifest.kind(), REPOSITORY, "");
-            var pending = new ArrayDeque<String>();
-            var inside = new HashMap<String, List<String>>();
-            for (var place : seen) {
-                var key = place.key();
-                if (!key.startsWith(tool)) continue;
-                if (!key.startsWith(repository) && ids.contains(groupId(key))) pending.add(key);
-                if (place.parentKey() != null)
-                    inside.computeIfAbsent(place.parentKey(), ignored -> new ArrayList<>())
-                            .add(key);
-            }
-            var visited = new HashSet<String>();
-            while (!pending.isEmpty()) {
-                var key = pending.pop();
-                if (!visited.add(key)) continue;
-                if (key.startsWith(repository)) found.add(Long.valueOf(key.substring(repository.length())));
-                pending.addAll(inside.getOrDefault(key, List.of()));
-            }
-        }
-        return Set.copyOf(found);
     }
 
     /**
@@ -351,7 +339,11 @@ public class ScmPlaces implements PlaceReader {
                         null),
                 List.copyOf(node.connections),
                 repository ? either(node.coverage) : Coverage.of(node.coverage),
-                !repository && (admin || node.mine));
+                !repository && peopleReadable(node, admin));
+    }
+
+    private static boolean peopleReadable(Node node, boolean admin) {
+        return admin || node.mine;
     }
 
     /** Two connections to one repository: what either of them read is there. */
@@ -378,62 +370,29 @@ public class ScmPlaces implements PlaceReader {
         return members(workspaceId, asked, row -> Objects.equals(row.getAccountId(), accountId));
     }
 
-    private List<Member> members(long workspaceId, Collection<Place> asked, Predicate<ScmPlaceRepository.Held> wanted) {
-        var keys = asked.stream().filter(Place::peopleReadable).map(Place::key).collect(Collectors.toSet());
-        if (keys.isEmpty()) return List.of();
-        var result = new LinkedHashMap<List<Object>, Member>();
-        for (var root : mirror.roots(workspaceId)) {
-            var organization = root.organization();
-            long providerId = organization.getProviderId();
-            var source = Objects.requireNonNull(root.page().sources().get(providerId));
-            var tool = source.kind();
-            var top = PlaceReader.key(tool, ROOT, organization.getId());
-            var groups = new HashMap<Long, String>();
-            var teamIds = new ArrayList<Long>();
-            for (var team : teams.findAllByOrganizationIdAndProviderId(organization.getId(), providerId)) {
-                var key = PlaceReader.key(tool, TEAM, team.getId());
-                if (team.getNativeId().equals(organization.getNativeId())) continue;
-                groups.put(team.getNativeId(), key);
-                if (keys.contains(key)) teamIds.add(team.getId());
-            }
-            groups.put(organization.getNativeId(), top);
-            var rows = places.members(
-                    workspaceId,
-                    keys.contains(top) ? new Long[] {organization.getId()} : new Long[0],
-                    teamIds.toArray(Long[]::new));
-            for (var row : rows) {
-                if (row.getProviderId() != providerId || !wanted.test(row)) continue;
-                var place = row.getRoot() ? top : PlaceReader.key(tool, TEAM, row.getPlaceId());
-                // "This place itself" is a fact of a direct membership, also if the provider sent no group with it.
-                var grantedBy = row.getGrantedBy() != null
-                        ? groups.get(row.getGrantedBy())
-                        : "DIRECT".equals(row.getOrigin()) ? place : null;
-                var member = new Member(
-                        place,
-                        person(row, root.page()),
-                        row.getNativeRole(),
-                        origin(row.getOrigin()),
-                        grantedBy,
-                        row.getExpiresAt());
-                result.merge(List.of(place, row.getUserId()), member, (first, second) -> higher(source, first, second));
+    private List<Member> members(long workspaceId, Collection<Place> asked, Predicate<StoredAccount> wanted) {
+        var connections = asked.stream()
+                .filter(Place::peopleReadable)
+                .collect(Collectors.toMap(
+                        Place::key,
+                        place -> Long.valueOf(place.connections().getFirst().sourceKey())));
+        if (connections.isEmpty()) return List.of();
+        var page = references.page(workspaceId);
+        var result = new ArrayList<Member>();
+        for (var tool : tools) {
+            for (var row : tool.members(workspaceId, connections.keySet())) {
+                var connection = page.onConnection(Objects.requireNonNull(connections.get(row.placeKey())));
+                if (connection.sources().containsKey(row.account().getProviderId()) && wanted.test(row.account()))
+                    result.add(new Member(
+                            row.placeKey(),
+                            person(row.account(), connection),
+                            row.role(),
+                            row.origin(),
+                            row.grantedBy(),
+                            row.expiresAt()));
             }
         }
-        return List.copyOf(result.values());
-    }
-
-    private static @Nullable MembershipOrigin origin(@Nullable String stored) {
-        return Stream.of(MembershipOrigin.values())
-                .filter(origin -> origin.name().equals(stored))
-                .findFirst()
-                .orElse(null);
-    }
-
-    /** A direct and an inherited membership can stand side by side. The higher role is the one that counts. */
-    private static Member higher(ScmReferences.Source source, Member first, Member second) {
-        if (first.role() == null) return second;
-        return second.role() != null && source.manifest().inheritedRoleIsHigher(second.role(), first.role())
-                ? second
-                : first;
+        return List.copyOf(result);
     }
 
     @Override
@@ -455,9 +414,16 @@ public class ScmPlaces implements PlaceReader {
                     .map(RepositoryReadAccess.Source::repositoryId)
                     .toArray(Long[]::new);
             if (issues.length == 0 && changes.length == 0) continue;
-            for (var row : places.actors(workspaceId, issues, changes)) {
-                if (!hidden.contains(row.getUserId()) && connection.sources().containsKey(row.getProviderId()))
-                    result.computeIfAbsent(row.getUserId(), ignored -> person(row, connection));
+            var kinds = connection.sources().values().stream()
+                    .map(ScmReferences.Source::kind)
+                    .collect(Collectors.toSet());
+            for (var tool : tools) {
+                if (!kinds.contains(tool.tool())) continue;
+                for (var row : tool.actors(workspaceId, issues, changes)) {
+                    if (!hidden.contains(row.getUserId())
+                            && connection.sources().containsKey(row.getProviderId()))
+                        result.computeIfAbsent(row.getUserId(), ignored -> person(row, connection));
+                }
             }
         }
         return List.copyOf(result.values());
@@ -477,7 +443,7 @@ public class ScmPlaces implements PlaceReader {
                 .toArray(Long[]::new);
         if (users.length == 0) return Map.of();
         var hidden = members.findHiddenUserIdsByWorkspaceId(workspaceId);
-        var rows = places.accounts(workspaceId, users).stream()
+        var rows = accounts.accounts(workspaceId, users).stream()
                 .filter(row -> !hidden.contains(row.getUserId()) || Objects.equals(row.getAccountId(), readerAccountId))
                 .toList();
         var page = references.page(workspaceId);
@@ -489,26 +455,17 @@ public class ScmPlaces implements PlaceReader {
                     connectionId,
                     rows.stream()
                             .filter(row -> named.contains(row.getUserId()) && known.contains(row.getProviderId()))
-                            .collect(Collectors.toMap(
-                                    ScmPlaceRepository.Account::getUserId, row -> person(row, connection))));
+                            .collect(Collectors.toMap(StoredAccount::getUserId, row -> person(row, connection))));
         });
         return result;
     }
 
     /** The stored users that these members linked. Whether a reader is told so is for the caller to check. */
     public Set<Long> linked(long workspaceId, Collection<Long> accountIds) {
-        return accountIds.isEmpty() ? Set.of() : places.linked(workspaceId, accountIds.toArray(Long[]::new));
+        return accountIds.isEmpty() ? Set.of() : accounts.linked(workspaceId, accountIds.toArray(Long[]::new));
     }
 
-    /** The teams that have each repository. The caller passes only teams that its reader sees. */
-    public Map<Long, List<Long>> teamsByRepository(long workspaceId, Collection<Long> teams) {
-        return places.repositoriesOf(workspaceId, teams.toArray(Long[]::new)).stream()
-                .collect(Collectors.groupingBy(
-                        ScmPlaceRepository.TeamRepositoryId::getRepositoryId,
-                        Collectors.mapping(ScmPlaceRepository.TeamRepositoryId::getTeamId, Collectors.toList())));
-    }
-
-    private static Person person(ScmPlaceRepository.Account row, ScmReferences.Page page) {
+    private static Person person(StoredAccount row, ScmReferences.Page page) {
         var source = Objects.requireNonNull(page.sources().get(row.getProviderId()));
         var reference = page.person(
                 row.getProviderId(),
@@ -524,13 +481,6 @@ public class ScmPlaces implements PlaceReader {
                 visible,
                 row.getAutomated(),
                 row.getAccountId());
-    }
-
-    private static Set<Long> ids(List<ScmPlaceRepository.PlaceId> rows, boolean root) {
-        return rows.stream()
-                .filter(row -> row.getRoot() == root)
-                .map(ScmPlaceRepository.PlaceId::getPlaceId)
-                .collect(Collectors.toSet());
     }
 
     private static String path(String path) {

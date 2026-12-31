@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeFiles;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
@@ -30,15 +31,12 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProgress;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSavedFiles;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -74,7 +72,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
             List.of(),
             List.of(),
             List.of("Issues that GitHub links to this change and that Hephaestus has not read"),
-            List.of());
+            List.of(),
+            true);
     private final GitHubClosingInventory inventory = mock();
     private final ScmSavedFiles savedFiles = mock();
     private final GitHubSourceReader reader = new GitHubSourceReader(
@@ -128,7 +127,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         var version = new ItemVersion("version", null);
         var writer = new PersonIdentity(9, "42", null);
         var ticket =
-                new GitHubActivity.Ticket(4, 1, "Title", null, Issue.State.OPEN, null, null, null, List.of(), null);
+                new GitHubActivity.Ticket(4L, 1, "Title", null, GitHubWork.State.OPEN, null, null, List.of(), null);
         var current = new GitHubActivity.Snapshot(
                 new GitHubActivity.Origin(1, 5, 3, "example/repo", "main"),
                 version,
@@ -167,7 +166,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 true,
                 submitted,
                 "b".repeat(40),
-                PullRequestReview.State.APPROVED,
+                StoredReview.State.APPROVED,
                 true,
                 "Reviewed",
                 ALICE));
@@ -209,7 +208,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 null,
                 "This can return null.",
                 "thread-a",
-                PullRequestReviewThread.State.RESOLVED,
+                ChangeDiscussion.Resolution.RESOLVED,
                 at.plusSeconds(2),
                 false,
                 new ChangeDiscussion.Position("src/A.java", head, null, 7, null, null),
@@ -303,7 +302,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         assertThat(SourceAdmissions.ofChange(IntegrationKind.GITHUB, List.of(unconfirmed)))
                 .contains(List.of(unconfirmed));
 
-        when(inventory.empty(current.origin(), (GitHubActivity.Pull) current.detail(), check))
+        when(inventory.confirms(current.origin(), (GitHubActivity.Pull) current.detail(), check))
                 .thenReturn(true);
         assertThat(reader.read(access, pinned))
                 .filteredOn(section -> section.scope().equals("issues"))
@@ -359,7 +358,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         var open = pull("b".repeat(40), null, List.of(), List.of(), ChangeDiscussion.Gaps.NONE);
         var pull = (GitHubActivity.Pull) open.detail();
         var ticket =
-                new GitHubActivity.Ticket(4, 1, "Title", null, Issue.State.CLOSED, null, null, null, List.of(), null);
+                new GitHubActivity.Ticket(4L, 1, "Title", null, GitHubWork.State.CLOSED, null, null, List.of(), null);
         var closed = new GitHubActivity.Pull(
                 ticket,
                 pull.base(),
@@ -408,7 +407,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
             List<ChangeDiscussion.Comment> comments,
             ChangeDiscussion.Gaps gaps) {
         var ticket =
-                new GitHubActivity.Ticket(4, 1, "Title", null, Issue.State.OPEN, null, null, null, List.of(), null);
+                new GitHubActivity.Ticket(4L, 1, "Title", null, GitHubWork.State.OPEN, null, null, List.of(), null);
         return new GitHubActivity.Snapshot(
                 new GitHubActivity.Origin(1, 5, 3, "example/repo", "main"),
                 new ItemVersion("revision", null),
@@ -445,7 +444,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         var version = ScmVersion.pullRequest(target, head, "Title", null);
         var pinned = new ItemSnapshot(item, version, null, Map.of(), List.of(), mock());
         var ticket =
-                new GitHubActivity.Ticket(4, 1, "Title", null, Issue.State.OPEN, null, null, null, List.of(), null);
+                new GitHubActivity.Ticket(4L, 1, "Title", null, GitHubWork.State.OPEN, null, null, List.of(), null);
         var pull = new GitHubActivity.Pull(
                 ticket,
                 target,
@@ -577,9 +576,9 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     }
 
     @Test
-    void requiresAnExactAndExhaustedEmptyConnection() {
+    void confirmsOnlyTheSameWholeListOfTheSameVersion() {
         var ticket =
-                new GitHubActivity.Ticket(4, 1, "Title", null, Issue.State.OPEN, null, null, null, List.of(), null);
+                new GitHubActivity.Ticket(4L, 1, "Title", null, GitHubWork.State.OPEN, null, null, List.of(), null);
         var pull = new GitHubActivity.Pull(
                 ticket,
                 "base",
@@ -598,10 +597,26 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         String json = """
                 {"number":1,"url":"https://example.org/o/r/pull/1","updatedAt":"1970-01-01T00:00:00Z",
                  "baseRefOid":"base","headRefOid":"head","closingIssuesReferences":{"totalCount":0,
-                 "nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}
+                 "nodes":[],"pageInfo":{"hasNextPage":false}}}
                 """;
-        assertThat(GitHubClosingInventory.matches(mapper.readTree(json), pull, check))
+        assertThat(GitHubClosingInventory.matches(mapper.readTree(json), "o/r", pull, Set.of(), check))
                 .isTrue();
+        String two = json.replace(":0,", ":2,").replace("[]", """
+                        [{"number":12,"repository":{"nameWithOwner":"O/r"}},
+                         {"number":13,"repository":{"nameWithOwner":"o/r"}}]""");
+        assertThat(GitHubClosingInventory.matches(mapper.readTree(two), "o/r", pull, Set.of(12, 13), check))
+                .isTrue();
+        // The record lacks an issue, has one too many, or has another one.
+        for (var closing : List.of(Set.<Integer>of(), Set.of(12), Set.of(12, 13, 14), Set.of(12, 14)))
+            assertThat(GitHubClosingInventory.matches(mapper.readTree(two), "o/r", pull, closing, check))
+                    .isFalse();
+        for (String invalid : List.of(
+                two.replace("O/r", "o/other"),
+                two.replace("nameWithOwner", "absent"),
+                two.replace("false", "true"),
+                two.replace("\"number\":13", "\"number\":12")))
+            assertThat(GitHubClosingInventory.matches(mapper.readTree(invalid), "o/r", pull, Set.of(12, 13), check))
+                    .isFalse();
         for (String invalid : List.of(
                 json.replace("headRefOid", "unknown"),
                 json.replace("baseRefOid", "unknown"),
@@ -614,9 +629,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 json.replace("[]", "[{}]"),
                 json.replace("nodes", "absent"),
                 json.replace("false", "true"),
-                json.replace("pageInfo", "missing"),
-                json.replace("null", "1"))) {
-            assertThat(GitHubClosingInventory.matches(mapper.readTree(invalid), pull, check))
+                json.replace("pageInfo", "missing"))) {
+            assertThat(GitHubClosingInventory.matches(mapper.readTree(invalid), "o/r", pull, Set.of(), check))
                     .isFalse();
         }
     }

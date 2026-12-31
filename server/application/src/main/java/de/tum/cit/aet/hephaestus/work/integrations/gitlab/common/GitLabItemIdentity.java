@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.common;
 
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.metrics.GitLabMetrics;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.EnumMap;
@@ -18,10 +15,10 @@ import org.springframework.stereotype.Component;
 
 /**
  * Keeps one GitLab item out of the row of another. GitLab lets an admin create an issue at the number of a deleted one
- * (<a href="https://docs.gitlab.com/api/issues/#create-an-issue">create an issue</a>), and the mirror still holds the
- * row of the deleted item, tombstoned or still live. Its feedback, events and references belong to the deleted item,
- * so only a sync can give the number of a deleted item to a new row. Each refusal names the repository, the
- * number and both native IDs, and counts on {@value GitLabMetrics#SCM_ITEM_IDENTITY_REFUSALS} by the path that refused.
+ * (<a href="https://docs.gitlab.com/api/issues/#create-an-issue">create an issue</a>), and the database can still hold
+ * the live row of the deleted item. Its feedback, events and references belong to the deleted item, so the row keeps the
+ * number until a complete list hides it. Each refusal names the repository, the number and both native IDs, and counts on
+ * {@value GitLabMetrics#SCM_ITEM_IDENTITY_REFUSALS} by the path that refused.
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
@@ -29,31 +26,8 @@ public class GitLabItemIdentity {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabItemIdentity.class);
 
-    /**
-     * Only a public sync can replace a locked tombstone. A late read of an earlier owner of the number must
-     * never displace its successor, even if the successor has since been deleted too.
-     */
-    public static boolean retireIfReplaced(IssueRepository issues, Issue locked, long providerId, long incomingId) {
-        if (locked.getNativeId() == incomingId || locked.getDeletedAt() == null || locked.isHiddenAsConfidential()) {
-            return false;
-        }
-        String type = locked instanceof PullRequest ? "PULL_REQUEST" : "ISSUE";
-        var original = issues.findHolding(providerId, locked.getNativeId(), type);
-        if (original.isEmpty() || original.get().getId() != locked.getId()) return false;
-        if (issues.findHolding(providerId, incomingId, type).isPresent()) return false;
-
-        locked.retire();
-        // Release the number before a user or label write can clear the persistence context.
-        issues.flush();
-        return true;
-    }
-
     /** A stored note can only be changed through its own parent. Entity equality checks the table and row ID. */
-    public static boolean refusesNote(long noteId, @Nullable Issue parent, @Nullable Issue storedParent) {
-        if (storedParent == null) {
-            log.warn("Skipped GitLab note: reason=missingParent, noteId={}", noteId);
-            return true;
-        }
+    public static boolean refusesNote(long noteId, @Nullable GitLabWork parent, GitLabWork storedParent) {
         if (Objects.equals(parent, storedParent)) return false;
         log.warn("Skipped GitLab note: reason=belongsToAnotherParent, noteId={}", noteId);
         return true;

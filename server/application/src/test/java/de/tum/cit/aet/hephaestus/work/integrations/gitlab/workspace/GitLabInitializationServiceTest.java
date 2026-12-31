@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -17,23 +16,16 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSyncResult;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabSyncResult;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabScopeSync;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -53,25 +45,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 @Tag("unit")
 class GitLabInitializationServiceTest extends BaseUnitTest {
 
-    private final GitLabProjectAdmission projectAdmission = mock(GitLabProjectAdmission.class);
-
-    @Mock
-    private WorkspaceRoots workspaces;
-
-    @Mock
-    private ConnectionLocks locks;
-
     @Mock
     private WorkspaceLookup workspaceLookup;
 
     @Mock
-    private WorkspaceProviderAccounts providerAccounts;
-
-    @Mock
-    private OrganizationRepository organizationRepository;
-
-    @Mock
-    private WorkspaceRepositoryMonitors monitors;
+    private GitLabOrganizationLinkService organizationLinks;
 
     @Mock
     private ObjectProvider<GitLabScopeSync> scopeSyncProvider;
@@ -91,10 +69,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     @Mock
     private ConnectionStatus connectionStatus;
 
-    private static final long CONNECTED_PROVIDER_ID = 100L;
-
-    private final RepositorySources repositorySources = mock(RepositorySources.class);
-
     @Mock
     private GitLabRepositoryMonitors repositoryMonitors;
 
@@ -105,11 +79,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        lenient()
-                .when(repositorySources.providerId(anyLong(), eq(IntegrationKind.GITLAB.path())))
-                .thenReturn(Optional.of(CONNECTED_PROVIDER_ID));
-
-        lenient().when(locks.hold(eq(1L), any())).thenReturn(Optional.of(mock()));
         lenient().when(scopeSyncProvider.getObject()).thenReturn(scopeSync);
 
         groupSyncService = gitLabGroupSyncService;
@@ -132,26 +101,14 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
                 scopeSyncProvider,
                 sources,
                 connectionStatus,
-                new GitLabOrganizationLinkService(
-                        workspaces,
-                        workspaceLookup,
-                        providerAccounts,
-                        organizationRepository,
-                        mock(),
-                        repositorySources,
-                        monitors,
-                        sources,
-                        locks,
-                        mock(),
-                        mock()),
+                organizationLinks,
                 repositoryMonitors);
     }
 
-    private Repository createRepo(String nameWithOwner) {
-        Repository repo = new Repository();
-        repo.setId(nameWithOwner.endsWith("project-a") ? 10L : 20L);
-        repo.setNameWithOwner(nameWithOwner);
-        GitLabAdmissionTestFixtures.permit(projectAdmission, 1L, repo, repo.getId());
+    private static Project project(String path) {
+        Project repo = new Project();
+        repo.setId(path.endsWith("project-a") ? 10L : 20L);
+        repo.setPathWithNamespace(path);
         return repo;
     }
 
@@ -209,23 +166,15 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldDiscoverAndCreateMonitors() throws Exception {
-            List<Repository> repos = List.of(createRepo("my-group/project-a"), createRepo("my-group/project-b"));
+            List<Project> repos = List.of(project("my-group/project-a"), project("my-group/project-b"));
             GitLabSyncResult syncResult = GitLabSyncResult.completed(repos, 1, 0, 0);
 
             when(gitLabGroupSyncService.syncGroupProjects(eq(1L), eq("my-group/subgroup"), any()))
                     .thenReturn(syncResult);
 
-            Organization organization = new Organization();
-            ReflectionTestUtils.setField(organization, "id", 10L);
-            organization.setLogin("my-group/subgroup");
-            when(organizationRepository.findByLoginIgnoreCaseAndProviderId("my-group/subgroup", CONNECTED_PROVIDER_ID))
-                    .thenReturn(Optional.of(organization));
-            when(workspaceLookup.find(1L)).thenReturn(Optional.of(workspace));
-            when(workspaces.linkOrganization(1L, 11L, 10L)).thenReturn(true);
-
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.completed(2));
 
-            verify(workspaces).linkOrganization(workspace.getId(), 11L, organization.getId());
+            verify(organizationLinks).link(workspace);
 
             verify(repositoryMonitors).monitorAll(workspace, 11L, repos);
         }
@@ -235,7 +184,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
                 value = GitLabSyncResult.Status.class,
                 names = {"COMPLETED_WITH_ERRORS", "ABORTED_RATE_LIMIT", "ABORTED_ERROR"})
         void shouldMonitorFoundRepositoriesWhenDiscoveryIsIncomplete(GitLabSyncResult.Status status) {
-            Repository found = createRepo("my-group/project-a");
+            Project found = project("my-group/project-a");
             stubDiscovery(new GitLabSyncResult(status, List.of(found), 1, 1, 0, 0));
 
             SyncResult expected = switch (status) {
@@ -259,7 +208,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.completed(0));
 
             verify(repositoryMonitors, never()).monitorAll(any(), anyLong(), any());
-            verify(organizationRepository, never()).findByLoginIgnoreCaseAndProviderId(any(), any());
+            verifyNoInteractions(organizationLinks);
         }
 
         @Test
@@ -283,7 +232,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldPropagateMonitorFailureRatherThanDowngradeItToWarnings() {
-            List<Repository> repos = List.of(createRepo("my-group/project-a"));
+            List<Project> repos = List.of(project("my-group/project-a"));
             stubDiscovery(GitLabSyncResult.completed(repos, 1, 0, 0));
             when(repositoryMonitors.monitorAll(workspace, 11L, repos))
                     .thenThrow(new IllegalStateException("Monitor persistence failed"));
@@ -291,23 +240,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
             assertThatThrownBy(() -> initService().initialize(workspace))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("Monitor persistence failed");
-        }
-
-        @Test
-        void shouldSkipOrgLinkingWhenAlreadyLinked() {
-            Organization existingOrg = new Organization();
-            existingOrg.setId(5L);
-            existingOrg.setLogin("my-group/subgroup");
-            when(providerAccounts.organizationId(workspace.getId(), 11L)).thenReturn(Optional.of(existingOrg.getId()));
-
-            List<Repository> repos = List.of(createRepo("my-group/project-a"));
-            GitLabSyncResult syncResult = GitLabSyncResult.completed(repos, 1, 0, 0);
-            when(gitLabGroupSyncService.syncGroupProjects(eq(1L), eq("my-group/subgroup"), any()))
-                    .thenReturn(syncResult);
-
-            initService().initialize(workspace);
-
-            verify(organizationRepository, never()).findByLoginIgnoreCaseAndProviderId(any(), any());
         }
     }
 
@@ -332,69 +264,6 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
             initService().syncNewConnection(99L, handle);
 
             verifyNoInteractions(scopeSync);
-        }
-    }
-
-    @Nested
-    class LinkWorkspaceToOrganization {
-
-        @Test
-        void shouldSkipWhenAlreadyLinked() {
-            Organization existingOrg = new Organization();
-            existingOrg.setId(5L);
-            when(providerAccounts.organizationId(workspace.getId(), 11L)).thenReturn(Optional.of(existingOrg.getId()));
-
-            initService().linkWorkspaceToOrganization(workspace);
-
-            verify(organizationRepository, never()).findByLoginIgnoreCaseAndProviderId(any(), any());
-        }
-
-        @Test
-        void shouldSkipWhenBlankLogin() {
-            workspace.setAccountLogin("");
-
-            initService().linkWorkspaceToOrganization(workspace);
-
-            verify(organizationRepository, never()).findByLoginIgnoreCaseAndProviderId(any(), any());
-        }
-
-        @Test
-        void shouldLinkOrganization() {
-            Organization organization = new Organization();
-            ReflectionTestUtils.setField(organization, "id", 10L);
-
-            when(organizationRepository.findByLoginIgnoreCaseAndProviderId("my-group/subgroup", CONNECTED_PROVIDER_ID))
-                    .thenReturn(Optional.of(organization));
-            when(workspaceLookup.find(1L)).thenReturn(Optional.of(workspace));
-            when(workspaces.linkOrganization(1L, 11L, 10L)).thenReturn(true);
-
-            initService().linkWorkspaceToOrganization(workspace);
-
-            // In-memory reference must be updated too, for subsequent init phases in the same call.
-            verify(workspaces).linkOrganization(workspace.getId(), 11L, organization.getId());
-        }
-
-        @Test
-        void shouldNotLinkWhenNotFound() {
-            when(organizationRepository.findByLoginIgnoreCaseAndProviderId("my-group/subgroup", CONNECTED_PROVIDER_ID))
-                    .thenReturn(Optional.empty());
-
-            initService().linkWorkspaceToOrganization(workspace);
-
-            verify(workspaces, never()).linkOrganization(anyLong(), anyLong(), anyLong());
-        }
-
-        @Test
-        void shouldNotLinkWhenWorkspaceDeleted() {
-            Organization organization = new Organization();
-            ReflectionTestUtils.setField(organization, "id", 10L);
-            when(organizationRepository.findByLoginIgnoreCaseAndProviderId("my-group/subgroup", CONNECTED_PROVIDER_ID))
-                    .thenReturn(Optional.of(organization));
-            when(workspaceLookup.find(1L)).thenReturn(Optional.empty());
-
-            initService().linkWorkspaceToOrganization(workspace);
-
-            verify(workspaces, never()).linkOrganization(anyLong(), anyLong(), anyLong());
         }
     }
 }

@@ -9,15 +9,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.dto.GitHubMilestoneDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -553,7 +551,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         }
 
         @Test
-        void shouldRecordTheRealIdFromARefusedWebhookSoThatItsDeleteFindsTheMilestone() {
+        void shouldRecordTheIdOfGitHubFromARefusedWebhookAndDeleteTheMilestoneByItsNumber() {
             GitHubMilestoneDTO synced = new GitHubMilestoneDTO(
                     null,
                     9,
@@ -566,10 +564,10 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     LATER,
                     null);
             processor.process(synced, testRepository, null, createContext());
-            assertThat(stored().getNativeId()).isNegative();
+            assertThat(stored().getNativeId()).isNull();
 
             processor.process(snapshot("Release", "open", "text 1", LATER), testRepository, null, webhook());
-            processor.delete(MILESTONE_ID, webhook());
+            processor.delete(testRepository.getId(), 9);
 
             assertThat(milestoneRepository.findByNumberAndRepositoryId(9, testRepository.getId()))
                     .isEmpty();
@@ -631,7 +629,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(milestoneRepository.findByNativeIdAndProviderId(milestoneId, providerId()))
                     .isPresent();
 
-            processor.delete(milestoneId, createContext());
+            processor.delete(testRepository.getId(), 3);
 
             assertThat(milestoneRepository.findByNativeIdAndProviderId(milestoneId, providerId()))
                     .isEmpty();
@@ -639,17 +637,10 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleDeletionOfNonExistentMilestone() {
-            Long nonExistentId = 999999999L;
-            assertThat(milestoneRepository.findByNativeIdAndProviderId(nonExistentId, providerId()))
+            assertThat(milestoneRepository.findByNumberAndRepositoryId(999, testRepository.getId()))
                     .isEmpty();
 
-            assertThatCode(() -> processor.delete(nonExistentId, createContext()))
-                    .doesNotThrowAnyException();
-        }
-
-        @Test
-        void shouldHandleNullMilestoneId() {
-            assertThatCode(() -> processor.delete(null, createContext())).doesNotThrowAnyException();
+            assertThatCode(() -> processor.delete(testRepository.getId(), 999)).doesNotThrowAnyException();
         }
     }
 

@@ -2,24 +2,21 @@ package de.tum.cit.aet.hephaestus.work.integrations.scm;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.conformance.ToolWorkContract;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
@@ -28,19 +25,10 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** The work of GitHub and GitLab as long as both are in the same tables. */
+/** The work of a tool with repositories or projects: GitHub and GitLab. */
 public abstract class RepositoryWorkContract extends ToolWorkContract {
     @Autowired
-    private RepositoryRepository repositories;
-
-    @Autowired
-    private RepositoryToMonitorRepository monitors;
-
-    @Autowired
     private SyncTargetProvider syncTargets;
-
-    @Autowired
-    private IssueRepository issues;
 
     @Autowired
     private ItemIndexService index;
@@ -65,31 +53,16 @@ public abstract class RepositoryWorkContract extends ToolWorkContract {
         long space = Objects.requireNonNull(workspace.getId());
         long source = WorkspaceTestFixtures.sourceId(space);
 
-        var repository = new Repository();
-        repository.setNativeId(420_003L);
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        repository.setName("api");
-        repository.setNameWithOwner("acme/api");
-        repository.setHtmlUrl(provider.getServerUrl() + "/acme/api");
-        repository.setVisibility(Repository.Visibility.PRIVATE);
-        repository.setPrivate(true);
-        repository.setDefaultBranch("main");
-        repository = repositories.saveAndFlush(repository);
-        jdbc.update("""
-                UPDATE repository SET issues_access='PRIVATE',merge_requests_access='PRIVATE',
-                    repository_access='PRIVATE',feature_access_read_at=now() - interval '1 minute' WHERE id=?
-                """, repository.getId());
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, "acme/api", 420_003L));
-        var monitor = monitors.findOneByWorkspaceIdAndConnectionIdAndNativeId(space, source, 420_003L)
-                .orElseThrow();
+        var place = StoredWorkFixtures.place(jdbc, provider, "acme/api", 420_003L, "PRIVATE");
+        if (!place.gitHub()) jdbc.update("""
+                    UPDATE gitlab.project SET issues_access = 'PRIVATE', merge_requests_access = 'PRIVATE',
+                        repository_access = 'PRIVATE', feature_access_read_at = now() - interval '1 minute' WHERE id = ?
+                    """, place.id());
+        long connected = StoredWorkFixtures.connect(jdbc, space, source, place);
         syncTargets.recordRepositoryReaders(
-                syncTargets.beginReadersProof(
-                        space, monitor.getId(), 420_003L, Objects.requireNonNull(provider.getId())),
+                syncTargets.beginReadersProof(space, connected, place.nativeId(), place.providerId()),
                 new ReaderListing.Listed(Set.of(reader.getNativeId())));
-        long root = index.importRoot(
-                        new ItemRegistration(
-                                space, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.getId()), null),
-                        source)
+        long root = index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, place.id(), null), source)
                 .itemId();
         return new Work(
                 slug,
@@ -97,9 +70,9 @@ public abstract class RepositoryWorkContract extends ToolWorkContract {
                 accountId(stranger),
                 Map.of(
                         types().getFirst().key(),
-                        item(space, root, ScmItemEvents.PULL_REQUEST, new PullRequest(), repository, reader, 1),
+                        item(space, root, ScmItemEvents.PULL_REQUEST, place, reader, 1),
                         types().getLast().key(),
-                        item(space, root, ScmItemEvents.ISSUE, new Issue(), repository, reader, 2)));
+                        item(space, root, ScmItemEvents.ISSUE, place, reader, 2)));
     }
 
     private User person(IdentityProvider provider, long nativeId, String login) {
@@ -108,20 +81,21 @@ public abstract class RepositoryWorkContract extends ToolWorkContract {
         return user;
     }
 
-    private String item(
-            long workspace, long root, ItemKind kind, Issue work, Repository repository, User author, int number) {
+    private String item(long workspace, long root, ItemKind kind, Place place, User author, int number) {
         var opened = Instant.now().minus(3, ChronoUnit.DAYS);
-        work.setNativeId(420_010L + number);
-        work.setProviderId(repository.getProviderId());
-        work.setRepository(repository);
-        work.setAuthor(author);
-        work.setNumber(number);
-        work.setTitle("Work " + number);
-        work.setState(Issue.State.OPEN);
-        work.setCreatedAt(opened);
-        work.setUpdatedAt(opened.plus(1, ChronoUnit.DAYS));
-        var stored = issues.saveAndFlush(work);
-        return Long.toString(index.upsert(new ItemRegistration(workspace, kind, stored.getId(), root))
+        var work = StoredWorkFixtures.work(
+                jdbc, place, kind.equals(ScmItemEvents.PULL_REQUEST), number, "Work " + number, null);
+        StoredWorkFixtures.change(
+                jdbc,
+                work,
+                Map.of(
+                        "author_id",
+                        author.getId(),
+                        "created_at",
+                        Timestamp.from(opened),
+                        "updated_at",
+                        Timestamp.from(opened.plus(1, ChronoUnit.DAYS))));
+        return Long.toString(index.upsert(new ItemRegistration(workspace, kind, work.id(), root))
                 .itemId());
     }
 }

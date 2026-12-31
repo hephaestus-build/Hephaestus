@@ -8,17 +8,16 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubR
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueType;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueTypeColor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Whole;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncMetadata;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -43,6 +42,7 @@ public class GitHubIssueTypeSyncService {
 
     private final IssueTypeRepository issueTypeRepository;
     private final OrganizationRepository organizationRepository;
+    private final WorkspaceRoots.Organizations links;
     private final SyncTargetProvider syncTargetProvider;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final SourceWrites sourceWrites;
@@ -51,12 +51,14 @@ public class GitHubIssueTypeSyncService {
     public GitHubIssueTypeSyncService(
             IssueTypeRepository issueTypeRepository,
             OrganizationRepository organizationRepository,
+            WorkspaceRoots.Organizations links,
             SyncTargetProvider syncTargetProvider,
             SyncSchedulerProperties syncSchedulerProperties,
             SourceWrites sourceWrites,
             GitHubReads reads) {
         this.issueTypeRepository = issueTypeRepository;
         this.organizationRepository = organizationRepository;
+        this.links = links;
         this.syncTargetProvider = syncTargetProvider;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.sourceWrites = sourceWrites;
@@ -91,10 +93,10 @@ public class GitHubIssueTypeSyncService {
             return -1;
         }
 
-        // Load organization from work.scm's repository
-        Long organizationId = metadata.organizationId();
+        Long organizationId =
+                links.organizationOf(scopeId, grant.connection().connectionId()).orElse(null);
         if (organizationId == null) {
-            log.warn("Organization metadata has no database ID: scopeId={}", logScopeId);
+            log.warn("The connection has no linked organization: scopeId={}", logScopeId);
             return 0;
         }
         Organization organization =

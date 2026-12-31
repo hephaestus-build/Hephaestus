@@ -6,12 +6,12 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWebhookContextResolver;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabDiscussionSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventHandling;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
@@ -126,14 +126,9 @@ public class GitLabMergeRequestEventHandler extends GitLabEventHandling<GitLabMe
     @Override
     protected void handlePayload(Event delivery, GitLabMergeRequestEventDTO event, EventSteps attempt) {
         var attributes = event.objectAttributes();
-        var project = event.project();
         Stored stored = transactionTemplate.execute(status -> {
             ProcessingContext context = handle(event, delivery.receivedAt(), attempt);
-            if (context == null
-                    || context.repository() == null
-                    || attributes == null
-                    || attributes.iid() == null
-                    || attributes.id() == null) {
+            if (context == null || attributes == null || attributes.iid() == null || attributes.id() == null) {
                 return null;
             }
             var read = contextResolver.capture(context).orElse(null);
@@ -143,7 +138,7 @@ public class GitLabMergeRequestEventHandler extends GitLabEventHandling<GitLabMe
             // and nothing read after it may be written to the other one. This also holds for a redelivery whose
             // first transaction an earlier attempt committed.
             return mergeRequestProcessor
-                    .storedVersion(context.repository(), attributes.iid(), attributes.id())
+                    .storedVersion(context.project(), attributes.iid(), attributes.id())
                     .map(version -> new Stored(context, version, read))
                     .orElse(null);
         });
@@ -155,25 +150,21 @@ public class GitLabMergeRequestEventHandler extends GitLabEventHandling<GitLabMe
                 || attributes.id() == null) {
             return;
         }
-        Repository repository = Objects.requireNonNull(stored.context().repository());
-        Long scopeId = stored.context().scopeId();
+        Project project = stored.context().project();
+        long workspaceId = stored.context().workspaceId();
         boolean merge = action == GitLabEventAction.MERGE;
-        if (scopeId == null && !merge) {
-            return;
-        }
         int iid = attributes.iid();
         long nativeId = attributes.id();
         Instant requestedAt = Instant.now();
         GitLabMergeRequestReadinessReader.Facts facts =
-                scopeId == null ? null : readinessReader.read(scopeId, repository.getNameWithOwner(), iid);
-        List<GitLabClosingIssueClient.IssueRef> closing = scopeId != null
-                        && (action == GitLabEventAction.OPEN || action == GitLabEventAction.UPDATE)
-                        && project != null
-                        && project.id() != null
-                ? closingIssueClient.closesIssues(scopeId, project.id(), iid)
-                : null;
-        GitLabDiscussionSyncService.DiscussionRead threads = scopeId != null && action == GitLabEventAction.UPDATE
-                ? discussionSyncService.readThreadResolutions(scopeId, repository.getNameWithOwner(), iid, nativeId)
+                readinessReader.read(workspaceId, project.getPathWithNamespace(), iid);
+        List<GitLabClosingIssueClient.IssueRef> closing =
+                action == GitLabEventAction.OPEN || action == GitLabEventAction.UPDATE
+                        ? closingIssueClient.closesIssues(workspaceId, project.getNativeId(), iid)
+                        : null;
+        GitLabDiscussionSyncService.DiscussionRead threads = action == GitLabEventAction.UPDATE
+                ? discussionSyncService.readThreadResolutions(
+                        workspaceId, project.getPathWithNamespace(), iid, nativeId)
                 : null;
         if (facts == null && closing == null && threads == null && !merge) {
             return;
@@ -184,24 +175,21 @@ public class GitLabMergeRequestEventHandler extends GitLabEventHandling<GitLabMe
                 return;
             }
             // The number may have changed hands during the network reads. Hold the original until all effects commit.
-            if (mergeRequestProcessor.storedVersion(repository, iid, nativeId).isEmpty()) return;
+            if (mergeRequestProcessor.storedVersion(project, iid, nativeId).isEmpty()) return;
             if (closing != null) {
-                mergeRequestProcessor.replaceClosingIssues(
-                        repository, iid, closing, stored.version(), stored.context());
+                mergeRequestProcessor.replaceClosingIssues(project, iid, closing, stored.version(), stored.context());
             }
-            if (threads != null && scopeId != null) {
-                discussionSyncService.applyThreadResolutions(repository, iid, threads, scopeId);
-            }
+            if (threads != null) discussionSyncService.applyThreadResolutions(project, iid, threads);
             if (merge) {
                 if (facts != null) {
-                    readiness.applyTerminalFacts(repository, iid, facts);
-                    readiness.applyReadiness(repository, iid, facts, requestedAt, stored.context());
+                    readiness.applyTerminalFacts(project, iid, facts);
+                    readiness.applyReadiness(project, iid, facts, requestedAt, stored.context());
                 }
                 // Offered whether or not the read succeeded: a merger it could not name
                 // holds the review pending.
-                mergeRequestProcessor.offerMerge(repository, iid, stored.context());
+                mergeRequestProcessor.offerMerge(project, iid, stored.context());
             } else if (facts != null) {
-                readiness.applyReadiness(repository, iid, facts, requestedAt, stored.context());
+                readiness.applyReadiness(project, iid, facts, requestedAt, stored.context());
             }
         });
     }
@@ -240,7 +228,9 @@ public class GitLabMergeRequestEventHandler extends GitLabEventHandling<GitLabMe
                 event.objectAttributes().iid(),
                 action);
 
-        ProcessingContext resolved = contextResolver.resolve(projectPath, action.getValue(), "merge request");
+        ProcessingContext resolved = contextResolver
+                .contextFor(projectPath, action.getValue(), "merge request")
+                .orElse(null);
         if (resolved == null) {
             return null;
         }

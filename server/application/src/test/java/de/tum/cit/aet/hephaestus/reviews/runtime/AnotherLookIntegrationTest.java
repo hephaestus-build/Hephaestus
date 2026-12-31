@@ -91,7 +91,7 @@ class AnotherLookIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     void shouldFindTheReviewOfALostAnswerAfterTheItemChanged() {
         var asked = ask("call-1", null, QUESTION);
         jdbc.update(
-                "UPDATE issue SET head_ref_oid=? WHERE id=?",
+                "UPDATE github.pull_request SET head_sha=? WHERE id=?",
                 "c".repeat(40),
                 scenario.item().getSourceId());
 

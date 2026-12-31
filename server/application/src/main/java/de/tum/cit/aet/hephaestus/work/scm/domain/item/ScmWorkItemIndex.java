@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -21,41 +21,20 @@ import org.springframework.stereotype.Component;
 class ScmWorkItemIndex {
     private final ItemIndexService writer;
     private final ScmItemQueryRepository queries;
+    private final StoredWorkReader stored;
 
     /** Indexes the repository's live issues and pull requests that have no active item in its workspace. */
     void reconcile(ItemRef repository) {
-        long repositoryId = Objects.requireNonNull(repository.sourceId());
-        register(
-                repository,
-                ScmItemEvents.PULL_REQUEST,
-                unindexed(repository, repositoryId, ScmItemEvents.PULL_REQUEST));
-        register(repository, ScmItemEvents.ISSUE, unindexed(repository, repositoryId, ScmItemEvents.ISSUE));
+        register(repository, ScmItemEvents.PULL_REQUEST);
+        register(repository, ScmItemEvents.ISSUE);
     }
 
-    List<ItemRef> register(ItemRef repository, ItemKind kind, List<ScmItemQueryRepository.WorkRow> rows) {
-        List<ItemRef> registered = new ArrayList<>(rows.size());
-        for (var row : rows) {
-            Long parent = repository.itemId();
-            if (kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
-                long pull = Objects.requireNonNull(row.getParentSourceId());
-                var parentItem = writer.upsert(
-                        new ItemRegistration(repository.workspaceId(), ScmItemEvents.PULL_REQUEST, pull, parent));
-                writer.restore(parentItem.workspaceId(), parentItem.itemId());
-                parent = parentItem.itemId();
-            }
-            var item = writer.upsert(new ItemRegistration(repository.workspaceId(), kind, row.getSourceId(), parent));
+    private void register(ItemRef repository, ItemKind kind) {
+        var indexed = Set.copyOf(queries.sourcesBelow(repository.workspaceId(), repository.itemId(), kind.value()));
+        for (long source : stored.live(Objects.requireNonNull(repository.sourceId()), kind)) {
+            if (indexed.contains(source)) continue;
+            var item = writer.upsert(new ItemRegistration(repository.workspaceId(), kind, source, repository.itemId()));
             writer.restore(item.workspaceId(), item.itemId());
-            registered.add(item);
         }
-        return registered;
-    }
-
-    private List<ScmItemQueryRepository.WorkRow> unindexed(ItemRef repository, long repositoryId, ItemKind kind) {
-        return queries.unindexedWork(
-                repository.workspaceId(),
-                repository.itemId(),
-                repositoryId,
-                kind.value(),
-                kind.equals(ScmItemEvents.ISSUE) ? "ISSUE" : "PULL_REQUEST");
     }
 }

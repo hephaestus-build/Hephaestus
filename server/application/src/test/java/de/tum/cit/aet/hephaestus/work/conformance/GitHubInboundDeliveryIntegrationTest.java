@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
@@ -9,9 +10,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,7 +28,7 @@ import org.springframework.http.HttpStatus;
 
 class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Value("${hephaestus.integration.github.webhook-secret}")
     private String presentKey;
@@ -50,7 +51,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     Connection connection(Workspace workspace) {
         long installation = Objects.requireNonNull(workspace.getId());
         var source = connections.saveAndFlush(installation(workspace, installation));
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+        monitors.saveAndFlush(connectedRepository(
                 workspace, Objects.requireNonNull(source.getId()), workspace.getAccountLogin() + "/app", installation));
         return source;
     }
@@ -91,12 +92,18 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     Change change(Connection connection) {
         String owner = Objects.requireNonNull(workspace(connection).getAccountLogin());
         long nativeId = Long.parseLong(Objects.requireNonNull(connection.getProviderAccountId()));
-        return MilestoneChange.inRepository(
+        var repository = new Repository();
+        repository.setProviderId(Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId()));
+        repository.setNativeId(nativeId);
+        repository.setName("app");
+        repository.setNameWithOwner(owner + "/app");
+        repository.setHtmlUrl("https://github.com/" + owner + "/app");
+        repository.setVisibility(Repository.Visibility.PRIVATE);
+        return new MilestoneChange(
                 jdbc,
-                repositories,
-                IdentityProviderFixtures.gitHub(providers),
-                nativeId,
-                owner + "/app",
+                MilestoneChange.GITHUB,
+                repositories.saveAndFlush(repository).getId(),
                 (title, updatedAt, id) -> signed(presentKey, "milestone", id, """
                         {"action":"edited","installation":{"id":%d},
                          "repository":{"id":%d,"name":"app","full_name":"%s/app","owner":{"login":"%s"},"private":true},

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.installation;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -14,9 +15,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.dto.GitHubInstallationTargetEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -53,7 +54,7 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -124,8 +125,7 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
         Workspace workspace = setupTestWorkspace(event);
         workspace.suspend();
         workspace = workspaceRepository.saveAndFlush(workspace);
-        var monitor =
-                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, "HephaestusTest/demo", 41L));
+        var monitor = monitors.saveAndFlush(connectedRepository(workspace, "HephaestusTest/demo", 41L));
 
         handle(handler, event);
 

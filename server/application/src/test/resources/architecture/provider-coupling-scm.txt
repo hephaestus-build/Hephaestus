@@ -9,28 +9,12 @@ de/tum/cit/aet/hephaestus/actions/scm/feedback/ScmDeliveryMarkers.java GITHUB | 
 de/tum/cit/aet/hephaestus/actions/scm/feedback/ScmDeliveryMarkers.java GITLAB | Delivery reads the provider from the marker of a posted copy.
 
 # Owner: Work
-de/tum/cit/aet/hephaestus/work/scm/context/ConversationContextQueryRepository.java GITLAB | A developer needs a grant also for their own work on GitLab.
-de/tum/cit/aet/hephaestus/work/scm/context/SharedToolOwnWork.java GITHUB | It answers for both tools until each has its own tables.
-de/tum/cit/aet/hephaestus/work/scm/context/SharedToolOwnWork.java GITLAB | It answers for both tools until each has its own tables.
-de/tum/cit/aet/hephaestus/work/scm/domain/capture/ReviewThreadContentSource.java GITLAB | The capture hides GitLab reviews of an erased reviewer.
-de/tum/cit/aet/hephaestus/work/scm/domain/capture/ScmDiscussionSource.java GITHUB | Only GitLab reports notes that we could not store.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/Commit.java GITHUB | Only GitHub says that it signed a commit itself. The column has that name.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitAuthorResolver.java GITHUB | A GitHub no-reply address carries the numeric ID of its author.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/util/CommitUtils.java GITHUB | The web address of a commit has its own shape for each provider.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/util/CommitUtils.java GITLAB | The web address of a commit has its own shape for each provider.
-de/tum/cit/aet/hephaestus/work/scm/domain/issue/IssueRepository.java GITLAB | A GitLab number can name another item later, so the write also compares the native ID.
-de/tum/cit/aet/hephaestus/work/scm/domain/issuecomment/IssueCommentRepository.java GITHUB | GitHub numbers issues and pull requests in one space.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/PullRequestChecksSource.java GITHUB | Only GitHub check results are stored.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmWorkCapture.java GITHUB | GitLab counts unstored notes and has diff versions.
-de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmWorkCapture.java GITLAB | GitLab counts unstored notes and has diff versions.
-de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmWorkLookup.java GITLAB | The lookup hides GitLab reviews of an erased reviewer.
-de/tum/cit/aet/hephaestus/work/scm/domain/pullrequest/PullRequestRepository.java GITLAB | A GitLab number can name another item later, so the write also compares the native ID.
-de/tum/cit/aet/hephaestus/work/scm/domain/pullrequest/RequestedReviewer.java GITLAB | GitLab can store a review request without a state.
-de/tum/cit/aet/hephaestus/work/scm/domain/pullrequestreview/ErasedGitLabReviews.java GITLAB | Only GitLab reviews of an erased reviewer need this lookup.
-de/tum/cit/aet/hephaestus/work/scm/domain/pullrequestreview/PullRequestReviewRepository.java GITLAB | The review order puts a standing GitLab approval first.
-de/tum/cit/aet/hephaestus/work/scm/domain/pullrequestreviewcomment/PullRequestReviewComment.java GITHUB | GitHub's original commit is the reviewed one, and GitLab's is the base.
-de/tum/cit/aet/hephaestus/work/scm/domain/repository/collaborator/RepositoryCollaborator.java GITHUB | Each provider has its own roles that can read work.
-de/tum/cit/aet/hephaestus/work/scm/domain/repository/collaborator/RepositoryCollaborator.java GITLAB | Each provider has its own roles that can read work.
 de/tum/cit/aet/hephaestus/work/scm/events/EventContext.java GITHUB | Event listeners ask which provider sent the event.
 de/tum/cit/aet/hephaestus/work/scm/events/EventContext.java GITLAB | Event listeners ask which provider sent the event.
 de/tum/cit/aet/hephaestus/work/scm/privacy/ScmPersonDataCatalog.java GITHUB | The export lists the column of the signature field that only GitHub fills.
@@ -46,5 +30,3 @@ de/tum/cit/aet/hephaestus/work/scm/workspace/ScmWorkspaceController.java GITLAB 
 de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITHUB | GitHub and GitLab monitor repositories in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITLAB | GitHub and GitLab monitor repositories in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/RepositoryRemovalRecoveryAdapter.java GITLAB | Only the removal of a GitLab project stores a stop that a retry reads.
-de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/WorkspaceOrganizationMembershipAdapter.java GITLAB | Only the grants of a GitLab group are compared with the connection.
-de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/WorkspaceTeamMembershipAdapter.java GITLAB | Team events come only from GitLab.

@@ -21,11 +21,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.WorkFacts;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
@@ -72,7 +72,7 @@ class GitLabActivity {
      */
     record Snapshot(
             GitLabWorkRepository.Origin origin,
-            WorkFacts current,
+            StoredRevision current,
             PersonIdentity author,
             Proof proof,
             String grant,
@@ -162,10 +162,10 @@ class GitLabActivity {
                         .isEmpty()) return Optional.empty();
         var current = rows.work(item.kind(), source).orElse(null);
         if (current == null
-                || current.getDeleted()
-                || current.getTitle() == null
-                || current.getTitle().isBlank()
-                || current.getTitle().length() > 4096) return Optional.empty();
+                || current.deleted()
+                || current.title() == null
+                || current.title().isBlank()
+                || current.title().length() > 4096) return Optional.empty();
         var life = changes.life(source).orElse(null);
         if (life == null) return Optional.empty();
         Merge merge = null;
@@ -231,7 +231,7 @@ class GitLabActivity {
         String place = ScmVersion.ofContentDigest(
                         item.toString(),
                         revision,
-                        current.getHeadRefName(),
+                        current.sourceBranch(),
                         origin.toString(),
                         active.origin(),
                         Long.toString(active.fencingToken().lifecycleGeneration()),

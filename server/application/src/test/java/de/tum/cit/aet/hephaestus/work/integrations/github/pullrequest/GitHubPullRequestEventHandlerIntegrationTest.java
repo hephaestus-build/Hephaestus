@@ -10,18 +10,17 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.Label;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.LabelRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
@@ -189,7 +188,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
                 assertThat(pr.getBody()).isEqualTo(FIXTURE_PR_BODY);
 
                 // State fields (Issue + PR-specific)
-                assertThat(pr.getState()).isEqualTo(PullRequest.State.OPEN);
+                assertThat(pr.getState()).isEqualTo(GitHubWork.State.OPEN);
                 assertThat(pr.isLocked()).isFalse();
                 assertThat(pr.getClosedAt()).isNull();
                 assertThat(pr.isDraft()).isFalse();
@@ -252,9 +251,9 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
                     .orElse(null);
             assertNotNull(pr);
-            assertThat(pr.getState()).isEqualTo(PullRequest.State.CLOSED);
+            assertThat(pr.getState()).isEqualTo(GitHubWork.State.CLOSED);
             assertThat(pr.isMerged()).isFalse(); // closed.json has merged=false
-            assertThat(personOf("SELECT closed_by_id FROM issue WHERE closed_by_id IS NOT NULL"))
+            assertThat(personOf("SELECT closed_by_id FROM github.pull_request WHERE closed_by_id IS NOT NULL"))
                     .isEqualTo("FelixTJDietrich");
 
             // Verify Closed event was published
@@ -276,7 +275,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
                     .orElse(null);
             assertNotNull(pr);
-            assertThat(pr.getState()).isEqualTo(PullRequest.State.OPEN);
+            assertThat(pr.getState()).isEqualTo(GitHubWork.State.OPEN);
         }
     }
 
@@ -522,7 +521,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
             assertThat(requestedTeamIds()).containsExactly(team.getId());
             assertThat(requestedLogins()).containsExactly("octocat");
-            for (String table : List.of("pull_request_requested_reviewers", "pull_request_requested_team")) {
+            for (String table : List.of("github.requested_reviewer", "github.requested_team")) {
                 assertThat(personOf("SELECT requested_by_id FROM " + table))
                         .as("who asked, in %s", table)
                         .isEqualTo("FelixTJDietrich");
@@ -709,7 +708,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
                     .orElse(null);
             assertNotNull(pr);
-            assertThat(pr.getState()).isEqualTo(PullRequest.State.OPEN);
+            assertThat(pr.getState()).isEqualTo(GitHubWork.State.OPEN);
 
             // 2. Add label
             handleIn(workspaceId, handler, loadPayload("pull_request.labeled"));
@@ -725,14 +724,14 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             pr = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
                     .orElseThrow();
-            assertThat(pr.getState()).isEqualTo(PullRequest.State.OPEN);
+            assertThat(pr.getState()).isEqualTo(GitHubWork.State.OPEN);
 
             // 4. Close
             handleIn(workspaceId, handler, loadPayload("pull_request.closed"));
             pr = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
                     .orElseThrow();
-            assertThat(pr.getState()).isEqualTo(PullRequest.State.CLOSED);
+            assertThat(pr.getState()).isEqualTo(GitHubWork.State.CLOSED);
 
             // Verify events were published
             assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestCreated.class, testRepository.getId()))

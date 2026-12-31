@@ -10,4 +10,4 @@ An instance admin who is not a member of a workspace can now read its list of pe
 They see no teams and no work there.
 
 A secret GitHub team now appears only to its members and to owners of the GitHub organization.
-In the lists of people and teams, this also applies to workspace admins.
+In the lists of people, teams and members, and in the activity of the workspace, this also applies to workspace admins.

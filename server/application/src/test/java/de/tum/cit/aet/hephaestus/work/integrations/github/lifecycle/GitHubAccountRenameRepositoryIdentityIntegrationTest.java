@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
@@ -9,9 +10,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
@@ -38,7 +39,7 @@ class GitHubAccountRenameRepositoryIdentityIntegrationTest extends BaseIntegrati
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Test
     void shouldRenameOnlyGitHubRepositoriesWhenAnotherProviderHasTheSameAccountPath() {
@@ -63,9 +64,8 @@ class GitHubAccountRenameRepositoryIdentityIntegrationTest extends BaseIntegrati
                 WorkspaceTestFixtures.installationWorkspace(installationId, oldLogin)
                         .withAccountType(AccountType.USER),
                 installationId);
-        var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, oldPath, nativeId));
-        var outsideMonitor =
-                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, outsidePath, nativeId + 1));
+        var monitor = monitors.saveAndFlush(connectedRepository(workspace, oldPath, nativeId));
+        var outsideMonitor = monitors.saveAndFlush(connectedRepository(workspace, outsidePath, nativeId + 1));
         var correct = repository(github, nativeId, oldPath);
         var foreign = repository(gitlab, nativeId, oldPath);
         var outside = repository(github, nativeId + 1, outsidePath);

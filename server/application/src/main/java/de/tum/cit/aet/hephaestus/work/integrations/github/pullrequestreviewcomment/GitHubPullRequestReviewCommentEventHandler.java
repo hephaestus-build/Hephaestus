@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubResource.Kind
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubWaitingEvents;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -106,8 +106,7 @@ public class GitHubPullRequestReviewCommentEventHandler
         // instead of losing the comment.
         switch (event.actionType()) {
             case GitHubEventAction.PullRequestReviewComment.DELETED ->
-                commentProcessor.processDeleted(
-                        commentDto.id(), Objects.requireNonNull(prId), commentDto.nodeId(), context);
+                commentProcessor.processDeleted(commentDto.id(), commentDto.nodeId(), context);
             case GitHubEventAction.PullRequestReviewComment.CREATED ->
                 commentProcessor.processCreatedWithParentCreation(commentDto, prDto, context);
             case GitHubEventAction.PullRequestReviewComment.EDITED ->

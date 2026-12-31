@@ -59,7 +59,7 @@ public interface ScmManifest extends IntegrationManifest {
                         Status.finished("closed", "Closed")));
     }
 
-    /** The codes are those of {@code ActivityKind}. Only the word for the reviewed work differs between the tools. */
+    /** The tools share the codes. Only the word for the reviewed work differs between the tools. */
     static List<ActivityWord> activityWords(Words reviewed) {
         var work = ScmItemEvents.PULL_REQUEST;
         var issue = ScmItemEvents.ISSUE;
@@ -90,28 +90,10 @@ public interface ScmManifest extends IntegrationManifest {
         return new Words(work.one() + " with " + part, work.many() + " with " + part);
     }
 
-    record TeamPage(String path, String address) {}
-
-    /** The kind of a reference to the connected organization or group. */
-    String rootReferenceKind();
-
-    TeamPage teamPage(String root, String slug);
-
-    /** The code of the {@link PlaceKind} of the connected organization or group. */
-    String rootPlace(String path);
-
     /** The codes of the {@link PlaceKind} of a team and of a repository. */
     record PlaceCodes(String team, String repository) {}
 
     PlaceCodes placeCodes();
-
-    default boolean rootIsTeam() {
-        return false;
-    }
-
-    default boolean inheritedRoleIsHigher(String inherited, String direct) {
-        return false;
-    }
 
     Addresses addresses();
 
