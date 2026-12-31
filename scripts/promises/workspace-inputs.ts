@@ -320,7 +320,7 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"The item of this suite is no submitted board.":
 		/\/work\/figma\/boards\/\{itemId\} path itemId$/u,
 	"The workspace gets its work from GitLab, so it has no organization, team, account or repository on GitHub.":
-		/\/work\/(?:(?:items|counts) query repository|github\/(?:memberships query person|(?:organizations|teams)\/\{id\}\/members path id))$/u,
+		/\/work\/(?:(?:items|counts) query (?:repository|team)|github\/(?:memberships query person|(?:organizations|teams)\/\{id\}\/members path id))$/u,
 	"A general review comment has no inline discussion to open for the problem.":
 		/\/practices\/results\/\{resultId\}\/evidence\/\{piece\} query problemId$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":
