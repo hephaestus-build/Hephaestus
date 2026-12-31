@@ -456,8 +456,8 @@ export function workComments(
 		if (state === undefined) {
 			continue;
 		}
-		// Hephaestus can plan a new comment about the problem after one was removed.
-		if (entry.removal === "REMOVED" && (state === "sent" || state === "leftOut")) {
+		// Hephaestus never writes this comment again. A send after its removal only tries to take it back.
+		if (entry.removal === "REMOVED") {
 			state = "removed";
 		}
 		const id = entry.sendKey ?? entry.commentKey ?? `${entry.problemId}/${entry.person ?? ""}`;

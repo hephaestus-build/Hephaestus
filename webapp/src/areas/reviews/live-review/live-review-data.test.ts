@@ -359,7 +359,8 @@ it("joins the problems of one comment that its author can have removed", () => {
 					{ ...said, problemId: "p2", removal: "HELD" },
 					// An admin sees what became of the request, and has no key for one.
 					{ ...said, problemId: "p3", commentKey: undefined, removal: "REMOVED" },
-					{ problemId: "p4", state: "PLANNED", unsure: false, removal: "REMOVED" },
+					{ problemId: "p4", state: "SAYING", unsure: false, removal: "REMOVED" },
+					{ problemId: "p5", state: "SAYING", unsure: true, removal: "REMOVED" },
 				],
 			},
 			[],
@@ -367,7 +368,8 @@ it("joins the problems of one comment that its author can have removed", () => {
 	).toStrictEqual([
 		{ id: "c-1", state: "sent", removal: "held", removalKey: "c-1" },
 		{ id: "p3/", state: "removed", removal: undefined, removalKey: undefined },
-		{ id: "p4/", state: "waiting", removal: undefined, removalKey: undefined },
+		{ id: "p4/", state: "removed", removal: undefined, removalKey: undefined },
+		{ id: "p5/", state: "removed", removal: undefined, removalKey: undefined },
 	]);
 });
 
