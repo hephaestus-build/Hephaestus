@@ -15,8 +15,6 @@ const meta = preview.meta({
 			cited: true,
 			refs: [],
 			read: [
-				{ kind: "CONTEXT_DOCUMENT", document: "USER", count: 1 },
-				{ kind: "CONTEXT_DOCUMENT", document: "RESULTS_HISTORY", count: 1 },
 				{ kind: "REPOSITORY", count: 1 },
 				{ kind: "FILES", count: 2 },
 				{ kind: "CONVERSATION_SEARCH", count: 1 },
@@ -35,12 +33,11 @@ export const Default = meta.story({
 		const trigger = canvas.getByRole("button", {
 			name: "What Hephaestus used (Hephaestus, 10:42, message 2)",
 		});
-		await expect(canvas.queryByText("Observations of your work")).toBeNull();
+		await expect(canvas.queryByText("One repository")).toBeNull();
 		await userEvent.click(trigger);
 		await expect(
 			canvas.getByText("The observations, problems and feedback that this answer links to"),
 		).toBeVisible();
-		await expect(canvas.getByText("Observations of your work")).toBeVisible();
 		await expect(canvas.getByText("One repository")).toBeVisible();
 		await expect(canvas.getByText("2 files")).toBeVisible();
 		await expect(canvas.getByText(/It also read this conversation\./u)).toBeVisible();
@@ -64,7 +61,7 @@ export const Sources = meta.story({
 				{ kind: "OBSERVATION", available: true },
 				{ kind: "PROBLEM", available: true },
 			],
-			read: [{ kind: "CONTEXT_DOCUMENT", document: "RESULTS_HISTORY", count: 1 }],
+			read: [{ kind: "FILES", count: 1 }],
 			couldNotCheck: [],
 		},
 	},
@@ -83,23 +80,6 @@ export const Sources = meta.story({
 			"href",
 			"/our-work",
 		);
-	},
-});
-
-export const RecentWork = meta.story({
-	args: {
-		used: {
-			recorded: true,
-			cited: false,
-			refs: [],
-			read: [{ kind: "CONTEXT_DOCUMENT", document: "RECENT_AUTHORED_WORK", count: 1 }],
-			couldNotCheck: [{ kind: "CONTEXT_DOCUMENT", document: "MERGE_READINESS", count: 1 }],
-		},
-	},
-	play: async ({ canvas, userEvent: interaction }) => {
-		await interaction.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
-		await expect(canvas.getByText("Your recent work and issues")).toBeVisible();
-		await expect(canvas.getByText("Your open work in detail")).toBeVisible();
 	},
 });
 
@@ -151,25 +131,22 @@ export const UnknownSourceKind = meta.story({
 	},
 });
 
-/** A source that did not open, and a document with no known name, are listed apart from what the answer read. */
+/** A source that did not open is listed apart from what the answer read. */
 export const CouldNotCheck = meta.story({
 	args: {
 		used: {
 			recorded: true,
 			cited: false,
 			refs: [],
-			read: [{ kind: "CONTEXT_DOCUMENT", document: "MERGE_READINESS", count: 1 }],
-			couldNotCheck: [
-				{ kind: "REPOSITORY", count: 1 },
-				{ kind: "CONTEXT_DOCUMENT", count: 1 },
-			],
+			read: [{ kind: "FILES", count: 1 }],
+			couldNotCheck: [{ kind: "REPOSITORY", count: 1 }],
 		},
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
 		const couldNot = canvas.getByRole("region", { name: "Could not check" });
 		await expect(couldNot).toHaveTextContent("One repository");
-		await expect(couldNot).toHaveTextContent("Another document about your work");
+		await expect(couldNot).not.toHaveTextContent("One file");
 		await expect(canvas.queryByRole("region", { name: "Cited" })).toBeNull();
 	},
 });
@@ -200,13 +177,13 @@ export const AskedInSlack = meta.story({
 			recorded: true,
 			cited: false,
 			refs: [],
-			read: [{ kind: "COMMAND", count: 2 }],
+			read: [{ kind: "CONVERSATION_SEARCH", count: 2 }],
 			couldNotCheck: [],
 		},
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
-		await expect(canvas.getByText("2 commands")).toBeVisible();
+		await expect(canvas.getByText("2 searches of earlier messages")).toBeVisible();
 		await expect(canvas.getByText(/It also read this conversation\.$/u)).toBeVisible();
 	},
 });
@@ -231,24 +208,20 @@ export const NotRecorded = meta.story({
 	},
 });
 
-/** A kind or a document that this build does not know gets a neutral name, never a guess. */
+/** A kind that this build does not know gets a neutral name, never a guess. */
 export const UnknownKinds = meta.story({
 	args: {
 		used: {
 			recorded: true,
 			cited: false,
 			refs: [],
-			read: [
-				{ kind: "A_KIND_FROM_A_NEWER_SERVER", count: 1 },
-				{ kind: "CONTEXT_DOCUMENT", document: "toString", count: 2 },
-			],
+			read: [{ kind: "A_KIND_FROM_A_NEWER_SERVER", count: 1 }],
 			couldNotCheck: [],
 		},
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
 		await expect(canvas.getByText("Other sources")).toBeVisible();
-		await expect(canvas.getByText("2 other documents about your work")).toBeVisible();
 	},
 });
 
@@ -260,28 +233,22 @@ export const ManySources = meta.story({
 			cited: true,
 			refs: [],
 			read: [
-				{ kind: "CONTEXT_DOCUMENT", document: "RECENT_AUTHORED_WORK", count: 1 },
-				{ kind: "CONTEXT_DOCUMENT", document: "DELIVERED_FEEDBACK", count: 1 },
-				{ kind: "CONTEXT_DOCUMENT", document: "PREPARED_CONVERSATION_FEEDBACK", count: 1 },
-				{ kind: "CONTEXT_DOCUMENT", document: "SLACK_CONVERSATIONS", count: 1 },
 				{ kind: "REPOSITORY", count: 3 },
 				{ kind: "FILES", count: 12 },
-				{ kind: "COMMAND", count: 1 },
 				{ kind: "CONVERSATION_SEARCH", count: 2 },
 			],
-			couldNotCheck: [{ kind: "CONTEXT_DOCUMENT", document: "OUTLINE_DOCS", count: 1 }],
+			couldNotCheck: [{ kind: "REPOSITORY", count: 1 }],
 		},
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
 		await expect(canvas.getByText("3 repositories")).toBeVisible();
-		await expect(canvas.getByText("One command")).toBeVisible();
-		await expect(canvas.getByText("Slack threads you took part in")).toBeVisible();
-		await expect(canvas.getByText("Team documentation")).toBeVisible();
+		await expect(canvas.getByText("12 files")).toBeVisible();
+		await expect(canvas.getByText("2 searches of earlier messages")).toBeVisible();
 	},
 });
 
-/** At 320 px the longest document name wraps inside the panel. */
+/** At 320 px the longest line wraps inside the panel. */
 export const PhoneWidth = meta.story({
 	args: ManySources.input.args,
 	parameters: { chromatic: { viewports: [320] } },
@@ -289,7 +256,7 @@ export const PhoneWidth = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
 		await expect(
-			canvas.getByText("Practice feedback prepared for this conversation"),
+			canvas.getByText("The observations, problems and feedback that this answer links to"),
 		).toBeVisible();
 		await expectNoPageOverflow();
 	},

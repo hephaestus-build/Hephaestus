@@ -13,7 +13,7 @@ LlmConnectionAdminController <- ModelControllerAdvice -2147483648
 LlmModelAdminController <- ModelControllerAdvice -2147483648
 LlmUsageAdminController <- ModelControllerAdvice -2147483648
 LlmUsageController <- ModelControllerAdvice -2147483648
-MentorMessagesController <- ConversationConcurrentWriteAdvice -2147483648, ConversationControllerAdvice -2147483648
+MentorMessagesController <- ConversationControllerAdvice -2147483648
 ModelAssignmentController <- ModelControllerAdvice -2147483648
 NotificationPreferencesController <- NotificationPreferencesControllerAdvice -2147483648
 OutlineDocumentController <- OutlineCollectionControllerAdvice -2147483648

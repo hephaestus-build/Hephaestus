@@ -206,7 +206,7 @@ public class DeclaredActions {
             return new Proposed.Refused("The key names an action that was forgotten. A new action needs a new key.");
         if (!connections.shareActive(target.workspaceId(), target.connectionId()))
             return new Proposed.Refused(NOT_CONNECTED);
-        if (heldBack(proposal.causeAt())) return new Proposed.Refused(HELD_BACK);
+        if (!silentMode.allowsSendFor(proposal.causeAt())) return new Proposed.Refused(HELD_BACK);
         var policy = FeedbackTextPolicy.suppliedBy(proposal.quotes());
         Map<String, String> inputs = new LinkedHashMap<>();
         @Nullable String targetKey = null;

@@ -454,6 +454,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
                     "ConnectionPurgeContributor", // Exists wherever workspaces are purged;
                     // ConnectionProviderResourceCleanup is server-only.
+                    "CasePersonDataCatalog", // Exists on every role; UnattributedResults is server-only, and
+                    // CalibrationCleanup also needs the address of the runtime.
                     "ExactPersonIdentityResolver",
                     "GitLabInitializationService", // Optional GitLab beans gated by @ConditionalOnProperty
                     "GitLabUserService", // Always present for the GitLab processors; its GraphQL client beans exist

@@ -41,11 +41,8 @@ final class MentoringModules {
      * The tool folders that the rules for the Mentor's own code pass over, because they arrived with the moves. Do not add
      * one: the rules cover a new tool folder from its first day.
      */
-    static final Set<String> INTEGRATIONS = Set.of(
-            "mentoring.integrations.github",
-            "mentoring.integrations.gitlab",
-            "mentoring.integrations.outline",
-            "mentoring.integrations.slack");
+    static final Set<String> INTEGRATIONS =
+            Set.of("mentoring.integrations.github", "mentoring.integrations.gitlab", "mentoring.integrations.slack");
 
     static final DescribedPredicate<JavaClass> PERSON_DATA_ADAPTER =
             resideInAPackage(BASE_PACKAGE + "." + PRIVACY + "..");
