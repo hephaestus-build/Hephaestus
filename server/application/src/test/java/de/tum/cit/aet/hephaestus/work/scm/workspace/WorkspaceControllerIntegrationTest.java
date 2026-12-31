@@ -438,7 +438,6 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         String path = "two-hosts/kept-project";
         connectedProjects.saveAndFlush(ConnectedProjectFixtures.connected(id, second, path, 7101L));
 
-        includeNewProjects(workspace, second, true);
         includeNewProjects(workspace, first, false);
         webTestClient
                 .get()

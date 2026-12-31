@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.people;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.StoredAccount;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ToolPlaces;
@@ -20,11 +21,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 class GitHubPlaces implements ToolPlaces {
     private static final String ORGANIZATION = "organization";
     private static final String TEAM = "team";
 
     private final GitHubPlaceRepository stored;
+    private final OwnerScope owners;
 
     @Override
     public IntegrationKind tool() {
@@ -100,6 +103,8 @@ class GitHubPlaces implements ToolPlaces {
         var teams = ids(TEAM, keys);
         var repositories = ids("repository", keys);
         if (repositories.length > 0) {
+            // Row security shows the readers of a repository only to a transaction that names the workspace.
+            owners.ofWorkspaceJob(workspaceId);
             var readers = new ArrayList<Membership>();
             for (var row : stored.readers(workspaceId, repositories, teams)) {
                 var team = row.getTeamId();
