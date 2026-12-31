@@ -1,234 +1,112 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.label;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.SyncLabelData;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.dto.GitLabLabelDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.time.Instant;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
-class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
+class GitLabLabelProcessorIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired private GitLabLabelRepository labels;
+    @Autowired private ProjectRepository projects;
+    @Autowired private TransactionTemplate transactions;
 
-    private static final String FIXTURE_ORG_LOGIN = "hephaestustest";
-    private static final String FIXTURE_REPO_FULL_NAME = "hephaestustest/demo-repository";
-
-    @Autowired
-    private GitLabLabelProcessor labelProcessor;
-
-    @Autowired
-    private LabelRepository labelRepository;
-
-    @Autowired
-    private OrganizationRepository organizationRepository;
-
-    @Autowired
-    private RepositoryRepository repositoryRepository;
-
-    @Autowired
-    private WorkspaceRepository workspaceRepository;
-
-    @Autowired
-    private IdentityProviderRepository gitProviderRepository;
-
-    private Repository testRepository;
-    private Workspace testWorkspace;
+    private final GitLabProjectAdmission admission = mock(GitLabProjectAdmission.class);
+    private GitLabProjectAdmission.ProjectRead read;
+    private GitLabLabelProcessor processor;
+    private Project project;
 
     @BeforeEach
-    void setUp() {
-        databaseTestUtils.cleanDatabase();
-        setupTestData();
+    void prepare() {
+        project = new Project();
+        project.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
+        project.setNativeId(123L);
+        project.setPathWithNamespace("course/project");
+        project = projects.saveAndFlush(project);
+        read = GitLabAdmissionTestFixtures.permit(admission, 1L, project, 3L);
+        processor = new GitLabLabelProcessor(labels, admission);
     }
 
-    @Nested
-    class ProcessMethod {
-
-        @Test
-        void shouldCreateNewLabel() {
-            GitLabLabelDTO dto = new GitLabLabelDTO(
-                    "gid://gitlab/ProjectLabel/123",
-                    "bug",
-                    "#FF0000",
-                    "Something isn't working",
-                    "2026-01-15T10:00:00Z",
-                    "2026-01-15T10:00:00Z");
-
-            Label result = labelProcessor.process(dto, testRepository);
-
-            assertThat(result).isNotNull();
-            assertThat(result.getName()).isEqualTo("bug");
-            assertThat(result.getColor()).isEqualTo("#FF0000");
-            assertThat(result.getDescription()).isEqualTo("Something isn't working");
-            assertThat(result.getCreatedAt()).isNotNull();
-            assertThat(result.getUpdatedAt()).isNotNull();
-            assertThat(result.getLastSyncAt()).isNotNull();
-            assertThat(result.getNativeId()).isNegative(); // deterministic ID
-        }
-
-        @Test
-        void shouldMapTitleToName() {
-            GitLabLabelDTO dto = new GitLabLabelDTO(null, "enhancement", "#428BCA", null, null, null);
-
-            Label result = labelProcessor.process(dto, testRepository);
-
-            assertThat(result).isNotNull();
-            assertThat(result.getName()).isEqualTo("enhancement");
-        }
-
-        @Test
-        void shouldUpdateExistingLabel() {
-            // Create
-            GitLabLabelDTO createDto = new GitLabLabelDTO(null, "bug", "#FF0000", "Old description", null, null);
-            labelProcessor.process(createDto, testRepository);
-
-            // Update
-            GitLabLabelDTO updateDto = new GitLabLabelDTO(null, "bug", "#00FF00", "New description", null, null);
-            Label result = labelProcessor.process(updateDto, testRepository);
-
-            assertThat(result).isNotNull();
-            assertThat(result.getColor()).isEqualTo("#00FF00");
-            assertThat(result.getDescription()).isEqualTo("New description");
-
-            assertThat(labelRepository.findAllByRepository_Id(testRepository.getId()))
-                    .hasSize(1);
-        }
-
-        @Test
-        @DisplayName("is idempotent — processing same DTO twice produces one label")
-        void shouldBeIdempotent() {
-            GitLabLabelDTO dto = new GitLabLabelDTO(null, "bug", "#FF0000", null, null, null);
-
-            labelProcessor.process(dto, testRepository);
-            labelProcessor.process(dto, testRepository);
-
-            assertThat(labelRepository.findAllByRepository_Id(testRepository.getId()))
-                    .hasSize(1);
-        }
-
-        @Test
-        void shouldHandleNullDescription() {
-            GitLabLabelDTO dto = new GitLabLabelDTO(null, "no-desc", "#CCCCCC", null, null, null);
-
-            Label result = labelProcessor.process(dto, testRepository);
-
-            assertThat(result).isNotNull();
-            assertThat(result.getDescription()).isNull();
-        }
-
-        @Test
-        void shouldReturnNullForNullDto() {
-            Label result = labelProcessor.process(null, testRepository);
-            assertThat(result).isNull();
-        }
-
-        @Test
-        void shouldReturnNullForBlankTitle() {
-            GitLabLabelDTO dto = new GitLabLabelDTO(null, "  ", "#FF0000", null, null, null);
-            Label result = labelProcessor.process(dto, testRepository);
-            assertThat(result).isNull();
-        }
-
-        @Test
-        void shouldDeduplicateGroupLabels() {
-            // Same label name from different sources (project vs group)
-            GitLabLabelDTO projectLabel =
-                    new GitLabLabelDTO("gid://gitlab/ProjectLabel/1", "shared", "#FF0000", null, null, null);
-            GitLabLabelDTO groupLabel =
-                    new GitLabLabelDTO("gid://gitlab/GroupLabel/999", "shared", "#FF0000", null, null, null);
-
-            labelProcessor.process(projectLabel, testRepository);
-            labelProcessor.process(groupLabel, testRepository);
-
-            assertThat(labelRepository.findAllByRepository_Id(testRepository.getId()))
-                    .hasSize(1);
-        }
+    @Test
+    void listingUpdatesTheLabelNamedByAnIssue() {
+        transactions.executeWithoutResult(status -> {
+            var current = new HashSet<GitLabLabel>();
+            var named = List.of(new SyncLabelData(123L, "bug", "#ff0000"));
+            assertThat(processor.replace(current, named, project)).isTrue();
+            assertThat(processor.replace(current, named, project)).isFalse();
+            assertThat(processor.replace(current, null, project)).isFalse();
+            var first = current.iterator().next();
+            assertThat(first.getDescription()).isNull();
+            var listed = new GitLabLabelDTO(123L, false, "defect", "#00ff00", "A defect",
+                    "2026-01-15T10:00:00Z", "2026-01-15T11:00:00Z");
+            assertThat(processor.process(listed, project, read)).isTrue();
+            assertThat(processor.process(listed, project, read)).isTrue();
+            labels.flush();
+            assertThat(labels.findAll()).singleElement().satisfies(row -> {
+                assertThat(row.getId()).isEqualTo(first.getId());
+                assertThat(row.getNativeId()).isEqualTo(123L);
+                assertThat(row.getName()).isEqualTo("defect");
+                assertThat(row.getDescription()).isEqualTo("A defect");
+                assertThat(row.getColor()).isEqualTo("#00ff00");
+                assertThat(row.getCreatedAt()).isEqualTo("2026-01-15T10:00:00Z");
+                assertThat(row.getUpdatedAt()).isEqualTo("2026-01-15T11:00:00Z");
+                assertThat(row.getLastSyncAt()).isNotNull();
+            });
+        });
     }
 
-    @Nested
-    class DeleteMethod {
-
-        @Test
-        @DisplayName("deletes label")
-        void shouldDeleteLabel() {
-            GitLabLabelDTO dto = new GitLabLabelDTO(null, "to-delete", "#FF0000", null, null, null);
-            Label label = labelProcessor.process(dto, testRepository);
-
-            assertNotNull(label);
-            labelProcessor.delete(label.getId());
-
-            assertThat(labelRepository.findById(label.getId())).isEmpty();
-        }
-
-        @Test
-        void shouldHandleNullId() {
-            labelProcessor.delete(null);
-            // No exception thrown
-        }
-
-        @Test
-        void shouldHandleNonExistentLabel() {
-            assertThatCode(() -> labelProcessor.delete(-999L)).doesNotThrowAnyException();
-        }
+    @Test
+    void aGroupLabelReplacesTheProjectsCopy() {
+        transactions.executeWithoutResult(status -> {
+            processor.process(new GitLabLabelDTO(1L, false, "shared", null, null, null, null), project, read);
+            processor.process(new GitLabLabelDTO(2L, true, "shared", null, null, null, null), project, read);
+            assertThat(labels.findAll()).singleElement().satisfies(label -> {
+                assertThat(label.getProject()).isNull();
+                assertThat(label.getNativeId()).isEqualTo(2L);
+            });
+        });
     }
 
-    // Test Data Setup
+    @Test
+    void onlyAnAdmittedListRemovesUnlistedLabels() {
+        transactions.executeWithoutResult(status -> {
+            var dto = new GitLabLabelDTO(7L, false, "bug", null, null, null, null);
+            processor.process(dto, project, read);
+            assertThat(processor.removeUnlisted(project, Set.of(7L), read)).isZero();
+            when(admission.hold(read)).thenReturn(false);
+            assertThat(processor.removeUnlisted(project, Set.of(), read)).isZero();
+            assertThat(labels.findByProviderIdAndNativeId(project.getProviderId(), 7L)).isPresent();
+            when(admission.hold(read)).thenReturn(true);
+            assertThat(processor.removeUnlisted(project, Set.of(), read)).isOne();
+            assertThat(labels.findByProviderIdAndNativeId(project.getProviderId(), 7L)).isEmpty();
+            assertThat(processor.removeUnlisted(project, Set.of(), read)).isZero();
+        });
+    }
 
-    private void setupTestData() {
-        IdentityProvider provider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
-
-        Organization org = new Organization();
-        org.setNativeId(1L);
-        org.setLogin(FIXTURE_ORG_LOGIN);
-        org.setCreatedAt(Instant.now());
-        org.setUpdatedAt(Instant.now());
-        org.setName("HephaestusTest");
-        org.setAvatarUrl("");
-        org.setHtmlUrl("https://gitlab.lrz.de/hephaestustest");
-        org.setProviderId(Objects.requireNonNull(provider.getId()));
-        org = organizationRepository.save(org);
-
-        testRepository = new Repository();
-        testRepository.setNativeId(246765L);
-        testRepository.setName("demo-repository");
-        testRepository.setNameWithOwner(FIXTURE_REPO_FULL_NAME);
-        testRepository.setHtmlUrl("https://gitlab.lrz.de/hephaestustest/demo-repository");
-        testRepository.setVisibility(Repository.Visibility.PRIVATE);
-        testRepository.setDefaultBranch("main");
-        testRepository.setCreatedAt(Instant.now());
-        testRepository.setUpdatedAt(Instant.now());
-        testRepository.setOrganization(org);
-        testRepository.setProviderId(Objects.requireNonNull(provider.getId()));
-        testRepository = repositoryRepository.save(testRepository);
-
-        testWorkspace = new Workspace();
-        testWorkspace.setWorkspaceSlug("hephaestus-test-gitlab");
-        testWorkspace.setDisplayName("HephaestusTest GitLab");
-        testWorkspace.resume();
-        testWorkspace.setAccountLogin(FIXTURE_ORG_LOGIN);
-        testWorkspace.setAccountType(AccountType.ORG);
-        testWorkspace = workspaceRepository.save(testWorkspace);
-        WorkspaceTestFixtures.linkOrganization(testWorkspace, org.getId());
+    @Test
+    void missingOrBlankLabelsDoNotCreateRows() {
+        assertThat(GitLabLabelDTO.fromGraphQlNode(null)).isNull();
+        assertThat(GitLabLabelDTO.fromGraphQlNode(Map.of("id", "gid://gitlab/ProjectLabel/7", "title", " ")))
+                .isNull();
+        transactions.executeWithoutResult(status -> {
+            assertThat(processor.replace(new HashSet<>(), List.of(new SyncLabelData(7L, " ", null)), project))
+                    .isFalse();
+            assertThat(labels.count()).isZero();
+        });
     }
 }

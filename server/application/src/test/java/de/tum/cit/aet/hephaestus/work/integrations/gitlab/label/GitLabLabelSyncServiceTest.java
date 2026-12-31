@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.label;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -18,13 +17,12 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReade
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,7 +43,6 @@ import reactor.core.publisher.Mono;
 class GitLabLabelSyncServiceTest extends BaseUnitTest {
 
     private static final long WORKSPACE_ID = 1L;
-    private static final long STORED_ID = 9L;
 
     @Mock
     private GitLabGraphQlClientProvider clients;
@@ -54,36 +51,27 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
     private GitLabLabelProcessor processor;
 
     @Mock
-    private LabelRepository labels;
-
-    @Mock
     private GitLabProjectAdmission admission;
 
-    private Repository repository;
+    private Project repository;
     private GitLabProjectAdmission.ProjectRead start;
     private GitLabLabelSyncService service;
 
     @BeforeEach
     void setUp() {
-        repository = new Repository();
+        repository = new Project();
         repository.setId(7L);
         repository.setNativeId(4001L);
-        repository.setNameWithOwner("acme/widgets");
+        repository.setPathWithNamespace("acme/widgets");
         repository.setProviderId(77L);
         start = GitLabAdmissionTestFixtures.permit(admission, WORKSPACE_ID, repository, 3L);
         lenient().when(clients.getRateLimitRemaining(WORKSPACE_ID)).thenReturn(100);
-        lenient().when(processor.delete(anyLong(), any())).thenReturn(true);
-        var stored = new Label();
-        stored.setId(STORED_ID);
-        stored.setName("bug");
-        lenient().when(labels.findAllByRepository_Id(7L)).thenReturn(List.of(stored));
         service = new GitLabLabelSyncService(
                 new GitLabListReader(
                         clients,
                         new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
                         new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO)),
                 processor,
-                labels,
                 admission);
     }
 
@@ -106,10 +94,10 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
     void shouldKeepTheStoredLabelsWhenTheAnswerIsNotAWholePageOfTheProject(String project) {
         answer(project);
 
-        var result = service.syncLabelsForRepository(WORKSPACE_ID, repository);
+        var result = service.syncLabels(WORKSPACE_ID, repository);
 
         assertThat(result.isCompleted()).isFalse();
-        verify(processor, never()).delete(anyLong(), any());
+        verify(processor, never()).removeUnlisted(any(), any(), any());
     }
 
     @Test
@@ -118,35 +106,35 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
                 + "\"pageInfo\":{\"hasNextPage\":false}}}},\"errors\":[{\"message\":\"Internal server error\","
                 + "\"path\":[\"project\",\"labels\",\"nodes\",0]}]}");
 
-        var result = service.syncLabelsForRepository(WORKSPACE_ID, repository);
+        var result = service.syncLabels(WORKSPACE_ID, repository);
 
         assertThat(result.isCompleted()).isFalse();
-        verify(processor, never()).delete(anyLong(), any());
+        verify(processor, never()).removeUnlisted(any(), any(), any());
     }
 
     @Test
     void shouldRemoveTheStoredLabelsWhenTheProjectHasNone() {
         answer("{\"id\":\"gid://gitlab/Project/4001\",\"labels\":{\"nodes\":[],\"pageInfo\":{\"hasNextPage\":false}}}");
 
-        var result = service.syncLabelsForRepository(WORKSPACE_ID, repository);
+        var result = service.syncLabels(WORKSPACE_ID, repository);
 
         assertThat(result.isCompleted()).isTrue();
-        verify(processor).delete(eq(STORED_ID), any());
+        verify(processor).removeUnlisted(repository, Set.of(), start);
     }
 
     @Test
     void shouldKeepTheStoredLabelsWhenTheListNeverEnds() {
         var pages = IntStream.iterate(1, page -> page + 1)
                 .mapToObj(page ->
-                        "{\"data\":{\"project\":{\"id\":\"gid://gitlab/Project/4001\",\"labels\":{\"nodes\":[{\"title\":\"l"
+                        "{\"data\":{\"project\":{\"id\":\"gid://gitlab/Project/4001\",\"labels\":{\"nodes\":[{\"id\":\"gid://gitlab/ProjectLabel/3\",\"title\":\"l"
                                 + page + "\"}],\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"c" + page + "\"}}}}}")
                 .iterator();
         answerWith(pages);
 
-        var result = service.syncLabelsForRepository(WORKSPACE_ID, repository);
+        var result = service.syncLabels(WORKSPACE_ID, repository);
 
         assertThat(result.isCompleted()).isFalse();
-        verify(processor, never()).delete(anyLong(), any());
+        verify(processor, never()).removeUnlisted(any(), any(), any());
     }
 
     /** A page is worth what authorized it. That a label is gone is worth what authorized the whole list. */
@@ -156,16 +144,16 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
                 start.connection(), start.repositoryId(), start.nativeId(), start.monitorId() + 1);
         when(admission.renewed(start)).thenReturn(start, renewed);
         answer(
-                "{\"id\":\"gid://gitlab/Project/4001\",\"labels\":{\"nodes\":[{\"title\":\"first\"}],"
+                "{\"id\":\"gid://gitlab/Project/4001\",\"labels\":{\"nodes\":[{\"id\":\"gid://gitlab/ProjectLabel/1\",\"title\":\"first\"}],"
                         + "\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"next\"}}}",
-                "{\"id\":\"gid://gitlab/Project/4001\",\"labels\":{\"nodes\":[{\"title\":\"second\"}],"
+                "{\"id\":\"gid://gitlab/Project/4001\",\"labels\":{\"nodes\":[{\"id\":\"gid://gitlab/ProjectLabel/2\",\"title\":\"second\"}],"
                         + "\"pageInfo\":{\"hasNextPage\":false}}}");
 
-        service.syncLabelsForRepository(WORKSPACE_ID, repository);
+        service.syncLabels(WORKSPACE_ID, repository);
 
         verify(processor).process(argThat(label -> label.title().equals("first")), any(), eq(start));
         verify(processor).process(argThat(label -> label.title().equals("second")), any(), eq(renewed));
-        verify(processor).delete(eq(STORED_ID), eq(start));
+        verify(processor).removeUnlisted(repository, Set.of(1L, 2L), start);
     }
 
     private void answer(String... projects) {
