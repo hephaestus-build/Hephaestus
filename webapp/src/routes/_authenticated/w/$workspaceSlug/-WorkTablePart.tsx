@@ -34,12 +34,11 @@ export function WorkTablePart({ workspaceSlug }: { workspaceSlug: string }) {
 	const own = search.view !== "workspace";
 	const by = groupOf(search);
 	const question =
-		// The read takes no repository. Without a table the page never shows work that its filter leaves out.
-		connections === undefined || search.repo !== undefined
+		connections === undefined
 			? undefined
 			: workQuestion(
 					// The last day of the page's period is in it, and a query names the day after. The period says it.
-					{ ...queryOf(search, connections), from: undefined, to: undefined },
+					{ ...queryOf(search), from: undefined, to: undefined },
 					{ own, period: periodFromSearch(search), today },
 				);
 	const state = useWorkTable({

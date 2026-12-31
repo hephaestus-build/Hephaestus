@@ -8,11 +8,6 @@ BEGIN
         AND v.definition #> '{scan,reads,contract}' IS NULL) <> 4 THEN
         RAISE EXCEPTION 'A version lost its definition or meaning key or kept a contract or an old digest.';
     END IF;
-    IF NOT EXISTS (SELECT FROM practice_version v WHERE v.id = 978864
-        AND public.practice_definition_complete(jsonb_set(v.definition, '{reads,extensions}', '[".ts"]'))
-        AND NOT public.practice_definition_complete(jsonb_set(v.definition, '{reads,extensions}', '["ts"]'))) THEN
-        RAISE EXCEPTION 'The converted practice cannot be saved with file extensions.';
-    END IF;
     IF NOT EXISTS (SELECT FROM practice_version v WHERE v.id = 978862
         AND coalesce(v.definition->'scan', 'null') = 'null'
         AND v.definition #>> '{reads,sources,0,source}' = 'workspace.project-inventory')

@@ -30,13 +30,13 @@ describe("groupsOfCounts", () => {
 			{ by: { type: "gitlab.merge_request" }, query: "type=gitlab.merge_request", latest: [] },
 			{ by: { type: "github.pull_request" }, query: "q=1", count: 3, at, latest: [latest] },
 		);
-		expect(table.map(({ name, count, items }) => [name, count?.count, items.length])).toStrictEqual(
-			[
-				// No number is not zero.
-				["Merge requests", undefined, 0],
-				["Pull requests", 3, 1],
-			],
-		);
+		expect(
+			table.map(({ name, tool, count, items }) => [name, tool, count?.count, items.length]),
+		).toStrictEqual([
+			// No number is not zero.
+			["Merge requests", "GitLab", undefined, 0],
+			["Pull requests", "GitHub", 3, 1],
+		]);
 		expect(new Set(asked)).toStrictEqual(new Set(["type=gitlab.merge_request", "q=1"]));
 	});
 

@@ -179,6 +179,9 @@ const TEXTS = [
 	"0".repeat(64),
 	`0-${"0".repeat(64)}`,
 	"a".repeat(32),
+	"write",
+	"manual",
+	"full",
 ];
 
 function textFor(schema: Schema, name: string): string {
@@ -188,7 +191,13 @@ function textFor(schema: Schema, name: string): string {
 	if (schema.format === "date-time" || schema.format === "date") {
 		return schema.format === "date" ? now.slice(0, 10) : now;
 	}
-	const pattern = new RegExp(`^(?:${asString(schema.pattern ?? ".*", name)})$`, "u");
+	const written = asString(schema.pattern ?? ".*", name);
+	const pattern = new RegExp(`^(?:${written})$`, "u");
+	// A choice of words can stand in a pattern instead of an enum.
+	const [word] = /^[a-z]+(?:\|[a-z]+)+$/u.test(written) ? written.split("|") : [];
+	if (word !== undefined) {
+		return word;
+	}
 	const fits = TEXTS.find(
 		(text) =>
 			pattern.test(text) &&

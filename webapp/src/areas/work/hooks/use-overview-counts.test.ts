@@ -30,23 +30,11 @@ const TOOLS = [
 	tool("SLACK", "Slack", [type("slack.thread", "chat.thread", "threads")]),
 ];
 
-const GITHUB = { provider: "GITHUB", sourceKey: "github:1" };
-const GITHUB_TWO = { provider: "GITHUB", sourceKey: "github:2" };
-const GITLAB = { provider: "GITLAB", sourceKey: "gitlab:1" };
-const SLACK = { provider: "SLACK", sourceKey: "slack:1" };
-
-const typesOf = (
-	choices: readonly { provider: string; sourceKey: string }[],
-	codeSources: readonly string[],
-	search: { team?: string; repo?: readonly string[] } = {},
-	otherSources: readonly string[] = [],
-) => countedTypes({ tools: TOOLS, selection: { choices, codeSources, otherSources }, search });
-const keysOf = (...asked: Parameters<typeof typesOf>) => typesOf(...asked).map(({ key }) => key);
+const keysOf = (tools?: readonly string[]) => countedTypes(TOOLS, tools).map(({ key }) => key);
 
 describe("countedTypes", () => {
-	it("names among the types the requests of each code tool that the page reads, in the tool's words", () => {
-		const types = typesOf([GITHUB, GITLAB, SLACK], [GITHUB.sourceKey, GITLAB.sourceKey]);
-		expect(requestTypesOf(types)).toStrictEqual([
+	it("names among the types the requests of each code tool in the tool's words", () => {
+		expect(requestTypesOf(countedTypes(TOOLS))).toStrictEqual([
 			{
 				key: "github.pull_request",
 				label: "Pull requests",
@@ -66,41 +54,21 @@ describe("countedTypes", () => {
 		]);
 	});
 
-	it("names every type of each tool that the page reads, in the order of the tools", () => {
-		expect(keysOf([SLACK, GITHUB], [GITHUB.sourceKey], {}, [SLACK.sourceKey])).toStrictEqual([
+	it("names every type of the tools, in the order of the tools", () => {
+		expect(keysOf()).toStrictEqual([
 			"github.pull_request",
 			"github.issue",
+			"gitlab.merge_request",
 			"slack.thread",
 		]);
 	});
 
-	it("names a tool once, also with two connections", () => {
-		expect(keysOf([GITHUB, GITHUB_TWO], [GITHUB.sourceKey, GITHUB_TWO.sourceKey])).toStrictEqual([
-			"github.pull_request",
-			"github.issue",
-		]);
-	});
-
-	it("names no type of a tool of which the page reads only one connection of two", () => {
-		expect(keysOf([GITHUB, GITHUB_TWO, GITLAB], [GITHUB.sourceKey])).toStrictEqual([]);
-	});
-
-	it("names no type where the page reads no connection", () => {
-		expect(keysOf([GITHUB, SLACK], [])).toStrictEqual([]);
-	});
-
-	it("names no type under a team or a repository, which the count cannot take", () => {
-		expect(keysOf([GITHUB], [GITHUB.sourceKey], { team: "team:1" })).toStrictEqual([]);
-		expect(keysOf([GITHUB], [GITHUB.sourceKey], { repo: ["acme/api"] })).toStrictEqual([]);
+	it("names only the types of the chosen tools", () => {
+		expect(keysOf(["gitlab"])).toStrictEqual(["gitlab.merge_request"]);
+		expect(keysOf(["figma"])).toStrictEqual([]);
 	});
 
 	it("names no type before the tools are read", () => {
-		expect(
-			countedTypes({
-				tools: [],
-				selection: { choices: [GITHUB], codeSources: [GITHUB.sourceKey], otherSources: [] },
-				search: {},
-			}),
-		).toStrictEqual([]);
+		expect(countedTypes([])).toStrictEqual([]);
 	});
 });

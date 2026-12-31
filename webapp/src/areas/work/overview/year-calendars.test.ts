@@ -24,14 +24,14 @@ const group = (by: Record<string, string>, count?: number, weeks?: number[]) => 
 });
 
 describe("the questions of the calendars", () => {
-	it("ask once for the weeks of all types, and once for the days of each", () => {
+	it("ask once for the weeks of all types of the tools, and once for the days of each", () => {
 		const scope = { days: DAYS, own: false };
-		expect(yearWeeksQuery(["github.issue", "github.pull_request"], scope)).toStrictEqual({
+		expect(yearWeeksQuery(["github", "slack"], scope)).toStrictEqual({
 			of: "activity",
 			person: undefined,
 			from: "2026-12-07",
 			to: "2026-12-21",
-			type: ["github.issue", "github.pull_request"],
+			tool: ["github", "slack"],
 			by: ["type"],
 		});
 		expect(yearDaysQuery("github.issue", scope)).toStrictEqual({
@@ -46,7 +46,7 @@ describe("the questions of the calendars", () => {
 
 	it("ask for what the reader did on the reader's own page", () => {
 		const own = { days: DAYS, own: true };
-		expect(yearWeeksQuery(["github.issue"], own).person).toStrictEqual(["me"]);
+		expect(yearWeeksQuery(["github"], own).person).toStrictEqual(["me"]);
 		expect(yearDaysQuery("github.issue", own).person).toStrictEqual(["me"]);
 	});
 });

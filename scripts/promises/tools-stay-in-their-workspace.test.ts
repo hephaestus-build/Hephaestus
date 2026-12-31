@@ -24,6 +24,8 @@ const NAMES: Readonly<Record<string, string>> = {
 	practiceVersionIds: "practiceVersion",
 	accountIds: "account",
 	callId: "call",
+	caseId: "testCase",
+	practiceVersion: "practiceVersion",
 	expectedVersionId: "practiceVersion",
 	feedbackId: "feedback",
 	resultId: "workResult",
@@ -37,6 +39,9 @@ const NAMES: Readonly<Record<string, string>> = {
 	slug: "practice",
 	trialId: "trial",
 	versionId: "draftVersion",
+	"delete_test_case caseId": "caseRef",
+	"set_expected_answer caseId": "caseRef",
+	"set_expected_answer practiceVersion": "practiceVersion",
 	"get_review_call reviewId": "workReview",
 	"list_reviews reviewId": "workReview",
 	"preview_practice_reset slug": "adoptedPractice",
@@ -61,6 +66,14 @@ const NAMES: Readonly<Record<string, string>> = {
 const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	"A position in the caller's own list, which grants no access to a case.": [
 		"list_practice_cases cursor",
+		"list_test_cases cursor",
+		"inspect_calibration cursor",
+		"get_workflow_draft cursor",
+		"get_workflow_graph cursor",
+		"compare_workflow cursor",
+		"get_workflow_adoption cursor",
+		"list_workflow_adoptions cursor",
+		"get_workflow_test_report cursor",
 	],
 	"A position in the version of the detail that the caller can read.": [
 		"get_review_feedback cursor",
@@ -82,9 +95,15 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"check_practice_files slug",
 		"create_practice slug",
 		"reason",
-		"try_practice requestKey",
 		"save_practice_case note",
-		"start_practice_comparison requestKey",
+		"set_expected_answer why",
+		"edit_workflow ts",
+		"requestKey",
+		"text",
+		"find",
+		"replacement",
+		"path",
+		"source",
 	],
 	"The instance's catalog: every workspace has the same.": [
 		"adopt_catalog_group slug",
@@ -98,11 +117,27 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 	"It saves a new version of a practice with this name, or a new practice if nothing has the name.":
 		["save_practice_draft slug"],
+	"No workspace here has a workflow of its own, so nothing has a version or a test of one.": [
+		"workflow",
+		"version",
+		"from",
+		"expectedVersion",
+		"expectedActive",
+		"expectationVersion",
+		"practiceVersion",
+		"practices{}",
+		"cases",
+		"runs",
+		"sourceRun",
+		"caseId",
+	],
+	"This suite does not open a calibration session.": ["sessionId"],
+	"Only a contribution that a test judged has an expected answer of its own.": ["account", "role"],
 };
 
 function kindOf(tool: Operation, input: Input): string | undefined {
 	const last = input.name.split(".").at(-1) ?? "";
-	const names = [`${tool.name} ${last}`, last];
+	const names = [`${tool.name} ${last}`, tool.name, last];
 	const nothing = new Set(Object.values({ ...NAMES_NOTHING, ...NOT_COVERED }).flat());
 	const known = names.find((name) => nothing.has(name) || name in NAMES);
 	if (known === undefined) {
@@ -118,10 +153,11 @@ const READ_OF_ETAG: Readonly<Record<string, string>> = {
 };
 
 const isRemoval = ({ name }: Operation) =>
-	name.startsWith("remove_") || name === "delete_practice_case";
+	name.startsWith("remove_") || name === "delete_practice_case" || name === "delete_test_case";
 
 /** Only who saved a case or started a trial has it, and an admin outside the team does not read the calls of its review. */
-const isForOnePerson = ({ name }: Operation) => /case|comparison|trial|^try_|_call/u.test(name);
+const isForOnePerson = ({ name }: Operation) =>
+	/case|comparison|trial|^try_|_call|expected_answer/u.test(name);
 
 /** An update ends the version that other calls name, and a removal the thing, so they come last. */
 const turnOf = (operation: Operation) =>
@@ -177,7 +213,7 @@ async function prepared(
 			const { etag } = await client.read(READ_OF_ETAG[name] ?? "get_review_settings");
 			return { etag };
 		}
-		if (name === "try_practice" || name === "save_practice_case") {
+		if (name === "try_practice" || name === "save_practice_case" || name === "save_test_case") {
 			return {
 				...(name === "try_practice" && { waitSeconds: 0 }),
 				...(!("itemId" in given || "itemUrl" in given) && { itemId: values.item }),
@@ -218,6 +254,16 @@ async function adopt(client: AiClient) {
 	return { slug, resetEtag, expectedVersionId: asString(expectedVersionId, "version") };
 }
 
+/** Saves the work of the workspace as a test case, and returns its ID. */
+const testCaseIn = async ({ client, values }: Place) => {
+	const saved = await client.read("save_test_case", {
+		practiceSlug: values.practice,
+		practiceVersionId: values.practiceVersion,
+		itemId: values.item,
+	});
+	return asString(saved.id, "test case");
+};
+
 void test("an AI client stays in its workspace", async (t) => {
 	const [other, own] = await Promise.all([everyRecordWithClient(), everyRecordWithClient()]);
 	/** Two people of the own workspace who also work in the other one, as an admin and as a member. */
@@ -236,9 +282,11 @@ void test("an AI client stays in its workspace", async (t) => {
 	await join(other.workspace, helpers.member, "MEMBER");
 
 	const theirs = other.client;
+	const testCases = { theirs: await testCaseIn(other), own: await testCaseIn(own) };
 	const adopted = await adopt(theirs);
 	const theirValues: Values = {
 		...other.values,
+		testCase: testCases.theirs,
 		adoptedPractice: adopted.slug,
 		adoptedVersion: adopted.expectedVersionId,
 	};
@@ -337,6 +385,7 @@ void test("an AI client stays in its workspace", async (t) => {
 							pairIn(
 								{
 									...own.values,
+									testCase: testCases.own,
 									adoptedPractice: unknownLike(adopted.slug),
 									adoptedVersion: unknownLike(adopted.expectedVersionId),
 								},
