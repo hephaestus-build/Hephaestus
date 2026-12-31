@@ -3398,12 +3398,12 @@ tests:
               summary: A copy on the work was withheld because its first write did not start within two hours of its review
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: slow Activity reads burn the budget fast and slow, other routes and a quiet hour do not
+  - name: a slow work overview burns the budget fast and slow, other routes and a quiet hour do not
     interval: 1m
     input_series:
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity/me/by-source",le="1.0"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/overview",le="1.0"}'
         values: "0+1x420"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity/me/by-source",le="+Inf"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/overview",le="+Inf"}'
         values: "0+10x420"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/team",le="1.0"}'
         values: "0x420"
@@ -3526,13 +3526,12 @@ tests:
               summary: Activity reads take longer than 1 second often enough to spend the monthly budget in five days
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  # One failed and one successful turn a minute: half of the turns fail.
   - name: fast Activity reads and slow other routes do not burn the Activity budget
     interval: 1m
     input_series:
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity/by-source",le="1.0"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/items",le="1.0"}'
         values: "0+10x420"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity/by-source",le="+Inf"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/items",le="+Inf"}'
         values: "0+10x420"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/team",le="1.0"}'
         values: "0x420"
