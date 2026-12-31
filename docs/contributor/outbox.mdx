@@ -182,7 +182,10 @@ Each adapter answers `whileInactive` for its action. The executor asks before th
 A `WITHHELD` action without a write marker also ends when silent mode was on after the action was queued.
 It ends `CANCELLED` with `SILENCED`, also when it is first due after silent mode went off (`ActionStore.silencedSinceQueued`).
 The outbox compares two times of the database, so a restart does not change the answer.
-An email that waits for a retry has no such check: if no attempt runs while silent mode is on, the email can go out later.
+
+An email has no such check, because no email carries feedback on work (`EmailKind`).
+Silent mode ends an email whose attempt comes while it is on.
+If no attempt comes in that time, a retry can send the email later. Each attempt first asks its `EmailNotice` whether the email is still wanted.
 
 A deletion for an erasure or for a deleted question, the confirmation of a consent withdrawal, and a restore check still reach Slack.
 The readback of a started write on the work still reaches GitHub and GitLab (`ConnectionPurpose.STARTED_WRITE`).
