@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitEmailErasure;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -44,11 +45,12 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final CommitEmailErasure commitEmails;
+    private final StoredWorkReader stored;
 
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
-                new GitRepositoryHistoryPersonDataStore(jdbc, mapper),
+                new GitRepositoryHistoryPersonDataStore(jdbc, mapper, stored),
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,

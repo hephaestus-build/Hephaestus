@@ -2582,7 +2582,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         personData.requestErasure(id, administratorId, true, false);
         jdbc.update(
                 "UPDATE person_data_request SET selections_json=(CAST(selections_json AS jsonb)"
-                        + " - 'github.repository_access')::text WHERE id=?",
+                        + " - 'github.repository_access' - 'gitlab.project_access')::text WHERE id=?",
                 id);
 
         personData.run(id);

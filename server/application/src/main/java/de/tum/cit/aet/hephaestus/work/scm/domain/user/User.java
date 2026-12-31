@@ -4,16 +4,12 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonValue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import java.util.HashSet;
 import java.util.Locale;
-import java.util.Set;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -28,14 +24,6 @@ import org.jspecify.annotations.Nullable;
  * Users are the actors in the git provider domain—they author issues, PRs, comments,
  * and reviews. This entity serves as a denormalized cache of user data from the Git
  * provider API, identified by the provider's database ID.
- * <p>
- * <b>Relationship Summary:</b>
- * <ul>
- *   <li>{@link #teamMemberships} – Teams this user belongs to</li>
- * </ul>
- *
- * @see de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership
- * @see de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator
  */
 @Entity
 // An update names only the columns it changes. The erasure trigger runs BEFORE UPDATE, and an UPDATE that names a key
@@ -74,10 +62,6 @@ public class User extends BaseGitServiceEntity {
     @NonNull
     @Enumerated(EnumType.STRING)
     private Type type;
-
-    @OneToMany(mappedBy = "user")
-    @ToString.Exclude
-    private Set<TeamMembership> teamMemberships = new HashSet<>();
 
     @JsonFormat(with = JsonFormat.Feature.ACCEPT_CASE_INSENSITIVE_VALUES)
     public enum Type {

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.stored;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -33,6 +34,7 @@ public record StoredWork(
         @Nullable Instant deletedAt,
         @Nullable Instant syncedAt) {
     /** The words that records and practices use for every tool. An issue is never {@code MERGED}. */
+    @Schema(name = "IssueState")
     public enum State {
         OPEN,
         CLOSED,

@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
  * fields {@link de.tum.cit.aet.hephaestus.work.spi.BackfillSummary} rollup needs, decoupled
  * from the {@code workspace} entity that stores them.
  *
- * <p>Both SCM vendors persist the same {@code repository_to_monitor} columns (issue/PR high-water-mark and
+ * <p>Both SCM vendors persist the same columns of a connected repository (issue/PR high-water-mark and
  * the initialized/complete/remaining bookkeeping). The vendor-neutral rollup ({@code ScmBackfillRollup})
  * consumes this projection so it stays free of a {@code workspace} dependency; the per-vendor providers —
  * which are permitted to touch {@code workspace} — map their monitored-repository rows into it.

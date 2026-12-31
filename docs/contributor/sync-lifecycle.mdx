@@ -257,7 +257,7 @@ A reader proof names a refused credential `CREDENTIAL_REVOKED` in the view `repo
 
 The connection counts each change of the access that it reads repositories with, in `connection.repository_access_generation`.
 A proof stores the connection and this number, and counts only while both are current.
-Read a proof from `repository_proof`, and never from the columns of `repository_to_monitor`: they can hold the proof of an earlier access.
+Read a proof from `repository_proof`, and never from the columns of `github.connected_repository`: they can hold the proof of an earlier access.
 `RepositoryProofCleanup` deletes the stored readers of an earlier access before the change commits. No access depends on it.
 
 `ConnectionProblems.action` is the only mapping from a problem and a credential type to the action that repairs it.

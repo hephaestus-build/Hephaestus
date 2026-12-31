@@ -90,8 +90,8 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
             "github.pull_request_assignee",
             "github.requested_reviewer",
             "github.pull_request_merger",
-            "github.pull_request_closer",
             "github.issue_closer",
+            "github.pull_request_closer",
             "github.reviewer_requester",
             "github.team_requester");
 
@@ -656,6 +656,10 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         return ProcessingContext.forSync(workspace.getId(), repository, IdentityProviderType.GITHUB);
     }
 
+    private Stream<PersonDataContributor> stores() {
+        return Stream.concat(tools.stream().flatMap(tool -> tool.stores().stream()), catalog.contributors().stream());
+    }
+
     // Installs the restriction an admitted erasure writes, then runs the erasure's own SCM link and user stores.
     private void erase(long userId) {
         var identity = new PersonIdentity(Objects.requireNonNull(gitHub.getId()), Long.toString(ERASED_ID), null);
@@ -667,9 +671,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                     UUID.randomUUID(),
                     gitHub.getId(),
                     Long.toString(ERASED_ID));
-            List<PersonDataContributor> stores = Stream.concat(
-                            catalog.contributors().stream(), tools.stream().flatMap(tool -> tool.stores().stream()))
-                    .filter(store -> LINK_STORES.contains(store.store()))
+            List<PersonDataContributor> stores = stores().filter(store -> LINK_STORES.contains(store.store()))
                     .toList();
             assertThat(stores).hasSize(LINK_STORES.size());
             for (PersonDataContributor store : stores) {
@@ -853,9 +855,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         seedLinks(960_004L, List.of(erased));
         var identity = new PersonIdentity(Objects.requireNonNull(gitHub.getId()), Long.toString(ERASED_ID), null);
         var scope = new PersonScope(null, List.of(identity), List.of(erased));
-        PersonDataContributor merger = tools.stream()
-                .flatMap(tool -> tool.stores().stream())
-                .filter(store -> store.store().equals("github.pull_request_merger"))
+        PersonDataContributor merger = stores().filter(store -> store.store().equals("github.pull_request_merger"))
                 .findFirst()
                 .orElseThrow();
 

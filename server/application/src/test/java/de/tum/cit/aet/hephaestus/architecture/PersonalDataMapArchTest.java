@@ -62,8 +62,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * repository metadata vocabularies, and runtime bookkeeping. A table that stores an account
      * reference or a contributor identity belongs in the map instead, including when the row records
      * an operator's own action rather than a contributor's work. An association table qualifies only
-     * when neither side of the link is a person: {@code issue_assignee} and
-     * {@code pull_request_requested_reviewers} carry a {@code user_id} and are mapped.
+     * when neither side of the link is a person: {@code github.issue_assignee} and
+     * {@code gitlab.reviewer} carry a {@code user_id} and are mapped.
      *
      * <p>{@code operator_statement} is an exception. It is here and in the map, because its texts can name a person but
      * nothing links them to one.
@@ -136,33 +136,27 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "connection_webhook_registration",
             // The queue points at a commit and holds no email and no user.
             "commit_identity_resolution",
+            // The provider and its ID of a repository. It names no person.
+            "git_repository",
             // A connection id, credential generation and deadline. No credential value or person.
             "provider_credential_pause",
             // Slack locators of the replies that an erasure deletes, and each delete's outcome: team, DM channel and
             // message ids and a question entry id, no words. It goes with the request's completion.
             "person_data_reply_deletion",
-            "commit_pull_request",
             "connection",
             "connection_activity",
-            // Which issues, merge requests and comments a provider deleted: a repository and the provider's ID, no
-            // words and no author.
-            "deleted_item",
             "fx_rate",
             // One time: how far the next redelivery run reads back in the GitHub App's delivery list.
             "github.webhook_redelivery_position",
             "identity_provider",
-            "issue_blocking",
-            "issue_label",
             "privacy_journal_backup_horizon", // Only dates from the instance backup job.
             "privacy_journal_prune_floor", // Only the instance journal retention boundary.
-            "issue_type",
             "jwt_signing_key",
             // Sealed instance secrets, such as the key of the namespace reservations: key material with no person.
             "system_secret",
             // Instance keys that sign provenance records: key material with no person, kept for the life of the
             // instance.
             "provenance_signing_key",
-            "label",
             "llm_budget",
             "llm_call_permit",
             "llm_call_pool",
@@ -195,12 +189,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // Scope modes and version only. The selections stay on memberships and repository targets.
             "review_settings",
             "review_scope_repository",
-            "pull_request_closing_issue",
             // A ReplicaSet's template hash, a release version, a commit and an image digest.
             "release_activation",
             "provider_event_step", // Event ids and step names contain no person data.
-            "repository_to_monitor",
-            "stopped_repository", // Numbers of repositories and the receipts of their stops. It names no person.
             // Repositories, teams, labels and the links between items of GitHub, and what a workspace follows of them.
             "github.connected_repository",
             "github.deleted_item",
@@ -218,7 +209,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "github.webhook_redelivery_position",
             "github.workspace_organization",
             "github.workspace_team",
-            "gitlab_item_retry", // Project and item numbers with the last attempt time. No content or person.
             // Groups, projects, labels and the links between items of GitLab, and what a workspace follows of them.
             "gitlab.connected_project",
             "gitlab.deleted_item",
@@ -234,7 +224,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "gitlab.stopped_project",
             "gitlab.workspace_group",
             "gitlab.workspace_group_settings",
-            "workspace_organization", // The exclusive organization key contains no membership data.
             "workspace_sync_state", // The selection of repositories and the times of syncs. It names no person.
             "attempt_public_key",
             "workspace_model_assignment",
@@ -244,8 +233,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "workspace_llm_model",
             "workspace_slug_history",
             // Namespace labels with no account or contributor reference; erasure replaces a person's with a token.
-            "workspace_slug_reservation",
-            "workspace_team_settings");
+            "workspace_slug_reservation");
 
     /** Closed list of personal data retained for security: every addition requires an accepted ADR. */
     private static final Map<String, SecurityRetention> SECURITY_RETENTION = Map.of(
@@ -324,8 +312,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     private static final Set<String> SOURCE_NAMESPACE = Set.of(
             "connection.display_name",
             "github.connected_repository.name_with_owner",
-            "github.repository.name_with_owner",
-            "repository_to_monitor.name_with_owner");
+            "github.repository.name_with_owner");
 
     /** Columns whose name matches the person heuristic but that hold no person. */
     private static final Map<String, String> NOT_A_PERSON = Map.ofEntries(
@@ -338,7 +325,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             Map.entry(
                     "case_expectation.proven_by",
                     "What proves the expected answer: the work, a person or an invented case, as a fixed word"),
-            Map.entry("organization.login", "The login of a provider organization"),
             Map.entry("github.organization.login", "The login of a provider organization"),
             Map.entry(
                     "git_commit.on_behalf_of_login",
@@ -346,14 +332,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             Map.entry("llm_model.operated_by", "Who operates the model: the own organisation or the provider"),
             Map.entry(
                     "workspace_llm_model.operated_by", "Who operates the model: the own organisation or the provider"),
-            Map.entry("sync_job.held_by", "The random value of the claim of the server that runs the job"),
-            Map.entry(
-                    "organization_membership.granted_by_group_id",
-                    "The native id of the GitLab group that grants access"),
-            Map.entry(
-                    "team_inherited_member.granted_by_group_id",
-                    "The native id of the GitLab group that grants access"),
-            Map.entry("team_membership.granted_by_group_id", "The native id of the GitLab group that grants access"));
+            Map.entry("sync_job.held_by", "The random value of the claim of the server that runs the job"));
 
     @Test
     void everyTableIsEitherMappedOrDeclaredFreeOfPersonalData() throws IOException {

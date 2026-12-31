@@ -242,7 +242,7 @@ The lock of the ID of a deleted item (`DeletedItems`) comes after the connection
 A write that stores the item shares it, and a deletion takes it exclusively.
 A GitLab note webhook, and a read of the threads of a merge request, also hold the row of the parent when they ask for a note.
 
-The monitors of a workspace (`repository_to_monitor`) come after the connection row and before the reviews.
+The connected repositories of a workspace (`github.connected_repository`, `gitlab.connected_project`) come after the connection row and before the reviews.
 `RepositoryProofCleanup` is the first listener of a change of the connection, so it takes them in that place.
 It takes them in the order of the native ID and then the ID.
 An edit of generated paths, a recheck and a removal of a reader take them in the same order.

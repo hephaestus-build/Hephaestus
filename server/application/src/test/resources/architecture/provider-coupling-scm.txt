@@ -15,10 +15,6 @@ de/tum/cit/aet/hephaestus/work/scm/domain/commit/util/CommitUtils.java GITHUB | 
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/util/CommitUtils.java GITLAB | The web address of a commit has its own shape for each provider.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/PullRequestChecksSource.java GITHUB | Only GitHub check results are stored.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmWorkCapture.java GITHUB | GitLab counts unstored notes and has diff versions.
-de/tum/cit/aet/hephaestus/work/scm/domain/pullrequest/RequestedReviewer.java GITLAB | GitLab can store a review request without a state.
-de/tum/cit/aet/hephaestus/work/scm/domain/pullrequestreviewcomment/PullRequestReviewComment.java GITHUB | GitHub's original commit is the reviewed one, and GitLab's is the base.
-de/tum/cit/aet/hephaestus/work/scm/domain/repository/collaborator/RepositoryCollaborator.java GITHUB | Each provider has its own roles that can read work.
-de/tum/cit/aet/hephaestus/work/scm/domain/repository/collaborator/RepositoryCollaborator.java GITLAB | Each provider has its own roles that can read work.
 de/tum/cit/aet/hephaestus/work/scm/events/EventContext.java GITHUB | Event listeners ask which provider sent the event.
 de/tum/cit/aet/hephaestus/work/scm/events/EventContext.java GITLAB | Event listeners ask which provider sent the event.
 de/tum/cit/aet/hephaestus/work/scm/privacy/ScmPersonDataCatalog.java GITHUB | The export lists the column of the signature field that only GitHub fills.

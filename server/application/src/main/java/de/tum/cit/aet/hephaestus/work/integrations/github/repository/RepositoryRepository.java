@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
  * clean architecture boundaries.
  *
  * <p>Workspace-agnostic by design: provider-domain lookups (by native ID, full name) run
- * during sync flows that resolve the workspace later via {@code repository_to_monitor}
+ * during sync flows that resolve the workspace later via {@code github.connected_repository}
  * joins or {@code WorkspaceContext}. Direct entity load/save SQL is allowed by the
  * PK-only DML carve-out in {@code WorkspaceStatementInspector}.
  */
