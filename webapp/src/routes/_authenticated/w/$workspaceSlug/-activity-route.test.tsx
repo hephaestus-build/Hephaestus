@@ -588,16 +588,34 @@ describe("Your activity", () => {
 		);
 		const activity = await screen.findByRole("table", { name: "Activity" });
 		within(activity).getByText("17");
-		// The period and the last year, both of the reader alone.
-		await waitFor(() => expect(readsOf("/work/activity/summary")).toHaveLength(2));
 		expect(
 			readsOf("/work/activity/summary").map((read) => read.searchParams.get("own")),
-		).toStrictEqual(["true", "true"]);
+		).toStrictEqual(["true"]);
 		// No tool with code is the reader's: no table of open work, no tabs and no account prompt.
 		expect(screen.queryByRole("table", { name: "Work" })).toBeNull();
 		expect(screen.queryByRole("tab")).toBeNull();
 		expect(screen.queryByText("No connected account")).toBeNull();
 		expect(readsOf("/activity/me/open-work")).toHaveLength(0);
+	});
+
+	it("draws the last year of your own work", async () => {
+		serveGitHubRequests();
+		server.use(
+			http.get("*/workspaces/acme/work/counts", ({ request }) => {
+				record(request);
+				return HttpResponse.json(yearCountsOf(request));
+			}),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/work?view=yours");
+		await user.click(
+			await screen.findByRole("button", { name: "Show weeks as table" }, ROUTE_RENDER_WAIT),
+		);
+		screen.getByRole("table", { name: "Pull requests by week" });
+		expect(yearReadsOf(readsOf("/work/counts"))).toStrictEqual([
+			{ of: "activity", type: ["github.pull_request"], person: ["me"], by: "type" },
+			{ of: "activity", type: ["github.pull_request"], person: ["me"], by: "day" },
+		]);
 	});
 
 	it("drops what a tool counted for you when it left the workspace, and keeps the other tool", async () => {
@@ -2261,13 +2279,59 @@ function listTargetOf(link: HTMLElement) {
 	return target.searchParams.get("detail")?.replace(/^list:/u, "");
 }
 
-/** The counts of the page's period, while the read of the last year fails. */
-const serveCountsWithoutYear = (summary: object) =>
-	http.get("*/workspaces/acme/work/activity/summary", ({ request }) =>
-		new URL(request.url).searchParams.get("range") === "1y"
-			? HttpResponse.json({ status: 503 }, { status: 503 })
-			: HttpResponse.json(summary),
-	);
+/** Slack as the read of the tools gives it: its threads, which have no status. */
+const SLACK_TOOL = {
+	...GITHUB_TOOL,
+	key: "SLACK",
+	name: "Slack",
+	types: GITHUB_TOOL.types.map((type) => ({
+		...type,
+		key: "slack.thread",
+		kind: "chat.thread",
+		name: { one: "thread", many: "threads" },
+		statuses: [],
+	})),
+} satisfies Wire<Tool>;
+
+const YEAR_COUNTS = new Map<string | null, Wire<WorkCounts>>([
+	[
+		"type",
+		{
+			...NO_COUNT,
+			from: "2026-09-21T00:00:00Z",
+			to: "2026-10-05T00:00:00Z",
+			// One pull request was active on both days, so the week has fewer than its days together.
+			groups: [
+				{ by: { type: "github.pull_request" }, count: 6, weeks: [6, 0], latest: [], query: "" },
+			],
+		},
+	],
+	[
+		"day",
+		{
+			...NO_COUNT,
+			from: "2026-09-21T00:00:00Z",
+			to: "2026-10-05T00:00:00Z",
+			groups: [
+				{ by: { day: "2026-09-22" }, count: 4, latest: [], query: "" },
+				{ by: { day: "2026-09-23" }, count: 3, latest: [], query: "" },
+			],
+		},
+	],
+]);
+/** The counts of the calendars, by type for the weeks and by day. Another count has no number. */
+const yearCountsOf = (request: Request) =>
+	YEAR_COUNTS.get(new URL(request.url).searchParams.get("by")) ?? NO_COUNT;
+/** What the calendars asked, without their days, which follow the clock. The table names no type. */
+const yearReadsOf = (reads: readonly URL[]) =>
+	reads
+		.filter(({ searchParams }) => searchParams.has("type") && searchParams.has("of"))
+		.map(({ searchParams }) => ({
+			of: searchParams.get("of"),
+			type: searchParams.getAll("type"),
+			person: searchParams.getAll("person"),
+			by: searchParams.get("by"),
+		}));
 
 describe("Workspace activity", () => {
 	let reads: URL[] = [];
@@ -3118,11 +3182,39 @@ describe("Workspace activity", () => {
 		expect(listTargetOf(screen.getByRole("link", { name: "Show all pull requests" }))).toBe(
 			"status=draft&status=review&type=github.pull_request",
 		);
-		const [count, ...more] = readsOf("/work/counts");
-		expect(more).toStrictEqual([]);
-		expect(count?.search).toBe(
+		expect(
+			readsOf("/work/counts")
+				.filter((read) => read.searchParams.get("by") === "status")
+				.map((read) => read.search),
+		).toStrictEqual([
 			"?type=github.pull_request&status=review&status=open&status=changes&status=merge&status=failed&status=draft&by=status",
+		]);
+	});
+
+	it("draws the last year of a type from its count by day, with the number of the server for each week", async () => {
+		serveGitHubRequests();
+		server.use(
+			http.get("*/workspaces/acme/work/counts", ({ request }) => {
+				record(request);
+				return HttpResponse.json(yearCountsOf(request));
+			}),
 		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		await user.click(
+			await screen.findByRole("button", { name: "Show weeks as table" }, ROUTE_RENDER_WAIT),
+		);
+
+		const weeks = screen.getByRole("table", { name: "Pull requests by week" });
+		const week = within(weeks).getByRole("link", { name: /^21/u });
+		expect(within(weeks).getByRole("cell", { name: "6" })).not.toBeNull();
+		expect(listTargetOf(week)).toBe(
+			"type=github.pull_request&from=2026-09-21&to=2026-09-28&of=activity",
+		);
+		expect(yearReadsOf(readsOf("/work/counts"))).toStrictEqual([
+			{ of: "activity", type: ["github.pull_request"], person: [], by: "type" },
+			{ of: "activity", type: ["github.pull_request"], person: [], by: "day" },
+		]);
 	});
 
 	it("draws the time to merge from the two reads of the durations, in the days of the page", async () => {
@@ -3142,8 +3234,8 @@ describe("Workspace activity", () => {
 				.map((row) => row.textContent),
 		).toStrictEqual([
 			"Pull requests on GitHubMedianMiddle 50%Pull requests",
-			"Time to first review2\u00A0h1\u00A0h – 4\u00A0h7",
-			"Time to merge3\u00A0d24\u00A0h – 5\u00A0d9",
+			"Time to first review2\u00A0h2 hours1\u00A0h1 hour – 4\u00A0h4 hours7",
+			"Time to merge3\u00A0d3 days24\u00A0h24 hours – 5\u00A0d5 days9",
 		]);
 		expect(listTargetOf(within(table).getByRole("link", { name: "9" }))).toBe("merged");
 		expect(
@@ -3161,7 +3253,10 @@ describe("Workspace activity", () => {
 		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
 		await waitFor(() => expect(readsOf("/activity/people")).toHaveLength(1), ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-		expect(readsOf("/work/counts")).toStrictEqual([]);
+		// The table under the charts counts by type and names none.
+		expect(
+			readsOf("/work/counts").filter(({ searchParams }) => searchParams.has("type")),
+		).toStrictEqual([]);
 		expect(readsOf("/work/durations")).toStrictEqual([]);
 	});
 
@@ -3181,7 +3276,9 @@ describe("Workspace activity", () => {
 			const { queryClient } = renderRouteAtWithRouter(`/w/acme/work?view=workspace&${filter}`);
 			await waitFor(() => expect(readsOf("/activity/people")).toHaveLength(1), ROUTE_RENDER_WAIT);
 			await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-			expect(readsOf("/work/counts")).toStrictEqual([]);
+			expect(
+				readsOf("/work/counts").filter(({ searchParams }) => searchParams.has("type")),
+			).toStrictEqual([]);
 			expect(readsOf("/work/durations")).toStrictEqual([]);
 			expect(screen.queryByRole("list", { name: "Open pull requests" })).toBeNull();
 		},
@@ -3203,14 +3300,20 @@ describe("Workspace activity", () => {
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json([connectedWorkspace])),
 			http.get("*/workspaces/acme/work/activity", () => HttpResponse.json({ content: [] })),
-			// The read of the year fails, so the page also shows a failure of these reads.
-			serveCountsWithoutYear({
-				current: {
-					counts: [{ origin, kind: "REPLIED", day: people.from, count: 17 }],
-					from: people.from,
-					to: people.to,
-				},
-			}),
+			http.get("*/workspaces/acme/work/activity/summary", () =>
+				HttpResponse.json({
+					current: {
+						counts: [{ origin, kind: "REPLIED", day: people.from, count: 17 }],
+						from: people.from,
+						to: people.to,
+					},
+				}),
+			),
+			// The counts of the year fail, so the page also shows a failure of these reads.
+			http.get("*/workspaces/acme/tools", () => HttpResponse.json([SLACK_TOOL])),
+			http.get("*/workspaces/acme/work/counts", () =>
+				HttpResponse.json({ status: 503 }, { status: 503 }),
+			),
 		);
 		const user = userEvent.setup();
 		const { queryClient } = renderRouteAtWithRouter(

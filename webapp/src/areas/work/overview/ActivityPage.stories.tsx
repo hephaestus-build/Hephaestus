@@ -541,7 +541,7 @@ export const OverviewWithoutCode = meta.story({
 		itemsOnly: true,
 		account: { status: "none" },
 		toolFilter: <ActivityToolFilter choices={noCodeSources} onChange={fn()} />,
-		charts: overviewOf({ summary: NO_CODE_SUMMARY, year: NO_CODE_YEAR }),
+		charts: overviewOf({ summary: NO_CODE_SUMMARY, years: NO_CODE_YEAR }),
 	},
 	play: async ({ canvas, userEvent }) => {
 		// The charts stand behind the cards of the tools.

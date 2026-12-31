@@ -18,8 +18,8 @@ import type {
 import { quartiles } from "@/components/patterns/metrics/age-scale";
 import { workType } from "@/integrations/registry";
 import { ITEM_KIND } from "@/lib/item-kinds";
-import { isVisibleReference } from "@/lib/item-reference";
 import { STORY_NOW } from "@/stories/story-clock";
+import { yearOfWork } from "@/stories/year-of-work";
 
 import {
 	eventsOf,
@@ -28,7 +28,6 @@ import {
 	itemReference,
 	placeIdsUnder,
 	placeReference,
-	releasesIn,
 	userInfo,
 	workItem,
 	type WorldScope,
@@ -859,89 +858,67 @@ function newcomersOf(
 	};
 }
 
-// The year and the releases
+// The year
 
-interface Release {
-	key: string;
-	/** The place that released, as the world names it. */
-	placeId: string;
-	tag: string;
-	at: Date;
-	isPrerelease: boolean;
-	changes: number;
-}
+/** The types of the world, as their tools name them. */
+const YEAR_TYPES = [
+	{ key: "github.pull_request", provider: "GITHUB", kind: "scm.pull_request", noun: PULL_REQUEST },
+	{
+		key: "github.issue",
+		provider: "GITHUB",
+		kind: "scm.issue",
+		noun: { one: "issue", many: "issues" },
+	},
+	{
+		key: "gitlab.merge_request",
+		provider: "GITLAB",
+		kind: "scm.pull_request",
+		noun: MERGE_REQUEST,
+	},
+	{
+		key: "gitlab.issue",
+		provider: "GITLAB",
+		kind: "scm.issue",
+		noun: { one: "issue", many: "issues" },
+	},
+	{
+		key: "slack.thread",
+		provider: "SLACK",
+		kind: "chat.thread",
+		noun: { one: "thread", many: "threads" },
+	},
+	{
+		key: "outline.document",
+		provider: "OUTLINE",
+		kind: "docs.document",
+		noun: { one: "document", many: "documents" },
+	},
+	{
+		key: "figma.board",
+		provider: "FIGMA",
+		kind: "design.board",
+		noun: { one: "board", many: "boards" },
+	},
+] as const;
 
-/** The releases of the scope, newest first. The one place that reads them from the world. */
-function releasesOf(scope: Scope): Release[] {
-	const releases = scope.reads.flatMap((read) =>
-		releasesIn(scope.world, read).map((release): Release => {
-			const { reference } = release.repository;
-			const placeId = isVisibleReference(reference) ? reference.id : "";
-			return {
-				key: `${placeId}@${release.tag}`,
-				placeId,
-				tag: release.tag,
-				at: release.publishedAt,
-				isPrerelease: release.isPrerelease,
-				changes: release.work.length,
-			};
-		}),
+/**
+ * The calendars of the types that had activity: the answers that the counts by week and by day
+ * give, drawn as the page draws them. Each counts pieces of work, so one that was active on two
+ * days of a week is once in the number of the week.
+ */
+function yearsOf(scope: Scope): OverviewYear[] {
+	const { from, now: to } = scope.world;
+	const start = utcDay(from.getTime());
+	return YEAR_TYPES.flatMap(({ kind, ...type }) =>
+		yearOfWork(
+			{ ...type, label: capitalised(type.noun.many) },
+			{ from: new Date(start), to },
+			scope.events.flatMap(({ itemId, at }) => {
+				const item = scope.itemById.get(itemId);
+				return item?.tool === type.provider && item.kind === kind ? [{ itemId, at }] : [];
+			}),
+		),
 	);
-	return releases.sort((one, other) => other.at.getTime() - one.at.getTime());
-}
-
-/** A tag names a release only inside its repository: beside the tags of another one it needs the name. */
-function releaseLabels(scope: Scope, releases: readonly Release[]): (release: Release) => string {
-	const several = new Set(releases.map((release) => release.placeId)).size > 1;
-	return (release) =>
-		several
-			? `${scope.world.places.find((place) => place.id === release.placeId)?.name ?? ""} ${release.tag}`.trim()
-			: release.tag;
-}
-
-/** One calendar of contributions for each tool that has them. A contribution counts in one tool only. */
-function yearsOf(
-	scope: Scope,
-	contributions: readonly WorldEvent[],
-	releases: readonly Release[],
-): WorkOverviewData["years"] {
-	const { world } = scope;
-	const tools: OverviewYear[] = [];
-	for (const tool of CHANGE_TOOLS) {
-		const counts = new Map<number, number>();
-		for (const event of contributions) {
-			if (event.at >= world.from && scope.itemById.get(event.itemId)?.tool === tool) {
-				const day = utcDay(event.at.getTime());
-				counts.set(day, (counts.get(day) ?? 0) + 1);
-			}
-		}
-		if (counts.size === 0) {
-			continue;
-		}
-		const released = releases.filter(
-			(release) =>
-				!release.isPrerelease &&
-				world.places.find((place) => place.id === release.placeId)?.tool === tool,
-		);
-		const label = releaseLabels(scope, released);
-		tools.push({
-			key: tool.toLowerCase(),
-			provider: tool,
-			span: { from: world.from, to: world.now },
-			noun: { one: "contribution", many: "contributions" },
-			days: [...counts].map(([day, count]) => ({ day: new Date(day), count })),
-			marks: released.map((release) => ({
-				key: release.key,
-				label: label(release),
-				day: new Date(utcDay(release.at.getTime())),
-			})),
-		});
-	}
-	return tools.length === 0
-		? undefined
-		: {
-				tools,
-			};
 }
 
 /** Everything that the overview of the workspace, or of one place, shows to the reader of the world. */
@@ -959,7 +936,7 @@ export function worldOverview(world: World, options: WorldOverviewOptions = {}):
 		]),
 		...counted.filter(({ provider }) => !CHANGE_TOOLS.some((tool) => tool === provider)),
 	];
-	const contributions = contributionsOf(scope);
+	const years = yearsOf(scope);
 	const counts = {
 		period: {
 			label: `Last ${days} days`,
@@ -967,7 +944,7 @@ export function worldOverview(world: World, options: WorldOverviewOptions = {}):
 			span: { from: new Date(scope.from), to: world.now },
 		},
 		measures: measures.length > 0 ? measures : undefined,
-		years: yearsOf(scope, contributions, releasesOf(scope)),
+		years: years.length > 0 ? years : undefined,
 	};
 	if (personId !== undefined) {
 		return counts;
@@ -983,7 +960,7 @@ export function worldOverview(world: World, options: WorldOverviewOptions = {}):
 		openWork: openWork.length > 0 ? openWork : undefined,
 		flows: flows.length > 0 ? flows : undefined,
 		reviewing: reviewingOf(scope),
-		newcomers: newcomersOf(scope, contributions),
+		newcomers: newcomersOf(scope, contributionsOf(scope)),
 		places: places.length > 0 ? places : undefined,
 	};
 }

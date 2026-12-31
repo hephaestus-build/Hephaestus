@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
@@ -95,29 +96,36 @@ public class GitLabMilestoneSyncService {
         var context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITLAB);
         var synced = new AtomicInteger();
         Set<Integer> syncedNumbers = new HashSet<>();
-        Stop stop = lists.eachPage(
-                scopeId,
-                new GitLabListReader.Query<>(
-                        GET_PROJECT_MILESTONES_DOCUMENT,
-                        Map.of("fullPath", projectPath),
-                        "project",
-                        "gid://gitlab/Project/" + read.nativeId(),
-                        "milestones",
-                        GitLabMilestoneDTO::fromGraphQlNode),
-                () -> new PageStart(admission.renewed(read), Instant.now()),
-                (start, page) -> {
-                    var pageContext = context.withObservedAt(start.at());
-                    for (GitLabMilestoneDTO milestone : page.entries()) {
-                        syncedNumbers.add(milestone.storedNumber());
-                        if (admission
-                                .write(
-                                        start.read(),
-                                        () -> milestoneProcessor.process(milestone, repository, pageContext))
-                                .isPresent()) {
-                            synced.incrementAndGet();
+        Stop stop;
+        try {
+            stop = lists.eachPage(
+                    scopeId,
+                    new GitLabListReader.Query<>(
+                            GET_PROJECT_MILESTONES_DOCUMENT,
+                            Map.of("fullPath", projectPath),
+                            "project",
+                            "gid://gitlab/Project/" + read.nativeId(),
+                            "milestones",
+                            GitLabMilestoneDTO::fromGraphQlNode),
+                    () -> new PageStart(admission.renewed(read), Instant.now()),
+                    (start, page) -> {
+                        var pageContext = context.withObservedAt(start.at());
+                        for (GitLabMilestoneDTO milestone : page.entries()) {
+                            syncedNumbers.add(milestone.storedNumber());
+                            if (admission
+                                    .write(
+                                            start.read(),
+                                            () -> milestoneProcessor.process(milestone, repository, pageContext))
+                                    .isPresent()) {
+                                synced.incrementAndGet();
+                            }
                         }
-                    }
-                });
+                    });
+        } catch (ConnectionEndedException ended) {
+            // The connection of the read ended or came back as a new one: this list proves no deletion.
+            log.info("Stopped list: reason=connectionEnded, scopeId={}, projectPath={}", scopeId, safeProjectPath);
+            return SyncResult.completed(0);
+        }
 
         int removed = stop == null
                 ? admission

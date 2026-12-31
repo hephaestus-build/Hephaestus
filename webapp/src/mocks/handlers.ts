@@ -22,6 +22,7 @@ import type {
 	WorkspaceProviders,
 	WorkspaceSetup,
 	WorkCounts,
+	WorkDurations,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
@@ -101,6 +102,13 @@ export const handlers = [
 			moreGroups: false,
 			incomplete: [],
 		} satisfies Wire<WorkCounts>),
+	),
+	http.get("*/workspaces/:workspaceSlug/work/durations", ({ request }) =>
+		HttpResponse.json({
+			asOf: "2026-12-31T00:00:00Z",
+			measure: new URL(request.url).searchParams.get("measure") ?? "merge",
+			groups: [],
+		} satisfies Wire<WorkDurations>),
 	),
 	http.get("*/workspaces/:workspaceSlug/sync/progress", () =>
 		HttpResponse.json({ syncing: false }),
