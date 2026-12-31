@@ -23,7 +23,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows.Account;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ToolPlaces;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
@@ -53,7 +54,7 @@ public class ScmWorkDetail {
     private final ScmReferences references;
     private final List<ToolWorkRows> tools;
     private final WorkspaceOrganizationRepository organizations;
-    private final WorkspaceTeamSettingsService teams;
+    private final ScmPlaces places;
     private final ReviewedDiff diffs;
     private final ScmLinks links;
     private final IntegrationManifestRegistry manifests;
@@ -66,15 +67,16 @@ public class ScmWorkDetail {
     }
 
     private List<TeamRefDTO> requestedTeams(
-            ToolWorkRows rows, ItemRef item, long connection, long provider, ScmReferences.Page page) {
+            ToolWorkRows rows, ItemRef item, long accountId, long connection, long provider, ScmReferences.Page page) {
         var links = organizations.linked(new Long[] {item.workspaceId()}, new Long[] {connection}).stream()
                 .map(WorkspaceOrganizationRepository.Link::organizationId)
                 .toList();
-        var hidden = links.stream()
-                .flatMap(organization -> teams.getExcludedTeamIds(item.workspaceId(), organization, true).stream())
+        var visible = places.selectable(item.workspaceId(), accountId).stream()
+                .filter(team -> team.connectionId() == connection)
+                .map(ToolPlaces.Group::id)
                 .collect(Collectors.toSet());
         return rows.requestedTeams(Objects.requireNonNull(item.sourceId()), links).stream()
-                .filter(request -> !hidden.contains(request.id()))
+                .filter(request -> visible.contains(request.id()))
                 .map(request -> new TeamRefDTO(
                         request.id(),
                         page.team(provider, request.id(), request.name(), request.slug()),
@@ -197,7 +199,7 @@ public class ScmWorkDetail {
                                 row.providerId(),
                                 rows.reviewers(List.of(source)).getOrDefault(source, List.of()))
                         : null,
-                pull ? requestedTeams(rows, item, connection, row.providerId(), page) : null,
+                pull ? requestedTeams(rows, item, accountId, connection, row.providerId(), page) : null,
                 reference);
         var labels = rows.labels(item.kind(), List.of(source)).getOrDefault(source, List.of()).stream()
                 .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), repository))

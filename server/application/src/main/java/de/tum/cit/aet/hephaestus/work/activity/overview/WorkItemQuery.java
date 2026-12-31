@@ -129,10 +129,10 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
         return PLACES.stream().anyMatch(this::has);
     }
 
-    /** The teams or groups that the query names, each as its tool and its number. */
+    /** The keys of the teams or groups that the query names by their number. */
     List<String> teams(String key) {
         var tool = Objects.requireNonNull(TEAMS.get(key));
-        return all(key).stream().map(id -> tool.name() + ":" + id).toList();
+        return all(key).stream().map(id -> PlaceReader.key(tool, key, id)).toList();
     }
 
     boolean ofTeamRequests() {

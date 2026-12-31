@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemRowRepository.Admitted;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityTeamDTO;
-import java.util.ArrayDeque;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ToolPlaces;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -20,13 +18,13 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class WorkTeams {
     private final ActivityPeopleService teams;
-    private final ActivityPeopleQueryRepository queries;
+    private final ScmPlaces places;
     private final WorkItemPeople people;
 
     /**
-     * @param teams GitHub teams: work of a member in a repository of the team
-     * @param groups GitLab groups: all work in their projects
-     * @param members the stored accounts of the members of {@code teams}; null if the work need not be of a member
+     * @param teams the repositories of the chosen GitHub teams: work of a member in one of them counts
+     * @param groups the projects in the chosen GitLab groups: all work in them counts
+     * @param members the stored accounts of the members of the teams; null if the work need not be of a member
      * @param keys the members as the reader sees them
      */
     record Chosen(
@@ -42,33 +40,25 @@ class WorkTeams {
 
     /** A hidden or secret team is not in the list that this asks, so it answers like a number that no team has. */
     Chosen chosen(Admitted reader, WorkItemQuery query) {
-        var visible = teams.filters(reader.workspaceId()).teams();
-        var ofTeams = within(visible, query.teams("team"));
-        var users = ofTeams.isEmpty()
-                ? Set.<Long>of()
-                : ActivityTeamAccess.members(queries, reader.workspaceId(), ofTeams)
-                        .actorIds();
+        long workspace = reader.workspaceId();
+        var visible = teams.filters(workspace).teams().stream()
+                .map(ActivityFilters.Team::place)
+                .toList();
+        var ofTeams = places.within(workspace, named(visible, query.teams("team")));
         // A member whom the reader cannot see is not told as somebody of the team either.
-        var keys = people.keysOf(reader, people.of(reader, users));
+        var keys = people.keysOf(reader, people.of(reader, ofTeams.users()));
         return new Chosen(
-                ofTeams, within(visible, query.teams("group")), Set.copyOf(keys.keySet()), Set.copyOf(keys.values()));
+                ofTeams.repositories(),
+                places.within(workspace, named(visible, query.teams("group"))).repositories(),
+                Set.copyOf(keys.keySet()),
+                Set.copyOf(keys.values()));
     }
 
-    private static Set<Long> within(List<ActivityTeamDTO> visible, Collection<String> asked) {
-        var pending = visible.stream()
-                .filter(team -> team.reference() instanceof ProviderReference.Visible shown
-                        && asked.contains(shown.origin().provider() + ":" + team.id()))
-                .map(ActivityTeamDTO::id)
-                .collect(Collectors.toCollection(ArrayDeque::new));
-        var found = new HashSet<Long>();
-        while (!pending.isEmpty()) {
-            long next = pending.pop();
-            if (found.add(next))
-                pending.addAll(visible.stream()
-                        .filter(team -> team.parentId() != null && team.parentId() == next)
-                        .map(ActivityTeamDTO::id)
-                        .toList());
-        }
-        return found;
+    private static Set<String> named(List<ToolPlaces.Group> visible, Collection<String> asked) {
+        var keys = visible.stream()
+                .map(ToolPlaces.Group::key)
+                .filter(asked::contains)
+                .collect(Collectors.toSet());
+        return ToolPlaces.Group.withDescendants(visible, keys);
     }
 }

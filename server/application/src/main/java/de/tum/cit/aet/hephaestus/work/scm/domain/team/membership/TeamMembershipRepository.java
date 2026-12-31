@@ -36,15 +36,6 @@ public interface TeamMembershipRepository extends JpaRepository<TeamMembership, 
     @WorkspaceAgnostic("Team memberships are shared mirror rows reached through their team (ADR 0077)")
     Optional<TeamMembership> findByTeam_IdAndUser_Id(Long teamId, Long userId);
 
-    /** Every member of a team: those the team lists itself and those it inherits from a parent group. */
-    @Query("""
-            SELECT u.id FROM User u
-            WHERE EXISTS (SELECT 1 FROM TeamMembership m WHERE m.user = u AND m.team.id = :teamId)
-               OR EXISTS (SELECT 1 FROM TeamInheritedMember h WHERE h.user = u AND h.team.id = :teamId)
-        """)
-    @WorkspaceAgnostic("Team memberships are shared mirror rows reached through their team (ADR 0077)")
-    Set<Long> findMembersWithInherited(@Param("teamId") long teamId);
-
     /**
      * Collect distinct user IDs of every member of a team of the given organization.
      * <p>

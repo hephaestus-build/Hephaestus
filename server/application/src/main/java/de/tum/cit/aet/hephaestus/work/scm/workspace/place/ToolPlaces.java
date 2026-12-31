@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.place;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.MembershipOrigin;
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -21,6 +24,15 @@ public interface ToolPlaces {
      */
     List<Group> groups(long workspaceId, long accountId, boolean hiddenToo);
 
+    /** The repositories that stand directly in these groups, or that these teams were given. */
+    Set<Long> repositories(long workspaceId, Set<String> keys);
+
+    /**
+     * The stored users who are in one of these groups themselves. Who is only there because a group above lets them in is
+     * left out: their work is not work of the group.
+     */
+    Set<Long> ownMembers(long workspaceId, Set<String> keys);
+
     /** Who is in these groups now, once for each person and group. A key outside the workspace has nobody. */
     List<Membership> members(long workspaceId, Set<String> keys);
 
@@ -31,13 +43,16 @@ public interface ToolPlaces {
     List<? extends StoredAccount> actors(long workspaceId, Long[] issues, Long[] changes);
 
     /**
+     * @param id the number of it in the tables of the tool; another tool can use the same one
      * @param kind the code of the tool's {@link de.tum.cit.aet.hephaestus.work.spi.PlaceKind}
      * @param path the path that a repository in it starts with, if the tool has such paths
      * @param address the page of it on the server
      * @param parentKey what contains it directly, also if the reader may not see that
+     * @param holdsWork whether work can be narrowed to it: a group or a team, not an organization of teams
      * @param mine whether an account of the reader is in it
      */
     record Group(
+            long id,
             String key,
             String kind,
             String referenceKind,
@@ -49,7 +64,23 @@ public interface ToolPlaces {
             @Nullable String parentKey,
             long providerId,
             long connectionId,
-            boolean mine) {}
+            boolean holdsWork,
+            boolean mine) {
+        /** These keys, and the key of every group inside one of them. */
+        public static Set<String> withDescendants(Collection<Group> groups, Set<String> keys) {
+            var found = new HashSet<String>();
+            var pending = new ArrayDeque<>(keys);
+            while (!pending.isEmpty()) {
+                var next = pending.pop();
+                if (found.add(next))
+                    groups.stream()
+                            .filter(group -> next.equals(group.parentKey()))
+                            .map(Group::key)
+                            .forEach(pending::add);
+            }
+            return Set.copyOf(found);
+        }
+    }
 
     /**
      * @param role the tool's own word; null if it did not say one

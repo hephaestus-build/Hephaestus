@@ -86,15 +86,15 @@ interface GitLabPlaceRepository extends Repository<User, Long> {
     }
 
     /** A person can be in a group in several ways. The highest level is the one that counts, and then the direct way. */
-    @Query(value = "WITH RECURSIVE" + " " + TREE + """
+    @Query(
+            value = "WITH RECURSIVE" + " " + TREE + """
         , held AS (
             SELECT DISTINCT ON (m.group_id, m.user_id) m.group_id, m.user_id, m.access_level, m.origin, m.expires_at,
                 source.id AS from_group_id
             FROM gitlab.group_member m JOIN gitlab."group" g ON g.id = m.group_id
             LEFT JOIN gitlab."group" source ON source.provider_id = g.provider_id
                 AND source.native_id = m.from_group_native_id
-            WHERE m.group_id = ANY(CAST(:groups AS bigint[])) AND m.group_id IN (SELECT id FROM tree) AND""" + CURRENT
-            + """
+            WHERE m.group_id = ANY(CAST(:groups AS bigint[])) AND m.group_id IN (SELECT id FROM tree) AND""" + CURRENT + """
             ORDER BY m.group_id, m.user_id,
                 CASE m.access_level WHEN 'ADMIN' THEN 60 WHEN 'OWNER' THEN 50 WHEN 'MAINTAINER' THEN 40
                     WHEN 'DEVELOPER' THEN 30 WHEN 'REPORTER' THEN 20 WHEN 'PLANNER' THEN 15 WHEN 'GUEST' THEN 10
@@ -104,8 +104,22 @@ interface GitLabPlaceRepository extends Repository<User, Long> {
         SELECT h.group_id AS groupId, h.access_level AS accessLevel, h.origin AS origin, h.expires_at AS expiresAt,
             h.from_group_id AS fromGroupId,""" + StoredAccount.COLUMNS + """
         FROM held h JOIN public."user" u ON u.id = h.user_id WHERE u.type IN ('USER', 'BOT')
-        """, nativeQuery = true)
+        """,
+            nativeQuery = true)
     List<Held> members(long workspaceId, Long[] groups);
+
+    @Query(value = "WITH RECURSIVE" + " " + TREE + """
+        SELECT p.id FROM gitlab.project p
+        WHERE p.group_id = ANY(CAST(:groups AS bigint[])) AND p.group_id IN (SELECT id FROM tree)
+        """, nativeQuery = true)
+    Set<Long> projects(long workspaceId, Long[] groups);
+
+    @Query(value = "WITH RECURSIVE" + " " + TREE + """
+        SELECT DISTINCT m.user_id FROM gitlab.group_member m
+        JOIN public."user" u ON u.id = m.user_id AND u.type = 'USER'
+        WHERE m.group_id = ANY(CAST(:groups AS bigint[])) AND m.group_id IN (SELECT id FROM tree)
+            AND m.origin <> 'INHERITED' AND""" + CURRENT, nativeQuery = true)
+    Set<Long> ownMembers(long workspaceId, Long[] groups);
 
     /** A confidential issue is never shown, so nobody is named for it. */
     @Query(value = """

@@ -140,8 +140,7 @@ class GitHubPeople {
 
     public void hideTeam(long workspaceId, String id, boolean hidden) {
         var team = team(view(workspaceId), id);
-        if (!places.hide(workspaceId, Long.parseLong(id(team)), hidden))
-            throw new EntityNotFoundException("Team", id);
+        if (!places.hide(workspaceId, Long.parseLong(id(team)), hidden)) throw new EntityNotFoundException("Team", id);
     }
 
     private View view(long workspaceId) {

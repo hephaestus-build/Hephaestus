@@ -6,7 +6,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /** The monitor identifies the exact import. Several connections can read the same repository. */
-public record ActivityScope(long workspaceId, Set<Long> actorIds, Set<Long> teamIds, Set<Import> imports) {
+public record ActivityScope(long workspaceId, Set<Long> actorIds, Set<Import> imports) {
 
     public record Import(
             long monitorId,
@@ -53,7 +53,21 @@ public record ActivityScope(long workspaceId, Set<Long> actorIds, Set<Long> team
         var included = actorIds.isEmpty()
                 ? actors
                 : actors.stream().filter(actorIds::contains).collect(Collectors.toUnmodifiableSet());
-        return new ActivityScope(workspaceId, included, teamIds, imports);
+        return new ActivityScope(workspaceId, included, imports);
+    }
+
+    /** Only the work of these people. Nobody means no work, not the work of everyone. */
+    ActivityScope by(Set<Long> actors) {
+        return new ActivityScope(workspaceId, actors, actors.isEmpty() ? Set.of() : imports);
+    }
+
+    ActivityScope in(Set<Long> repositories) {
+        return new ActivityScope(
+                workspaceId,
+                actorIds,
+                imports.stream()
+                        .filter(row -> repositories.contains(row.repositoryId()))
+                        .collect(Collectors.toUnmodifiableSet()));
     }
 
     public Set<Long> repositoryIds() {

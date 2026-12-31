@@ -38,6 +38,7 @@ class GitHubPlaces implements ToolPlaces {
         for (var organization : stored.organizations(workspaceId, accountId)) {
             organizations.put(organization.getId(), organization);
             groups.add(new Group(
+                    organization.getId(),
                     key(ORGANIZATION, organization.getId()),
                     GitHubPeople.ORGANIZATION,
                     "scm.organization",
@@ -49,6 +50,7 @@ class GitHubPlaces implements ToolPlaces {
                     null,
                     organization.getProviderId(),
                     organization.getConnectionId(),
+                    false,
                     organization.getMine()));
         }
         if (organizations.isEmpty()) return groups;
@@ -58,6 +60,7 @@ class GitHubPlaces implements ToolPlaces {
             var login = organization.getLogin();
             var parent = team.getParentId();
             groups.add(new Group(
+                    team.getId(),
                     key(TEAM, team.getId()),
                     GitHubPeople.TEAM,
                     "scm.team",
@@ -69,9 +72,26 @@ class GitHubPlaces implements ToolPlaces {
                     parent == null ? key(ORGANIZATION, organization.getId()) : key(TEAM, parent),
                     organization.getProviderId(),
                     organization.getConnectionId(),
+                    true,
                     team.getMine()));
         }
         return groups;
+    }
+
+    @Override
+    public Set<Long> repositories(long workspaceId, Set<String> keys) {
+        var teams = ids(TEAM, keys);
+        return teams.length == 0
+                ? Set.of()
+                : stored.repositoriesOf(workspaceId, teams).stream()
+                        .map(GitHubPlaceRepository.TeamRepository::getRepositoryId)
+                        .collect(Collectors.toSet());
+    }
+
+    @Override
+    public Set<Long> ownMembers(long workspaceId, Set<String> keys) {
+        var teams = ids(TEAM, keys);
+        return teams.length == 0 ? Set.of() : stored.ownMembers(workspaceId, teams);
     }
 
     @Override

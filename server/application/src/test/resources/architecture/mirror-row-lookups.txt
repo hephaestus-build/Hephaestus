@@ -1,5 +1,5 @@
 # Every lookup of a shared provider row that takes no workspace, outside the provider adapters (MirrorRowLookupArchTest).
-# Resolve an id from a request with WorkspaceMirror instead of a line here.
+# Resolve an id from a request with a query that takes the workspace instead of a line here.
 # Format: <class>#<method> -> <repository>#<method> | <origin of the key> <reason>. Origins:
 # HELD: the caller holds a row of the workspace, or a result of its own scope, that names the key.
 # CHECKED: the method checks the row against the workspace before it uses it.
@@ -7,7 +7,6 @@
 work.activity.overview.OpenWorkService#requestedTeams -> WorkItemQueryRepository#findRequestedTeams | HELD the pull requests come from a query over the workspace's readable repositories
 work.activity.overview.OpenWorkService#reviewers -> WorkItemQueryRepository#findRequestedReviewers | HELD the pull requests come from a query over the workspace's readable repositories
 work.activity.overview.OpenWorkService#reviewers -> WorkItemQueryRepository#findStandingReviews | HELD the pull requests come from a query over the workspace's readable repositories
-work.scm.activity.ActivityScmFactsAdapter#organizationTeams -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD the caller passes the organization of the workspace's own team scope
 work.scm.context.SharedToolOwnWork#detail -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the conversation query over the workspace returned the work
 work.scm.context.SharedToolOwnWork#subIssuesCompleted -> IssueRepository#countChildrenByParentIssueId | HELD the conversation query over the workspace returned the work
 work.scm.context.SharedToolOwnWork#comments -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the conversation query over the workspace returned the work
@@ -146,7 +145,6 @@ work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> PullRequestR
 work.scm.workspace.ExcludedRepositoryWithdrawalService#withdrawHoldings -> RepositoryRepository#findIdsByProvider | NO_REQUEST an instance admin saves the repository that no workspace may use, and the provider's answer names it
 work.scm.workspace.OrganizationMirrorEraser#erase -> OrganizationMembershipRepository#deleteByOrganizationId | HELD the erasure of the workspace holds its organization and its indexed repositories
 work.scm.workspace.OrganizationMirrorEraser#erase -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD the erasure of the workspace holds its organization and its indexed repositories
-work.scm.workspace.ScmMemberSearchRepository#findMembers -> TeamMembershipRepository#findMembersWithInherited | HELD WorkspaceMirror resolved the team
 work.scm.workspace.ScmWorkspaceContentEraser#eraseMirror -> RepositoryRepository#existsById | HELD the erasure of the workspace holds its organization and its indexed repositories
 work.scm.workspace.ScmWorkspaceContentEraser#eraseMirror -> TeamRepository#findAllByIdInAndOrganizationIsNull | HELD the erasure of the workspace holds its organization and its indexed repositories
 work.scm.workspace.ScmWorkspaceContentEraser#eraseMirror -> TeamRepository#findIdsWithoutOrganizationLinkedTo | HELD the erasure of the workspace holds its organization and its indexed repositories
@@ -166,6 +164,3 @@ work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#rosterRole -> 
 work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#teamMembers -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter#onTeamMembershipsSynced -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.integrations.gitlab.monitoring.GitLabPendingItemVersion#complete -> PullRequestRepository#findByIdWithRepository | HELD the source id comes from an item of the workspace
-work.scm.workspace.place.ScmPlaces#addTeams -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD WorkspaceMirror gave the organization of the workspace
-work.scm.workspace.place.ScmPlaces#members -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD WorkspaceMirror gave the organization of the workspace
-work.scm.workspace.place.TeamVisibility#teamIds -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD WorkspaceMirror gave the organization of the workspace

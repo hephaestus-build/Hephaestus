@@ -124,7 +124,8 @@ public class ScmPlaces implements PlaceReader {
             node.avatarUrl = group.avatarUrl();
             node.parent = group.parentKey();
             node.mine |= group.mine();
-            byPath.computeIfAbsent(group.providerId(), ignored -> new HashMap<>()).put(path(group.path()), node);
+            byPath.computeIfAbsent(group.providerId(), ignored -> new HashMap<>())
+                    .put(path(group.path()), node);
         }
         addRepositories(workspaceId, accountId, page, nodes, byPath);
 
@@ -149,13 +150,62 @@ public class ScmPlaces implements PlaceReader {
      * the hidden ones.
      */
     private List<ToolPlaces.Group> groups(long workspaceId, long accountId, ScmReferences.Page page) {
-        boolean admin = authorization.isAdmin();
+        return groups(workspaceId, accountId, authorization.isAdmin(), page);
+    }
+
+    private List<ToolPlaces.Group> groups(
+            long workspaceId, long accountId, boolean hiddenToo, ScmReferences.Page page) {
         return tools.stream()
-                .flatMap(tool -> tool.groups(workspaceId, accountId, admin).stream())
-                .filter(group -> page.onConnection(group.connectionId())
-                        .sources()
-                        .containsKey(group.providerId()))
+                .flatMap(tool -> tool.groups(workspaceId, accountId, hiddenToo).stream())
+                .filter(group ->
+                        page.onConnection(group.connectionId()).sources().containsKey(group.providerId()))
                 .toList();
+    }
+
+    /** The groups and teams that work can be narrowed to, as this reader may know them. */
+    public List<ToolPlaces.Group> selectable(long workspaceId, long accountId) {
+        return groups(workspaceId, accountId, false, references.page(workspaceId)).stream()
+                .filter(ToolPlaces.Group::holdsWork)
+                .toList();
+    }
+
+    /**
+     * The teams on this connection that an account of the reader is in, hidden or not: hiding a team shapes what the
+     * workspace shows, not what its members are asked to do.
+     */
+    public Set<Long> ownTeams(long workspaceId, long accountId, long connectionId) {
+        return groups(workspaceId, accountId, true, references.page(workspaceId)).stream()
+                .filter(group -> group.holdsWork() && group.mine() && group.connectionId() == connectionId)
+                .map(ToolPlaces.Group::id)
+                .collect(Collectors.toSet());
+    }
+
+    /**
+     * What belongs to groups that the caller read with {@link #selectable}.
+     *
+     * @param repositories the repositories in them
+     * @param members the stored users who are in them
+     * @param accounts the current members of the workspace who linked one of {@code members}
+     * @param users {@code members}, and every other stored user that {@code accounts} linked
+     */
+    public record Within(Set<Long> repositories, Set<Long> members, Set<Long> accounts, Set<Long> users) {}
+
+    public Within within(long workspaceId, Set<String> keys) {
+        var repositories = new HashSet<Long>();
+        var direct = new HashSet<Long>();
+        for (var tool : tools) {
+            repositories.addAll(tool.repositories(workspaceId, keys));
+            direct.addAll(tool.ownMembers(workspaceId, keys));
+        }
+        var users = new HashSet<>(direct);
+        var linked = new HashSet<Long>();
+        if (!direct.isEmpty()) {
+            for (var peer : accounts.peers(workspaceId, direct.toArray(Long[]::new))) {
+                linked.add(peer.getAccountId());
+                if (peer.getUserId() != null) users.add(peer.getUserId());
+            }
+        }
+        return new Within(repositories, direct, linked, users);
     }
 
     private void addRepositories(
@@ -287,8 +337,9 @@ public class ScmPlaces implements PlaceReader {
     private List<Member> members(long workspaceId, Collection<Place> asked, Predicate<StoredAccount> wanted) {
         var connections = asked.stream()
                 .filter(Place::peopleReadable)
-                .collect(Collectors.toMap(Place::key, place -> Long.valueOf(
-                        place.connections().getFirst().sourceKey())));
+                .collect(Collectors.toMap(
+                        Place::key,
+                        place -> Long.valueOf(place.connections().getFirst().sourceKey())));
         if (connections.isEmpty()) return List.of();
         var page = references.page(workspaceId);
         var result = new ArrayList<Member>();
@@ -333,7 +384,8 @@ public class ScmPlaces implements PlaceReader {
             for (var tool : tools) {
                 if (!kinds.contains(tool.tool())) continue;
                 for (var row : tool.actors(workspaceId, issues, changes)) {
-                    if (!hidden.contains(row.getUserId()) && connection.sources().containsKey(row.getProviderId()))
+                    if (!hidden.contains(row.getUserId())
+                            && connection.sources().containsKey(row.getProviderId()))
                         result.computeIfAbsent(row.getUserId(), ignored -> person(row, connection));
                 }
             }
@@ -367,8 +419,7 @@ public class ScmPlaces implements PlaceReader {
                     connectionId,
                     rows.stream()
                             .filter(row -> named.contains(row.getUserId()) && known.contains(row.getProviderId()))
-                            .collect(Collectors.toMap(
-                                    StoredAccount::getUserId, row -> person(row, connection))));
+                            .collect(Collectors.toMap(StoredAccount::getUserId, row -> person(row, connection))));
         });
         return result;
     }

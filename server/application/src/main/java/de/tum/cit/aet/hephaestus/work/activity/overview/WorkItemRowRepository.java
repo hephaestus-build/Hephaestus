@@ -70,9 +70,8 @@ class WorkItemRowRepository {
     /** The repository or project of the work, with its tool: both tools can give it the same number. */
     private static final String PLACE = "(root.source_tool||':'||root.source_id)";
 
-    /** The repository belongs to one of these teams or groups. Both tools store it in one form. */
-    private static final String OF_TEAMS = "EXISTS (SELECT 1 FROM team_repository_permission held"
-            + " WHERE held.repository_id=root.source_id AND held.team_id=ANY(CAST(:%s AS bigint[])))";
+    /** The repository is one of those of the chosen teams or groups. No two tools give a repository the same number. */
+    private static final String OF_TEAMS = "root.source_id=ANY(CAST(:%s AS bigint[]))";
 
     static final int LATEST = 3;
     private static final String PEOPLE = " FROM item_person p WHERE p.item_id=i.id AND p.workspace_id=i.workspace_id";

@@ -32,6 +32,7 @@ class GitLabPlaces implements ToolPlaces {
     public List<Group> groups(long workspaceId, long accountId, boolean hiddenToo) {
         return stored.groups(workspaceId, accountId, hiddenToo).stream()
                 .map(group -> new Group(
+                        group.getId(),
                         PREFIX + group.getId(),
                         group.getPath().contains("/") ? GitLabPeople.SUBGROUP : GitLabPeople.GROUP,
                         "scm.group",
@@ -43,22 +44,40 @@ class GitLabPlaces implements ToolPlaces {
                         group.getParentId() == null ? null : PREFIX + group.getParentId(),
                         group.getProviderId(),
                         group.getConnectionId(),
+                        true,
                         group.getMine()))
                 .toList();
     }
 
     @Override
-    public List<Membership> members(long workspaceId, Set<String> keys) {
-        var groups = keys.stream()
+    public Set<Long> repositories(long workspaceId, Set<String> keys) {
+        var groups = ids(keys);
+        return groups.length == 0 ? Set.of() : stored.projects(workspaceId, groups);
+    }
+
+    @Override
+    public Set<Long> ownMembers(long workspaceId, Set<String> keys) {
+        var groups = ids(keys);
+        return groups.length == 0 ? Set.of() : stored.ownMembers(workspaceId, groups);
+    }
+
+    private static Long[] ids(Set<String> keys) {
+        return keys.stream()
                 .filter(key -> key.startsWith(PREFIX))
                 .map(key -> Long.valueOf(key.substring(PREFIX.length())))
                 .toArray(Long[]::new);
+    }
+
+    @Override
+    public List<Membership> members(long workspaceId, Set<String> keys) {
+        var groups = ids(keys);
         if (groups.length == 0) return List.of();
         return stored.members(workspaceId, groups).stream()
                 .map(row -> {
                     var origin = origin(row.getOrigin());
                     var key = PREFIX + row.getGroupId();
-                    return new Membership(key, row, row.getAccessLevel(), origin, grantedBy(row, origin, key), row.getExpiresAt());
+                    return new Membership(
+                            key, row, row.getAccessLevel(), origin, grantedBy(row, origin, key), row.getExpiresAt());
                 })
                 .toList();
     }

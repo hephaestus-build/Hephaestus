@@ -113,6 +113,15 @@ interface GitHubPlaceRepository extends Repository<User, Long> {
         """, nativeQuery = true)
     List<Held> members(long workspaceId, Long[] organizations, Long[] teams);
 
+    /** GitHub names the members of the teams below a team as its members, so there is nobody to leave out. */
+    @Query(value = """
+        SELECT DISTINCT m.user_id FROM github.team_member m JOIN github.team t ON t.id = m.team_id
+        JOIN github.workspace_organization w ON w.organization_id = t.organization_id AND w.workspace_id = :workspaceId
+        JOIN public."user" u ON u.id = m.user_id AND u.type = 'USER'
+        WHERE m.team_id = ANY(CAST(:teams AS bigint[]))
+        """, nativeQuery = true)
+    Set<Long> ownMembers(long workspaceId, Long[] teams);
+
     @Query(value = """
         WITH issues AS (
             SELECT id, author_id, state FROM github.issue
