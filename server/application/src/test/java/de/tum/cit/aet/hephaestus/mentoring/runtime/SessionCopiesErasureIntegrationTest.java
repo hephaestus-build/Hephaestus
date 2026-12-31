@@ -35,12 +35,15 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.SessionStores;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure.Reason;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -95,6 +98,9 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OutlineDocumentRepository mirror;
+
+    @Autowired
+    private ItemIndexService items;
 
     @Autowired
     private RestoredCollectionErasures collections;
@@ -248,7 +254,7 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
             jdbcTemplate.execute("SET LOCAL session_replication_role = 'replica'");
             new SchemaRowSeeder(jdbcTemplate)
                     .insert(
-                            "slack_message",
+                            "slack.message",
                             Map.of(
                                     "workspace_id", workspace,
                                     "slack_team_id", "T-LOOKS",
@@ -262,7 +268,7 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
 
     private PersonIdentity outlineAuthor() {
         var connection = OutlineTestFixtures.connection(connections, scenario.workspace());
-        var document = OutlineTestFixtures.document(mirror, connection);
+        var document = stored(OutlineTestFixtures.document(mirror, connection));
         document.setCreatedBySubject("erased-writer");
         mirror.saveAndFlush(document);
         var provider = providers.saveAndFlush(
@@ -281,7 +287,7 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
     @EnumSource(End.class)
     void shouldEndTheAnswersThatRepeatADocumentWhenItGoes(End end) {
         var outline = OutlineTestFixtures.connection(connections, scenario.workspace());
-        var document = OutlineTestFixtures.document(mirror, outline);
+        var document = stored(OutlineTestFixtures.document(mirror, outline));
         everybodyRepeatsThem();
 
         switch (end) {
@@ -298,7 +304,7 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheAnswersThatRepeatADocumentThatIsTooOld() {
         var outline = OutlineTestFixtures.connection(connections, scenario.workspace());
-        var document = OutlineTestFixtures.document(mirror, outline);
+        var document = stored(OutlineTestFixtures.document(mirror, outline));
         everybodyRepeatsThem();
 
         transactions.executeWithoutResult(status -> modules.forEach(module -> module.eraseDocuments(
@@ -312,7 +318,7 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEndTheAnswersAgainWhenARestoreBroughtThemBack() {
         var outline = OutlineTestFixtures.connection(connections, scenario.workspace());
-        var document = OutlineTestFixtures.document(mirror, outline);
+        var document = stored(OutlineTestFixtures.document(mirror, outline));
         everybodyRepeatsThem();
         removeCollection(outline, document);
         assertOnlyThisWorkspaceForgot();
@@ -322,7 +328,7 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
         restored.setDocumentId(document.getDocumentId());
         restored.setCollectionId(document.getCollectionId());
         restored.setBodyMarkdown("The words of the document.");
-        mirror.saveAndFlush(restored);
+        stored(mirror.saveAndFlush(restored));
         everybodyRepeatsThem();
 
         removeCollection(outline, document);
@@ -386,8 +392,17 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
             return this::eraseTheReviewedWork;
         }
         var outline = OutlineTestFixtures.connection(connections, scenario.workspace());
-        var document = OutlineTestFixtures.document(mirror, outline);
+        var document = stored(OutlineTestFixtures.document(mirror, outline));
         return () -> removeCollection(outline, document);
+    }
+
+    /** The sync gives a document its item before a session can read it. */
+    private OutlineDocument stored(OutlineDocument document) {
+        items.importRoot(
+                new ItemRegistration(
+                        workspace, DocumentEvents.DOCUMENT, Objects.requireNonNull(document.getId()), null),
+                document.getConnectionId());
+        return document;
     }
 
     private void removeCollection(Connection outline, OutlineDocument document) {
