@@ -630,6 +630,13 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         }
     }
 
+    private Tuple member(ReviewAdmissionData.Pending pending) {
+        return sql.sql("SELECT state,reason FROM review_item WHERE review_id=:id")
+                .param("id", pending.review().getId())
+                .query((row, number) -> tuple(row.getString(1), row.getString(2)))
+                .single();
+    }
+
     private int results(ReviewAdmissionData.Pending pending) {
         return sql.sql("SELECT COUNT(*) FROM result WHERE review_id=:id")
                 .param("id", pending.review().getId())
