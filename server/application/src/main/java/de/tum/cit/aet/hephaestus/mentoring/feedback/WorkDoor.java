@@ -280,8 +280,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                     text,
                     List.of(),
                     Map.of());
-            if (!(send(workspaceId, itemId, send, COMMENT, Map.of("text", text)) instanceof Answer.Refused<Intent> no))
-                return;
+            if (!(send(workspaceId, itemId, send, COMMENT, Map.of("text", text), refusal.at())
+                    instanceof Answer.Refused<Intent> no)) return;
             why = Objects.requireNonNullElseGet(no.why(), () -> no.reason().name());
         }
         refused.leave(workspaceId, itemId, refusal, why);
@@ -296,10 +296,12 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     @Transactional
     public Answer<Intent> say(long workspaceId, long itemId, Send send, String action, Map<String, String> inputs) {
         owners.keepWorkspaceJob(workspaceId);
-        return send(workspaceId, itemId, send, action, inputs);
+        return send(workspaceId, itemId, send, action, inputs, clock.instant());
     }
 
-    private Answer<Intent> send(long workspaceId, long itemId, Send send, String action, Map<String, String> inputs) {
+    /** @param asked the time of the cause of a text that tells no result */
+    private Answer<Intent> send(
+            long workspaceId, long itemId, Send send, String action, Map<String, String> inputs, Instant asked) {
         var before = sends.repeated(workspaceId, itemId, send.key());
         if (before.isPresent()) return before.get();
         if (action.equals(BOARD_FEEDBACK) || action.equals(NO_BOARD_FEEDBACK))
@@ -360,7 +362,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                         .distinct()
                         .toList(),
                 send.key(),
-                newest == null ? clock.instant() : newest.reviewedAt()));
+                newest == null ? asked : newest.reviewedAt()));
         return switch (proposed) {
             case Proposed.Accepted _ -> saved;
             case Proposed.Refused refused -> sends.refusedAtOnce(workspaceId, itemId, send.key(), refused.reason());

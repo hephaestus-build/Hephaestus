@@ -547,6 +547,12 @@ class ActionStore {
                 row.getReadbackRef());
     }
 
+    /** Whether silent mode went off after the action was queued, so it held the action back. */
+    @Transactional(readOnly = true)
+    public boolean silencedSinceQueued(UUID id) {
+        return actions.silencedSinceQueued(id);
+    }
+
     private Claim claim(AgentActionRepository.ClaimRow row) {
         return new Claim(
                 row.getId(),

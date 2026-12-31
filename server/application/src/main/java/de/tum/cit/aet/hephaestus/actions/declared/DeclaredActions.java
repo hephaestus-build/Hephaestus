@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Input;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Allowed;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.declared.ToolActionRows.Stored;
+import de.tum.cit.aet.hephaestus.actions.silentmode.SilentModeService;
 import de.tum.cit.aet.hephaestus.actions.spi.ActionTargets;
 import de.tum.cit.aet.hephaestus.actions.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
@@ -56,6 +57,7 @@ public class DeclaredActions {
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9._:-]{1," + MAX_KEY_LENGTH + "}");
     private static final int MAX_ATTEMPTS = 5;
     private static final String NOT_CONNECTED = "The workspace has no such active connection.";
+    static final String HELD_BACK = "Silent mode held this back, and what it held back is not sent later.";
     /** An action that could not start within this time answers a moment that has passed. */
     private static final Duration TIMELY = Duration.ofMinutes(30);
 
@@ -64,6 +66,7 @@ public class DeclaredActions {
     private final ToolActionRows rows;
     private final ConnectionLocks connections;
     private final AgentActions outbox;
+    private final SilentModeService silentMode;
     private final ObjectProvider<ActionTargets> targets;
     private final ObjectMapper mapper;
 
@@ -90,7 +93,8 @@ public class DeclaredActions {
      * @param inputs the declared inputs by name. The value of an input that addresses an earlier action is its key
      * @param quotes the verified quotes of the work that the text rests on. A text may hold only links that they hold
      * @param causeAt the time of what caused the action. After a restore, the outbox reads the tool first for an action
-     *     whose cause is older than the restore point
+     *     whose cause is older than the restore point. While silent mode is on, and for a cause from
+     *     before its end, the proposal is refused
      */
     public record Proposal(
             Target target,
@@ -194,6 +198,7 @@ public class DeclaredActions {
             return new Proposed.Refused("The key names an action that was forgotten. A new action needs a new key.");
         if (!connections.shareActive(target.workspaceId(), target.connectionId()))
             return new Proposed.Refused(NOT_CONNECTED);
+        if (!silentMode.allowsSendFor(proposal.causeAt())) return new Proposed.Refused(HELD_BACK);
         var policy = FeedbackTextPolicy.suppliedBy(proposal.quotes());
         Map<String, String> inputs = new LinkedHashMap<>();
         @Nullable String targetKey = null;

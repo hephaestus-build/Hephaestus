@@ -186,6 +186,7 @@ class WorkDoorTest extends BaseUnitTest {
         door.answer(WS, ITEM, "asked:GITHUB:44", true);
 
         assertThat(proposed().key()).isEqualTo("asked:GITHUB:44");
+        assertThat(proposed().causeAt()).as("the time of the request").isEqualTo(NOW.minusSeconds(60));
         assertThat(proposed().inputs())
                 .isEqualTo(Map.of(
                         "text",
