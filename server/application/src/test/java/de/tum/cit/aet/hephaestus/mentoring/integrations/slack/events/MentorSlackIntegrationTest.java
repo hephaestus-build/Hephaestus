@@ -92,6 +92,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.ResourceAccessException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -544,6 +545,108 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         verifyNothingDeleted();
     }
 
+    /** The words of the message are gone from the session. Its call that withdraws the answer has not arrived yet. */
+    @Test
+    void shouldNeverSendAnAnswerThatOnlyTheSessionKnowsIsGoneButSendTheOthers() throws Exception {
+        String gone = ask(QUESTION);
+        String other = ask(EDITED);
+        answer(gone);
+        answer(other);
+        session.answers(owner(account)).remove("reply:" + number(gone));
+
+        deliver();
+        deliver();
+        assertThat(posts).isEmpty();
+        assertThat(session.receipts).isEmpty();
+        assertThat(noticeOf(gone)).containsEntry("state", "ADMITTED");
+
+        removed(account, "reply:" + number(gone));
+        deliver();
+        assertThat(posts).hasSize(1);
+        assertThat(session.receipts).containsExactly("failed", "confirmed");
+        assertWithdrawn(gone);
+        verifyNothingDeleted();
+    }
+
+    /** The call of a turn that started again never gets a message in the session, and no removal names it. */
+    @Test
+    void shouldStopWaitingForAnAnswerThatTheSessionNeverStores() throws Exception {
+        String never = ask(QUESTION);
+        String other = ask(EDITED);
+        answer(never);
+        answer(other);
+        session.answers(owner(account)).remove("reply:" + number(never));
+
+        for (int look = 0; look < 10; look++) deliver();
+
+        assertThat(posts).hasSize(1);
+        assertWithdrawn(never);
+        assertThat(noticeOf(other)).containsEntry("state", "DONE");
+    }
+
+    /** The turn lost a source and answered again under the same name. The first call can still wait here. */
+    @Test
+    void shouldSendOnlyTheAnswerThatTheSessionHolds() throws Exception {
+        String ts = ask(QUESTION);
+        answer(ts);
+        session.answers(owner(account)).put("reply:" + number(ts), "Other words");
+        deliver();
+
+        assertThat(posts).isEmpty();
+        assertThat(session.receipts).containsExactly("failed");
+        assertWithdrawn(ts);
+    }
+
+    /** The erasure commits in the session while the server prepares the post, or while the post is on its way. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldNotLeaveAnAnswerInSlackThatGoesDuringItsPost(boolean onItsWay) throws Exception {
+        String ts = ask(QUESTION);
+        answer(ts);
+        String name = "reply:" + number(ts);
+        doAnswer(call -> {
+                    if (!onItsWay) session.answers(owner(account)).remove(name);
+                    return admittedPost(admitted -> {
+                                SlackMessageService.Outgoing post = admitted.getArgument(1);
+                                posts.add(post);
+                                removed(account, name);
+                                return new SlackMessageService.Posted(
+                                        post.channelId(), SlackTs.ofInstant(Instant.now()));
+                            })
+                            .answer(call);
+                })
+                .when(slack)
+                .postAdmitted(eq(workspace), any(), any());
+        deliver();
+
+        if (!onItsWay) {
+            assertThat(posts).isEmpty();
+            verifyNothingDeleted();
+            return;
+        }
+        deliver();
+        assertThat(posts).hasSize(1);
+        verify(slack)
+                .deleteOwnMessage(
+                        eq(workspace), eq(TEAM), eq(DM), eq(answerTs()), eq(ConnectionPurpose.PERSON_ERASURE), any());
+    }
+
+    @Test
+    void shouldSendAnAnswerOnceAfterTheSessionCouldNotBeAsked() throws Exception {
+        String ts = ask(QUESTION);
+        answer(ts);
+        session.silent = true;
+        deliver();
+        assertThat(posts).isEmpty();
+        assertThat(session.receipts).isEmpty();
+
+        session.silent = false;
+        ActionTestSupport.drain(ActionTestSupport.restarted(context), jdbc);
+        deliver();
+        assertThat(posts).hasSize(1);
+        assertThat(session.receipts).containsExactly("confirmed");
+    }
+
     /** The server that held the answer stopped before it wrote. */
     @Test
     void shouldNotSendARemovedAnswerAfterARestart() throws Exception {
@@ -627,6 +730,7 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .put("conversation", "main")
                 .put("message", message)
                 .put("tool", true);
+        session.answers(owner(person)).remove(message);
         var door = context.getBeansOfType(SessionCallbacks.class).values().stream()
                 .filter(callbacks -> callbacks.kind().equals("mentor"))
                 .findFirst()
@@ -677,8 +781,10 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private String replyState(String ts) {
         var reply = new SessionReplies.Reply(
                 "reply:" + number(ts), "answer-" + ts.replace('.', '-'), TEAM, DM, ts, null, ANSWER);
-        var state = transactions.execute(status -> mentor.reply(workspace, account, reply));
-        return Objects.requireNonNull(state).path("state").asString();
+        var answer = transactions.execute(status -> mentor.reply(workspace, account, reply));
+        String state = Objects.requireNonNull(answer).path("state").asString();
+        if (state.equals("pending")) session.answers(owner(account)).put(reply.message(), reply.text());
+        return state;
     }
 
     /** The connection to Slack breaks during the send. {@code shown} is what the direct message holds later. */
@@ -842,10 +948,16 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private final class Session {
         private final Map<String, JsonNode> inputs = new LinkedHashMap<>();
         private final Map<String, Map<String, String>> held = new LinkedHashMap<>();
+        private final Map<String, Map<String, String>> answers = new LinkedHashMap<>();
         private final List<String> receipts = new ArrayList<>();
         private final List<String> erased = new ArrayList<>();
         private final List<String> unreadFiles = new ArrayList<>();
         private int said;
+        private boolean silent;
+
+        Map<String, String> answers(String owner) {
+            return answers.computeIfAbsent(owner, ignored -> new LinkedHashMap<>());
+        }
 
         Map<String, String> messages(String owner) {
             return held.getOrDefault(owner, Map.of());
@@ -902,12 +1014,15 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         private JsonNode page(String owner, String id) {
+            if (silent) throw new ResourceAccessException("The runtime does not answer");
             var reply = mapper.createObjectNode().put("ok", true);
             var found = reply.putObject("value")
                     .putObject("page")
                     .putObject("value")
                     .putArray("messages");
             if (messages(owner).containsKey(id)) found.addObject().put("nativeId", id);
+            String answer = answers(owner).get(id);
+            if (answer != null) found.addObject().put("nativeId", id).put("text", answer);
             return reply;
         }
 

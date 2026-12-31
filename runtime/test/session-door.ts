@@ -615,6 +615,18 @@ console.log("ok a direct message, a closed history and erasure");
 	const [matches, page] = looked.at(-1) ?? [];
 	assert.deepEqual(matches?.match(/"nativeId":"[^"]+"/gu), ['"nativeId":"ts-7"']);
 	assert.match(page ?? "", /Again in the tool/u);
+	// An answer there rests on nothing that a tool or the app showed, so it outlives the end of such a source.
+	const stands = async () => (await world.answers("6")).includes("You said: What is left?");
+	assert.ok(await stands());
+	await accepted(
+		world.post(noor, "event", "source", {
+			to: noor,
+			at,
+			cause: cause("source", "6"),
+			body: { kind: "uncopy", from: at, to: new Date().toISOString() },
+		}),
+	);
+	assert.ok(await stands());
 	world.script = script;
 }
 console.log("ok a direct message knows only what was said there");

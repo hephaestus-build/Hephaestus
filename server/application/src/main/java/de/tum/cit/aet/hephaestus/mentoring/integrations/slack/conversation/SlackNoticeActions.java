@@ -81,6 +81,11 @@ public class SlackNoticeActions {
         return rest.contains(":") ? rest.replace(':', '/') : account + "/" + rest;
     }
 
+    /** The name of an answer in the session that sent it. {@code key} is the key of its action. */
+    static String sessionName(String key) {
+        return ANSWER + key.substring(key.lastIndexOf('/') + 1);
+    }
+
     /**
      * The session removed an answer: one that waits is not sent, and one that Slack can have is taken out of the direct
      * message. The call that brings the answer can still be on its way, so an unknown one is refused later.

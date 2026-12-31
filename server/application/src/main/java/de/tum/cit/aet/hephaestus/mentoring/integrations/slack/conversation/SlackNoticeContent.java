@@ -4,6 +4,7 @@ import com.slack.api.model.block.LayoutBlock;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionEnded;
+import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
@@ -30,6 +32,12 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class SlackNoticeContent {
+    /** The session stores an answer right after the call that brings it here. */
+    private static final Duration NOT_STORED_YET = Duration.ofSeconds(3);
+
+    private static final int LOOKS_FOR_THE_ANSWER = 10;
+    private static final Duration NO_SESSION = Duration.ofMinutes(1);
+
     private final AgentActions actions;
     private final FeedbackCopyLocations locations;
     private final ObjectMapper mapper;
@@ -65,6 +73,30 @@ class SlackNoticeContent {
                 && connections
                         .findUse(Objects.requireNonNull(attempt.workspaceId()))
                         .tokenRefused();
+    }
+
+    /**
+     * What stops an answer of the Mentor although its write is marked; null when it goes. The session is the one place
+     * that knows whether the answer still stands: it can have removed it with a message that the answer rests on, or
+     * have answered in other words. Its call that withdraws the answer here can arrive later.
+     */
+    @Nullable
+    ActionResult heldBack(ActionAttempt attempt, SlackNotice notice) {
+        if (notice.mentor() == null) return null;
+        var mentor = mentors.getIfAvailable();
+        var stands = mentor == null
+                ? MentorSlack.Stands.UNKNOWN
+                : mentor.stands(Objects.requireNonNull(attempt.workspaceId()), attempt.idempotencyKey(), notice);
+        return switch (stands) {
+            case YES -> null;
+            case NO -> new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+            // The answers behind this one in the direct message must not wait for an answer that never comes.
+            case NOT_STORED ->
+                attempt.epoch() < LOOKS_FOR_THE_ANSWER
+                        ? new ActionResult.NotWritten(NOT_STORED_YET)
+                        : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+            case UNKNOWN -> new ActionResult.NotWritten(NO_SESSION);
+        };
     }
 
     /** What Slack shows, and the plain text of it for a notification. */

@@ -52,6 +52,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -85,11 +86,15 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
     @Mock
     private LinkHosts linkHosts;
 
+    @Mock
+    private MentorSlack mentor;
+
+    private final StaticListableBeanFactory beans = new StaticListableBeanFactory();
     private SlackMessageAdapter adapter;
 
     @BeforeEach
     void setUp() {
-        var beans = new StaticListableBeanFactory(Map.of("slack", client));
+        beans.addBean("slack", client);
         adapter = new SlackMessageContent(
                         new SlackNoticeContent(
                                 actions,
@@ -228,10 +233,61 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
         verifyNoInteractions(client);
     }
 
+    /** The session is asked after the write is marked, so an answer that it removed before is not posted. */
+    @ParameterizedTest
+    @CsvSource({
+        "NO, 1, true",
+        "NOT_STORED, 1, false",
+        "NOT_STORED, 9, false",
+        "NOT_STORED, 10, true",
+        "UNKNOWN, 1, false",
+        "UNKNOWN, 10, false"
+    })
+    void shouldPostNoAnswerThatTheSessionDoesNotHold(MentorSlack.Stands stands, long epoch, boolean ends) {
+        connected();
+        beans.addBean("mentor", mentor);
+        when(connections.findUse(WORKSPACE)).thenReturn(new MessageUse(messageTeam("T1", null), false));
+        when(linkHosts.of(WORKSPACE)).thenReturn(Set.of());
+        var answer = new SlackNotice(
+                CHANNEL, null, "100.1", "Answer", false, null, new SlackNotice.MentorSource("T1", "U1", 17, "key"));
+        var marked = new AtomicBoolean();
+        when(mentor.stands(WORKSPACE, "slack_notice:42:T1:D9:100.1", answer)).thenAnswer(call -> {
+            assertThat(marked).isTrue();
+            return stands;
+        });
+        when(client.postAdmitted(eq(WORKSPACE), any(), any())).thenAnswer(admittedPost(call -> {
+            throw new AssertionError("Slack got the answer");
+        }));
+        var attempt = new ActionAttempt(
+                ACTION,
+                WORKSPACE,
+                SlackMessageAdapter.NOTICE,
+                "slack_notice:42:T1:D9:100.1",
+                deliveryKey(),
+                mapper.valueToTree(answer),
+                1,
+                epoch,
+                false,
+                false,
+                null,
+                proof -> {
+                    marked.set(true);
+                    return proof.getAsBoolean();
+                },
+                new PersonIdentity(7L, "U1", "T1"));
+
+        var result = adapter.execute(attempt);
+
+        if (ends) assertThat(result).isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+        else assertThat(result).isInstanceOf(ActionResult.NotWritten.class);
+    }
+
     /** A link that the model wrote must not take words of the conversation to an outside host. */
     @Test
     void shouldApplyTheLinkRuleToAnAnswerAndNameTheAiSystemOnlyInTheFirstOne() {
         connected();
+        beans.addBean("mentor", mentor);
+        when(mentor.stands(eq(WORKSPACE), any(), any())).thenReturn(MentorSlack.Stands.YES);
         when(connections.findUse(WORKSPACE)).thenReturn(new MessageUse(messageTeam("T1", null), false));
         when(linkHosts.of(WORKSPACE)).thenReturn(Set.of("github.com"));
         when(actions.existsDoneInLane(WORKSPACE, "slack_dm:42:D9", ":mentor:")).thenReturn(false, true);

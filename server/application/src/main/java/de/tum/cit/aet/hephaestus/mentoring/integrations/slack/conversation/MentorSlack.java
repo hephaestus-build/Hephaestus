@@ -26,6 +26,7 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -119,6 +120,32 @@ public class MentorSlack implements SessionReplies {
     }
 
     private boolean holds(long workspace, long account, String ts) {
+        return message(workspace, account, ts) != null;
+    }
+
+    /** What the session says about an answer that waits. */
+    enum Stands {
+        YES,
+        NO,
+        NOT_STORED,
+        /** The session gives no answer now. */
+        UNKNOWN
+    }
+
+    /** @param key the key of the action that brings the answer */
+    Stands stands(long workspace, String key, SlackNotice notice) {
+        long account = Objects.requireNonNull(notice.mentor()).account();
+        try {
+            var answer = message(workspace, account, SlackNoticeActions.sessionName(key));
+            if (answer == null) return Stands.NOT_STORED;
+            // A turn that starts again gives its new answer the same name.
+            return answer.path("text").asString("").equals(notice.text()) ? Stands.YES : Stands.NO;
+        } catch (ResponseStatusException | RestClientException unavailable) {
+            return Stands.UNKNOWN;
+        }
+    }
+
+    private @Nullable JsonNode message(long workspace, long account, String ts) {
         var query = JsonNodeFactory.instance
                 .objectNode()
                 .put("op", "messages")
@@ -126,10 +153,8 @@ public class MentorSlack implements SessionReplies {
                 .put("message", ts)
                 .put("before", 0)
                 .put("after", 0);
-        return !operations
-                .inspect(workspace, account, query)
-                .required("messages")
-                .isEmpty();
+        var found = operations.inspect(workspace, account, query).required("messages");
+        return found.isEmpty() ? null : found.get(0);
     }
 
     /** The person edited or deleted a message in the direct message. {@code text} is null for a deletion. */
