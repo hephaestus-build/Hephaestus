@@ -130,7 +130,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     private StoredChange hold(MergeRequest pull) {
         var work = new StoredWork(
                 3,
-                99,
+                99L,
                 new StoredRepository(7, 8, 42, "acme/service", null),
                 18,
                 null,

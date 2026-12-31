@@ -29,7 +29,7 @@ import org.springframework.graphql.client.HttpGraphQlClient;
 import reactor.core.publisher.Mono;
 
 class GitHubCommentReplySinkTest extends BaseUnitTest {
-    private static final String ADDRESS = GitHubCommentReplySink.address("acme/widgets", 7);
+    private static final String ADDRESS = "acme/widgets#7";
 
     @Mock
     private GitHubCalls gitHub;

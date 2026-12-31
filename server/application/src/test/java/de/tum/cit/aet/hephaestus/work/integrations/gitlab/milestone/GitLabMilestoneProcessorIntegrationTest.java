@@ -23,6 +23,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @DisplayName("GitLab Milestone Processor")
 class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
@@ -41,6 +42,9 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityProviderRepository gitProviderRepository;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private Project testRepository;
     private IdentityProvider gitlabProvider;
@@ -190,7 +194,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                             .atStartOfDay(ZoneOffset.UTC)
                             .toInstant());
 
-            assertThat(milestoneRepository.findAll()).hasSize(1);
+            assertThat(storedIds()).containsExactly(18066L);
         }
 
         @Test
@@ -201,7 +205,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
             milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
 
-            assertThat(milestoneRepository.findAll()).hasSize(1);
+            assertThat(storedIds()).containsExactly(18066L);
         }
 
         @Test
@@ -491,9 +495,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                 }
             }
 
-            assertThat(milestoneRepository.findAll())
-                    .extracting(GitLabMilestone::getTitle)
-                    .containsExactlyInAnyOrder("Project M1", "Group M1", "Parent M1");
+            assertThat(storedIds()).containsExactlyInAnyOrder(501L, 502L, 503L);
             assertThat(titleOf(501L)).isEqualTo("Project M1");
             assertThat(titleOf(502L)).isEqualTo("Group M1");
             assertThat(titleOf(503L)).isEqualTo("Parent M1");
@@ -522,7 +524,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(titleOf(501L)).isEqualTo("Project M1");
             assertThat(titleOf(502L)).isEqualTo("Group M1");
             assertThat(stored(501L).getDescription()).isNull();
-            assertThat(milestoneRepository.findAll()).hasSize(2);
+            assertThat(storedIds()).containsExactlyInAnyOrder(501L, 502L);
         }
 
         /** Earlier versions also stored the milestones of the group's other projects in every project. */
@@ -543,11 +545,9 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     testRepository,
                     Instant.now());
 
-            assertThat(milestoneRepository.findAll())
-                    .singleElement()
-                    .returns(501L, GitLabMilestone::getNativeId)
-                    .returns("Project M1", GitLabMilestone::getTitle)
-                    .returns(null, GitLabMilestone::getDescription);
+            assertThat(storedIds()).containsExactly(501L);
+            assertThat(titleOf(501L)).isEqualTo("Project M1");
+            assertThat(stored(501L).getDescription()).isNull();
         }
 
         private String titleOf(long gitLabId) {
@@ -657,12 +657,12 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             milestoneProcessor.process(
                     ofItem("active", true), testRepository.getProviderId(), testRepository, Instant.now());
 
-            assertThat(milestoneRepository.findAll())
-                    .singleElement()
-                    .returns(stored.getId(), GitLabMilestone::getId)
-                    .returns(stored.getNativeId(), GitLabMilestone::getNativeId)
-                    .returns(4, GitLabMilestone::getIid);
-            assertThat(stored.getNativeId()).isEqualTo(18066L);
+            assertThat(storedIds()).containsExactly(18066L);
+            assertThat(milestoneRepository.findByProviderIdAndNativeId(testRepository.getProviderId(), 18066L))
+                    .hasValueSatisfying(listed -> {
+                        assertThat(listed.getId()).isEqualTo(stored.getId());
+                        assertThat(listed.getIid()).isEqualTo(4);
+                    });
         }
 
         private GitLabMilestoneDTO ofItem(String state, boolean groupMilestone) {
@@ -705,5 +705,13 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setProviderId(Objects.requireNonNull(gitlabProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
+    }
+
+    /** GitLab's ids of the milestones of this server. */
+    private List<Long> storedIds() {
+        return jdbc.queryForList(
+                "SELECT native_id FROM gitlab.milestone WHERE provider_id = ?",
+                Long.class,
+                testRepository.getProviderId());
     }
 }

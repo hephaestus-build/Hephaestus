@@ -981,7 +981,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         scriptCappedListing();
         when(mergeRequestProcessor.processFromSync(any(), any()))
                 .thenReturn(new GitLabItemWrite.Stored<>(new MergeRequest()));
-        when(discussionSyncService.hasUnfinishedReadSince(eq(SCOPE_ID), eq(repository), any()))
+        when(discussionSyncService.hasUnfinishedReadSince(eq(repository), any()))
                 .thenReturn(true);
 
         RecentSyncResult capped = service.syncMergeRequests(SCOPE_ID, repository, null, null, read);

@@ -16,11 +16,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
-import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-/** {@link ScmCommentReplySink} for GitLab: a note in the request comment's discussion on the merge request. */
+/**
+ * {@link ScmCommentReplySink} for GitLab: a note in the request comment's discussion on the merge request. The
+ * reply address is the global id of the merge request, a space, and the global id of the discussion.
+ */
 @Component
 @OutboundEgressGateway
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
@@ -36,13 +38,6 @@ public class GitLabCommentReplySink implements ScmCommentReplySink {
     public GitLabCommentReplySink(GitLabCalls gitlab, OutboundEgressGuard egressGuard) {
         this.gitlab = gitlab;
         this.egressGuard = egressGuard;
-    }
-
-    /** The reply address of a note in a merge request's discussion, or null without both. */
-    public static @Nullable String address(@Nullable Long mergeRequestId, @Nullable String discussionId) {
-        if (mergeRequestId == null || discussionId == null || discussionId.isBlank()) return null;
-        String address = "gid://gitlab/MergeRequest/" + mergeRequestId + " gid://gitlab/Discussion/" + discussionId;
-        return ADDRESS.matcher(address).matches() ? address : null;
     }
 
     @Override

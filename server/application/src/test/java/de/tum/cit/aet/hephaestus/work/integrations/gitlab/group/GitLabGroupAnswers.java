@@ -87,10 +87,10 @@ final class GitLabGroupAnswers {
 
     /** The group's own members. */
     void members(String path, String... listed) {
-        members(path, "DIRECT", listed);
+        membersBy("DIRECT", path, listed);
     }
 
-    void members(String path, String relation, String... listed) {
+    void membersBy(String relation, String path, String... listed) {
         members.put(path + " " + relation, List.of(listed));
     }
 
