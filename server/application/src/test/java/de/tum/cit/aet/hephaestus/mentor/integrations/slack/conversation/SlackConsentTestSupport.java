@@ -5,12 +5,8 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
-import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.Map;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -26,10 +22,7 @@ public final class SlackConsentTestSupport {
         return new SlackMessageContent(
                         mock(SlackNoticeContent.class),
                         beans.getBeanProvider(SlackMessageService.class),
-                        mock(ConversationSlackReplies.class),
-                        mock(ConversationSlackMessages.class),
-                        mock(ConversationTurnCompletion.class),
-                        mock(LinkHosts.class),
+                        mock(SlackReplyRemovals.class),
                         mapper,
                         workspaces,
                         EgressGuards.open(),

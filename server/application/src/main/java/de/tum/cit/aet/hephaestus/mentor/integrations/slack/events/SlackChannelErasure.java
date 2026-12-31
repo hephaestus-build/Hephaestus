@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackEventResources;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackDependencies;
@@ -56,7 +55,6 @@ public class SlackChannelErasure {
     private final List<ItemErasure> modules;
     private final SlackMessageRepository messages;
 
-    private final ConversationEntryService conversationEntries;
     private final ConversationContextFence contextFence;
     private final ToolDisconnects mentors;
     private final ApplicationEventPublisher events;
@@ -70,7 +68,6 @@ public class SlackChannelErasure {
             SlackChannelConsentEventRepository consentEvents,
             List<ItemErasure> modules,
             SlackMessageRepository messages,
-            ConversationEntryService conversationEntries,
             ConversationContextFence contextFence,
             ToolDisconnects mentors,
             ApplicationEventPublisher events,
@@ -86,7 +83,6 @@ public class SlackChannelErasure {
         this.consentEvents = consentEvents;
         this.modules = modules;
         this.messages = messages;
-        this.conversationEntries = conversationEntries;
     }
 
     @Transactional
@@ -96,16 +92,10 @@ public class SlackChannelErasure {
         // Slack's deletion time can precede an activation that Hephaestus recorded before the event arrived.
         Instant collectedSince = collectedSince(workspaceId, channelId, erasedAt, null);
         eraseChannelRows(workspaceId, channelId);
-        // Slack may deliver a deletion after its event time, while the channel content is still available.
-        Instant copiesErasedThrough = conversationEntries
-                .redactCopyingToolResults(workspaceId, null, collectedSince)
-                .filter(createdAt -> createdAt.isAfter(erasedAt))
-                .orElse(erasedAt);
-        if (collectedSince != null) {
-            Instant looksErasedThrough = mentors.forgetLooks(workspaceId, collectedSince);
-            if (looksErasedThrough.isAfter(copiesErasedThrough)) copiesErasedThrough = looksErasedThrough;
-        }
-        Instant copiesThrough = copiesErasedThrough;
+        // A session can look at the channel until its erasure commits, which can be long after Slack's event time.
+        Instant looksErasedThrough =
+                collectedSince == null ? erasedAt : mentors.forgetLooks(workspaceId, collectedSince);
+        Instant copiesErasedThrough = looksErasedThrough.isAfter(erasedAt) ? looksErasedThrough : erasedAt;
         journal.record(
                 PrivacyJournalKind.SLACK_CHANNEL_ERASED,
                 Map.of(
@@ -120,7 +110,7 @@ public class SlackChannelErasure {
                 .addKeyValue("workspace.id", workspaceId)
                 .addKeyValue("slack.channel.id", channelId)
                 .addKeyValue("slack.channel.erased_at", erasedAt)
-                .addKeyValue("slack.channel.copies_erased_through", copiesThrough)
+                .addKeyValue("slack.channel.copies_erased_through", copiesErasedThrough)
                 .addKeyValue("slack.channel.collected", collectedSince != null)
                 .log("A Slack channel was erased"));
     }
@@ -148,7 +138,6 @@ public class SlackChannelErasure {
         Instant collectedSince = Boolean.FALSE.equals(collected)
                 ? null
                 : collectedSince(workspaceId, channelId, erasedAt, collected == null ? erasedAt : copiesErasedThrough);
-        conversationEntries.redactCopyingToolResults(workspaceId, copiesErasedThrough, collectedSince);
         if (collectedSince != null) mentors.forgetLooks(workspaceId, collectedSince, copiesErasedThrough);
     }
 

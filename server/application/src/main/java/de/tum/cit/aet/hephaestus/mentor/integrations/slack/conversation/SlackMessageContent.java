@@ -12,24 +12,15 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.CheckResult;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
-import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackKind;
-import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackPayload;
-import de.tum.cit.aet.hephaestus.actions.action.RestoreFollowUp;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter.Finished;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter.Plan;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter.Post;
-import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter.ReadReply;
 import de.tum.cit.aet.hephaestus.actions.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.actions.action.Wanted;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages.SlackTurn;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentBlocks;
@@ -38,7 +29,6 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessag
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
-import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
@@ -46,11 +36,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -58,17 +45,14 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** The conversations and channel activations behind Slack messages. */
+/** The notices, removals and channel activations behind Slack messages. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class SlackMessageContent implements SlackMessageAdapter.Owner {
     private final SlackNoticeContent notices;
     private final ObjectProvider<SlackMessageService> slack;
-    private final ConversationSlackReplies replies;
-    private final ConversationSlackMessages messages;
-    private final ConversationTurnCompletion completion;
-    private final LinkHosts linkHosts;
+    private final SlackReplyRemovals replies;
     private final ObjectMapper mapper;
     private final Workspaces workspaces;
     private final OutboundEgressGuard egressGuard;
@@ -92,9 +76,6 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         }
     }
 
-    /** The DM that holds a found reply. */
-    record FoundReply(UUID questionId, String teamId, String channelId) implements RestoreFollowUp.Data {}
-
     SlackMessageAdapter adapter(ActionKind kind) {
         return new SlackMessageAdapter(kind, this);
     }
@@ -115,21 +96,6 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         // Nothing takes a person's erasure back.
         if (payload.erased() != null) return true;
         if (payload.removal() != null) return removals.isCurrent(workspaceId, payload.removal());
-        // A started reply only reads back behind the fence.
-        if (writeStarted) return true;
-        var turnId = payload.turnId();
-        if (turnId != null) {
-            var route = payload.reply();
-            return route != null
-                    && messages.admitReply(
-                            workspaceId,
-                            payload.entryId(),
-                            turnId,
-                            route.team(),
-                            route.channel(),
-                            this::requireWriteAllowed);
-        }
-        requireWriteAllowed();
         return true;
     }
 
@@ -144,99 +110,18 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
 
     @Override
     public Plan prepare(ActionAttempt attempt) {
-        if (attempt.kind().equals(SlackMessageAdapter.POST)) return answer(attempt);
+        if (attempt.kind().equals(SlackMessageAdapter.POST)) return removal(attempt);
         if (attempt.kind().equals(SlackMessageAdapter.NOTICE)) return notice(attempt);
         if (attempt.kind().equals(SlackMessageAdapter.CONSENT)) return announcement(attempt);
         throw new IllegalArgumentException(attempt.kind().name());
     }
 
-    private Plan answer(ActionAttempt attempt) {
+    private Plan removal(ActionAttempt attempt) {
         var payload = replies.payload(attempt.payload());
         if (payload.erased() != null) return new Finished(removals.erase(attempt, payload.erased()));
         if (payload.removal() != null) return new Finished(removals.execute(attempt, payload.removal()));
-        if (slack.getIfAvailable() == null) return new Finished(unavailable(attempt, ActionStopReason.NOT_CONFIGURED));
-        // A post without a turn is a retired weekly digest note: it is never sent. A write that already started may
-        // have reached Slack, so it ends as uncertain.
-        if (payload.turnId() == null)
-            return new Finished(
-                    attempt.writeStarted()
-                            ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
-                            : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
-        long workspace = Objects.requireNonNull(attempt.workspaceId());
-        var route = payload.reply();
-        if (route == null) return new Finished(unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE));
-        var destination = new Destination(route.channel(), route.threadTs(), route.sourceTs());
-        if (attempt.writeStarted())
-            return new ReadReply(
-                    pages -> read(
-                            attempt,
-                            destination,
-                            message -> SlackConversationPosts.isPostOf(message, attempt.deliveryKey()),
-                            pages),
-                    () -> messages.hasQuestion(workspace, payload.entryId()));
-        var found = messages.slackTurn(workspace, payload.turnId());
-        if (found.isEmpty()) return new Finished(unavailable(attempt, ActionStopReason.WITHDRAWN));
-        var turn = found.get();
-        // The coverage timestamps belong to the post's Slack conversation.
-        if (!route.team().equals(turn.teamId())
-                || !route.channel().equals(turn.channelId())
-                || !Objects.equals(route.threadTs(), turn.threadTs()))
-            return new Finished(unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE));
-        if (turn.questionRedacted()) return new Finished(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
-        if (!turn.turn().getStatus().isTerminal()) return new Finished(new ActionResult.Defer(Duration.ofSeconds(1)));
-        if (turn.turn().getStatus() == ConversationTurn.Status.STOPPED)
-            return new Finished(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
-        var reply = reply(turn);
-        boolean done = turn.turn().getStatus() == ConversationTurn.Status.DONE;
-        // An erasure took the answer back, or the reader can no longer read the only sources it showed. The turn did
-        // not fail, so no failure is posted.
-        if (done && reply.text().isBlank() && (turn.answerRedacted() || reply.withheld()))
-            return new Finished(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
-        boolean answered = done && !reply.text().isBlank();
-        if (answered != (route.kind() == SlackKind.ANSWER))
-            return new Finished(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
-        String text = answered
-                ? reply.text()
-                : SlackConversationPosts.failedReply(turn.turn().getError());
-        // Only the first answer of a DM or thread names the workspace, so only it reads the name.
-        String workspaceName = answered && turn.firstAnswer()
-                ? workspaces.find(workspace).map(WorkspaceFacts::displayName).orElse(null)
-                : null;
-        var footer = answered && turn.answerId() != null
-                ? SlackConversationPosts.answerFooter(
-                        turn.answerId(), turn.turn().isWithFile(), turn.firstAnswer(), turn.inThread(), workspaceName)
-                : List.<LayoutBlock>of();
-        var blocks = Stream.concat(
-                        SlackConversationPosts.markdown(text, linkHosts.of(workspace)).stream(), footer.stream())
-                .toList();
-        String fallback = SlackConversationPosts.notification(text)
-                + (answered && turn.turn().isWithFile() ? " " + SlackConversationPosts.FILE_NOT_READ : "")
-                + (answered && turn.firstAnswer()
-                        ? " " + SlackConversationPosts.escape(SlackConversationPosts.aiLabel(workspaceName))
-                        : "");
-        // In the transaction that admits the send, so that only the attempt that sends records where its reply went: a
-        // person's erasure names the reply by it wherever the conversation moves.
-        BooleanSupplier recorded = () -> {
-            if (!messages.stillShown(workspace, turn)) return false;
-            messages.recordDestination(workspace, payload.entryId(), route.team(), route.channel());
-            return true;
-        };
-        var delivery = new SlackPayload(
-                route.kind(), attempt.deliveryKey(), answered ? List.of(route.sourceTs()) : List.of(), null);
-        var post = new SlackMessageService.Outgoing(
-                destination.channelId(),
-                destination.threadTs(),
-                blocks,
-                fallback,
-                SlackConversationPosts.metadata(delivery));
-        return new Post(
-                pages -> read(
-                        attempt,
-                        destination,
-                        message -> SlackConversationPosts.isPostOf(message, delivery.key()),
-                        pages),
-                false,
-                () -> send(attempt, post, recorded));
+        // An earlier release asked for a post. Nothing has its text any more.
+        return new Finished(unavailable(attempt, ActionStopReason.WITHDRAWN));
     }
 
     private Plan notice(ActionAttempt attempt) {
@@ -301,9 +186,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         Predicate<Message> matches = message -> SlackConversationPosts.isNoticeOf(message, key)
                 || earlierKeys.stream().anyMatch(earlier -> SlackConversationPosts.isNoticeOf(message, earlier));
         return new Post(
-                pages -> read(attempt, destination, matches, pages),
-                !earlierKeys.isEmpty(),
-                () -> send(attempt, post, () -> true));
+                pages -> read(attempt, destination, matches, pages), !earlierKeys.isEmpty(), () -> send(attempt, post));
     }
 
     @Override
@@ -350,27 +233,12 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
 
     @Override
     public CheckResult check(ActionCheck check) {
-        if (check.kind().equals(SlackMessageAdapter.POST)) return checkReply(check);
+        // An answer of an earlier release. Nothing can post it any more, and nothing says whom it answered.
+        if (check.kind().equals(SlackMessageAdapter.POST))
+            return new CheckResult.Unprovable(ActionStopReason.WITHDRAWN.name());
         if (check.kind().equals(SlackMessageAdapter.NOTICE)) return checkNotice(check);
         if (check.kind().equals(SlackMessageAdapter.CONSENT)) return checkAnnouncement(check);
         throw new IllegalArgumentException(check.kind().name());
-    }
-
-    private CheckResult checkReply(ActionCheck check) {
-        // The delivery key belongs to the recorded route, even if the developer has since moved to
-        // another DM.
-        var payload = ActionCheck.decode(() -> replies.payload(check.payload()));
-        var route = payload.reply();
-        if (route == null) return new CheckResult.Unknown();
-        var result = checkHistory(
-                check,
-                route.team(),
-                new Destination(route.channel(), route.threadTs(), route.sourceTs()),
-                SlackTs.toInstant(route.sourceTs()),
-                message -> SlackConversationPosts.isPostOf(message, check.deliveryKey()));
-        return result instanceof CheckResult.Found found
-                ? new CheckResult.WithFollowUp(found, new FoundReply(payload.entryId(), route.team(), route.channel()))
-                : result;
     }
 
     private CheckResult checkNotice(ActionCheck check) {
@@ -411,18 +279,6 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         return micros == null ? new CheckResult.Unknown() : new CheckResult.Found(Long.toString(micros));
     }
 
-    /**
-     * Records where the found reply is, as the admitted send does. The restore lost that record, and the settle clears
-     * the payload that holds the route, so a person's erasure could not name the reply after the developer moves to
-     * another DM.
-     */
-    @Override
-    public void apply(ActionCheck check, RestoreFollowUp.Data data) {
-        var found = (FoundReply) data;
-        messages.recordDestination(
-                Objects.requireNonNull(check.workspaceId()), found.questionId(), found.teamId(), found.channelId());
-    }
-
     /** Reads one destination. A match proves presence even when more history remains. */
     private CheckResult checkHistory(
             ActionCheck check,
@@ -449,13 +305,13 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         }
     }
 
-    private ActionResult send(ActionAttempt attempt, SlackMessageService.Outgoing post, BooleanSupplier proof) {
+    private ActionResult send(ActionAttempt attempt, SlackMessageService.Outgoing post) {
         var client = slack.getIfAvailable();
         long workspace = Objects.requireNonNull(attempt.workspaceId());
         if (client == null) return notConnected(attempt, workspace);
         try {
             var posted =
-                    client.postAdmitted(workspace, post, () -> attempt.fence().beginWrite(proof));
+                    client.postAdmitted(workspace, post, () -> attempt.fence().beginWrite());
             return new Receipt(posted.channelId(), posted.ts(), null).confirmed(mapper);
         } catch (SlackSendException failed) {
             if ("not_admitted".equals(failed.slackError())) return new ActionResult.Abandoned();
@@ -511,29 +367,15 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                 : new ActionResult.Cancelled(reason);
     }
 
-    private SlackConversationPosts.Reply reply(SlackTurn turn) {
-        return SlackConversationPosts.reply(
-                turn.messages(), linkHosts.of(turn.turn().getWorkspaceId()));
-    }
-
     @Override
     public void hold(ActionRef action) {
-        if (action.kind().equals(SlackMessageAdapter.NOTICE)) return;
-        if (action.kind().equals(SlackMessageAdapter.CONSENT)) {
+        if (action.kind().equals(SlackMessageAdapter.CONSENT))
             activation.hold(
                     Objects.requireNonNull(action.workspaceId()),
                     SlackConsentAnnouncement.requestId(action.idempotencyKey()));
-            return;
-        }
-        messages.holdConversations(
-                Objects.requireNonNull(action.workspaceId()),
-                List.of(ConversationSlackReplies.entryOf(action.idempotencyKey())));
     }
 
-    /**
-     * Provider references and feedback receipts commit only when the action's fenced end commits. A removal says nothing
-     * about them.
-     */
+    /** Provider references commit only when the action's fenced end commits. A removal says nothing about them. */
     @Override
     public void ended(ActionEnded ended) {
         if (ended.wanted() == Wanted.GONE) return;
@@ -541,45 +383,14 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
             notices.ended(ended);
             return;
         }
-        if (ended.kind().equals(SlackMessageAdapter.CONSENT)) {
-            Long micros = ended.state() == ActionState.DONE && ended.readbackRef() != null
-                    ? Long.valueOf(ended.readbackRef())
-                    : null;
-            activation.ended(
-                    Objects.requireNonNull(ended.workspaceId()),
-                    SlackConsentAnnouncement.requestId(ended.idempotencyKey()),
-                    ended.state(),
-                    micros);
-            return;
-        }
-        settle(ended);
-        replies.forgetRedacted(
-                Objects.requireNonNull(ended.workspaceId()),
-                List.of(ConversationSlackReplies.entryOf(ended.idempotencyKey())));
-    }
-
-    private void settle(ActionEnded ended) {
-        long workspace = Objects.requireNonNull(ended.workspaceId());
-        UUID entry = ConversationSlackReplies.entryOf(ended.idempotencyKey());
-        Receipt receipt = ended.state() == ActionState.DONE && ended.readbackRef() != null
-                ? Receipt.from(mapper, ended.readbackRef())
+        if (!ended.kind().equals(SlackMessageAdapter.CONSENT)) return;
+        Long micros = ended.state() == ActionState.DONE && ended.readbackRef() != null
+                ? Long.valueOf(ended.readbackRef())
                 : null;
-        messages.turnForQuestion(workspace, entry).ifPresent(turn -> {
-            if (turn.getStatus() != ConversationTurn.Status.DONE) return;
-            if (receipt != null) {
-                var delivered = messages.slackTurn(workspace, turn.getId());
-                // An answer redacted since the post is still in Slack, and the reply can no longer tell what it showed.
-                if (delivered.isEmpty() || delivered.get().answerRedacted()) {
-                    UUID taken = turn.getId();
-                    messages.linkTakenBack(workspace, taken, receipt.ts());
-                    return;
-                }
-                var answer = delivered.get();
-                if (answer.answerId() != null) messages.link(workspace, answer.answerId(), receipt.ts());
-            } else if (ended.state() != ActionState.UNCERTAIN) {
-                if (ended.state() != ActionState.DONE) messages.forgetDestination(workspace, entry);
-                if (ended.reason() == ActionStopReason.SILENCED) completion.recordSilenced(workspace, turn.getId());
-            }
-        });
+        activation.ended(
+                Objects.requireNonNull(ended.workspaceId()),
+                SlackConsentAnnouncement.requestId(ended.idempotencyKey()),
+                ended.state(),
+                micros);
     }
 }

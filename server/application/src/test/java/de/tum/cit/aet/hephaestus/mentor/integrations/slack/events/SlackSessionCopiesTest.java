@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEvent;
@@ -60,9 +59,6 @@ class SlackSessionCopiesTest extends BaseUnitTest {
     private SlackMessageRepository messages;
 
     @Mock
-    private ConversationEntryService entries;
-
-    @Mock
     private ConversationContextFence fence;
 
     @Mock
@@ -91,7 +87,6 @@ class SlackSessionCopiesTest extends BaseUnitTest {
                 consentEvents,
                 List.of(),
                 messages,
-                entries,
                 fence,
                 mentors,
                 event -> {},
@@ -115,7 +110,6 @@ class SlackSessionCopiesTest extends BaseUnitTest {
     @Test
     void shouldRecordTheEndOfTheLooksThatAChannelErasureEnds() {
         history(event(ConsentState.PENDING, ACTIVE.minusSeconds(60)), event(ConsentState.ACTIVE, ACTIVE));
-        when(entries.redactCopyingToolResults(7L, null, ACTIVE)).thenReturn(Optional.empty());
         when(mentors.forgetLooks(7L, ACTIVE)).thenReturn(THROUGH);
 
         channelErasure.erase(7L, "C1", ERASED);
@@ -126,7 +120,6 @@ class SlackSessionCopiesTest extends BaseUnitTest {
     @Test
     void shouldEndNoLookForAChannelThatCollectedNothing() {
         history(event(ConsentState.PENDING, ACTIVE));
-        when(entries.redactCopyingToolResults(7L, null, null)).thenReturn(Optional.empty());
 
         channelErasure.erase(7L, "C1", ERASED);
         channelErasure.replay(7L, "C1", ERASED, ERASED, false);

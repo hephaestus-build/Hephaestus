@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.action.LaneAction;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
@@ -40,7 +39,7 @@ public class SlackNoticeActions {
     private final ActionRevisions revisions;
     private final ObjectMapper mapper;
     private final GitProviderRegistry providers;
-    private final ConversationSlackReplies replies;
+    private final SlackReplyRemovals replies;
     private final ApplicationEventPublisher events;
 
     @Transactional
@@ -97,7 +96,7 @@ public class SlackNoticeActions {
                     workspaceId,
                     subject,
                     answer.id(),
-                    new ConversationSlackReplies.Removal(
+                    new SlackReplyRemovals.Removal(
                             team, channel, notice == null ? null : notice.threadTs(), ts, postedAt(answer), deletedAt));
         }
         return subject;
@@ -128,7 +127,7 @@ public class SlackNoticeActions {
 
     /** Empty when the removal is not for an answer of a Mentor, or the outbox no longer has the answer. */
     @Transactional
-    public Optional<DeletedAnswer> deletedAnswer(long workspaceId, UUID id, ConversationSlackReplies.Removal removal) {
+    public Optional<DeletedAnswer> deletedAnswer(long workspaceId, UUID id, SlackReplyRemovals.Removal removal) {
         return actions.newestWithKeyPrefix(
                         workspaceId, mentorPrefix(workspaceId, removal.team(), removal.channel(), removal.after()))
                 .filter(answer -> answer.id().equals(id))

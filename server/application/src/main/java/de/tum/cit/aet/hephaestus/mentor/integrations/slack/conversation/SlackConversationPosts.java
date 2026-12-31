@@ -1,26 +1,18 @@
 package de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation;
 
 import com.slack.api.model.Message;
-import com.slack.api.model.block.ContextActionsBlock;
 import com.slack.api.model.block.ContextBlock;
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.block.MarkdownBlock;
-import com.slack.api.model.block.composition.FeedbackButtonObject;
 import com.slack.api.model.block.composition.PlainTextObject;
-import com.slack.api.model.block.element.FeedbackButtonsElement;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackPayload;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.markdown.ModelLinks;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -28,14 +20,6 @@ import org.jspecify.annotations.Nullable;
 public final class SlackConversationPosts {
 
     private static final Pattern DELIVERY_KEY = Pattern.compile("(slack|task|channel|notify|card):v1:[0-9a-f]{40}");
-
-    /** The {@code action_id} of the feedback buttons under an answer in a Slack thread. */
-    public static final String FEEDBACK_ACTION = "heph_feedback";
-
-    static final String FAILED_REPLY = "Hephaestus could not finish this reply. Try again.";
-
-    /** Closes an answer to a message that also had a file. */
-    static final String FILE_NOT_READ = "Hephaestus does not read files. This answers only the text of your message.";
 
     /** The most Markdown characters that Slack renders in one message. */
     private static final int MAX_MARKDOWN_CHARS = 12_000;
@@ -47,8 +31,6 @@ public final class SlackConversationPosts {
 
     /** Notifications show the start of the message text. */
     private static final int NOTIFICATION_CHARS = 280;
-
-    private static final char FEEDBACK_SEPARATOR = ':';
 
     private SlackConversationPosts() {}
 
@@ -147,45 +129,6 @@ public final class SlackConversationPosts {
         }
     }
 
-    /** A Slack reply and whether it leaves out a source that the reader can no longer read. */
-    record Reply(String text, boolean withheld) {}
-
-    /** Each of Hephaestus's messages as the app shows it: its text, then what it showed, quoted. */
-    static Reply reply(List<ConversationEntryDTO> messages, Set<String> linkHosts) {
-        StringBuilder raw = new StringBuilder();
-        boolean withheld = false;
-        for (ConversationEntryDTO message : messages) {
-            paragraph(raw, message.text());
-            for (ConversationLinkDTO link : message.links()) {
-                String text = link.text();
-                if (!link.available() || text == null) {
-                    // The reader can no longer read it, so the reply quotes nothing of it.
-                    withheld = true;
-                    continue;
-                }
-                paragraph(raw, quote(text));
-            }
-        }
-        // The link rule reads the reply as Slack does: as one text, since parts can join into one block.
-        return new Reply(ModelLinks.neutralize(raw.toString(), linkHosts), withheld);
-    }
-
-    private static void paragraph(StringBuilder text, String part) {
-        if (part.isBlank()) {
-            return;
-        }
-        if (!text.isEmpty()) {
-            text.append("\n\n");
-        }
-        text.append(part);
-    }
-
-    private static final String QUOTE_MARKER = "> ";
-
-    private static String quote(String text) {
-        return QUOTE_MARKER + text.strip().replace("\n", "\n" + QUOTE_MARKER);
-    }
-
     /** The plain text that notifications and screen readers show: the start of the message on one line. */
     public static String notification(String text) {
         String line = text.replaceAll("[*_`#>~]", "").replaceAll("\\s+", " ").strip();
@@ -222,65 +165,9 @@ public final class SlackConversationPosts {
         return List.of(contextLine(aiLabel(workspaceName)));
     }
 
-    /**
-     * What closes an answer: that Hephaestus did not read the file of the message, the AI label on the first answer of a
-     * DM or thread, then in a thread the feedback buttons.
-     */
-    static List<LayoutBlock> answerFooter(
-            UUID answerId, boolean withFile, boolean firstAnswer, boolean inThread, @Nullable String workspaceName) {
-        var footer = new ArrayList<LayoutBlock>();
-        if (withFile) footer.add(contextLine(FILE_NOT_READ));
-        if (firstAnswer) footer.addAll(aiLabelBlocks(workspaceName));
-        if (inThread) footer.addAll(feedbackButtons(answerId));
-        return List.copyOf(footer);
-    }
-
     private static LayoutBlock contextLine(String text) {
         return ContextBlock.builder()
                 .elements(List.of(PlainTextObject.builder().text(text).build()))
                 .build();
-    }
-
-    /** Helpful and Not helpful buttons that vote on Hephaestus's answer. */
-    static List<LayoutBlock> feedbackButtons(UUID answerId) {
-        FeedbackButtonsElement buttons = FeedbackButtonsElement.builder()
-                .actionId(FEEDBACK_ACTION)
-                .positiveButton(
-                        button("Helpful", ConversationEntry.Vote.HELPFUL, answerId, "Mark this answer as helpful"))
-                .negativeButton(button(
-                        "Not helpful", ConversationEntry.Vote.NOT_HELPFUL, answerId, "Mark this answer as not helpful"))
-                .build();
-        return List.of(ContextActionsBlock.builder().elements(List.of(buttons)).build());
-    }
-
-    private static FeedbackButtonObject button(String label, ConversationEntry.Vote vote, UUID answerId, String a11y) {
-        return FeedbackButtonObject.builder()
-                .text(PlainTextObject.builder().text(label).build())
-                .value(vote.name() + FEEDBACK_SEPARATOR + answerId)
-                .accessibilityLabel(a11y)
-                .build();
-    }
-
-    /** A vote that a feedback button carries. */
-    public record Feedback(UUID entryId, ConversationEntry.Vote vote) {}
-
-    /** Reads the value of a clicked feedback button. */
-    public static Optional<Feedback> feedback(String value) {
-        int separator = value.indexOf(FEEDBACK_SEPARATOR);
-        if (separator < 0) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(new Feedback(
-                    UUID.fromString(value.substring(separator + 1)),
-                    ConversationEntry.Vote.valueOf(value.substring(0, separator))));
-        } catch (IllegalArgumentException malformed) {
-            return Optional.empty();
-        }
-    }
-
-    /** The reply to a turn that failed: its reason when it has one. */
-    static String failedReply(@Nullable String error) {
-        return error == null || error.isBlank() ? FAILED_REPLY : error;
     }
 }

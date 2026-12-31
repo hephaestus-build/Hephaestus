@@ -16,18 +16,13 @@ import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelJoinActions;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -48,15 +43,6 @@ class SlackDataEraserTest extends BaseUnitTest {
     private SlackMonitoredChannelRepository slackMonitoredChannelRepository;
 
     @Mock
-    private SlackChannelConsentEventRepository consentEvents;
-
-    @Mock
-    private ConversationEntryService conversationEntries;
-
-    @Mock
-    private ConversationService conversations;
-
-    @Mock
     private ConversationContextFence contextFence;
 
     @Mock
@@ -73,9 +59,6 @@ class SlackDataEraserTest extends BaseUnitTest {
 
     @Test
     void eraseWorkspace_dropsAllIngestedContentAndConsent() {
-        Instant firstRead = Instant.parse("2026-01-01T00:00:00Z");
-        when(consentEvents.findFirstActiveTime(42L)).thenReturn(Optional.of(firstRead));
-
         eraser.eraseWorkspace(42L);
 
         verify(events).deleteForDisconnect(42L, IntegrationKind.SLACK);
@@ -90,29 +73,23 @@ class SlackDataEraserTest extends BaseUnitTest {
         verify(slackThreadRepository).deleteByWorkspaceId(42L);
         // Consent registrations (per-channel) are cleared. Each person's own choice stays.
         verify(slackMonitoredChannelRepository).deleteByWorkspaceId(42L);
-        // Every Hephaestus entry written in Slack, and the Slack DM identities of Hephaestus conversations.
-        verify(conversationEntries).redactSlackEntries(42L);
-        verify(conversationEntries).redactCopyingToolResults(42L, null, firstRead);
-        verify(conversations).clearSlackIdentities(42L);
         // The mentor's intake rows of the workspace, of every account.
         verify(personalContext).deleteByWorkspaceId(42L);
     }
 
     /**
      * A channel erasure locks its channel row and then the context fence. The workspace erasure locks all channel rows
-     * before the fence too, and the fence before the inbox events and the first conversation row, so the two take these
-     * locks in one order. The actions come last, because an attempt holds the row that it serves and then waits for its
+     * before the fence too, and the fence before the inbox events, so the two take these locks in one order. The actions come last, because an attempt holds the row that it serves and then waits for its
      * action.
      */
     @Test
-    void eraseWorkspace_locksTheChannelsThenTheContextFenceThenTheConversationsAndTheActionsLast() {
+    void eraseWorkspace_locksTheChannelsThenTheContextFenceAndTheActionsLast() {
         eraser.eraseWorkspace(42L);
 
-        var order = inOrder(slackMonitoredChannelRepository, contextFence, events, conversationEntries, actions);
+        var order = inOrder(slackMonitoredChannelRepository, contextFence, events, actions);
         order.verify(slackMonitoredChannelRepository).lockByWorkspaceId(42L);
         order.verify(contextFence).exclude(List.of(42L));
         order.verify(events).deleteForDisconnect(42L, IntegrationKind.SLACK);
-        order.verify(conversationEntries).redactSlackEntries(42L);
         order.verify(actions).eraseKinds(eq(42L), anyList());
     }
 
@@ -122,8 +99,7 @@ class SlackDataEraserTest extends BaseUnitTest {
         eraser.hold(REF);
 
         verify(slackMonitoredChannelRepository).lockByWorkspaceId(42L);
-        verifyNoInteractions(
-                actions, contextFence, events, conversationEntries, slackMessageRepository, slackThreadRepository);
+        verifyNoInteractions(actions, contextFence, events, slackMessageRepository, slackThreadRepository);
     }
 
     @Test
@@ -143,6 +119,6 @@ class SlackDataEraserTest extends BaseUnitTest {
     void shouldEraseNothingWithoutTheContextFence() {
         assertThatThrownBy(() -> eraser.erase(REF)).isInstanceOf(IllegalStateException.class);
 
-        verifyNoInteractions(actions, events, conversationEntries, slackMessageRepository, slackThreadRepository);
+        verifyNoInteractions(actions, events, slackMessageRepository, slackThreadRepository);
     }
 }

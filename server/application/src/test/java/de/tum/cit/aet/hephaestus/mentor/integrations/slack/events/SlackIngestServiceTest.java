@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.Mess
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackDependencies;
@@ -117,7 +116,6 @@ class SlackIngestServiceTest extends BaseUnitTest {
                         mock(SlackChannelConsentEventRepository.class),
                         List.of(erasure),
                         messageRepository,
-                        mock(ConversationEntryService.class),
                         mock(ConversationContextFence.class),
                         mock(ToolDisconnects.class),
                         events::add,

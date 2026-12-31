@@ -94,8 +94,8 @@ class SlackConversationWrites {
 
     /**
      * Ends the deliveries of a deleted message that still wait, such as for a working token, so none of them stores or
-     * answers it later. The caller looks for the stored message only after this: a delivery that is handled at the same
-     * moment either commits first or not at all.
+     * answers it later. A delivery that is handled at the same moment
+     * either commits first or not at all.
      */
     void endWaiting(long workspaceId, String channelId, String ts, EventSteps attempt) {
         transactions.executeWithoutResult(status -> {
@@ -103,13 +103,6 @@ class SlackConversationWrites {
             workspaces.holdForErasure(List.of(workspaceId));
             if (attempt.claim("slack.message.end-waiting"))
                 events.endAbout(workspaceId, IntegrationKind.SLACK, null, SlackEventResources.source(channelId, ts));
-        });
-    }
-
-    /** Runs {@code work}, which changes stored data only, unless the team's data is gone. */
-    void changeStored(long workspaceId, String teamId, Runnable work) {
-        transactions.executeWithoutResult(status -> {
-            if (locks.shareStored(workspaceId, IntegrationKind.SLACK, teamId)) work.run();
         });
     }
 }

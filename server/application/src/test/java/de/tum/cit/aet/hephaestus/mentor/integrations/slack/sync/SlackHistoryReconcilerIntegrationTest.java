@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelConsentService.SlackChannelActivatedEvent;
@@ -244,7 +243,6 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                         mock(SlackChannelConsentEventRepository.class),
                         modules,
                         messages,
-                        mock(ConversationEntryService.class),
                         contextFence,
                         mock(ToolDisconnects.class),
                         event -> {},

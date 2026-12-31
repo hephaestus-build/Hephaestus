@@ -11,9 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationPosts;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.EphemeralMessage;
@@ -79,7 +77,6 @@ public class SlackInteractivityHandler implements EventAdmission {
     private final PersonDataCopyFence copyFence;
     private final ApplicationEventPublisher events;
     private final SlackInteractiveReplyAdapter messageService;
-    private final SlackConversationService conversationService;
 
     @Autowired
     public SlackInteractivityHandler(
@@ -90,8 +87,7 @@ public class SlackInteractivityHandler implements EventAdmission {
             PrivacyJournal journal,
             PersonDataCopyFence copyFence,
             ApplicationEventPublisher events,
-            SlackInteractiveReplyAdapter messageService,
-            SlackConversationService conversationService) {
+            SlackInteractiveReplyAdapter messageService) {
         this(
                 mapper,
                 identityResolver,
@@ -101,7 +97,6 @@ public class SlackInteractivityHandler implements EventAdmission {
                 copyFence,
                 events,
                 messageService,
-                conversationService,
                 Executors.newVirtualThreadPerTaskExecutor());
     }
 
@@ -114,7 +109,6 @@ public class SlackInteractivityHandler implements EventAdmission {
             PersonDataCopyFence copyFence,
             ApplicationEventPublisher events,
             SlackInteractiveReplyAdapter messageService,
-            SlackConversationService conversationService,
             ExecutorService followUpExecutor) {
         this.mapper = mapper;
         this.identityResolver = identityResolver;
@@ -124,7 +118,6 @@ public class SlackInteractivityHandler implements EventAdmission {
         this.copyFence = copyFence;
         this.events = events;
         this.messageService = messageService;
-        this.conversationService = conversationService;
         this.followUpExecutor = followUpExecutor;
     }
 
@@ -170,9 +163,6 @@ public class SlackInteractivityHandler implements EventAdmission {
                     handleChannelMessageOptIn(workspaceId, teamId, slackUserId, decidedAt);
                 case SlackConsentBlocks.ACTION_PARTICIPANT_OPT_OUT ->
                     handleChannelMessageOptOut(workspaceId, teamId, slackUserId, channelId, decidedAt, null);
-                case SlackConversationPosts.FEEDBACK_ACTION ->
-                    conversationService.handleFeedback(
-                            teamId, channelId, slackUserId, action.path("value").asString(""));
                 case RETIRED_WEEKLY_DIGEST_TURN_OFF -> answerWeeklyDigestEnded(workspaceId, slackUserId, channelId);
                 default -> log.debug("slack.interactivity: unhandled action");
             }
