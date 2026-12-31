@@ -158,6 +158,10 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 		expectedVersionId: "9999999999",
 		instructions: "None",
 	},
+	// The description of the list does not say that the server needs one case.
+	"POST /workspaces/{workspaceSlug}/calibration/tests": {
+		cases: "00000000-0000-4000-8000-000000000000",
+	},
 	"PUT /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response": {
 		usefulness: "HELPFUL",
 	},

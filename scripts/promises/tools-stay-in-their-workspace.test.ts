@@ -36,6 +36,7 @@ const NAMES: Readonly<Record<string, string>> = {
 	practiceVersionId: "practiceVersion",
 	repositoryItemId: "repositoryItem",
 	reviewId: "review",
+	run: "workRun",
 	slug: "practice",
 	trialId: "trial",
 	versionId: "draftVersion",
@@ -44,6 +45,8 @@ const NAMES: Readonly<Record<string, string>> = {
 	"set_workflow_adoption id": "caseRef",
 	"set_expected_answer practiceVersion": "practiceVersion",
 	"get_review_call reviewId": "workReview",
+	"get_run_evidence id": "runTarget",
+	"get_run_step path": "workDetail",
 	"list_reviews reviewId": "workReview",
 	"preview_practice_reset slug": "adoptedPractice",
 	"publish_practice expectedVersionId": "draftVersion",
@@ -77,8 +80,13 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"get_workflow_test_report cursor",
 	],
 	"A position in the version of the detail that the caller can read.": [
+		"get_review cursor",
 		"get_review_feedback cursor",
 		"get_review_result cursor",
+		"get_run_evidence cursor",
+		"get_run_step cursor",
+		"list_run_events after",
+		"list_run_events cursor",
 	],
 	"The version of what the tool names, or of the settings of the client's own workspace.": [
 		"etag",
@@ -156,9 +164,9 @@ const READ_OF_ETAG: Readonly<Record<string, string>> = {
 const isRemoval = ({ name }: Operation) =>
 	name.startsWith("remove_") || name === "delete_practice_case" || name === "delete_test_case";
 
-/** Only who saved a case or started a trial has it, and an admin outside the team does not read the calls of its review. */
+/** Only who saved a case or started a trial has it, and an admin outside the team does not read the calls or runs of its review. */
 const isForOnePerson = ({ name }: Operation) =>
-	/case|comparison|trial|^try_|_call|expected_answer/u.test(name);
+	/case|comparison|trial|^try_|_call|_run_|expected_answer/u.test(name);
 
 /** An update ends the version that other calls name, and a removal the thing, so they come last. */
 const turnOf = (operation: Operation) =>
