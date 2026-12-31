@@ -67,6 +67,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -820,7 +821,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             historicalCommit.setMessage("Earlier repository work");
             historicalCommit.setAuthoredAt(Instant.now());
             historicalCommit.setCommittedAt(Instant.now());
-            historicalCommit.setRepository(fixture.repository());
+            historicalCommit.setRepository(
+                    TestEntities.gitRepository(fixture.repository().getId()));
             historicalCommit.setAuthor(past);
             historicalCommits.add(commits.saveAndFlush(historicalCommit));
         }
@@ -2114,7 +2116,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         commit.setMessage("Part of the change");
         commit.setAuthoredAt(Instant.now());
         commit.setCommittedAt(Instant.now());
-        commit.setRepository(fixture.repository());
+        commit.setRepository(TestEntities.gitRepository(fixture.repository().getId()));
         commit.setAuthor(author);
         Long commitId = commits.saveAndFlush(commit).getId();
         jdbc.update(
@@ -3225,7 +3227,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         commit.setMessage("Work on the repository");
         commit.setAuthoredAt(Instant.now());
         commit.setCommittedAt(Instant.now());
-        commit.setRepository(fixture.repository());
+        commit.setRepository(TestEntities.gitRepository(fixture.repository().getId()));
         if (author != null) commit.setAuthor(author);
         if (committer != null) commit.setCommitter(committer);
         return commits.saveAndFlush(commit);

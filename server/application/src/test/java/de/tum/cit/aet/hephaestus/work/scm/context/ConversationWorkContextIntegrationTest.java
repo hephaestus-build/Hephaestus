@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
@@ -784,7 +785,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         commit.setHtmlUrl(repository.getHtmlUrl() + "/-/commit/" + commit.getSha());
         commit.setAuthoredAt(at);
         commit.setCommittedAt(at);
-        commit.setRepository(repository);
+        commit.setRepository(TestEntities.gitRepository(repository.getId()));
         commit.setAuthor(author);
         if (of != null) {
             commit.getAssociatedPullRequests().add(of);

@@ -872,7 +872,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             var persistedCommit = TestEntities.commit(1L, "abc123def456789012345678901234567890abcd");
             persistedCommit.setMessage("feat: publish test");
             persistedCommit.setAuthoredAt(Instant.parse("2024-01-15T10:30:00Z"));
-            persistedCommit.setRepository(TestEntities.repository(100L, "owner/repo", "main"));
+            persistedCommit.setRepository(TestEntities.gitRepository(100L));
             when(commitRepository.findByShaAndRepositoryId("abc123def456789012345678901234567890abcd", 100L))
                     .thenReturn(Optional.of(persistedCommit));
 
