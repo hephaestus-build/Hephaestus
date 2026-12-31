@@ -19,10 +19,10 @@ import { additionalEvidence, CitationEvidence } from "@/integrations/citations/C
 import type { Artwork, OwnItem } from "@/integrations/define-integration";
 import { type Arrival, AskAboutPart } from "@/integrations/items/ArrivalTarget";
 import { partLabel } from "@/integrations/items/item-part";
-import { refKey, refText } from "@/integrations/items/ladder";
+import { refText } from "@/integrations/items/ladder";
 import { LevelLoading } from "@/integrations/levels/LevelStates";
 import { typeOfReference, useArtwork } from "@/integrations/registry";
-import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
+import { isAvailableReference, isVisibleReference, refKey } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";

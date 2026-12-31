@@ -1,6 +1,6 @@
 import { createRouter } from "@tanstack/react-router";
 
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 import { commandList } from "@/lib/commands/command-list";
 import { isRecord } from "@/lib/is-record";
 import { isolated } from "@/lib/isolate-text";

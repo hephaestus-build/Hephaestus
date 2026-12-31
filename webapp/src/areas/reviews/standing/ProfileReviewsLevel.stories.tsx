@@ -1,6 +1,6 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 import { WorkOptionsContext } from "@/lib/work-options";
 import { kinds } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";

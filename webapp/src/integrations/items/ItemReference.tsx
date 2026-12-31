@@ -17,6 +17,7 @@ import {
 	isAvailableReference,
 	isVisibleReference,
 	type ProviderReference,
+	refKey,
 } from "@/lib/item-reference";
 import { capitalise, hasText } from "@/lib/text";
 import { useTextLevel } from "@/lib/text-level";
@@ -31,7 +32,6 @@ import {
 	loadingText,
 	nativeText,
 	referenceScope,
-	refKey,
 	richDetails,
 	unavailableText,
 	type Description,

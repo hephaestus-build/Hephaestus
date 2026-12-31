@@ -29,7 +29,7 @@ export const Thread = meta.story({
 		names: callNames,
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Snow Owl, Blue Bee, Sky Jay")).toBeVisible();
+		await expect(await canvas.findByText("Snow Owl, Blue Bee, Sky Jay")).toBeVisible();
 	},
 });
 export const Waiting = meta.story({ args: { calls: [{ ...runningCall, startedAt: null }] } });
@@ -51,7 +51,7 @@ export const FailedBranch = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent, args }) => {
-		await expect(canvas.getByText(/workflow\.ts:18:4/u)).toBeVisible();
+		await expect(await canvas.findByText(/workflow\.ts:18:4/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Call details for Queue" }));
 		await expect(args.detail?.onSelect).toHaveBeenCalledWith(undefined);
 	},
@@ -76,6 +76,6 @@ export const Nested = meta.story({
 		await expect(canvas.getByRole("list", { name: "Inspect" })).toContainElement(
 			canvas.getByRole("list", { name: "Check files" }),
 		);
-		await expect(canvas.getByText("What happens after a timeout?")).toBeVisible();
+		await expect(await canvas.findByText("What happens after a timeout?")).toBeVisible();
 	},
 });

@@ -1,5 +1,5 @@
 import { assert, describe, expect, it } from "vitest";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 import { articleRef, unavailable } from "@/integrations/items/token-examples";
 import { isAvailableReference } from "@/lib/item-reference";
 import { exampleReference } from "@/stories/integrations/test-data";

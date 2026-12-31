@@ -1,12 +1,10 @@
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { filePartLabel } from "@/integrations/items/file-part";
 import { columns } from "@/integrations/items/work-columns";
-import { people } from "./people";
 import { tool } from "./tool";
 
 export const adapter = {
 	...tool,
-	people,
 	partLabel: (anchor, { github }) =>
 		filePartLabel(anchor, github?.work.type === "PULL_REQUEST" ? github.changes : undefined),
 	activityMeasures: [

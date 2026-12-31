@@ -24,7 +24,7 @@ import {
 } from "@/components/practice-vocabulary/review-status-defs";
 import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 
 import { DrawerBody, DrawerTitle } from "@/components/ui/drawer";
 

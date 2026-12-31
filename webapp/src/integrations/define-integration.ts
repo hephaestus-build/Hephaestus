@@ -12,7 +12,6 @@ import type { Glyph } from "@/components/patterns/status/status-def";
 import type { CitationViews } from "./citations/views";
 import type { WorkListItem, WorkPerson } from "./items/work-list-item";
 import type { NativeProps } from "./native";
-import type { PeopleAdapter } from "./people/structure";
 
 export type Prefix = "GH" | "GL";
 export type PieceId = `${Prefix}-${number}`;
@@ -138,7 +137,6 @@ export interface LibraryAdapter extends Tool {
 	item?: OwnItemRead;
 	partLabel?: (anchor: string, response: GetWorkItemResponse) => string | null;
 	activityMeasures?: readonly ActivityMeasure[];
-	people?: PeopleAdapter;
 	/** Plain-text copies use these counts without loading the tool’s views. */
 	activityNouns?: ReadonlyMap<string, WorkNoun>;
 	scopeKind?: string;

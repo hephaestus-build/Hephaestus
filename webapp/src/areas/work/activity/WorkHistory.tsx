@@ -15,10 +15,9 @@ import {
 } from "@/components/ui/timeline";
 import { useNow } from "@/hooks/use-now";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { refKey } from "@/integrations/items/ladder";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { formatDate, timeAgo, formatTime } from "@/lib/dates";
-import { isAvailableReference } from "@/lib/item-reference";
+import { isAvailableReference, refKey } from "@/lib/item-reference";
 import { firstNonBlank, hasText } from "@/lib/text";
 
 /** An account ID alone does not give the reader a name for the person who acted. */

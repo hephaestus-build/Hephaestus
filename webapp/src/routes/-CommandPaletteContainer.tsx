@@ -10,7 +10,7 @@ import {
 	listWorkspaceGitLabProjectsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { toolKey } from "@/areas/work/work-address";
-import { useDetailDestination } from "@/components/patterns/details/DetailBoundary";
+import { useDetailDestination } from "@/components/patterns/details/detail-destination";
 import { CommandPalette } from "@/components/patterns/navigation/command-palette/CommandPalette";
 import {
 	type DataPage,
@@ -26,7 +26,7 @@ import { useCommands } from "@/hooks/use-commands";
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 import { byProvider } from "@/integrations/registry";
 import { useCharacterKeyShortcutsOn } from "@/lib/character-key-shortcuts";
 import type { Command } from "@/lib/commands/command-list";

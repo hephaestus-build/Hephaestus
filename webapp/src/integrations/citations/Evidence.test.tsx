@@ -4,7 +4,7 @@ import { afterEach, assert, describe, expect, it, vi } from "vitest";
 
 import type { EvidenceCitation, EvidencePiece } from "@/api/types.gen";
 
-import { CitationEvidence, RunEvidence, TrialEvidence } from "./CitationEvidence";
+import { CitationEvidence } from "./CitationEvidence";
 import { PartOnly, ReviewedItem } from "./evidence-scope";
 import { EvidenceExcerpt } from "./EvidenceFrame";
 import { FindingTarget, FindingTargets } from "./FindingTarget";
@@ -16,6 +16,7 @@ import {
 	type OwnReaderProps,
 } from "./readers";
 import { BoardResultEvidence, ResultEvidence, ReviewedPassages } from "./ResultEvidence";
+import { RunEvidence, TrialEvidence } from "./StoredPassage";
 
 afterEach(cleanup);
 

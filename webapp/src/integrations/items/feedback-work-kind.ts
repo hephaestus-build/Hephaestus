@@ -1,6 +1,6 @@
 import type { ItemRef } from "@/api/types.gen";
-import { refKey, unavailableText } from "@/integrations/items/ladder";
-import { isVisibleReference } from "@/lib/item-reference";
+import { unavailableText } from "@/integrations/items/ladder";
+import { isVisibleReference, refKey } from "@/lib/item-reference";
 import { referenceGroups } from "./phrasing";
 
 import { count } from "@/components/practice-vocabulary/feedback-text";
