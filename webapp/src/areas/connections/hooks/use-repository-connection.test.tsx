@@ -503,6 +503,11 @@ it.each([
 			url,
 		}),
 	});
+	server.use(
+		http.get("*/workspaces/acme/connections/7/repositories", () =>
+			HttpResponse.json({ chosenInGitHub: true, repositories: [] }),
+		),
+	);
 	const { result } = mountScm(7);
 	await waitFor(() => expect(result.current.hasConnection).toBe(true));
 	expect(result.current.installationUrl).toBe(expected);

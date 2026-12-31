@@ -122,7 +122,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
     void declareTheTools() {
         lenient()
                 .when(tools.severalConnections(any()))
-                .thenAnswer(call -> call.<IntegrationKind>getArgument(0).family() == IntegrationFamily.SCM);
+                .thenAnswer(call -> call.<IntegrationKind>getArgument(0).family() == IntegrationFamily.SCM
+                        || IntegrationKind.OUTLINE.equals(call.getArgument(0)));
         lenient()
                 .when(tools.storesDataByConnection(any()))
                 .thenAnswer(call -> !IntegrationKind.SLACK.equals(call.getArgument(0)));
@@ -284,6 +285,11 @@ class ConnectionCatalogTest extends BaseUnitTest {
                         IntegrationCatalogEntryDTO::nextAction,
                         IntegrationCatalogEntryDTO::noActionReason)
                 .containsExactlyInAnyOrder(
+                        tuple(
+                                IntegrationKind.OUTLINE,
+                                8L,
+                                IntegrationNextAction.NONE,
+                                IntegrationNoActionReason.ERASING),
                         tuple(IntegrationKind.OUTLINE, null, IntegrationNextAction.CONNECT, null),
                         tuple(
                                 IntegrationKind.SLACK,

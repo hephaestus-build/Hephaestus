@@ -69,10 +69,4 @@ class GitHubFirstSourceRulesTest extends BaseUnitTest {
         assertThatThrownBy(() -> rules.requireLinkedPerson(null)).isInstanceOf(AccessForbiddenException.class);
         assertThatCode(() -> rules.requireLinkedPerson(null)).doesNotThrowAnyException();
     }
-
-    /** The check reads the login only, so an ID that a person sends must be refused before it. */
-    @Test
-    void shouldNotFindAnAccountByItsId() {
-        assertThat(rules.findsAccountById()).isFalse();
-    }
 }

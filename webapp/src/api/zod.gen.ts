@@ -1130,7 +1130,7 @@ export const zCreateReviewRequest = z.object({
 		.optional(),
 });
 
-export const zCreateWorkspaceWithoutSourceRequest = z.object({
+export const zCreateWorkspaceRequest = z.object({
 	displayName: z.string().min(0).max(120),
 	workspaceSlug: z
 		.string()
@@ -1951,6 +1951,7 @@ export const zConnectionRepository = z.object({
 	acting: z.boolean(),
 	alsoReadBy: z.array(z.int()),
 	can: z.array(zGitHubRepositoryAction),
+	historySince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	name: z.string(),
 	nativeId: z.string(),
 	reason: z.string().optional(),
@@ -2433,14 +2434,6 @@ export const zIntegrationFamily = z.string();
 export const zIntegrationKind = z.string();
 
 /**
- * A provider that a new workspace can start with
- */
-export const zAvailableWorkspaceProvider = z.object({
-	kind: zIntegrationKind,
-	setupUrl: z.string(),
-});
-
-/**
  * A provider event that failed for good: its provider, why, and whether someone replayed it.
  */
 export const zFailedEvent = z.object({
@@ -2465,6 +2458,14 @@ export const zCursorPageDtoFailedEvent = z.object({
 export const zIncompleteTool = z.object({
 	name: z.string().optional(),
 	tool: zIntegrationKind,
+});
+
+/**
+ * A code host that a workspace can connect
+ */
+export const zInstanceTool = z.object({
+	kind: zIntegrationKind,
+	setupUrl: z.string(),
 });
 
 /**
@@ -3086,11 +3087,6 @@ export const zMcpTokenResponse = z.object({
 export const zMembershipRoleSource = z.enum(["PROVIDER", "PERSON"]);
 
 export const zMembershipWorkspaceRole = z.enum(["OWNER", "ADMIN", "MEMBER"]);
-
-export const zAssignRoleRequest = z.object({
-	accountId: z.string().regex(/^[1-9][0-9]*$/),
-	role: zMembershipWorkspaceRole,
-});
 
 export const zMemberRole = z.object({
 	role: zMembershipWorkspaceRole,
@@ -4814,25 +4810,6 @@ export const zConnectionRepositoryDetail = z.object({
 export const zRepositorySelection = z.enum(["ALL", "SELECTED"]);
 
 /**
- * Request to create a new workspace
- */
-export const zCreateWorkspaceRequest = z.object({
-	accessToken: z.string().min(0).max(512),
-	accountId: z.int().optional(),
-	accountLogin: z.string().min(0).max(255),
-	displayName: z.string().min(0).max(120),
-	kind: zIntegrationKind,
-	repositorySelection: zRepositorySelection.optional(),
-	selectedProjectIds: z.array(z.int()).optional(),
-	serverUrl: z.string().optional(),
-	workspaceSlug: z
-		.string()
-		.min(3)
-		.max(51)
-		.regex(/^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$/),
-});
-
-/**
  * Whether a GitLab workspace follows every project of its group or only the projects it monitors
  */
 export const zGitLabRepositorySelection = z.object({
@@ -6221,10 +6198,6 @@ export const zSetFeedbackModeRequest = z.object({
 	workCopyEnabled: z.boolean().nullish(),
 });
 
-export const zSetMemberHiddenRequest = z.object({
-	hidden: z.boolean(),
-});
-
 export const zSetMentoringPlanAudienceRequest = z.object({
 	accountIds: z
 		.array(z.string().regex(/[1-9][0-9]{0,17}/))
@@ -6508,14 +6481,6 @@ export const zFigJamBoard = z.object({
 	nodes: z.array(zFigJamNode),
 	submissions: z.array(zFigJamSubmission),
 	submittedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
-export const zSourceAction = z.object({
-	count: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	kind: z.string(),
 });
 
 export const zSourceActivityCount = z.object({
@@ -8144,16 +8109,6 @@ export const zEvidenceCitation = z.object({
 });
 
 /**
- * A contributor hidden from workspace activity
- */
-export const zHiddenContributor = z.object({
-	email: z.string().optional(),
-	id: z.int(),
-	login: z.string(),
-	reference: zProviderReference,
-});
-
-/**
  * One review of a board, with the feedback that the Mentor wrote from it.
  */
 export const zHostBoardReviewSummary = z.object({
@@ -9524,14 +9479,6 @@ export const zUserInfo = z.object({
 	reference: zProviderReference,
 });
 
-export const zActivityOccurrence = z.object({
-	actedBy: zUserInfo.optional(),
-	actorId: z.int(),
-	kind: zActivityKind,
-	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	url: z.string().optional(),
-});
-
 export const zActivityPersonDetail = z.object({
 	actionSeries: zActivityActionSeries,
 	breakdown: zActivityBreakdown,
@@ -10071,82 +10018,6 @@ export const zWorkItem = z.object({
 });
 
 /**
- * The activity on one pull request or issue in a time range
- */
-export const zActivityWork = z.object({
-	actions: z.array(zActivityAction),
-	hasLinkedWork: z.boolean(),
-	id: z.string(),
-	itemId: z.string().optional(),
-	lastOccurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	occurrences: z.array(zActivityOccurrence),
-	outcome: zActivityOutcome.optional(),
-	people: z.array(zUserInfo),
-	work: zWorkItem.optional(),
-});
-
-/**
- * All activity in a time range, or none of it when the range holds too much to list at once
- */
-export const zActivityWorkList = z.object({
-	content: z.array(zActivityWork),
-	coverage: zActivityCoverage,
-	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	tooLong: z.boolean(),
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoActivityWork = z.object({
-	content: z.array(zActivityWork),
-	nextCursor: z.string().optional(),
-});
-
-export const zSourceActivity = z.object({
-	actions: z.array(zSourceAction),
-	approvalCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	author: zVisibleReference.optional(),
-	hasLinkedWork: z.boolean(),
-	itemId: z.string(),
-	labels: z.array(zLabelInfo).optional(),
-	lastEditor: zVisibleReference.optional(),
-	occurrences: z.array(zSourceOccurrence),
-	omitted: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	outcome: zActivityOutcome.optional(),
-	participants: z.array(zVisibleReference).optional(),
-	pipelineStatus: zCheckState.optional(),
-	reference: zVisibleReference,
-	replyCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	scm: zActivityWork.optional(),
-	stickyCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoSourceActivity = z.object({
-	content: z.array(zSourceActivity),
-	nextCursor: z.string().optional(),
-});
-
-/**
  * Pull requests or issues, most recently updated first, up to a limit
  */
 export const zWorkItemList = z.object({
@@ -10189,6 +10060,14 @@ export const zWorkCountGroup = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	days: z
+		.array(
+			z
+				.int()
+				.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+				.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		)
 		.optional(),
 	latest: z.array(zWorkLatest),
 	oldest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -10271,6 +10150,67 @@ export const zWorkNoun = z.object({
 	one: z.string(),
 });
 
+export const zWorkOverviewBucket = z.object({
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	start: z.iso.date().pipe(z.coerce.date()),
+});
+
+export const zWorkOverviewMissing = z.enum(["UNAVAILABLE", "INCOMPLETE", "NO_ACCESS"]);
+
+/**
+ * The items of one type on which one activity happened in the period. An item counts once, also if it happened twice
+ */
+export const zWorkOverviewCount = z.object({
+	activity: z.string(),
+	before: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	bucket: zWorkOverviewBucket,
+	buckets: z.array(zWorkOverviewBucket).optional(),
+	key: z.string(),
+	missing: zWorkOverviewMissing.optional(),
+	query: z.string(),
+	total: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	type: z.string(),
+});
+
+export const zWorkOverviewStatus = z.object({
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	oldest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	query: z.string(),
+	status: z.string(),
+});
+
+export const zWorkOverviewOpen = z.object({
+	statuses: z.array(zWorkOverviewStatus),
+	total: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	type: z.string(),
+});
+
+export const zWorkOverviewTool = z.object({
+	complete: z.boolean(),
+	counts: z.array(zWorkOverviewCount),
+	historyComplete: z.boolean().optional(),
+	open: z.array(zWorkOverviewOpen),
+	tool: zIntegrationKind,
+});
+
 export const zWorkPerson = z.object({
 	person: zPersonRef,
 	role: z.enum(["author", "assignee", "reviewer"]),
@@ -10286,6 +10226,7 @@ export const zWorkItemRow = z.object({
 	openedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	people: z.array(zWorkPerson),
 	reference: zVisibleReference,
+	requestedTeams: z.array(z.string()).optional(),
 	status: z.string().optional(),
 	type: z.string(),
 	waitingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -10297,6 +10238,18 @@ export const zWorkItemRow = z.object({
 export const zCursorPageDtoWorkItemRow = z.object({
 	content: z.array(zWorkItemRow),
 	nextCursor: z.string().optional(),
+});
+
+/**
+ * The work of a period in each tool that you can read here
+ */
+export const zWorkOverview = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	from: z.iso.date().pipe(z.coerce.date()),
+	items: zCursorPageDtoWorkItemRow,
+	query: z.string(),
+	to: z.iso.date().pipe(z.coerce.date()),
+	tools: z.array(zWorkOverviewTool),
 });
 
 /**
@@ -10524,16 +10477,12 @@ export const zAdmittedWorkDetail = z.object({
 	actions: z.array(zWorkAction).optional(),
 	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	discussion: zWorkDiscussion.optional(),
+	earlier: z.boolean().optional(),
 	figma: zFigJamDetail.optional(),
 	github: zGitHubDetail.optional(),
 	gitlab: zGitLabDetail.optional(),
 	history: z.array(zSourceOccurrence),
 	item: zAdmittedWorkItem,
-	omitted: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
 	outcome: zActivityOutcome.optional(),
 	relations: z.array(zWorkRelation),
 	results: z.array(zWorkResult).optional(),
@@ -10571,10 +10520,13 @@ export const zWorkType = z.object({
 export const zTool = z.object({
 	activities: z.array(zActivityWord),
 	connected: z.boolean().optional(),
+	importing: z.boolean().optional(),
 	key: zIntegrationKind,
+	late: z.boolean().optional(),
 	name: z.string(),
 	placeKinds: z.array(zPlaceKind),
 	types: z.array(zWorkType),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
 
 export const zWorkflowBase = z.object({
@@ -11168,10 +11120,10 @@ export const zWorkspacePasskeyPolicy = z.object({
 export const zWorkspacePropertiesCreationPolicy = z.enum(["ADMIN_ONLY", "SELF_SERVICE"]);
 
 /**
- * The providers that a new workspace can start with, and who may create one
+ * The code hosts that a workspace of this instance can connect, and who may create a workspace
  */
-export const zWorkspaceProviders = z.object({
-	available: z.array(zAvailableWorkspaceProvider),
+export const zInstanceTools = z.object({
+	available: z.array(zInstanceTool),
 	creationPolicy: zWorkspacePropertiesCreationPolicy.optional(),
 });
 
@@ -11392,13 +11344,6 @@ export const zWorkspaceListItem = z.object({
 	workSources: z.array(zProviderReference),
 	workspaceAddress: z.string(),
 	workspaceSlug: z.string(),
-});
-
-/**
- * What a workspace member may know about syncing
- */
-export const zWorkspaceSyncProgress = z.object({
-	syncing: z.boolean(),
 });
 
 /**

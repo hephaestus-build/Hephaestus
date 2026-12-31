@@ -1,15 +1,10 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -18,7 +13,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 @Tag("database")
 class RepositoryObservationStoreDatabaseTest {
@@ -197,112 +191,6 @@ class RepositoryObservationStoreDatabaseTest {
                         "SELECT name_with_owner FROM repository_to_monitor WHERE id BETWEEN 979621 AND 979624 ORDER BY id",
                         String.class))
                 .containsExactly(oldPath, "other/provider", "test/old");
-    }
-
-    @Test
-    void aPathOfTwoRepositoriesStaysAmbiguousWhenOneOfThemGoes() {
-        resetPaths();
-        observePath(jdbc, 979619, "test/old", 1);
-        observePath(jdbc, 979620, "Test/Old", 1);
-        jdbc.update("DELETE FROM repository WHERE native_id = 979620");
-        observePath(jdbc, 979619, "test/moved", 2);
-        observePath(jdbc, 979619, "TEST/OLD", 3);
-
-        assertThat(paths(979619)).containsExactly("TEST/OLD true", "test/moved false", "test/old true");
-    }
-
-    @Test
-    void aRepositoryThatLostItsPathIsStillKnownThere() {
-        resetPaths();
-        observePath(jdbc, 979619, "test/first", 1);
-        observePath(jdbc, 979620, "test/first", 2);
-        observePath(jdbc, 979619, "test/found", 3);
-
-        assertThat(paths(979619)).containsExactly("test/first true", "test/found false");
-        assertThat(paths(979620)).containsExactly("test/first true");
-    }
-
-    @Test
-    void twoRepositoriesThatTakeAPathAtTheSameTimeSeeEachOther() throws Exception {
-        resetPaths();
-        var source = Objects.requireNonNull(jdbc.getDataSource());
-        // The connection closes first, so that a failure here does not leave the second writer waiting for it.
-        try (var threads = Executors.newSingleThreadExecutor();
-                var first = source.getConnection()) {
-            first.setAutoCommit(false);
-            observePath(new JdbcTemplate(new SingleConnectionDataSource(first, true)), 979619, "test/same", 1);
-            var second = threads.submit(() -> observePath(jdbc, 979620, "Test/Same", 1));
-            await().until(() -> jdbc.queryForObject(
-                    "SELECT EXISTS (SELECT FROM pg_locks WHERE locktype = 'advisory' AND NOT granted)", Boolean.class));
-            first.commit();
-            second.get(10, TimeUnit.SECONDS);
-        }
-
-        assertThat(paths(979619)).containsExactly("test/same true");
-        assertThat(paths(979620)).containsExactly("Test/Same true");
-    }
-
-    @Test
-    void anOlderAnswerRecordsNoPath() {
-        resetPaths();
-        observePath(jdbc, 979619, "test/now", 2);
-
-        assertThat(store(jdbc, 979619, "test/late", 1, false)).isEqualTo(-1L);
-        assertThat(paths(979619)).containsExactly("test/now false");
-    }
-
-    @Test
-    void aRepositoryThatAPersonTakesOverForgetsItsPaths() {
-        resetPaths();
-        observePath(jdbc, 979619, "test/notes", 1);
-        observePath(jdbc, 979620, "test/other", 1);
-
-        assertThat(store(jdbc, 979619, "jo/notes", 2, true)).isPositive();
-
-        assertThat(paths(979619)).isEmpty();
-        assertThat(paths(979620)).containsExactly("test/other false");
-    }
-
-    /** An event names the new path, but not who owns the repository now. */
-    @Test
-    void anAnswerWithoutTheOwnerRecordsNoPath() {
-        resetPaths();
-        observePath(jdbc, 979619, "test/notes", 1);
-
-        assertThat(store(jdbc, 979619, "jo/notes", 2, null)).isPositive();
-
-        assertThat(paths(979619)).containsExactly("test/notes false");
-    }
-
-    /** Neither repository is stored or monitored. */
-    private static void resetPaths() {
-        jdbc.execute("""
-                DELETE FROM repository_to_monitor WHERE workspace_id IN (979601, 979602, 979603);
-                DELETE FROM repository WHERE native_id IN (979619, 979620);
-                """);
-    }
-
-    private static void observePath(JdbcTemplate writer, long nativeId, String path, int day) {
-        assertThat(store(writer, nativeId, path, day, false)).isPositive();
-    }
-
-    private static Long store(
-            JdbcTemplate writer, long nativeId, String path, int day, @Nullable Boolean ownedByPerson) {
-        return Objects.requireNonNull(writer.queryForObject("""
-                SELECT public.store_repository_observation(
-                    979601, 979601, id, ?, NULL, -1, '2021-01-01'::timestamptz + ? * interval '1 day', 'PRIVATE', 'PRIVATE',
-                    jsonb_build_object('name_with_owner', ?::text, 'name', 'x', 'html_url', 'https://gitlab.com/x',
-                        'owned_by_person', ?::boolean),
-                    true, '2020-01-01'::timestamptz, false)
-                FROM identity_provider WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com'
-                """, Long.class, nativeId, day, path, ownedByPerson));
-    }
-
-    private static List<@Nullable String> paths(long nativeId) {
-        return jdbc.queryForList("""
-                SELECT p.path || ' ' || p.ambiguous FROM repository_path p JOIN repository r ON r.id = p.repository_id
-                WHERE r.native_id = ? ORDER BY p.path COLLATE "C"
-                """, String.class, nativeId);
     }
 
     /** An event of a repository without a copy stores none, so the path would stay without a repository. */

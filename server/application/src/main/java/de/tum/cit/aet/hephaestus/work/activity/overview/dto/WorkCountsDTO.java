@@ -99,7 +99,10 @@ public record WorkCountsDTO(
                             "Absent if the group can hold more than one type, as types are never added up, or if its tool did not answer in full")
             Integer count,
 
-            @Nullable @Schema(description = "The same group in the period of equal length before")
+            @Nullable
+            @Schema(
+                    description =
+                            "The same group in the period of equal length before. For activity it is absent if the history of that period is not known, which is not zero")
             WorkCountBeforeDTO before,
 
             @Nullable
@@ -113,6 +116,12 @@ public record WorkCountsDTO(
                     description =
                             "For activity: the items of each week of the period, from Monday, the first week first. The first and the last week can be shorter. An item that was active in two weeks is in both, so the sum can be more than `count`. Absent where `count` is absent and in groups by day or week")
             List<Integer> weeks,
+
+            @Nullable
+            @Schema(
+                    description =
+                            "For activity: the items of each UTC day of the period, the first day first. Absent where `weeks` is absent")
+            List<Integer> days,
 
             @Nullable
             @Schema(description = "When the oldest item of the group was opened; absent for activity and for a person")
