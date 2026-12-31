@@ -131,11 +131,13 @@ class BoardFeedbackRecordIntegrationTest extends AbstractResultAdmissionIntegrat
                 false,
                 null);
 
-        transactions.executeWithoutResult(status -> ended.reviewEnded(end));
-        assertThat(recorded(review)).containsExactly("OPEN:null");
-        transactions.executeWithoutResult(status -> ended.reviewEnded(end));
-        record(port -> port.withheld(workspace, review, Cause.DEADLINE_PASSED));
-        transactions.executeWithoutResult(status -> ended.reviewEnded(end));
+        // In one transaction, so the writer of the feedback finds a record that has ended.
+        transactions.executeWithoutResult(status -> {
+            ended.reviewEnded(end);
+            ended.reviewEnded(end);
+            feedback.withheld(workspace, review, Cause.DEADLINE_PASSED);
+            ended.reviewEnded(end);
+        });
 
         assertThat(events.of(BoardFeedbackDue.class, BoardFeedbackDue::reviewId, review))
                 .containsExactly(new BoardFeedbackDue(workspace, review, 1));

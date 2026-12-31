@@ -88,9 +88,9 @@ public record BoardFeedbackPacket(
                 results.add(row.result().id());
                 versions.add(row.versionId());
                 reviews.add(previous.reviewId());
+                cause.put("previousReview", previous.reviewId().toString());
             }
         }
-        if (reviews.size() > 1) cause.put("previousReview", previous.reviewId().toString());
         if (!left.isEmpty()) {
             var named = cause.putArray("notShown");
             for (var row : left.subList(0, Math.min(left.size(), NOT_SHOWN))) {
