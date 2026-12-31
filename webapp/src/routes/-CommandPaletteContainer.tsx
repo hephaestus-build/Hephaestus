@@ -5,7 +5,11 @@ import {
 	listMyReviewsOptions,
 	getOwnPracticeStandingsOptions,
 	listPracticesOptions,
+	listGitHubRepositoriesOptions,
+	listToolsOptions,
+	listWorkspaceGitLabProjectsOptions,
 } from "@/api/@tanstack/react-query.gen";
+import { toolKey } from "@/areas/work/work-address";
 import { useDetailDestination } from "@/components/patterns/details/DetailBoundary";
 import { CommandPalette } from "@/components/patterns/navigation/command-palette/CommandPalette";
 import {
@@ -14,6 +18,7 @@ import {
 	dataPages,
 	memberSearchPage,
 	type PalettePage,
+	type PlaceDestination,
 } from "@/components/patterns/navigation/command-palette/palette-pages";
 import { practiceLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { practiceFormLevel } from "@/components/practice-vocabulary/practice-setup-address";
@@ -22,6 +27,7 @@ import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { refText } from "@/integrations/items/sentence";
+import { byProvider } from "@/integrations/registry";
 import { useCharacterKeyShortcutsOn } from "@/lib/character-key-shortcuts";
 import type { Command } from "@/lib/commands/command-list";
 import { recordRecentPage, useRecentPageIds } from "@/lib/commands/recent-pages";
@@ -44,7 +50,7 @@ interface CommandPaletteContainerProps {
 
 /**
  * The palette with the commands of the signed-in person, and the pages that their workspace's data
- * names: their practices, and for an admin each practice's settings and the members.
+ * names: their practices, the repositories and projects they can see, and for an admin each practice's settings and the members.
  */
 export default function CommandPaletteContainer({
 	open,
@@ -96,6 +102,13 @@ export default function CommandPaletteContainer({
 		...listPracticesOptions(path),
 		enabled: open && workspaceAdmin,
 	});
+	const {
+		places,
+		failed: unreadPlaces,
+		loading: placesLoading,
+	} = usePlaces(workspaceSlug, {
+		open: open && chromeWorkspace !== undefined && role !== undefined,
+	});
 	const named =
 		chromeWorkspace === undefined
 			? []
@@ -103,6 +116,7 @@ export default function CommandPaletteContainer({
 					workspaceSlug,
 					isAdmin: workspaceAdmin,
 					practicesEnabled,
+					places,
 					practices: practices.data?.map(({ slug, name }) => ({
 						name,
 						level: practiceLevel(slug),
@@ -138,6 +152,7 @@ export default function CommandPaletteContainer({
 	const failed: DataPageGroup[] = [
 		...(reviews.isError ? (["My reviews"] as const) : []),
 		...(practices.isError ? (["Practices"] as const) : []),
+		...unreadPlaces,
 		...(practiceSettings.isError ? (["Practice settings"] as const) : []),
 	];
 
@@ -175,7 +190,9 @@ export default function CommandPaletteContainer({
 			onOpenChange={onOpenChange}
 			commands={commands}
 			dataPages={named}
-			dataPagesLoading={[reviews, practices, practiceSettings].some((query) => query.isLoading)}
+			dataPagesLoading={
+				placesLoading || [reviews, practices, practiceSettings].some((query) => query.isLoading)
+			}
 			dataPagesFailed={failed}
 			searchPages={workspaceAdmin ? (query) => [memberSearchPage(workspaceSlug, query)] : undefined}
 			recent={recent}
@@ -184,4 +201,56 @@ export default function CommandPaletteContainer({
 			canAskAboutPage={canAskAboutPage}
 		/>
 	);
+}
+
+/** The repositories and projects that the reader can see, of the tools that the workspace shows them. */
+function usePlaces(workspaceSlug: string, { open }: { open: boolean }) {
+	const path = { path: { workspaceSlug } };
+	// The palette is outside the workspace layout, so it reads the tools that the reader can see itself.
+	const tools = useQuery({
+		...listToolsOptions(path),
+		enabled: open,
+		gcTime: 0,
+	});
+	// The key of the tool that offers each filter of Work, for the tools in this list only.
+	const filterTools = new Map(
+		(tools.data ?? []).flatMap(({ key }) =>
+			(byProvider.get(key)?.workFilters ?? []).map((filter) => [filter, toolKey(key)] as const),
+		),
+	);
+	const repositories = useQuery({
+		...listGitHubRepositoriesOptions(path),
+		enabled: open && filterTools.has("repository"),
+	});
+	const projects = useQuery({
+		...listWorkspaceGitLabProjectsOptions(path),
+		enabled: open && filterTools.has("project"),
+	});
+	const places: PlaceDestination[] = [];
+	const repositoryTool = filterTools.get("repository");
+	if (repositoryTool !== undefined) {
+		for (const { id, name, url } of repositories.data ?? []) {
+			places.push({
+				id,
+				name: url === undefined ? name : new URL(url).pathname.slice(1),
+				tool: repositoryTool,
+				filter: "repository",
+			});
+		}
+	}
+	const projectTool = filterTools.get("project");
+	if (projectTool !== undefined) {
+		for (const { id, path: name } of projects.data ?? []) {
+			places.push({ id, name, tool: projectTool, filter: "project" });
+		}
+	}
+	const failed: DataPageGroup[] = [
+		...(repositories.isError ? (["Repositories"] as const) : []),
+		...(projects.isError ? (["Projects"] as const) : []),
+	];
+	return {
+		places,
+		failed,
+		loading: [tools, repositories, projects].some((query) => query.isLoading),
+	};
 }
