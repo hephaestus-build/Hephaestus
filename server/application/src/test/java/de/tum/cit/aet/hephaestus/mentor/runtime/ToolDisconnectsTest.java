@@ -14,11 +14,14 @@ import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects.ForgetLooks;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects.ForgetMessage;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects.ForgetTool;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -93,6 +96,27 @@ class ToolDisconnectsTest {
         events.forEach(event -> disconnects.forget((ForgetLooks) event));
         String body = " {\"kind\":\"uncopy\",\"from\":\"" + from + "\",\"to\":\"" + to + "\"}";
         assertThat(told).hasSize(4).containsOnly("session:mentor:11/7" + body, "session:work:4" + body);
+    }
+
+    @Test
+    void shouldTellOnlyTheItemAndThePeopleOfErasedResults() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        when(sessions.findAddresses(11)).thenReturn(List.of("mentor:11/7", "mentor:11/8", "work:4", "work:5"));
+        var told = new ArrayList<String>();
+        when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
+                .thenAnswer(call -> {
+                    told.add(call.getArgument(2));
+                    JsonNode body = call.<JsonNode>getArgument(5).required("body");
+                    assertThat(body.required("kind").asString()).isEqualTo("uncopy");
+                    assertThat(body.required("from").asString()).isEqualTo("2026-01-01T00:00:00Z");
+                    assertThat(Instant.parse(body.required("to").asString())).isAfter(at);
+                    return json.readTree("{\"ok\":true,\"value\":{\"position\":1}}");
+                });
+        // The person 9 has no Mentor here, so none is made to forget.
+        disconnects.forget(
+                new ResultsErased(UUID.randomUUID(), 11, 4, Set.of(7L, 9L), Instant.parse("2026-01-01T00:00:00Z")));
+        assertThat(told).containsExactly("session:mentor:11/7", "session:work:4");
     }
 
     @Test

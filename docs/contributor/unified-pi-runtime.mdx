@@ -233,6 +233,8 @@ The input `uncopy` names a time. The session then removes each answer and each n
 It builds its transcripts again, and an open turn goes on.
 An erasure calls `ToolDisconnects.forgetLooks` in its transaction and writes the end of the time to the privacy journal. A restore repeats the same time.
 
+An erasure of withdrawn results publishes `ResultsErased` for each item. The session of the item and the Mentors of the people that the results are about get `uncopy`, from the time of the first result. The end of the retention of a result publishes nothing.
+
 ## Live updates
 
 The server role serves `GET /workspaces/{slug}/conversation/events` as server-sent events (`MentorStreams`).
