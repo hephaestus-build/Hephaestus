@@ -1171,14 +1171,16 @@ const countsByStatus = (request: Request): Wire<WorkCounts> => {
 	return { ...NO_COUNT, groups: byStatus ? [group] : [] };
 };
 
-/** The counts by person: Grace alone, without a number, as her work has several types. */
+/** The counts of one type by person: Grace alone, with a number that the server sends. */
 const countsByPerson = (request: Request): Wire<WorkCounts> => {
 	const byPerson = new URL(request.url).searchParams.get("by") === "person";
 	const account = exampleWireReference({ provider: "GITHUB", kind: "user", id: "8" });
 	const group = {
 		by: { person: "member.8" },
 		person: { key: "member.8", name: "Grace Hopper", account },
-		query: "of=activity&person=member.8",
+		query: "of=activity&person=member.8&type=github.pull_request",
+		count: 941,
+		weeks: [941],
 		latest: [],
 	};
 	return { ...NO_COUNT, groups: byPerson ? [group] : [] };
@@ -1331,7 +1333,7 @@ describe("Workspace activity", () => {
 		await waitFor(() => expect(router.state.location.href).toBe("/w/acme/work?view=workspace"));
 	});
 
-	it("groups the work of everyone by person, each with a link to their page", async () => {
+	it("groups the work of everyone by person, each with a link to their page and no number", async () => {
 		serveGitHubRequests();
 		server.use(
 			http.get("*/workspaces/acme/work/counts", ({ request }) => {
@@ -1340,13 +1342,20 @@ describe("Workspace activity", () => {
 			}),
 		);
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/w/acme/work?view=workspace&from=2026-09-01&to=2026-09-30");
+		renderRouteAtWithRouter(
+			"/w/acme/work?view=workspace&type=github.pull_request&from=2026-09-01&to=2026-09-30",
+		);
 		await user.click(await screen.findByRole("link", { name: "Person" }, ROUTE_RENDER_WAIT));
 		const name = await screen.findByRole("link", { name: "Grace Hopper" });
 		expect(name.getAttribute("href")).toBe("/w/acme/people/member.8");
 		expect(lastQuestionOf(readsOf("/work/counts"))).toBe(
-			"by=person&from=2026-09-01&of=activity&to=2026-10-01",
+			"by=person&from=2026-09-01&of=activity&to=2026-10-01&type=github.pull_request",
 		);
+		const table = within(screen.getByRole("table", { name: "Work" }));
+		expect(table.getAllByRole("columnheader").map(({ textContent }) => textContent)).toStrictEqual([
+			"Person",
+		]);
+		expect(table.queryByText(/941/u)).toBeNull();
 	});
 
 	it("keeps a person whose name it cannot read in the bar, and lets the reader remove them", async () => {
