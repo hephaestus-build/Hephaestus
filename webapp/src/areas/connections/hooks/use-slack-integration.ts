@@ -7,8 +7,8 @@ import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import {
 	createConnectionMutation,
 	disconnectConnectionMutation,
+	getConnectionTokenStateOptions,
 	getIntegrationCatalogOptions,
-	getSlackScopesOptions,
 	listConnectionOptOutsOptions,
 } from "@/api/@tanstack/react-query.gen";
 
@@ -62,8 +62,10 @@ export function useSlackIntegration(
 	});
 
 	// Slack answers this from the token itself. A failed read claims nothing, also over an earlier answer.
-	const slackScopesQuery = useQuery({
-		...getSlackScopesOptions({ path: { workspaceSlug } }),
+	const tokenQuery = useQuery({
+		...getConnectionTokenStateOptions({
+			path: { workspaceSlug, connectionId: connectionId ?? -1 },
+		}),
 		enabled: isConnectionActive,
 		refetchInterval: syncPollInterval(false),
 	});
@@ -165,9 +167,10 @@ export function useSlackIntegration(
 			return {
 				state: "connected",
 				problem: entry.problem,
-				scopeCheck: panelState(slackScopesQuery, ({ missingScopes }) => ({
+				scopeCheck: panelState(tokenQuery, ({ accepted, missingPermissions }) => ({
 					status: "ready" as const,
-					missingScopes,
+					accepted,
+					missingScopes: missingPermissions ?? [],
 				})),
 				onReconnect: startSlackOAuth,
 				reconnectPending: connect.isPending,

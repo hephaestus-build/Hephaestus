@@ -1354,8 +1354,8 @@ function mockSlackConnection() {
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/opt-outs", () =>
 			HttpResponse.json([]),
 		),
-		http.get("*/workspaces/:workspaceSlug/slack/scopes", () =>
-			HttpResponse.json({ missingScopes: [] }),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/token", () =>
+			HttpResponse.json({ accepted: true, missingPermissions: [] }),
 		),
 	);
 	return entry;
@@ -1411,7 +1411,10 @@ describe("Slack", () => {
 			noActionReason: "PROBLEM",
 			problem: { type: "CREDENTIAL_UNREADABLE", action: "RECONNECT" },
 		});
-		const scopes = serveRead("*/workspaces/acme/slack/scopes", { missingScopes: [] });
+		const scopes = serveRead("*/workspaces/acme/connections/7/token", {
+			accepted: true,
+			missingPermissions: [],
+		});
 		scopes.fail(503);
 		// jsdom follows a hash change without loading a page.
 		const authorization = new URL("#slack-authorize", window.location.href).href;
@@ -1465,7 +1468,7 @@ describe("Slack", () => {
 		await reread(queryClient, catalogKey);
 		await screen.findByText("Permissions unknown");
 		expect(screen.queryByText("Connected")).toBeNull();
-		scopes.answer({ missingScopes: ["reactions:write"] });
+		scopes.answer({ accepted: true, missingPermissions: ["reactions:write"] });
 		await press(user, "Check again");
 		await screen.findByText("Permissions missing");
 		screen.getByText("reactions:write");

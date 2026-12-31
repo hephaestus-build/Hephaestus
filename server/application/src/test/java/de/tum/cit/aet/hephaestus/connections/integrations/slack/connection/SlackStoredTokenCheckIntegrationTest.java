@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionTokenStateDTO;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -26,6 +27,8 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,7 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-class SlackScopesControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class SlackStoredTokenCheckIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String TOKEN = "xoxb-scopes-test";
 
@@ -68,58 +71,80 @@ class SlackScopesControllerIntegrationTest extends AbstractWorkspaceIntegrationT
     @WithAdminUser
     void shouldNameEachRequestedScopeThatTheTokenLacksWhenAnAdminAsks() {
         ensureAdminMembership(workspace);
-        connectSlack();
+        long connection = connectSlack();
         Set<String> granted = new HashSet<>(SlackConnectionStrategy.DEFAULT_SCOPES);
         granted.remove("im:history");
         granted.remove("chat:write");
         granted.add("commands");
         when(slackOAuthClient.grantedScopes(anyString(), eq(TOKEN))).thenReturn(granted);
 
-        SlackScopesDTO scopes = getScopes()
+        var state = tokenState(connection)
                 .expectStatus()
                 .isOk()
-                .expectBody(SlackScopesDTO.class)
+                .expectBody(ConnectionTokenStateDTO.class)
                 .returnResult()
                 .getResponseBody();
 
-        assertThat(scopes).isNotNull();
-        assertThat(scopes.missingScopes()).containsExactly("chat:write", "im:history");
+        assertThat(state)
+                .isEqualTo(
+                        new ConnectionTokenStateDTO(true, List.of("chat:write", "im:history"), null, null, null, null));
     }
 
     @Test
     @WithAdminUser
-    void shouldAnswerWithAProblemWhenSlackRefusesTheToken() {
+    void shouldSayThatSlackRefusesTheTokenAndKeepTheProblem() {
         ensureAdminMembership(workspace);
-        connectSlack();
+        long connection = connectSlack();
         when(slackOAuthClient.grantedScopes(anyString(), eq(TOKEN))).thenThrow(new SlackOAuthException("invalid_auth"));
 
-        getScopes()
+        var state = tokenState(connection)
                 .expectStatus()
-                .isEqualTo(412)
-                .expectBody()
-                .jsonPath("$.title")
-                .isEqualTo("Slack did not complete the request")
-                .jsonPath("$.detail")
-                .isEqualTo("Reconnect Slack for this workspace, then try again.")
-                .jsonPath("$.slackError")
-                .isEqualTo("invalid_auth");
+                .isOk()
+                .expectBody(ConnectionTokenStateDTO.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(state).isEqualTo(new ConnectionTokenStateDTO(false, null, null, null, null, null));
         assertThat(connections.findActive(workspace.getId(), IntegrationKind.SLACK))
                 .get()
-                .satisfies(connection -> assertThat(ConnectionFixtures.problemsOf(connection))
+                .satisfies(stored -> assertThat(ConnectionFixtures.problemsOf(stored))
                         .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED));
     }
 
     @Test
     @WithAdminUser
-    void shouldAnswerWithAProblemWithoutAskingSlackWhenTheWorkspaceHasNoSlackToken() {
+    void shouldNotCallTheTokenRefusedWhenSlackNamesNoScopes() {
         ensureAdminMembership(workspace);
+        long connection = connectSlack();
+        when(slackOAuthClient.grantedScopes(anyString(), eq(TOKEN)))
+                .thenThrow(new SlackOAuthException("scopes_not_reported"));
 
-        getScopes()
+        tokenState(connection)
                 .expectStatus()
-                .isEqualTo(412)
+                .isEqualTo(502)
                 .expectBody()
-                .jsonPath("$.slackError")
-                .isEqualTo("no_active_slack_connection");
+                .jsonPath("$.detail")
+                .isEqualTo("Slack did not say which permissions this token has, so Hephaestus cannot show its state."
+                        + " Try again in a moment.");
+        assertThat(connections.findActive(workspace.getId(), IntegrationKind.SLACK))
+                .get()
+                .satisfies(stored ->
+                        assertThat(ConnectionFixtures.problemsOf(stored)).isEmpty());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldFindNoTokenOfAConnectionOfAnotherWorkspace() {
+        ensureAdminMembership(workspace);
+        connectSlack();
+        var other = createWorkspace(
+                "slack-token-" + System.nanoTime(),
+                "Slack Token Other",
+                "slack-token-other",
+                AccountType.ORG,
+                persistUser("slack-token-other-" + System.nanoTime()));
+
+        tokenState(connectSlack(other)).expectStatus().isNotFound().expectBody(Void.class);
 
         verify(slackOAuthClient, never()).grantedScopes(anyString(), anyString());
     }
@@ -128,26 +153,30 @@ class SlackScopesControllerIntegrationTest extends AbstractWorkspaceIntegrationT
     @WithMentorUser
     void shouldRefuseAMemberWhoIsNotAnAdmin() {
         ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.MEMBER);
-        connectSlack();
+        long connection = connectSlack();
 
-        getScopes().expectStatus().isForbidden().expectBody(Void.class);
+        tokenState(connection).expectStatus().isForbidden().expectBody(Void.class);
 
         verify(slackOAuthClient, never()).grantedScopes(anyString(), anyString());
     }
 
-    private void connectSlack() {
+    private long connectSlack() {
+        return connectSlack(workspace);
+    }
+
+    private long connectSlack(Workspace workspace) {
         String team = "T" + System.nanoTime();
         Connection connection =
                 new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection.setCredentials(new BearerToken(TOKEN, null), credentialConverter);
-        connections.saveAndFlush(connection);
+        return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
     }
 
-    private WebTestClient.ResponseSpec getScopes() {
+    private WebTestClient.ResponseSpec tokenState(long connection) {
         return webTestClient
                 .get()
-                .uri("/workspaces/{slug}/slack/scopes", workspace.getWorkspaceSlug())
+                .uri("/workspaces/{slug}/connections/{id}/token", workspace.getWorkspaceSlug(), connection)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange();
     }

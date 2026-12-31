@@ -248,7 +248,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("createWorkspace", "provider-call"),
                         Map.entry("getConnectionTokenState", "provider-call"),
                         Map.entry("getProductFeedbackDestinations", "provider-call"),
-                        Map.entry("getSlackScopes", "provider-call"),
                         Map.entry("createConnection", "provider-call"),
                         Map.entry("continueStartedSetup", "provider-call"),
                         Map.entry("getConnectionMembers", "provider-call"),
