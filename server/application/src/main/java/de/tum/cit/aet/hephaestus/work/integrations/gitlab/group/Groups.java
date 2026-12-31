@@ -83,8 +83,9 @@ public class Groups {
                     return created;
                 });
         if (seen.parentNativeId() != null) {
-            groups.findByProviderIdAndNativeId(providerId, seen.parentNativeId())
-                    .ifPresent(group::setParentGroup);
+            // A parent that is not stored is not the stored one either: the group moved out of what is read here.
+            group.setParentGroup(groups.findByProviderIdAndNativeId(providerId, seen.parentNativeId())
+                    .orElse(null));
         } else if (seen.topLevel()) {
             group.setParentGroup(null);
         }
@@ -150,10 +151,15 @@ public class Groups {
                 .ifPresent(id -> remove(List.of(id)));
     }
 
-    /** Deletes the stored groups below the root that a complete list of its groups did not name. */
+    /**
+     * Deletes the stored groups below the root that a complete list of its groups did not name. A group that a
+     * workspace holds, or that lies below one, only leaves the tree: the list of the held group decides about its row.
+     */
     @Transactional
     public int removeUnlistedBelow(long rootGroupId, Collection<Long> listedNativeIds) {
-        return remove(groups.findUnlistedBelow(rootGroupId, listedNativeIds.toArray(Long[]::new)));
+        Long[] listed = listedNativeIds.toArray(Long[]::new);
+        groups.detachUnlistedHeldBelow(rootGroupId, listed);
+        return remove(groups.findUnlistedBelow(rootGroupId, listed));
     }
 
     /** The members go first: the database ends what they had through a group while its projects still name it. */

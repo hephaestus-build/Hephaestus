@@ -179,7 +179,7 @@ public class GroupSync {
                         storedRoot.getId(),
                         removed);
         }
-        if (treeWhole) applyWorkspaceMembers(grant, storedRoot, rootWhole);
+        applyWorkspaceMembers(grant, storedRoot, rootWhole);
         boolean complete = treeWhole && membersWhole;
         log.info("Synced groups: workspaceId={}, groups={}, complete={}", workspaceId, stored.size(), complete);
         return new Result(stored.size(), complete);

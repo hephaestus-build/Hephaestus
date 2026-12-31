@@ -47,4 +47,16 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Pr
             value = "DELETE FROM gitlab.project_member m WHERE m.project_id = :projectId AND m.user_id = :userId",
             nativeQuery = true)
     int deleteMember(@Param("projectId") long projectId, @Param("userId") long userId);
+
+    /** Removes one person from every project below the group where no list has said yet what gave the access. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            WITH RECURSIVE tree AS (
+                SELECT CAST(:rootId AS bigint) AS id
+                UNION
+                SELECT g.id FROM gitlab."group" g JOIN tree t ON g.parent_group_id = t.id)
+            DELETE FROM gitlab.project_member m USING gitlab.project p, tree t
+            WHERE p.group_id = t.id AND m.project_id = p.id AND m.user_id = :userId AND m.origin = 'UNKNOWN'
+            """, nativeQuery = true)
+    int deleteUnexplainedBelow(@Param("rootId") long rootId, @Param("userId") long userId);
 }

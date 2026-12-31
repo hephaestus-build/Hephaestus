@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
 
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
+import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -84,4 +85,9 @@ public class Project extends BaseGitServiceEntity {
     private long readersGeneration;
 
     private @Nullable Instant lastSyncAt;
+
+    /** What an event names the project by. */
+    public RepositoryRef ref() {
+        return new RepositoryRef(getId(), pathWithNamespace, defaultBranch == null ? "main" : defaultBranch);
+    }
 }
