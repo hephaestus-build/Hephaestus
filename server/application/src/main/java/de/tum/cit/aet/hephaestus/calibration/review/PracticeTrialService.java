@@ -224,13 +224,6 @@ public class PracticeTrialService {
     }
 
     private static List<TrialCitationDTO> citations(List<EvidenceCitation> citations) {
-        return citations.stream()
-                .map(citation -> new TrialCitationDTO(
-                        citation.sourceKind().value(),
-                        citation.path(),
-                        citation.startLine(),
-                        citation.endLine(),
-                        citation.shownQuote()))
-                .toList();
+        return citations.stream().map(TrialCitationDTO::of).toList();
     }
 }
