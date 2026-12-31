@@ -603,11 +603,11 @@ console.log("ok a direct message, a closed history and erasure");
 			return script(view, owner);
 		}
 		looked.push(view.results);
-		const page = '{"op":"messages","conversation":"main","message":"ts-7","before":9,"after":0}';
+		const request = '{"op":"messages","conversation":"main","message":"ts-7","before":9,"after":0}';
 		return (
 			[
 				{ name: "history", arguments: { request: '{"op":"search","query":"the"}' } },
-				{ name: "history", arguments: { request: page } },
+				{ name: "history", arguments: { request } },
 			][view.results.length] ?? script(view, owner)
 		);
 	};
