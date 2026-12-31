@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient.IssueRef;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient.Reviewed;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
@@ -189,6 +191,26 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     @Test
+    void shouldCountAnIssueOfAnotherProjectThatAMergeRequestClosedWithoutAMergeNames() {
+        var pinned = merged(null);
+        jdbc.update(
+                "UPDATE gitlab.merge_request SET state = 'CLOSED', closed_at = merged_at, merged_at = NULL WHERE id = ?",
+                source(pinned));
+        gitLabLists(List.of(new IssueRef(99, project.getNativeId() + 1, 7)));
+
+        var read = read(pinned);
+
+        var record = json(section(read, "record"));
+        assertThat(record.path("state").asString()).isEqualTo("CLOSED");
+        assertThat(record.path("closedAt").asString()).isEqualTo(MERGED.toString());
+        assertThat(record.has("mergedAt")).isFalse();
+        assertThat(record.has("mergedByAuthor")).isFalse();
+        assertThat(section(read, "issues").omissions())
+                .containsExactly(
+                        NO_MIRROR, "1 issue that GitLab links to this change and that Hephaestus has not read");
+    }
+
+    @Test
     void shouldReadALockedMergeRequestAsOpen() {
         var pinned = merged(null);
         gitLabCloses();
@@ -251,9 +273,19 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     private void gitLabCloses(GitLabIssue... closed) {
-        var listed = Arrays.stream(closed)
+        gitLabLists(Arrays.stream(closed)
                 .map(issue -> new IssueRef(issue.getNativeId(), project.getNativeId(), issue.getIid()))
-                .toList();
+                .toList());
+    }
+
+    /** GitLab has the head and the words that are stored. */
+    private void gitLabLists(List<IssueRef> listed) {
+        when(answers.read(any(), eq(Reviewed.class), any(), any(Object[].class)))
+                .thenAnswer(call -> ResponseEntity.ok(jdbc.queryForObject(
+                        "SELECT head_sha, title, description FROM gitlab.merge_request WHERE project_id = ? AND iid = ?",
+                        (rs, row) -> new Reviewed(rs.getString(1), rs.getString(2), rs.getString(3)),
+                        project.getId(),
+                        call.<Object>getArgument(4))));
         when(answers.read(
                         any(),
                         ArgumentMatchers.<ParameterizedTypeReference<List<IssueRef>>>any(),
