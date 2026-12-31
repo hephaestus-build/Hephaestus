@@ -97,7 +97,6 @@ class BoardFeedbackDeskTest {
             mock(OwnerScope.class),
             context,
             members,
-            workspaces,
             reviews,
             requesters,
             snapshots,
@@ -106,7 +105,6 @@ class BoardFeedbackDeskTest {
             store,
             new BoardFeedbackRead(sealed, modes, stopped, new ObjectMapper()),
             results,
-            transactions,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
@@ -272,9 +270,17 @@ class BoardFeedbackDeskTest {
     @Test
     void shouldEndFeedbackThatNoSessionDecidedInTime() {
         when(workspaces.allIds()).thenReturn(List.of(WS));
-        when(waiting.dueSince(WS, NOW.minus(BoardFeedbackDesk.OVERDUE))).thenReturn(List.of(review));
-        desk.endOverdue();
-        desk.endOverdue();
+        when(waiting.dueSince(WS, NOW.minus(BoardFeedbackOverdue.OVERDUE))).thenReturn(List.of(review));
+        var overdue = new BoardFeedbackOverdue(
+                mock(OwnerScope.class),
+                workspaces,
+                reviews,
+                waiting,
+                records,
+                transactions,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        overdue.end();
+        overdue.end();
         verify(records).withheld(WS, review, BoardSilence.TIMED_OUT);
     }
 }

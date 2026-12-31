@@ -11,13 +11,11 @@ import de.tum.cit.aet.hephaestus.mentor.review.board.BoardFeedbackReply;
 import de.tum.cit.aet.hephaestus.mentor.review.board.BoardSilence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
@@ -25,21 +23,15 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.Duration;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Gives the work session of a board what it needs for the feedback, and stores what the session decides. The open
@@ -48,21 +40,16 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Lock order: the context of the workspace, the workspace and the person who asked, the review, then its record.
  */
-@Slf4j
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
 public class BoardFeedbackDesk implements BoardFeedbackDoor {
-    /** The session tries again after a failure, so this is longer than a few turns. */
-    static final Duration OVERDUE = Duration.ofHours(1);
-
     private static final String RULES = resource("mentor/board-feedback.md");
 
     private final OwnerScope owners;
     private final ConversationContextShare context;
     private final Members members;
-    private final Workspaces workspaces;
     private final ReviewProducerPin reviews;
     private final BoardReviewRequesters requesters;
     private final ReviewSnapshotQuery snapshots;
@@ -71,7 +58,6 @@ public class BoardFeedbackDesk implements BoardFeedbackDoor {
     private final BoardFeedbackStore store;
     private final BoardFeedbackRead reads;
     private final Results results;
-    private final TransactionTemplate transactions;
     private final Clock clock;
 
     /**
@@ -147,32 +133,6 @@ public class BoardFeedbackDesk implements BoardFeedbackDoor {
         if (!isOpen(workspaceId, review)) return Answer.NOT_WAITING;
         records.withheld(workspaceId, review, admitted ? BoardSilence.LEFT : BoardSilence.NOT_ADMITTED);
         return Answer.DONE;
-    }
-
-    /** Ends the wait that no session ended in time, for example because the runtime was away. */
-    @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT1M")
-    @SchedulerLock(name = "board-feedback-overdue", lockAtMostFor = "PT5M", lockAtLeastFor = "PT10S")
-    @WorkspaceAgnostic("Feedback is overdue by the clock in every workspace; each ends inside its own workspace")
-    public void endOverdue() {
-        var before = clock.instant().minus(OVERDUE);
-        for (long workspace : workspaces.allIds()) {
-            var overdue = Objects.requireNonNull(transactions.execute(_ -> {
-                owners.ofWorkspaceJob(workspace);
-                return open.dueSince(workspace, before);
-            }));
-            for (var review : overdue)
-                transactions.executeWithoutResult(_ -> {
-                    owners.ofWorkspaceJob(workspace);
-                    if (reviews.holdBoardReview(workspace, review).isEmpty() || !isOpen(workspace, review)) return;
-                    records.withheld(workspace, review, BoardSilence.TIMED_OUT);
-                    log.atWarn()
-                            .addKeyValue("event.name", "mentor.review.board_feedback_failed")
-                            .addKeyValue("workspace.id", workspace)
-                            .addKeyValue("review.id", review)
-                            .addKeyValue("reason", BoardSilence.TIMED_OUT.name())
-                            .log("Board feedback ended without a decision of the work session");
-                });
-        }
     }
 
     private @Nullable UUID oldestWaiting(long workspaceId, List<UUID> newestFirst) {

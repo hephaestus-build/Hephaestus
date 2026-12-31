@@ -7,10 +7,8 @@ import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.actions.integrations.github.feedback.GitHubSummaryWriter.PrCoordinates;
-import de.tum.cit.aet.hephaestus.actions.scm.feedback.CommentText;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentFormatter;
-import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentFormatter.Footer;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentBatch;
@@ -28,6 +26,7 @@ import de.tum.cit.aet.hephaestus.actions.spi.InlineComment;
 import de.tum.cit.aet.hephaestus.actions.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.actions.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.actions.spi.OutboundEgressGateway;
+import de.tum.cit.aet.hephaestus.actions.spi.PostedComments;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
@@ -200,7 +199,7 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
                 }
                 if (!fence.beforeCreate(List.of(), List.of()))
                     return discarded(work, target, pending, publication, Level.INFO);
-                var input = buildThread(note.anchor(), postedBody(footer, note));
+                var input = buildThread(note.anchor(), footer.note(note, ""));
                 input.put("pullRequestReviewId", pending);
                 var created = execute(work, "AddFeedbackReviewThread", Map.of("input", input));
                 String id =
@@ -564,13 +563,6 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
         return target.reachable().head();
     }
 
-    private String postedBody(Footer footer, InlineComment item) {
-        return footer.appendLineNotePrompt(CommentText.of(item.body()))
-                + "\n"
-                + ScmCommentFormatter.provenanceLine(item.provenance())
-                + item.writeMarker();
-    }
-
     private record Copy(
             boolean verified,
             String threadId,
@@ -615,7 +607,12 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
 
     @Override
     public List<CopyUpdateReceipt> retract(CommentTarget target, List<CopyReceipt> copies) {
-        return rewrite(target, copies, (copy, original) -> ScmCommentFormatter.withdrawnCopyBody(original));
+        return own.correct(
+                target.integration(),
+                targets.subject(target, kind()),
+                copies,
+                (access, copy, type, original) ->
+                        write(access, copy, type, ScmCommentFormatter.withdrawnCopyBody(original)));
     }
 
     @Override
@@ -675,24 +672,7 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
                     found.set(original);
                     return GitHubOwnComments.unverified(address);
                 });
-        return InlineCommentWriter.wordsOf(found.get(), read.getFirst());
-    }
-
-    /** The new text of one of the author's own notes, or null when this note does not belong to the copy. */
-    @FunctionalInterface
-    private interface Rewrite {
-        @Nullable
-        String body(CopyReceipt copy, String original);
-    }
-
-    private List<CopyUpdateReceipt> rewrite(CommentTarget target, List<CopyReceipt> copies, Rewrite rewrite) {
-        return own.correct(
-                target.integration(), targets.subject(target, kind()), copies, (access, copy, type, original) -> {
-                    String rewritten = rewrite.body(copy, original);
-                    return rewritten == null
-                            ? GitHubOwnComments.unverified(copy)
-                            : write(access, copy, type, rewritten);
-                });
+        return PostedComments.wordsOf(found.get(), read.getFirst());
     }
 
     private CopyUpdateReceipt write(GitHubCalls.Access access, CopyReceipt copy, String type, String rewritten) {

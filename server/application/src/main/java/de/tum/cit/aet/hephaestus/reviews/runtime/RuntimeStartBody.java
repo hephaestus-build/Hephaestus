@@ -25,7 +25,7 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 class RuntimeStartBody {
     private final RuntimePackages packages;
-    private final RunOutcomes outcomes;
+    private final RunSections sections;
     private final KnownWork known;
     private final JsonMapper json;
 
@@ -96,7 +96,7 @@ class RuntimeStartBody {
                     .put("name", practice.name())
                     .put("text", practice.criteria())
                     .put("whatCountsHere", String.join("\n", practice.limits()))
-                    .set("required", json.valueToTree(outcomes.required(practice)));
+                    .set("required", json.valueToTree(sections.required(practice)));
             // A test compares versions on one pin, so nothing from before may change its answer.
             if (review.getKind() == ReviewKind.TRIAL) wire.putArray("problems");
         }

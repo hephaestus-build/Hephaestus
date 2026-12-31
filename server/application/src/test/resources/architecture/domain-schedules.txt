@@ -4,6 +4,7 @@ de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService.runRetention | T
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sampleDeadlineMargin | The retention alert needs a deadline sample between deletion passes.
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sweep | Expired conversation entries need removal even for inactive accounts.
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sweepCopies | Stored copies have a separate deletion pass and time budget.
+de.tum.cit.aet.hephaestus.mentor.runtime.BoardFeedbackOverdue.end | Feedback on a board that no work session decided about ends by the clock, also while the runtime is away.
 de.tum.cit.aet.hephaestus.mentor.together.QuietClock.endWhatIsOver | A quiet time ends by the clock, also when nothing else happens on the item.
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper.sweep | Results for ended versions need cleanup without another review.
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDeliveryFreshness.sample | The delivery alert needs the age of the oldest waiting item.
