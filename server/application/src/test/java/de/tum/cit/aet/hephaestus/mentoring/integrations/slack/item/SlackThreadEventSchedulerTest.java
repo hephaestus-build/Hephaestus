@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
@@ -50,6 +51,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-10-14T12:00:00Z");
     private final SlackThreadCandidateSource candidates = mock(SlackThreadCandidateSource.class);
     private final WorkspaceLocks workspaces = mock(WorkspaceLocks.class);
+    private final ConnectionLocks connections = mock(ConnectionLocks.class);
     private final SlackChannelLocks channels = mock(SlackChannelLocks.class);
     private final ThreadItemSource source = mock(ThreadItemSource.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
@@ -61,6 +63,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
         return new SlackThreadEventScheduler(
                 candidates,
                 workspaces,
+                connections,
                 channels,
                 source,
                 items,
@@ -93,6 +96,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
                 .thenReturn(4L);
         when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         when(items.importRoot(any(), eq(21L))).thenReturn(item);
+        when(connections.shareActive(7L, 21L)).thenReturn(true);
         when(channels.hold(7L, "C1")).thenReturn(Optional.of(mock(SlackMonitoredChannel.class)));
         when(source.pin(item, null)).thenReturn(snapshot(version));
         assertThat(scheduler().sweepNow()).isEqualTo(1);
@@ -105,10 +109,11 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
         assertThat(captured.getValue().name()).isEqualTo(ThreadEvents.SETTLED);
         assertThat(captured.getValue().foundBy()).isEqualTo(FoundBy.SYNC);
         assertThat(captured.getValue().requestedById()).isNull();
-        var order = inOrder(workspaces, items, channels, source);
+        var order = inOrder(workspaces, connections, channels, items, source);
         order.verify(workspaces).holdForErasure(List.of(7L));
-        order.verify(items).importRoot(any(), eq(21L));
+        order.verify(connections).shareActive(7L, 21L);
         order.verify(channels).hold(7L, "C1");
+        order.verify(items).importRoot(any(), eq(21L));
         order.verify(source).pin(item, null);
     }
 
@@ -127,6 +132,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
                 .thenReturn(4L);
         when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         when(items.importRoot(any(), eq(21L))).thenReturn(item);
+        when(connections.shareActive(7L, 21L)).thenReturn(true);
         when(channels.hold(7L, "C1")).thenReturn(Optional.of(mock(SlackMonitoredChannel.class)));
         when(source.pin(item, null)).thenReturn(snapshot(version));
 
@@ -166,6 +172,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
         var status = mock(TransactionStatus.class);
         when(manager.getTransaction(any())).thenReturn(status);
         when(items.importRoot(any(), eq(21L))).thenReturn(item);
+        when(connections.shareActive(7L, 21L)).thenReturn(true);
         when(channels.hold(7L, "C1")).thenReturn(Optional.of(mock(SlackMonitoredChannel.class)));
         when(source.pin(item, null))
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "Consent ended"));
@@ -184,16 +191,30 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
         when(candidates.liveTurnCount(7L, "T1", "C1", candidate.threadTs())).thenReturn(4L);
         when(candidates.liveTurnCountSince(7L, "T1", "C1", candidate.threadTs(), null))
                 .thenReturn(4L);
-        var status = mock(TransactionStatus.class);
-        when(manager.getTransaction(any())).thenReturn(status);
-        when(items.importRoot(any(), eq(21L))).thenReturn(item);
+        when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+        when(connections.shareActive(7L, 21L)).thenReturn(true);
         when(channels.hold(7L, "C1")).thenReturn(Optional.empty());
 
         assertThat(scheduler().sweepNow()).isZero();
 
-        verifyNoInteractions(source);
-        verify(items, never()).record(any());
-        verify(status).setRollbackOnly();
+        verifyNoInteractions(source, items);
+    }
+
+    @Test
+    void shouldWriteNothingWhenTheConnectionEnded() {
+        String last = (NOW.getEpochSecond() - 1200) + ".000000";
+        var candidate = new ThreadCandidate(
+                7L, 19L, 21L, "T1", "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
+        when(candidates.settledCandidates(4)).thenReturn(List.of(candidate));
+        when(candidates.liveTurnCount(7L, "T1", "C1", candidate.threadTs())).thenReturn(4L);
+        when(candidates.liveTurnCountSince(7L, "T1", "C1", candidate.threadTs(), null))
+                .thenReturn(4L);
+        when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+        when(connections.shareActive(7L, 21L)).thenReturn(false);
+
+        assertThat(scheduler().sweepNow()).isZero();
+
+        verifyNoInteractions(channels, source, items);
     }
 
     @Test
