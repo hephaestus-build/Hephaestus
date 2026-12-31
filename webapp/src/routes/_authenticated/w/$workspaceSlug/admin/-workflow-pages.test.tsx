@@ -622,10 +622,14 @@ const refused = () => HttpResponse.json({ status: 500 }, { status: 500 });
 
 it("reads personal steps from the member route without an admin request", async () => {
 	const memberRun = `/w/acme/my-reviews/${review.id}/runs/${run}`;
-	const trace = {
+	/** Whether each read of the run offered to stop it. */
+	const offers: boolean[] = [];
+	let progress = { status: "RUNNING", stopping: false };
+	let stopped = false;
+	const trace = () => ({
 		review,
 		item: review.item,
-		live: { ...review.live, status: "RUNNING" },
+		live: { ...review.live, ...progress },
 		events: [],
 		results: [],
 		runs: [summary],
@@ -640,35 +644,36 @@ it("reads personal steps from the member route without an admin request", async 
 				reason: "INVALID_ANSWER",
 			},
 		],
-	};
+	});
 	const endpoint = `*/workspaces/acme/my-reviews/${review.id}/runs/${run}`;
 	const cursors: (string | null)[] = [];
 	const repeated = "b9de9d01-715d-4c5a-acdd-6cffb15268f0";
-	let stopped = false;
 	server.use(
 		// The first cancel and the first repeat are refused, and the reader presses again.
 		http.post(`${endpoint}/stop`, refused, { once: true }),
 		http.post(`${endpoint}/targets/mine/again`, refused, { once: true }),
 		http.post(`${endpoint}/stop`, () => {
 			stopped = true;
+			progress = { status: "RUNNING", stopping: true };
 			return new HttpResponse(null, { status: 204 });
 		}),
 		http.post(`${endpoint}/targets/mine/again`, () => HttpResponse.json({ reviewId: repeated })),
-		http.get(`${endpoint}/page`, () =>
-			HttpResponse.json({
+		http.get(`${endpoint}/page`, () => {
+			offers.push(!stopped);
+			return HttpResponse.json({
 				canStop: !stopped,
 				availability: "available",
 				graph: {
 					name: "Test workflow",
 					sequence: [{ id: "change", label: "Read changes", kind: "read", body: [] }],
 				},
-			}),
-		),
+			});
+		}),
 
 		...personalHandlers(),
-		http.get(`*/workspaces/acme/my-reviews/${review.id}`, () => HttpResponse.json(trace)),
+		http.get(`*/workspaces/acme/my-reviews/${review.id}`, () => HttpResponse.json(trace())),
 		http.get("*/workspaces/acme/my-reviews", () => HttpResponse.json({ content: [] })),
-		http.get("*/workspaces/acme/practices/items/:item/own-trace", () => HttpResponse.json(trace)),
+		http.get("*/workspaces/acme/practices/items/:item/own-trace", () => HttpResponse.json(trace())),
 		http.get("*/workspaces/acme/my-reviews/:review/calls", () =>
 			HttpResponse.json({ reviewId: review.id, calls: [], workflows: [], contentState: "SHOWN" }),
 		),
@@ -747,6 +752,12 @@ it("reads personal steps from the member route without an admin request", async 
 	await waitFor(() => expect(cursors).toStrictEqual([null, "1", "2", "4"]));
 	await userEvent.click(screen.getByRole("button", { name: "Close details" }));
 	expect(screen.queryByText("Read the personal record.")).toBeNull();
+	await userEvent.click(check);
+	await userEvent.click(await screen.findByRole("button", { name: "Run again" }));
+	await screen.findByText("Couldn’t start this check.");
+	await userEvent.click(screen.getByRole("button", { name: "Run again" }));
+	const next = await screen.findByRole("link", { name: "Open new review" });
+	expect(next.getAttribute("href")).toBe(`/w/acme/reviews/${repeated}`);
 	await userEvent.click(screen.getByRole("button", { name: "Cancel review" }));
 	const confirm = within(await screen.findByRole("alertdialog", { name: "Cancel review?" }));
 	await userEvent.click(confirm.getByRole("button", { name: "Cancel review" }));
@@ -758,12 +769,17 @@ it("reads personal steps from the member route without an admin request", async 
 		}),
 	);
 	await waitFor(() => expect(stopped).toBe(true));
-	await userEvent.click(check);
-	await userEvent.click(await screen.findByRole("button", { name: "Run again" }));
-	await screen.findByText("Couldn’t start this check.");
-	await userEvent.click(screen.getByRole("button", { name: "Run again" }));
-	const next = await screen.findByRole("link", { name: "Open new review" });
-	expect(next.getAttribute("href")).toBe(`/w/acme/reviews/${repeated}`);
+	// The button keeps the focus after the run no longer offers to stop, and Run again takes it at the end.
+	live?.emit("changed", "refresh");
+	await waitFor(() => expect(offers).toContain(false));
+	await waitFor(() =>
+		expect(document.activeElement).toBe(screen.getByRole("button", { name: "Canceling…" })),
+	);
+	progress = { status: "CANCELED", stopping: false };
+	live?.emit("changed", "refresh");
+	await waitFor(() =>
+		expect(document.activeElement).toBe(screen.getByRole("button", { name: "Run again" })),
+	);
 });
 
 it("turns automatic adoption off and offers no conditions to choose", async () => {

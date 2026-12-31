@@ -38,6 +38,11 @@ function ControlledFacet<TValue extends string | number>(props: FacetMultiSelect
 	);
 }
 
+/** What UI SDK last told screen readers. */
+function announced() {
+	return document.querySelector("[data-ui-sdk-announcer]")?.textContent;
+}
+
 function verticalCenter(element: Element | null) {
 	const { top = Number.NaN, height = Number.NaN } = element?.getBoundingClientRect() ?? {};
 	return top + height / 2;
@@ -271,7 +276,7 @@ export const SearchOnTheServer = meta.story({
 	args: {
 		title: "Person",
 		options: [{ value: "ada", label: "Ada Lovelace" }],
-		search: { query: "", onQueryChange: fn() },
+		search: { query: "", onQueryChange: fn(), found: ["ada"] },
 	},
 	render: (args) => (
 		<Stateful initial="">
@@ -280,6 +285,7 @@ export const SearchOnTheServer = meta.story({
 					{...args}
 					search={{
 						query,
+						found: ["ada"],
 						onQueryChange: (next) => {
 							setQuery(next);
 							args.search?.onQueryChange(next);
@@ -297,6 +303,51 @@ export const SearchOnTheServer = meta.story({
 		);
 		await expect(args.search?.onQueryChange).toHaveBeenLastCalledWith("countess");
 		await expect(screen.getByRole("option", { name: "Ada Lovelace" })).toBeVisible();
+	},
+});
+
+/** While the server searches, a chosen option that it did not find hides, and slow results are announced. */
+export const SlowSearchOnTheServer = meta.story({
+	args: {
+		title: "Person",
+		selected: ["ada"],
+		options: [
+			{ value: "ada", label: "Ada Lovelace" },
+			{ value: "grace", label: "Grace Hopper" },
+		],
+	},
+	render: (args) => (
+		<Stateful initial={{ query: "", found: true }}>
+			{({ query, found }, set) => (
+				<>
+					<FacetMultiSelect
+						{...args}
+						options={found ? args.options : args.options.slice(0, 1)}
+						status={{ status: found ? "ready" : "loading" }}
+						search={{
+							query,
+							found: found ? ["grace"] : [],
+							onQueryChange: (next) => set({ query: next, found: next === "" }),
+						}}
+					/>
+					<button type="button" onClick={() => set({ query, found: true })}>
+						Answer the search
+					</button>
+				</>
+			)}
+		</Stateful>
+	),
+	play: async ({ canvas }) => {
+		const answer = canvas.getByRole("button", { name: "Answer the search" });
+		await userEvent.click(canvas.getByRole("combobox", { name: "Person" }));
+		await expectSettledVisible(await screen.findByRole("option", { name: "Ada Lovelace" }));
+		await userEvent.type(screen.getByRole("combobox", { name: "Search person options" }), "grace");
+		await expect(screen.queryByRole("option")).toBeNull();
+		await waitFor(async () => expect(announced()).toMatch(/loading/iu));
+		answer.click();
+		await screen.findByRole("option", { name: "Grace Hopper" });
+		await expect(screen.queryByRole("option", { name: "Ada Lovelace" })).toBeNull();
+		await waitFor(async () => expect(announced()).toMatch(/1/u));
 	},
 });
 

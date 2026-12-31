@@ -82,11 +82,17 @@ export function LiveReviewContent({
 	const itemId = review?.item.id;
 
 	let cancelAction: Parameters<typeof LiveReview>[0]["cancel"];
-	if (own && stoppable !== undefined) {
+	const stopping = state.status === "ready" && state.review.state === "stopping";
+	// No run can stop twice, but the button that has the focus stays until the review has stopped.
+	if (own && (stoppable !== undefined || stopping)) {
 		cancelAction = {
 			pending: stop.isPending,
 			failed: stop.isError ? "Couldn’t cancel the review." : undefined,
-			run: () => stop.mutate(stoppable),
+			run: () => {
+				if (stoppable !== undefined) {
+					stop.mutate(stoppable);
+				}
+			},
 		};
 	} else if (!own) {
 		cancelAction = {
