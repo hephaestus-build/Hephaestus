@@ -1192,7 +1192,7 @@ Dispatch `chart-upgrade.yml` with a commit whose images exist to run it on a bra
 The release also runs eviction against its captured candidate images before final publication.
 [Release qualification and recovery](release-management.mdx#release-qualification-and-recovery) defines its gate and failure recovery.
 
-The `review` shard holds `ReviewRuntimeIntegrationTest` and the contract tests, which [Integration shards](#integration-shards) describes.
+The `review` shard holds the contract tests, and its job runs `ReviewRuntimeIntegrationTest`. [Integration shards](#integration-shards) describes both.
 
 A drill uses a tainted, disposable node and a raised soft memory threshold to exercise the kubelet without exhausting the runner.
 Synthetic Pods stay below equal memory requests and use the chart's priorities.
@@ -2106,7 +2106,9 @@ A commit from before an image was renamed or added published nothing under that 
 
 ### Integration shards
 
-The `review` shard holds `ReviewRuntimeIntegrationTest`, the contract tests, and the replica lock test.
+The `review` shard holds the contract tests and the replica lock test.
+Its job first runs `ReviewRuntimeIntegrationTest` with the workers of the agent runtime (`runtime/test/review.ts`).
+A numbered shard has no workers and skips that class.
 A contract test checks the code against a file that ships beside it, or bounds the statements of one request.
 A test opts in by its name:
 

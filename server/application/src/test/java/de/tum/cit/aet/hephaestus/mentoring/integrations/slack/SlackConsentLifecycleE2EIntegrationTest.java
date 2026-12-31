@@ -510,7 +510,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                         workspaceId, C1, ConsentState.ACTIVATING, ConsentState.FAILED, null, null))) {
             jdbcTemplate.update(
                     """
-                    INSERT INTO slack_channel_consent_event(workspace_id,slack_channel_id,from_state,to_state,created_at)
+                    INSERT INTO slack.channel_consent_event(workspace_id,slack_channel_id,from_state,to_state,created_at)
                     VALUES (?,?,?,?,?)
                     """,
                     workspaceId,
@@ -680,7 +680,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, C1, replyTs))
                 .isTrue();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT slack_thread_ts FROM slack_message "
+                        "SELECT slack_thread_ts FROM slack.message "
                                 + "WHERE workspace_id = ? AND slack_channel_id = ? AND slack_ts = ?",
                         String.class,
                         workspaceId,
@@ -754,7 +754,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
 
     private long threadCount(String channelId) {
         Long n = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM slack_thread WHERE workspace_id = ? AND slack_channel_id = ?",
+                "SELECT count(*) FROM slack.thread WHERE workspace_id = ? AND slack_channel_id = ?",
                 Long.class,
                 workspaceId,
                 channelId);
@@ -790,7 +790,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
 
     private List<Long> participantIds(long threadId) {
         Long[] ids = jdbcTemplate.queryForObject(
-                "SELECT participant_account_ids FROM slack_thread WHERE id = ?",
+                "SELECT participant_account_ids FROM slack.thread WHERE id = ?",
                 (rs, n) -> (Long[]) rs.getArray(1).getArray(),
                 threadId);
         return List.of(ids);
@@ -798,7 +798,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
 
     private long messageCount(String channelId) {
         Long n = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ?",
+                "SELECT count(*) FROM slack.message WHERE workspace_id = ? AND slack_channel_id = ?",
                 Long.class,
                 workspaceId,
                 channelId);

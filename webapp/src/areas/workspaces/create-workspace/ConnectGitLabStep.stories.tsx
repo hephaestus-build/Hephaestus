@@ -1,8 +1,8 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { withWizardReducer, withWizardState } from "@/stories/workspace-wizard";
 import { ConnectGitLabStep } from "./ConnectGitLabStep";
-import { withWizardReducer, withWizardState } from "./stories-utils";
 
 const serverUrl = "https://gitlab.example.com";
 

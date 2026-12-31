@@ -131,6 +131,8 @@ async function openDialog(action: string) {
 	return within(await screen.findByRole("dialog"));
 }
 
+const refused = () => HttpResponse.json({ status: 500 }, { status: 500 });
+
 describe("instance AI models route", () => {
 	it("links the staged model setup in the admin guide", async () => {
 		mockPage();
@@ -842,6 +844,61 @@ describe("instance AI models route", () => {
 		} finally {
 			slowToggle.resolve();
 		}
+	});
+
+	it.each([
+		[200, "Provider deleted"],
+		[500, "We could not delete the provider"],
+	])("says after a delete of a provider what happened (%s)", async (status, notice) => {
+		mockPage([connection(1, "Spare provider")]);
+		server.use(http.delete("*/admin/llm/connections/1", () => new HttpResponse(null, { status })));
+		await renderModelsRoute();
+
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Delete Spare provider" }, ROUTE_RENDER_WAIT),
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Delete provider" }));
+
+		await screen.findByText(notice);
+	});
+
+	it.each([
+		[200, "Model deleted"],
+		[500, "We could not delete the model"],
+	])("says after a delete of a model what happened (%s)", async (status, notice) => {
+		mockPage([connection(1, "Main provider")], [model(11, 1, "Main model")]);
+		server.use(http.delete("*/admin/llm/models/11", () => new HttpResponse(null, { status })));
+		await renderModelsRoute();
+
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Delete Main model" }, ROUTE_RENDER_WAIT),
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Delete model" }));
+
+		await screen.findByText(notice);
+	});
+
+	it("keeps the access dialog open when its save is refused", async () => {
+		mockPage([connection(1, "Main provider")], [model(11, 1, "Main model")]);
+		server.use(http.put("*/admin/llm/models/11/sharing", refused));
+		await renderModelsRoute();
+
+		const dialog = await openDialog("Manage access for Main model");
+		await userEvent.click(dialog.getByRole("button", { name: "Save access" }));
+
+		await screen.findByText("We could not update workspace access");
+		screen.getByRole("dialog");
+	});
+
+	it.each([
+		["models", "We could not load models"],
+		["settings", "We could not load AI settings"],
+	])("says when the %s cannot be read", async (path, title) => {
+		mockPage([connection(1, "Main provider")]);
+		server.use(http.get(`*/admin/llm/${path}`, refused));
+		await renderModelsRoute();
+
+		await screen.findByText(title, undefined, ROUTE_RENDER_WAIT);
 	});
 
 	describe("budget for new workspaces", () => {

@@ -64,7 +64,7 @@ record OutlineActivityPersonData(
         return new PersonDataSelection(jdbc.query(
                 """
                 SELECT DISTINCT t.workspace_id,t.id,e.key,i.subject
-                FROM outline_document t JOIN %s
+                FROM outline.document t JOIN %s
                   ON t.workspace_id=i."workspaceId" AND t.connection_id=i."connectionId"
                 CROSS JOIN LATERAL jsonb_each(t.%s->'entries') e
                 WHERE e.value->>'%s'=i.subject ORDER BY t.workspace_id,t.id,e.key,i.subject
@@ -106,7 +106,7 @@ record OutlineActivityPersonData(
             SELECT jsonb_build_object('workspaceId',workspace_id,'connectionId',connection_id,
                     'documentId',document_id,'id',entry->'id',%s)::text
             FROM (SELECT workspace_id,connection_id,document_id,%s->'entries'->CAST(:child AS text) AS entry
-                  FROM outline_document WHERE workspace_id=:workspace AND id=:id) selected
+                  FROM outline.document WHERE workspace_id=:workspace AND id=:id) selected
             WHERE entry->>'%s'=:subject
             """.formatted(part.export, part.column, part.field);
         for (var key : selection.rows())
@@ -119,7 +119,7 @@ record OutlineActivityPersonData(
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
         long count = 0;
         String sql = """
-            UPDATE outline_document
+            UPDATE outline.document
             SET %1$s=jsonb_set(%1$s,ARRAY['entries',CAST(:child AS text)],
                 (%1$s->'entries'->CAST(:child AS text)) - %2$s,false),version=version+1
             WHERE workspace_id=:workspace AND id=:id

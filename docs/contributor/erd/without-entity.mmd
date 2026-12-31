@@ -365,7 +365,7 @@ erDiagram
     Feedback["Feedback · Mentoring"]
     Item["Item · Work"]
     Review["Review · Reviews"]
-    SlackMonitoredChannel["SlackMonitoredChannel · Mentoring"]
+    SlackChannel["SlackChannel · Mentoring"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
@@ -410,7 +410,7 @@ erDiagram
     ReviewJob ||--o{ ReviewStep : reviewed
     ReviewStep ||--o{ ReviewStep : reviewed
     Account ||--o{ ReviewStep : reviewed
-    SlackMonitoredChannel ||--o{ SlackChannelMember : belongs_to
+    SlackChannel ||--o{ SlackChannelMember : belongs_to
 
     %% Many-to-Many relationships
     CapturedWork }o--o{ MentorBoardOwner : references
@@ -431,5 +431,5 @@ erDiagram
     class Feedback referenceEntity
     class Item referenceEntity
     class Review referenceEntity
-    class SlackMonitoredChannel referenceEntity
+    class SlackChannel referenceEntity
     class Workspace referenceEntity

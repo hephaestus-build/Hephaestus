@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 public interface SlackParticipantConsentRepository
         extends JpaRepository<SlackParticipantConsent, SlackParticipantConsent.Id> {
     String DECISION = """
-        SELECT ingestion_opted_out, decided_at FROM slack_participant_consent
+        SELECT ingestion_opted_out, decided_at FROM slack.participant_consent
         WHERE workspace_id=:workspaceId AND slack_user_id=:subject AND slack_team_id=:teamId
         """;
 
@@ -65,15 +65,15 @@ public interface SlackParticipantConsentRepository
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO slack_participant_consent (workspace_id, slack_team_id, slack_user_id, ingestion_opted_out, decided_at)
+        INSERT INTO slack.participant_consent (workspace_id, slack_team_id, slack_user_id, ingestion_opted_out, decided_at)
         SELECT :workspaceId, :teamId, :slackUserId, :optedOut, :decidedAt
         WHERE btrim(:teamId) <> ''
         ON CONFLICT (workspace_id, slack_team_id, slack_user_id) DO UPDATE SET
             ingestion_opted_out = EXCLUDED.ingestion_opted_out,
             decided_at = EXCLUDED.decided_at
-        WHERE slack_participant_consent.decided_at < EXCLUDED.decided_at OR (
-            slack_participant_consent.decided_at = EXCLUDED.decided_at
-            AND EXCLUDED.ingestion_opted_out AND NOT slack_participant_consent.ingestion_opted_out)
+        WHERE participant_consent.decided_at < EXCLUDED.decided_at OR (
+            participant_consent.decided_at = EXCLUDED.decided_at
+            AND EXCLUDED.ingestion_opted_out AND NOT participant_consent.ingestion_opted_out)
         """, nativeQuery = true)
     int decide(
             @Param("workspaceId") long workspaceId,

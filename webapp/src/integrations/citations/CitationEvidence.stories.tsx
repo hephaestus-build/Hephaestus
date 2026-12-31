@@ -209,7 +209,7 @@ export const LongMessage = meta.story({
 				sourceKind: "slack.conversation.thread",
 				hidden: null,
 				side: null,
-				commit: null,
+				commit: `slack.thread:v1:${"d".repeat(64)}`,
 				path: null,
 				quote:
 					"I’ll test the group fare by noon.\n<https://example.invalid/fares/acceptance/groups-of-six?branch=summer-timetable|Test plan>",
@@ -226,6 +226,7 @@ export const LongMessage = meta.story({
 		await expect(message).toHaveAttribute("data-agent-hidden");
 		await expect(message.textContent).toBe(args.citations[0]?.quote);
 		await expect(canvas.queryByRole("link")).toBeNull();
+		await expect(canvas.queryByText("Commit")).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Copy passage" }));
 		await expect(writeText).toHaveBeenCalledWith(args.citations[0]?.quote);
 		await expectNoPageOverflow();

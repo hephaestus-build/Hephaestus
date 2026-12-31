@@ -29,7 +29,7 @@ public interface DocumentProjection {
      * {@code deleted}: an archived document keeps its body. {@code collectionName} is the display name;
      * {@code collectionSlug} is the stable identity. {@code url} is the link of the document on its server, when
      * the connection names the server and the document is not deleted. {@code mirrorId} is the mirror row's id
-     * ({@code outline_document.id}), which a conversation's basis names as the document's source.
+     * ({@code outline.document.id}), which a conversation's basis names as the document's source.
      */
     record ProjectedDocument(
             String collectionSlug,

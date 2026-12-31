@@ -341,7 +341,8 @@ val testTiers =
     )
 
 // The integration shards: `review` runs on every pull request that selects the server suites.
-// It holds the reviews of the agent runtime, and the contract tests. Each
+// It holds the contract tests. Its job first runs the reviews of the agent runtime with their workers
+// (runtime/test/review.ts); without the workers that class is skipped. Each
 // contract test checks the code against a file that ships beside it, such as the migrated schema
 // or the alert rules, or bounds the statements of one request. It also proves scheduler locks
 // with two replicas. A numbered shard would first run
@@ -350,7 +351,6 @@ val testTiers =
 // (docs/contributor/ci-cd.mdx § Integration shards).
 val reviewShardTests =
     listOf(
-        "de.tum.cit.aet.hephaestus.reviews.runtime.ReviewRuntimeIntegrationTest",
         "de.tum.cit.aet.hephaestus.architecture.*",
         "de.tum.cit.aet.hephaestus.Schema*IntegrationTest",
         "de.tum.cit.aet.hephaestus.platform.runtime.ScheduledWorkAcrossReplicasIntegrationTest",
@@ -929,8 +929,7 @@ tasks.jacocoTestCoverageVerification {
         }
         mapOf(
                 "reviews.review.admission" to "0.81",
-                "reviews.review.admission.candidate" to "0.83",
-                "delivery.text" to "0.85",
+                "actions.text" to "0.85",
             )
             .forEach { (packageName, floor) ->
                 rule {
@@ -1035,7 +1034,11 @@ for ((taskName, command) in
     tasks.register<JavaExec>(taskName) {
         group = "database"
         description = "Runs Liquibase $command against PostgreSQL."
-        mainClass.set("liquibase.integration.commandline.LiquibaseCommandLine")
+        // The comparison starts from its source: the packaged server does not contain it.
+        mainClass.set(
+            if (command == "update") "liquibase.integration.commandline.LiquibaseCommandLine"
+            else file("src/schemaDiff/SchemaDiff.java").path
+        )
         javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
         if (packagedServer.get()) {
             classpath =
@@ -1056,6 +1059,7 @@ for ((taskName, command) in
                     ),
             )
         }
+        if (command != "update") args("public,slack,outline")
         args(
             "--search-path=${file("src/main/resources")}",
             command,
@@ -1068,7 +1072,6 @@ for ((taskName, command) in
             mustRunAfter("liquibaseUpdate")
             args(
                 "--changelog-file=${layout.buildDirectory.file("changelog_new.xml").get().asFile}",
-                "--reference-url=hibernate:spring:de.tum.cit.aet.hephaestus?dialect=org.hibernate.dialect.PostgreSQLDialect&hibernate.physical_naming_strategy=org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy&hibernate.implicit_naming_strategy=org.springframework.boot.hibernate.SpringImplicitNamingStrategy",
                 // Hibernate cannot emit unmapped tables, partitions, or scalar-id foreign keys.
                 // Pending contractions are listed in docs/contributor/database-migration.mdx.
                 // event_publication is the JDBC registry.
@@ -1101,7 +1104,7 @@ for ((taskName, command) in
                 // item. item_stale holds rows only inside a transaction. Only the database
                 // functions of
                 // the item read them.
-                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:restore_barrier,table:review_history,table:review_person,table:artifact,table:artifact_dependency,index:uk_review_target_subject,index:uk_review_target_result,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version,view:item_reader,view:item_actor,view:item_source,view:item_roots,view:item_facts,view:item_people,table:item_connection,table:item_stale,table:slack_channel_member",
+                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:restore_barrier,table:review_history,table:review_person,table:artifact,table:artifact_dependency,index:uk_review_target_subject,index:uk_review_target_result,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version,view:item_reader,view:item_actor,view:item_source,view:item_roots,view:item_facts,view:item_people,table:item_connection,table:item_stale,table:channel_member",
             )
         }
     }

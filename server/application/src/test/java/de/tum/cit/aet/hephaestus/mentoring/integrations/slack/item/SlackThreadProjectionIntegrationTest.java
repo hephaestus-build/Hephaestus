@@ -141,7 +141,7 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
         seedMessage(ws, "C1", replyTs, rootTs);
         long reviewed = linkedMember(ws, "thread-asker");
         jdbc.update(
-                "UPDATE slack_message SET author_account_id = ? WHERE workspace_id = ? AND slack_ts = ?",
+                "UPDATE slack.message SET author_account_id = ? WHERE workspace_id = ? AND slack_ts = ?",
                 reviewed,
                 ws,
                 rootTs);

@@ -68,7 +68,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         check.seedReview(workspace, person, ThreadEvents.THREAD.value(), threadId(workspaceId), connectionId);
         seedDirectMessages(workspaceId);
         insert(
-                "slack_personal_context_grant",
+                "slack.personal_context_grant",
                 Map.of(
                         "workspace_id",
                         workspaceId,
@@ -87,14 +87,14 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         check.seedSync(workspaceId, connectionId, IntegrationKind.SLACK);
 
         var tables = DisconnectErasureCheck.derivedTables();
-        tables.put(Erased.MESSAGES, Set.of("slack_message", "slack_thread"));
-        tables.put(Erased.CHANNELS, Set.of("slack_monitored_channel"));
-        tables.put(Erased.CONTEXT_PERMISSIONS, Set.of("slack_personal_context_grant"));
+        tables.put(Erased.MESSAGES, Set.of("slack.message", "slack.thread"));
+        tables.put(Erased.CHANNELS, Set.of("slack.channel"));
+        tables.put(Erased.CONTEXT_PERMISSIONS, Set.of("slack.personal_context_grant"));
         tables.put(Erased.DIRECT_MESSAGES, Set.of("provider_event", "provider_event_step", "agent_action"));
         var kept = DisconnectErasureCheck.keptEverywhere();
-        kept.put(Kept.MESSAGE_CHOICES, "SELECT count(*) FROM slack_participant_consent");
+        kept.put(Kept.MESSAGE_CHOICES, "SELECT count(*) FROM slack.participant_consent");
         kept.put(Kept.OTHER_RESULTS, check.seedOtherReview(workspace, person, "scm.pull_request"));
-        kept.put(Kept.CHANNEL_HISTORY, "SELECT count(*) FROM slack_channel_consent_event");
+        kept.put(Kept.CHANNEL_HISTORY, "SELECT count(*) FROM slack.channel_consent_event");
 
         check.verify(connection, strategy, false, person, tables, kept);
     }
@@ -105,7 +105,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         slack.seedThread(workspaceId, CHANNEL, TS, TS, 1, "{}");
         slack.seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, WORDS);
         insert(
-                "slack_participant_consent",
+                "slack.participant_consent",
                 Map.of(
                         "workspace_id",
                         workspaceId,
@@ -116,7 +116,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
                         "ingestion_opted_out",
                         true));
         insert(
-                "slack_channel_consent_event",
+                "slack.channel_consent_event",
                 Map.of(
                         "id",
                         880_101L,
@@ -132,7 +132,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
 
     private long threadId(long workspaceId) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM slack_thread WHERE workspace_id = ? AND slack_channel_id = ?",
+                "SELECT id FROM slack.thread WHERE workspace_id = ? AND slack_channel_id = ?",
                 Long.class,
                 workspaceId,
                 CHANNEL));

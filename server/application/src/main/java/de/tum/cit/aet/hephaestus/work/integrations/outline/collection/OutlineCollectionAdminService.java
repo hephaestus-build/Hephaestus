@@ -65,7 +65,7 @@ public class OutlineCollectionAdminService {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineCollectionAdminService.class);
 
-    /** Matches {@code outline_collection.description}'s column width. */
+    /** Matches {@code outline.collection.description}'s column width. */
     private static final int MAX_DESCRIPTION_LENGTH = 2048;
 
     private final Outline access;
@@ -185,7 +185,7 @@ public class OutlineCollectionAdminService {
 
     /**
      * Removes a collection from the mirror: deletes the registry row AND hard-deletes that
-     * collection's {@code outline_document} rows. Erase is the point — the mirrored bodies leave
+     * collection's {@code outline.document} rows. Erase is the point — the mirrored bodies leave
      * the database; nothing is tombstoned or retained.
      *
      * @param version the id of the registration that the admin saw. One that was made since is not removed
